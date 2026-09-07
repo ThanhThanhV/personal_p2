@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -70,3 +71,4 @@ public class WmsSerial extends PersistableEntity<Long> {
     }
 
 }
+*/

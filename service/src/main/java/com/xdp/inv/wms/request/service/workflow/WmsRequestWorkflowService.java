@@ -1,14 +1,13 @@
 package com.xdp.inv.wms.request.service.workflow;
 
-import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
-
-import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;

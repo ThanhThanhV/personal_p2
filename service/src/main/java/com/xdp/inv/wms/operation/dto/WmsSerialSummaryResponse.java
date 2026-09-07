@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.dto;
 
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
@@ -39,3 +40,4 @@ public class WmsSerialSummaryResponse extends XDPBaseDTO {
     private String state;
 
 }
+*/

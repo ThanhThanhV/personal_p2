@@ -10,7 +10,6 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.*;
-import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;

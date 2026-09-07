@@ -1,7 +1,5 @@
 package com.xdp.inv.wms.request.service.outbound;
 
-import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
-
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -20,6 +18,7 @@ import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsOutboundVarianceRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -31,11 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Stream;
 
 /**

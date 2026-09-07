@@ -13,8 +13,8 @@ import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -245,14 +245,68 @@ public class WmsConfigService {
             configRepo.save(newConfig);
         }
 
+        invalidateCache(companyId);
+
+        return resolved;
+    }
+
+    /**
+     * Disable every active WMS profile of the tenant. If the tenant has never
+     * been configured, persist one unversioned disabled profile so the setup
+     * state is explicit. Calling this method repeatedly keeps the same result.
+     */
+    @Transactional
+    public TenantWmsConfig disableWms(RequestContext context) {
+        Long companyId = context.getCompanyId();
+        if (companyId == null) {
+            throw new BusinessException("Company ID is required to disable WMS config");
+        }
+
+        Instant now = currentTime(context);
+        String updater = context.getRequester() != null
+                ? context.getRequester()
+                : "system";
+        List<Config> activeConfigs = loadActiveConfigs(companyId);
+
+        if (activeConfigs.isEmpty()) {
+            TenantWmsConfig disabled = getDefaultConfig(companyId);
+            Config newConfig = Config.builder()
+                    .companyId(companyId)
+                    .type(WMS_CONFIG_TYPE)
+                    .config(toConfigMap(disabled))
+                    .status(ApplicationConstants.STATUS_ACTIVE)
+                    .createBy(updater)
+                    .updateBy(updater)
+                    .createDate(now)
+                    .modifiedDate(now)
+                    .build();
+            configRepo.save(newConfig);
+        } else {
+            for (Config config : activeConfigs) {
+                Map<String, Object> disabledData = config.getConfig() != null
+                        ? new LinkedHashMap<>(config.getConfig())
+                        : new LinkedHashMap<>();
+                disabledData.put("enableRequestPlanning", false);
+                disabledData.put("enableAllocation", false);
+                disabledData.put("enableWarehouseLogistics", false);
+                config.setConfig(disabledData);
+                config.setUpdateBy(updater);
+                config.setModifiedDate(now);
+            }
+            configRepo.saveAll(activeConfigs);
+        }
+
+        invalidateCache(companyId);
+        return getDefaultConfig(companyId);
+    }
+
+    private void invalidateCache(Long companyId) {
         try {
             RMapCache<Long, TenantWmsConfig> cache = redissonClient.getMapCache(CACHE_KEY);
             cache.remove(companyId);
         } catch (Exception e) {
             log.warn("Failed to invalidate Redisson WMS config cache: {}", e.getMessage());
         }
-
-        return resolved;
     }
 
     private TenantWmsConfig mapToWmsConfig(Long companyId, Map<String, Object> configMap) {

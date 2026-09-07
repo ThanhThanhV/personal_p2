@@ -9,6 +9,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.redisson.api.RedissonClient;
@@ -19,7 +20,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -70,6 +73,74 @@ class WmsConfigServiceTest {
         assertEquals("MANUAL_CREATE", resolved2026.getPickingCreationMode());
         assertEquals("WMS-2027", resolved2027.getVersion());
         assertEquals("AUTO_CREATE", resolved2027.getPickingCreationMode());
+    }
+
+    @Test
+    void keepsWmsDisabledWhenTenantHasNoPublishedProfile() {
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of());
+
+        TenantWmsConfig resolved = service.getWmsConfig(
+                context,
+                Instant.parse("2026-09-07T00:00:00Z")
+        );
+
+        assertFalse(resolved.isEnableRequestPlanning());
+        assertFalse(resolved.isEnableAllocation());
+        assertFalse(resolved.isEnableWarehouseLogistics());
+    }
+
+    @Test
+    void disableCreatesDefaultProfileWhenTenantHasNoConfig() {
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of());
+
+        TenantWmsConfig resolved = service.disableWms(context);
+
+        ArgumentCaptor<Config> captor = ArgumentCaptor.forClass(Config.class);
+        verify(configRepo).save(captor.capture());
+        Config saved = captor.getValue();
+        assertEquals(1L, saved.getCompanyId());
+        assertEquals("wms_config", saved.getType());
+        assertEquals(ApplicationConstants.STATUS_ACTIVE, saved.getStatus());
+        assertEquals(false, saved.getConfig().get("enableRequestPlanning"));
+        assertEquals(false, saved.getConfig().get("enableAllocation"));
+        assertEquals(false, saved.getConfig().get("enableWarehouseLogistics"));
+        assertFalse(resolved.isEnableWarehouseLogistics());
+    }
+
+    @Test
+    void disableTurnsOffAllExistingActiveProfilesAndPreservesTheirIdentity() {
+        Config current = profile(
+                10L,
+                "WMS-2026",
+                "2026-01-01T00:00:00Z",
+                "2027-01-01T00:00:00Z",
+                "AUTO_CREATE"
+        );
+        Config future = profile(
+                11L,
+                "WMS-2027",
+                "2027-01-01T00:00:00Z",
+                "2028-01-01T00:00:00Z",
+                "AUTO_CREATE"
+        );
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of(future, current));
+
+        service.disableWms(context);
+
+        verify(configRepo).saveAll(List.of(future, current));
+        for (Config profile : List.of(current, future)) {
+            assertEquals(false, profile.getConfig().get("enableRequestPlanning"));
+            assertEquals(false, profile.getConfig().get("enableAllocation"));
+            assertEquals(false, profile.getConfig().get("enableWarehouseLogistics"));
+        }
+        assertEquals("WMS-2026", current.getConfig().get("version"));
+        assertEquals("WMS-2027", future.getConfig().get("version"));
     }
 
     @Test

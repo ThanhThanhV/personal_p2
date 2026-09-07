@@ -92,4 +92,28 @@ public class WmsConfigController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @PostMapping("/disable")
+    @Operation(
+            summary = "Tắt WMS cho tenant",
+            description = """
+                    Chỉ nhận tenant từ header cid, không cần request body. Nếu tenant chưa có cấu hình
+                    thì backend tạo một profile tắt mặc định; nếu đã có thì tắt cả ba tầng Request,
+                    Allocation và Warehouse Logistics trên toàn bộ profile đang hoạt động. Có thể gọi
+                    lặp lại an toàn và không làm thay đổi snapshot của chứng từ đã bắt đầu chạy.
+                    """
+    )
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> disableWms(
+            @RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsConfigService.disableWms(RequestContext.of(cid, uid))
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }

@@ -376,10 +376,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                   AND h.transDate BETWEEN :fromDate AND :toDate
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
-            """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
-                                                        @Param("fromDate") Instant fromDate,
-                                                        @Param("toDate") Instant toDate,
-                                                        @Param("pricingMethod") String pricingMethod);
+            """)
+    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
+                                         @Param("fromDate") Instant fromDate,
+                                         @Param("toDate") Instant toDate,
+                                         @Param("pricingMethod") String pricingMethod);
 
     @Query("""
             SELECT COALESCE(SUM(lt.quantity), 0)

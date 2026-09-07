@@ -7,7 +7,6 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.utils.ValidateUtils;
-import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -41,9 +40,6 @@ public abstract class TransferCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
 
-    @Autowired
-    private WmsSerialService wmsSerialService;
-
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
@@ -70,8 +66,6 @@ public abstract class TransferCalculationHandler
 
         // Save
         super.saveBatchAll(context, header, result, false);
-
-        wmsSerialService.createTransferSerialApproved(context, header.getId());
 
         return validate;
     }
