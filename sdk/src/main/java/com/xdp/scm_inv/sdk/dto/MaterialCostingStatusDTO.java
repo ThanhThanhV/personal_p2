@@ -9,16 +9,17 @@ import java.util.List;
 
 /**
  * Trang thai tinh gia von NVL cua 1 ky - dung cho gate B3.1 (cum Gia thanh mrp-service, xem
- * MaterialCostingGateway). {@code pricingMethod} giu nguyen ma phuong phap cua scm-inv-service
- * (vd "PERIODIC_AVERAGE" - xem ApplicationConstants.PricingMethod); mrp-service tu quy doi sang ten
- * goi trong SRS gia thanh ("WEIGHTED_AVG_MONTH") o phia gateway, KHONG doi ten o day.
+ * MaterialCostingGateway). Phuong phap gia von gio cau hinh THEO TUNG NVL (Item.pricingMethod),
+ * KHONG con 1 {@code PricingConfig} chung cho ca company/ky nua - {@code pricingMethod} o day la
+ * ket qua xet TREN TAP NVL cua company ("AVERAGE_PERIOD" neu co it nhat 1 NVL dang dung binh quan
+ * gia quyen thang, null neu khong co NVL nao dung), KHONG con phai 1 config rieng cua ky.
  */
 @Data
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
 public class MaterialCostingStatusDTO {
-    /** Phuong phap gia von hieu luc cua ky (config avgMethod) - null neu chua co config cho ky. */
+    /** "AVERAGE_PERIOD" neu company co it nhat 1 NVL dang dung binh quan gia quyen thang, null neu khong - xem javadoc class. */
     private String pricingMethod;
 
     /**
