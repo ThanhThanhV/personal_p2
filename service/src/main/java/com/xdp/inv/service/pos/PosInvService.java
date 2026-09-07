@@ -32,8 +32,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GI_BOM_FG_TRANS_CODE;
+import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GI_BOM_NVL_TRANS_CODE;
 import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GI_POS_TRANS_CODE;
 import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GR_BOM_FG_TRANS_CODE;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 
 /**
  * Service xử lý luồng tạo/hủy phiếu kho từ POS events (Kafka consumer).
@@ -73,7 +75,7 @@ public class PosInvService {
             return;
         }
 
-        boolean exists = invHeaderRepo.existsByCompanyIdAndBillIdAndTransType(companyId, billId, PosEventConstants.GI_POS_TRANS_TYPE);
+        boolean exists = invHeaderRepo.existsByCompanyIdAndBillIdAndTransType(companyId, billId, TransactionType.GI_SO.getValue());
         if (exists) {
             publishStatus(companyId, billId, DoField.WAREHOUSE, PosEventConstants.INTEGRATION_STATUS_ERROR, "Kho đã tồn tại với billId: " + billId);
             log.warn("---> PosInvService.processCreate() ---> Phiếu đã tồn tại, skip. billId={}", billId);
@@ -136,7 +138,7 @@ public class PosInvService {
         log.info("---> PosInvService.processCancel() ---> billId={}, traceId={}", billId, message.getTraceId());
 
         try {
-            Optional<InvHeader> invHeaderOpt = invHeaderRepo.findActiveByCompanyIdAndBillId(companyId, billId, GI_POS_TRANS_CODE, PosEventConstants.GI_POS_TRANS_TYPE, ApplicationConstants.STATUS_APPROVED);
+            Optional<InvHeader> invHeaderOpt = invHeaderRepo.findActiveByCompanyIdAndBillId(companyId, billId, GI_POS_TRANS_CODE, TransactionType.GI_SO.getValue(), ApplicationConstants.STATUS_APPROVED);
             if (!invHeaderOpt.isPresent()) {
                 log.info("---> PosInvService.processCancel() ---> No active warehouse slip found, skip. billId={}", billId);
                 return;
@@ -172,7 +174,7 @@ public class PosInvService {
      */
     private InvHeaderDTO buildInvHeaderDTO(RequestContext context, DoHeaderDTO doHeaderDTO) {
         InvHeaderDTO dto = new InvHeaderDTO();
-        dto.setTransType(PosEventConstants.GI_POS_TRANS_TYPE);   // "GI-POS"
+        dto.setTransType(TransactionType.GI_SO.getValue());
         dto.setTransaction(PosEventConstants.GI_TRANSACTION);     // "GI"
         dto.setTransCode(GI_POS_TRANS_CODE);
         dto.setTransDate(doHeaderDTO.getDeliDate() != null ? doHeaderDTO.getDeliDate().toInstant() : null);
@@ -366,12 +368,12 @@ public class PosInvService {
                 return;
             }
 
-            TransCoaDTO tranGI = erpMdModuleService.getTransCoaByCode(companyId, userId, GI_POS_TRANS_CODE)
+            TransCoaDTO tranGI = erpMdModuleService.getTransCoaByCode(companyId, userId, GI_BOM_NVL_TRANS_CODE)
                     .stream()
                     .findFirst()
                     .orElse(null);
             if (tranGI == null)
-                throw new BusinessException("Không tìm thấy loại giao dịch xuất kho mã code: " + GI_POS_TRANS_CODE);
+                throw new BusinessException("Không tìm thấy loại giao dịch xuất kho mã code: " + GI_BOM_NVL_TRANS_CODE);
 
             TransCoaDTO tranGR = erpMdModuleService.getTransCoaByCode(companyId, userId, GR_BOM_FG_TRANS_CODE)
                     .stream()
@@ -425,9 +427,9 @@ public class PosInvService {
             // mỗi FB item tạo đúng 3 phiếu (B1+B2+B3) → slips kỳ vọng = fbDetails.size() × 3
             // Nếu khớp → đã xử lý đủ, skip. Nếu lệch → có thể tạo dở, throw lỗi để điều tra.
             List<InvHeader> existingBomSlips = invHeaderRepo.findBomSlipsByBillId(companyId, billId,
-                    List.of(PosEventConstants.GI_BOM_NVL_TRANS_TYPE,
-                            PosEventConstants.GR_BOM_FG_TRANS_TYPE,
-                            PosEventConstants.GI_BOM_FG_TRANS_TYPE),
+                    List.of(TransactionType.GI_MATERIAL.getValue(),
+                            TransactionType.GR_PROD.getValue(),
+                            TransactionType.GI_SEMI.getValue()),
                     ApplicationConstants.STATUS_APPROVED);
             int expectedSlips = fbDetails.size() * 3;
             if (!existingBomSlips.isEmpty()) {
@@ -585,45 +587,45 @@ public class PosInvService {
         String giFgDebitAccount = extractAccountCode(tranGI_FG, 1, accountDTOMap); // B3 Nợ
 
         if (giDebitAccount == null)
-            throw new BusinessException("Loại giao dịch '" + GI_POS_TRANS_CODE + "' chưa cấu hình tài khoản Nợ (accountRefType=1) — dùng cho B1 Xuất NVL.");
+            throw new BusinessException("Loại giao dịch '" + GI_BOM_NVL_TRANS_CODE + "' chưa cấu hình tài khoản Nợ (accountRefType=1) — dùng cho B1 Xuất NVL.");
         if (grCreditAccount == null)
             throw new BusinessException("Loại giao dịch '" + GR_BOM_FG_TRANS_CODE + "' chưa cấu hình tài khoản Có (accountRefType=2) — dùng cho B2 Nhập TP.");
         if (giFgDebitAccount == null)
             throw new BusinessException("Loại giao dịch '" + GI_BOM_FG_TRANS_CODE + "' chưa cấu hình tài khoản Nợ (accountRefType=1) — dùng cho B3 Xuất TP.");
 
-        // B1: Xuất NVL (GI / IN004 / GI-BOM-NVL)
+        // B1: Xuất NVL (GI / IN018 / GI-MATERIAL)
         // Nợ: từ tranGI (accountRefType=1) | Có: goodsGroup NVL (accountId → 132/152/156)
         InvHeaderDTO step1Header = buildBomInvHeader(doHeaderDTO, "BOM-NVL",
-                PosEventConstants.GI_BOM_NVL_TRANS_TYPE, GI_POS_TRANS_CODE, PosEventConstants.GI_TRANSACTION);
+                TransactionType.GI_MATERIAL.getValue(), GI_BOM_NVL_TRANS_CODE, PosEventConstants.GI_TRANSACTION);
         TransactionRequest<InvTransactionDTO> b1Req = new TransactionRequest<>();
         b1Req.setPostableAccountCodes(postableAccountCodes);
         b1Req.setTransactions(buildNvlTransactions(companyId, nvlMaterials, nvlItemById, itemSiteByItemId,
                 nvlGoodsGroupMap, actualQtyByMaterialId, warehouse, siteCode, giDebitAccount));
-        InvHeader step1 = invHeaderService.createInvHeaderForPos(context, step1Header, b1Req, PosEventConstants.GI_BOM_NVL_TRANS_TYPE);
+        InvHeader step1 = invHeaderService.createInvHeaderForPos(context, step1Header, b1Req, TransactionType.GI_MATERIAL.getValue());
         invHeaderService.processCalculationOnlyForPos(
                 context, invHeaderService.getById(context, step1.getId()),
                 ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
-        // B2: Nhập TP (GR / INV-03 / GR-BOM-FG)
+        // B2: Nhập TP (GR / IN019 / GR-PROD)
         InvHeaderDTO step2Header = buildBomInvHeader(doHeaderDTO, "BOM-GR",
-                PosEventConstants.GR_BOM_FG_TRANS_TYPE, GR_BOM_FG_TRANS_CODE, PosEventConstants.GR_TRANSACTION);
+                TransactionType.GR_PROD.getValue(), GR_BOM_FG_TRANS_CODE, PosEventConstants.GR_TRANSACTION);
         TransactionRequest<InvTransactionDTO> b2Req = new TransactionRequest<>();
         b2Req.setPostableAccountCodes(postableAccountCodes);
         b2Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
                 fbGoodsGroup.getAccountId(), grCreditAccount)));
-        InvHeader step2 = invHeaderService.createInvHeaderForPos(context, step2Header, b2Req, PosEventConstants.GR_BOM_FG_TRANS_TYPE);
+        InvHeader step2 = invHeaderService.createInvHeaderForPos(context, step2Header, b2Req, TransactionType.GR_PROD.getValue());
         invHeaderService.processCalculationOnlyForPos(
                 context, invHeaderService.getById(context, step2.getId()),
                 ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
-        // B3: Xuất TP (GI / IN005 / GI-BOM-FG)
+        // B3: Xuất TP (GI / IN020 / GI-SEMI)
         InvHeaderDTO step3Header = buildBomInvHeader(doHeaderDTO, "BOM-GI",
-                PosEventConstants.GI_BOM_FG_TRANS_TYPE, GI_BOM_FG_TRANS_CODE, PosEventConstants.GI_TRANSACTION);
+                TransactionType.GI_SEMI.getValue(), GI_BOM_FG_TRANS_CODE, PosEventConstants.GI_TRANSACTION);
         TransactionRequest<InvTransactionDTO> b3Req = new TransactionRequest<>();
         b3Req.setPostableAccountCodes(postableAccountCodes);
         b3Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
                 giFgDebitAccount, fbGoodsGroup.getAccountId())));
-        InvHeader step3 = invHeaderService.createInvHeaderForPos(context, step3Header, b3Req, PosEventConstants.GI_BOM_FG_TRANS_TYPE);
+        InvHeader step3 = invHeaderService.createInvHeaderForPos(context, step3Header, b3Req, TransactionType.GI_SEMI.getValue());
         invHeaderService.processCalculationOnlyForPos(
                 context, invHeaderService.getById(context, step3.getId()),
                 ApplicationConstants.STATUS_NEW, postableAccountCodes);
@@ -642,9 +644,9 @@ public class PosInvService {
         log.info("---> PosInvService.processBomCancel() ---> billId={}", billId);
         try {
             List<InvHeader> bomSlips = invHeaderRepo.findBomSlipsByBillId(companyId, billId,
-                    List.of(PosEventConstants.GI_BOM_NVL_TRANS_TYPE,
-                            PosEventConstants.GR_BOM_FG_TRANS_TYPE,
-                            PosEventConstants.GI_BOM_FG_TRANS_TYPE),
+                    List.of(TransactionType.GI_MATERIAL.getValue(),
+                            TransactionType.GR_PROD.getValue(),
+                            TransactionType.GI_SEMI.getValue()),
                     ApplicationConstants.STATUS_APPROVED);
 
             if (bomSlips.isEmpty()) {
@@ -655,9 +657,9 @@ public class PosInvService {
 
             // Hủy theo thứ tự B3 → B2 → B1
             Map<String, Integer> cancelOrder = Map.of(
-                    PosEventConstants.GI_BOM_FG_TRANS_TYPE, 1,
-                    PosEventConstants.GR_BOM_FG_TRANS_TYPE, 2,
-                    PosEventConstants.GI_BOM_NVL_TRANS_TYPE, 3);
+                    TransactionType.GI_SEMI.getValue(), 1,
+                    TransactionType.GR_PROD.getValue(), 2,
+                    TransactionType.GI_MATERIAL.getValue(), 3);
             bomSlips.sort(Comparator.comparingInt(h -> cancelOrder.getOrDefault(h.getTransType(), 99)));
 
             RequestContext context = RequestContext.of(companyId, userId);

@@ -309,7 +309,7 @@ public class InvHeaderService {
     public InvHeader createInvHeaderForPos(RequestContext context,
                                            InvHeaderDTO headerDTO,
                                            TransactionRequest<InvTransactionDTO> txRequest) {
-        return createInvHeaderForPos(context, headerDTO, txRequest, PosEventConstants.GI_POS_TRANS_TYPE);
+        return createInvHeaderForPos(context, headerDTO, txRequest, TransactionType.GI_SO.getValue());
     }
 
     @Transactional
