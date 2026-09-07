@@ -342,13 +342,6 @@ public class InvHeaderService {
     @Transactional
     public InvHeader createInvHeaderForPos(RequestContext context,
                                            InvHeaderDTO headerDTO,
-                                           TransactionRequest<InvTransactionDTO> txRequest) {
-        return createInvHeaderForPos(context, headerDTO, txRequest, TransactionType.GI_SO.getValue());
-    }
-
-    @Transactional
-    public InvHeader createInvHeaderForPos(RequestContext context,
-                                           InvHeaderDTO headerDTO,
                                            TransactionRequest<InvTransactionDTO> txRequest,
                                            String transType) {
         // Lưu status trước để restore sau — init() sẽ reset về STATUS_NEW

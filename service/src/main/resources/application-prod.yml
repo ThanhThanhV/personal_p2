@@ -198,6 +198,10 @@ nspace:
         "/webjars/**"
       ]}}'
   service:
+    erp:
+      gl:
+        sync:
+          batch-key: inv-gl-sync-secret-key
     storage:
       headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
