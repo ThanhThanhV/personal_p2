@@ -397,7 +397,7 @@ public class InvHeaderController {
     public ResponseEntity<?> countTask(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Param Status") @RequestParam(value = "transaction") String transaction
+            @Parameter(description = "Param Transaction") @RequestParam(value = "transaction") String transaction
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.countTask(RequestContext.of(cid, uid), transaction));
@@ -447,6 +447,23 @@ public class InvHeaderController {
         try {
             invHeaderService.finishRequest(RequestContext.of(cid, uid), status, request);
             return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/post-goods-issue")
+    @Operation(summary = "Retry posting a released GI after its Picking executions are complete")
+    @ActionMapping(action = Permission.UPDATE)
+    public ResponseEntity<?> postGoodsIssue(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    invHeaderService.postReleasedGoodsIssueIfReady(
+                            RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -121,6 +121,18 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
 
+    @Builder.Default
+    @Schema(description = "Số lượng đã được lập kế hoạch trong các tác vụ cất hàng còn hiệu lực")
+    BigDecimal plannedPutAwayQuantity = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Schema(description = "Số lượng thực tế đã cất theo executedQuantity của tác vụ cất hàng")
+    BigDecimal putAwayQuantity = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Schema(description = "Số lượng còn chưa cất: max(quantity - putAwayQuantity, 0)")
+    BigDecimal remainingPutAwayQuantity = BigDecimal.ZERO;
+
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 

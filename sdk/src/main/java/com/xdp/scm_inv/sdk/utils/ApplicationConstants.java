@@ -17,6 +17,7 @@ import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MessageContext;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
@@ -250,6 +251,11 @@ public class ApplicationConstants extends Constants {
         DIRECT, PO, PROD, RETURN, SUB, ICR
     }
 
+    /** Legacy transfer subtype retained for historical and WMS compatibility. */
+    public enum TRN {
+        IN
+    }
+
     @Getter
     public enum AdjustType {
         IN("IN"), // Kiem ke
@@ -348,6 +354,7 @@ public class ApplicationConstants extends Constants {
         ADJ("ADJ"),
         ADJ_IN("ADJ-IN"),
         ADJ_OUT("ADJ-OUT"),
+        TRN("TRN"),
         INV_TRN("INV-TRN"),
         TRANSFER("TRANSFER"),
         // Mua hang
@@ -389,7 +396,7 @@ public class ApplicationConstants extends Constants {
 
         // Điều chuyển kho (xử lý riêng)
         public static final List<String> TRANSFER_TYPES = List.of(
-                TRANSFER.getValue()
+                TRN.getValue(), TRANSFER.getValue()
         );
     }
 
@@ -846,8 +853,10 @@ public class ApplicationConstants extends Constants {
         SO("SO"),
         DO("DO"),
         GI("GI"),
+        TRN("TRN"),
         TRANSFER("TRANSFER"),
         REQ_GI("REQ_GI"),
+        REQ_TRN("REQ_TRN"),
         REQ_TRANSFER("REQ_TRANSFER");
 
         private final String value;
@@ -1601,6 +1610,44 @@ public class ApplicationConstants extends Constants {
         item_packaging_transaction_uom_mismatch("12030", "item_packaging.transaction.uom.mismatch", "item_packaging.transaction.uom.mismatch"),
         item_packaging_transaction_barcode_mismatch("12031", "item_packaging.transaction.barcode.mismatch", "item_packaging.transaction.barcode.mismatch"),
 
+        // Serial
+        serial_validate_not_found_transaction("15001", "serial.validate.transaction.not_found", "serial.validate.transaction.not_found"),
+        serial_validate_not_found_transaction_history("15002", "serial.validate.transaction_history.not_found", "serial.validate.transaction_history.not_found"),
+        serial_validate_cancel_not_found_source_header("15003", "serial.validate.cancel.source_header.not_found", "serial.validate.cancel.source_header.not_found"),
+        serial_validate_cancel_not_found_transaction("15004", "serial.validate.cancel.transaction.not_found", "serial.validate.cancel.transaction.not_found"),
+        serial_validate_cancel_not_found_inventory("15005", "serial.validate.cancel.inventory.not_found", "serial.validate.cancel.inventory.not_found"),
+        serial_validate_cancel_inventory_exists("15006", "serial.validate.cancel.inventory.exists", "serial.validate.cancel.inventory.exists"),
+        serial_validate_cancel_not_found_master("15007", "serial.validate.cancel.master.not_found", "serial.validate.cancel.master.not_found"),
+        serial_validate_import_not_found_header("15008", "serial.validate.import.header.not_found", "serial.validate.import.header.not_found"),
+        serial_validate_import_invalid_header_type("15009", "serial.validate.import.header_type.invalid", "serial.validate.import.header_type.invalid"),
+        serial_validate_import_not_found_draft("15010", "serial.validate.import.draft.not_found", "serial.validate.import.draft.not_found"),
+        serial_validate_import_not_found_transaction("15011", "serial.validate.import.transaction.not_found", "serial.validate.import.transaction.not_found"),
+        serial_validate_import_not_enough_quantity("15012", "serial.validate.import.quantity.not_enough", "serial.validate.import.quantity.not_enough"),
+        serial_validate_import_not_found_master("15013", "serial.validate.import.master.not_found", "serial.validate.import.master.not_found"),
+        serial_validate_import_required_item_code("15014", "serial.validate.import.item_code.required", "serial.validate.import.item_code.required"),
+        serial_validate_import_required_serial_code("15015", "serial.validate.import.serial_code.required", "serial.validate.import.serial_code.required"),
+        serial_validate_import_duplicate_serial_code("15016", "serial.validate.import.serial_code.duplicate", "serial.validate.import.serial_code.duplicate"),
+        serial_validate_import_not_found_item("15017", "serial.validate.import.item.not_found", "serial.validate.import.item.not_found"),
+        serial_validate_import_item_not_required("15018", "serial.validate.import.item.not_required", "serial.validate.import.item.not_required"),
+        serial_validate_exists_code("15019", "serial.validate.code.exists", "serial.validate.code.exists"),
+        serial_validate_not_enough_inventory("15020", "serial.validate.inventory.not_enough", "serial.validate.inventory.not_enough"),
+        serial_validate_not_found_lot_transaction("15021", "serial.validate.lot_transaction.not_found", "serial.validate.lot_transaction.not_found"),
+        serial_validate_required_quantity("15022", "serial.validate.quantity.required", "serial.validate.quantity.required"),
+        serial_validate_invalid_quantity_positive("15023", "serial.validate.quantity.positive", "serial.validate.quantity.positive"),
+        serial_validate_invalid_quantity_integer("15024", "serial.validate.quantity.integer", "serial.validate.quantity.integer"),
+        serial_validate_required_item_id("15025", "serial.validate.item_id.required", "serial.validate.item_id.required"),
+        serial_validate_not_found_item("15026", "serial.validate.item.not_found", "serial.validate.item.not_found"),
+        serial_validate_transfer_required_ref_code("15027", "serial.validate.transfer.ref_code.required", "serial.validate.transfer.ref_code.required"),
+        serial_validate_transfer_required_source("15028", "serial.validate.transfer.source.required", "serial.validate.transfer.source.required"),
+        serial_validate_transfer_required_target("15029", "serial.validate.transfer.target.required", "serial.validate.transfer.target.required"),
+        serial_validate_transfer_invalid_pair("15030", "serial.validate.transfer.pair.invalid", "serial.validate.transfer.pair.invalid"),
+        serial_validate_transfer_transaction_mismatch("15031", "serial.validate.transfer.transaction.mismatch", "serial.validate.transfer.transaction.mismatch"),
+        serial_validate_transfer_not_found_transaction("15032", "serial.validate.transfer.transaction.not_found", "serial.validate.transfer.transaction.not_found"),
+        serial_validate_transfer_item_mismatch("15033", "serial.validate.transfer.item.mismatch", "serial.validate.transfer.item.mismatch"),
+        serial_validate_transfer_quantity_mismatch("15034", "serial.validate.transfer.quantity.mismatch", "serial.validate.transfer.quantity.mismatch"),
+        serial_validate_inventory_position_changed("15035", "serial.validate.inventory.position_changed", "serial.validate.inventory.position_changed"),
+        serial_validate_import_not_found_item_draft("15036", "serial.validate.import.item_draft.not_found", "serial.validate.import.item_draft.not_found"),
+
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
         wms_config_validate_not_equals_enable_request_planning("11323", "wms_config.validate.not_equals.enable_request_planning", "wms_config.validate.not_equals.enable_request_planning"),
@@ -1828,6 +1875,7 @@ public class ApplicationConstants extends Constants {
     public enum WmsRequestType {
         REQ_GR("REQ-GR", "Yêu cầu Nhập kho"),
         REQ_GI("REQ-GI", "Yêu cầu Xuất kho"),
+        REQ_TRN("REQ-TRN", "Yêu cầu Điều chuyển"),
         REQ_TRANSFER("REQ-TRANSFER", "Yêu cầu Điều chuyển"),
         REQ_ADJ("REQ-ADJ", "Yêu cầu Điều chỉnh"),
         REQ_AUD("REQ-AUD", "Yêu cầu Kiểm kê");
@@ -1859,6 +1907,7 @@ public class ApplicationConstants extends Constants {
         GR("GR"),
         GI("GI"),
         REQ_GI("REQ-GI"),
+        TRN("TRN"),
         ADJ("ADJ");
 
         private final String code;

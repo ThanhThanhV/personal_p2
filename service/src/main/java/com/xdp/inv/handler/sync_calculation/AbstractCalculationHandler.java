@@ -56,10 +56,10 @@ public abstract class AbstractCalculationHandler {
             ApplicationConstants.STATUS_APPROVED
     );
 
-    Set<Integer> checkCancelStatuses = Set.of(
+    /*Set<Integer> checkCancelStatuses = Set.of(
             ApplicationConstants.STATUS_NEW,
             ApplicationConstants.STATUS_PENDING
-    );
+    );*/
 
     @Autowired
     protected InvHeaderCustomRepo invHeaderCustomRepo;
@@ -101,9 +101,6 @@ public abstract class AbstractCalculationHandler {
     protected LotHistoryCustomRepo lotHistoryCustomRepo;
 
     @Autowired
-    protected CodeGeneratorService codeGeneratorService;
-
-    @Autowired
     protected LotService lotService;
 
     @Autowired
@@ -125,16 +122,10 @@ public abstract class AbstractCalculationHandler {
     protected ConfigService configService;
 
     @Autowired
-    protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
-
-    @Autowired
-    protected SharedRefUsageSoAPI sharedRefUsageSoAPI;
-
-    @Autowired
     protected TenantManager tenantManager;
 
-    @Autowired
-    protected ApplicationEventPublisher eventPublisher;
+    /*@Autowired
+    protected ApplicationEventPublisher eventPublisher;*/
 
     @Autowired
     protected IntegrationService integrationService;
@@ -286,6 +277,11 @@ public abstract class AbstractCalculationHandler {
             localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
 
             log.info("---> [SAVE][TX] localTransaction={} (true=manual commit, false=Spring TX commit)", localTransaction);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
 
             if (localTransaction) {
                 connection.setAutoCommit(false);

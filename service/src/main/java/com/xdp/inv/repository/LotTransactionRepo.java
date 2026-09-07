@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.PickItem;
+import com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
@@ -25,7 +26,16 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
+    List<LotTransaction> findAllByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
+
+    Stream<LotTransaction> streamAllByCompanyIdAndInvHeaderIdIn(
+            Long companyId,
+            Set<Long> invHeaderIds
+    );
+
     Stream<LotTransaction> findByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
+
+    List<LotTransaction> findAllByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
     /**
      * Lấy snapshot giá chuẩn đã gắn với lớp giá/lô. Sắp xếp cũ nhất trước để một lô
@@ -364,9 +374,10 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                   AND h.transDate BETWEEN :fromDate AND :toDate
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
-            """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
-                                                        @Param("fromDate") Instant fromDate,
-                                                        @Param("toDate") Instant toDate);
+            """)
+    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
+                                         @Param("fromDate") Instant fromDate,
+                                         @Param("toDate") Instant toDate);
 
     @Query("""
             SELECT COALESCE(SUM(lt.quantity), 0)
@@ -421,15 +432,163 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("lotIds") Set<Long> lotIds
     );
 
+    @Query("""
+                SELECT lt
+                FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Site site ON site.id = lt.siteId
+                    LEFT JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+                    LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
+                WHERE lt.companyId = :cid
+                  AND (
+                      (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR COALESCE(:keyword, '#') = '#')
+                  )
+                  AND (it.code = :itemCode OR :itemCode = '#')
+                  AND (lm.code = :lotCode OR :lotCode = '#')
+                  AND (lt.status = :status)
+                ORDER BY lt.createDate ASC
+            """)
+    Page<LotTransaction> searchMobile(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
+            @Param("lotCode") String lotCode,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT lt.refCode
+            FROM LotTransaction lt
+                LEFT JOIN Item it ON it.id = lt.itemId
+                LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+            WHERE lt.companyId = :cid
+              AND (
+                  LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR COALESCE(:keyword, '#') = '#'
+              )
+              AND (it.code = :itemCode OR :itemCode = '#')
+              AND (lm.code = :lotCode OR :lotCode = '#')
+              AND (lt.status = :status OR :status = -1)
+            GROUP BY lt.refCode
+            ORDER BY MIN(lt.createDate) ASC
+            """)
+    Page<String> searchMobileRefCode(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
+            @Param("lotCode") String lotCode,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO(
+                lt.transCode,
+                lm.available,
+                lt.quantity,
+                lt.unitCost,
+                lt.unit,
+                warehouse.code,
+                site.code,
+                location.code,
+                lt.warehouseId,
+                lt.siteId,
+                location.id,
+                lt.refType,
+                lt.refCode
+            )
+            FROM LotTransaction lt
+                LEFT JOIN Item it ON it.id = lt.itemId
+                LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
+                JOIN Site site ON site.id = lt.siteId
+                JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+            WHERE lt.refCode IN (:refCodes)
+            """)
+    List<LotTransactionMobileDTO> findByRefCodeIn(
+            @Param("refCodes") List<String> refCodes
+    );
+
+    @Query("""
+            SELECT lt.refCode
+            FROM LotTransaction lt
+                LEFT JOIN Item it ON it.id = lt.itemId
+                LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                JOIN InvHeader header ON header.id = lt.invHeaderId
+            WHERE lt.companyId = :cid
+              AND (
+                  LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(header.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR COALESCE(:keyword, '#') = '#'
+              )
+              AND (lt.status = :status OR :status = -1)
+            GROUP BY lt.refCode
+            ORDER BY MIN(lt.createDate) ASC
+            """)
+    Page<String> searchTransferMobileRefCode(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO(
+                lt.transCode,
+                header.status,
+                header.documentNo,
+                header.documentDate,
+                header.transDate,
+                lt.createBy,
+                header.totalAmount,
+                lm.available,
+                lt.quantity,
+                lt.unitCost,
+                lt.unit,
+                warehouse.code,
+                site.code,
+                location.code,
+                lt.warehouseId,
+                lt.siteId,
+                location.id,
+                lt.refType,
+                lt.refCode
+            )
+            FROM LotTransaction lt
+                LEFT JOIN Item it ON it.id = lt.itemId
+                LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
+                JOIN Site site ON site.id = lt.siteId
+                JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+                JOIN InvHeader header ON header.id = lt.invHeaderId
+            WHERE lt.refCode IN (:refCodes)
+            """)
+    List<LotTransactionMobileDTO> findTransferByRefCodeIn(
+            @Param("refCodes") List<String> refCodes
+    );
+
+
     /**
      * Lấy inbound/outbound SL+GT từ lot_transaction cho phiếu TRANSFER khác site.
-     *
+     * <p>
      * Chỉ gọi với các inv_header_id của phiếu TRANSFER đã xác định là khác site
      * (COUNT(DISTINCT site_id) > 1 trong cùng 1 phiếu).
-     *
+     * <p>
      * ref_type = 'source' → hàng xuất khỏi site đó (outbound)
      * ref_type = 'target' → hàng nhập vào site đó (inbound)
-     *
+     * <p>
      * Kết quả: [item_id, site_id, inbound_qty, inbound_amt, outbound_qty, outbound_amt]
      */
     @Query(value = """
@@ -458,10 +617,10 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) TRANSFER khác site vào 1 query.
      * CTE phát hiện header có COUNT(DISTINCT site_id) > 1, sau đó aggregate gap+period cùng lúc.
-     *
+     * <p>
      * Kết quả: [item_id, site_id,
-     *           gap_inbound_qty, gap_inbound_amt, gap_outbound_qty, gap_outbound_amt,
-     *           period_inbound_qty, period_inbound_amt, period_outbound_qty, period_outbound_amt]
+     * gap_inbound_qty, gap_inbound_amt, gap_outbound_qty, gap_outbound_amt,
+     * period_inbound_qty, period_inbound_amt, period_outbound_qty, period_outbound_amt]
      */
     @Query(value = """
             WITH diff_site_headers AS (
@@ -518,7 +677,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Tìm các inv_header_id của phiếu TRANSFER khác site trong khoảng thời gian.
      * Khác site = phiếu có COUNT(DISTINCT site_id) > 1 trong lot_transaction.
-     *
+     * <p>
      * Kết quả: danh sách inv_header_id cần xử lý TRANSFER khác site.
      */
     @Query(value = """
@@ -548,9 +707,9 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Trả về từng dòng TRANSFER khác site trong khoảng [fromDate, toDate) cho stock card.
      * CTE phát hiện header có COUNT(DISTINCT site_id) > 1.
-     *
+     * <p>
      * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
-     *           qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
+     * qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
      */
     @Query(value = """
             WITH diff_site_headers AS (

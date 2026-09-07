@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
@@ -24,6 +25,9 @@ public class TransactionProcessor {
     @Autowired
     private List<BaseTransactionHandler<? extends BaseTransactionDTO>> handlers;
 
+    @Autowired
+    private ItemWarehouseAllocationService itemWarehouseAllocationService;
+
     @SuppressWarnings("unchecked")
     public <H extends BaseTransactionDTO> Map<Long, List<InfoMessageDTO>> process(
             RequestContext context,
@@ -43,6 +47,15 @@ public class TransactionProcessor {
         }
         if (handlers == null || handlers.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
+        if (ApplicationConstants.TransactionType.GI.getValue().equals(invHeader.getTransaction())
+                && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(invHeader.getRequestSourceType())) {
+            itemWarehouseAllocationService.normalizeRequestGiStorage(
+                    context,
+                    invHeader,
+                    request.getTransactions()
+            );
         }
         BaseTransactionHandler<H> handler = (BaseTransactionHandler<H>) handlers.stream()
                 .filter(h -> h.getTypes().stream().anyMatch(t -> {

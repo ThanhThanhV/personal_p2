@@ -45,13 +45,32 @@ public class RedisLockService {
                     cid, itemCode, siteCode);
         }
 
+        public static String itemSite(Long cid, Long itemId, Long siteId) {
+            return String.format("lock:company_id:%d:item_site:%d:%d", cid, itemId, siteId);
+        }
+
         public static String itemWarehouse(Long cid, String itemCode, String siteCode, String warehouseCode) {
             return String.format("lock:company_id:%d:item_code:%s:site_code:%s:warehouse_code:%s",
                     cid, itemCode, siteCode, warehouseCode);
         }
 
+        public static String itemWarehouse(
+                Long cid,
+                Long itemId,
+                Long siteId,
+                Long warehouseId,
+                Long locationId
+        ) {
+            return String.format("lock:company_id:%d:item_warehouse:%d:%d:%d:%s",
+                    cid, itemId, siteId, warehouseId, String.valueOf(locationId));
+        }
+
         public static String lot(Long cid, String lotCode) {
             return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
+        }
+
+        public static String lot(Long cid, Long lotId) {
+            return String.format("lock:company_id:%d:lot_id:%d", cid, lotId);
         }
 
         public static String invHeader(Long cid, Long headerId) {
@@ -62,8 +81,48 @@ public class RedisLockService {
         public static String grPoMigration(Long cid) {
             return String.format("lock:migration:gr-po:company:%d", cid);
         }
-    }
 
+        public static String wmsTask(Long cid, Long taskId) {
+            return String.format("lock:company_id:%d:wms_task:%d", cid, taskId);
+        }
+
+        public static String wmsRequest(Long cid, Long requestId) {
+            return String.format("lock:company_id:%d:wms_request:%d", cid, requestId);
+        }
+
+        public static String wmsRequestCode(Long cid, String requestCode) {
+            return String.format("lock:company_id:%d:wms_request_code:%s", cid, requestCode);
+        }
+
+        public static String wmsSourceLine(Long cid, String refType, Long refId) {
+            return String.format("lock:company_id:%d:wms_source:%s:%d", cid, refType, refId);
+        }
+
+        public static String wmsSourceHeader(Long cid, String refType, String refCode) {
+            return String.format("lock:company_id:%d:wms_source_header:%s:%s",
+                    cid, refType, refCode);
+        }
+
+        public static String wmsPickingPool(
+                Long cid,
+                Long siteId,
+                Long warehouseId,
+                Long itemId
+        ) {
+            return String.format(
+                    "lock:company_id:%d:wms_picking_pool:%d:%d:%d",
+                    cid,
+                    siteId,
+                    warehouseId,
+                    itemId
+            );
+        }
+
+        public static String itemLocation(Long cid, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId) {
+            return String.format("lock:company_id:%d:item_location:%d:%d:%d:%d:%s",
+                    cid, siteId, warehouseId, locationId, itemId, String.valueOf(lotId));
+        }
+    }
     /**
      * Khóa các writer của Item trên mọi pod và chỉ nhả sau khi transaction commit/rollback.
      * Watchdog của Redisson tự gia hạn; retry chỉ dành cho bước lấy khóa, không chạy lại nghiệp vụ.
@@ -172,6 +231,7 @@ public class RedisLockService {
 
         while (true) {
             List<RLock> locks = new ArrayList<>();
+            boolean actionStarted = false;
             try {
                 // Sort keys to ensure consistent lock order and prevent deadlocks
                 List<String> sortedKeys = keys.stream().sorted().toList();
@@ -179,16 +239,20 @@ public class RedisLockService {
                 for (String key : sortedKeys) {
                     RLock lock = redissonClient.getLock(key);
 
-                    boolean locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
+                    // Không truyền leaseTime để Redisson watchdog tự gia hạn khóa khi
+                    // transaction hợp lệ chạy lâu hơn ngưỡng mặc định.
+                    boolean locked = lock.tryLock(WAIT_TIME, TimeUnit.SECONDS);
 
                     if (!locked) {
-                        throw new BusinessException("---> Cannot acquire lock: " + key);
+                        throw new BusinessException(
+                                ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, key);
                     }
 
                     locks.add(lock);
                 }
 
                 // all locks acquired
+                actionStarted = true;
                 return action.get();
 
             } catch (Exception e) {
@@ -196,7 +260,29 @@ public class RedisLockService {
 
                 log.warn("MultiLock retry {} / {} for keys {}", attempt, retryTimes, keys);
 
-                // Release in reverse order to avoid potential deadlocks
+                // Validation/business failures from the protected transaction must not be
+                // converted into lock failures or retried.
+                if (actionStarted && e instanceof RuntimeException runtimeException) {
+                    throw runtimeException;
+                }
+
+                if (attempt > retryTimes) {
+                    log.error("---> MultiLock FAILED after {} attempts: {}", retryTimes, keys);
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, keys);
+                }
+
+                try {
+                    Thread.sleep(waitMillis);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.wms_lock_validate_invalid_retry);
+                }
+
+            } finally {
+                // Luôn nhả toàn bộ khóa sau action thành công hoặc thất bại.
+                // Đảo thứ tự để đối xứng với thứ tự acquire và tránh deadlock.
                 Collections.reverse(locks);
                 for (RLock lock : locks) {
                     try {
@@ -208,18 +294,6 @@ public class RedisLockService {
                     }
                 }
 
-                if (attempt > retryTimes) {
-                    log.error("---> MultiLock FAILED after {} attempts: {}", retryTimes, keys);
-                    throw new BusinessException("---> MultiLock FAILED after " + retryTimes + " attempts: " + keys, e);
-                }
-
-                try {
-                    Thread.sleep(waitMillis);
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                    throw new BusinessException("---> Retry interrupted", ex);
-                }
-
             }
         }
     }
@@ -229,10 +303,13 @@ public class RedisLockService {
 
         boolean locked = false;
         try {
-            locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
+            // Watchdog giữ khóa khi action còn chạy, tránh node khác đi vào critical
+            // section chỉ vì transaction vượt một lease time cố định.
+            locked = lock.tryLock(WAIT_TIME, TimeUnit.SECONDS);
 
             if (!locked) {
-                throw new BusinessException("---> Cannot acquire lock: " + key);
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, key);
             }
 
             log.debug("LOCK ACQUIRED: {}", key);
@@ -240,7 +317,8 @@ public class RedisLockService {
             return action.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new BusinessException("---> Lock interrupted: " + key, e);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_lock_validate_invalid_retry);
         } finally {
             if (locked && lock.isHeldByCurrentThread()) {
                 lock.unlock();

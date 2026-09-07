@@ -131,6 +131,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         });
         log.info("---> [B3-GR] [B3e] → {} accounting entries built", invAccountingDTOs.size());
 
+        headerDTO.setTransactions(invTransactionDTOs);
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)

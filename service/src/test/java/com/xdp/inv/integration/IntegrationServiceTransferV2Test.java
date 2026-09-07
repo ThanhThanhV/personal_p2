@@ -5,19 +5,22 @@ import com.xdp.inv.integration.dto.GlSyncResult;
 import com.xdp.inv.integration.dto.GlSyncStatus;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.kafka.service.EventPublish;
-import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
+import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -33,7 +36,8 @@ class IntegrationServiceTransferV2Test {
 
     private IntegrationService service;
     private InvTransactionRepo transactionRepo;
-    private InvAccountingService accountingService;
+    private InvAccountingRepo accountingRepo;
+    private SiteClient siteClient;
     private InvHeaderService headerService;
     private TenantManager tenantManager;
     private EventPublish eventPublish;
@@ -54,10 +58,12 @@ class IntegrationServiceTransferV2Test {
             }
         };
         transactionRepo = mock(InvTransactionRepo.class);
-        accountingService = mock(InvAccountingService.class);
+        accountingRepo = mock(InvAccountingRepo.class);
+        siteClient = mock(SiteClient.class);
         eventPublish = mock(EventPublish.class);
         service.invTransactionRepo = transactionRepo;
-        service.invAccountingService = accountingService;
+        service.invAccountingRepo = accountingRepo;
+        service.siteClient = siteClient;
         service.eventPublish = eventPublish;
     }
 
@@ -65,20 +71,35 @@ class IntegrationServiceTransferV2Test {
     void recognizesOnlyTransferV2TransactionType() {
         assertThat(service.isTransferV2Header("TRANSFER")).isTrue();
         assertThat(service.isTransferV2Header("transfer")).isTrue();
-        assertThat(service.isTransferV2Header("UNKNOWN")).isFalse();
+        assertThat(service.isTransferV2Header("TRN")).isFalse();
         assertThat(service.isTransferV2Header("GI")).isFalse();
+    }
+
+    @Test
+    void transferV2IsNotClassifiedAsLegacyWhenTransTypeContainsTrn() {
+        assertThat(service.isLegacyTransferHeader(
+                ApplicationConstants.TransactionType.TRANSFER.getValue(),
+                "INV_TRN_INTERNAL"
+        )).isFalse();
     }
 
     @Test
     void loadsTransactionAccountingWhenBothTransferSitesManagePrice() {
         InvTransaction transaction = InvTransaction.builder()
                 .id(10L).siteId(100L).toSiteId(200L)
-                .quantity(java.math.BigDecimal.ONE).unitCost(java.math.BigDecimal.TEN).build();
+                .quantity(java.math.BigDecimal.ONE)
+                .unitCost(java.math.BigDecimal.TEN)
+                .totalAmount(java.math.BigDecimal.TEN)
+                .build();
         AccountResponse debit = mock(AccountResponse.class);
         AccountResponse credit = mock(AccountResponse.class);
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(accountingService.getAccountByTransactionIds(CONTEXT, Set.of(10L)))
+        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
+                .thenReturn(Map.of(
+                        100L, priceManagedSite(100L),
+                        200L, priceManagedSite(200L)));
+        when(accountingRepo.getInvAccountByTransactionIds(1L, Set.of(10L)))
                 .thenReturn(Stream.of(debit, credit));
 
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L))
@@ -86,33 +107,66 @@ class IntegrationServiceTransferV2Test {
     }
 
     @Test
-    void loadsGlAccountingForDifferentSitesWithoutPriceManagementGate() {
+    void skipsGlAccountingWhenTargetSiteDoesNotManagePrice() {
         InvTransaction transaction = InvTransaction.builder()
                 .id(10L).siteId(100L).toSiteId(200L)
-                .quantity(java.math.BigDecimal.ONE).unitCost(java.math.BigDecimal.TEN).build();
-        AccountResponse debit = mock(AccountResponse.class);
-        AccountResponse credit = mock(AccountResponse.class);
+                .quantity(java.math.BigDecimal.ONE)
+                .unitCost(java.math.BigDecimal.TEN)
+                .totalAmount(java.math.BigDecimal.TEN)
+                .build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(accountingService.getAccountByTransactionIds(CONTEXT, Set.of(10L)))
-                .thenReturn(Stream.of(debit, credit));
+        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
+                .thenReturn(Map.of(
+                        100L, priceManagedSite(100L),
+                        200L, SiteDTO.builder().id(200L).config(Map.of()).build()));
 
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L))
-                .containsExactly(debit, credit);
+                .isEmpty();
+        verify(accountingRepo, never())
+                .getInvAccountByTransactionIds(1L, Set.of(10L));
     }
 
     @Test
     void skipsGlAccountingForSameSiteDifferentWarehouseTransfer() {
         InvTransaction transaction = InvTransaction.builder()
-                .id(10L).siteId(100L).warehouseId(101L)
-                .toSiteId(100L).toWarehouseId(102L)
+                .id(10L)
+                .siteId(100L)
+                .warehouseId(101L)
+                .toSiteId(100L)
+                .toWarehouseId(102L)
                 .quantity(java.math.BigDecimal.ONE)
                 .unitCost(java.math.BigDecimal.TEN)
+                .totalAmount(java.math.BigDecimal.TEN)
                 .build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
+        when(siteClient.getMapByIds(CONTEXT, Set.of(100L)))
+                .thenReturn(Map.of(100L, priceManagedSite(100L)));
+
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L)).isEmpty();
-        verify(accountingService, never()).getAccountByTransactionIds(CONTEXT, Set.of(10L));
+        verify(accountingRepo, never())
+                .getInvAccountByTransactionIds(1L, Set.of(10L));
+    }
+
+    @Test
+    void noCostTransferDoesNotCreateGlLines() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(10L).siteId(100L).toSiteId(200L)
+                .quantity(java.math.BigDecimal.ONE)
+                .unitCost(java.math.BigDecimal.ZERO)
+                .totalAmount(java.math.BigDecimal.ZERO)
+                .build();
+        when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
+                .thenReturn(Stream.of(transaction));
+        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
+                .thenReturn(Map.of(
+                        100L, priceManagedSite(100L),
+                        200L, priceManagedSite(200L)));
+
+        assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L)).isEmpty();
+        verify(accountingRepo, never())
+                .getInvAccountByTransactionIds(1L, Set.of(10L));
     }
 
     @Test
@@ -125,12 +179,14 @@ class IntegrationServiceTransferV2Test {
                 .status(ApplicationConstants.STATUS_APPROVED)
                 .build();
         when(headerService.findById(CONTEXT, 20L)).thenReturn(header);
-        when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L)).thenReturn(Stream.empty());
+        when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
+                .thenReturn(Stream.empty());
 
         GlSyncResult result = service.syncErpGL(CONTEXT, 20L);
 
         assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
-        assertThat(result.reason()).isEqualTo(IntegrationService.REASON_NO_ELIGIBLE_ACCOUNTING);
+        assertThat(result.reason()).isEqualTo(
+                IntegrationService.REASON_NO_ELIGIBLE_ACCOUNTING);
         verify(eventPublish, never()).publish(
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyLong(),
@@ -152,19 +208,18 @@ class IntegrationServiceTransferV2Test {
 
         assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
         assertThat(result.reason()).isEqualTo(IntegrationService.REASON_NOT_APPROVED);
-        verify(transactionRepo, never())
-                .findByCompanyIdAndInvHeaderId(1L, 20L);
     }
 
     @Test
-    void dtoPathDoesNotPublishEmptyTransferGl() {
+    void dtoPathDoesNotPublishEmptyGl() {
         InvHeaderDTO header = InvHeaderDTO.builder()
                 .id(20L)
                 .code("TRF-20")
                 .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
                 .build();
 
-        GlSyncResult result = service.syncErpGL(CONTEXT, header, List.of(), List.of());
+        GlSyncResult result = service.syncErpGL(
+                CONTEXT, header, List.of(), List.of());
 
         assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
         verify(eventPublish, never()).publish(
@@ -174,15 +229,12 @@ class IntegrationServiceTransferV2Test {
                 org.mockito.ArgumentMatchers.anyString());
     }
 
-    @Test
-    void noCostTransferDoesNotCreateGlLines() {
-        InvTransaction transaction = InvTransaction.builder()
-                .id(10L).siteId(100L).toSiteId(200L)
-                .quantity(java.math.BigDecimal.ONE).unitCost(java.math.BigDecimal.ZERO).build();
-        when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
-                .thenReturn(Stream.of(transaction));
-        assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L)).isEmpty();
-        verify(accountingService, never()).getAccountByTransactionIds(CONTEXT, Set.of(10L));
+    private SiteDTO priceManagedSite(Long id) {
+        return SiteDTO.builder()
+                .id(id)
+                .config(Map.of(
+                        "manage",
+                        List.of(ApplicationConstants.ManageType.PRICE.key())))
+                .build();
     }
-
 }

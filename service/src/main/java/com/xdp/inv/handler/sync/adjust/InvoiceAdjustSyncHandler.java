@@ -155,6 +155,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                     context, transaction, postableAccountCodes, "InvoiceAdjustSyncHandler.transaction");
         });
 
+        headerDTO.setTransactions(invTransactionDTOs);
+        headerDTO.setLotTransactions(lotTransactionDTOByMap.values().stream().toList());
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)

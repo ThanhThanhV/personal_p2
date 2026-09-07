@@ -9,9 +9,11 @@ import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -48,6 +50,18 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 @Service
 @Slf4j
 public class InvTransactionService {
+
+    private final WmsPutAwayProgressService putAwayProgressService;
+
+    private final InvHeaderRepo invHeaderRepo;
+
+    public InvTransactionService(
+            WmsPutAwayProgressService putAwayProgressService,
+            InvHeaderRepo invHeaderRepo
+    ) {
+        this.putAwayProgressService = putAwayProgressService;
+        this.invHeaderRepo = invHeaderRepo;
+    }
 
     @Autowired
     private LotTransactionRepo lotTransactionRepo;
@@ -420,6 +434,8 @@ public class InvTransactionService {
             return;
         }
 
+        enrichPutAwayProgress(context, list);
+
         Set<String> siteCodes = list.stream()
                 .map(ItemTransactionResponseDTO::getSiteCode)
                 .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
@@ -478,6 +494,65 @@ public class InvTransactionService {
             if (toWarehouse != null) dto.setToWarehouseName(toWarehouse.getName());
             WarehouseLocationDTO toLocation = locationMap.get(dto.getToLocationCode());
             if (toLocation != null) dto.setToLocationName(toLocation.getName());
+        });
+    }
+
+    private void enrichPutAwayProgress(
+            RequestContext context,
+            List<ItemTransactionResponseDTO> transactions
+    ) {
+        Set<Long> headerIds = transactions.stream()
+                .map(ItemTransactionResponseDTO::getInvHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (headerIds.isEmpty()) {
+            return;
+        }
+
+        Set<Long> grHeaderIds;
+        try (Stream<InvHeader> headers =
+                     invHeaderRepo.findByIds(context.getCompanyId(), headerIds)) {
+            grHeaderIds = headers
+                    .filter(header -> ApplicationConstants.TransactionType.GR.getValue()
+                            .equalsIgnoreCase(header.getTransaction()))
+                    .map(InvHeader::getId)
+                    .collect(Collectors.toSet());
+        }
+        if (grHeaderIds.isEmpty()) {
+            return;
+        }
+
+        List<ItemTransactionResponseDTO> grTransactions = transactions.stream()
+                .filter(transaction -> grHeaderIds.contains(transaction.getInvHeaderId()))
+                .toList();
+        Set<Long> transactionIds = grTransactions.stream()
+                .map(ItemTransactionResponseDTO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, WmsPutAwayProgressService.PutAwayProgress> progressByTransaction =
+                putAwayProgressService.getByTransactionIds(
+                        context.getCompanyId(),
+                        transactionIds
+                );
+
+        grTransactions.forEach(transaction -> {
+            WmsPutAwayProgressService.PutAwayProgress progress =
+                    progressByTransaction.get(transaction.getId());
+            BigDecimal planned = progress != null
+                    ? progress.plannedQuantity()
+                    : BigDecimal.ZERO;
+            BigDecimal executed = progress != null
+                    ? progress.executedQuantity()
+                    : BigDecimal.ZERO;
+            BigDecimal received = transaction.getQuantity() != null
+                    ? transaction.getQuantity()
+                    : BigDecimal.ZERO;
+
+            transaction.setPlannedPutAwayQuantity(planned);
+            transaction.setPutAwayQuantity(executed);
+            transaction.setRemainingPutAwayQuantity(
+                    received.subtract(executed).max(BigDecimal.ZERO)
+            );
         });
     }
 

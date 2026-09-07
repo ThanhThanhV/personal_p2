@@ -75,7 +75,7 @@ public class LotTransactionController {
         }
     }*/
 
-    /*@Deprecated
+/*    @Deprecated
     @PutMapping("/process-save-by-transfer/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> processSaveByTransfer(
