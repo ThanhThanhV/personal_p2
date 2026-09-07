@@ -1,9 +1,11 @@
-/*
-package com.xdp.inv.wms.operation.dto;
+package com.xdp.inv.dto.filter;
 
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.util.List;
@@ -14,7 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Payload tìm kiếm Tác vụ Vận hành WMS")
-public class WmsSerialFilter {
+public class SerialFilter {
 
     private String keyword;
 
@@ -44,4 +46,3 @@ public class WmsSerialFilter {
 
 
 }
-*/

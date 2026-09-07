@@ -10,6 +10,7 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.service.SerialService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -57,6 +58,9 @@ public class GICalculationHandler
 
     @Autowired
     private ItemWarehouseAllocationCustomRepo itemWarehouseAllocationCustomRepo;
+
+    @Autowired
+    private SerialService serialService;
 
     @Override
     public String getType() {
@@ -110,6 +114,8 @@ public class GICalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+        // Xu ly serial
+        serialService.processConfirmIssue(context, header.getId());
 
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
@@ -129,7 +135,6 @@ public class GICalculationHandler
         result.setValidate(validate);
         result.setInvTransactions(invTransactions);
         result.setLotTransactions(lotTransactions);
-        result.setValidate(validate);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, false, isThrow);

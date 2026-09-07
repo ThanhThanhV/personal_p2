@@ -22,6 +22,7 @@ import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
+// import com.xdp.inv.integration.TransferSerialDispatcher;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -29,6 +30,7 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+// import com.xdp.inv.service.SerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -109,6 +111,8 @@ public class InvHeaderService {
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
+    // private final SerialService serialService;
+    // final TransferSerialDispatcher transferSerialDispatcher;
     final AccountUsageValidator accountUsageValidator;
 
     private ImportHandlerFactory getImportHandlerFactory() {
@@ -302,6 +306,8 @@ public class InvHeaderService {
 
         dto.setId(header.getId());
 
+        // createSerial(context, header);
+
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -443,6 +449,7 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
         lotTransactionRepo.flush();
+        // updateSerial(context, entity);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -2729,5 +2736,17 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
         }
     }
+
+//    private void createSerial(RequestContext context, InvHeader invHeader) {
+//        if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
+//            transferSerialDispatcher.createDraft(context, invHeader.getId());
+//        }
+//    }
+
+//    private void updateSerial(RequestContext context, InvHeader invHeader) {
+//        if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
+//            transferSerialDispatcher.updateDraft(context, invHeader.getId());
+//        }
+//    }
 
 }

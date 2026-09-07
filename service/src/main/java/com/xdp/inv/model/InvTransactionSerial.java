@@ -1,10 +1,11 @@
-package com.xdp.inv.wms.operation.model;
+package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -12,6 +13,7 @@ import lombok.experimental.SuperBuilder;
 import java.math.BigDecimal;
 
 @Entity
+@Table(name = "inv_transaction_serial")
 @Getter
 @Setter
 @SuperBuilder
@@ -20,54 +22,30 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class WmsInvTransactionSerial extends PersistableEntity<Long> {
+public class InvTransactionSerial extends PersistableEntity<Long> {
 
     @Id
     Long id;
 
-    @Column(name = "item_id")
-    private Long itemId;
-
-    @Column(name = "header_id")
-    private Long headerId;
-
-    @Column(name = "transaction_id")
+    @Column(name = "transaction_id", nullable = false)
     private Long transactionId;
 
-    @Column(name = "serial_id")
+    @Column(name = "serial_id", nullable = false)
     private Long serialId;
 
-    @Column(name = "quantity")
+    @Column(name = "quantity", nullable = false)
     @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
 
-    @Column(name = "site_id")
+    @Column(name = "site_id", nullable = false)
     private Long siteId;
 
-    @Column(name = "warehouse_id")
+    @Column(name = "warehouse_id", nullable = false)
     private Long warehouseId;
 
-    @Column(name = "location_id")
+    @Column(name = "location_id", nullable = false)
     private Long locationId;
 
-    @Column(name = "lot_id")
+    @Column(name = "lot_id", nullable = false)
     private Long lotId;
-
-    @Column(name = "state")
-    private String state;
-
-    // transfer transaction only
-    @Column(name = "to_site_id")
-    private Long toSiteId;
-
-    @Column(name = "to_warehouse_id")
-    private Long toWarehouseId;
-
-    @Column(name = "to_location_id")
-    private Long toLocationId;
-
-    @Column(name = "to_lot_id")
-    private Long toLotId;
-
-
 }
