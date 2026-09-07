@@ -1,12 +1,9 @@
-/*
-package com.xdp.inv.wms.operation.controller;
+package com.xdp.inv.controller;
 
-import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.utils.ApplicationPermission;
-import com.xdp.inv.wms.operation.dto.WmsSerialFilter;
-import com.xdp.inv.wms.operation.dto.WmsTaskSearch;
-import com.xdp.inv.wms.operation.service.WmsSerialService;
+import com.xdp.inv.dto.filter.SerialFilter;
+import com.xdp.inv.service.SerialService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -24,10 +21,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/wms/serial")
 @RequiredArgsConstructor
 @Slf4j
-@Tag(name = "WmsSerialController", description = "WmsSerialController")
-public class WmsSerialController {
+@Tag(name = "SerialController", description = "SerialController")
+public class SerialController {
 
-    private final WmsSerialService wmsSerialService;
+    private final SerialService serialService;
 
     @PostMapping("/search-by-header")
     @Operation(summary = "Search serial by header")
@@ -35,11 +32,11 @@ public class WmsSerialController {
     public ResponseEntity<?> searchByHeader(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Search payload DTO") @RequestBody(required = false) WmsSerialFilter filter,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) SerialFilter filter,
             @Parameter(description = "Pageable configuration") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsSerialService.searchByHeader(RequestContext.of(cid, uid), filter, pageable));
+            return ResponseUtils.handlerSuccess(serialService.searchByHeader(RequestContext.of(cid, uid), filter, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -51,11 +48,11 @@ public class WmsSerialController {
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Search payload DTO") @RequestBody(required = false) WmsSerialFilter filter,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) SerialFilter filter,
             @Parameter(description = "Pageable configuration") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsSerialService.search(RequestContext.of(cid, uid), filter, pageable));
+            return ResponseUtils.handlerSuccess(serialService.search(RequestContext.of(cid, uid), filter, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -70,7 +67,7 @@ public class WmsSerialController {
             @Parameter(description = "Search payload DTO") @RequestParam(required = false) Long serialId
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsSerialService.serialDetails(RequestContext.of(cid, uid), serialId));
+            return ResponseUtils.handlerSuccess(serialService.serialDetails(RequestContext.of(cid, uid), serialId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -84,7 +81,7 @@ public class WmsSerialController {
             @Parameter(description = "Payload Request") @RequestBody ImportSerials request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsSerialService.importData(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(serialService.importData(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -99,11 +96,10 @@ public class WmsSerialController {
             @Parameter(description = "Search payload DTO") @RequestBody(required = false) Long invHeaderId
     ) {
         try {
-            wmsSerialService.updateReceiptSerialDraft(RequestContext.of(cid, uid), invHeaderId);
+            serialService.updateReceiptSerialDraft(RequestContext.of(cid, uid), invHeaderId);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 }
-*/

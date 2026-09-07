@@ -1,9 +1,6 @@
-/*
-package com.xdp.inv.wms.operation.model;
+package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -13,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 @Entity
+@Table(name = "serial")
 @Getter
 @Setter
 @SuperBuilder
@@ -21,7 +19,7 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class WmsSerial extends PersistableEntity<Long> {
+public class Serial extends PersistableEntity<Long> {
 
     @Id
     Long id;
@@ -50,13 +48,13 @@ public class WmsSerial extends PersistableEntity<Long> {
     @Column(name = "state")
     private String state;
 
-    public static WmsSerial of(RequestContext context,
+    public static Serial of(RequestContext context,
                                InvTransaction transaction,
                                Item item,
                                String serialCode,
                                String supplierSerialCode,
                                String state){
-        WmsSerial serial = new WmsSerial();
+        Serial serial = new Serial();
         serial.setId(SnowflakeId.getInstance().nextId());
         serial.setCompanyId(context.getCompanyId());
         serial.setItemId(transaction.getItemId());
@@ -71,4 +69,3 @@ public class WmsSerial extends PersistableEntity<Long> {
     }
 
 }
-*/

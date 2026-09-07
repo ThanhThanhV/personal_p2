@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.dto;
+package com.xdp.inv.dto.response;
 
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.AllArgsConstructor;
@@ -14,7 +14,7 @@ import java.time.Instant;
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class WmsInvTransactionSerialResponse extends XDPBaseDTO {
+public class InvTransactionSerialResponse extends XDPBaseDTO {
 
     private Long id;
 

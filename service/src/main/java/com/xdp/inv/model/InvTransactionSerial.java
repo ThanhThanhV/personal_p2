@@ -1,10 +1,11 @@
-package com.xdp.inv.wms.operation.model;
+package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -12,6 +13,7 @@ import lombok.experimental.SuperBuilder;
 import java.math.BigDecimal;
 
 @Entity
+@Table(name = "inv_transaction_serial")
 @Getter
 @Setter
 @SuperBuilder
@@ -20,7 +22,7 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class WmsInvTransactionSerial extends PersistableEntity<Long> {
+public class InvTransactionSerial extends PersistableEntity<Long> {
 
     @Id
     Long id;

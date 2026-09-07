@@ -1,9 +1,8 @@
-/*
-package com.xdp.inv.wms.operation.repository;
+package com.xdp.inv.repository;
 
-import com.xdp.inv.wms.operation.dto.WmsInvTransactionSerialResponse;
-import com.xdp.inv.wms.operation.dto.WmsSerialByHeaderResponse;
-import com.xdp.inv.wms.operation.model.WmsInvTransactionSerial;
+import com.xdp.inv.dto.response.InvTransactionSerialResponse;
+import com.xdp.inv.dto.response.SerialByHeaderResponse;
+import com.xdp.inv.model.InvTransactionSerial;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,18 +15,18 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Repository
-public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionSerial, Long> {
+public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial, Long> {
 
-    List<WmsInvTransactionSerial> findByCompanyIdAndTransactionIdAndState(Long companyId,
+    List<InvTransactionSerial> findByCompanyIdAndTransactionIdAndState(Long companyId,
                                                                           Long transactionId,
                                                                           String state);
 
-    List<WmsInvTransactionSerial> findByCompanyIdAndTransactionIdIn(Long companyId, List<Long> transactionIds);
+    List<InvTransactionSerial> findByCompanyIdAndTransactionIdIn(Long companyId, List<Long> transactionIds);
 
-    List<WmsInvTransactionSerial> findByCompanyIdAndHeaderIdAndState(Long companyId, Long headerId, String state);
+    List<InvTransactionSerial> findByCompanyIdAndHeaderIdAndState(Long companyId, Long headerId, String state);
 
     @Query("""
-        SELECT NEW com.xdp.inv.wms.operation.dto.WmsInvTransactionSerialResponse(
+        SELECT NEW com.xdp.inv.dto.response.InvTransactionSerialResponse(
             serial.id,
             serial.serialCode,
             ih.code,
@@ -50,8 +49,8 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
             transaction.toLotId,
             toLot.code
         )
-        FROM WmsSerial serial
-        JOIN WmsInvTransactionSerial transaction ON transaction.serialId = serial.id
+        FROM Serial serial
+        JOIN InvTransactionSerial transaction ON transaction.serialId = serial.id
         JOIN InvHeader ih ON transaction.headerId = ih.id
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
@@ -64,11 +63,11 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
           AND serial.id = :serialId
         ORDER BY transaction.createDate DESC
         """)
-    List<WmsInvTransactionSerialResponse> getTransactionBySerialId(@Param("companyId") Long companyId, @Param("serialId") Long serialId);
+    List<InvTransactionSerialResponse> getTransactionBySerialId(@Param("companyId") Long companyId, @Param("serialId") Long serialId);
 
     @Query("""
             SELECT DISTINCT wts.transactionId
-            FROM WmsInvTransactionSerial wts
+            FROM InvTransactionSerial wts
             WHERE wts.companyId = :companyId
               AND wts.headerId = :headerId
             """)
@@ -77,7 +76,7 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
     @Modifying
     @Transactional
     @Query("""
-        DELETE FROM WmsInvTransactionSerial wts
+        DELETE FROM InvTransactionSerial wts
         WHERE wts.companyId = :companyId
           AND wts.transactionId IN :transactionIds
         """)
@@ -87,7 +86,7 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
     @Modifying
     @Transactional
     @Query("""
-        DELETE FROM WmsInvTransactionSerial wts
+        DELETE FROM InvTransactionSerial wts
         WHERE wts.companyId = :companyId
           AND wts.headerId = :headerId
           AND wts.state = :state
@@ -96,4 +95,4 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
                                               @Param("headerId") Long headerId,
                                               @Param("state") String state);
 
-}*/
+}

@@ -29,6 +29,7 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+// import com.xdp.inv.service.SerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -109,6 +110,7 @@ public class InvHeaderService {
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
+    final SerialService serialService;
     final AccountUsageValidator accountUsageValidator;
 
     private ImportHandlerFactory getImportHandlerFactory() {
@@ -302,6 +304,8 @@ public class InvHeaderService {
 
         dto.setId(header.getId());
 
+        createSerial(context, header);
+
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -443,6 +447,7 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
         lotTransactionRepo.flush();
+        updateSerial(context, entity);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -2727,6 +2732,26 @@ public class InvHeaderService {
         boolean isCancelDocument = ValidateUtils.isCancelDocument(invHeader.getTransaction(), invHeader.getRefType());
         if (isCancelDocument) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
+        }
+    }
+
+    private void createSerial(RequestContext context, InvHeader invHeader) {
+        switch (invHeader.getTransaction()) {
+            case "GI" -> serialService.createIssueSerialDraft(context, invHeader.getId());
+            case "GR" -> serialService.createReceiptSerialDraft(context, invHeader.getId());
+            case "TRN", "TRANSFER" ->
+                    serialService.createTransferSerialDraft(context, invHeader.getId());
+            default -> log.debug("Skip serial draft for transaction {}", invHeader.getTransaction());
+        }
+    }
+
+    private void updateSerial(RequestContext context, InvHeader invHeader) {
+        switch (invHeader.getTransaction()) {
+            case "GI" -> serialService.updateIssueSerialDraft(context, invHeader.getId());
+            case "GR" -> serialService.updateReceiptSerialDraft(context, invHeader.getId());
+            case "TRN", "TRANSFER" ->
+                    serialService.updateTransferSerialDraft(context, invHeader.getId());
+            default -> log.debug("Skip serial update for transaction {}", invHeader.getTransaction());
         }
     }
 

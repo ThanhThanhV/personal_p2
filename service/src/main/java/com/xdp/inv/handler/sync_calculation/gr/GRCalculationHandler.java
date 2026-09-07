@@ -6,12 +6,12 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.service.SerialService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
-import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -58,6 +58,9 @@ public class GRCalculationHandler
     @Autowired
     private WmsInboundRequestExecutionService inboundRequestExecutionService;
 
+    @Autowired
+    private SerialService serialService;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GR.name();
@@ -90,6 +93,9 @@ public class GRCalculationHandler
         inboundRequestExecutionService.validateAndUpdateProgress(context, header, transactions);
 
         super.saveBatchAll(context, header, result, false);
+
+        // Xu ly serial
+        serialService.confirmReceiptSerialApproved(context, header.getId());
 
         processWarehouseLogisticsAfterApproval(context, header, transactions);
 

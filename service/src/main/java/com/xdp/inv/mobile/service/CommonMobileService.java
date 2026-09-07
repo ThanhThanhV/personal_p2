@@ -42,7 +42,6 @@ public class CommonMobileService {
     final WarehouseService warehouseService;
     final SiteService siteService;
     final ItemService itemService;
-
     public MobileItemLotResponse getItemLot(RequestContext context, String code, Pageable pageable) {
 
         MobileItemLotResponse result = new MobileItemLotResponse();

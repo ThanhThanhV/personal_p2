@@ -1,9 +1,8 @@
-/*
-package com.xdp.inv.wms.operation.repository;
+package com.xdp.inv.repository;
 
-import com.xdp.inv.wms.operation.dto.WmsSerialByHeaderResponse;
-import com.xdp.inv.wms.operation.dto.WmsSerialSummaryResponse;
-import com.xdp.inv.wms.operation.model.WmsSerial;
+import com.xdp.inv.dto.response.SerialByHeaderResponse;
+import com.xdp.inv.dto.response.SerialSummaryResponse;
+import com.xdp.inv.model.Serial;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,10 +17,10 @@ import java.util.Set;
 
 
 @Repository
-public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
+public interface SerialRepo extends BaseRepo<Serial, Long> {
 
     @Query("""
-        SELECT NEW com.xdp.inv.wms.operation.dto.WmsSerialSummaryResponse(
+        SELECT NEW com.xdp.inv.dto.response.SerialSummaryResponse(
             serial.id,
             serial.serialCode,
             serial.supplierSerialCode,
@@ -35,8 +34,8 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
             w.code,
             serial.state
         )
-        FROM WmsSerial serial
-        LEFT JOIN WmsSerialInventory inventory ON inventory.serialId = serial.id
+        FROM Serial serial
+        LEFT JOIN SerialInventory inventory ON inventory.serialId = serial.id
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = inventory.warehouseId
         LEFT JOIN Site site ON site.id = inventory.siteId
@@ -57,13 +56,13 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
           )
         ORDER BY serial.createDate DESC
         """)
-    Page<WmsSerialSummaryResponse> search(@Param("companyId") Long companyId,
+    Page<SerialSummaryResponse> search(@Param("companyId") Long companyId,
                                           @Param("keyword") String keyword,
                                           @Param("state") String state,
                                           Pageable pageable);
 
     @Query("""
-        SELECT NEW com.xdp.inv.wms.operation.dto.WmsSerialByHeaderResponse(
+        SELECT NEW com.xdp.inv.dto.response.SerialByHeaderResponse(
             serial.id,
             serial.serialCode,
             i.id,
@@ -83,8 +82,8 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
             transaction.toLotId,
             toLot.code
         )
-        FROM WmsSerial serial
-        JOIN WmsInvTransactionSerial transaction ON transaction.serialId = serial.id
+        FROM Serial serial
+        JOIN InvTransactionSerial transaction ON transaction.serialId = serial.id
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
         LEFT JOIN Site site ON site.id = transaction.siteId
@@ -105,18 +104,18 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
           )
         ORDER BY serial.createDate DESC
         """)
-    Page<WmsSerialByHeaderResponse> searchByHeader(@Param("companyId") Long companyId,
+    Page<SerialByHeaderResponse> searchByHeader(@Param("companyId") Long companyId,
                                                    @Param("keyword") String keyword,
                                                    @Param("transactionIds") List<Long> transactionIds,
                                                    @Param("headerId") Long headerId,
                                                    Pageable pageable);
 
-    List<WmsSerial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
+    List<Serial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
 
     @Modifying
     @Transactional
     @Query("""
-        DELETE FROM WmsSerial ws
+        DELETE FROM Serial ws
         WHERE ws.companyId = :companyId
           AND ws.sourceTransactionId IN :transactionIds
         """)
@@ -125,7 +124,7 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
 
     @Query("""
         SELECT wts.transactionId, COUNT(wts)
-        FROM WmsInvTransactionSerial wts
+        FROM InvTransactionSerial wts
         WHERE wts.companyId = :companyId
           AND wts.transactionId IN :transactionIds
         GROUP BY wts.transactionId
@@ -135,19 +134,19 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
 
     @Query("""
     SELECT s
-    FROM WmsInvTransactionSerial its
-    JOIN WmsSerial s ON s.id = its.serialId
+    FROM InvTransactionSerial its
+    JOIN Serial s ON s.id = its.serialId
     WHERE its.companyId = :companyId
       AND its.headerId = :headerId
 """)
-    List<WmsSerial> findSerialsByHeaderId(
+    List<Serial> findSerialsByHeaderId(
             @Param("companyId") Long companyId,
             @Param("headerId") Long headerId
     );
 
     @Query(value = """
     SELECT s.serial_code
-    FROM scm_inv_service.wms_serial s
+    FROM scm_inv_service.serial s
     JOIN unnest(CAST(:serialCodes AS text[])) AS x(serial_code)
         ON x.serial_code = s.supplier_serial_code
     WHERE s.company_id = :companyId
@@ -159,4 +158,4 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
             @Param("state") String state
     );
 
-}*/
+}

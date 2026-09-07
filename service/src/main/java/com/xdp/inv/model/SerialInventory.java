@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.model;
+package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.models.PersistableEntity;
@@ -10,6 +10,7 @@ import lombok.experimental.SuperBuilder;
 import java.math.BigDecimal;
 
 @Entity
+@Table(name = "serial_inventory")
 @Getter
 @Setter
 @SuperBuilder
@@ -18,7 +19,7 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class WmsSerialInventory extends PersistableEntity<Long> {
+public class SerialInventory extends PersistableEntity<Long> {
 
     @Id
     Long id;
