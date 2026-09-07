@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.dto;
 
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
@@ -38,3 +39,4 @@ public class WmsSerialDetailResponse extends XDPBaseDTO {
     private Long locationId;
 
 }
+*/

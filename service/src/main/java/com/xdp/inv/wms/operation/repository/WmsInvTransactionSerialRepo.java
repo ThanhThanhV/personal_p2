@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.repository;
 
 import com.xdp.inv.wms.operation.model.WmsInvTransactionSerial;
@@ -13,4 +14,4 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
 
     List<WmsInvTransactionSerial> findAllByTransactionId(Long transactionId);
 
-}
+}*/

@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.repository;
 
 import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
@@ -54,4 +55,4 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
 
     Optional<WmsSerial> findByCompanyIdAndSerialCode(Long companyId, String serialCode);
 
-}
+}*/

@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.controller;
 
 import com.xdp.inv.utils.ApplicationPermission;
@@ -41,3 +42,4 @@ public class WmsSerialController {
         }
     }
 }
+*/

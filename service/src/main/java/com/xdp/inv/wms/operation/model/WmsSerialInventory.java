@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -51,3 +52,4 @@ public class WmsSerialInventory extends PersistableEntity<Long> {
     @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
 }
+*/

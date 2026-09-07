@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -47,3 +48,4 @@ public class WmsInvTransactionSerial extends PersistableEntity<Long> {
     @Column(name = "lot_id", nullable = false)
     private Long lotId;
 }
+*/

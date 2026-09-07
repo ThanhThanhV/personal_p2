@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.integration;
 
 import com.xdp.lib.dto.RequestContext;
@@ -9,11 +10,11 @@ import org.springframework.stereotype.Component;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
-/**
+//
  * Adapter tùy chọn nối Inventory TRANSFER với module serial khi module đó được
  * deploy trong cùng application. Inventory không phụ thuộc compile-time vào WMS
  * serial và không thay đổi implementation serial hiện hữu.
- */
+//
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -58,3 +59,4 @@ public class TransferSerialDispatcher {
         }
     }
 }
+*/

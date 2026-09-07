@@ -11,7 +11,7 @@ import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.utils.ValidateUtils;
-import com.xdp.inv.wms.operation.service.WmsSerialService;
+// import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -59,8 +59,8 @@ public class GICalculationHandler
     @Autowired
     private ItemWarehouseAllocationCustomRepo itemWarehouseAllocationCustomRepo;
 
-    @Autowired
-    private WmsSerialService wmsSerialService;
+    // @Autowired
+    // private WmsSerialService wmsSerialService;
 
     @Override
     public String getType() {

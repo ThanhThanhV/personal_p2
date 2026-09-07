@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.integration;
 
 import com.xdp.lib.dto.RequestContext;
@@ -49,3 +50,4 @@ class TransferSerialDispatcherTest {
         void createTransferSerialApproved(RequestContext context, Long headerId);
     }
 }
+*/
