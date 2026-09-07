@@ -679,6 +679,10 @@ public class InvHeaderService {
 
     @Transactional
     public InvHeader disable(RequestContext context, Long id) {
+        InvHeader header = findByIdInternal(context, id);
+        if (Objects.equals(header.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            serialService.cancelSerialDraft(context, header.getId(), header.getTransaction());
+        }
         return changeStatus(context, id, ApplicationConstants.ENTITY_INACTIVE);
     }
 
@@ -1494,6 +1498,9 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             rollbackGoodsIssueReservation(context, entity);
         }
+        if (Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING).contains(prevStatus)) {
+            serialService.cancelSerialDraft(context, entity.getId(), entity.getTransaction());
+        }
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
             entity.setStatus(processStatus);
@@ -1830,6 +1837,7 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(rejected, prevStatus, transactions)) {
             rollbackGoodsIssueReservation(context, rejected);
         }
+        serialService.cancelSerialDraft(context, rejected.getId(), rejected.getTransaction());
         rejected.setStatus(status);
         rejected.setUpdateBy(context.getRequester());
         rejected.setModifiedDate(context.getRequestTime() != null
@@ -2739,7 +2747,7 @@ public class InvHeaderService {
         switch (invHeader.getTransaction()) {
             case "GI" -> serialService.createIssueSerialDraft(context, invHeader.getId());
             case "GR" -> serialService.createReceiptSerialDraft(context, invHeader.getId());
-            case "TRN", "TRANSFER" ->
+            case "TRANSFER" ->
                     serialService.createTransferSerialDraft(context, invHeader.getId());
             default -> log.debug("Skip serial draft for transaction {}", invHeader.getTransaction());
         }
@@ -2749,7 +2757,7 @@ public class InvHeaderService {
         switch (invHeader.getTransaction()) {
             case "GI" -> serialService.updateIssueSerialDraft(context, invHeader.getId());
             case "GR" -> serialService.updateReceiptSerialDraft(context, invHeader.getId());
-            case "TRN", "TRANSFER" ->
+            case "TRANSFER" ->
                     serialService.updateTransferSerialDraft(context, invHeader.getId());
             default -> log.debug("Skip serial update for transaction {}", invHeader.getTransaction());
         }

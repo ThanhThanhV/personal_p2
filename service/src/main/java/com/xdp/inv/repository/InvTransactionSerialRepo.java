@@ -26,6 +26,15 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
     List<InvTransactionSerial> findByCompanyIdAndHeaderIdAndState(Long companyId, Long headerId, String state);
 
     @Query("""
+            SELECT transactionSerial.serialId
+            FROM InvTransactionSerial transactionSerial
+            WHERE transactionSerial.companyId = :companyId
+              AND transactionSerial.state = :state
+            """)
+    List<Long> findSerialIdsByCompanyIdAndState(@Param("companyId") Long companyId,
+                                                @Param("state") String state);
+
+    @Query("""
         SELECT NEW com.xdp.inv.dto.response.InvTransactionSerialResponse(
             serial.id,
             serial.serialCode,

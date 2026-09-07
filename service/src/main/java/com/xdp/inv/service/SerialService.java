@@ -23,13 +23,13 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -172,7 +172,9 @@ public class SerialService {
                     "DRAFT");
 
             if (serialsDraft.isEmpty()) {
-                throw new BusinessException("serial not found for transaction " + transaction.getId());
+                throw new BusinessException(
+                        ValidationCode.serial_validate_not_found_transaction,
+                        transaction.getId());
             }
 
             List<InvTransactionSerial> wmsTransactionSerialsDraft = transactionSerialRepository
@@ -181,7 +183,9 @@ public class SerialService {
                             "DRAFT");
 
             if (wmsTransactionSerialsDraft.isEmpty()) {
-                throw new BusinessException("transaction - serial not found for transaction " + transaction.getId());
+                throw new BusinessException(
+                        ValidationCode.serial_validate_not_found_transaction_history,
+                        transaction.getId());
             }
 
             // update serial and create inventory
@@ -292,11 +296,18 @@ public class SerialService {
 
     @Transactional
     public void createTransferSerialDraft(RequestContext context, Long headerId) {
+        transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(
+                context.getCompanyId(), headerId, "DRAFT");
         createTransferTransactionSerialByState(context, headerId, "DRAFT");
     }
 
     @Transactional
     public void createTransferSerialApproved(RequestContext context, Long headerId) {
+        if (!transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+                context.getCompanyId(), headerId, "ACTIVE").isEmpty()) {
+            log.info("Skip duplicate transfer serial approval for headerId {}", headerId);
+            return;
+        }
         // delete old serial - transaction
         transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
         createTransferTransactionSerialByState(context, headerId, "ACTIVE");
@@ -304,10 +315,131 @@ public class SerialService {
 
     @Transactional
     public void updateTransferSerialDraft(RequestContext context, Long headerId) {
-        // delete old serial - transaction
-        transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
-        // create new serial - transaction
         createTransferSerialDraft(context, headerId);
+    }
+
+    @Transactional
+    public void cancelTransferSerialDraft(RequestContext context, Long headerId) {
+        cancelSerialDraft(context, headerId, "TRANSFER");
+    }
+
+    @Transactional
+    public void cancelSerialDraft(RequestContext context, Long headerId, String transactionType) {
+        List<InvTransactionSerial> drafts = transactionSerialRepository
+                .findByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
+        if (drafts.isEmpty()) {
+            return;
+        }
+        transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(
+                context.getCompanyId(), headerId, "DRAFT");
+        if ("GR".equalsIgnoreCase(transactionType)) {
+            List<Long> serialIds = drafts.stream()
+                    .map(InvTransactionSerial::getSerialId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            if (!serialIds.isEmpty()) {
+                serialRepository.deleteAllByIdInBatch(serialIds);
+            }
+        }
+    }
+
+    @Transactional
+    public void reverseDocumentCancelSerials(
+            RequestContext context,
+            List<InvHeaderDTO> cancelHeaders,
+            String transactionType
+    ) {
+        for (InvHeaderDTO cancelHeader : cancelHeaders) {
+            if (cancelHeader == null || cancelHeader.getId() == null
+                    || cancelHeader.getRefCode() == null) {
+                continue;
+            }
+            InvHeader sourceHeader = invHeaderRepo
+                    .findByCompanyIdAndCode(context.getCompanyId(), cancelHeader.getRefCode())
+                    .orElseThrow(() -> new BusinessException(
+                            ValidationCode.serial_validate_cancel_not_found_source_header,
+                            cancelHeader.getRefCode()));
+            List<InvTransactionSerial> sourceSerials = transactionSerialRepository
+                    .findByCompanyIdAndHeaderIdAndState(
+                            context.getCompanyId(), sourceHeader.getId(), "ACTIVE");
+            if (sourceSerials.isEmpty()) {
+                continue;
+            }
+            Map<Long, InvTransaction> cancelTransactionBySourceId = transactionRepository
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), cancelHeader.getId())
+                    .filter(transaction -> transaction.getRefId() != null)
+                    .collect(Collectors.toMap(InvTransaction::getRefId, Function.identity()));
+
+            List<InvTransactionSerial> reverseHistories = new ArrayList<>();
+            List<SerialInventory> inventoriesToSave = new ArrayList<>();
+            List<SerialInventory> inventoriesToDelete = new ArrayList<>();
+            Set<Long> cancelledReceiptSerialIds = new HashSet<>();
+
+            for (InvTransactionSerial sourceSerial : sourceSerials) {
+                InvTransaction cancelTransaction = cancelTransactionBySourceId.get(
+                        sourceSerial.getTransactionId());
+                if (cancelTransaction == null) {
+                    throw new BusinessException(
+                            ValidationCode.serial_validate_cancel_not_found_transaction,
+                            sourceSerial.getTransactionId());
+                }
+                Optional<SerialInventory> currentInventory = serialInventoryRepository
+                        .findByCompanyIdAndSerialId(context.getCompanyId(), sourceSerial.getSerialId());
+
+                if ("GR".equalsIgnoreCase(transactionType)) {
+                    SerialInventory inventory = currentInventory.orElseThrow(() -> new BusinessException(
+                            ValidationCode.serial_validate_cancel_not_found_inventory,
+                            sourceSerial.getSerialId(), transactionType));
+                    validateSerialPosition(inventory, sourceSerial, false);
+                    inventoriesToDelete.add(inventory);
+                    cancelledReceiptSerialIds.add(sourceSerial.getSerialId());
+                } else if ("GI".equalsIgnoreCase(transactionType)) {
+                    if (currentInventory.isPresent()) {
+                        throw new BusinessException(
+                                ValidationCode.serial_validate_cancel_inventory_exists,
+                                sourceSerial.getSerialId());
+                    }
+                    inventoriesToSave.add(createRestoredSerialInventory(context, sourceSerial));
+                } else if ("TRANSFER".equalsIgnoreCase(transactionType)) {
+                    SerialInventory inventory = currentInventory.orElseThrow(() -> new BusinessException(
+                            ValidationCode.serial_validate_cancel_not_found_inventory,
+                            sourceSerial.getSerialId(), transactionType));
+                    validateSerialPosition(inventory, sourceSerial, true);
+                    inventory.setSiteId(sourceSerial.getSiteId());
+                    inventory.setWarehouseId(sourceSerial.getWarehouseId());
+                    inventory.setLocationId(sourceSerial.getLocationId());
+                    inventory.setLotId(sourceSerial.getLotId());
+                    inventoriesToSave.add(inventory);
+                } else {
+                    continue;
+                }
+                reverseHistories.add(createCancelTransactionSerial(
+                        sourceSerial, cancelHeader.getId(), cancelTransaction.getId(), transactionType));
+            }
+
+            if (!inventoriesToDelete.isEmpty()) {
+                serialInventoryRepository.deleteAllInBatch(inventoriesToDelete);
+            }
+            if (!inventoriesToSave.isEmpty()) {
+                serialInventoryRepository.saveAll(inventoriesToSave);
+            }
+            if (!cancelledReceiptSerialIds.isEmpty()) {
+                List<Serial> serials = serialRepository.findAllById(cancelledReceiptSerialIds);
+                List<Serial> companySerials = serials.stream()
+                        .filter(serial -> Objects.equals(serial.getCompanyId(), context.getCompanyId()))
+                        .toList();
+                if (companySerials.size() != cancelledReceiptSerialIds.size()) {
+                    throw new BusinessException(
+                            ValidationCode.serial_validate_cancel_not_found_master);
+                }
+                companySerials.forEach(serial -> serial.setState("CANCELLED"));
+                serialRepository.saveAll(companySerials);
+            }
+            if (!reverseHistories.isEmpty()) {
+                transactionSerialRepository.saveAll(reverseHistories);
+            }
+        }
     }
 
     @Transactional
@@ -348,10 +480,14 @@ public class SerialService {
     private void validateReceiptHeader(Long companyId, Long headerId) {
 
         InvHeader header = invHeaderRepo.findByCompanyIdAndId(companyId, headerId)
-                .orElseThrow(() -> new BusinessException("Header not found"));
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.serial_validate_import_not_found_header,
+                        headerId));
 
         if (!"GR".equals(header.getTransaction())) {
-            throw new BusinessException("Invalid header type, should be GR");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_import_invalid_header_type,
+                    header.getTransaction());
         }
     }
 
@@ -402,7 +538,8 @@ public class SerialService {
                         );
 
         if (transactionSerials.isEmpty()) {
-            throw new BusinessException("No draft serial found for receipt");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_import_not_found_draft);
         }
 
         return transactionSerials.stream()
@@ -413,8 +550,8 @@ public class SerialService {
 
                             if (itemId == null) {
                                 throw new BusinessException(
-                                        "Transaction not found: " + ts.getTransactionId()
-                                );
+                                        ValidationCode.serial_validate_import_not_found_transaction,
+                                        ts.getTransactionId());
                             }
 
                             return itemId;
@@ -461,13 +598,12 @@ public class SerialService {
             if (imported < required) {
                 Item item = itemById.get(itemId);
 
-                throw new BusinessException(String.format(
-                        "Missing %d serial(s) for item [%s]. Required: %d, imported: %d",
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_not_enough_quantity,
                         required - imported,
                         item.getCode(),
                         required,
-                        imported
-                ));
+                        imported);
             }
         }
     }
@@ -501,7 +637,9 @@ public class SerialService {
             Serial serial = serialById.get(transactionSerial.getSerialId());
 
             if (serial == null) {
-                throw new BusinessException("Draft serial not found for item: " + itemCode);
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_not_found_master,
+                        itemCode);
             }
 
             serial.setSupplierSerialCode(serialCode);
@@ -523,33 +661,34 @@ public class SerialService {
             String serialCode = trim(dto.getSerialCode());
 
             if (itemCode == null || itemCode.isBlank()) {
-                throw new BusinessException("Item code is empty");
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_required_item_code);
             }
 
             if (serialCode == null || serialCode.isBlank()) {
                 throw new BusinessException(
-                        "Serial code is empty for item: " + itemCode
-                );
+                        ValidationCode.serial_validate_import_required_serial_code,
+                        itemCode);
             }
 
             if (!importedCodes.add(serialCode)) {
                 throw new BusinessException(
-                        "Duplicate serial in import file: " + serialCode
-                );
+                        ValidationCode.serial_validate_import_duplicate_serial_code,
+                        serialCode);
             }
 
             Item item = itemByCode.get(itemCode);
 
             if (item == null) {
                 throw new BusinessException(
-                        "Item does not exist in receipt: " + itemCode
-                );
+                        ValidationCode.serial_validate_import_not_found_item,
+                        itemCode);
             }
 
             if (!Boolean.TRUE.equals(item.getSerialRequired())) {
                 throw new BusinessException(
-                        "Item does not require serial: " + itemCode
-                );
+                        ValidationCode.serial_validate_import_item_not_required,
+                        itemCode);
             }
 
             List<InvTransactionSerial> draftSerials =
@@ -557,8 +696,8 @@ public class SerialService {
 
             if (draftSerials == null || draftSerials.isEmpty()) {
                 throw new BusinessException(
-                        "No draft serial found for item: " + itemCode
-                );
+                        ValidationCode.serial_validate_import_not_found_item_draft,
+                        itemCode);
             }
         }
     }
@@ -586,9 +725,8 @@ public class SerialService {
 
         if (!existingSerialCodes.isEmpty()) {
             throw new BusinessException(
-                    "Serial already exists: "
-                            + existingSerialCodes.iterator().next()
-            );
+                    ValidationCode.serial_validate_exists_code,
+                    existingSerialCodes.iterator().next());
         }
     }
 
@@ -603,18 +741,19 @@ public class SerialService {
         transferTransactionSerial.setCompanyId(inventory.getCompanyId());
         transferTransactionSerial.setItemId(inventory.getItemId());
         transferTransactionSerial.setHeaderId(headerId);
+        transferTransactionSerial.setTransactionId(source.getInvTransactionId());
         transferTransactionSerial.setQuantity(BigDecimal.ONE);
         transferTransactionSerial.setSerialId(inventory.getSerialId());
         //source
         transferTransactionSerial.setSiteId(source.getSiteId());
         transferTransactionSerial.setWarehouseId(source.getWarehouseId());
         transferTransactionSerial.setLocationId(source.getLocationId());
-        transferTransactionSerial.setLotId(source.getLotId());
+        transferTransactionSerial.setLotId(normalizeLotId(source.getLotId()));
         // target
         transferTransactionSerial.setToSiteId(target.getSiteId());
         transferTransactionSerial.setToWarehouseId(target.getWarehouseId());
         transferTransactionSerial.setToLocationId(target.getLocationId());
-        transferTransactionSerial.setToLotId(target.getLotId());
+        transferTransactionSerial.setToLotId(normalizeLotId(target.getLotId()));
         return transferTransactionSerial;
     }
 
@@ -623,26 +762,31 @@ public class SerialService {
                                                                    Long itemId,
                                                                    Long lotId,
                                                                    Long siteId,
-                                                                   Long warehouseId) {
-        Pageable pageable = PageRequest.of(0, quantity,
-                Sort.by(Sort.Direction.ASC, "id"));
-
-        List<SerialInventory> result = serialInventoryRepository
-                .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
+                                                                   Long warehouseId,
+                                                                   Long locationId,
+                                                                   Set<Long> excludedSerialIds) {
+        List<SerialInventory> availableInventories = serialInventoryRepository
+                .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndLocationIdAndStateOrderByIdAsc(
                         context.getCompanyId(),
                         itemId,
-                        lotId,
+                        normalizeLotId(lotId),
                         siteId,
                         warehouseId,
-                        "AVAILABLE",
-                        pageable);
+                        locationId,
+                        "AVAILABLE");
+        Set<Long> unavailableSerialIds = new HashSet<>(excludedSerialIds);
+        unavailableSerialIds.addAll(transactionSerialRepository.findSerialIdsByCompanyIdAndState(
+                context.getCompanyId(), "DRAFT"));
+        List<SerialInventory> result = availableInventories
+                .stream()
+                .filter(inventory -> !unavailableSerialIds.contains(inventory.getSerialId()))
+                .limit(quantity)
+                .toList();
 
         if (result.size() < quantity) {
-            throw new BusinessException("Serial inventory not enough for transaction, expected: "
-                    + quantity
-                    + ", actual: "
-                    + result.size()
-            );
+            throw new BusinessException(
+                    ValidationCode.serial_validate_not_enough_inventory,
+                    quantity, result.size());
         }
 
         return result;
@@ -657,12 +801,15 @@ public class SerialService {
                 Set.of(transaction.getId()));
 
         if (lotTransactions.isEmpty()) {
-            throw new BusinessException("LotTransaction not found for transaction " + transaction.getId());
+            throw new BusinessException(
+                    ValidationCode.serial_validate_not_found_lot_transaction,
+                    transaction.getId());
         }
 
         int quantity = getSerialQuantity(transaction.getQuantity());
 
         List<SerialInventory> selectedInventories = new ArrayList<>();
+        Set<Long> selectedSerialIds = new HashSet<>();
 
         for (LotTransaction lotTransaction : lotTransactions) {
 
@@ -671,18 +818,19 @@ public class SerialService {
                     lotTransaction.getQuantity().intValueExact(),
                     transaction.getItemId(),
                     lotTransaction.getLotId(),
-                    transaction.getSiteId(),
-                    transaction.getWarehouseId());
+                    lotTransaction.getSiteId(),
+                    lotTransaction.getWarehouseId(),
+                    lotTransaction.getLocationId(),
+                    selectedSerialIds);
 
             selectedInventories.addAll(inventoriesByLot);
+            inventoriesByLot.stream().map(SerialInventory::getSerialId).forEach(selectedSerialIds::add);
         }
 
         if (selectedInventories.size() < quantity) {
-            throw new BusinessException("Serial inventory not enough for transaction, expected: "
-                    + quantity
-                    + ", actual: "
-                    + selectedInventories.size()
-            );
+            throw new BusinessException(
+                    ValidationCode.serial_validate_not_enough_inventory,
+                    quantity, selectedInventories.size());
         }
 
         return selectedInventories;
@@ -763,15 +911,18 @@ public class SerialService {
     private int getSerialQuantity(BigDecimal quantity) {
 
         if (quantity == null) {
-            throw new BusinessException("Quantity is null");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_required_quantity);
         }
 
         if (quantity.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BusinessException("Quantity must be greater than 0");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_invalid_quantity_positive);
         }
 
         if (quantity.stripTrailingZeros().scale() > 0) {
-            throw new BusinessException("Serial item quantity must be an integer");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_invalid_quantity_integer);
         }
 
         return quantity.intValueExact();
@@ -793,11 +944,15 @@ public class SerialService {
         Long transactionId = transaction.getId();
 
         if (transaction.getItemId() == null) {
-            throw new BusinessException("ItemId is null for transaction " + transactionId);
+            throw new BusinessException(
+                    ValidationCode.serial_validate_required_item_id,
+                    transactionId);
         }
 
         return itemRepo.findByCompanyIdAndId(cid, transaction.getItemId())
-                .orElseThrow(() -> new BusinessException("Item not found for transaction " + transactionId));
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.serial_validate_not_found_item,
+                        transactionId));
     }
 
     private Map<Long, Long> getMapCountSerialByTransactionId(RequestContext context, List<Long> transactionIds) {
@@ -984,9 +1139,21 @@ public class SerialService {
                                                         String state) {
         List<LotTransaction> lotTransactions = lotTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId).toList();
 
+        Map<Long, InvTransaction> transactionById = getTransactions(context.getCompanyId(), headerId)
+                .stream()
+                .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
+        Map<Long, Item> itemById = loadItems(context.getCompanyId(), new ArrayList<>(transactionById.values()));
+
+        lotTransactions.forEach(lotTransaction -> {
+            if (lotTransaction.getRefCode() == null || lotTransaction.getRefCode().isBlank()) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_transfer_required_ref_code);
+            }
+        });
         Map<String, List<LotTransaction>> lotTransactionsMap = lotTransactions.stream().collect(Collectors.groupingBy(LotTransaction::getRefCode));
 
         List<InvTransactionSerial> transferTransactionSerials = new ArrayList<>();
+        Set<Long> selectedSerialIds = new HashSet<>();
 
         for (Map.Entry<String, List<LotTransaction>> entry : lotTransactionsMap.entrySet()) {
 
@@ -996,12 +1163,56 @@ public class SerialService {
             LotTransaction source = transactions.stream()
                     .filter(transaction -> "source".equals(transaction.getRefType()))
                     .findFirst()
-                    .orElseThrow(() -> new BusinessException("Missing source LotTransaction for refCode: " + refCode));
+                    .orElseThrow(() -> new BusinessException(
+                            ValidationCode.serial_validate_transfer_required_source,
+                            refCode));
 
             LotTransaction target = transactions.stream()
                     .filter(transaction -> "target".equals(transaction.getRefType()))
                     .findFirst()
-                    .orElseThrow(() -> new BusinessException("Missing target LotTransaction for refCode: " + refCode));
+                    .orElseThrow(() -> new BusinessException(
+                            ValidationCode.serial_validate_transfer_required_target,
+                            refCode));
+
+            long sourceCount = transactions.stream().filter(row -> "source".equals(row.getRefType())).count();
+            long targetCount = transactions.stream().filter(row -> "target".equals(row.getRefType())).count();
+            if (sourceCount != 1 || targetCount != 1) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_transfer_invalid_pair,
+                        refCode);
+            }
+            if (!Objects.equals(source.getInvTransactionId(), target.getInvTransactionId())) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_transfer_transaction_mismatch,
+                        refCode);
+            }
+            InvTransaction invTransaction = transactionById.get(source.getInvTransactionId());
+            if (invTransaction == null) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_transfer_not_found_transaction,
+                        refCode);
+            }
+            Item item = itemById.get(invTransaction.getItemId());
+            if (item == null) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_not_found_item,
+                        invTransaction.getId());
+            }
+            if (!Objects.equals(invTransaction.getItemId(), source.getItemId())
+                    || !Objects.equals(invTransaction.getItemId(), target.getItemId())) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_transfer_item_mismatch,
+                        refCode);
+            }
+            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+                continue;
+            }
+            if (source.getQuantity() == null || target.getQuantity() == null
+                    || source.getQuantity().compareTo(target.getQuantity()) != 0) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_transfer_quantity_mismatch,
+                        refCode);
+            }
 
             // Lay inventory nguon
             List<SerialInventory> sourceInventories = getAvailableInventoriesDetail(
@@ -1010,7 +1221,9 @@ public class SerialService {
                     source.getItemId(),
                     source.getLotId(),
                     source.getSiteId(),
-                    source.getWarehouseId());
+                    source.getWarehouseId(),
+                    source.getLocationId(),
+                    selectedSerialIds);
 
             // Tao transaction-serial tu inventory nguon
             for (SerialInventory sourceInventory : sourceInventories) {
@@ -1018,11 +1231,12 @@ public class SerialService {
                         source, target, headerId, state);
 
                 transferTransactionSerials.add(transferTransactionSerial);
+                selectedSerialIds.add(sourceInventory.getSerialId());
             }
 
             if ("ACTIVE".equals(state)) {
                 for (SerialInventory inventory : sourceInventories) {
-                    inventory.setLotId(target.getLotId());
+                    inventory.setLotId(normalizeLotId(target.getLotId()));
                     inventory.setSiteId(target.getSiteId());
                     inventory.setWarehouseId(target.getWarehouseId());
                     inventory.setLocationId(target.getLocationId());
@@ -1034,7 +1248,98 @@ public class SerialService {
 
         }
 
-        transactionSerialRepository.saveAll(transferTransactionSerials);
+        Map<Long, Long> serialCountByTransaction = transferTransactionSerials.stream()
+                .collect(Collectors.groupingBy(InvTransactionSerial::getTransactionId, Collectors.counting()));
+        transactionById.values().forEach(transaction -> {
+            Item item = itemById.get(transaction.getItemId());
+            if (item != null && Boolean.TRUE.equals(item.getSerialRequired())) {
+                int expected = getSerialQuantity(transaction.getQuantity());
+                long actual = serialCountByTransaction.getOrDefault(transaction.getId(), 0L);
+                if (actual != expected) {
+                    throw new BusinessException(
+                            ValidationCode.serial_validate_not_enough_inventory,
+                            expected, actual);
+                }
+            }
+        });
+
+        if (!transferTransactionSerials.isEmpty()) {
+            transactionSerialRepository.saveAll(transferTransactionSerials);
+        }
+    }
+
+    private Long normalizeLotId(Long lotId) {
+        return lotId == null || lotId == 0L ? null : lotId;
+    }
+
+    private SerialInventory createRestoredSerialInventory(
+            RequestContext context,
+            InvTransactionSerial sourceSerial
+    ) {
+        return SerialInventory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .serialId(sourceSerial.getSerialId())
+                .itemId(sourceSerial.getItemId())
+                .lotId(sourceSerial.getLotId())
+                .siteId(sourceSerial.getSiteId())
+                .warehouseId(sourceSerial.getWarehouseId())
+                .locationId(sourceSerial.getLocationId())
+                .state("AVAILABLE")
+                .quantity(BigDecimal.ONE)
+                .build();
+    }
+
+    private InvTransactionSerial createCancelTransactionSerial(
+            InvTransactionSerial source,
+            Long cancelHeaderId,
+            Long cancelTransactionId,
+            String transactionType
+    ) {
+        InvTransactionSerial reverse = new InvTransactionSerial();
+        reverse.setId(SnowflakeId.getInstance().nextId());
+        reverse.setCompanyId(source.getCompanyId());
+        reverse.setHeaderId(cancelHeaderId);
+        reverse.setTransactionId(cancelTransactionId);
+        reverse.setItemId(source.getItemId());
+        reverse.setSerialId(source.getSerialId());
+        reverse.setQuantity(BigDecimal.ONE);
+        reverse.setState("CANCELLED");
+        if ("TRANSFER".equalsIgnoreCase(transactionType)) {
+            reverse.setSiteId(source.getToSiteId());
+            reverse.setWarehouseId(source.getToWarehouseId());
+            reverse.setLocationId(source.getToLocationId());
+            reverse.setLotId(source.getToLotId());
+            reverse.setToSiteId(source.getSiteId());
+            reverse.setToWarehouseId(source.getWarehouseId());
+            reverse.setToLocationId(source.getLocationId());
+            reverse.setToLotId(source.getLotId());
+        } else {
+            reverse.setSiteId(source.getSiteId());
+            reverse.setWarehouseId(source.getWarehouseId());
+            reverse.setLocationId(source.getLocationId());
+            reverse.setLotId(source.getLotId());
+        }
+        return reverse;
+    }
+
+    private void validateSerialPosition(
+            SerialInventory inventory,
+            InvTransactionSerial source,
+            boolean target
+    ) {
+        Long siteId = target ? source.getToSiteId() : source.getSiteId();
+        Long warehouseId = target ? source.getToWarehouseId() : source.getWarehouseId();
+        Long locationId = target ? source.getToLocationId() : source.getLocationId();
+        Long lotId = target ? source.getToLotId() : source.getLotId();
+        if (!Objects.equals(inventory.getSiteId(), siteId)
+                || !Objects.equals(inventory.getWarehouseId(), warehouseId)
+                || !Objects.equals(inventory.getLocationId(), locationId)
+                || !Objects.equals(inventory.getLotId(), lotId)) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_inventory_position_changed,
+                    source.getSerialId());
+        }
     }
 
 }
