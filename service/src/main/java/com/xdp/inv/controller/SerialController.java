@@ -1,4 +1,3 @@
-/*
 package com.xdp.inv.controller;
 
 import com.xdp.inv.utils.ApplicationPermission;
@@ -41,4 +40,3 @@ public class SerialController {
         }
     }
 }
-*/
