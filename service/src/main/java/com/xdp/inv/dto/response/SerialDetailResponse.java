@@ -1,5 +1,4 @@
-/*
-package com.xdp.inv.wms.operation.dto;
+package com.xdp.inv.dto.response;
 
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.AllArgsConstructor;
@@ -14,7 +13,7 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class WmsSerialDetailResponse extends XDPBaseDTO {
+public class SerialDetailResponse extends XDPBaseDTO {
 
     private Long id;
 
@@ -39,4 +38,3 @@ public class WmsSerialDetailResponse extends XDPBaseDTO {
     private Long locationId;
 
 }
-*/

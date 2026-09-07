@@ -18,8 +18,8 @@ class TransferSerialDispatcherTest {
     void dispatchesTransferLifecycleWithoutChangingSerialImplementation() {
         ApplicationContext applicationContext = mock(ApplicationContext.class);
         ExistingSerialService serialService = mock(ExistingSerialService.class);
-        when(applicationContext.containsBean("wmsSerialService")).thenReturn(true);
-        when(applicationContext.getBean("wmsSerialService")).thenReturn(serialService);
+        when(applicationContext.containsBean("serialService")).thenReturn(true);
+        when(applicationContext.getBean("serialService")).thenReturn(serialService);
         TransferSerialDispatcher dispatcher = new TransferSerialDispatcher(applicationContext);
 
         dispatcher.createDraft(CONTEXT, 10L);
@@ -34,12 +34,12 @@ class TransferSerialDispatcherTest {
     @Test
     void remainsNoOpWhenSerialModuleIsNotInstalled() {
         ApplicationContext applicationContext = mock(ApplicationContext.class);
-        when(applicationContext.containsBean("wmsSerialService")).thenReturn(false);
+        when(applicationContext.containsBean("serialService")).thenReturn(false);
         TransferSerialDispatcher dispatcher = new TransferSerialDispatcher(applicationContext);
 
         dispatcher.createDraft(CONTEXT, 10L);
 
-        verify(applicationContext, never()).getBean("wmsSerialService");
+        verify(applicationContext, never()).getBean("serialService");
     }
 
     public interface ExistingSerialService {

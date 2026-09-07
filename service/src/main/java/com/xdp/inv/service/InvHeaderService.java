@@ -30,7 +30,7 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
-// import com.xdp.inv.wms.operation.service.WmsSerialService;
+// import com.xdp.inv.service.SerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -111,7 +111,7 @@ public class InvHeaderService {
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
-    // private final WmsSerialService wmsSerialService;
+    // private final SerialService serialService;
     // final TransferSerialDispatcher transferSerialDispatcher;
     final AccountUsageValidator accountUsageValidator;
 

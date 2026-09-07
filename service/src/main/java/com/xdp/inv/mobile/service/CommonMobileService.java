@@ -10,7 +10,7 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.*;
-// import com.xdp.inv.wms.operation.service.WmsSerialService;
+import com.xdp.inv.service.SerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
@@ -43,15 +43,15 @@ public class CommonMobileService {
     final WarehouseService warehouseService;
     final SiteService siteService;
     final ItemService itemService;
-    // final WmsSerialService wmsSerialService;
+    final SerialService serialService;
 
-//    public void serial(RequestContext context, Long invId, String type){
-//        if ("GI".equals(type)){
-//            wmsSerialService.processConfirmIssue(context, invId);
-//        }else {
-//            wmsSerialService.processConfirmReceipt(context, invId);
-//        }
-//    }
+    public void serial(RequestContext context, Long invId, String type){
+        if ("GI".equals(type)){
+            serialService.processConfirmIssue(context, invId);
+        }else {
+            serialService.processConfirmReceipt(context, invId);
+        }
+    }
 
     public MobileItemLotResponse getItemLot(RequestContext context, String code, Pageable pageable) {
 

@@ -1,7 +1,6 @@
-/*
-package com.xdp.inv.wms.operation.repository;
+package com.xdp.inv.repository;
 
-import com.xdp.inv.wms.operation.model.WmsSerialInventory;
+import com.xdp.inv.model.SerialInventory;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
@@ -10,10 +9,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface WmsSerialInventoryRepo extends BaseRepo<WmsSerialInventory, Long> {
-    Optional<WmsSerialInventory> findBySerialId(Long serialId);
+public interface SerialInventoryRepo extends BaseRepo<SerialInventory, Long> {
+    Optional<SerialInventory> findBySerialId(Long serialId);
 
-    List<WmsSerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndState(
+    List<SerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndState(
             Long companyId,
             Long itemId,
             Long lotId,
@@ -22,7 +21,7 @@ public interface WmsSerialInventoryRepo extends BaseRepo<WmsSerialInventory, Lon
             String state
     );
 
-    List<WmsSerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
+    List<SerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
             Long companyId,
             Long itemId,
             Long lotId,
@@ -31,4 +30,3 @@ public interface WmsSerialInventoryRepo extends BaseRepo<WmsSerialInventory, Lon
             String state,
             Pageable pageable);
 }
-*/

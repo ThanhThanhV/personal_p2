@@ -1,8 +1,7 @@
-/*
-package com.xdp.inv.wms.operation.repository;
+package com.xdp.inv.repository;
 
-import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
-import com.xdp.inv.wms.operation.model.WmsSerial;
+import com.xdp.inv.dto.response.SerialDetailResponse;
+import com.xdp.inv.model.Serial;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -14,10 +13,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
+public interface SerialRepo extends BaseRepo<Serial, Long> {
 
     @Query("""
-        SELECT NEW com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse(
+        SELECT NEW com.xdp.inv.dto.response.SerialDetailResponse(
             serial.id,
             serial.serialCode,
             i.id,
@@ -30,8 +29,8 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
             w.code,
             transaction.locationId
         )
-        FROM WmsSerial serial
-        JOIN WmsInvTransactionSerial transaction ON transaction.serialId = serial.id
+        FROM Serial serial
+        JOIN InvTransactionSerial transaction ON transaction.serialId = serial.id
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
         LEFT JOIN Site site ON site.id = transaction.siteId
@@ -48,11 +47,11 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
           )
         ORDER BY serial.createDate DESC
         """)
-    Page<WmsSerialDetailResponse> search(@Param("companyId") Long companyId,
+    Page<SerialDetailResponse> search(@Param("companyId") Long companyId,
                                          @Param("keyword") String keyword,
                                          @Param("transactionIds") List<Long> transactionIds,
                                          Pageable pageable);
 
-    Optional<WmsSerial> findByCompanyIdAndSerialCode(Long companyId, String serialCode);
+    Optional<Serial> findByCompanyIdAndSerialCode(Long companyId, String serialCode);
 
-}*/
+}

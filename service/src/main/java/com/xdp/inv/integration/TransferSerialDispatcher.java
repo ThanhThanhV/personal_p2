@@ -20,7 +20,7 @@ import java.lang.reflect.Method;
 @RequiredArgsConstructor
 public class TransferSerialDispatcher {
 
-    private static final String SERIAL_BEAN = "wmsSerialService";
+    private static final String SERIAL_BEAN = "serialService";
 
     private final ApplicationContext applicationContext;
 
