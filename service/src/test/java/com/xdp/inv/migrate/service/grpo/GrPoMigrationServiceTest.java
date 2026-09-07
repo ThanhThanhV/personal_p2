@@ -449,6 +449,32 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
+    void transactionMigrationSuppliesNormalizedQuantityParameters() throws Exception {
+        Class<?> itemMetaClass = Class.forName(GrPoMigrationService.class.getName() + "$ItemMeta");
+        Object item = itemMap.get(10L);
+        Method method = GrPoMigrationService.class.getDeclaredMethod(
+                "buildTransactionParameters",
+                List.class, Long.class, Long.class, String.class, RequestContext.class,
+                Long.class, Long.class, itemMetaClass, Long.class, Map.class, String.class,
+                BigDecimal.class, BigDecimal.class, BigDecimal.class, String.class,
+                Long.class, Long.class, Long.class);
+        method.setAccessible(true);
+        List<MapSqlParameterSource> rows = new ArrayList<>();
+
+        method.invoke(service, rows, 60L, 1L, "migrate", RequestContext.of(1L, "migrate"),
+                50L, 10L, item, 20L,
+                Map.of("id", 70L, "warehouse_id", 30L, "ref_code", "PO-LINE-1"),
+                "GR-PO-001", new BigDecimal("3"), new BigDecimal("12.5"),
+                new BigDecimal("37.5"), "331", 80L, 90L, 40L);
+
+        MapSqlParameterSource row = rows.getFirst();
+        assertEquals(new BigDecimal("3"), row.getValue("quantity"));
+        assertEquals(new BigDecimal("3"), row.getValue("baseQuantity"));
+        assertEquals("EA", row.getValue("unit"));
+        assertEquals("EA", row.getValue("unitBase"));
+    }
+
+    @Test
     void generatesGrDocumentNoWithCompactDateAndFiveDigitSequence() {
         String documentNo = service.buildDocumentNo(
                 Date.from(Instant.parse("2026-08-18T00:00:00Z")), 42);
