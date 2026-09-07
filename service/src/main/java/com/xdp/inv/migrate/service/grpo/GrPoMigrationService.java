@@ -3205,6 +3205,10 @@ public class GrPoMigrationService {
                 .addValue("refHeaderCode", grCode)
                 .addValue("quantity", convertedQty)
                 .addValue("unit", item.unit)
+                // GR-PO migration persists inventory in the item's base unit.
+                // Keep both legacy and normalized quantity/unit columns aligned.
+                .addValue("baseQuantity", convertedQty)
+                .addValue("unitBase", item.unit)
                 .addValue("unitCost", convertedCost)
                 .addValue("totalAmount", txTotalAmount)
                 .addValue("debit", item.accountId.trim())
