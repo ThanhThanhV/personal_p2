@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.dto;
 
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -43,3 +44,4 @@ public class WmsSerialFilter {
 
 
 }
+*/

@@ -1,15 +1,7 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -177,7 +169,7 @@ public class PickingLotTransactionService {
             Map<Long, WarehouseLocation> locationMap
     ) {
         return quantityByActualLot.entrySet().stream()
-                .<LotTransaction>map(entry -> {
+                .map(entry -> {
                     PickedLotKey key = entry.getKey();
                     InvTransaction transaction = transactionMap.get(key.transactionId());
                     InvHeader header = transaction != null

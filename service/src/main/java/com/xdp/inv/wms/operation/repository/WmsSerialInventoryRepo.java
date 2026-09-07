@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.repository;
 
 import com.xdp.inv.wms.operation.model.WmsSerialInventory;
@@ -23,3 +24,4 @@ public interface WmsSerialInventoryRepo extends BaseRepo<WmsSerialInventory, Lon
             String state,
             Pageable pageable);
 }
+*/

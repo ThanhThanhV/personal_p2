@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.wms.operation.repository;
 
 import com.xdp.inv.wms.operation.dto.WmsInvTransactionSerialResponse;
@@ -95,4 +96,4 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
                                               @Param("headerId") Long headerId,
                                               @Param("state") String state);
 
-}
+}*/

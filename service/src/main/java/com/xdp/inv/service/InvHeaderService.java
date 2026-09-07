@@ -22,7 +22,6 @@ import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.inv.integration.TransferSerialDispatcher;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -30,7 +29,6 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
-import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -111,8 +109,6 @@ public class InvHeaderService {
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
-    private final WmsSerialService wmsSerialService;
-    final TransferSerialDispatcher transferSerialDispatcher;
     final AccountUsageValidator accountUsageValidator;
 
     private ImportHandlerFactory getImportHandlerFactory() {
@@ -306,8 +302,6 @@ public class InvHeaderService {
 
         dto.setId(header.getId());
 
-        createSerial(context, header);
-
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -449,7 +443,6 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
         lotTransactionRepo.flush();
-        updateSerial(context, entity);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -2734,48 +2727,6 @@ public class InvHeaderService {
         boolean isCancelDocument = ValidateUtils.isCancelDocument(invHeader.getTransaction(), invHeader.getRefType());
         if (isCancelDocument) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
-        }
-    }
-
-    private void createSerial(RequestContext context, InvHeader invHeader) {
-        String transactionType = invHeader.getTransaction();
-
-        switch (transactionType) {
-            case "GI":
-                wmsSerialService.createIssueSerialDraft(context, invHeader.getId());
-                break;
-            case "GR":
-                wmsSerialService.createReceiptSerialDraft(context, invHeader.getId());
-                break;
-            case "TRN":
-                wmsSerialService.createTransferSerialDraft(context, invHeader.getId());
-                break;
-            case "TRANSFER":
-                transferSerialDispatcher.createDraft(context, invHeader.getId());
-                break;
-            default:
-                log.info("Invalid transaction type for creating serial");
-        }
-    }
-
-    private void updateSerial(RequestContext context, InvHeader invHeader) {
-        String transactionType = invHeader.getTransaction();
-
-        switch (transactionType) {
-            case "GI":
-                wmsSerialService.updateIssueSerialDraft(context, invHeader.getId());
-                break;
-            case "GR":
-                wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
-                break;
-            case "TRN":
-                wmsSerialService.updateTransferSerialDraft(context, invHeader.getId());
-                break;
-            case "TRANSFER":
-                transferSerialDispatcher.updateDraft(context, invHeader.getId());
-                break;
-            default:
-                log.info("Invalid transaction type for update serial");
         }
     }
 
