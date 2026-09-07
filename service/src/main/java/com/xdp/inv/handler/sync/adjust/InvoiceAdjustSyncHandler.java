@@ -100,7 +100,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         }
         headerDTO.setTotalAmount(totalAmount);
 
-        Map<Long, ItemDTO> itemDTOByMap = sharedItemAPI.getMapByIds(context, itemIds);
+        Map<Long, ItemDTO> itemDTOByMap = itemService.getMapByIds(context, itemIds);
 
         Map<Long, LotMasterDTO> lotMasterDTOByMap = ObjectUtils.isNotEmpty(lotIds)
                 ? lotService.getLotMasterDTOByIds(context, lotIds)

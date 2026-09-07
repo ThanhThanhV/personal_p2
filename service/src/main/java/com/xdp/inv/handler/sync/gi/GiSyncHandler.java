@@ -116,8 +116,8 @@ public class GiSyncHandler extends BaseSyncHandler {
         }
 
         // [B3d] Lấy Item + ItemSite + ItemWarehouse + Lots
-        log.info("---> [B3-GI] [B3d] sharedItemAPI.getMapByIds() → {} items", itemIds.size());
-        Map<Long, ItemDTO> itemDTOByMap = sharedItemAPI.getMapByIds(context, itemIds);
+        log.info("---> [B3-GI] [B3d] itemService.getMapByIds() → {} items", itemIds.size());
+        Map<Long, ItemDTO> itemDTOByMap = itemService.getMapByIds(context, itemIds);
         log.info("---> [B3-GI] [B3d] → items: {}", itemDTOByMap.entrySet().stream()
                 .map(e -> e.getKey() + "=" + e.getValue().getCode() + "/" + e.getValue().getUnit()).toList());
 
