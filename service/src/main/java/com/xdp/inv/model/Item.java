@@ -148,6 +148,13 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     Long orgId;
 
+    @Column(
+            name = "supplier_serial_required",
+            nullable = false
+    )
+    @Builder.Default
+    private Boolean supplierSerialRequired = false;
+
     // Hình thức hàng hoá — code của Category type=form (map sang MDM tagType)
     @Column(name = "tag_type")
     String tagType;
@@ -233,6 +240,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
+                .supplierSerialRequired(dto.getSupplierSerialRequired())
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
                 .serialRequired(dto.getSerialRequired())
@@ -363,6 +371,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setVendorId(request.getVendorId());
         this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
+        this.setSupplierSerialRequired(request.getSupplierSerialRequired());
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
         this.setSerialRequired(request.getSerialRequired());
@@ -417,6 +426,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .vendorId(getVendorId())
                 .vendorItemCode(getVendorItemCode())
                 .orgId(getOrgId())
+                .supplierSerialRequired(getSupplierSerialRequired())
                 .tagType(getTagType())
                 .tags(getTags())
                 .serialRequired(getSerialRequired())
@@ -446,6 +456,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Override
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
+    }
+
+    public Boolean getSupplierSerialRequired() {
+        return this.supplierSerialRequired != null ? supplierSerialRequired : false;
     }
 
     public Boolean getSerialRequired() {

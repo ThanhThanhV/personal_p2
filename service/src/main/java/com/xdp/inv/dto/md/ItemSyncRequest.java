@@ -92,5 +92,4 @@ public class ItemSyncRequest {
     @Schema(description = "Serial number required")
     @Builder.Default
     Boolean serialRequired = false;
-
 }
