@@ -575,14 +575,14 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 COALESCE(lt.unit_cost, 0) * lt.quantity                               AS amount,
                 ih.id,
                 ih.code,
-                lt.description,
+                ih.description,
                 ih.trans_date
             FROM scm_inv_service.lot_transaction lt
             JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
             WHERE lt.inv_header_id IN (SELECT inv_header_id FROM diff_site_headers)
               AND lt.company_id = :companyId
               AND lt.ref_type IN ('source', 'target')
-              AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+              AND lt.item_id IN (:itemIds)
               AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
             ORDER BY lt.item_id, lt.site_id, ih.trans_date
             """, nativeQuery = true)
