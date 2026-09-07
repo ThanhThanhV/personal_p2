@@ -7,7 +7,6 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
-
 @Data
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
@@ -18,6 +17,8 @@ public class SerialSummaryResponse extends XDPBaseDTO {
     private Long id;
 
     private String serialCode;
+
+    private String supplierSerialCode;
 
     private Long itemId;
 
@@ -35,6 +36,6 @@ public class SerialSummaryResponse extends XDPBaseDTO {
 
     private String warehouseCode;
 
-    private Long locationId;
+    private String state;
 
 }
