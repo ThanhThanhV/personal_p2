@@ -6,6 +6,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
+import com.xdp.inv.service.SerialService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
@@ -18,6 +19,7 @@ import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -38,6 +40,9 @@ import java.util.stream.Collectors;
 public abstract class TransferCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
+
+    @Autowired
+    private SerialService serialService;
 
     @Override
     @Transactional
@@ -65,6 +70,8 @@ public abstract class TransferCalculationHandler
 
         // Save
         super.saveBatchAll(context, header, result, false);
+
+        serialService.createTransferSerialApproved(context, header.getId());
 
         return validate;
     }

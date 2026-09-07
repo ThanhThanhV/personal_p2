@@ -1,11 +1,13 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.dto.filter.SerialFilter;
 import com.xdp.inv.service.SerialService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +26,22 @@ public class SerialController {
 
     private final SerialService serialService;
 
+    @PostMapping("/search-by-header")
+    @Operation(summary = "Search serial by header")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByHeader(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) SerialFilter filter,
+            @Parameter(description = "Pageable configuration") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialService.searchByHeader(RequestContext.of(cid, uid), filter, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/search")
     @Operation(summary = "Search serial")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -35,6 +53,51 @@ public class SerialController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(serialService.search(RequestContext.of(cid, uid), filter, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/details")
+    @Operation(summary = "Search details")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> details(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestParam(required = false) Long serialId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialService.serialDetails(RequestContext.of(cid, uid), serialId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/import")
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> importData(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody ImportSerials request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialService.importData(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/test")
+    @Operation(summary = "Search serial")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> test(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) Long invHeaderId
+    ) {
+        try {
+            serialService.updateReceiptSerialDraft(RequestContext.of(cid, uid), invHeaderId);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

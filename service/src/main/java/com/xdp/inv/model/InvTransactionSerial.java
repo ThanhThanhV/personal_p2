@@ -27,25 +27,49 @@ public class InvTransactionSerial extends PersistableEntity<Long> {
     @Id
     Long id;
 
-    @Column(name = "transaction_id", nullable = false)
+    @Column(name = "item_id")
+    private Long itemId;
+
+    @Column(name = "header_id")
+    private Long headerId;
+
+    @Column(name = "transaction_id")
     private Long transactionId;
 
-    @Column(name = "serial_id", nullable = false)
+    @Column(name = "serial_id")
     private Long serialId;
 
-    @Column(name = "quantity", nullable = false)
+    @Column(name = "quantity")
     @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
 
-    @Column(name = "site_id", nullable = false)
+    @Column(name = "site_id")
     private Long siteId;
 
-    @Column(name = "warehouse_id", nullable = false)
+    @Column(name = "warehouse_id")
     private Long warehouseId;
 
-    @Column(name = "location_id", nullable = false)
+    @Column(name = "location_id")
     private Long locationId;
 
-    @Column(name = "lot_id", nullable = false)
+    @Column(name = "lot_id")
     private Long lotId;
+
+    @Column(name = "state")
+    private String state;
+
+    // transfer transaction only
+    @Column(name = "to_site_id")
+    private Long toSiteId;
+
+    @Column(name = "to_warehouse_id")
+    private Long toWarehouseId;
+
+    @Column(name = "to_location_id")
+    private Long toLocationId;
+
+    @Column(name = "to_lot_id")
+    private Long toLotId;
+
+
 }
