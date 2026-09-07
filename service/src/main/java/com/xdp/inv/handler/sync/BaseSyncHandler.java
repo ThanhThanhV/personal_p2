@@ -17,9 +17,9 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
+import com.xdp.scm_inv.sdk.api.SharedItemAPI;
+import com.xdp.scm_inv.sdk.api.SharedSiteAPI;
+import com.xdp.scm_inv.sdk.api.SharedWarehouseAPI;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -66,13 +66,13 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ConfigService configService;
 
     @Autowired
-    protected ItemClient itemClient;
+    protected SharedItemAPI sharedItemAPI;
 
     @Autowired
-    protected SiteClient siteClient;
+    protected SharedSiteAPI sharedSiteAPI;
 
     @Autowired
-    protected WarehouseClient warehouseClient;
+    protected SharedWarehouseAPI sharedWarehouseAPI;
 
     @Autowired
     protected InvAccountingService invAccountingService;
@@ -80,8 +80,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
     @Autowired
     protected ItemWarehouseService itemWarehouseService;
 
-    @Autowired
-    protected LogSyncDataService logSyncDataService;
+    // @Autowired
+    // protected LogSyncDataService logSyncDataService;
 
     @Autowired
     protected IntegrationService integrationService;
@@ -195,8 +195,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
             warehouseIds.add(transaction.getWarehouseId());
         }
 
-        Map<Long, SiteDTO> sites = siteClient.getMapByID(context, siteIds);
-        Map<Long, WarehouseDTO> warehouses = warehouseClient.getMapByID(context, warehouseIds);
+        Map<Long, SiteDTO> sites = sharedSiteAPI.getMapByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = sharedWarehouseAPI.getMapByIds(context, warehouseIds);
 
         for (InvTransactionDTO transaction : transactions) {
             SiteDTO site = sites.get(transaction.getSiteId());
