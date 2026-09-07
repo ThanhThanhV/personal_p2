@@ -101,8 +101,8 @@ public class GrSyncHandler extends BaseSyncHandler {
         }
 
         // [B3d] Lấy ItemDTO + TransCoaDTO từ ERP master data
-        log.info("---> [B3-GR] [B3d] itemClient.getMapByID() → {} items", itemIds.size());
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, itemIds);
+        log.info("---> [B3-GR] [B3d] sharedItemAPI.getMapByIds() → {} items", itemIds.size());
+        Map<Long, ItemDTO> itemDTOByMap = sharedItemAPI.getMapByIds(context, itemIds);
         log.info("---> [B3-GR] [B3d] → items: {}", itemDTOByMap.entrySet().stream()
                 .map(e -> e.getKey() + "=" + e.getValue().getCode() + "/" + e.getValue().getUnit()).toList());
 
