@@ -55,7 +55,7 @@ public class PricingConfigController {
         }
     }
 
-    @PutMapping("/{id}")
+    @PutMapping("/config-main/{id}")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> update(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
