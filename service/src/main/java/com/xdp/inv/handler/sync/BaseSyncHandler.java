@@ -17,9 +17,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.api.SharedItemAPI;
-import com.xdp.scm_inv.sdk.api.SharedSiteAPI;
-import com.xdp.scm_inv.sdk.api.SharedWarehouseAPI;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -66,13 +63,13 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ConfigService configService;
 
     @Autowired
-    protected SharedItemAPI sharedItemAPI;
+    protected ItemService itemService;
 
     @Autowired
-    protected SharedSiteAPI sharedSiteAPI;
+    protected SiteService siteService;
 
     @Autowired
-    protected SharedWarehouseAPI sharedWarehouseAPI;
+    protected WarehouseService warehouseService;
 
     @Autowired
     protected InvAccountingService invAccountingService;
@@ -195,8 +192,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
             warehouseIds.add(transaction.getWarehouseId());
         }
 
-        Map<Long, SiteDTO> sites = sharedSiteAPI.getMapByIds(context, siteIds);
-        Map<Long, WarehouseDTO> warehouses = sharedWarehouseAPI.getMapByIds(context, warehouseIds);
+        Map<Long, SiteDTO> sites = siteService.getMapByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = warehouseService.getMapByIds(context, warehouseIds);
 
         for (InvTransactionDTO transaction : transactions) {
             SiteDTO site = sites.get(transaction.getSiteId());
@@ -218,7 +215,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         }
     }
 
-    /** Chuan hoa va validate unit cua mot dong sync ngay trong vong lap xu ly hien co. */
+    /**
+     * Chuan hoa va validate unit cua mot dong sync ngay trong vong lap xu ly hien co.
+     */
     protected void validateAndNormalizeUnit(InvTransactionDTO transaction) {
         if (transaction == null) {
             return;
