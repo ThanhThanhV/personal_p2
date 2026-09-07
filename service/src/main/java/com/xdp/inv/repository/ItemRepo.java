@@ -1087,4 +1087,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     List<Item> findByCompanyId(Long companyId);
 
     List<Item> findByCompanyIdAndStockTrue(Long companyId);
+
+    /** Cong ty co it nhat 1 NVL/hang hoa (stock=true, dang active) dang dung phuong phap gia von
+     * truyen vao khong - dung cho MaterialCostingIntegrationService (gate B3.1 mrp-service): phuong
+     * phap gia von gio cau hinh THEO TUNG ITEM, khong con 1 config chung cho ca company nua. */
+    boolean existsByCompanyIdAndPricingMethodAndStockTrueAndStatus(Long companyId, String pricingMethod, Integer status);
 }
