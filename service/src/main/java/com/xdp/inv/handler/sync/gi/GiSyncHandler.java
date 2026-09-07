@@ -39,7 +39,8 @@ public class GiSyncHandler extends BaseSyncHandler {
         // GI_RET: Lenh xuat tra hang ben PO
         // SI: Xuat kho ban hang ben SO - ODOO
         // GI_SO: Xuat kho ban hang
-        return List.of(TransactionType.GI_RET, TransactionType.GI_SO, TransactionType.SI);
+        // GI_POS: Xuat kho ban hang POS
+        return List.of(TransactionType.GI_RET, TransactionType.GI_SO, TransactionType.GI_POS, TransactionType.SI);
     }
 
     @Override
@@ -136,7 +137,7 @@ public class GiSyncHandler extends BaseSyncHandler {
             case GI_RET -> ObjectUtils.isNotEmpty(lotIds)
                     ? new ArrayList<>(lotService.getLotMasterDTOByIds(context, lotIds).values())
                     : lotService.getLotMasterListByRefIds(context, refIds);
-            case SI, GI_SO -> lotService.getLotMasterDTOGroupByIds(context, itemIds, siteIds, warehouseIds)
+            case SI, GI_SO, GI_POS -> lotService.getLotMasterDTOGroupByIds(context, itemIds, siteIds, warehouseIds)
                     .values().stream().flatMap(Collection::stream).toList();
             default -> Collections.emptyList();
         };

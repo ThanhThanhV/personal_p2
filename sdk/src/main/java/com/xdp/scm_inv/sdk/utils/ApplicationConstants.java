@@ -361,6 +361,7 @@ public class ApplicationConstants extends Constants {
         GI_RET("GI-RET"), // Tra hang ve kho
         // Ban hang
         GI_SO("GI-SO"), // Xuat ban hang
+        GI_POS("GI-POS"), // Xuat ban hang POS
         SI("SI"), // Xuat kho ban hang
         SR("SR"), // Nhap hang ban tra lai
         // bán hàng POS có dùng thêm cá loại sau
@@ -390,7 +391,7 @@ public class ApplicationConstants extends Constants {
 
         // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm, xuất NVL BOM, xuất TP sau sản xuất
         public static final List<String> OUTBOUND_TYPES = List.of(
-                GI.getValue(), GI_SO.getValue(), SI.getValue(), ADJ_OUT.getValue(), GI_MATERIAL.getValue(), GI_SEMI.getValue()
+                GI.getValue(), GI_SO.getValue(), GI_POS.getValue(), SI.getValue(), ADJ_OUT.getValue(), GI_MATERIAL.getValue(), GI_SEMI.getValue()
         );
 
         // Điều chuyển kho (xử lý riêng)

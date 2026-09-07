@@ -75,7 +75,8 @@ public class PosInvService {
             return;
         }
 
-        boolean exists = invHeaderRepo.existsByCompanyIdAndBillIdAndTransType(companyId, billId, TransactionType.GI_SO.getValue());
+        boolean exists = invHeaderRepo.existsByCompanyIdAndBillIdAndTransType(companyId, billId, TransactionType.GI_POS.getValue())
+                || invHeaderRepo.existsByCompanyIdAndBillIdAndTransType(companyId, billId, TransactionType.GI_SO.getValue());
         if (exists) {
             publishStatus(companyId, billId, DoField.WAREHOUSE, PosEventConstants.INTEGRATION_STATUS_ERROR, "Kho đã tồn tại với billId: " + billId);
             log.warn("---> PosInvService.processCreate() ---> Phiếu đã tồn tại, skip. billId={}", billId);
@@ -102,7 +103,7 @@ public class PosInvService {
             transactionRequest.setPostableAccountCodes(postableAccountCodes);
             transactionRequest.setTransactions(transactionDTOs);
 
-            InvHeader invHeader = invHeaderService.createInvHeaderForPos(context, headerDTO, transactionRequest);
+            InvHeader invHeader = invHeaderService.createInvHeaderForPos(context, headerDTO, transactionRequest, TransactionType.GI_POS.getValue());
 
             InvHeaderDTO approvedDTO = invHeaderService.getById(context, invHeader.getId());
             invHeaderService.processSyncForPos(
@@ -138,7 +139,10 @@ public class PosInvService {
         log.info("---> PosInvService.processCancel() ---> billId={}, traceId={}", billId, message.getTraceId());
 
         try {
-            Optional<InvHeader> invHeaderOpt = invHeaderRepo.findActiveByCompanyIdAndBillId(companyId, billId, GI_POS_TRANS_CODE, TransactionType.GI_SO.getValue(), ApplicationConstants.STATUS_APPROVED);
+            Optional<InvHeader> invHeaderOpt = invHeaderRepo.findActiveByCompanyIdAndBillId(companyId, billId, GI_POS_TRANS_CODE, TransactionType.GI_POS.getValue(), ApplicationConstants.STATUS_APPROVED);
+            if (!invHeaderOpt.isPresent()) {
+                invHeaderOpt = invHeaderRepo.findActiveByCompanyIdAndBillId(companyId, billId, GI_POS_TRANS_CODE, TransactionType.GI_SO.getValue(), ApplicationConstants.STATUS_APPROVED);
+            }
             if (!invHeaderOpt.isPresent()) {
                 log.info("---> PosInvService.processCancel() ---> No active warehouse slip found, skip. billId={}", billId);
                 return;
@@ -174,7 +178,7 @@ public class PosInvService {
      */
     private InvHeaderDTO buildInvHeaderDTO(RequestContext context, DoHeaderDTO doHeaderDTO) {
         InvHeaderDTO dto = new InvHeaderDTO();
-        dto.setTransType(TransactionType.GI_SO.getValue());
+        dto.setTransType(TransactionType.GI_POS.getValue());
         dto.setTransaction(PosEventConstants.GI_TRANSACTION);     // "GI"
         dto.setTransCode(GI_POS_TRANS_CODE);
         dto.setTransDate(doHeaderDTO.getDeliDate() != null ? doHeaderDTO.getDeliDate().toInstant() : null);
