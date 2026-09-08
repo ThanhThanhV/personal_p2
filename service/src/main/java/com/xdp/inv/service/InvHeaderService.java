@@ -2339,20 +2339,15 @@ public class InvHeaderService {
                     transferRequestExecutionService.complete(context, id);
                 }
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
             logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
             logSyncData.setMessageError(e.getMessage());
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
-            // Phiếu hủy phải rollback và trả lỗi cho workflow; không được log rồi coi như duyệt thành công.
-            if (isCancelDocument
-                    || TransactionType.TRANSFER.getValue().equals(transaction)
-                    || e instanceof BusinessException) {
-                if (e instanceof RuntimeException runtimeException) throw runtimeException;
-                throw new IllegalStateException("Inventory approval failed", e);
-            }
+            // Moi loi phe duyet phai quay lai bien transaction de rollback toan bo du lieu.
+            throw e;
         } finally {
             Instant end = Instant.now();
 

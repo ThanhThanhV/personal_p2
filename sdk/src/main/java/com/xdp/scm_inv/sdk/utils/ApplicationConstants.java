@@ -1426,6 +1426,9 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
         inv_header_validate_invalid_request_source_type("8602", "inv_header.validate.invalid.request_source_type", "inv_header.validate.invalid.request_source_type"),
         inv_header_validate_not_equals_request_planning_enabled("8603", "inv_header.validate.not_equals.request_planning_enabled", "inv_header.validate.not_equals.request_planning_enabled"),
+        inv_header_validate_update_invalid("8604", "inv_header.validate.update.invalid", "inv_header.validate.update.invalid"),
+        inv_header_validate_update_failed("8605", "inv_header.validate.update.failed", "inv_header.validate.update.failed"),
+        inv_header_validate_transaction_required("8606", "inv_header.validate.transaction.required", "inv_header.validate.transaction.required"),
         inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
         inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
 
