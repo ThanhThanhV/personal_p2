@@ -335,6 +335,26 @@ public class SerialInventoryCustomRepo {
         });
     }
 
+    /** Xoa ma cu truoc khi import lai de cac serial trong cung phieu co the doi cho ma. */
+    public int clearDraftSerialIdentities(RequestContext context, List<Serial> serials) {
+        String sql = """
+                UPDATE %s.serial
+                SET serial_code = NULL, supplier_serial_code = NULL,
+                    update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ? AND state = ? AND source_type = ?
+                  AND version = ?
+                """.formatted(dbSchema);
+        return executeCountedBatch(context, sql, serials, (statement, serial) -> {
+            int parameter = 1;
+            statement.setString(parameter++, context.getRequester());
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+            statement.setString(parameter++, ApplicationConstants.SerialSourceType.SUPPLIER.getValue());
+            statement.setObject(parameter++, Optional.ofNullable(serial.getVersion()).orElse(0L));
+        });
+    }
+
     /** Chuyen history serial tu DRAFT sang ACTIVE theo JDBC batch. */
     public int activateTransactionSerials(
             RequestContext context,

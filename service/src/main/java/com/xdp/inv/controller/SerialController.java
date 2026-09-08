@@ -4,6 +4,7 @@ import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.dto.filter.SerialFilter;
 import com.xdp.inv.service.SerialService;
+import com.xdp.inv.serial.application.SerialFacade;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.*;
 public class SerialController {
 
     private final SerialService serialService;
+    private final SerialFacade serialFacade;
 
     @PostMapping("/search-by-header")
     @Operation(summary = "Search serial by header")
@@ -81,7 +83,7 @@ public class SerialController {
             @Parameter(description = "Payload Request") @RequestBody ImportSerials request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(serialService.importData(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(serialFacade.importReceipt(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -96,7 +98,7 @@ public class SerialController {
             @Parameter(description = "Search payload DTO") @RequestBody(required = false) Long invHeaderId
     ) {
         try {
-            serialService.updateReceiptSerialDraft(RequestContext.of(cid, uid), invHeaderId);
+            serialFacade.updateReceiptDraft(RequestContext.of(cid, uid), invHeaderId);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

@@ -22,6 +22,7 @@ import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.serial.application.SerialFacade;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -111,6 +112,7 @@ public class InvHeaderService {
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
     final SerialService serialService;
+    final SerialFacade serialFacade;
     final AccountUsageValidator accountUsageValidator;
 
     private ImportHandlerFactory getImportHandlerFactory() {
@@ -681,7 +683,7 @@ public class InvHeaderService {
     public InvHeader disable(RequestContext context, Long id) {
         InvHeader header = findByIdInternal(context, id);
         if (Objects.equals(header.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            serialService.cancelSerialDraft(context, header.getId(), header.getTransaction());
+            cancelSerialDraft(context, header);
         }
         return changeStatus(context, id, ApplicationConstants.ENTITY_INACTIVE);
     }
@@ -1499,7 +1501,7 @@ public class InvHeaderService {
             rollbackGoodsIssueReservation(context, entity);
         }
         if (Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING).contains(prevStatus)) {
-            serialService.cancelSerialDraft(context, entity.getId(), entity.getTransaction());
+            cancelSerialDraft(context, entity);
         }
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -1837,7 +1839,7 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(rejected, prevStatus, transactions)) {
             rollbackGoodsIssueReservation(context, rejected);
         }
-        serialService.cancelSerialDraft(context, rejected.getId(), rejected.getTransaction());
+        cancelSerialDraft(context, rejected);
         rejected.setStatus(status);
         rejected.setUpdateBy(context.getRequester());
         rejected.setModifiedDate(context.getRequestTime() != null
@@ -2739,23 +2741,37 @@ public class InvHeaderService {
     }
 
     private void createSerial(RequestContext context, InvHeader invHeader) {
-        switch (invHeader.getTransaction()) {
-            case "GI" -> serialService.createIssueSerialDraft(context, invHeader.getId());
-            case "GR" -> serialService.createReceiptSerialDraft(context, invHeader.getId());
-            case "TRANSFER" ->
-                    serialService.createTransferSerialDraft(context, invHeader.getId());
-            default -> log.debug("Skip serial draft for transaction {}", invHeader.getTransaction());
+        String transactionType = invHeader.getTransaction();
+        if (TransactionType.GR.getValue().equalsIgnoreCase(transactionType)) {
+            serialFacade.createReceiptDraft(context, invHeader.getId());
+        } else if (TransactionType.GI.getValue().equalsIgnoreCase(transactionType)) {
+            serialService.createIssueSerialDraft(context, invHeader.getId());
+        } else if (TransactionType.TRANSFER.getValue().equalsIgnoreCase(transactionType)) {
+            serialService.createTransferSerialDraft(context, invHeader.getId());
+        } else {
+            log.debug("Skip serial draft for transaction {}", transactionType);
         }
     }
 
     private void updateSerial(RequestContext context, InvHeader invHeader) {
-        switch (invHeader.getTransaction()) {
-            case "GI" -> serialService.updateIssueSerialDraft(context, invHeader.getId());
-            case "GR" -> serialService.updateReceiptSerialDraft(context, invHeader.getId());
-            case "TRANSFER" ->
-                    serialService.updateTransferSerialDraft(context, invHeader.getId());
-            default -> log.debug("Skip serial update for transaction {}", invHeader.getTransaction());
+        String transactionType = invHeader.getTransaction();
+        if (TransactionType.GR.getValue().equalsIgnoreCase(transactionType)) {
+            serialFacade.updateReceiptDraft(context, invHeader.getId());
+        } else if (TransactionType.GI.getValue().equalsIgnoreCase(transactionType)) {
+            serialService.updateIssueSerialDraft(context, invHeader.getId());
+        } else if (TransactionType.TRANSFER.getValue().equalsIgnoreCase(transactionType)) {
+            serialService.updateTransferSerialDraft(context, invHeader.getId());
+        } else {
+            log.debug("Skip serial update for transaction {}", transactionType);
         }
+    }
+
+    private void cancelSerialDraft(RequestContext context, InvHeader header) {
+        if (ApplicationConstants.BusinessType.GR.getValue().equalsIgnoreCase(header.getTransaction())) {
+            serialFacade.cancelReceiptDraft(context, header.getId());
+            return;
+        }
+        serialService.cancelSerialDraft(context, header.getId(), header.getTransaction());
     }
 
 }
