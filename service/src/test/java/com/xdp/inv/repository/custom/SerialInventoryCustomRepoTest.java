@@ -1,6 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo.InventoryMove;
 import com.xdp.lib.dto.RequestContext;
@@ -120,5 +121,62 @@ class SerialInventoryCustomRepoTest {
         verify(statement, times(2)).setObject(11, 20L, Types.BIGINT);
         verify(statement, times(2)).setObject(12, 30L, Types.BIGINT);
         verify(statement, times(2)).setObject(13, 40L, Types.BIGINT);
+    }
+
+    @Test
+    void updatesLargeSupplierImportInOneJdbcBatch() throws Exception {
+        TenantManager tenantManager = mock(TenantManager.class);
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(contains("UPDATE scm_inv_service.serial")))
+                .thenReturn(statement);
+        when(statement.executeBatch()).thenReturn(new int[3_501]);
+        SerialInventoryCustomRepo repository =
+                new SerialInventoryCustomRepo(tenantManager, dataSource);
+        ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+
+        List<Serial> serials = IntStream.range(0, 3_501)
+                .<Serial>mapToObj(index -> Serial.builder()
+                        .id(10_000L + index).companyId(137L)
+                        .serialCode("SUP-" + index)
+                        .supplierSerialCode("SUP-" + index)
+                        .sourceType("supplier").state("DRAFT").build())
+                .toList();
+
+        repository.updateDraftSerialIdentities(
+                RequestContext.of(137L, "test"), serials);
+
+        verify(statement, times(3_501)).addBatch();
+        verify(statement, times(1)).executeBatch();
+        verify(statement, times(3_501)).setString(7, "supplier");
+        verify(statement, times(3_501)).setObject(8, 0L);
+    }
+
+    @Test
+    void activatesReceiptSerialUsingOptimisticVersion() throws Exception {
+        TenantManager tenantManager = mock(TenantManager.class);
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(contains("UPDATE scm_inv_service.serial")))
+                .thenReturn(statement);
+        when(statement.executeBatch()).thenReturn(new int[]{1});
+        SerialInventoryCustomRepo repository =
+                new SerialInventoryCustomRepo(tenantManager, dataSource);
+        ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        Serial serial = Serial.builder().id(10_000L).companyId(137L)
+                .serialCode("SUP-001").supplierSerialCode("SUP-001")
+                .sourceType("supplier").state("ACTIVE").version(7L).build();
+
+        repository.activateSerials(
+                RequestContext.of(137L, "test"), List.of(serial));
+
+        verify(statement).setObject(8, 7L);
+        verify(statement).executeBatch();
     }
 }

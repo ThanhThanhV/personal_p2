@@ -31,6 +31,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.BusinessType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefTypeLot;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialInventoryState;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -249,6 +250,10 @@ public class SerialService {
             for (Serial serial : serialsDraft) {
                 if (Boolean.TRUE.equals(item.getSystemSerial())) {
                     serial.setSerialCode(generatedCodes.next());
+                } else if (serial.getSerialCode() == null || serial.getSerialCode().isBlank()) {
+                    throw new BusinessException(
+                            ValidationCode.serial_validate_receipt_supplier_code_required,
+                            item.getCode());
                 }
                 serial.setState(SerialState.ACTIVE.getValue());
                 wmsSerials.add(serial);
@@ -274,7 +279,7 @@ public class SerialService {
                 int updated = serialInventoryCustomRepository.activateSerials(context, wmsSerials);
                 if (updated != wmsSerials.size()) {
                     throw new BusinessException(
-                            ValidationCode.serial_validate_not_found_transaction,
+                            ValidationCode.serial_validate_receipt_concurrent_changed,
                             headerId);
                 }
             } catch (DataIntegrityViolationException exception) {
@@ -619,12 +624,6 @@ public class SerialService {
 
         validateReceiptHeader(companyId, headerId);
 
-        List<SerialDTO> imports = importSerials.getSerials();
-
-        if (imports == null || imports.isEmpty()) {
-            return ImportResult.success(0);
-        }
-
         List<InvTransaction> transactions = getTransactions(companyId, headerId);
 
         Map<Long, Item> itemById = loadItems(companyId, transactions);
@@ -634,18 +633,27 @@ public class SerialService {
         Map<Long, List<InvTransactionSerial>> serialsByItem = loadDraftSerials(companyId, headerId, itemIdByTransactionId);
 
         Map<Long, Serial> serialById = loadSerials(companyId, headerId);
+        serialById.values().forEach(entityManager::detach);
+
+        List<SerialDTO> imports = Optional.ofNullable(importSerials.getSerials())
+                .orElseGet(List::of);
 
         validateImport(imports, itemByCode, serialsByItem);
 
-        checkExistingSerials(companyId, headerId, imports);
-
         validateSerialQuantity(imports, itemByCode, itemById, serialsByItem);
 
+        checkExistingSerials(companyId, headerId, imports);
+
         try {
-            updateSerials(imports, itemByCode, serialsByItem, serialById);
-            // Day du lieu xuong database tai day de loi trung khi chay dong thoi
-            // duoc tra ve theo ma validation serial thay vi lo loi rang buoc database.
-            serialRepository.flush();
+            List<Serial> serialsToUpdate = updateSerials(
+                    imports, itemByCode, serialsByItem, serialById);
+            int updated = serialInventoryCustomRepository.updateDraftSerialIdentities(
+                    context, serialsToUpdate);
+            if (updated != serialsToUpdate.size()) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_concurrent_changed,
+                        headerId);
+            }
         } catch (DataIntegrityViolationException exception) {
             String duplicateCode = imports.stream()
                     .map(SerialDTO::getSerialCode)
@@ -780,13 +788,16 @@ public class SerialService {
                 : serialsByItem.entrySet()) {
 
             Long itemId = entry.getKey();
+            Item item = itemById.get(itemId);
+
+            if (item == null || Boolean.TRUE.equals(item.getSystemSerial())) {
+                continue;
+            }
 
             long required = entry.getValue().size();
             long imported = importCountByItem.getOrDefault(itemId, 0L);
 
             if (imported < required) {
-                Item item = itemById.get(itemId);
-
                 throw new BusinessException(
                         ValidationCode.serial_validate_import_not_enough_quantity,
                         required - imported,
@@ -794,16 +805,25 @@ public class SerialService {
                         required,
                         imported);
             }
+            if (imported > required) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_too_many_quantity,
+                        imported - required,
+                        item.getCode(),
+                        required,
+                        imported);
+            }
         }
     }
 
-    private void updateSerials(
+    private List<Serial> updateSerials(
             List<SerialDTO> imports,
             Map<String, Item> itemByCode,
             Map<Long, List<InvTransactionSerial>> serialsByItem,
             Map<Long, Serial> serialById
     ) {
         Map<Long, Integer> indexByItem = new HashMap<>();
+        List<Serial> serialsToUpdate = new ArrayList<>(imports.size());
 
         for (SerialDTO dto : imports) {
 
@@ -815,11 +835,6 @@ public class SerialService {
             List<InvTransactionSerial> draftSerials = serialsByItem.get(item.getId());
 
             int index = indexByItem.getOrDefault(item.getId(), 0);
-
-            // Da du so luong thi bo qua serial du
-            if (index >= draftSerials.size()) {
-                continue;
-            }
 
             InvTransactionSerial transactionSerial = draftSerials.get(index);
 
@@ -834,9 +849,11 @@ public class SerialService {
             // serialCode la dinh danh chinh cho ca serial he thong va nha cung cap.
             serial.setSerialCode(serialCode);
             serial.setSupplierSerialCode(serialCode);
+            serialsToUpdate.add(serial);
 
             indexByItem.put(item.getId(), index + 1);
         }
+        return serialsToUpdate;
     }
 
     private void validateImport(
@@ -891,6 +908,12 @@ public class SerialService {
                         itemCode);
             }
 
+            if (Boolean.TRUE.equals(item.getSystemSerial())) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_system_item,
+                        itemCode);
+            }
+
             List<InvTransactionSerial> draftSerials =
                     serialsByItem.get(item.getId());
 
@@ -912,6 +935,10 @@ public class SerialService {
                 .filter(Objects::nonNull)
                 .map(CodeValidator::normalizeCode)
                 .collect(Collectors.toSet());
+
+        if (importedSerialCodes.isEmpty()) {
+            return;
+        }
 
         Set<String> existingSerialCodes =
                 serialRepository.findExistingSerialCodes(

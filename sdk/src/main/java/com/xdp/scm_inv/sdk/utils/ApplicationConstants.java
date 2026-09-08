@@ -1660,6 +1660,11 @@ public class ApplicationConstants extends Constants {
         serial_validate_persistence_update_failed("15047", "serial.validate.persistence.update.failed", "serial.validate.persistence.update.failed"),
         serial_validate_persistence_duplicate("15048", "serial.validate.persistence.duplicate", "serial.validate.persistence.duplicate"),
         serial_validate_sequence_allocate_failed("15049", "serial.validate.sequence.allocate.failed", "serial.validate.sequence.allocate.failed"),
+        serial_validate_import_too_many_quantity("15050", "serial.validate.import.quantity.too_many", "serial.validate.import.quantity.too_many"),
+        serial_validate_import_system_item("15051", "serial.validate.import.item.system", "serial.validate.import.item.system"),
+        serial_validate_receipt_supplier_code_required("15052", "serial.validate.receipt.supplier_code.required", "serial.validate.receipt.supplier_code.required"),
+        serial_validate_import_concurrent_changed("15053", "serial.validate.import.concurrent.changed", "serial.validate.import.concurrent.changed"),
+        serial_validate_receipt_concurrent_changed("15054", "serial.validate.receipt.concurrent.changed", "serial.validate.receipt.concurrent.changed"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),

@@ -5,7 +5,9 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.InvTransactionSerial;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.Serial;
+import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.InvTransactionSerialRepo;
@@ -44,7 +46,9 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
@@ -158,7 +162,198 @@ class SerialServiceReceiptIdentityTest {
         assertThat(serial.getSupplierSerialCode()).isEqualTo("SUP-001");
         verify(serialRepository).findExistingSerialCodes(
                 COMPANY_ID, HEADER_ID, new String[]{"SUP-001"}, "DRAFT");
-        verify(serialRepository).flush();
+        verify(serialInventoryCustomRepository).updateDraftSerialIdentities(
+                eq(CONTEXT), anyList());
+        verify(serialRepository, never()).flush();
+    }
+
+    @Test
+    void supplierImportRejectsMissingQuantity() {
+        Serial first = Serial.builder().id(501L).companyId(COMPANY_ID).state("DRAFT").build();
+        Serial second = Serial.builder().id(502L).companyId(COMPANY_ID).state("DRAFT").build();
+        stubImport(List.of(first, second), List.of(serialDto("SUP-001")));
+
+        assertValidationCode(
+                ValidationCode.serial_validate_import_not_enough_quantity,
+                () -> service.importData(CONTEXT, importRequest(List.of(serialDto("SUP-001")))));
+    }
+
+    @Test
+    void supplierImportRejectsExcessQuantityInsteadOfIgnoringRows() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID).state("DRAFT").build();
+        List<SerialDTO> imports = List.of(serialDto("SUP-001"), serialDto("SUP-002"));
+        stubImport(serial, imports);
+
+        assertValidationCode(
+                ValidationCode.serial_validate_import_too_many_quantity,
+                () -> service.importData(CONTEXT, importRequest(imports)));
+    }
+
+    @Test
+    void supplierImportRejectsSystemGeneratedItem() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID).state("DRAFT").build();
+        stubImport(List.of(serial), List.of(serialDto("SUP-001")), item(true));
+
+        assertValidationCode(
+                ValidationCode.serial_validate_import_system_item,
+                () -> service.importData(CONTEXT, importRequest(List.of(serialDto("SUP-001")))));
+    }
+
+    @Test
+    void supplierImportIgnoresSystemSlotsInMixedReceiptQuantity() {
+        long systemTransactionId = 201L;
+        long systemItemId = 301L;
+        InvTransaction supplierTransaction = transaction(1);
+        InvTransaction systemTransaction = InvTransaction.builder()
+                .id(systemTransactionId).companyId(COMPANY_ID).invHeaderId(HEADER_ID)
+                .itemId(systemItemId).quantity(BigDecimal.ONE).build();
+        Item supplierItem = item(false);
+        Item systemItem = Item.builder().id(systemItemId).companyId(COMPANY_ID)
+                .code("PHONE-02").serialRequired(true).systemSerial(true).build();
+        Serial supplierSerial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .sourceType("supplier").state("DRAFT").build();
+        Serial systemSerial = Serial.builder().id(502L).companyId(COMPANY_ID)
+                .sourceType("system").state("DRAFT").build();
+        List<InvTransactionSerial> histories = List.of(
+                InvTransactionSerial.builder().id(601L).companyId(COMPANY_ID)
+                        .headerId(HEADER_ID).transactionId(TRANSACTION_ID)
+                        .itemId(ITEM_ID).serialId(501L).state("DRAFT").build(),
+                InvTransactionSerial.builder().id(602L).companyId(COMPANY_ID)
+                        .headerId(HEADER_ID).transactionId(systemTransactionId)
+                        .itemId(systemItemId).serialId(502L).state("DRAFT").build());
+        when(invHeaderRepo.findByCompanyIdAndId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Optional.of(InvHeader.builder()
+                        .id(HEADER_ID).companyId(COMPANY_ID).transaction("GR").build()));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(supplierTransaction, systemTransaction));
+        when(itemRepo.findAllByCompanyIdAndIdIn(
+                COMPANY_ID, Set.of(ITEM_ID, systemItemId)))
+                .thenReturn(List.of(supplierItem, systemItem));
+        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+                COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(histories);
+        when(serialRepository.findSerialsByHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(List.of(supplierSerial, systemSerial));
+        when(serialRepository.findExistingSerialCodes(
+                COMPANY_ID, HEADER_ID, new String[]{"SUP-001"}, "DRAFT"))
+                .thenReturn(Set.of());
+        when(serialInventoryCustomRepository.updateDraftSerialIdentities(
+                eq(CONTEXT), anyList())).thenReturn(1);
+
+        service.importData(CONTEXT, importRequest(List.of(serialDto("SUP-001"))));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> captor = ArgumentCaptor.forClass(List.class);
+        verify(serialInventoryCustomRepository).updateDraftSerialIdentities(
+                eq(CONTEXT), captor.capture());
+        assertThat(captor.getValue()).containsExactly(supplierSerial);
+        assertThat(systemSerial.getSerialCode()).isNull();
+    }
+
+    @Test
+    void supplierReimportReplacesIdentityUsingOneCustomBatch() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .serialCode("OLD-001").supplierSerialCode("OLD-001")
+                .sourceType("supplier").state("DRAFT").build();
+        stubImport(serial, List.of(serialDto("NEW-001")));
+
+        service.importData(CONTEXT, importRequest(List.of(serialDto("NEW-001"))));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> captor = ArgumentCaptor.forClass(List.class);
+        verify(serialInventoryCustomRepository).updateDraftSerialIdentities(
+                eq(CONTEXT), captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(updated -> {
+            assertThat(updated.getSerialCode()).isEqualTo("NEW-001");
+            assertThat(updated.getSupplierSerialCode()).isEqualTo("NEW-001");
+            assertThat(updated.getSourceType()).isEqualTo("supplier");
+        });
+    }
+
+    @Test
+    void receiptApprovalRejectsSupplierSlotWithoutImportedCode() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .itemId(ITEM_ID).sourceTransactionId(TRANSACTION_ID)
+                .sourceType("supplier").state("DRAFT").build();
+        stubReceiptApproval(serial, item(false));
+
+        assertValidationCode(
+                ValidationCode.serial_validate_receipt_supplier_code_required,
+                () -> service.confirmReceiptSerialApproved(CONTEXT, HEADER_ID));
+    }
+
+    @Test
+    void receiptApprovalKeepsSupplierIdentityAndCreatesInventory() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .itemId(ITEM_ID).sourceTransactionId(TRANSACTION_ID)
+                .serialCode("SUP-001").supplierSerialCode("SUP-001")
+                .sourceType("supplier").state("DRAFT").build();
+        stubReceiptApproval(serial, item(false));
+        when(serialInventoryCustomRepository.activateSerials(eq(CONTEXT), anyList()))
+                .thenReturn(1);
+        when(serialInventoryCustomRepository.activateTransactionSerials(eq(CONTEXT), anyList()))
+                .thenReturn(1);
+
+        service.confirmReceiptSerialApproved(CONTEXT, HEADER_ID);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> captor = ArgumentCaptor.forClass(List.class);
+        verify(serialInventoryCustomRepository).activateSerials(eq(CONTEXT), captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(approved -> {
+            assertThat(approved.getSerialCode()).isEqualTo("SUP-001");
+            assertThat(approved.getSupplierSerialCode()).isEqualTo("SUP-001");
+            assertThat(approved.getSourceType()).isEqualTo("supplier");
+        });
+        verify(serialInventoryCustomRepository).insertInventories(eq(CONTEXT), anyList());
+    }
+
+    @Test
+    void issuedSupplierSerialIsSelectedFromInventoryWithoutCheckingMasterSource() {
+        InvTransaction issueTransaction = InvTransaction.builder()
+                .id(TRANSACTION_ID).companyId(COMPANY_ID).invHeaderId(HEADER_ID)
+                .itemId(ITEM_ID).quantity(BigDecimal.ONE).build();
+        Item serialItem = item(false);
+        LotTransaction issueLot = LotTransaction.builder()
+                .id(701L).companyId(COMPANY_ID).invHeaderId(HEADER_ID)
+                .invTransactionId(TRANSACTION_ID).itemId(ITEM_ID)
+                .lotId(1L).siteId(11L).warehouseId(21L).locationId(31L)
+                .quantity(BigDecimal.ONE).build();
+        SerialInventory supplierInventory = SerialInventory.builder()
+                        .id(801L).companyId(COMPANY_ID).serialId(501L).itemId(ITEM_ID)
+                        .lotId(1L).siteId(11L).warehouseId(21L).locationId(31L)
+                        .quantity(BigDecimal.ONE).state("AVAILABLE").build();
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(issueTransaction));
+        when(itemRepo.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(serialItem));
+        when(lotTransactionRepo.findAllByCompanyIdAndInvTransactionIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID))).thenReturn(List.of(issueLot));
+        when(serialInventoryCustomRepository.findAvailableInventories(
+                eq(CONTEXT), anyList())).thenReturn(List.of(supplierInventory));
+
+        service.createIssueSerialDraft(CONTEXT, HEADER_ID);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<InvTransactionSerial>> captor = ArgumentCaptor.forClass(List.class);
+        verify(serialInventoryCustomRepository).insertTransactionSerials(
+                eq(CONTEXT), captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(history ->
+                assertThat(history.getSerialId()).isEqualTo(501L));
+        verifyNoInteractions(serialRepository);
+    }
+
+    @Test
+    void receiptApprovalRejectsSerialChangedByConcurrentImport() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .itemId(ITEM_ID).sourceTransactionId(TRANSACTION_ID)
+                .serialCode("SUP-001").supplierSerialCode("SUP-001")
+                .sourceType("supplier").state("DRAFT").version(3L).build();
+        stubReceiptApproval(serial, item(false));
+        when(serialInventoryCustomRepository.activateSerials(eq(CONTEXT), anyList()))
+                .thenReturn(0);
+
+        assertValidationCode(
+                ValidationCode.serial_validate_receipt_concurrent_changed,
+                () -> service.confirmReceiptSerialApproved(CONTEXT, HEADER_ID));
     }
 
     @Test
@@ -203,10 +398,25 @@ class SerialServiceReceiptIdentityTest {
     void concurrentUniqueConstraintIsTranslatedToSerialValidation() {
         Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID).state("DRAFT").build();
         stubImport(serial, List.of(serialDto("SUP-001")));
-        doThrow(new DataIntegrityViolationException("duplicate")).when(serialRepository).flush();
+        doThrow(new DataIntegrityViolationException("duplicate"))
+                .when(serialInventoryCustomRepository)
+                .updateDraftSerialIdentities(eq(CONTEXT), anyList());
 
         assertValidationCode(
                 ValidationCode.serial_validate_exists_code,
+                () -> service.importData(CONTEXT, importRequest(List.of(serialDto("SUP-001")))));
+    }
+
+    @Test
+    void concurrentReimportOfSameDraftIsRejectedInsteadOfOverwriting() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .sourceType("supplier").state("DRAFT").version(3L).build();
+        stubImport(serial, List.of(serialDto("SUP-001")));
+        when(serialInventoryCustomRepository.updateDraftSerialIdentities(
+                eq(CONTEXT), anyList())).thenReturn(0);
+
+        assertValidationCode(
+                ValidationCode.serial_validate_import_concurrent_changed,
                 () -> service.importData(CONTEXT, importRequest(List.of(serialDto("SUP-001")))));
     }
 
@@ -215,8 +425,11 @@ class SerialServiceReceiptIdentityTest {
     }
 
     private void stubImport(List<Serial> serials, List<SerialDTO> imports) {
+        stubImport(serials, imports, item(false));
+    }
+
+    private void stubImport(List<Serial> serials, List<SerialDTO> imports, Item item) {
         InvTransaction transaction = transaction(serials.size());
-        Item item = item(false);
         List<InvTransactionSerial> histories = serials.stream()
                 .<InvTransactionSerial>map(serial -> InvTransactionSerial.builder()
                         .id(serial.getId() + 1000)
@@ -242,6 +455,28 @@ class SerialServiceReceiptIdentityTest {
         lenient().when(serialRepository.findExistingSerialCodes(
                         eq(COMPANY_ID), eq(HEADER_ID), any(String[].class), eq("DRAFT")))
                 .thenReturn(Set.of());
+        lenient().when(serialInventoryCustomRepository.updateDraftSerialIdentities(
+                        eq(CONTEXT), anyList()))
+                .thenReturn(serials.size());
+    }
+
+    private void stubReceiptApproval(Serial serial, Item item) {
+        InvTransaction transaction = transaction(1);
+        InvTransactionSerial history = InvTransactionSerial.builder()
+                .id(601L).companyId(COMPANY_ID).headerId(HEADER_ID)
+                .transactionId(TRANSACTION_ID).itemId(ITEM_ID)
+                .serialId(serial.getId()).state("DRAFT").quantity(BigDecimal.ONE)
+                .build();
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction));
+        when(itemRepo.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item));
+        when(serialRepository.findByCompanyIdAndSourceTransactionIdInAndState(
+                COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT")).thenReturn(List.of(serial));
+        when(transactionSerialRepository.findByCompanyIdAndTransactionIdInAndState(
+                COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT")).thenReturn(List.of(history));
+        when(sequenceService.nextSerialCodes(COMPANY_ID, "serial_", 0))
+                .thenReturn(List.of());
     }
 
     private InvTransaction transaction(int quantity) {

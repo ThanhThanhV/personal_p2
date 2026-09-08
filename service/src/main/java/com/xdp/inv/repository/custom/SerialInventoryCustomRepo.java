@@ -23,6 +23,7 @@ import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static com.xdp.inv.utils.ValidateUtils.resolveMessage;
 
@@ -297,7 +298,7 @@ public class SerialInventoryCustomRepo {
                 UPDATE %s.serial
                 SET serial_code = ?, supplier_serial_code = ?, state = ?,
                     update_by = ?, modified_date = NOW(), version = version + 1
-                WHERE company_id = ? AND id = ? AND state = ?
+                WHERE company_id = ? AND id = ? AND state = ? AND version = ?
                 """.formatted(dbSchema);
         return executeCountedBatch(context, sql, serials, (statement, serial) -> {
             int parameter = 1;
@@ -308,6 +309,29 @@ public class SerialInventoryCustomRepo {
             statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
             statement.setObject(parameter++, serial.getId(), Types.BIGINT);
             statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+            statement.setObject(parameter++, Optional.ofNullable(serial.getVersion()).orElse(0L));
+        });
+    }
+
+    /** Gan ma serial nha cung cap cho cac master DRAFT theo JDBC batch. */
+    public int updateDraftSerialIdentities(RequestContext context, List<Serial> serials) {
+        String sql = """
+                UPDATE %s.serial
+                SET serial_code = ?, supplier_serial_code = ?,
+                    update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ? AND state = ? AND source_type = ?
+                  AND version = ?
+                """.formatted(dbSchema);
+        return executeCountedBatch(context, sql, serials, (statement, serial) -> {
+            int parameter = 1;
+            statement.setString(parameter++, serial.getSerialCode());
+            statement.setString(parameter++, serial.getSupplierSerialCode());
+            statement.setString(parameter++, context.getRequester());
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+            statement.setString(parameter++, ApplicationConstants.SerialSourceType.SUPPLIER.getValue());
+            statement.setObject(parameter++, Optional.ofNullable(serial.getVersion()).orElse(0L));
         });
     }
 
