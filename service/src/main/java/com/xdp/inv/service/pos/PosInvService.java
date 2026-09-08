@@ -10,8 +10,6 @@ import com.xdp.md.sdk.dto.erp.AccountRefDTO;
 import com.xdp.md.sdk.dto.erp.ErpAccountDTO;
 import com.xdp.md.sdk.dto.erp.TransCoaDTO;
 import com.xdp.mrp.sdk.api.SharedBomAPI;
-import com.xdp.mrp.sdk.dto.BomMaterialSharedDTO;
-import com.xdp.mrp.sdk.dto.BomSharedDTO;
 import com.xdp.mrp.sdk.dto.search.BomSharedSearch;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -61,6 +59,7 @@ public class PosInvService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ApplicationEventPublisher eventPublisher;
     private final SharedBomAPI sharedBomAPI;
+    private final MrpService mrpService;
     private final ErpMdModuleService erpMdModuleService;
     private final com.xdp.inv.service.AccountUsageValidator accountUsageValidator;
 
@@ -455,9 +454,9 @@ public class PosInvService {
             RequestContext context = RequestContext.of(companyId, userId);
             BomSharedSearch search = new BomSharedSearch();
             search.setItemCodes(fbItemCodes);
-            List<BomSharedDTO> boms = sharedBomAPI.searchBoms(context, search);
-            Map<String, BomSharedDTO> bomByItemCode = boms.stream()
-                    .collect(Collectors.toMap(BomSharedDTO::getItemCode, Function.identity(), (a, b) -> a));
+            List<PosBomSharedDTO> boms = mrpService.searchBom(context, search);
+            Map<String, PosBomSharedDTO> bomByItemCode = boms.stream()
+                    .collect(Collectors.toMap(PosBomSharedDTO::getItemCode, Function.identity(), (a, b) -> a));
 
             // Load kho — 1 lần query, build 2 map
             List<Warehouse> warehouses = warehouseRepo.findByCompanyId(companyId);
@@ -475,7 +474,7 @@ public class PosInvService {
                     context, "PosInvService.processBomCreate");
             for (DoDetailsDTO fbDetail : fbDetails) {
                 Item fbItem = itemMap.get(fbDetail.getItemId());
-                BomSharedDTO bom = bomByItemCode.get(fbItem.getCode());
+                PosBomSharedDTO bom = bomByItemCode.get(fbItem.getCode());
                 List<Long> ids = processSingleBomItem(
                         context, doHeaderDTO, fbDetail, fbItem, bom, invOrgMap, warehouseById,
                         tranGI, tranGR, tranGI_FG, accountDTOMap, postableAccountCodes);
@@ -496,7 +495,7 @@ public class PosInvService {
     }
 
     private List<Long> processSingleBomItem(RequestContext context, DoHeaderDTO doHeaderDTO,
-                                      DoDetailsDTO fbDetail, Item fbItem, BomSharedDTO bom,
+                                      DoDetailsDTO fbDetail, Item fbItem, PosBomSharedDTO bom,
                                       Map<String, Long> invOrgMap, Map<Long, Warehouse> warehouseById,
                                       TransCoaDTO tranGI, TransCoaDTO tranGR, TransCoaDTO tranGI_FG,
                                       Map<Long, ErpAccountDTO> accountDTOMap,
@@ -505,7 +504,7 @@ public class PosInvService {
         String billId = doHeaderDTO.getBillId();
         String billPrefix = extractBillIdPrefix(billId);
 
-        List<BomMaterialSharedDTO> nvlMaterials = bom.getMaterials() == null ? List.of() :
+        List<PosBomMaterialSharedDTO> nvlMaterials = bom.getMaterials() == null ? List.of() :
                 bom.getMaterials().stream()
                 .filter(m -> "PRIMARY".equals(m.getType()))
                 .collect(Collectors.toList());
@@ -523,7 +522,7 @@ public class PosInvService {
         // Load NVL items
         Set<Long> nvlItemIds = nvlMaterials.stream()
                 .filter(m -> m.getMaterialId() != null)
-                .map(BomMaterialSharedDTO::getMaterialId).collect(Collectors.toSet());
+                .map(PosBomMaterialSharedDTO::getMaterialId).collect(Collectors.toSet());
         Map<Long, Item> nvlItemById = itemRepo.findAllById(nvlItemIds).stream()
                 .collect(Collectors.toMap(Item::getId, Function.identity()));
 
@@ -566,11 +565,11 @@ public class PosInvService {
         // actual qty = min(yêu cầu BOM, tồn kho tại kho); averageCost lấy từ ItemSite
         Map<Long, BigDecimal> actualQtyByMaterialId = new HashMap<>();
         BigDecimal totalNvlAmount = BigDecimal.ZERO;
-        for (BomMaterialSharedDTO mat : nvlMaterials) {
+        for (PosBomMaterialSharedDTO mat : nvlMaterials) {
             if (mat.getMaterialId() == null) continue;
             ItemSite site = itemSiteByItemId.get(mat.getMaterialId());
             ItemWarehouse whStock = itemWarehouseByItemId.get(mat.getMaterialId());
-            BigDecimal required = fbQty.multiply(new BigDecimal(mat.getQuantity()));
+            BigDecimal required = fbQty.multiply(mat.getQuantity());
             BigDecimal available = whStock != null && whStock.getAvailable() != null
                     ? whStock.getAvailable() : BigDecimal.ZERO;
             BigDecimal actual = required.min(available); // xuất không vượt tồn kho tại kho
@@ -689,7 +688,7 @@ public class PosInvService {
     // ==================== BOM Validate ====================
 
     private void validateBomFlow(Long companyId, String billId, List<DoDetailsDTO> fbDetails,
-                                 Map<Long, Item> itemMap, Map<String, BomSharedDTO> bomByItemCode,
+                                 Map<Long, Item> itemMap, Map<String, PosBomSharedDTO> bomByItemCode,
                                  Map<String, Long> invOrgMap, Map<Long, Warehouse> warehouseById) {
         StringBuilder errors = new StringBuilder();
         String billPrefix = extractBillIdPrefix(billId);
@@ -698,13 +697,13 @@ public class PosInvService {
             Item fbItem = itemMap.get(detail.getItemId());
             String itemCode = fbItem != null ? fbItem.getCode() : "id=" + detail.getItemId();
 
-            BomSharedDTO bom = bomByItemCode.get(itemCode);
+            PosBomSharedDTO bom = bomByItemCode.get(itemCode);
             if (bom == null) {
                 errors.append(String.format("[Item %s] Chưa được cấu hình BOM.%n", itemCode));
                 continue;
             }
 
-            List<BomMaterialSharedDTO> primaryMaterials = bom.getMaterials() == null ? List.of() :
+            List<PosBomMaterialSharedDTO> primaryMaterials = bom.getMaterials() == null ? List.of() :
                     bom.getMaterials().stream()
                     .filter(m -> "PRIMARY".equals(m.getType())).collect(Collectors.toList());
 
@@ -717,7 +716,7 @@ public class PosInvService {
             enrichMaterialRefs(companyId, primaryMaterials);
 
             // Check BTP (Không hỗ trợ bom data cấp) và các trường bắt buộc của NVL
-            for (BomMaterialSharedDTO mat : primaryMaterials) {
+            for (PosBomMaterialSharedDTO mat : primaryMaterials) {
                 if (mat.getMaterialCode() == null && mat.getMaterialId() == null) {
                     errors.append(String.format("[Item %s] Có NVL trong BOM '%s' thiếu cả materialCode lẫn materialId — không thể xác định.%n", itemCode, bom.getBomCode()));
                     continue;
@@ -735,7 +734,7 @@ public class PosInvService {
             Set<Long> validNvlItemIds = new HashSet<>();
             Long validSiteId = null;
 
-            for (BomMaterialSharedDTO mat : primaryMaterials) {
+            for (PosBomMaterialSharedDTO mat : primaryMaterials) {
                 String wCode = resolveInvOrgCode(billPrefix, mat.getMaterialCode());
                 if (wCode.isEmpty()) {
                     errors.append(String.format("[Item %s] Không xác định được kho cho NVL '%s'.%n", itemCode, mat.getMaterialCode()));
@@ -778,7 +777,7 @@ public class PosInvService {
                 Map<Long, Item> nvlItemById = itemRepo.findAllById(validNvlItemIds).stream()
                         .collect(Collectors.toMap(Item::getId, Function.identity()));
 
-                for (BomMaterialSharedDTO mat : primaryMaterials) {
+                for (PosBomMaterialSharedDTO mat : primaryMaterials) {
                     if (mat.getMaterialId() == null) continue;
 
                     ItemSite site = siteByItemId.get(mat.getMaterialId());
@@ -797,7 +796,7 @@ public class PosInvService {
                     }
 
                     // Validate đơn vị tính: BOM dùng đơn vị cơ bản của NVL; giá trung bình ItemSite phải cùng đơn vị
-                    // BomMaterialSharedDTO không chứa trường unit → kiểm tra gián tiếp qua Item.unit vs ItemSite.unit
+                    // PosBomMaterialSharedDTO không chứa trường unit → kiểm tra gián tiếp qua Item.unit vs ItemSite.unit
                     if (site != null) {
                         Item nvlItem = nvlItemById.get(mat.getMaterialId());
                         String itemBaseUnit = nvlItem != null ? nvlItem.getUnit() : null;
@@ -844,7 +843,7 @@ public class PosInvService {
     }
 
     private List<InvTransactionDTO> buildNvlTransactions(Long companyId,
-                                                         List<BomMaterialSharedDTO> nvlMaterials,
+                                                         List<PosBomMaterialSharedDTO> nvlMaterials,
                                                          Map<Long, Item> nvlItemById,
                                                          Map<Long, ItemSite> itemSiteByItemId,
                                                          Map<Long, Category> nvlGoodsGroupMap,
@@ -941,11 +940,11 @@ public class PosInvService {
                 .orElse(null);
     }
 
-    private void enrichMaterialRefs(Long companyId, List<BomMaterialSharedDTO> materials) {
+    private void enrichMaterialRefs(Long companyId, List<PosBomMaterialSharedDTO> materials) {
         // Batch fill materialCode từ materialId
         Set<Long> missingCodeIds = materials.stream()
                 .filter(m -> m.getMaterialId() != null && (m.getMaterialCode() == null || m.getMaterialCode().isBlank()))
-                .map(BomMaterialSharedDTO::getMaterialId)
+                .map(PosBomMaterialSharedDTO::getMaterialId)
                 .collect(Collectors.toSet());
         if (!missingCodeIds.isEmpty()) {
             Map<Long, Item> byId = itemRepo.findAllById(missingCodeIds).stream()
@@ -961,7 +960,7 @@ public class PosInvService {
         // Batch fill materialId từ materialCode — 1 lần query
         Set<String> missingIdCodes = materials.stream()
                 .filter(m -> m.getMaterialId() == null && m.getMaterialCode() != null && !m.getMaterialCode().isBlank())
-                .map(BomMaterialSharedDTO::getMaterialCode)
+                .map(PosBomMaterialSharedDTO::getMaterialCode)
                 .collect(Collectors.toSet());
         if (!missingIdCodes.isEmpty()) {
             Map<String, Item> byCode = itemRepo.findByCompanyIdAndCodeIn(companyId, missingIdCodes).stream()
