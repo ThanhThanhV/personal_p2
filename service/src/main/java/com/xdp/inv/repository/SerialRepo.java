@@ -148,14 +148,21 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
     SELECT s.serial_code
     FROM scm_inv_service.serial s
     JOIN unnest(CAST(:serialCodes AS text[])) AS x(serial_code)
-        ON x.serial_code = s.supplier_serial_code
+        ON UPPER(BTRIM(x.serial_code)) = UPPER(BTRIM(s.serial_code))
     WHERE s.company_id = :companyId
-      AND s.state = :state
+      AND NOT EXISTS (
+          SELECT 1
+          FROM scm_inv_service.inv_transaction_serial its
+          WHERE its.company_id = s.company_id
+            AND its.header_id = :headerId
+            AND its.serial_id = s.id
+            AND its.state = 'DRAFT'
+      )
     """, nativeQuery = true)
-    Set<String> findExistingSerialCodesAndState(
+    Set<String> findExistingSerialCodes(
             @Param("companyId") Long companyId,
-            @Param("serialCodes") String[] serialCodes,
-            @Param("state") String state
+            @Param("headerId") Long headerId,
+            @Param("serialCodes") String[] serialCodes
     );
 
 }

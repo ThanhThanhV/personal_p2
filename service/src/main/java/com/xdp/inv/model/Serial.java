@@ -63,7 +63,7 @@ public class Serial extends PersistableEntity<Long> {
         serial.setSupplierSerialCode(supplierSerialCode);
         serial.setSourceTransactionId(transaction.getId());
         serial.setSourceTransactionCode(transaction.getCode());
-        serial.setSourceType(item.getSystemSerial() ? "system" : "supplier");
+        serial.setSourceType(Boolean.TRUE.equals(item.getSystemSerial()) ? "system" : "supplier");
         serial.setState(state);
         return serial;
     }

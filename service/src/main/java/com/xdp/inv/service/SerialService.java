@@ -25,9 +25,12 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -48,7 +51,6 @@ public class SerialService {
     private final SerialInventoryRepo serialInventoryRepository;
     private final SequenceService sequenceService;
     private static final String serialPrefix = "serial_";
-    private static final String sequenceDraft = "XXXXXXXX";
     private final ItemRepo itemRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final InvTransactionRepo invTransactionRepo;
@@ -96,15 +98,15 @@ public class SerialService {
         List<Serial> wmsSerials = new ArrayList<>();
         List<InvTransactionSerial> wmsTransactionSerials = new ArrayList<>();
 
-        // create serial each transaction
+        // Tao serial cho tung giao dich
         createSerialsAndTransactions(context, headerId, transactions, wmsSerials, wmsTransactionSerials);
 
-        // save serial
+        // Luu serial
         if (!wmsSerials.isEmpty()) {
             serialRepository.saveAll(wmsSerials);
         }
 
-        // save serial - history
+        // Luu lich su serial
         if (!wmsTransactionSerials.isEmpty()) {
             transactionSerialRepository.saveAll(wmsTransactionSerials);
         }
@@ -137,12 +139,12 @@ public class SerialService {
             processUpdateSerialTransaction(context, headerId, wmsSerials, wmsTransactionSerials, existingIds);
         }
 
-        // save serial
+        // Luu serial
         if (!wmsSerials.isEmpty()) {
             serialRepository.saveAll(wmsSerials);
         }
 
-        // save serial - history
+        // Luu lich su serial
         if (!wmsTransactionSerials.isEmpty()) {
             transactionSerialRepository.saveAll(wmsTransactionSerials);
         }
@@ -188,7 +190,7 @@ public class SerialService {
                         transaction.getId());
             }
 
-            // update serial and create inventory
+            // Cap nhat serial va tao ton serial
             for (Serial serial : serialsDraft) {
                 if (item.getSystemSerial()) {
                     String serialCode = createSerialCode(context.getCompanyId(), item);
@@ -201,7 +203,7 @@ public class SerialService {
                 wmsSerialInventorys.add(wmsSerialInventory);
             }
 
-            // update transaction - serial
+            // Cap nhat lich su giao dich serial
             for (InvTransactionSerial transactionSerial : wmsTransactionSerialsDraft) {
                 transactionSerial.setSiteId(transaction.getSiteId());
                 transactionSerial.setWarehouseId(transaction.getWarehouseId());
@@ -212,15 +214,15 @@ public class SerialService {
             }
         }
 
-        // save serial
+        // Luu serial
         if (!wmsSerials.isEmpty()) {
             serialRepository.saveAll(wmsSerials);
         }
-        // save serial - history
+        // Luu lich su serial
         if (!wmsTransactionSerials.isEmpty()) {
             transactionSerialRepository.saveAll(wmsTransactionSerials);
         }
-        // save serial inventory
+        // Luu ton serial
         if (!wmsSerialInventorys.isEmpty()) {
             serialInventoryRepository.saveAll(wmsSerialInventorys);
         }
@@ -254,9 +256,9 @@ public class SerialService {
 
     @Transactional
     public void updateIssueSerialDraft(RequestContext context, Long headerId) {
-        // delete old serial - transaction
+        // Xoa lich su serial nhap cu
         transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
-        // create new serial - transaction
+        // Tao lich su serial nhap moi
         createIssueSerialDraft(context, headerId);
     }
 
@@ -277,7 +279,7 @@ public class SerialService {
                 continue;
             }
 
-            // delete old serial - transaction
+            // Xoa lich su serial nhap cu
             transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
 
             List<SerialInventory> selectedInventories = getAvailableInventories(context, transaction);
@@ -286,7 +288,7 @@ public class SerialService {
                 issueTransactionSerialsToSave.add(createIssueTransactionSerial(inventory, transaction, "ACTIVE"));
             }
 
-            // delete inventory
+            // Xoa ton serial
             inventoriesToDel.addAll(selectedInventories);
         }
 
@@ -308,7 +310,7 @@ public class SerialService {
             log.info("Skip duplicate transfer serial approval for headerId {}", headerId);
             return;
         }
-        // delete old serial - transaction
+        // Xoa lich su serial nhap cu
         transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
         createTransferTransactionSerialByState(context, headerId, "ACTIVE");
     }
@@ -468,11 +470,26 @@ public class SerialService {
 
         validateImport(imports, itemByCode, serialsByItem);
 
-        checkExistingSerials(companyId, imports);
+        checkExistingSerials(companyId, headerId, imports);
 
         validateSerialQuantity(imports, itemByCode, itemById, serialsByItem);
 
-        updateSerials(imports, itemByCode, serialsByItem, serialById);
+        try {
+            updateSerials(imports, itemByCode, serialsByItem, serialById);
+            // Day du lieu xuong database tai day de loi trung khi chay dong thoi
+            // duoc tra ve theo ma validation serial thay vi lo loi rang buoc database.
+            serialRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            String duplicateCode = imports.stream()
+                    .map(SerialDTO::getSerialCode)
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .findFirst()
+                    .orElse("");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_exists_code,
+                    duplicateCode);
+        }
 
         return ImportResult.success(imports.size());
     }
@@ -627,7 +644,7 @@ public class SerialService {
 
             int index = indexByItem.getOrDefault(item.getId(), 0);
 
-            // Đã đủ quantity → bỏ qua serial dư
+            // Da du so luong thi bo qua serial du
             if (index >= draftSerials.size()) {
                 continue;
             }
@@ -642,6 +659,8 @@ public class SerialService {
                         itemCode);
             }
 
+            // serialCode la dinh danh chinh cho ca serial he thong va nha cung cap.
+            serial.setSerialCode(serialCode);
             serial.setSupplierSerialCode(serialCode);
 
             indexByItem.put(item.getId(), index + 1);
@@ -657,8 +676,8 @@ public class SerialService {
 
         for (SerialDTO dto : imports) {
 
-            String itemCode = trim(dto.getItemCode());
-            String serialCode = trim(dto.getSerialCode());
+            String itemCode = StringUtils.trim(dto.getItemCode());
+            String serialCode = CodeValidator.normalizeCode(dto.getSerialCode());
 
             if (itemCode == null || itemCode.isBlank()) {
                 throw new BusinessException(
@@ -670,6 +689,15 @@ public class SerialService {
                         ValidationCode.serial_validate_import_required_serial_code,
                         itemCode);
             }
+
+            if (!CodeValidator.isValidCode(serialCode)) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_invalid_serial_code,
+                        serialCode);
+            }
+
+            dto.setItemCode(itemCode);
+            dto.setSerialCode(serialCode);
 
             if (!importedCodes.add(serialCode)) {
                 throw new BusinessException(
@@ -702,25 +730,22 @@ public class SerialService {
         }
     }
 
-    private String trim(String value) {
-        return value == null ? null : value.trim();
-    }
-
     private void checkExistingSerials(
             Long companyId,
+            Long headerId,
             List<SerialDTO> imports
     ) {
         Set<String> importedSerialCodes = imports.stream()
                 .map(SerialDTO::getSerialCode)
                 .filter(Objects::nonNull)
-                .map(String::trim)
+                .map(CodeValidator::normalizeCode)
                 .collect(Collectors.toSet());
 
         Set<String> existingSerialCodes =
-                serialRepository.findExistingSerialCodesAndState(
+                serialRepository.findExistingSerialCodes(
                         companyId,
-                        importedSerialCodes.toArray(String[]::new),
-                        "ACTIVE"
+                        headerId,
+                        importedSerialCodes.toArray(String[]::new)
                 );
 
         if (!existingSerialCodes.isEmpty()) {
@@ -744,12 +769,12 @@ public class SerialService {
         transferTransactionSerial.setTransactionId(source.getInvTransactionId());
         transferTransactionSerial.setQuantity(BigDecimal.ONE);
         transferTransactionSerial.setSerialId(inventory.getSerialId());
-        //source
+        // Nguon
         transferTransactionSerial.setSiteId(source.getSiteId());
         transferTransactionSerial.setWarehouseId(source.getWarehouseId());
         transferTransactionSerial.setLocationId(source.getLocationId());
         transferTransactionSerial.setLotId(normalizeLotId(source.getLotId()));
-        // target
+        // Dich
         transferTransactionSerial.setToSiteId(target.getSiteId());
         transferTransactionSerial.setToWarehouseId(target.getWarehouseId());
         transferTransactionSerial.setToLocationId(target.getLocationId());
@@ -898,16 +923,6 @@ public class SerialService {
                 : "";
     }
 
-    private String createSerialCodeDraft(Item item) {
-        String code;
-        if (item.getSystemSerial()) {
-            code = String.join("", serialPrefix, sequenceDraft);
-        } else {
-            code = "Pending import from supplier";
-        }
-        return code;
-    }
-
     private int getSerialQuantity(BigDecimal quantity) {
 
         if (quantity == null) {
@@ -988,9 +1003,9 @@ public class SerialService {
 
     private void processDeleteSerialByTransaction(RequestContext context, Set<Long> deleteIds) {
         List<Long> ids = deleteIds.stream().toList();
-        // delete serial
+        // Xoa serial
         serialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), ids);
-        // delete serial - transaction
+        // Xoa lich su giao dich serial
         transactionSerialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), ids);
     }
 
@@ -1020,12 +1035,12 @@ public class SerialService {
 
         for (InvTransaction transaction : updateTransactions) {
 
-            // Kiêm tra thay doi item
+            // Kiem tra thay doi hang hoa
             List<InvTransactionSerial> serials = serialByTransactionId.getOrDefault(
                     transaction.getId(),
                     Collections.emptyList());
 
-            // item thay đổi -> rebuild toàn bộ serial
+            // Hang hoa thay doi thi tao lai toan bo serial
             if (!serials.isEmpty()) {
 
                 Long itemId = serials.getFirst().getItemId();
@@ -1041,7 +1056,7 @@ public class SerialService {
             int transactionQuantity = getSerialQuantity(transaction.getQuantity());
             long serialQuantity = countSerialGroup.getOrDefault(transaction.getId(), 0L);
 
-            // tăng quantity -> sinh thêm serial
+            // Tang so luong thi sinh them serial
             if (transactionQuantity > serialQuantity) {
 
                 BigDecimal diff = BigDecimal.valueOf(transactionQuantity - serialQuantity);
@@ -1053,7 +1068,7 @@ public class SerialService {
                 serialTransactionsToCreate.add(serialTransaction);
             }
 
-            // giảm quantity -> xóa bớt serial cuối
+            // Giam so luong thi xoa bot serial cuoi
             if (transactionQuantity < serialQuantity) {
 
                 int diff = (int) (serialQuantity - transactionQuantity);
@@ -1119,15 +1134,15 @@ public class SerialService {
 
             int quantity = getSerialQuantity(transaction.getQuantity());
 
-            // create serial each item
+            // Tao serial cho tung hang hoa
             for (int i = 0; i < quantity; i++) {
 
-                // Create serial
-                String serialCode = createSerialCodeDraft(item);
-                Serial serial = Serial.of(context, transaction, item, serialCode, null,"DRAFT");
+                // Tao serial. Dong nhap chua co ma that chi la vi tri giu so luong.
+                // Khong luu ma tam dung chung vi se vi pham dinh danh serial trong company.
+                Serial serial = Serial.of(context, transaction, item, null, null,"DRAFT");
                 wmsSerials.add(serial);
 
-                // Create transaction - serial
+                // Tao lich su giao dich serial
                 InvTransactionSerial transactionSerial = createTransactionSerial(transaction, serial);
                 wmsTransactionSerials.add(transactionSerial);
             }
@@ -1214,7 +1229,7 @@ public class SerialService {
                         refCode);
             }
 
-            // Lay inventory nguon
+            // Lay ton serial nguon
             List<SerialInventory> sourceInventories = getAvailableInventoriesDetail(
                     context,
                     source.getQuantity().intValueExact(),
@@ -1225,7 +1240,7 @@ public class SerialService {
                     source.getLocationId(),
                     selectedSerialIds);
 
-            // Tao transaction-serial tu inventory nguon
+            // Tao lich su giao dich serial tu ton nguon
             for (SerialInventory sourceInventory : sourceInventories) {
                 InvTransactionSerial transferTransactionSerial = createTransferTransactionSerial(sourceInventory,
                         source, target, headerId, state);
@@ -1242,7 +1257,7 @@ public class SerialService {
                     inventory.setLocationId(target.getLocationId());
                 }
 
-                // flush inventory to target
+                // Luu ton serial tai dich
                 serialInventoryRepository.saveAll(sourceInventories);
             }
 

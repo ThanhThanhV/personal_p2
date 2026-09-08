@@ -58,7 +58,7 @@ public class InvTransactionSerial extends PersistableEntity<Long> {
     @Column(name = "state")
     private String state;
 
-    // transfer transaction only
+    // Chi su dung cho giao dich dieu chuyen
     @Column(name = "to_site_id")
     private Long toSiteId;
 

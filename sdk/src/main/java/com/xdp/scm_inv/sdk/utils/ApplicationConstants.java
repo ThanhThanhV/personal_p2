@@ -1647,6 +1647,7 @@ public class ApplicationConstants extends Constants {
         serial_validate_transfer_quantity_mismatch("15034", "serial.validate.transfer.quantity.mismatch", "serial.validate.transfer.quantity.mismatch"),
         serial_validate_inventory_position_changed("15035", "serial.validate.inventory.position_changed", "serial.validate.inventory.position_changed"),
         serial_validate_import_not_found_item_draft("15036", "serial.validate.import.item_draft.not_found", "serial.validate.import.item_draft.not_found"),
+        serial_validate_import_invalid_serial_code("15037", "serial.validate.import.serial_code.invalid", "serial.validate.import.serial_code.invalid"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),

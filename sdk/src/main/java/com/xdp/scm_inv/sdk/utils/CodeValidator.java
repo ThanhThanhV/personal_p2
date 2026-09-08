@@ -38,6 +38,22 @@ public class CodeValidator {
         return code;
     }
 
+    /**
+     * Chuan hoa ma de luu va so sanh nhat quan.
+     * Chi loai bo khoang trang hai dau va chuyen sang chu hoa, khong tu y
+     * xoa ky tu sai vi co the lam hai ma khac nhau thanh cung mot ma.
+     */
+    public static String normalizeCode(String code) {
+        return code == null ? null : code.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Kiem tra ma chi gom chu cai khong dau, chu so, dau cham, gach duoi va gach ngang.
+     */
+    public static boolean isValidCode(String code) {
+        return code != null && code.matches(CODE_REGEX);
+    }
+
     public static String checkValidate(String code) {
         if (code == null) {
             return MessageContext.getMessage(ApplicationConstants.ValidationCode.not_blank_code.getMsg());
