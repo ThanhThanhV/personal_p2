@@ -352,7 +352,12 @@ public class InvHeaderService {
         InvHeader header = InvHeader.of(context, headerDTO);
         // Giữ nguyên code từ DTO (không generate lại)
         header.setCode(headerDTO.getCode());
-        header.setDocumentNo(headerDTO.getDocumentNo());
+        if (ObjectUtils.isEmpty(headerDTO.getDocumentNo())) {
+            header.setDocumentNo(generateDocumentNo(context, headerDTO));
+        } else {
+            header.setDocumentNo(headerDTO.getDocumentNo());
+        }
+        headerDTO.setDocumentNo(header.getDocumentNo());
         // Restore status mà caller đã set trước init() (InvHeader.of và init() đều hardcode STATUS_NEW)
         if (callerStatus != null) {
             header.setStatus(callerStatus);
