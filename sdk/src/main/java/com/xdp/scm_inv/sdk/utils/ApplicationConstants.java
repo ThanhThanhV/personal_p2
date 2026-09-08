@@ -1648,6 +1648,18 @@ public class ApplicationConstants extends Constants {
         serial_validate_inventory_position_changed("15035", "serial.validate.inventory.position_changed", "serial.validate.inventory.position_changed"),
         serial_validate_import_not_found_item_draft("15036", "serial.validate.import.item_draft.not_found", "serial.validate.import.item_draft.not_found"),
         serial_validate_import_invalid_serial_code("15037", "serial.validate.import.serial_code.invalid", "serial.validate.import.serial_code.invalid"),
+        serial_validate_cancel_invalid_transaction_type("15038", "serial.validate.cancel.transaction_type.invalid", "serial.validate.cancel.transaction_type.invalid"),
+        serial_validate_cancel_history_mismatch("15039", "serial.validate.cancel.history.mismatch", "serial.validate.cancel.history.mismatch"),
+        serial_validate_reservation_conflict("15040", "serial.validate.reservation.conflict", "serial.validate.reservation.conflict"),
+        serial_validate_transaction_required("15041", "serial.validate.transaction.required", "serial.validate.transaction.required"),
+        serial_validate_datasource_unavailable("15042", "serial.validate.datasource.unavailable", "serial.validate.datasource.unavailable"),
+        serial_validate_inventory_read_failed("15043", "serial.validate.inventory.read.failed", "serial.validate.inventory.read.failed"),
+        serial_validate_inventory_delete_failed("15044", "serial.validate.inventory.delete.failed", "serial.validate.inventory.delete.failed"),
+        serial_validate_inventory_update_failed("15045", "serial.validate.inventory.update.failed", "serial.validate.inventory.update.failed"),
+        serial_validate_persistence_write_failed("15046", "serial.validate.persistence.write.failed", "serial.validate.persistence.write.failed"),
+        serial_validate_persistence_update_failed("15047", "serial.validate.persistence.update.failed", "serial.validate.persistence.update.failed"),
+        serial_validate_persistence_duplicate("15048", "serial.validate.persistence.duplicate", "serial.validate.persistence.duplicate"),
+        serial_validate_sequence_allocate_failed("15049", "serial.validate.sequence.allocate.failed", "serial.validate.sequence.allocate.failed"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
@@ -1852,6 +1864,33 @@ public class ApplicationConstants extends Constants {
         public String key() {
             return key;
         }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum SerialState {
+        DRAFT("DRAFT"),
+        ACTIVE("ACTIVE"),
+        CANCELLED("CANCELLED");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum SerialInventoryState {
+        AVAILABLE("AVAILABLE");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum SerialSourceType {
+        SYSTEM("system"),
+        SUPPLIER("supplier");
+
+        private final String value;
     }
 
     public enum ConfigKey {

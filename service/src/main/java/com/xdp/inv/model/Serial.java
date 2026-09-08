@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -63,7 +64,9 @@ public class Serial extends PersistableEntity<Long> {
         serial.setSupplierSerialCode(supplierSerialCode);
         serial.setSourceTransactionId(transaction.getId());
         serial.setSourceTransactionCode(transaction.getCode());
-        serial.setSourceType(Boolean.TRUE.equals(item.getSystemSerial()) ? "system" : "supplier");
+        serial.setSourceType(Boolean.TRUE.equals(item.getSystemSerial())
+                ? SerialSourceType.SYSTEM.getValue()
+                : SerialSourceType.SUPPLIER.getValue());
         serial.setState(state);
         return serial;
     }

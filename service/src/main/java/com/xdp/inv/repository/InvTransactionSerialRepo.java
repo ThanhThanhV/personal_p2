@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial, Long> {
@@ -21,18 +22,15 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
                                                                           Long transactionId,
                                                                           String state);
 
-    List<InvTransactionSerial> findByCompanyIdAndTransactionIdIn(Long companyId, List<Long> transactionIds);
+    List<InvTransactionSerial> findByCompanyIdAndTransactionIdInAndState(
+            Long companyId, Set<Long> transactionIds, String state);
+
+    List<InvTransactionSerial> findByCompanyIdAndTransactionIdIn(Long companyId, Set<Long> transactionIds);
 
     List<InvTransactionSerial> findByCompanyIdAndHeaderIdAndState(Long companyId, Long headerId, String state);
 
-    @Query("""
-            SELECT transactionSerial.serialId
-            FROM InvTransactionSerial transactionSerial
-            WHERE transactionSerial.companyId = :companyId
-              AND transactionSerial.state = :state
-            """)
-    List<Long> findSerialIdsByCompanyIdAndState(@Param("companyId") Long companyId,
-                                                @Param("state") String state);
+    List<InvTransactionSerial> findByCompanyIdAndHeaderIdInAndState(
+            Long companyId, Set<Long> headerIds, String state);
 
     @Query("""
         SELECT NEW com.xdp.inv.dto.response.InvTransactionSerialResponse(
@@ -90,7 +88,7 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
           AND wts.transactionId IN :transactionIds
         """)
     void deleteByCompanyIdAndTransactionIdIn(@Param("companyId") Long companyId,
-                                             @Param("transactionIds") List<Long> transactionIds);
+                                             @Param("transactionIds") Set<Long> transactionIds);
 
     @Modifying
     @Transactional
@@ -103,5 +101,16 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
     void deleteByCompanyIdAndHeaderIdAndState(@Param("companyId") Long companyId,
                                               @Param("headerId") Long headerId,
                                               @Param("state") String state);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        DELETE FROM InvTransactionSerial serial
+        WHERE serial.companyId = :companyId
+          AND serial.id IN :ids
+        """)
+    void deleteByCompanyIdAndIdIn(
+            @Param("companyId") Long companyId,
+            @Param("ids") Set<Long> ids);
 
 }

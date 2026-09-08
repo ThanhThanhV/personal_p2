@@ -1,48 +1,32 @@
 package com.xdp.inv.service.support;
 
-import com.xdp.inv.model.SystemSequence;
-import com.xdp.inv.repository.SystemSequenceRepo;
+import com.xdp.inv.repository.custom.SystemSequenceCustomRepo;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class SequenceService {
 
-    private final SystemSequenceRepo repository;
+    private final SystemSequenceCustomRepo repository;
 
     @Transactional
-    public Long nextValue(Long cid, String code) {
+    public List<String> nextSerialCodes(Long cid, String prefix, int quantity) {
+        if (quantity <= 0) {
+            return List.of();
+        }
 
-        SystemSequence sequence = repository.findByCidAndCodeForUpdate(cid, code)
-                .orElseGet(() -> createSequence(cid, code));
+        long lastValue = repository.allocateRange(cid, prefix, quantity);
+        long firstValue = lastValue - quantity + 1;
 
-        Long nextValue = sequence.getCurrentValue() + 1;
-
-        sequence.setCurrentValue(nextValue);
-
-        repository.save(sequence);
-
-        return nextValue;
-    }
-
-    @Transactional
-    public String nextSerialCode(Long cid, String prefix) {
-
-        Long nextValue = nextValue(cid, prefix);
-
-        return prefix + String.format("%06d", nextValue);
-    }
-
-    private SystemSequence createSequence(Long cid, String code) {
-
-        SystemSequence sequence = SystemSequence.builder()
-                .cid(cid)
-                .code(code)
-                .currentValue(0L)
-                .build();
-
-        return repository.save(sequence);
+        List<String> serialCodes = new ArrayList<>(quantity);
+        for (int index = 0; index < quantity; index++) {
+            serialCodes.add(prefix + String.format("%06d", firstValue + index));
+        }
+        return serialCodes;
     }
 }

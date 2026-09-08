@@ -1,0 +1,524 @@
+package com.xdp.inv.repository.custom;
+
+import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.Serial;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.tenant.TenantManager;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.xdp.inv.utils.ValidateUtils.resolveMessage;
+
+@Repository
+@RequiredArgsConstructor
+public class SerialInventoryCustomRepo {
+
+    private final TenantManager tenantManager;
+    private final DataSource dataSource;
+
+    @Value("${DB_SCHEMA:scm_inv_service}")
+    private String dbSchema;
+
+    public record AvailabilityRequest(
+            Long itemId,
+            Long lotId,
+            Long siteId,
+            Long warehouseId,
+            Long locationId,
+            int quantity
+    ) {
+    }
+
+    public record InventoryMove(
+            Long id,
+            Long serialId,
+            Long itemId,
+            Long sourceLotId,
+            Long sourceSiteId,
+            Long sourceWarehouseId,
+            Long sourceLocationId,
+            Long targetLotId,
+            Long targetSiteId,
+            Long targetWarehouseId,
+            Long targetLocationId
+    ) {
+    }
+
+    /**
+     * Lay du serial kha dung cho nhieu vi tri trong mot lan goi.
+     * Moi vi tri chi tai dung so luong can va loai serial dang bi giu o DRAFT ngay tai SQL.
+     */
+    public List<SerialInventory> findAvailableInventories(
+            RequestContext context,
+            List<AvailabilityRequest> requests
+    ) {
+        if (requests.isEmpty()) {
+            return List.of();
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
+        }
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            return findAvailableInventories(connection, context, requests);
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_read_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    private List<SerialInventory> findAvailableInventories(
+            Connection connection,
+            RequestContext context,
+            List<AvailabilityRequest> requests
+    ) throws SQLException {
+        String values = String.join(", ", java.util.Collections.nCopies(
+                requests.size(), "(?, ?, ?, ?, ?, ?)"));
+        String sql = """
+                WITH requested(item_id, lot_id, site_id, warehouse_id, location_id, required_quantity) AS (
+                    VALUES %s
+                )
+                SELECT inventory.id, inventory.company_id, inventory.serial_id, inventory.item_id,
+                       inventory.lot_id, inventory.site_id, inventory.warehouse_id,
+                       inventory.location_id, inventory.state, inventory.quantity
+                FROM requested
+                CROSS JOIN LATERAL (
+                    SELECT candidate.*
+                    FROM %s.serial_inventory candidate
+                    WHERE candidate.company_id = ?
+                      AND candidate.item_id = requested.item_id
+                      AND candidate.lot_id IS NOT DISTINCT FROM requested.lot_id
+                      AND candidate.site_id IS NOT DISTINCT FROM requested.site_id
+                      AND candidate.warehouse_id IS NOT DISTINCT FROM requested.warehouse_id
+                      AND candidate.location_id IS NOT DISTINCT FROM requested.location_id
+                      AND candidate.state = ?
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM %s.inv_transaction_serial reservation
+                          WHERE reservation.company_id = candidate.company_id
+                            AND reservation.serial_id = candidate.serial_id
+                            AND reservation.state = ?
+                      )
+                    ORDER BY candidate.id
+                    LIMIT requested.required_quantity
+                ) inventory
+                ORDER BY inventory.id
+                """.formatted(values, dbSchema, dbSchema);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            int parameter = 1;
+            for (AvailabilityRequest request : requests) {
+                statement.setObject(parameter++, request.itemId(), Types.BIGINT);
+                statement.setObject(parameter++, request.lotId(), Types.BIGINT);
+                statement.setObject(parameter++, request.siteId(), Types.BIGINT);
+                statement.setObject(parameter++, request.warehouseId(), Types.BIGINT);
+                statement.setObject(parameter++, request.locationId(), Types.BIGINT);
+                statement.setInt(parameter++, request.quantity());
+            }
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialInventoryState.AVAILABLE.getValue());
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<SerialInventory> inventories = new ArrayList<>();
+                while (resultSet.next()) {
+                    inventories.add(mapInventory(resultSet));
+                }
+                return inventories;
+            }
+        }
+    }
+
+    private SerialInventory mapInventory(ResultSet resultSet) throws SQLException {
+        return SerialInventory.builder()
+                .id(resultSet.getLong("id"))
+                .companyId(resultSet.getLong("company_id"))
+                .serialId(resultSet.getLong("serial_id"))
+                .itemId(resultSet.getLong("item_id"))
+                .lotId(resultSet.getObject("lot_id", Long.class))
+                .siteId(resultSet.getObject("site_id", Long.class))
+                .warehouseId(resultSet.getObject("warehouse_id", Long.class))
+                .locationId(resultSet.getObject("location_id", Long.class))
+                .state(resultSet.getString("state"))
+                .quantity(resultSet.getBigDecimal("quantity"))
+                .build();
+    }
+
+    /**
+     * Xoa ton serial theo snapshot da doc bang JDBC batch tren cung transaction.
+     * Vong lap chi bind parameter; database chi execute batch mot lan.
+     */
+    public int deleteAvailableAtPositions(
+            RequestContext context,
+            List<SerialInventory> inventories
+    ) {
+        if (inventories.isEmpty()) {
+            return 0;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
+        }
+
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                DELETE FROM %s.serial_inventory
+                WHERE company_id = ?
+                  AND id = ?
+                  AND serial_id = ?
+                  AND item_id = ?
+                  AND lot_id IS NOT DISTINCT FROM ?
+                  AND site_id IS NOT DISTINCT FROM ?
+                  AND warehouse_id IS NOT DISTINCT FROM ?
+                  AND location_id IS NOT DISTINCT FROM ?
+                  AND state = ?
+                  AND quantity = 1
+                """.formatted(dbSchema);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (SerialInventory inventory : inventories) {
+                bind(statement, context.getCompanyId(), inventory);
+                statement.addBatch();
+            }
+            return countAffected(statement.executeBatch());
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_delete_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    /** Cap nhat vi tri dich theo JDBC batch va tra tong so dong cap nhat thanh cong. */
+    public int moveAvailableInventories(
+            RequestContext context,
+            List<InventoryMove> moves
+    ) {
+        if (moves.isEmpty()) {
+            return 0;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
+        }
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                UPDATE %s.serial_inventory
+                SET lot_id = ?, site_id = ?, warehouse_id = ?, location_id = ?,
+                    update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ?
+                  AND id = ?
+                  AND serial_id = ?
+                  AND item_id = ?
+                  AND lot_id IS NOT DISTINCT FROM ?
+                  AND site_id IS NOT DISTINCT FROM ?
+                  AND warehouse_id IS NOT DISTINCT FROM ?
+                  AND location_id IS NOT DISTINCT FROM ?
+                  AND state = ?
+                  AND quantity = 1
+                """.formatted(dbSchema);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (InventoryMove move : moves) {
+                int parameter = 1;
+                statement.setObject(parameter++, move.targetLotId(), Types.BIGINT);
+                statement.setObject(parameter++, move.targetSiteId(), Types.BIGINT);
+                statement.setObject(parameter++, move.targetWarehouseId(), Types.BIGINT);
+                statement.setObject(parameter++, move.targetLocationId(), Types.BIGINT);
+                statement.setString(parameter++, context.getRequester());
+                statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+                statement.setObject(parameter++, move.id(), Types.BIGINT);
+                statement.setObject(parameter++, move.serialId(), Types.BIGINT);
+                statement.setObject(parameter++, move.itemId(), Types.BIGINT);
+                statement.setObject(parameter++, move.sourceLotId(), Types.BIGINT);
+                statement.setObject(parameter++, move.sourceSiteId(), Types.BIGINT);
+                statement.setObject(parameter++, move.sourceWarehouseId(), Types.BIGINT);
+                statement.setObject(parameter++, move.sourceLocationId(), Types.BIGINT);
+                statement.setString(parameter++, ApplicationConstants.SerialInventoryState.AVAILABLE.getValue());
+                statement.addBatch();
+            }
+            return countAffected(statement.executeBatch());
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_update_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    /** Ghi serial master moi theo JDBC batch. */
+    public void insertSerials(RequestContext context, List<Serial> serials) {
+        if (serials.isEmpty()) {
+            return;
+        }
+        String sql = """
+                INSERT INTO %s.serial (
+                    id, company_id, item_id, item_code, serial_code, supplier_serial_code,
+                    source_type, source_transaction_id, source_transaction_code, state,
+                    create_by, update_by, create_date, modified_date, status, version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), 1, 0)
+                """.formatted(dbSchema);
+        executeBatch(context, sql, serials, (statement, serial) -> {
+            int parameter = 1;
+            statement.setObject(parameter++, serial.getId(), Types.BIGINT);
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getItemId(), Types.BIGINT);
+            statement.setString(parameter++, serial.getItemCode());
+            statement.setString(parameter++, serial.getSerialCode());
+            statement.setString(parameter++, serial.getSupplierSerialCode());
+            statement.setString(parameter++, serial.getSourceType());
+            statement.setObject(parameter++, serial.getSourceTransactionId(), Types.BIGINT);
+            statement.setString(parameter++, serial.getSourceTransactionCode());
+            statement.setString(parameter++, serial.getState());
+            statement.setString(parameter++, context.getRequester());
+            statement.setString(parameter++, context.getRequester());
+        });
+    }
+
+    /** Chuyen serial master tu DRAFT sang ACTIVE theo JDBC batch. */
+    public int activateSerials(RequestContext context, List<Serial> serials) {
+        String sql = """
+                UPDATE %s.serial
+                SET serial_code = ?, supplier_serial_code = ?, state = ?,
+                    update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ? AND state = ?
+                """.formatted(dbSchema);
+        return executeCountedBatch(context, sql, serials, (statement, serial) -> {
+            int parameter = 1;
+            statement.setString(parameter++, serial.getSerialCode());
+            statement.setString(parameter++, serial.getSupplierSerialCode());
+            statement.setString(parameter++, ApplicationConstants.SerialState.ACTIVE.getValue());
+            statement.setString(parameter++, context.getRequester());
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+        });
+    }
+
+    /** Chuyen history serial tu DRAFT sang ACTIVE theo JDBC batch. */
+    public int activateTransactionSerials(
+            RequestContext context,
+            List<InvTransactionSerial> histories
+    ) {
+        String sql = """
+                UPDATE %s.inv_transaction_serial
+                SET site_id = ?, warehouse_id = ?, location_id = ?, lot_id = ?, state = ?,
+                    update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ? AND state = ?
+                """.formatted(dbSchema);
+        return executeCountedBatch(context, sql, histories, (statement, history) -> {
+            int parameter = 1;
+            statement.setObject(parameter++, history.getSiteId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getWarehouseId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getLocationId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getLotId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialState.ACTIVE.getValue());
+            statement.setString(parameter++, context.getRequester());
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+        });
+    }
+
+    /** Ghi ton serial khoi phuc theo JDBC batch, khong insert tung dong. */
+    public void insertInventories(
+            RequestContext context,
+            List<SerialInventory> inventories
+    ) {
+        if (inventories.isEmpty()) {
+            return;
+        }
+        String sql = """
+                INSERT INTO %s.serial_inventory (
+                    id, company_id, item_id, location_id, lot_id, quantity,
+                    serial_id, site_id, state, warehouse_id,
+                    create_by, update_by, create_date, modified_date, status, version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), 1, 0)
+                """.formatted(dbSchema);
+        executeBatch(context, sql, inventories, (statement, inventory) -> {
+            int parameter = 1;
+            statement.setObject(parameter++, inventory.getId(), Types.BIGINT);
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, inventory.getItemId(), Types.BIGINT);
+            statement.setObject(parameter++, inventory.getLocationId(), Types.BIGINT);
+            statement.setObject(parameter++, inventory.getLotId(), Types.BIGINT);
+            statement.setBigDecimal(parameter++, inventory.getQuantity());
+            statement.setObject(parameter++, inventory.getSerialId(), Types.BIGINT);
+            statement.setObject(parameter++, inventory.getSiteId(), Types.BIGINT);
+            statement.setString(parameter++, inventory.getState());
+            statement.setObject(parameter++, inventory.getWarehouseId(), Types.BIGINT);
+            statement.setString(parameter++, context.getRequester());
+            statement.setString(parameter++, context.getRequester());
+        });
+    }
+
+    /** Ghi lich su dao serial theo JDBC batch, khong insert tung dong. */
+    public void insertTransactionSerials(
+            RequestContext context,
+            List<InvTransactionSerial> histories
+    ) {
+        if (histories.isEmpty()) {
+            return;
+        }
+        String sql = """
+                INSERT INTO %s.inv_transaction_serial (
+                    id, company_id, header_id, item_id, location_id, lot_id, quantity,
+                    serial_id, site_id, state, to_location_id, to_lot_id, to_site_id,
+                    to_warehouse_id, transaction_id, warehouse_id,
+                    create_by, update_by, create_date, modified_date, status, version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), 1, 0)
+                """.formatted(dbSchema);
+        executeBatch(context, sql, histories, (statement, history) -> {
+            int parameter = 1;
+            statement.setObject(parameter++, history.getId(), Types.BIGINT);
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getHeaderId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getItemId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getLocationId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getLotId(), Types.BIGINT);
+            statement.setBigDecimal(parameter++, history.getQuantity());
+            statement.setObject(parameter++, history.getSerialId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getSiteId(), Types.BIGINT);
+            statement.setString(parameter++, history.getState());
+            statement.setObject(parameter++, history.getToLocationId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getToLotId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getToSiteId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getToWarehouseId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getTransactionId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getWarehouseId(), Types.BIGINT);
+            statement.setString(parameter++, context.getRequester());
+            statement.setString(parameter++, context.getRequester());
+        });
+    }
+
+    private void bind(
+            PreparedStatement statement,
+            Long companyId,
+            SerialInventory inventory
+    ) throws SQLException {
+        int parameter = 1;
+        statement.setObject(parameter++, companyId, Types.BIGINT);
+        statement.setObject(parameter++, inventory.getId(), Types.BIGINT);
+        statement.setObject(parameter++, inventory.getSerialId(), Types.BIGINT);
+        statement.setObject(parameter++, inventory.getItemId(), Types.BIGINT);
+        statement.setObject(parameter++, inventory.getLotId(), Types.BIGINT);
+        statement.setObject(parameter++, inventory.getSiteId(), Types.BIGINT);
+        statement.setObject(parameter++, inventory.getWarehouseId(), Types.BIGINT);
+        statement.setObject(parameter++, inventory.getLocationId(), Types.BIGINT);
+        statement.setString(parameter++, ApplicationConstants.SerialInventoryState.AVAILABLE.getValue());
+    }
+
+    private int countAffected(int[] results) {
+        int affected = 0;
+        for (int result : results) {
+            if (result == Statement.SUCCESS_NO_INFO) {
+                affected++;
+            } else if (result > 0) {
+                affected += result;
+            }
+        }
+        return affected;
+    }
+
+    private <T> void executeBatch(
+            RequestContext context,
+            String sql,
+            List<T> rows,
+            StatementBinder<T> binder
+    ) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
+        }
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (T row : rows) {
+                binder.bind(statement, row);
+                statement.addBatch();
+            }
+            statement.executeBatch();
+        } catch (SQLException exception) {
+            if (isUniqueViolation(exception)) {
+                throw new org.springframework.dao.DataIntegrityViolationException(
+                        resolveMessage(ValidationCode.serial_validate_persistence_duplicate), exception);
+            }
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_persistence_write_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    private <T> int executeCountedBatch(
+            RequestContext context,
+            String sql,
+            List<T> rows,
+            StatementBinder<T> binder
+    ) {
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
+        }
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (T row : rows) {
+                binder.bind(statement, row);
+                statement.addBatch();
+            }
+            return countAffected(statement.executeBatch());
+        } catch (SQLException exception) {
+            if (isUniqueViolation(exception)) {
+                throw new org.springframework.dao.DataIntegrityViolationException(
+                        resolveMessage(ValidationCode.serial_validate_persistence_duplicate), exception);
+            }
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_persistence_update_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    @FunctionalInterface
+    private interface StatementBinder<T> {
+        void bind(PreparedStatement statement, T row) throws SQLException;
+    }
+
+    private boolean isUniqueViolation(SQLException exception) {
+        SQLException current = exception;
+        while (current != null) {
+            if ("23505".equals(current.getSQLState())) {
+                return true;
+            }
+            current = current.getNextException();
+        }
+        return false;
+    }
+
+    private void setTenant(RequestContext context) {
+        try {
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+        } catch (Exception exception) {
+            throw new IllegalStateException(
+                    resolveMessage(ValidationCode.serial_validate_datasource_unavailable), exception);
+        }
+    }
+}

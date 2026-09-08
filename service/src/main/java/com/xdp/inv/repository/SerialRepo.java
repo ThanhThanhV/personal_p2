@@ -112,6 +112,34 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
 
     List<Serial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
 
+    List<Serial> findByCompanyIdAndSourceTransactionIdInAndState(
+            Long companyId, Set<Long> transactionIds, String state);
+
+    long countByCompanyIdAndIdInAndState(Long companyId, Set<Long> ids, String state);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Serial serial
+        SET serial.state = :targetState
+        WHERE serial.companyId = :companyId
+          AND serial.id IN :serialIds
+          AND serial.state = :sourceState
+        """)
+    int updateStateByCompanyIdAndIds(
+            @Param("companyId") Long companyId,
+            @Param("serialIds") Set<Long> serialIds,
+            @Param("sourceState") String sourceState,
+            @Param("targetState") String targetState
+    );
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM Serial serial WHERE serial.companyId = :companyId AND serial.id IN :ids")
+    void deleteByCompanyIdAndIdIn(
+            @Param("companyId") Long companyId,
+            @Param("ids") Set<Long> ids);
+
     @Modifying
     @Transactional
     @Query("""
@@ -120,7 +148,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
           AND ws.sourceTransactionId IN :transactionIds
         """)
     void deleteByCompanyIdAndTransactionIdIn(@Param("companyId") Long companyId,
-                                             @Param("transactionIds") List<Long> transactionIds);
+                                             @Param("transactionIds") Set<Long> transactionIds);
 
     @Query("""
         SELECT wts.transactionId, COUNT(wts)
@@ -130,7 +158,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
         GROUP BY wts.transactionId
         """)
     List<Object[]> countGroupByTransactionId(@Param("companyId") Long companyId,
-                                             @Param("transactionIds") List<Long> transactionIds);
+                                             @Param("transactionIds") Set<Long> transactionIds);
 
     @Query("""
     SELECT s
@@ -156,13 +184,14 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
           WHERE its.company_id = s.company_id
             AND its.header_id = :headerId
             AND its.serial_id = s.id
-            AND its.state = 'DRAFT'
+            AND its.state = :draftState
       )
     """, nativeQuery = true)
     Set<String> findExistingSerialCodes(
             @Param("companyId") Long companyId,
             @Param("headerId") Long headerId,
-            @Param("serialCodes") String[] serialCodes
+            @Param("serialCodes") String[] serialCodes,
+            @Param("draftState") String draftState
     );
 
 }

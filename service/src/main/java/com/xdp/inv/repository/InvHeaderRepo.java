@@ -87,6 +87,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Optional<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
+    List<InvHeader> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
     @Query("""
             SELECT header
             FROM InvHeader header
