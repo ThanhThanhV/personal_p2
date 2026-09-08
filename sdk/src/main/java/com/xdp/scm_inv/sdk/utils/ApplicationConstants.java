@@ -1668,6 +1668,14 @@ public class ApplicationConstants extends Constants {
         serial_validate_receipt_supplier_code_required("15052", "serial.validate.receipt.supplier_code.required", "serial.validate.receipt.supplier_code.required"),
         serial_validate_import_concurrent_changed("15053", "serial.validate.import.concurrent.changed", "serial.validate.import.concurrent.changed"),
         serial_validate_receipt_concurrent_changed("15054", "serial.validate.receipt.concurrent.changed", "serial.validate.receipt.concurrent.changed"),
+        serial_validate_command_required("15055", "serial.validate.command.required", "serial.validate.command.required"),
+        serial_validate_context_required("15056", "serial.validate.context.required", "serial.validate.context.required"),
+        serial_validate_header_required("15057", "serial.validate.header.required", "serial.validate.header.required"),
+        serial_validate_operation_required("15058", "serial.validate.operation.required", "serial.validate.operation.required"),
+        serial_validate_action_required("15059", "serial.validate.action.required", "serial.validate.action.required"),
+        serial_validate_handler_not_found("15060", "serial.validate.handler.not_found", "serial.validate.handler.not_found"),
+        serial_validate_handler_duplicate("15061", "serial.validate.handler.duplicate", "serial.validate.handler.duplicate"),
+        serial_validate_handler_action_unsupported("15062", "serial.validate.handler.action.unsupported", "serial.validate.handler.action.unsupported"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
