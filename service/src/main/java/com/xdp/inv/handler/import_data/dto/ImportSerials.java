@@ -11,10 +11,10 @@ import java.util.List;
 @Getter
 @Setter
 @NoArgsConstructor
-@Schema(name = "ImportSerials", description = "Payload gán mã serial nhà cung cấp vào phiếu nhập kho GR")
+@Schema(name = "ImportSerials", description = "Payload gán mã serial nhà cung cấp vào phiếu GR hoặc điều chỉnh tăng ADJ-IN")
 public class ImportSerials {
 
-    @Schema(description = "ID đầu phiếu GR đang ở trạng thái nháp hoặc chờ duyệt", example = "677134909626880", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "ID đầu phiếu GR hoặc ADJ-IN đang ở trạng thái nháp hoặc chờ duyệt", example = "677134909626880", requiredMode = Schema.RequiredMode.REQUIRED)
     Long headerId;
 
     @Schema(description = "Danh sách mã serial theo vật tư; phải đủ đúng số lượng cần import", requiredMode = Schema.RequiredMode.REQUIRED)

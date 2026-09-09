@@ -1,6 +1,7 @@
 package com.xdp.inv.serial.handler.gi;
 
 import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.handler.BaseOutboundSerialHandler;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 /** Handler GI: tach dieu huong lifecycle khoi reservation, approve va reversal. */
 @Component
-public class GISerialHandler extends BaseGISerialHandler {
+public class GISerialHandler extends BaseOutboundSerialHandler {
 
     public GISerialHandler(
             SerialInventorySelectionSupport selectionSupport,

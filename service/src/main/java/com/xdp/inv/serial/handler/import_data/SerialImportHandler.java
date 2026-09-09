@@ -16,6 +16,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.BusinessType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
@@ -42,7 +43,7 @@ import java.util.stream.Collectors;
  * Dau moi import ma serial nha cung cap.
  *
  * <p>Hien tai import gan mot anh chup day du ma supplier vao cac slot DRAFT cua
- * GR. Ma duoc trim, viet hoa va kiem tra ky tu hop le; payload thieu, thua, trung
+ * GR hoac ADJ-IN. Ma duoc trim, viet hoa va kiem tra ky tu hop le; payload thieu, thua, trung
  * hoac thay doi dong thoi deu bi tu choi.</p>
  *
  * <p>Khi import lai, ma cu duoc xoa bang batch roi tap ma moi duoc gan bang batch
@@ -60,7 +61,7 @@ public class SerialImportHandler {
     private final EntityManager entityManager;
 
     /**
-     * Gan mot snapshot day du ma supplier cho cac slot DRAFT cua GR.
+     * Gan mot snapshot day du ma supplier cho cac slot DRAFT cua GR hoac ADJ-IN.
      *
      * <p>Vi du phieu co hai slot supplier thi payload phai co dung hai ma. Import
      * lai cho phep hai slot doi ma cho nhau vi tap ma cu duoc clear bang batch
@@ -130,7 +131,9 @@ public class SerialImportHandler {
                 .orElseThrow(() -> new BusinessException(
                         ValidationCode.serial_validate_import_not_found_header,
                         headerId));
-        if (!BusinessType.GR.getValue().equals(header.getTransaction())) {
+        boolean inbound = BusinessType.GR.getValue().equals(header.getTransaction())
+                || TransactionType.ADJ_IN.getValue().equals(header.getTransaction());
+        if (!inbound) {
             throw new BusinessException(
                     ValidationCode.serial_validate_import_invalid_header_type,
                     header.getTransaction());

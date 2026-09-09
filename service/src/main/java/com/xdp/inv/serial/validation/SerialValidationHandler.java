@@ -146,7 +146,7 @@ public class SerialValidationHandler {
     }
 
     private String masterState(SerialOperation operation, Integer headerStatus) {
-        return SerialOperation.GR != operation
+        return !isInbound(operation)
                 || ApplicationConstants.STATUS_APPROVED.equals(headerStatus)
                 ? SerialState.ACTIVE.getValue()
                 : SerialState.DRAFT.getValue();
@@ -165,7 +165,7 @@ public class SerialValidationHandler {
                 || ApplicationConstants.STATUS_PENDING.equals(headerStatus)) {
             addMismatch(issues, DRAFT_HISTORY_MISMATCH, expected, draftHistoryQuantity);
             addMismatch(issues, UNEXPECTED_ACTIVE_HISTORY, 0, activeHistoryQuantity);
-            if (SerialOperation.GR == operation) {
+            if (isInbound(operation)) {
                 addMismatch(issues, MASTER_MISMATCH, expected, masterQuantity);
             }
             return;
@@ -173,14 +173,18 @@ public class SerialValidationHandler {
         if (ApplicationConstants.STATUS_APPROVED.equals(headerStatus)) {
             addMismatch(issues, ACTIVE_HISTORY_MISMATCH, expected, activeHistoryQuantity);
             addMismatch(issues, UNEXPECTED_DRAFT_HISTORY, 0, draftHistoryQuantity);
-            // GR so huu master duoc sinh tu chinh chung tu; GI/TRANSFER chi tham chieu master cu.
-            if (SerialOperation.GR == operation) {
+            // Nghiep vu tang ton so huu master moi; giam ton/transfer tham chieu master cu.
+            if (isInbound(operation)) {
                 addMismatch(issues, MASTER_MISMATCH, expected, masterQuantity);
             }
             return;
         }
         issues.add(new SerialValidationResult.Issue(
                 STATUS_NOT_EVALUATED, 0, headerStatus != null ? headerStatus : -1));
+    }
+
+    private boolean isInbound(SerialOperation operation) {
+        return SerialOperation.GR == operation || SerialOperation.ADJ_IN == operation;
     }
 
     private void addMismatch(

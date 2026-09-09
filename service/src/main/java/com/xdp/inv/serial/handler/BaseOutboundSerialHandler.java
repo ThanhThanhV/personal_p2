@@ -1,6 +1,5 @@
-package com.xdp.inv.serial.handler.gi;
+package com.xdp.inv.serial.handler;
 
-import com.xdp.inv.serial.handler.AbstractSerialLifecycleHandler;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.InvTransactionSerial;
 import com.xdp.inv.model.Item;
@@ -23,13 +22,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Base handler cho cac nghiep vu co transaction GI.
+ * Base handler cho cac nghiep vu giam ton serial.
  *
- * <p>GI thuong va cac transType dac biet nhu GI-RET dung chung co che giu va
+ * <p>GI, GI-RET va ADJ-OUT dung chung co che giu va
  * xuat serial. Handler con chi khai bao operation; khi co quy tac rieng co the
  * override dung action can mo rong va goi super de giu xu ly GI goc.</p>
  */
-public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler {
+public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleHandler {
 
     private final SerialInventorySelectionSupport selectionSupport;
     private final SerialTransactionSupport transactionSupport;
@@ -37,7 +36,7 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
     private final SerialInventoryRepo serialInventoryRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
 
-    protected BaseGISerialHandler(
+    protected BaseOutboundSerialHandler(
             SerialInventorySelectionSupport selectionSupport,
             SerialTransactionSupport transactionSupport,
             SerialReservationSupport reservationSupport,
@@ -52,7 +51,7 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
     }
 
     @Override
-    protected void create(RequestContext context, Long headerId) {
+    public void create(RequestContext context, Long headerId) {
         // Vi du GI quantity=2 tai LOT-A: chon 2 inventory AVAILABLE va tao 2 DRAFT.
         // Inventory van o LOT-A; create chi giu serial de phieu khac khong dung lai.
         // Chon ton mot lan cho ca phieu, sau do tao reservation trong bo nho.
@@ -78,7 +77,7 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
     }
 
     @Override
-    protected void update(RequestContext context, Long headerId) {
+    public void update(RequestContext context, Long headerId) {
         // Vi du doi LOT-A sang LOT-B: nha reservation LOT-A roi chon lai tai LOT-B.
         // Release va create cung transaction; tao moi loi thi reservation cu duoc rollback.
         cancel(context, headerId);
@@ -86,14 +85,14 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
     }
 
     @Override
-    protected void cancel(RequestContext context, Long headerId) {
+    public void cancel(RequestContext context, Long headerId) {
         // Vi du phieu dang giu SN001/SN002: cancel chi xoa 2 DRAFT.
         // Master va inventory cua SN001/SN002 van giu nguyen tai vi tri cu.
         reservationSupport.release(context, headerId);
     }
 
     @Override
-    protected void approve(RequestContext context, Long headerId) {
+    public void approve(RequestContext context, Long headerId) {
         // Vi du phieu da giu SN001/SN002: approve phai xoa dung hai inventory nay
         // va ghi hai history ACTIVE, khong duoc chon lai SN003/SN004 luc duyet.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
@@ -146,3 +145,4 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
         }
     }
 }
+

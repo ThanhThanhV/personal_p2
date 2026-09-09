@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /**
  * Nhom nghiep vu dung de chon Strategy/Handler serial.
- * Ten operation dung truc tiep ma transaction GR, GI va TRANSFER de caller,
+ * Ten operation dung truc tiep ma transaction GR, GI, ADJ va TRANSFER de caller,
  * dispatcher, handler va tai lieu cung mot ngon ngu nghiep vu.
  */
 public enum SerialOperation {
@@ -17,6 +17,10 @@ public enum SerialOperation {
     GI,
     /** Xuat tra nha cung cap; transaction=GI va transType=GI-RET. */
     GI_RET,
+    /** Dieu chinh tang serial vao kho; bao gom ca type AUDIT co chenh lech tang. */
+    ADJ_IN,
+    /** Dieu chinh giam serial khoi kho; bao gom ca type AUDIT co chenh lech giam. */
+    ADJ_OUT,
     /** Di chuyen serial giua cac lot/vi tri/kho. */
     TRANSFER;
 
@@ -33,6 +37,12 @@ public enum SerialOperation {
         }
         if (BusinessType.TRANSFER.getValue().equalsIgnoreCase(transaction)) {
             return Optional.of(TRANSFER);
+        }
+        if (TransactionType.ADJ_IN.getValue().equalsIgnoreCase(transaction)) {
+            return Optional.of(ADJ_IN);
+        }
+        if (TransactionType.ADJ_OUT.getValue().equalsIgnoreCase(transaction)) {
+            return Optional.of(ADJ_OUT);
         }
         return Optional.empty();
     }

@@ -328,6 +328,21 @@ class GRSerialHandlerLifecycleTest {
     }
 
     @Test
+    void importNhaCungCapChoDieuChinhTangDungChungCoCheNhap() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .sourceType("supplier").state("DRAFT").build();
+        stubImport(List.of(serial), 1, false, "ADJ-IN");
+        when(customRepository.updateDraftSerialIdentities(eq(CONTEXT), anyList()))
+                .thenReturn(1);
+
+        ImportResult result = importService.importData(
+                CONTEXT, importRequest(List.of(serialDto("ADJ-SUP-001"))));
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(serial.getSerialCode()).isEqualTo("ADJ-SUP-001");
+    }
+
+    @Test
     void importLaiChoPhepHaiSerialTrongCungPhieuDoiMaChoNhau() {
         Serial first = Serial.builder().id(501L).companyId(COMPANY_ID)
                 .serialCode("SUP-001").supplierSerialCode("SUP-001")
@@ -470,9 +485,18 @@ class GRSerialHandlerLifecycleTest {
     }
 
     private void stubImport(List<Serial> serials, int quantity, boolean systemSerial) {
+        stubImport(serials, quantity, systemSerial, "GR");
+    }
+
+    private void stubImport(
+            List<Serial> serials,
+            int quantity,
+            boolean systemSerial,
+            String transaction
+    ) {
         when(headerRepository.findByCompanyIdAndId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Optional.of(InvHeader.builder().id(HEADER_ID)
-                        .companyId(COMPANY_ID).transaction("GR").build()));
+                        .companyId(COMPANY_ID).transaction(transaction).build()));
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(transaction(quantity)));
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))

@@ -27,7 +27,7 @@ import static org.mockito.Mockito.verify;
 class SerialFacadeTest {
 
     @Test
-    void vongDoiChungTuDinhTuyenNhapXuatDieuChuyen() {
+    void vongDoiChungTuDinhTuyenNhapXuatDieuChinhVaDieuChuyen() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
         SerialFacade facade = facade(dispatcher, mock(GRSerialCancelDocumentHandler.class),
                 mock(GISerialCancelDocumentHandler.class));
@@ -37,9 +37,11 @@ class SerialFacadeTest {
         facade.update(context, entity(2L, BusinessType.GI.getValue(), null));
         facade.cancel(context, entity(3L, BusinessType.TRANSFER.getValue(), null));
         facade.approve(context, dto(4L, BusinessType.TRANSFER.getValue(), null));
+        facade.create(context, entity(5L, TransactionType.ADJ_IN.getValue(), null));
+        facade.update(context, entity(6L, TransactionType.ADJ_OUT.getValue(), null));
 
         ArgumentCaptor<SerialCommand> captor = ArgumentCaptor.forClass(SerialCommand.class);
-        verify(dispatcher, org.mockito.Mockito.times(4)).dispatch(captor.capture());
+        verify(dispatcher, org.mockito.Mockito.times(6)).dispatch(captor.capture());
         assertThat(captor.getAllValues())
                 .extracting(SerialCommand::operation, SerialCommand::action)
                 .containsExactly(
@@ -50,10 +52,14 @@ class SerialFacadeTest {
                         org.assertj.core.groups.Tuple.tuple(
                                 SerialOperation.TRANSFER, SerialAction.CANCEL),
                         org.assertj.core.groups.Tuple.tuple(
-                                SerialOperation.TRANSFER, SerialAction.APPROVE));
+                                SerialOperation.TRANSFER, SerialAction.APPROVE),
+                        org.assertj.core.groups.Tuple.tuple(
+                                SerialOperation.ADJ_IN, SerialAction.CREATE),
+                        org.assertj.core.groups.Tuple.tuple(
+                                SerialOperation.ADJ_OUT, SerialAction.UPDATE));
         assertThat(captor.getAllValues())
                 .extracting(command -> command.header().getTransaction())
-                .containsExactly("GR", "GI", "TRANSFER", "TRANSFER");
+                .containsExactly("GR", "GI", "TRANSFER", "TRANSFER", "ADJ-IN", "ADJ-OUT");
     }
 
     @Test
@@ -129,6 +135,19 @@ class SerialFacadeTest {
         assertThrows(BusinessException.class, () -> facade.reverseDocuments(
                 RequestContext.of(137L, "test"),
                 List.of(dto(1L, BusinessType.TRANSFER.getValue(), "TRANSFER"))));
+    }
+
+    @Test
+    void huyChungTuKhongHoTroDieuChinhTangGiam() {
+        SerialFacade facade = facade(mock(SerialOperationDispatcher.class),
+                mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class));
+        RequestContext context = RequestContext.of(137L, "test");
+
+        assertThrows(BusinessException.class, () -> facade.reverseDocuments(
+                context, List.of(dto(1L, TransactionType.ADJ_IN.getValue(), "ADJ-IN"))));
+        assertThrows(BusinessException.class, () -> facade.reverseDocuments(
+                context, List.of(dto(2L, TransactionType.ADJ_OUT.getValue(), "ADJ-OUT"))));
     }
 
     private SerialFacade facade(

@@ -86,6 +86,30 @@ class SerialValidationHandlerTest {
     }
 
     @Test
+    void validateAuditTangDinhTuyenAdjInVaDoiChieuMasterDraft() {
+        when(headerRepository.findByCompanyIdAndId(137L, 99L))
+                .thenReturn(Optional.of(InvHeader.builder()
+                        .id(99L).companyId(137L).transaction("ADJ-IN").type("AUDIT")
+                        .status(ApplicationConstants.STATUS_NEW).build()));
+        mockSerialQuantity();
+        List<InvTransactionSerial> drafts = histories(1L, 2L, SerialState.DRAFT.getValue());
+        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+                137L, 99L, SerialState.DRAFT.getValue())).thenReturn(drafts);
+        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+                137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(List.of());
+        when(serialRepository.countByCompanyIdAndIdInAndState(
+                137L, Set.of(1L, 2L), SerialState.DRAFT.getValue())).thenReturn(2L);
+        when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
+                137L, Set.of(1L, 2L))).thenReturn(List.of());
+
+        SerialValidationResult result = service.validate(context, 99L);
+
+        assertThat(result.operation()).isEqualTo("ADJ_IN");
+        assertThat(result.valid()).isTrue();
+        assertThat(result.masterQuantity()).isEqualTo(2);
+    }
+
+    @Test
     void validateGIDaDuyetKhongDungTonHienTaiDeKetLuanSai() {
         mockHeader("GI", ApplicationConstants.STATUS_APPROVED);
         mockSerialQuantity();

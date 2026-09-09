@@ -6,18 +6,20 @@ lý tại `scm-docs/services/scm-inv/business/wms/flows/serial_inventory_lifecyc
 
 ## 1. Phạm vi hiện tại
 
-Module đang xử lý serial cho bốn loại giao dịch:
+Module đang xử lý serial cho sáu loại giao dịch:
 
 | Transaction | Operation nội bộ | Ý nghĩa |
 |---|---|---|
 | `GR` | `GR` | Nhập serial vào kho |
 | `GI` | `GI` | Xuất serial khỏi kho |
 | `GI-RET` (`transaction=GI`) | `GI_RET` | Xuất trả serial cho nhà cung cấp |
+| `ADJ-IN` | `ADJ_IN` | Điều chỉnh tăng serial vào kho |
+| `ADJ-OUT` | `ADJ_OUT` | Điều chỉnh giảm serial khỏi kho |
 | `TRANSFER` | `TRANSFER` | Chuyển serial giữa lot/vị trí/kho |
 
 Tên được giữ đồng nhất trên toàn module: transaction `GR/GI/TRANSFER`, enum
-`SerialOperation.GR/GI/GI_RET/TRANSFER`, handler tại
-`handler.gr/gi/transfer`; không còn lifecycle service trung gian.
+`SerialOperation.GR/GI/GI_RET/ADJ_IN/ADJ_OUT/TRANSFER`, handler tại
+`handler.gr/gi/adjust/transfer`; không còn lifecycle service trung gian.
 Class giữ tiền tố
 `GRSerial*`/`GISerial*`/`TransferSerial*`; không tạo thêm tên trung gian khác cho
 cùng một nghiệp vụ.
@@ -25,8 +27,10 @@ cùng một nghiệp vụ.
 Chỉ item có `serialRequired=true` mới đi qua nghiệp vụ serial. Item không quản lý
 serial được bỏ qua và không làm gián đoạn posting kho.
 
-Module chưa xử lý serial cho điều chỉnh tăng/giảm, kiểm kê hoặc trả khách hàng ở
-phạm vi hiện tại. Trả nhà cung cấp `GI-RET` đã được hỗ trợ. `DOCUMENT-CANCEL` áp
+Kiểm kê dùng `header.type=AUDIT`; chiều chênh lệch vẫn được biểu diễn bằng
+`transaction=ADJ-IN` hoặc `ADJ-OUT`, không tạo operation AUDIT riêng. Payload hiện
+tại chưa chỉ định danh sách serial vật lý nên handler chọn/tạo serial theo quantity
+chênh lệch. Trả nhà cung cấp `GI-RET` đã được hỗ trợ. `DOCUMENT-CANCEL` áp
 dụng cho nhóm nhập/xuất; `GI-RET` dùng cơ chế đảo GI, còn `TRANSFER` không có
 nghiệp vụ này.
 
@@ -38,8 +42,10 @@ com.xdp.inv.serial
 ├── domain                  Operation và action của serial
 ├── handler
 │   ├── SerialOperationHandler và AbstractSerialLifecycleHandler
+│   ├── BaseInboundSerialHandler và BaseOutboundSerialHandler
 │   ├── gr                  GRSerialHandler
-│   ├── gi                  BaseGISerialHandler, GISerialHandler, GIRetSerialHandler
+│   ├── gi                  GISerialHandler, GIRetSerialHandler
+│   ├── adjust              AdjustInSerialHandler, AdjustOutSerialHandler
 │   ├── transfer            TransferSerialHandler, TransferSerialPlanner
 │   ├── cancel_document     Handler đảo chứng từ GR/GI đã duyệt
 │   └── import_data         Import mã serial nhà cung cấp
@@ -87,6 +93,8 @@ GR       -> GRSerialHandler
 GI       -> GISerialHandler
 TRANSFER -> TransferSerialHandler
 GI_RET   -> GIRetSerialHandler
+ADJ_IN   -> AdjustInSerialHandler
+ADJ_OUT  -> AdjustOutSerialHandler
 ```
 
 `SerialOperationRegistry` nhận toàn bộ handler từ Spring. Nếu hai handler cùng
@@ -94,7 +102,8 @@ GI_RET   -> GIRetSerialHandler
 
 Các `transType` đặc biệt không tạo thêm package/service khi chưa có khác biệt
 nghiệp vụ. `GISerialHandler` và `GIRetSerialHandler` cùng kế thừa
-`BaseGISerialHandler`. Base giữ create/update/cancel/approve của transaction GI;
+`BaseOutboundSerialHandler`. Base giữ create/update/cancel/approve của cac nghiep
+vu giam ton;
 subclass chỉ khai báo operation. Khi một biến thể cần xử lý riêng, subclass
 override đúng action đó và có thể gọi `super` để kế thừa phần GI gốc.
 
@@ -177,7 +186,7 @@ Hủy GR chưa duyệt sẽ:
 
 ### Import serial nhà cung cấp
 
-`SerialImportHandler` nhận toàn bộ danh sách mã supplier của phiếu GR:
+`SerialImportHandler` nhận toàn bộ danh sách mã supplier của phiếu GR hoặc ADJ-IN:
 
 - trim hai đầu và chuyển sang chữ hoa;
 - từ chối khoảng trắng bên trong và ký tự không hợp lệ;
@@ -213,7 +222,7 @@ Không xóa lịch sử đã duyệt.
 
 ### Create
 
-`BaseGISerialHandler` chọn đủ serial `AVAILABLE` cho toàn bộ transaction
+`BaseOutboundSerialHandler` chọn đủ serial `AVAILABLE` cho toàn bộ transaction
 trong một lần và tạo reservation `DRAFT` bằng batch. Inventory chưa bị xóa.
 
 ### Update
@@ -229,7 +238,7 @@ nguyên.
 
 ### Approve
 
-Nhánh approve trong `BaseGISerialHandler` không xóa reservation rồi chọn lại
+Nhánh approve trong `BaseOutboundSerialHandler` không xóa reservation rồi chọn lại
 serial khác. Handler sử dụng đúng serial phiếu đang giữ:
 
 1. Tải reservation theo header.
@@ -252,7 +261,7 @@ bị rollback.
 `GI-RET` được PO gửi sang sau khi hàng đã nhập bằng `GR-PO`. Header lưu
 `transaction=GI` để dùng calculation xuất kho, còn `transType=GI-RET` giữ đúng
 nghiệp vụ trả nhà cung cấp. `SerialFacade` luôn ưu tiên `transType` khi định tuyến
-sang `GIRetSerialHandler`; handler này kế thừa `BaseGISerialHandler` nên không sao
+sang `GIRetSerialHandler`; handler này kế thừa `BaseOutboundSerialHandler` nên không sao
 chép service hoặc truy vấn của GI.
 
 Vòng đời serial:
@@ -328,7 +337,42 @@ Nhánh approve trong `TransferSerialHandler`:
 TRANSFER không có nghiệp vụ `DOCUMENT-CANCEL`. `cancel` của TRANSFER chỉ dùng cho
 phiếu chưa duyệt và không được sử dụng để đảo một điều chuyển đã phê duyệt.
 
-## 9. Ví dụ xuyên suốt
+## 9. Luồng ADJ-IN, ADJ-OUT và kiểm kê AUDIT
+
+`ADJ-IN` kế thừa `BaseInboundSerialHandler`, dùng cùng cơ chế tăng tồn của GR:
+tạo/cân chỉnh/xóa slot DRAFT và khi duyệt kích hoạt master, history rồi tạo
+inventory. Serial supplier của ADJ-IN dùng chung API import và các quy tắc chuẩn
+hoa/chống trùng của GR. `ADJ-OUT` kế thừa `BaseOutboundSerialHandler`, dùng cùng cơ chế giảm
+tồn của GI: giữ serial khi tạo/sửa, giải reservation khi hủy và xóa đúng inventory
+đã giữ khi duyệt.
+
+Kiểm kê không phải operation serial độc lập. Ví dụ:
+
+```text
+type=AUDIT, transaction=ADJ-IN, quantity=2
+-> tao va kich hoat 2 serial tang ton
+
+type=AUDIT, transaction=ADJ-OUT, quantity=2
+-> giu va xuat 2 serial dang ton
+```
+
+Một transaction điều chỉnh có thể có nhiều lot transaction; serial được xử lý
+theo `inv_transaction` và vị trí lot hiện hành, không query hoặc ghi từng serial.
+Payload điều chỉnh/kiểm kê hiện tại không chứa danh sách serial thực tế đã quét,
+vì vậy ADJ-OUT tự chọn serial AVAILABLE giống GI. Khi nghiệp vụ yêu cầu đối soát
+đúng mã serial vật lý, phải bổ sung contract danh sách serial riêng; không suy ra
+mã serial chỉ từ quantity.
+
+Approve serial được gọi ngay sau batch tồn kho trong cùng Spring transaction.
+Nếu thiếu serial, tranh chấp reservation hoặc snapshot vị trí thay đổi thì lỗi
+được ném ra ngoài và rollback cả lot, item warehouse, header và ba bảng serial.
+ADJ-IN, ADJ-OUT và AUDIT không có `DOCUMENT-CANCEL`.
+
+Luồng điều chỉnh từ hóa đơn cũng dùng cùng handler: `syncAuto=false` lưu phiếu và
+tạo DRAFT; `syncAuto=true` lưu posting rồi tạo và approve serial trước commit.
+Không có transaction riêng cho `type=INVOICE`.
+
+## 10. Ví dụ xuyên suốt
 
 Mặt hàng `PHONE`, quantity `2`, serial `SN001` và `SN002`.
 
@@ -364,7 +408,7 @@ GI create + approve
   serial_inventory:       không còn SN001/SN002
 ```
 
-## 10. Transaction, batch và race condition
+## 11. Transaction, batch và race condition
 
 - Facade là biên `@Transactional` của use case serial.
 - JDBC custom repository lấy connection qua `DataSourceUtils`, vì vậy dùng cùng
@@ -390,11 +434,10 @@ Request B vi phạm unique reservation và nhận serial.validate.reservation.co
 Không dùng `PESSIMISTIC_WRITE`. Các lớp bảo vệ chính là transaction, batch update
 có điều kiện và unique index tại database.
 
-## 11. Phạm vi và quy tắc mở rộng
+## 12. Phạm vi và quy tắc mở rộng
 
-`SerialOperation` hiện có `GR`, `GI`, `GI_RET` và `TRANSFER`. Không khai báo trước
-enum, handler hoặc service cho điều chỉnh, kiểm kê và trả khách hàng khi chưa có
-nghiệp vụ serial được phê duyệt.
+`SerialOperation` hiện có `GR`, `GI`, `GI_RET`, `ADJ_IN`, `ADJ_OUT` và `TRANSFER`.
+Không khai báo operation AUDIT riêng vì chiều biến động đã nằm ở ADJ-IN/ADJ-OUT.
 
 Khi có yêu cầu mở rộng mới, phải xác nhận vòng đời và dữ liệu trước rồi mới:
 
@@ -408,7 +451,7 @@ Khi có yêu cầu mở rộng mới, phải xác nhận vòng đời và dữ l
 7. Test create, update, cancel, approve, race condition và dữ liệu lớn.
 8. Chỉ thêm `DOCUMENT-CANCEL` khi nghiệp vụ xác nhận cần; hiện chỉ GR và GI có.
 
-## 12. Giai đoạn cuối - query, API và rào code legacy
+## 13. Giai đoạn cuối - query, API và rào code legacy
 
 `SerialQueryHandler` là đầu mối read-only cho ba API tra cứu danh sách, danh sách
 theo chứng từ và chi tiết serial. Handler tự dùng filter mặc định khi body rỗng và

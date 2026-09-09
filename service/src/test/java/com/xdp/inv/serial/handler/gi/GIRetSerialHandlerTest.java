@@ -2,6 +2,7 @@ package com.xdp.inv.serial.handler.gi;
 
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.handler.BaseOutboundSerialHandler;
 import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -47,7 +48,7 @@ class GIRetSerialHandlerTest {
         handler.handle(command(context, header, SerialAction.CANCEL));
         handler.handle(command(context, header, SerialAction.APPROVE));
 
-        assertThat(handler).isInstanceOf(BaseGISerialHandler.class);
+        assertThat(handler).isInstanceOf(BaseOutboundSerialHandler.class);
         assertThat(handler.operation()).isEqualTo(SerialOperation.GI_RET);
         verify(transactionSupport, org.mockito.Mockito.times(3))
                 .loadTransactions(137L, 100L);
