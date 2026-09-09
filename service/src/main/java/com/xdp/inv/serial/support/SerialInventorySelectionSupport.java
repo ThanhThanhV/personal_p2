@@ -46,11 +46,16 @@ public class SerialInventorySelectionSupport {
     private final LotTransactionRepo lotTransactionRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
 
+    /**
+     * Chon ton cho create GI/GI-RET theo tat ca lot cua cac transaction.
+     * Ket qua duoc nhom theo transaction ID de handler tao history DRAFT.
+     */
     public Map<Long, List<SerialInventory>> selectByTransactions(
             RequestContext context,
             List<InvTransaction> transactions,
             Map<Long, Item> itemById
     ) {
+        // Vi du mot GI co hai lot cung vi tri: gom quantity truoc khi query ton.
         Set<Long> trackedTransactionIds = transactions.stream()
                 .filter(transaction -> Boolean.TRUE.equals(
                         transactionSupport.requireItem(transaction, itemById).getSerialRequired()))
@@ -87,6 +92,10 @@ public class SerialInventorySelectionSupport {
         return result;
     }
 
+    /**
+     * Kiem tra lai reservation khi approve ma khong chon serial moi.
+     * Tat ca serial phai con dung item/lot/site/kho/location da giu luc create.
+     */
     public Map<Long, List<SerialInventory>> selectReservedByTransactions(
             RequestContext context,
             List<InvTransaction> transactions,
@@ -94,6 +103,7 @@ public class SerialInventorySelectionSupport {
             List<InvTransactionSerial> reservations,
             List<SerialInventory> inventories
     ) {
+        // Approve chi doi chieu serial da giu, tuyet doi khong tu chon serial khac.
         Map<Long, InvTransaction> trackedTransactionById = transactions.stream()
                 .filter(transaction -> Boolean.TRUE.equals(
                         transactionSupport.requireItem(transaction, itemById).getSerialRequired()))
@@ -181,10 +191,12 @@ public class SerialInventorySelectionSupport {
         return result;
     }
 
+    /** Chon ton theo tung source lot cho TRANSFER co mot hoac nhieu cap lot. */
     public Map<Long, List<SerialInventory>> selectByLots(
             RequestContext context,
             List<LotTransaction> lots
     ) {
+        // TRANSFER nhieu cap lot nhan ket qua theo source lot ID.
         return allocate(context, lots);
     }
 
@@ -192,6 +204,7 @@ public class SerialInventorySelectionSupport {
             RequestContext context,
             List<LotTransaction> lots
     ) {
+        // Gom cac lot trung vi tri thanh mot nhu cau de chi query DB mot lan.
         Map<SerialPosition, Integer> quantityByPosition = new LinkedHashMap<>();
         for (LotTransaction lot : lots) {
             quantityByPosition.merge(
@@ -212,6 +225,7 @@ public class SerialInventorySelectionSupport {
                                 this::position,
                                 Collectors.toCollection(ArrayDeque::new)));
 
+        // Phan bo tu queue trong bo nho; khong query them cho tung lot.
         Map<Long, List<SerialInventory>> result = new HashMap<>();
         for (LotTransaction lot : lots) {
             int expected = transactionSupport.requireQuantity(lot.getQuantity());

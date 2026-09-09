@@ -13,7 +13,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.serial.handler.cancel_document.GISerialDocumentCancelHandler;
+import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
@@ -70,7 +70,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Mock SerialInventoryCustomRepo customRepository;
 
     GISerialHandler handler;
-    GISerialDocumentCancelHandler documentCancelHandler;
+    GISerialCancelDocumentHandler cancelDocumentHandler;
 
     @BeforeEach
     void setUp() {
@@ -82,7 +82,7 @@ class BaseGISerialHandlerLifecycleTest {
         SerialDocumentReversalSupport reversalSupport = new SerialDocumentReversalSupport(
                 transactionSupport, headerRepository, transactionRepository, itemRepository,
                 serialRepository, transactionSerialRepository, serialInventoryRepository);
-        documentCancelHandler = new GISerialDocumentCancelHandler(
+        cancelDocumentHandler = new GISerialCancelDocumentHandler(
                 reversalSupport, customRepository);
     }
 
@@ -214,7 +214,7 @@ class BaseGISerialHandlerLifecycleTest {
         when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
                 COMPANY_ID, Set.of(601L))).thenReturn(List.of());
 
-        documentCancelHandler.reverse(CONTEXT, List.of(cancelHeader));
+        cancelDocumentHandler.reverse(CONTEXT, List.of(cancelHeader));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SerialInventory>> inventoryCaptor = ArgumentCaptor.forClass(List.class);
@@ -236,7 +236,7 @@ class BaseGISerialHandlerLifecycleTest {
 
         assertCode(
                 ValidationCode.serial_validate_cancel_inventory_exists,
-                () -> documentCancelHandler.reverse(CONTEXT, List.of(cancelHeader)));
+                () -> cancelDocumentHandler.reverse(CONTEXT, List.of(cancelHeader)));
 
         verify(customRepository, never()).insertInventories(eq(CONTEXT), anyList());
         verify(customRepository, never()).insertTransactionSerials(eq(CONTEXT), anyList());
@@ -253,7 +253,7 @@ class BaseGISerialHandlerLifecycleTest {
 
         assertCode(
                 ValidationCode.serial_validate_cancel_inventory_exists,
-                () -> documentCancelHandler.reverse(CONTEXT, List.of(cancelHeader)));
+                () -> cancelDocumentHandler.reverse(CONTEXT, List.of(cancelHeader)));
 
         verify(customRepository, never()).insertTransactionSerials(eq(CONTEXT), anyList());
     }

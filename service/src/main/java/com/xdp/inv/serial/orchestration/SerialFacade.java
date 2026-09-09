@@ -5,8 +5,8 @@ import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
-import com.xdp.inv.serial.handler.cancel_document.GISerialDocumentCancelHandler;
-import com.xdp.inv.serial.handler.cancel_document.GRSerialDocumentCancelHandler;
+import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
+import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -33,8 +33,8 @@ public class SerialFacade {
 
     private final SerialOperationDispatcher dispatcher;
     private final SerialImportHandler serialImportHandler;
-    private final GRSerialDocumentCancelHandler grDocumentCancelHandler;
-    private final GISerialDocumentCancelHandler giDocumentCancelHandler;
+    private final GRSerialCancelDocumentHandler grCancelDocumentHandler;
+    private final GISerialCancelDocumentHandler giCancelDocumentHandler;
 
     /** Tao du lieu DRAFT cua serial sau khi chung tu moi da duoc luu. */
     @Transactional
@@ -91,8 +91,8 @@ public class SerialFacade {
                         ValidationCode.serial_validate_cancel_invalid_transaction_type,
                         transaction));
         switch (operation) {
-            case GR -> grDocumentCancelHandler.reverse(context, cancelHeaders);
-            case GI -> giDocumentCancelHandler.reverse(context, cancelHeaders);
+            case GR -> grCancelDocumentHandler.reverse(context, cancelHeaders);
+            case GI -> giCancelDocumentHandler.reverse(context, cancelHeaders);
             default -> throw new BusinessException(
                     ValidationCode.serial_validate_cancel_invalid_transaction_type,
                     transaction);

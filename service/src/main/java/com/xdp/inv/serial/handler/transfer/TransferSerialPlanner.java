@@ -38,6 +38,10 @@ public class TransferSerialPlanner {
     private final SerialTransactionSupport transactionSupport;
     private final LotTransactionRepo lotTransactionRepository;
 
+    /**
+     * Tai va kiem tra toan bo ke hoach source-target cua mot header.
+     * Tong quantity cac cap cua item serial phai bang quantity transaction.
+     */
     public TransferPlan load(RequestContext context, Long headerId) {
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);

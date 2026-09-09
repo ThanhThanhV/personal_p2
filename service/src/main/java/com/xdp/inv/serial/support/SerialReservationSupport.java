@@ -25,11 +25,16 @@ public class SerialReservationSupport {
     private final InvTransactionSerialRepo transactionSerialRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
 
+    /** Tai toan bo reservation DRAFT cua mot header trong mot lan doc. */
     public List<InvTransactionSerial> loadDrafts(Long companyId, Long headerId) {
         return transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
                 companyId, headerId, SerialState.DRAFT.getValue());
     }
 
+    /**
+     * Ghi reservation theo batch. Unique reservation la hang rao cuoi khi hai
+     * phieu dong thoi chon cung mot serial.
+     */
     public void reserve(RequestContext context, List<InvTransactionSerial> reservations) {
         if (reservations.isEmpty()) {
             return;
@@ -41,6 +46,7 @@ public class SerialReservationSupport {
         }
     }
 
+    /** Giai toan bo reservation DRAFT cua header bang mot lenh bulk. */
     public void release(RequestContext context, Long headerId) {
         transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(
                 context.getCompanyId(), headerId, SerialState.DRAFT.getValue());

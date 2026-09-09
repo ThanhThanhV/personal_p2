@@ -3,8 +3,8 @@ package com.xdp.inv.serial.orchestration;
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.serial.handler.cancel_document.GISerialDocumentCancelHandler;
-import com.xdp.inv.serial.handler.cancel_document.GRSerialDocumentCancelHandler;
+import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
+import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -29,8 +29,8 @@ class SerialFacadeTest {
     @Test
     void vongDoiChungTuDinhTuyenNhapXuatDieuChuyen() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
-        SerialFacade facade = facade(dispatcher, mock(GRSerialDocumentCancelHandler.class),
-                mock(GISerialDocumentCancelHandler.class));
+        SerialFacade facade = facade(dispatcher, mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class));
         RequestContext context = RequestContext.of(137L, "test");
 
         facade.create(context, entity(1L, BusinessType.GR.getValue(), null));
@@ -59,8 +59,8 @@ class SerialFacadeTest {
     @Test
     void loaiChungTuChuaQuanLySerialThiKhongDispatch() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
-        SerialFacade facade = facade(dispatcher, mock(GRSerialDocumentCancelHandler.class),
-                mock(GISerialDocumentCancelHandler.class));
+        SerialFacade facade = facade(dispatcher, mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class));
 
         facade.create(RequestContext.of(137L, "test"), entity(1L, "ADJ", null));
 
@@ -70,8 +70,8 @@ class SerialFacadeTest {
     @Test
     void giRetDuocDinhTuyenRiengDuTransactionLaGi() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
-        SerialFacade facade = facade(dispatcher, mock(GRSerialDocumentCancelHandler.class),
-                mock(GISerialDocumentCancelHandler.class));
+        SerialFacade facade = facade(dispatcher, mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class));
         RequestContext context = RequestContext.of(137L, "test");
 
         facade.create(context, dto(
@@ -99,12 +99,12 @@ class SerialFacadeTest {
     @Test
     void huyChungTuNhapXuatChuyenNguyenDanhSachSangDungDichVuBatch() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
-        GRSerialDocumentCancelHandler grReversalService =
-                mock(GRSerialDocumentCancelHandler.class);
-        GISerialDocumentCancelHandler giReversalService =
-                mock(GISerialDocumentCancelHandler.class);
+        GRSerialCancelDocumentHandler grCancelDocumentHandler =
+                mock(GRSerialCancelDocumentHandler.class);
+        GISerialCancelDocumentHandler giCancelDocumentHandler =
+                mock(GISerialCancelDocumentHandler.class);
         SerialFacade facade = facade(
-                dispatcher, grReversalService, giReversalService);
+                dispatcher, grCancelDocumentHandler, giCancelDocumentHandler);
         RequestContext context = RequestContext.of(137L, "test");
         List<InvHeaderDTO> grHeaders = List.of(
                 dto(1L, BusinessType.GR.getValue(), "GR-PO"),
@@ -116,15 +116,15 @@ class SerialFacadeTest {
         facade.reverseDocuments(context, grHeaders);
         facade.reverseDocuments(context, giHeaders);
 
-        verify(grReversalService).reverse(context, grHeaders);
-        verify(giReversalService).reverse(context, giHeaders);
+        verify(grCancelDocumentHandler).reverse(context, grHeaders);
+        verify(giCancelDocumentHandler).reverse(context, giHeaders);
     }
 
     @Test
     void huyChungTuKhongHoTroDieuChuyen() {
         SerialFacade facade = facade(mock(SerialOperationDispatcher.class),
-                mock(GRSerialDocumentCancelHandler.class),
-                mock(GISerialDocumentCancelHandler.class));
+                mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class));
 
         assertThrows(BusinessException.class, () -> facade.reverseDocuments(
                 RequestContext.of(137L, "test"),
@@ -133,11 +133,11 @@ class SerialFacadeTest {
 
     private SerialFacade facade(
             SerialOperationDispatcher dispatcher,
-            GRSerialDocumentCancelHandler grReversalService,
-            GISerialDocumentCancelHandler giReversalService
+            GRSerialCancelDocumentHandler grCancelDocumentHandler,
+            GISerialCancelDocumentHandler giCancelDocumentHandler
     ) {
         return new SerialFacade(dispatcher, mock(SerialImportHandler.class),
-                grReversalService, giReversalService);
+                grCancelDocumentHandler, giCancelDocumentHandler);
     }
 
     private void assertTransactional(String methodName, Class<?>... parameterTypes)

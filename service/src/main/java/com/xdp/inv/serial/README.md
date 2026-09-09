@@ -200,7 +200,7 @@ Nếu số dòng activate không khớp snapshot đã đọc, toàn bộ posting
 
 ### Document cancel GR
 
-`GRSerialDocumentCancelHandler` chỉ cho phép đảo khi serial vẫn còn đúng vị trí
+`GRSerialCancelDocumentHandler` chỉ cho phép đảo khi serial vẫn còn đúng vị trí
 nhập ban đầu. Khi hợp lệ:
 
 - xóa inventory có điều kiện;
@@ -243,7 +243,7 @@ bị rollback.
 
 ### Document cancel GI
 
-`GISerialDocumentCancelHandler` chỉ khôi phục khi serial chưa tồn tại trong
+`GISerialCancelDocumentHandler` chỉ khôi phục khi serial chưa tồn tại trong
 `serial_inventory`. Inventory được tạo lại đúng vị trí xuất ban đầu và history đảo
 được ghi theo batch.
 
@@ -277,7 +277,7 @@ Với dữ liệu PO đồng bộ:
   exception ra ngoài và rollback cả tồn kho, lot, giá, header và serial.
 
 Document-cancel của `GI-RET` là đảo một nghiệp vụ xuất nên dùng
-`GISerialDocumentCancelHandler`: khôi phục serial về đúng vị trí nguồn và ghi history
+`GISerialCancelDocumentHandler`: khôi phục serial về đúng vị trí nguồn và ghi history
 đảo, không xóa lịch sử đã duyệt.
 
 ## 8. Luồng TRANSFER

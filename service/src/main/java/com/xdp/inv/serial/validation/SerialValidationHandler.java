@@ -53,6 +53,13 @@ public class SerialValidationHandler {
     private final SerialRepo serialRepository;
     private final SerialTransactionSupport transactionSupport;
 
+    /**
+     * Tao snapshot doi soat cho mot header ma khong thay doi du lieu.
+     *
+     * <p>Vi du GR NEW quantity=2 can hai history DRAFT; GR APPROVED quantity=2
+     * can hai history ACTIVE va hai master ACTIVE. Inventory hien tai khong duoc
+     * dung de ket luan phieu APPROVED sai vi serial co the da di chuyen tiep.</p>
+     */
     @Transactional(readOnly = true)
     public SerialValidationResult validate(RequestContext context, Long headerId) {
         if (headerId == null) {

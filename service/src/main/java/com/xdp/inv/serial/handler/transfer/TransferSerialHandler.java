@@ -60,6 +60,9 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
 
     @Override
     protected void create(RequestContext context, Long headerId) {
+        // Vi du mot transaction quantity=2 co hai cap lot quantity=1:
+        // LOT-A -> LOT-B giu SN001, LOT-C -> LOT-D giu SN002.
+        // History DRAFT luu ca vi tri nguon va dich; inventory van nam tai nguon.
         reservationSupport.release(context, headerId);
         TransferPlan plan = planner.load(context, headerId);
         Map<Long, List<SerialInventory>> inventoriesBySourceLot = selectionSupport.selectByLots(
@@ -78,16 +81,22 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
 
     @Override
     protected void update(RequestContext context, Long headerId) {
+        // Vi du doi dich LOT-B sang LOT-E: tao lai reservation de toLotId la LOT-E.
+        // Ke hoach dich co the doi nen can tao lai toan bo reservation cua header.
         create(context, headerId);
     }
 
     @Override
     protected void cancel(RequestContext context, Long headerId) {
+        // Vi du dang giu SN001 tai LOT-A: cancel chi xoa DRAFT, SN001 van o LOT-A.
+        // TRANSFER khong co DOCUMENT-CANCEL trong nghiep vu hien tai.
         reservationSupport.release(context, headerId);
     }
 
     @Override
     protected void approve(RequestContext context, Long headerId) {
+        // Approve vi du tren se move SN001 A->B va SN002 C->D bang mot batch,
+        // sau do activate toan bo history. History ACTIVE chan callback lap.
         List<InvTransactionSerial> activeHistories = transactionSerialRepository
                 .findByCompanyIdAndHeaderIdAndState(
                         context.getCompanyId(), headerId, SerialState.ACTIVE.getValue());
@@ -113,6 +122,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
         List<InventoryMove> moves = validateAndBuildMoves(
                 context, headerId, plan, reservations, inventories);
         if (!moves.isEmpty()) {
+            // Mot dong move thieu nghia la serial da bi request khac doi vi tri.
             int moved = serialInventoryCustomRepository.moveAvailableInventories(context, moves);
             if (moved != moves.size()) {
                 throw new BusinessException(
@@ -136,6 +146,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
             List<InvTransactionSerial> reservations,
             List<SerialInventory> inventories
     ) {
+        // Gom quantity theo route de ho tro mot transaction co nhieu cap lot.
         Map<TransferRoute, Integer> expectedByRoute = new HashMap<>();
         for (TransferPair pair : plan.pairs()) {
             expectedByRoute.merge(route(pair), pair.quantity(), Integer::sum);

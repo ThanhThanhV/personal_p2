@@ -11,11 +11,16 @@ import java.util.Optional;
  * dispatcher, handler va tai lieu cung mot ngon ngu nghiep vu.
  */
 public enum SerialOperation {
+    /** Nhap serial vao kho. */
     GR,
+    /** Xuat serial khoi kho. */
     GI,
+    /** Xuat tra nha cung cap; transaction=GI va transType=GI-RET. */
     GI_RET,
+    /** Di chuyen serial giua cac lot/vi tri/kho. */
     TRANSFER;
 
+    /** Anh xa nhom transaction chung sang operation mac dinh. */
     public static Optional<SerialOperation> fromTransaction(String transaction) {
         if (transaction == null || transaction.isBlank()) {
             return Optional.empty();

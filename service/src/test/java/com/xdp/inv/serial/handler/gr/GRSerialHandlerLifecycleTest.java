@@ -16,7 +16,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.serial.handler.cancel_document.GRSerialDocumentCancelHandler;
+import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
@@ -79,7 +79,7 @@ class GRSerialHandlerLifecycleTest {
     GRSerialHandler draftService;
     GRSerialHandler approvalService;
     SerialImportHandler importService;
-    GRSerialDocumentCancelHandler reversalService;
+    GRSerialCancelDocumentHandler cancelDocumentHandler;
 
     @BeforeEach
     void setUp() {
@@ -98,7 +98,7 @@ class GRSerialHandlerLifecycleTest {
         SerialDocumentReversalSupport reversalSupport = new SerialDocumentReversalSupport(
                 transactionSupport, headerRepository, transactionRepository, itemRepository,
                 serialRepository, transactionSerialRepository, serialInventoryRepository);
-        reversalService = new GRSerialDocumentCancelHandler(
+        cancelDocumentHandler = new GRSerialCancelDocumentHandler(
                 transactionSupport, reversalSupport, serialRepository, customRepository);
     }
 
@@ -461,7 +461,7 @@ class GRSerialHandlerLifecycleTest {
         when(serialRepository.updateStateByCompanyIdAndIds(
                 COMPANY_ID, Set.of(501L, 502L), "ACTIVE", "CANCELLED")).thenReturn(2);
 
-        reversalService.reverse(CONTEXT, List.of(cancelHeader));
+        cancelDocumentHandler.reverse(CONTEXT, List.of(cancelHeader));
 
         verify(customRepository, times(1)).deleteAvailableAtPositions(CONTEXT, inventories);
         verify(serialRepository, times(1)).updateStateByCompanyIdAndIds(

@@ -31,6 +31,7 @@ public class SerialQueryHandler {
     private final SerialInventoryRepo serialInventoryRepository;
     private final InvTransactionSerialRepo transactionSerialRepository;
 
+    /** Tim serial theo ma, item, lot, vi tri va trang thai trong mot company. */
     @Transactional(readOnly = true)
     public Page<SerialSummaryResponse> search(
             RequestContext context,
@@ -45,6 +46,7 @@ public class SerialQueryHandler {
                 pageable);
     }
 
+    /** Tim serial gan voi mot header va cac transaction cua header do. */
     @Transactional(readOnly = true)
     public Page<SerialByHeaderResponse> searchByHeader(
             RequestContext context,
@@ -60,6 +62,7 @@ public class SerialQueryHandler {
                 pageable);
     }
 
+    /** Tra master, ton hien tai va toan bo history cua mot serial. */
     @Transactional(readOnly = true)
     public SerialDetailsResponse details(RequestContext context, Long serialId) {
         SerialInventory inventory = serialInventoryRepository

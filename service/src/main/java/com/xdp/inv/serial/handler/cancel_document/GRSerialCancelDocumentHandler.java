@@ -31,14 +31,20 @@ import java.util.Objects;
  */
 @Component
 @RequiredArgsConstructor
-public class GRSerialDocumentCancelHandler {
+public class GRSerialCancelDocumentHandler {
 
     private final SerialTransactionSupport transactionSupport;
     private final SerialDocumentReversalSupport reversalSupport;
     private final SerialRepo serialRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
 
+    /**
+     * Dao mot batch phieu GR da duyet.
+     * Serial chi duoc dao khi van con tai dung vi tri nhap ban dau.
+     */
     public void reverse(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
+        // Vi du huy GR da nhap SN001 vao LOT-A: chi cho phep xoa inventory neu
+        // SN001 van ACTIVE va con dung LOT-A/site/kho/location cua history nhap.
         ReversalData data = reversalSupport.load(context, cancelHeaders);
         if (data.isEmpty()) {
             return;
@@ -65,6 +71,7 @@ public class GRSerialDocumentCancelHandler {
             }
         }
 
+        // Xoa co dieu kien snapshot de phat hien serial da bi xuat/dieu chuyen dong thoi.
         int deleted = serialInventoryCustomRepository.deleteAvailableAtPositions(
                 context, inventoriesToDelete);
         if (deleted != inventoriesToDelete.size()) {
@@ -72,6 +79,7 @@ public class GRSerialDocumentCancelHandler {
                     ValidationCode.serial_validate_inventory_position_changed,
                     inventoriesToDelete.getFirst().getSerialId());
         }
+        // Giu master de truy vet nhung doi trang thai CANCELLED, khong xoa lich su cu.
         int updated = serialRepository.updateStateByCompanyIdAndIds(
                 context.getCompanyId(), data.serialIds(),
                 SerialState.ACTIVE.getValue(), SerialState.CANCELLED.getValue());

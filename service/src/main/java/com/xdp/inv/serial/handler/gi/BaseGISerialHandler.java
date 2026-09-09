@@ -53,6 +53,9 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
 
     @Override
     protected void create(RequestContext context, Long headerId) {
+        // Vi du GI quantity=2 tai LOT-A: chon 2 inventory AVAILABLE va tao 2 DRAFT.
+        // Inventory van o LOT-A; create chi giu serial de phieu khac khong dung lai.
+        // Chon ton mot lan cho ca phieu, sau do tao reservation trong bo nho.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
         Map<Long, Item> itemById = transactionSupport.loadItems(
@@ -76,17 +79,23 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
 
     @Override
     protected void update(RequestContext context, Long headerId) {
+        // Vi du doi LOT-A sang LOT-B: nha reservation LOT-A roi chon lai tai LOT-B.
+        // Release va create cung transaction; tao moi loi thi reservation cu duoc rollback.
         cancel(context, headerId);
         create(context, headerId);
     }
 
     @Override
     protected void cancel(RequestContext context, Long headerId) {
+        // Vi du phieu dang giu SN001/SN002: cancel chi xoa 2 DRAFT.
+        // Master va inventory cua SN001/SN002 van giu nguyen tai vi tri cu.
         reservationSupport.release(context, headerId);
     }
 
     @Override
     protected void approve(RequestContext context, Long headerId) {
+        // Vi du phieu da giu SN001/SN002: approve phai xoa dung hai inventory nay
+        // va ghi hai history ACTIVE, khong duoc chon lai SN003/SN004 luc duyet.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
         Map<Long, Item> itemById = transactionSupport.loadItems(
@@ -122,6 +131,7 @@ public abstract class BaseGISerialHandler extends AbstractSerialLifecycleHandler
         }
 
         if (!inventoriesToDelete.isEmpty()) {
+            // Delete co dieu kien snapshot; thieu mot dong cung phai rollback toan bo phieu.
             int deleted = serialInventoryCustomRepository.deleteAvailableAtPositions(
                     context, inventoriesToDelete);
             if (deleted != inventoriesToDelete.size()) {

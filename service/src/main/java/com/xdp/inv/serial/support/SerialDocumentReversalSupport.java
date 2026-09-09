@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 /**
  * Tai va kiem tra snapshot chung cho DOCUMENT-CANCEL cua GR/GI.
  * Toan bo header, transaction, item, history va inventory duoc tai theo tap de
- * cac reversal service khong query tung serial.
+ * cac cancel-document handler khong query tung serial.
  */
 @Component
 @RequiredArgsConstructor
@@ -49,6 +49,13 @@ public class SerialDocumentReversalSupport {
     private final InvTransactionSerialRepo transactionSerialRepository;
     private final SerialInventoryRepo serialInventoryRepository;
 
+    /**
+     * Tai mot snapshot cho ca batch chung tu huy.
+     *
+     * <p>Vi du hai phieu DOCUMENT-CANCEL cung duoc duyet: method chi tai tap header
+     * nguon, transaction, history va inventory theo tung nhom ID, sau do handler
+     * lap tren snapshot trong bo nho.</p>
+     */
     public ReversalData load(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
         if (cancelHeaders == null || cancelHeaders.isEmpty()) {
             return new ReversalData(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of());
@@ -126,6 +133,7 @@ public class SerialDocumentReversalSupport {
                 cancelTransactionsByHeader, inventoryBySerialId, serialIds);
     }
 
+    /** Tim transaction dao tu refId cua transaction nguon. */
     public InvTransaction requireCancelTransaction(
             ReversalData data,
             InvHeaderDTO cancelHeader,
@@ -142,6 +150,7 @@ public class SerialDocumentReversalSupport {
         return transaction;
     }
 
+    /** Tao history CANCELLED de giu dau vet, khong xoa history ACTIVE ban dau. */
     public InvTransactionSerial createReverseHistory(
             InvTransactionSerial source,
             Long cancelHeaderId,

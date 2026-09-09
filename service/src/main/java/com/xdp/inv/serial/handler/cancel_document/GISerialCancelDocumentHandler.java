@@ -25,12 +25,18 @@ import java.util.List;
  */
 @Component
 @RequiredArgsConstructor
-public class GISerialDocumentCancelHandler {
+public class GISerialCancelDocumentHandler {
 
     private final SerialDocumentReversalSupport reversalSupport;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
 
+    /**
+     * Dao mot batch phieu GI da duyet.
+     * Serial duoc khoi phuc ve dung lot/site/kho/location cua history xuat.
+     */
     public void reverse(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
+        // Vi du GI da xuat SN001 tu LOT-A: huy chung tu tao lai inventory SN001
+        // tai LOT-A va ghi history CANCELLED tham chieu transaction huy.
         ReversalData data = reversalSupport.load(context, cancelHeaders);
         if (data.isEmpty()) {
             return;
@@ -55,6 +61,7 @@ public class GISerialDocumentCancelHandler {
         }
 
         try {
+            // Unique inventory chan hai luong cung khoi phuc mot serial.
             serialInventoryCustomRepository.insertInventories(context, inventoriesToRestore);
         } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(

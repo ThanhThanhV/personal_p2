@@ -67,6 +67,8 @@ public class GRSerialHandler extends AbstractSerialLifecycleHandler {
 
     @Override
     protected void create(RequestContext context, Long headerId) {
+        // Vi du GR quantity=2: tao 2 master DRAFT va 2 history DRAFT.
+        // Slot supplier chua can co ma that; ma duoc gan boi import truoc approve.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
         persistNewSlots(context, transactions);
@@ -82,6 +84,8 @@ public class GRSerialHandler extends AbstractSerialLifecycleHandler {
         Set<Long> previousIds = new HashSet<>(transactionSerialRepository
                 .findByCompanyIdAndHeaderId(context.getCompanyId(), headerId));
 
+        // Vi du quantity doi 2 -> 3 thi chi tao them 1 slot; 3 -> 1 thi xoa 2 slot cuoi.
+        // Doi item phai xoa slot item cu va tao lai, khong tai su dung sai master.
         Set<Long> addedIds = new HashSet<>(currentIds);
         addedIds.removeAll(previousIds);
         Set<Long> deletedIds = new HashSet<>(previousIds);
@@ -104,6 +108,8 @@ public class GRSerialHandler extends AbstractSerialLifecycleHandler {
 
     @Override
     protected void cancel(RequestContext context, Long headerId) {
+        // Vi du GR DRAFT co SN001/SN002: cancel xoa ca 2 history va 2 master.
+        // Day khong phai DOCUMENT-CANCEL, vi vay khong tao history dao.
         List<InvTransactionSerial> drafts = reservationSupport.loadDrafts(
                 context.getCompanyId(), headerId);
         if (drafts.isEmpty()) {
@@ -121,6 +127,9 @@ public class GRSerialHandler extends AbstractSerialLifecycleHandler {
 
     @Override
     protected void approve(RequestContext context, Long headerId) {
+        // Serial system: cap ma tu sequence. Serial supplier: bat buoc da import ma.
+        // Approve quantity=2 se activate 2 master, 2 history va tao 2 inventory.
+        // Doc toan bo snapshot truoc batch dau tien de loi bat ky dong nao cung rollback.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
         if (transactions.isEmpty()) {
@@ -232,6 +241,7 @@ public class GRSerialHandler extends AbstractSerialLifecycleHandler {
                 .countGroupByTransactionId(context.getCompanyId(), retainedIds).stream()
                 .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
 
+        // Doi item thi tao lai; doi quantity thi chi them/xoa phan chenh lech.
         Set<Long> recreateIds = new HashSet<>();
         Set<Long> historyIdsToDelete = new HashSet<>();
         Set<Long> serialIdsToDelete = new HashSet<>();
@@ -289,6 +299,7 @@ public class GRSerialHandler extends AbstractSerialLifecycleHandler {
                 context.getCompanyId(), transactions);
         List<Serial> serials = new ArrayList<>();
         List<InvTransactionSerial> histories = new ArrayList<>();
+        // Vong lap chi tao entity trong bo nho; hai lenh cuoi moi ghi DB theo batch.
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
             if (!Boolean.TRUE.equals(item.getSerialRequired())) {
@@ -314,6 +325,7 @@ public class GRSerialHandler extends AbstractSerialLifecycleHandler {
             List<Serial> serials
     ) {
         try {
+            // So dong cap nhat phai khop snapshot de phat hien import/approve dong thoi.
             int activated = serialInventoryCustomRepository.activateSerials(context, serials);
             if (activated != serials.size()) {
                 throw new BusinessException(

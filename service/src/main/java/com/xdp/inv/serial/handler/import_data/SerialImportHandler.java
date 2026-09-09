@@ -59,7 +59,16 @@ public class SerialImportHandler {
     private final SerialReservationSupport reservationSupport;
     private final EntityManager entityManager;
 
+    /**
+     * Gan mot snapshot day du ma supplier cho cac slot DRAFT cua GR.
+     *
+     * <p>Vi du phieu co hai slot supplier thi payload phai co dung hai ma. Import
+     * lai cho phep hai slot doi ma cho nhau vi tap ma cu duoc clear bang batch
+     * truoc khi tap moi duoc gan, tat ca van trong cung transaction.</p>
+     */
     public ImportResult importData(RequestContext context, ImportSerials request) {
+        // Vi du payload "  sup-001  " duoc chuan hoa thanh "SUP-001".
+        // Ma "SUP 001" hoac "SUP@001" bi tu choi truoc khi ghi database.
         Long companyId = context.getCompanyId();
         Long headerId = request.getHeaderId();
         validateReceiptHeader(companyId, headerId);
@@ -79,12 +88,14 @@ public class SerialImportHandler {
         serialById.values().forEach(entityManager::detach);
 
         List<SerialDTO> imports = Optional.ofNullable(request.getSerials()).orElseGet(List::of);
+        // Chuan hoa ma truoc moi truy van kiem tra trung de so sanh cung mot dang.
         validateAndNormalize(imports, itemByCode, draftsByItem);
         validateQuantity(imports, itemByCode, itemById, draftsByItem);
         checkExistingCodes(companyId, headerId, imports);
 
         List<Serial> serialsToUpdate = assignImports(imports, itemByCode, draftsByItem, serialById);
         try {
+            // Clear va update deu co version de phat hien hai request import dong thoi.
             int cleared = serialInventoryCustomRepository.clearDraftSerialIdentities(
                     context, serialsToUpdate);
             if (cleared != serialsToUpdate.size()) {
