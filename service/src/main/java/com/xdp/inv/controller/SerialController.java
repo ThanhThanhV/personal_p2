@@ -7,9 +7,9 @@ import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialDetailsResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
 import com.xdp.inv.serial.orchestration.SerialFacade;
-import com.xdp.inv.serial.service.query.SerialQueryService;
-import com.xdp.inv.serial.service.validation.SerialValidationResult;
-import com.xdp.inv.serial.service.validation.SerialValidationService;
+import com.xdp.inv.serial.query.SerialQueryHandler;
+import com.xdp.inv.serial.validation.SerialValidationHandler;
+import com.xdp.inv.serial.validation.SerialValidationResult;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -37,8 +37,8 @@ import org.springdoc.core.annotations.ParameterObject;
         description = "Tra cứu, import và đối soát vòng đời serial của chứng từ kho GR, GI và TRANSFER")
 public class SerialController {
 
-    private final SerialQueryService serialQueryService;
-    private final SerialValidationService serialValidationService;
+    private final SerialQueryHandler serialQueryHandler;
+    private final SerialValidationHandler serialValidationHandler;
     private final SerialFacade serialFacade;
 
     @PostMapping("/search-by-header")
@@ -57,7 +57,7 @@ public class SerialController {
             @ParameterObject Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(serialQueryService.searchByHeader(RequestContext.of(cid, uid), filter, pageable));
+            return ResponseUtils.handlerSuccess(serialQueryHandler.searchByHeader(RequestContext.of(cid, uid), filter, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -79,7 +79,7 @@ public class SerialController {
             @ParameterObject Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(serialQueryService.search(RequestContext.of(cid, uid), filter, pageable));
+            return ResponseUtils.handlerSuccess(serialQueryHandler.search(RequestContext.of(cid, uid), filter, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -100,7 +100,7 @@ public class SerialController {
             @Parameter(description = "Serial master ID", example = "677134909626881") @RequestParam(required = false) Long serialId
     ) {
         try {
-            return ResponseUtils.handlerSuccess(serialQueryService.details(RequestContext.of(cid, uid), serialId));
+            return ResponseUtils.handlerSuccess(serialQueryHandler.details(RequestContext.of(cid, uid), serialId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -142,7 +142,7 @@ public class SerialController {
             @Parameter(description = "Inventory header ID to validate", example = "677134909626880") @RequestBody(required = false) Long invHeaderId
     ) {
         try {
-            return ResponseUtils.handlerSuccess(serialValidationService.validate(
+            return ResponseUtils.handlerSuccess(serialValidationHandler.validate(
                     RequestContext.of(cid, uid), invHeaderId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -164,7 +164,7 @@ public class SerialController {
             @Parameter(description = "Inventory header ID to validate", example = "677134909626880") @PathVariable Long headerId
     ) {
         try {
-            return ResponseUtils.handlerSuccess(serialValidationService.validate(
+            return ResponseUtils.handlerSuccess(serialValidationHandler.validate(
                     RequestContext.of(cid, uid), headerId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

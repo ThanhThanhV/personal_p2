@@ -6,23 +6,24 @@
  * Caller
  *   -> SerialFacade
  *   -> SerialOperationDispatcher
- *   -> GRSerialHandler | GISerialHandler | TransferSerialHandler
- *   -> dich vu draft, approve hoac reversal rieng cua tung nghiep vu
+ *   -> GRSerialHandler | GISerialHandler | GIRetSerialHandler | TransferSerialHandler
+ *   -> logic lifecycle trong handler va support dung chung
  * </pre>
  *
  * <p>Package {@code orchestration} la dau vao va bo dieu phoi chung. Facade nhan
- * transaction type va anh xa truc tiep GR, GI, TRANSFER vao operation cung ten.
+ * nguyen header, doc transaction va transType de anh xa operation.
+ * GI_RET luu transaction=GI nen transType=GI-RET duoc uu tien khi dieu phoi.
  * Cac loai chua quan ly serial duoc bo qua tai vong doi thong thuong de
  * khong anh huong nghiep vu kho hien tai.</p>
  *
  * <p>Cac handler nam tai {@code handler.gr}, {@code handler.gi} va
- * {@code handler.transfer}; chi lam nhiem vu dieu huong. Xu ly nghiep vu nam tai
- * {@code service.gr}, {@code service.gi}, {@code service.transfer},
- * {@code service.import_data} va {@code service.support}. Phu thuoc giu mot chieu
- * orchestration -> handler -> service -> repository.</p>
+ * {@code handler.transfer}; moi handler so huu lifecycle cua nghiep vu minh.
+ * Thuat toan tai su dung nam tai {@code support}; import, query va validation la
+ * cac use case doc lap. Phu thuoc giu mot chieu tu orchestration den handler,
+ * support va repository.</p>
  *
- * <p>{@code service.query} phuc vu cac API tra cuu read-only.
- * {@code service.validation} tra anh chup doi soat chung tu ma khong thay doi du
+ * <p>{@code query} phuc vu cac API tra cuu read-only.
+ * {@code validation} tra anh chup doi soat chung tu ma khong thay doi du
  * lieu. Controller giu ca base path {@code /wms/serial} va {@code /serial} trong
  * giai doan chuyen doi. {@code SerialService} legacy da duoc comment sau khi
  * khong con caller runtime.</p>
@@ -34,8 +35,8 @@
  *   tai runtime. Them luong moi khong sua caller.</li>
  *   <li>Dispatcher: kiem tra command/action roi giao cho handler phu hop.</li>
  *   <li>Template Method: {@code AbstractSerialLifecycleHandler} co dinh bon action
- *   chung, handler con chi gan service nghiep vu cua minh.</li>
- *   <li>Support service: gom quy tac that su dung chung nhu tai transaction, chon
+ *   chung, handler con chi trien khai nghiep vu cua minh.</li>
+ *   <li>Support: gom quy tac that su dung chung nhu tai transaction, chon
  *   inventory va reservation; khong gom logic GR/GI/TRANSFER vao mot service lon.</li>
  * </ul>
  *
@@ -53,12 +54,14 @@
  *   ACTIVE, dong thoi tao serial inventory tai vi tri nhap.</li>
  *   <li>GI giu serial inventory bang history DRAFT. Khi duyet, xoa inventory co
  *   dieu kien va kich hoat dung reservation da giu.</li>
+ *   <li>GI_RET la xuat tra nha cung cap sau GR-PO. Handler GI_RET ke thua
+ *   BaseGISerialHandler de dung lai vong doi GI, khong tao service trung gian.</li>
  *   <li>TRANSFER giu serial tai tung source lot. Khi duyet, kiem tra lai cap
  *   source-target, di chuyen inventory va kich hoat history bang batch.</li>
  *   <li>DOCUMENT-CANCEL cua GR va GI di qua {@code reverseDocuments}; TRANSFER
  *   khong co nghiep vu huy chung tu da duyet.</li>
  *   <li>Import serial nha cung cap la use case chung tai
- *   {@code service.import_data}, hien gan ma vao cac slot DRAFT cua GR va khong
+ *   {@code handler.import_data}, hien gan ma vao cac slot DRAFT cua GR va khong
  *   nam trong lifecycle handler.</li>
  * </ul>
  *

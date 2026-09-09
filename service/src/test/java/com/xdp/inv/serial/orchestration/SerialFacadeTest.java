@@ -2,13 +2,15 @@ package com.xdp.inv.serial.orchestration;
 
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
-import com.xdp.inv.serial.service.import_data.SerialImportService;
-import com.xdp.inv.serial.service.gi.GISerialReversalService;
-import com.xdp.inv.serial.service.gr.GRSerialReversalService;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.serial.handler.cancel_document.GISerialDocumentCancelHandler;
+import com.xdp.inv.serial.handler.cancel_document.GRSerialDocumentCancelHandler;
+import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.BusinessType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +29,14 @@ class SerialFacadeTest {
     @Test
     void vongDoiChungTuDinhTuyenNhapXuatDieuChuyen() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
-        SerialFacade facade = facade(dispatcher, mock(GRSerialReversalService.class),
-                mock(GISerialReversalService.class));
+        SerialFacade facade = facade(dispatcher, mock(GRSerialDocumentCancelHandler.class),
+                mock(GISerialDocumentCancelHandler.class));
         RequestContext context = RequestContext.of(137L, "test");
 
-        facade.create(context, 1L, BusinessType.GR.getValue());
-        facade.update(context, 2L, BusinessType.GI.getValue());
-        facade.cancel(context, 3L, BusinessType.TRANSFER.getValue());
-        facade.approve(context, 4L, BusinessType.TRANSFER.getValue());
+        facade.create(context, entity(1L, BusinessType.GR.getValue(), null));
+        facade.update(context, entity(2L, BusinessType.GI.getValue(), null));
+        facade.cancel(context, entity(3L, BusinessType.TRANSFER.getValue(), null));
+        facade.approve(context, dto(4L, BusinessType.TRANSFER.getValue(), null));
 
         ArgumentCaptor<SerialCommand> captor = ArgumentCaptor.forClass(SerialCommand.class);
         verify(dispatcher, org.mockito.Mockito.times(4)).dispatch(captor.capture());
@@ -57,21 +59,39 @@ class SerialFacadeTest {
     @Test
     void loaiChungTuChuaQuanLySerialThiKhongDispatch() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
-        SerialFacade facade = facade(dispatcher, mock(GRSerialReversalService.class),
-                mock(GISerialReversalService.class));
+        SerialFacade facade = facade(dispatcher, mock(GRSerialDocumentCancelHandler.class),
+                mock(GISerialDocumentCancelHandler.class));
 
-        facade.create(RequestContext.of(137L, "test"), 1L, "ADJ");
+        facade.create(RequestContext.of(137L, "test"), entity(1L, "ADJ", null));
 
         verify(dispatcher, never()).dispatch(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
+    void giRetDuocDinhTuyenRiengDuTransactionLaGi() {
+        SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
+        SerialFacade facade = facade(dispatcher, mock(GRSerialDocumentCancelHandler.class),
+                mock(GISerialDocumentCancelHandler.class));
+        RequestContext context = RequestContext.of(137L, "test");
+
+        facade.create(context, dto(
+                10L, BusinessType.GI.getValue(), TransactionType.GI_RET.getValue()));
+
+        ArgumentCaptor<SerialCommand> captor = ArgumentCaptor.forClass(SerialCommand.class);
+        verify(dispatcher).dispatch(captor.capture());
+        assertThat(captor.getValue().operation()).isEqualTo(SerialOperation.GI_RET);
+        assertThat(captor.getValue().header().getTransaction()).isEqualTo("GI");
+        assertThat(captor.getValue().header().getTransType()).isEqualTo("GI-RET");
+    }
+
+    @Test
     void cacDauVaoCongKhaiDeuGiuBienTransaction() throws Exception {
-        assertTransactional("create", RequestContext.class, Long.class, String.class);
-        assertTransactional("update", RequestContext.class, Long.class, String.class);
-        assertTransactional("cancel", RequestContext.class, Long.class, String.class);
-        assertTransactional("approve", RequestContext.class, Long.class, String.class);
-        assertTransactional("reverseDocuments", RequestContext.class, List.class, String.class);
+        assertTransactional("create", RequestContext.class, InvHeader.class);
+        assertTransactional("create", RequestContext.class, InvHeaderDTO.class);
+        assertTransactional("update", RequestContext.class, InvHeader.class);
+        assertTransactional("cancel", RequestContext.class, InvHeader.class);
+        assertTransactional("approve", RequestContext.class, InvHeaderDTO.class);
+        assertTransactional("reverseDocuments", RequestContext.class, List.class);
         assertTransactional("importData", RequestContext.class,
                 com.xdp.inv.handler.import_data.dto.ImportSerials.class);
     }
@@ -79,39 +99,44 @@ class SerialFacadeTest {
     @Test
     void huyChungTuNhapXuatChuyenNguyenDanhSachSangDungDichVuBatch() {
         SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
-        GRSerialReversalService grReversalService =
-                mock(GRSerialReversalService.class);
-        GISerialReversalService giReversalService =
-                mock(GISerialReversalService.class);
+        GRSerialDocumentCancelHandler grReversalService =
+                mock(GRSerialDocumentCancelHandler.class);
+        GISerialDocumentCancelHandler giReversalService =
+                mock(GISerialDocumentCancelHandler.class);
         SerialFacade facade = facade(
                 dispatcher, grReversalService, giReversalService);
         RequestContext context = RequestContext.of(137L, "test");
-        List<InvHeaderDTO> headers = List.of(new InvHeaderDTO(), new InvHeaderDTO());
+        List<InvHeaderDTO> grHeaders = List.of(
+                dto(1L, BusinessType.GR.getValue(), "GR-PO"),
+                dto(2L, BusinessType.GR.getValue(), "GR-PO"));
+        List<InvHeaderDTO> giHeaders = List.of(
+                dto(3L, BusinessType.GI.getValue(), "GI-RET"),
+                dto(4L, BusinessType.GI.getValue(), "GI-RET"));
 
-        facade.reverseDocuments(context, headers, BusinessType.GR.getValue());
-        facade.reverseDocuments(context, headers, BusinessType.GI.getValue());
+        facade.reverseDocuments(context, grHeaders);
+        facade.reverseDocuments(context, giHeaders);
 
-        verify(grReversalService).reverse(context, headers);
-        verify(giReversalService).reverse(context, headers);
+        verify(grReversalService).reverse(context, grHeaders);
+        verify(giReversalService).reverse(context, giHeaders);
     }
 
     @Test
     void huyChungTuKhongHoTroDieuChuyen() {
         SerialFacade facade = facade(mock(SerialOperationDispatcher.class),
-                mock(GRSerialReversalService.class),
-                mock(GISerialReversalService.class));
+                mock(GRSerialDocumentCancelHandler.class),
+                mock(GISerialDocumentCancelHandler.class));
 
         assertThrows(BusinessException.class, () -> facade.reverseDocuments(
-                RequestContext.of(137L, "test"), List.of(),
-                BusinessType.TRANSFER.getValue()));
+                RequestContext.of(137L, "test"),
+                List.of(dto(1L, BusinessType.TRANSFER.getValue(), "TRANSFER"))));
     }
 
     private SerialFacade facade(
             SerialOperationDispatcher dispatcher,
-            GRSerialReversalService grReversalService,
-            GISerialReversalService giReversalService
+            GRSerialDocumentCancelHandler grReversalService,
+            GISerialDocumentCancelHandler giReversalService
     ) {
-        return new SerialFacade(dispatcher, mock(SerialImportService.class),
+        return new SerialFacade(dispatcher, mock(SerialImportHandler.class),
                 grReversalService, giReversalService);
     }
 
@@ -119,5 +144,13 @@ class SerialFacadeTest {
             throws NoSuchMethodException {
         Method method = SerialFacade.class.getMethod(methodName, parameterTypes);
         assertThat(method.getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    private InvHeader entity(Long id, String transaction, String transType) {
+        return InvHeader.builder().id(id).transaction(transaction).transType(transType).build();
+    }
+
+    private InvHeaderDTO dto(Long id, String transaction, String transType) {
+        return InvHeaderDTO.builder().id(id).transaction(transaction).transType(transType).build();
     }
 }

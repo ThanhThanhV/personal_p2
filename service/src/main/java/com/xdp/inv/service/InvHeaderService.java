@@ -2739,17 +2739,15 @@ public class InvHeaderService {
     }
 
     private void createSerial(RequestContext context, InvHeader invHeader) {
-        serialFacade.create(
-                context, invHeader.getId(), invHeader.getTransaction());
+        serialFacade.create(context, invHeader);
     }
 
     private void updateSerial(RequestContext context, InvHeader invHeader) {
-        serialFacade.update(
-                context, invHeader.getId(), invHeader.getTransaction());
+        serialFacade.update(context, invHeader);
     }
 
     private void cancelSerialDraft(RequestContext context, InvHeader header) {
-        serialFacade.cancel(context, header.getId(), header.getTransaction());
+        serialFacade.cancel(context, header);
     }
 
 }

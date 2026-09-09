@@ -1,9 +1,9 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.serial.orchestration.SerialFacade;
-import com.xdp.inv.serial.service.query.SerialQueryService;
-import com.xdp.inv.serial.service.validation.SerialValidationResult;
-import com.xdp.inv.serial.service.validation.SerialValidationService;
+import com.xdp.inv.serial.query.SerialQueryHandler;
+import com.xdp.inv.serial.validation.SerialValidationHandler;
+import com.xdp.inv.serial.validation.SerialValidationResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,8 +56,8 @@ class SerialControllerTest {
 
     @Test
     void testLegacyChiGoiKiemTraReadOnly() {
-        SerialQueryService queryService = mock(SerialQueryService.class);
-        SerialValidationService validationService = mock(SerialValidationService.class);
+        SerialQueryHandler queryService = mock(SerialQueryHandler.class);
+        SerialValidationHandler validationService = mock(SerialValidationHandler.class);
         SerialFacade facade = mock(SerialFacade.class);
         SerialController controller = new SerialController(queryService, validationService, facade);
         SerialValidationResult result = new SerialValidationResult(

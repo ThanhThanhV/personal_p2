@@ -135,9 +135,9 @@ class InvHeaderServiceApprovalFailureTest {
         ReflectionTestUtils.invokeMethod(service, "updateSerial", context, header);
         ReflectionTestUtils.invokeMethod(service, "cancelSerialDraft", context, header);
 
-        verify(serialFacade).create(context, header.getId(), header.getTransaction());
-        verify(serialFacade).update(context, header.getId(), header.getTransaction());
-        verify(serialFacade).cancel(context, header.getId(), header.getTransaction());
+        verify(serialFacade).create(context, header);
+        verify(serialFacade).update(context, header);
+        verify(serialFacade).cancel(context, header);
     }
 
     @Test
@@ -153,9 +153,9 @@ class InvHeaderServiceApprovalFailureTest {
         ReflectionTestUtils.invokeMethod(service, "updateSerial", context, header);
         ReflectionTestUtils.invokeMethod(service, "cancelSerialDraft", context, header);
 
-        verify(serialFacade).create(context, header.getId(), header.getTransaction());
-        verify(serialFacade).update(context, header.getId(), header.getTransaction());
-        verify(serialFacade).cancel(context, header.getId(), header.getTransaction());
+        verify(serialFacade).create(context, header);
+        verify(serialFacade).update(context, header);
+        verify(serialFacade).cancel(context, header);
     }
 
     @Test
@@ -171,8 +171,8 @@ class InvHeaderServiceApprovalFailureTest {
         ReflectionTestUtils.invokeMethod(service, "updateSerial", context, header);
         ReflectionTestUtils.invokeMethod(service, "cancelSerialDraft", context, header);
 
-        verify(serialFacade).create(context, header.getId(), header.getTransaction());
-        verify(serialFacade).update(context, header.getId(), header.getTransaction());
-        verify(serialFacade).cancel(context, header.getId(), header.getTransaction());
+        verify(serialFacade).create(context, header);
+        verify(serialFacade).update(context, header);
+        verify(serialFacade).cancel(context, header);
     }
 }

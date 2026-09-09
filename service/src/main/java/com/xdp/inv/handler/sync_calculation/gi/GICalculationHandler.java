@@ -147,7 +147,7 @@ public class GICalculationHandler
         // Save
         super.saveBatchAll(context, header, result, false);
 
-        serialFacade.approve(context, header.getId(), header.getTransaction());
+        serialFacade.approve(context, header);
 
         return validate;
     }

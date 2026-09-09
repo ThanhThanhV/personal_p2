@@ -95,7 +95,7 @@ public class GRCalculationHandler
         super.saveBatchAll(context, header, result, false);
 
         // Xu ly serial
-        serialFacade.approve(context, header.getId(), header.getTransaction());
+        serialFacade.approve(context, header);
 
         processWarehouseLogisticsAfterApproval(context, header, transactions);
 

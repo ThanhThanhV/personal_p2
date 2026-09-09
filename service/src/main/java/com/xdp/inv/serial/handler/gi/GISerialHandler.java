@@ -1,43 +1,31 @@
 package com.xdp.inv.serial.handler.gi;
 
 import com.xdp.inv.serial.domain.SerialOperation;
-import com.xdp.inv.serial.handler.AbstractSerialLifecycleHandler;
-import com.xdp.inv.serial.service.gi.GISerialApprovalService;
-import com.xdp.inv.serial.service.gi.GISerialDraftService;
-import com.xdp.lib.dto.RequestContext;
-import lombok.RequiredArgsConstructor;
+import com.xdp.inv.repository.SerialInventoryRepo;
+import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
+import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
+import com.xdp.inv.serial.support.SerialReservationSupport;
+import com.xdp.inv.serial.support.SerialTransactionSupport;
 import org.springframework.stereotype.Component;
 
 /** Handler GI: tach dieu huong lifecycle khoi reservation, approve va reversal. */
 @Component
-@RequiredArgsConstructor
-public class GISerialHandler extends AbstractSerialLifecycleHandler {
+public class GISerialHandler extends BaseGISerialHandler {
 
-    private final GISerialDraftService draftService;
-    private final GISerialApprovalService approvalService;
+    public GISerialHandler(
+            SerialInventorySelectionSupport selectionSupport,
+            SerialTransactionSupport transactionSupport,
+            SerialReservationSupport reservationSupport,
+            SerialInventoryRepo serialInventoryRepository,
+            SerialInventoryCustomRepo serialInventoryCustomRepository
+    ) {
+        super(selectionSupport, transactionSupport, reservationSupport,
+                serialInventoryRepository, serialInventoryCustomRepository);
+    }
 
     @Override
     public SerialOperation operation() {
         return SerialOperation.GI;
     }
 
-    @Override
-    protected void create(RequestContext context, Long headerId) {
-        draftService.create(context, headerId);
-    }
-
-    @Override
-    protected void update(RequestContext context, Long headerId) {
-        draftService.update(context, headerId);
-    }
-
-    @Override
-    protected void cancel(RequestContext context, Long headerId) {
-        draftService.cancel(context, headerId);
-    }
-
-    @Override
-    protected void approve(RequestContext context, Long headerId) {
-        approvalService.approve(context, headerId);
-    }
 }

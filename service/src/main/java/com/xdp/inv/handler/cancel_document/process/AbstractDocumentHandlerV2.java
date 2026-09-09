@@ -159,7 +159,7 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         DocumentResult calculated = calculate(context, source);
         // Serial phai duoc hoan tac trong cung transaction voi ton kho. Neu vi tri
         // serial khong con hop le thi toan bo thao tac duyet huy phai rollback.
-        serialFacade.reverseDocuments(context, cancelHeaders, getType());
+        serialFacade.reverseDocuments(context, cancelHeaders);
         boolean skipGl = CancellationExecutionContext.skipGl();
         planWriter.write(context, cancelHeaders, calculated, (ctx, headers, result) -> {
             if (skipGl) CancellationExecutionContext.withoutGl(
