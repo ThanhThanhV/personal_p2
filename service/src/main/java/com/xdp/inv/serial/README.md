@@ -23,8 +23,9 @@ cùng một nghiệp vụ.
 Chỉ item có `serialRequired=true` mới đi qua nghiệp vụ serial. Item không quản lý
 serial được bỏ qua và không làm gián đoạn posting kho.
 
-Module hiện chưa xử lý điều chỉnh tăng/giảm, kiểm kê, trả hàng hoặc
-`DOCUMENT-CANCEL` của `TRANSFER`.
+Module không xử lý serial cho điều chỉnh tăng/giảm, kiểm kê hoặc trả hàng ở phạm
+vi hiện tại. `DOCUMENT-CANCEL` chỉ áp dụng cho `GR` và `GI`; `TRANSFER` không có
+nghiệp vụ này.
 
 ## 2. Cấu trúc package
 
@@ -276,7 +277,8 @@ Hủy TRANSFER chưa duyệt chỉ giải reservation, không di chuyển invent
 5. Di chuyển toàn bộ inventory bằng một JDBC batch.
 6. Activate toàn bộ history bằng một JDBC batch.
 
-Không hỗ trợ `DOCUMENT-CANCEL TRANSFER` ở giai đoạn hiện tại.
+TRANSFER không có nghiệp vụ `DOCUMENT-CANCEL`. `cancel` của TRANSFER chỉ dùng cho
+phiếu chưa duyệt và không được sử dụng để đảo một điều chuyển đã phê duyệt.
 
 ## 8. Ví dụ xuyên suốt
 
@@ -340,16 +342,20 @@ Request B vi phạm unique reservation và nhận serial.validate.reservation.co
 Không dùng `PESSIMISTIC_WRITE`. Các lớp bảo vệ chính là transaction, batch update
 có điều kiện và unique index tại database.
 
-## 10. Quy tắc khi mở rộng
+## 10. Phạm vi và quy tắc mở rộng
 
-Khi thêm điều chỉnh, kiểm kê hoặc trả hàng:
+`SerialOperation` hiện chỉ có `GR`, `GI` và `TRANSFER`. Không khai báo trước enum,
+handler hoặc service cho điều chỉnh, kiểm kê và trả hàng khi chưa có nghiệp vụ
+serial được phê duyệt.
+
+Khi có yêu cầu mở rộng mới, phải xác nhận vòng đời và dữ liệu trước rồi mới:
 
 1. Thêm `SerialOperation` rõ nghĩa.
-2. Tạo handler kế thừa `AbstractSerialLifecycleHandler` nếu có đủ bốn action.
-3. Tách draft, approval và reversal thành service riêng khi nghiệp vụ khác nhau.
-4. Chỉ đưa logic thật sự dùng chung vào package `support`.
-5. Không gọi ngược `SerialService` cũ từ code mới.
-6. Không thêm bảng serial riêng cho từng operation.
-7. Bổ sung lỗi qua `ApplicationConstants.ValidationCode` với key
+2. Tạo handler và service riêng cho nghiệp vụ đó.
+3. Chỉ đưa logic thật sự dùng chung vào package `service.support`.
+4. Không gọi ngược `SerialService` cũ từ code mới.
+5. Không thêm bảng serial riêng cho từng operation.
+6. Bổ sung lỗi qua `ApplicationConstants.ValidationCode` với key
    `serial.validate.*`.
-8. Test create, update, cancel, approve, callback lặp, race condition và dữ liệu lớn.
+7. Test create, update, cancel, approve, race condition và dữ liệu lớn.
+8. Chỉ thêm `DOCUMENT-CANCEL` khi nghiệp vụ xác nhận cần; hiện chỉ GR và GI có.

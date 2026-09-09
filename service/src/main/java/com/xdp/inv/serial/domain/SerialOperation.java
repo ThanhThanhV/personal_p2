@@ -12,13 +12,7 @@ import java.util.Optional;
 public enum SerialOperation {
     GR,
     GI,
-    TRANSFER,
-    ADJUSTMENT_INCREASE,
-    ADJUSTMENT_DECREASE,
-    INVENTORY_AUDIT,
-    CUSTOMER_RETURN,
-    SUPPLIER_RETURN,
-    VALUATION_ONLY;
+    TRANSFER;
 
     public static Optional<SerialOperation> fromTransactionType(String transactionType) {
         if (transactionType == null || transactionType.isBlank()) {

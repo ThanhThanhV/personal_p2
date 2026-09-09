@@ -102,6 +102,29 @@ class TransferSerialLifecycleTest {
     }
 
     @Test
+    void capNhatDieuChuyenLapLaiKeHoachVaGhiDungDichMoi() {
+        TransferPair changedPair = pair(1L, 2L, 11L, 99L, 1);
+        SerialInventory inventory = inventory(101L, 201L, changedPair.source());
+        when(planningService.load(CONTEXT, HEADER_ID))
+                .thenReturn(new TransferPlan(List.of(changedPair)));
+        when(selectionService.selectByLots(CONTEXT, List.of(changedPair.source())))
+                .thenReturn(Map.of(changedPair.source().getId(), List.of(inventory)));
+
+        draftService.update(CONTEXT, HEADER_ID);
+
+        verify(reservationSupport, times(1)).release(CONTEXT, HEADER_ID);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<InvTransactionSerial>> captor = ArgumentCaptor.forClass(List.class);
+        verify(reservationSupport).reserve(eq(CONTEXT), captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(reservation -> {
+            assertThat(reservation.getSerialId()).isEqualTo(201L);
+            assertThat(reservation.getToWarehouseId()).isEqualTo(99L);
+            assertThat(reservation.getState()).isEqualTo("DRAFT");
+        });
+        verifyNoInventoryWrite();
+    }
+
+    @Test
     void huyDraftChiNhaReservationKhongDoiTon() {
         draftService.cancel(CONTEXT, HEADER_ID);
 

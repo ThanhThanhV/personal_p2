@@ -50,9 +50,10 @@
  *   <li>TRANSFER giu serial tai tung source lot. Khi duyet, kiem tra lai cap
  *   source-target, di chuyen inventory va kich hoat history bang batch.</li>
  *   <li>DOCUMENT-CANCEL cua GR va GI di qua {@code reverseDocuments}; TRANSFER
- *   chua ho tro huy chung tu da duyet.</li>
- *   <li>Import serial nha cung cap la use case chung tai {@code import_data}, hien
- *   gan ma vao cac slot DRAFT cua GR va khong nam trong lifecycle handler.</li>
+ *   khong co nghiep vu huy chung tu da duyet.</li>
+ *   <li>Import serial nha cung cap la use case chung tai
+ *   {@code service.import_data}, hien gan ma vao cac slot DRAFT cua GR va khong
+ *   nam trong lifecycle handler.</li>
  * </ul>
  *
  * <h2>Vi du de hinh dung</h2>

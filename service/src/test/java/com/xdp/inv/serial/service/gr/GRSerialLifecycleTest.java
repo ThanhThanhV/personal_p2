@@ -127,6 +127,130 @@ class GRSerialLifecycleTest {
     }
 
     @Test
+    void capNhatNhapKhoTangSoLuongChiTaoThemPhanChenhLech() {
+        InvTransaction current = transaction(3);
+        List<InvTransactionSerial> histories = List.of(
+                history(601L, TRANSACTION_ID, 501L, "DRAFT"),
+                history(602L, TRANSACTION_ID, 502L, "DRAFT"));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(current));
+        when(transactionSerialRepository.findByCompanyIdAndHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(List.of(TRANSACTION_ID));
+        when(transactionRepository.findAllByCompanyIdAndIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID))).thenReturn(List.of(current));
+        when(transactionSerialRepository.findByCompanyIdAndTransactionIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID))).thenReturn(histories);
+        when(serialRepository.countGroupByTransactionId(
+                COMPANY_ID, Set.of(TRANSACTION_ID)))
+                .thenReturn(List.<Object[]>of(new Object[]{TRANSACTION_ID, 2L}));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item(false)));
+
+        draftService.update(CONTEXT, HEADER_ID);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> serialCaptor = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerials(eq(CONTEXT), serialCaptor.capture());
+        assertThat(serialCaptor.getValue()).hasSize(1);
+        verify(customRepository).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(serialRepository, never()).deleteByCompanyIdAndIdIn(eq(COMPANY_ID), anySet());
+    }
+
+    @Test
+    void capNhatNhapKhoGiamSoLuongXoaDungCacSlotCuoiTheoTapHop() {
+        InvTransaction current = transaction(1);
+        List<InvTransactionSerial> histories = List.of(
+                history(601L, TRANSACTION_ID, 501L, "DRAFT"),
+                history(602L, TRANSACTION_ID, 502L, "DRAFT"),
+                history(603L, TRANSACTION_ID, 503L, "DRAFT"));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(current));
+        when(transactionSerialRepository.findByCompanyIdAndHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(List.of(TRANSACTION_ID));
+        when(transactionRepository.findAllByCompanyIdAndIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID))).thenReturn(List.of(current));
+        when(transactionSerialRepository.findByCompanyIdAndTransactionIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID))).thenReturn(histories);
+        when(serialRepository.countGroupByTransactionId(
+                COMPANY_ID, Set.of(TRANSACTION_ID)))
+                .thenReturn(List.<Object[]>of(new Object[]{TRANSACTION_ID, 3L}));
+
+        draftService.update(CONTEXT, HEADER_ID);
+
+        verify(transactionSerialRepository).deleteByCompanyIdAndIdIn(
+                COMPANY_ID, Set.of(602L, 603L));
+        verify(serialRepository).deleteByCompanyIdAndIdIn(
+                COMPANY_ID, Set.of(502L, 503L));
+        verify(customRepository, never()).insertSerials(eq(CONTEXT), anyList());
+    }
+
+    @Test
+    void capNhatNhapKhoXoaTransactionCuVaTaoTransactionMoiTheoNhom() {
+        Long addedTransactionId = 201L;
+        Long deletedTransactionId = 202L;
+        InvTransaction added = transaction(addedTransactionId, 2);
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(added));
+        when(transactionSerialRepository.findByCompanyIdAndHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(List.of(deletedTransactionId));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item(false)));
+
+        draftService.update(CONTEXT, HEADER_ID);
+
+        verify(serialRepository).deleteByCompanyIdAndTransactionIdIn(
+                COMPANY_ID, Set.of(deletedTransactionId));
+        verify(transactionSerialRepository).deleteByCompanyIdAndTransactionIdIn(
+                COMPANY_ID, Set.of(deletedTransactionId));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> serialCaptor = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerials(eq(CONTEXT), serialCaptor.capture());
+        assertThat(serialCaptor.getValue()).hasSize(2)
+                .allSatisfy(serial -> assertThat(serial.getSourceTransactionId())
+                        .isEqualTo(addedTransactionId));
+        verify(customRepository).insertTransactionSerials(eq(CONTEXT), anyList());
+    }
+
+    @Test
+    void capNhatNhapKhoDoiItemXoaSlotCuVaTaoLaiTheoItemMoi() {
+        Long newItemId = 301L;
+        InvTransaction current = transaction(2);
+        current.setItemId(newItemId);
+        List<InvTransactionSerial> oldHistories = List.of(
+                history(601L, TRANSACTION_ID, 501L, "DRAFT"),
+                history(602L, TRANSACTION_ID, 502L, "DRAFT"));
+        Item newItem = Item.builder().id(newItemId).companyId(COMPANY_ID)
+                .code("PHONE-02").serialRequired(true).systemSerial(false).build();
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(current));
+        when(transactionSerialRepository.findByCompanyIdAndHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(List.of(TRANSACTION_ID));
+        when(transactionRepository.findAllByCompanyIdAndIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID))).thenReturn(List.of(current));
+        when(transactionSerialRepository.findByCompanyIdAndTransactionIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID))).thenReturn(oldHistories);
+        when(serialRepository.countGroupByTransactionId(
+                COMPANY_ID, Set.of(TRANSACTION_ID)))
+                .thenReturn(List.<Object[]>of(new Object[]{TRANSACTION_ID, 2L}));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(newItemId)))
+                .thenReturn(List.of(newItem));
+
+        draftService.update(CONTEXT, HEADER_ID);
+
+        verify(serialRepository).deleteByCompanyIdAndTransactionIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID));
+        verify(transactionSerialRepository).deleteByCompanyIdAndTransactionIdIn(
+                COMPANY_ID, Set.of(TRANSACTION_ID));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> serialCaptor = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerials(eq(CONTEXT), serialCaptor.capture());
+        assertThat(serialCaptor.getValue()).hasSize(2).allSatisfy(serial -> {
+            assertThat(serial.getItemId()).isEqualTo(newItemId);
+            assertThat(serial.getItemCode()).isEqualTo("PHONE-02");
+        });
+    }
+
+    @Test
     void huyNhapKhoNhapXoaHistoryVaMasterTheoTapHop() {
         List<InvTransactionSerial> drafts = List.of(
                 history(601L, TRANSACTION_ID, 501L, "DRAFT"),
