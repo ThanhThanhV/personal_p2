@@ -6,7 +6,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
-import com.xdp.inv.service.SerialService;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
@@ -42,7 +42,7 @@ public abstract class TransferCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
 
     @Autowired
-    private SerialService serialService;
+    private SerialFacade serialFacade;
 
     @Override
     @Transactional
@@ -71,7 +71,7 @@ public abstract class TransferCalculationHandler
         // Save
         super.saveBatchAll(context, header, result, false);
 
-        serialService.createTransferSerialApproved(context, header.getId());
+        serialFacade.approve(context, header.getId(), header.getTransaction());
 
         return validate;
     }

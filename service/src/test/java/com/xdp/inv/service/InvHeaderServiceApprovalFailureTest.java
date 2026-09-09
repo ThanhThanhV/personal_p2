@@ -7,7 +7,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.serial.application.SerialFacade;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -41,7 +41,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -64,7 +63,6 @@ class InvHeaderServiceApprovalFailureTest {
     @Mock WmsTaskLineRepo wmsTaskLineRepo;
     @Mock RedisLockService redisLockService;
     @Mock TransactionTemplate transactionTemplate;
-    @Mock SerialService serialService;
     @Mock SerialFacade serialFacade;
     @Mock AccountUsageValidator accountUsageValidator;
 
@@ -137,12 +135,44 @@ class InvHeaderServiceApprovalFailureTest {
         ReflectionTestUtils.invokeMethod(service, "updateSerial", context, header);
         ReflectionTestUtils.invokeMethod(service, "cancelSerialDraft", context, header);
 
-        verify(serialFacade).createReceiptDraft(context, header.getId());
-        verify(serialFacade).updateReceiptDraft(context, header.getId());
-        verify(serialFacade).cancelReceiptDraft(context, header.getId());
-        verify(serialService, never()).createReceiptSerialDraft(context, header.getId());
-        verify(serialService, never()).updateReceiptSerialDraft(context, header.getId());
-        verify(serialService, never()).cancelSerialDraft(
-                context, header.getId(), header.getTransaction());
+        verify(serialFacade).create(context, header.getId(), header.getTransaction());
+        verify(serialFacade).update(context, header.getId(), header.getTransaction());
+        verify(serialFacade).cancel(context, header.getId(), header.getTransaction());
+    }
+
+    @Test
+    void taoSuaVaHuyXuatKhoDiQuaSerialFacadeMoi() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvHeader header = InvHeader.builder()
+                .id(677134909626881L)
+                .companyId(137L)
+                .transaction(ApplicationConstants.TransactionType.GI.getValue())
+                .build();
+
+        ReflectionTestUtils.invokeMethod(service, "createSerial", context, header);
+        ReflectionTestUtils.invokeMethod(service, "updateSerial", context, header);
+        ReflectionTestUtils.invokeMethod(service, "cancelSerialDraft", context, header);
+
+        verify(serialFacade).create(context, header.getId(), header.getTransaction());
+        verify(serialFacade).update(context, header.getId(), header.getTransaction());
+        verify(serialFacade).cancel(context, header.getId(), header.getTransaction());
+    }
+
+    @Test
+    void taoSuaVaHuyDieuChuyenDiQuaCungMotDauVaoSerial() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvHeader header = InvHeader.builder()
+                .id(677134909626882L)
+                .companyId(137L)
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .build();
+
+        ReflectionTestUtils.invokeMethod(service, "createSerial", context, header);
+        ReflectionTestUtils.invokeMethod(service, "updateSerial", context, header);
+        ReflectionTestUtils.invokeMethod(service, "cancelSerialDraft", context, header);
+
+        verify(serialFacade).create(context, header.getId(), header.getTransaction());
+        verify(serialFacade).update(context, header.getId(), header.getTransaction());
+        verify(serialFacade).cancel(context, header.getId(), header.getTransaction());
     }
 }

@@ -1,14 +1,15 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
-import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.dto.filter.SerialFilter;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.SerialService;
-import com.xdp.inv.serial.application.SerialFacade;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.BusinessType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -83,7 +84,7 @@ public class SerialController {
             @Parameter(description = "Payload Request") @RequestBody ImportSerials request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(serialFacade.importReceipt(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(serialFacade.importData(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -98,7 +99,8 @@ public class SerialController {
             @Parameter(description = "Search payload DTO") @RequestBody(required = false) Long invHeaderId
     ) {
         try {
-            serialFacade.updateReceiptDraft(RequestContext.of(cid, uid), invHeaderId);
+            serialFacade.update(
+                    RequestContext.of(cid, uid), invHeaderId, BusinessType.GR.getValue());
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

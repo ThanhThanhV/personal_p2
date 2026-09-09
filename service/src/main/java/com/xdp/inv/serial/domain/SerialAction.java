@@ -1,9 +1,12 @@
 package com.xdp.inv.serial.domain;
 
+/**
+ * Hanh dong lifecycle do dispatcher chuyen den handler.
+ * DRAFT la trang thai du lieu serial, khong phai mot phan cua ten action.
+ */
 public enum SerialAction {
-    CREATE_DRAFT,
-    UPDATE_DRAFT,
-    CANCEL_DRAFT,
-    APPROVE,
-    REVERSE_DOCUMENT
+    CREATE,
+    UPDATE,
+    CANCEL,
+    APPROVE
 }

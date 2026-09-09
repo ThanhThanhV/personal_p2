@@ -1,7 +1,10 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialInventoryState;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -51,4 +54,41 @@ public class SerialInventory extends PersistableEntity<Long> {
     @Column(name = "quantity", nullable = false)
     @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
+
+    public static SerialInventory of(
+            RequestContext context,
+            InvTransaction transaction,
+            Serial serial
+    ) {
+        return SerialInventory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .serialId(serial.getId())
+                .itemId(serial.getItemId())
+                .siteId(transaction.getSiteId())
+                .warehouseId(transaction.getWarehouseId())
+                .locationId(transaction.getLocationId())
+                .lotId(transaction.getLotId())
+                .quantity(BigDecimal.ONE)
+                .state(SerialInventoryState.AVAILABLE.getValue())
+                .build();
+    }
+
+    public static SerialInventory of(
+            RequestContext context,
+            InvTransactionSerial history
+    ) {
+        return SerialInventory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .serialId(history.getSerialId())
+                .itemId(history.getItemId())
+                .lotId(history.getLotId())
+                .siteId(history.getSiteId())
+                .warehouseId(history.getWarehouseId())
+                .locationId(history.getLocationId())
+                .state(SerialInventoryState.AVAILABLE.getValue())
+                .quantity(BigDecimal.ONE)
+                .build();
+    }
 }
