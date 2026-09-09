@@ -748,7 +748,17 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggestions(RequestContext context, BasicSearch search, Pageable pageable) {
-        return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), pageable);
+        Set<Long> itemIds = new java.util.HashSet<>();
+        if (!org.springframework.util.ObjectUtils.isEmpty(search.getIds()) && !search.getIds().contains(-1L)) {
+            itemIds.addAll(search.getIds());
+        }
+        if (!org.springframework.util.ObjectUtils.isEmpty(search.getItemIds()) && !search.getItemIds().contains(-1L)) {
+            itemIds.addAll(search.getItemIds());
+        }
+        if (itemIds.isEmpty()) {
+            itemIds.add(-1L);
+        }
+        return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), itemIds, pageable);
     }
 
     @Transactional(readOnly = true)
