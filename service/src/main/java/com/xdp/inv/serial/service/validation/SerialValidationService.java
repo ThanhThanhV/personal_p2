@@ -1,0 +1,188 @@
+package com.xdp.inv.serial.service.validation;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.Item;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialInventoryRepo;
+import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.service.support.SerialTransactionSupport;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Kiem tra read-only de doi chieu chung tu va ba bang serial.
+ * Khong dung so ton hien tai de ket luan phieu da duyet bi sai vi serial co the
+ * da tiep tuc duoc xuat hoac dieu chuyen boi chung tu phat sinh sau.
+ */
+@Service
+@RequiredArgsConstructor
+public class SerialValidationService {
+
+    static final String DRAFT_HISTORY_MISMATCH =
+            "serial.validate.snapshot.draft_history.mismatch";
+    static final String ACTIVE_HISTORY_MISMATCH =
+            "serial.validate.snapshot.active_history.mismatch";
+    static final String MASTER_MISMATCH =
+            "serial.validate.snapshot.master.mismatch";
+    static final String UNEXPECTED_DRAFT_HISTORY =
+            "serial.validate.snapshot.draft_history.unexpected";
+    static final String UNEXPECTED_ACTIVE_HISTORY =
+            "serial.validate.snapshot.active_history.unexpected";
+    static final String STATUS_NOT_EVALUATED =
+            "serial.validate.snapshot.status.not_evaluated";
+
+    private final InvHeaderRepo headerRepository;
+    private final InvTransactionSerialRepo transactionSerialRepository;
+    private final SerialInventoryRepo serialInventoryRepository;
+    private final SerialRepo serialRepository;
+    private final SerialTransactionSupport transactionSupport;
+
+    @Transactional(readOnly = true)
+    public SerialValidationResult validate(RequestContext context, Long headerId) {
+        if (headerId == null) {
+            throw new BusinessException(ValidationCode.serial_validate_header_required);
+        }
+        InvHeader header = headerRepository
+                .findByCompanyIdAndId(context.getCompanyId(), headerId)
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.serial_validate_snapshot_header_not_found,
+                        headerId));
+        SerialOperation operation = SerialOperation.fromTransactionType(header.getTransaction())
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.serial_validate_snapshot_operation_unsupported,
+                        header.getTransaction()));
+
+        List<InvTransaction> transactions = transactionSupport
+                .loadTransactions(context.getCompanyId(), headerId);
+        Map<Long, Item> itemById = transactionSupport
+                .loadItems(context.getCompanyId(), transactions);
+        int expectedQuantity = transactions.stream()
+                .mapToInt(transaction -> expectedQuantity(transaction, itemById))
+                .sum();
+
+        List<InvTransactionSerial> draftHistories = transactionSerialRepository
+                .findByCompanyIdAndHeaderIdAndState(
+                        context.getCompanyId(), headerId, SerialState.DRAFT.getValue());
+        List<InvTransactionSerial> activeHistories = transactionSerialRepository
+                .findByCompanyIdAndHeaderIdAndState(
+                        context.getCompanyId(), headerId, SerialState.ACTIVE.getValue());
+        Set<Long> serialIds = collectSerialIds(draftHistories, activeHistories);
+        long masterQuantity = serialIds.isEmpty()
+                ? 0L
+                : serialRepository.countByCompanyIdAndIdInAndState(
+                        context.getCompanyId(), serialIds,
+                        masterState(operation, header.getStatus()));
+        int inventoryQuantity = serialIds.isEmpty()
+                ? 0
+                : serialInventoryRepository
+                        .findByCompanyIdAndSerialIdIn(context.getCompanyId(), serialIds)
+                        .size();
+
+        List<SerialValidationResult.Issue> issues = new ArrayList<>();
+        validateLifecycleCounts(
+                header.getStatus(), operation, expectedQuantity,
+                draftHistories.size(), activeHistories.size(), masterQuantity, issues);
+        return new SerialValidationResult(
+                headerId,
+                operation.name(),
+                header.getStatus(),
+                expectedQuantity,
+                draftHistories.size(),
+                activeHistories.size(),
+                masterQuantity,
+                inventoryQuantity,
+                issues.isEmpty(),
+                List.copyOf(issues));
+    }
+
+    private int expectedQuantity(
+            InvTransaction transaction,
+            Map<Long, Item> itemById
+    ) {
+        Item item = transactionSupport.requireItem(transaction, itemById);
+        return Boolean.TRUE.equals(item.getSerialRequired())
+                ? transactionSupport.requireQuantity(transaction.getQuantity())
+                : 0;
+    }
+
+    private Set<Long> collectSerialIds(
+            List<InvTransactionSerial> draftHistories,
+            List<InvTransactionSerial> activeHistories
+    ) {
+        Set<Long> serialIds = new HashSet<>();
+        draftHistories.stream()
+                .map(InvTransactionSerial::getSerialId)
+                .filter(java.util.Objects::nonNull)
+                .forEach(serialIds::add);
+        activeHistories.stream()
+                .map(InvTransactionSerial::getSerialId)
+                .filter(java.util.Objects::nonNull)
+                .forEach(serialIds::add);
+        return serialIds;
+    }
+
+    private String masterState(SerialOperation operation, Integer headerStatus) {
+        return SerialOperation.GR != operation
+                || ApplicationConstants.STATUS_APPROVED.equals(headerStatus)
+                ? SerialState.ACTIVE.getValue()
+                : SerialState.DRAFT.getValue();
+    }
+
+    private void validateLifecycleCounts(
+            Integer headerStatus,
+            SerialOperation operation,
+            int expected,
+            int draftHistoryQuantity,
+            int activeHistoryQuantity,
+            long masterQuantity,
+            List<SerialValidationResult.Issue> issues
+    ) {
+        if (ApplicationConstants.STATUS_NEW.equals(headerStatus)
+                || ApplicationConstants.STATUS_PENDING.equals(headerStatus)) {
+            addMismatch(issues, DRAFT_HISTORY_MISMATCH, expected, draftHistoryQuantity);
+            addMismatch(issues, UNEXPECTED_ACTIVE_HISTORY, 0, activeHistoryQuantity);
+            if (SerialOperation.GR == operation) {
+                addMismatch(issues, MASTER_MISMATCH, expected, masterQuantity);
+            }
+            return;
+        }
+        if (ApplicationConstants.STATUS_APPROVED.equals(headerStatus)) {
+            addMismatch(issues, ACTIVE_HISTORY_MISMATCH, expected, activeHistoryQuantity);
+            addMismatch(issues, UNEXPECTED_DRAFT_HISTORY, 0, draftHistoryQuantity);
+            // GR so huu master duoc sinh tu chinh chung tu; GI/TRANSFER chi tham chieu master cu.
+            if (SerialOperation.GR == operation) {
+                addMismatch(issues, MASTER_MISMATCH, expected, masterQuantity);
+            }
+            return;
+        }
+        issues.add(new SerialValidationResult.Issue(
+                STATUS_NOT_EVALUATED, 0, headerStatus != null ? headerStatus : -1));
+    }
+
+    private void addMismatch(
+            List<SerialValidationResult.Issue> issues,
+            String messageKey,
+            long expected,
+            long actual
+    ) {
+        if (expected != actual) {
+            issues.add(new SerialValidationResult.Issue(messageKey, expected, actual));
+        }
+    }
+}

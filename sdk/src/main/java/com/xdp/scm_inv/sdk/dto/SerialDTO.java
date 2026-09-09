@@ -13,15 +13,16 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Schema(name = "SerialDTO", description = "Một mã serial cần import cho vật tư")
 public class SerialDTO {
 
-    @Schema(description = "ID")
+    @Schema(description = "ID dòng dữ liệu nếu caller cần đối chiếu; có thể để trống khi tạo mới", example = "1")
     Long id;
 
-    @Schema(description = "item code")
+    @Schema(description = "Mã vật tư/hàng hóa trên phiếu GR", example = "PHONE-001", requiredMode = Schema.RequiredMode.REQUIRED)
     private String itemCode;
 
-    @Schema(description = "serial code")
+    @Schema(description = "Mã serial nhà cung cấp; chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang", example = "SUP-IMEI-0001", requiredMode = Schema.RequiredMode.REQUIRED)
     private String serialCode;
 
 

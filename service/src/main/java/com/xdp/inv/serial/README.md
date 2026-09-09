@@ -359,3 +359,48 @@ Khi có yêu cầu mở rộng mới, phải xác nhận vòng đời và dữ l
    `serial.validate.*`.
 7. Test create, update, cancel, approve, race condition và dữ liệu lớn.
 8. Chỉ thêm `DOCUMENT-CANCEL` khi nghiệp vụ xác nhận cần; hiện chỉ GR và GI có.
+
+## 11. Giai đoạn cuối - query, API và rào code legacy
+
+`SerialQueryService` là đầu mối read-only cho ba API tra cứu danh sách, danh sách
+theo chứng từ và chi tiết serial. Service tự dùng filter mặc định khi body rỗng và
+mọi repository call đều có `companyId` lấy từ `RequestContext`.
+
+`SerialValidationService` cung cấp ảnh chụp đối soát read-only cho một chứng từ:
+
+- tổng quantity của item có `serialRequired=true`;
+- số history `DRAFT` và `ACTIVE`;
+- số master ở trạng thái phù hợp với lifecycle;
+- số serial trong tập đang còn inventory hiện tại;
+- danh sách mismatch gồm message key, expected và actual.
+
+Với chứng từ đã duyệt, số inventory hiện tại chỉ là thông tin tham khảo. Không dùng
+con số này để kết luận dữ liệu sai vì serial có thể đã được xuất hoặc điều chuyển
+tiếp bởi chứng từ khác. API không tự sửa, sinh lại hoặc xóa dữ liệu.
+
+Controller phục vụ song song hai base path:
+
+```text
+/wms/serial/**   API tương thích ngược cho UI hiện tại
+/serial/**       API chuẩn mới
+```
+
+`POST /test` được giữ làm alias tương thích nhưng đã chuyển thành kiểm tra
+read-only. Endpoint rõ nghĩa mới là `GET /validate/{headerId}`; cả hai trả cùng
+kết quả từ `SerialValidationService`. Import tiếp tục đi qua `SerialFacade`.
+
+Sau khi query và API không còn caller cũ, toàn bộ `SerialService` cùng hai test
+legacy của service này được comment để giữ dấu vết đối chiếu nhưng không còn được
+Spring khởi tạo hoặc Java biên dịch. Nghiệp vụ chạy thực tế chỉ đi qua package
+`com.xdp.inv.serial`.
+
+Swagger của cụm serial dùng tiếng Việt có dấu cho tên nhóm, mô tả API, request và
+response; riêng `@Parameter` trong controller giữ tiếng Anh theo convention hiện
+tại của project. Các schema chính gồm `SerialFilter`, `ImportSerials`,
+`SerialDTO`, `ImportResult`, `SerialSummaryResponse`, `SerialByHeaderResponse`,
+`SerialDetailsResponse`, `SerialInventoryResponse` và `SerialValidationResult`.
+Mỗi field có mô tả, ví dụ và tập giá trị cho enum/state khi áp dụng.
+
+API chi tiết không trả trực tiếp entity persistence. `serial_inventory` được map
+sang `SerialInventoryResponse` trước khi ra contract; tên field JSON hiện tại được
+giữ nguyên để không ảnh hưởng UI cũ.

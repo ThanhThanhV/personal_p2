@@ -12,15 +12,19 @@ import java.util.List;
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "Payload tìm kiếm Tác vụ Vận hành WMS")
+@Schema(name = "SerialFilter", description = "Bộ lọc tra cứu serial; trường null hoặc rỗng được hiểu là không lọc")
 public class SerialFilter {
 
+    @Schema(description = "Từ khóa tìm gần đúng theo mã serial, mã serial nhà cung cấp, vật tư, lô, site hoặc kho", example = "SN-2026-0001")
     private String keyword;
 
+    @Schema(description = "Trạng thái master serial", allowableValues = {"DRAFT", "ACTIVE", "CANCELLED"}, example = "ACTIVE")
     private String state;
 
+    @Schema(description = "ID đầu phiếu kho; dùng chủ yếu cho API tra cứu theo chứng từ", example = "677134909626880")
     private Long headerId;
 
+    @Schema(description = "Danh sách ID dòng giao dịch kho cần lọc", example = "[677134909626881,677134909626882]")
     private List<Long> transactionIds;
 
     public String getKeyword() {

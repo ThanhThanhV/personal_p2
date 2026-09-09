@@ -1678,6 +1678,8 @@ public class ApplicationConstants extends Constants {
         serial_validate_handler_action_unsupported("15062", "serial.validate.handler.action.unsupported", "serial.validate.handler.action.unsupported"),
         serial_validate_issue_reservation_mismatch("15063", "serial.validate.issue.reservation.mismatch", "serial.validate.issue.reservation.mismatch"),
         serial_validate_transfer_reservation_mismatch("15064", "serial.validate.transfer.reservation.mismatch", "serial.validate.transfer.reservation.mismatch"),
+        serial_validate_snapshot_header_not_found("15065", "serial.validate.snapshot.header.not_found", "serial.validate.snapshot.header.not_found"),
+        serial_validate_snapshot_operation_unsupported("15066", "serial.validate.snapshot.operation.unsupported", "serial.validate.snapshot.operation.unsupported"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),

@@ -21,6 +21,12 @@
  * {@code service.import_data} va {@code service.support}. Phu thuoc giu mot chieu
  * orchestration -> handler -> service -> repository.</p>
  *
+ * <p>{@code service.query} phuc vu cac API tra cuu read-only.
+ * {@code service.validation} tra anh chup doi soat chung tu ma khong thay doi du
+ * lieu. Controller giu ca base path {@code /wms/serial} va {@code /serial} trong
+ * giai doan chuyen doi. {@code SerialService} legacy da duoc comment sau khi
+ * khong con caller runtime.</p>
+ *
  * <h2>Design pattern dang dung</h2>
  * <ul>
  *   <li>Facade: {@code SerialFacade} la mot cua vao cho caller.</li>

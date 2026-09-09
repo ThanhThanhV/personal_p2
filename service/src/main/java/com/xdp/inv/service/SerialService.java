@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.filter.SerialFilter;
@@ -1685,3 +1686,4 @@ public class SerialService {
     }
 
 }
+*/

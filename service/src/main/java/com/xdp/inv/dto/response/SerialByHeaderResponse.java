@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -13,44 +14,63 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(name = "SerialByHeaderResponse", description = "Serial gắn với một chứng từ hoặc dòng giao dịch kho")
 public class SerialByHeaderResponse extends XDPBaseDTO {
 
+    @Schema(description = "ID master serial", example = "677134909626881")
     private Long id;
 
+    @Schema(description = "Mã serial", example = "SN-2026-0001")
     private String serialCode;
 
+    @Schema(description = "ID vật tư/hàng hóa", example = "101")
     private Long itemId;
 
+    @Schema(description = "Mã vật tư/hàng hóa", example = "PHONE-001")
     private String itemCode;
 
+    @Schema(description = "ID lô nguồn hoặc lô phát sinh giao dịch", example = "201")
     private Long lotId;
 
+    @Schema(description = "Mã lô nguồn hoặc lô phát sinh giao dịch", example = "LOT-A")
     private String lotCode;
 
+    @Schema(description = "ID site nguồn hoặc site phát sinh giao dịch", example = "301")
     private Long siteId;
 
+    @Schema(description = "Mã site nguồn hoặc site phát sinh giao dịch", example = "HN")
     private String siteCode;
 
+    @Schema(description = "ID kho nguồn hoặc kho phát sinh giao dịch", example = "401")
     private Long warehouseId;
 
+    @Schema(description = "Mã kho nguồn hoặc kho phát sinh giao dịch", example = "WH-A")
     private String warehouseCode;
 
+    @Schema(description = "ID vị trí nguồn hoặc vị trí phát sinh giao dịch", example = "501")
     private Long locationId;
 
-    // transfer only
+    // Cac truong dich chi co gia tri voi giao dich TRANSFER.
 
+    @Schema(description = "ID site đích của điều chuyển; chỉ có với TRANSFER", example = "302")
     private Long toSiteId;
 
+    @Schema(description = "Mã site đích của điều chuyển; chỉ có với TRANSFER", example = "HCM")
     private String toSiteCode;
 
+    @Schema(description = "ID kho đích của điều chuyển; chỉ có với TRANSFER", example = "402")
     private Long toWarehouseId;
 
+    @Schema(description = "Mã kho đích của điều chuyển; chỉ có với TRANSFER", example = "WH-B")
     private String toWarehouseCode;
 
+    @Schema(description = "ID vị trí đích của điều chuyển; chỉ có với TRANSFER", example = "502")
     private Long toLocationId;
 
+    @Schema(description = "ID lô đích của điều chuyển; chỉ có với TRANSFER", example = "202")
     private Long toLotId;
 
+    @Schema(description = "Mã lô đích của điều chuyển; chỉ có với TRANSFER", example = "LOT-B")
     private String toLotCode;
 
 }
