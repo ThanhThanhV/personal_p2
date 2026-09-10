@@ -2,15 +2,18 @@ package com.xdp.inv.handler.import_data.dto;
 
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import lombok.experimental.FieldDefaults;
 
 import java.util.List;
 
 @Getter
 @Setter
 @NoArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ImportSerials", description = "Payload import master supplier hoặc gán serial supplier vào phiếu nhập")
 public class ImportSerials {
 

@@ -98,7 +98,8 @@ class GRSerialHandlerLifecycleTest {
                 transactionSupport, headerRepository, itemRepository,
                 serialTransactionRepository, serialRepository,
                 customRepository, reservationSupport, entityManager,
-                mock(com.xdp.inv.serial.support.SupplierSerialSupport.class));
+                mock(com.xdp.inv.serial.support.SupplierSerialSupport.class),
+                codeGenerationSupport);
         SerialDocumentReversalSupport reversalSupport = new SerialDocumentReversalSupport(
                 transactionSupport, headerRepository, transactionRepository, itemRepository,
                 serialRepository, serialTransactionRepository, serialInventoryRepository);
@@ -419,8 +420,10 @@ class GRSerialHandlerLifecycleTest {
     @Test
     void importTuChoiThieuThuaVaTrungDoCanhTranh() {
         Serial first = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .serialCode("SERIAL-001").supplierSerialCode("SUP-001")
                 .sourceType("supplier").state("DRAFT").build();
         Serial second = Serial.builder().id(502L).companyId(COMPANY_ID)
+                .serialCode("SERIAL-002").supplierSerialCode("SUP-002")
                 .sourceType("supplier").state("DRAFT").build();
         stubImport(List.of(first, second), 2, false);
 
@@ -438,7 +441,7 @@ class GRSerialHandlerLifecycleTest {
         stubImport(List.of(first), 1, false);
         first.setItemId(ITEM_ID);
         first.setSourceTransactionId(TRANSACTION_ID);
-        first.setSerialCode("SUP-001");
+        first.setSerialCode("SERIAL-001");
         when(customRepository.claimSupplierSerials(eq(CONTEXT), anyList())).thenReturn(0);
         assertCode(
                 ValidationCode.serial_validate_import_concurrent_changed,
@@ -548,7 +551,7 @@ class GRSerialHandlerLifecycleTest {
             serial.setItemId(ITEM_ID);
             serial.setSourceTransactionId(TRANSACTION_ID);
         });
-        lenient().when(serialRepository.findByCompanyIdAndNormalizedSerialCodeIn(
+        lenient().when(serialRepository.findByCompanyIdAndNormalizedSupplierSerialCodeIn(
                 eq(COMPANY_ID), anySet())).thenReturn(serials);
         lenient().when(customRepository.claimSupplierSerials(eq(CONTEXT), anyList()))
                 .thenReturn(serials.size());

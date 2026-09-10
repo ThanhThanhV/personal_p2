@@ -20,16 +20,19 @@ public class SerialDTO {
     Long id;
 
     @Schema(description = "Mã vật tư/hàng hóa trên phiếu GR", example = "PHONE-001", requiredMode = Schema.RequiredMode.REQUIRED)
-    private String itemCode;
+    String itemCode;
 
-    @Schema(description = "Mã serial nhà cung cấp; chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang", example = "SUP-IMEI-0001", requiredMode = Schema.RequiredMode.REQUIRED)
-    private String serialCode;
+    @Schema(description = "Mã serial nội bộ do hệ thống sinh; tại API import cũ trường này vẫn được chấp nhận như mã nhà cung cấp", example = "SERIAL-000001")
+    String serialCode;
+
+    @Schema(description = "Mã serial vật lý do nhà cung cấp hoặc người dùng nhập; chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang", example = "SUP-IMEI-0001")
+    String supplierSerialCode;
 
     @Schema(description = "ID đối chiếu của dòng giao dịch; dùng khi cùng vật tư xuất hiện trên nhiều dòng", example = "101")
-    private Long transactionCheckId;
+    Long transactionCheckId;
 
     @Schema(description = "Mã lô cần gắn serial; dùng khi một vật tư được nhập vào nhiều lô", example = "LOT-2026-001")
-    private String lotCode;
+    String lotCode;
 
 
 }

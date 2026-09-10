@@ -172,7 +172,7 @@ class SerialInventorySelectionSupportTest {
         Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
                 .serialCode("SN001").state("ACTIVE").build();
         SerialInventory inventory = inventory(501L, 40L);
-        when(serialRepository.findByCompanyIdAndNormalizedSerialCodeIn(
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
                 137L, Set.of("SN001"))).thenReturn(List.of(serial));
         when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
                 137L, Set.of(1_501L))).thenReturn(List.of(inventory));
@@ -187,6 +187,59 @@ class SerialInventorySelectionSupportTest {
         assertThat(requested.getSerialCode()).isEqualTo("SN001");
         verify(customRepository, org.mockito.Mockito.never())
                 .findAvailableInventories(eq(CONTEXT), org.mockito.ArgumentMatchers.anyList());
+    }
+
+    @Test
+    void coTheQuetMaNhaCungCapDeChonDungSerialTon() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.ONE).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
+                137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
+        Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
+                .serialCode("SERIAL-000001").supplierSerialCode("IMEI-001")
+                .state("ACTIVE").build();
+        SerialInventory inventory = inventory(501L, 40L);
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                137L, Set.of("IMEI-001"))).thenReturn(List.of(serial));
+        when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
+                137L, Set.of(1_501L))).thenReturn(List.of(inventory));
+        SerialDTO requested = SerialDTO.builder().itemCode("ITEM-01")
+                .supplierSerialCode(" imei-001 ").transactionCheckId(200L).build();
+
+        Map<Long, List<SerialInventory>> result = support.selectRequestedByTransactions(
+                CONTEXT, List.of(transaction), Map.of(300L, item), List.of(requested));
+
+        assertThat(result.get(200L)).containsExactly(inventory);
+        assertThat(requested.getSupplierSerialCode()).isEqualTo("IMEI-001");
+    }
+
+    @Test
+    void tuChoiMaQuetMoHoGiuaMaNoiBoVaMaNhaCungCap() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.ONE).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
+                137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
+        Serial byInternalCode = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
+                .serialCode("SCAN-001").state("ACTIVE").build();
+        Serial bySupplierCode = Serial.builder().id(1_502L).companyId(137L).itemId(300L)
+                .serialCode("SERIAL-000002").supplierSerialCode("SCAN-001")
+                .state("ACTIVE").build();
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                137L, Set.of("SCAN-001"))).thenReturn(List.of(byInternalCode, bySupplierCode));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> support.selectRequestedByTransactions(
+                        CONTEXT, List.of(transaction), Map.of(300L, item),
+                        List.of(SerialDTO.builder().serialCode("SCAN-001").build())));
+
+        assertEquals(ValidationCode.serial_validate_selection_serial_code_duplicate.getCode(),
+                exception.getCode());
     }
 
     @Test
@@ -209,7 +262,7 @@ class SerialInventorySelectionSupportTest {
         assertEquals(ValidationCode.serial_validate_selection_serial_code_duplicate.getCode(),
                 exception.getCode());
         verify(serialRepository, org.mockito.Mockito.never())
-                .findByCompanyIdAndNormalizedSerialCodeIn(
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(
                         eq(137L), org.mockito.ArgumentMatchers.anySet());
     }
 
@@ -225,7 +278,7 @@ class SerialInventorySelectionSupportTest {
         Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
                 .serialCode("SN001").state("ACTIVE").build();
         SerialInventory inventory = inventory(501L, 99L);
-        when(serialRepository.findByCompanyIdAndNormalizedSerialCodeIn(
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
                 137L, Set.of("SN001"))).thenReturn(List.of(serial));
         when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
                 137L, Set.of(1_501L))).thenReturn(List.of(inventory));

@@ -47,18 +47,27 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
             ih.transDate,
             i.id,
             i.code,
+            i.name,
             lot.id,
             lot.code,
             site.id,
             site.code,
+            site.name,
             w.id,
             w.code,
+            w.name,
             transaction.locationId,
+            location.code,
+            location.name,
             transaction.toSiteId,
             toSite.code,
+            toSite.name,
             transaction.toWarehouseId,
             toW.code,
+            toW.name,
             transaction.toLocationId,
+            toLocation.code,
+            toLocation.name,
             transaction.toLotId,
             toLot.code
             , transaction.headerId
@@ -86,6 +95,10 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
             AND toSite.companyId = serial.companyId
         LEFT JOIN LotMaster toLot ON toLot.id = transaction.toLotId
             AND toLot.companyId = serial.companyId
+        LEFT JOIN WarehouseLocation location ON location.id = transaction.locationId
+            AND location.companyId = serial.companyId
+        LEFT JOIN WarehouseLocation toLocation ON toLocation.id = transaction.toLocationId
+            AND toLocation.companyId = serial.companyId
         WHERE serial.companyId = :companyId
           AND serial.id = :serialId
         ORDER BY transaction.createDate DESC

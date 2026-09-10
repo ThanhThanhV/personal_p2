@@ -43,9 +43,11 @@ public class Serial extends PersistableEntity<Long> {
     @Column(name = "item_code")
     private String itemCode;
 
+    /** Ma noi bo do MD GenCode key SERIAL cap; moi master moi luon co gia tri. */
     @Column(name = "serial_code")
     private String serialCode;
 
+    /** Ma vat ly nha cung cap/nguoi dung nhap; null voi serial system. */
     @Column(name = "supplier_serial_code")
     private String supplierSerialCode;
 
@@ -90,14 +92,19 @@ public class Serial extends PersistableEntity<Long> {
      * Tao master supplier doc lap, chua thuoc mot chung tu kho nao.
      * Trang thai vong doi tong hop luc nay la PRE_REGISTERED.
      */
-    public static Serial supplier(RequestContext context, Item item, String serialCode) {
+    public static Serial supplier(
+            RequestContext context,
+            Item item,
+            String serialCode,
+            String supplierSerialCode
+    ) {
         Serial serial = new Serial();
         serial.setId(SnowflakeId.getInstance().nextId());
         serial.setCompanyId(context.getCompanyId());
         serial.setItemId(item.getId());
         serial.setItemCode(item.getCode());
         serial.setSerialCode(serialCode);
-        serial.setSupplierSerialCode(serialCode);
+        serial.setSupplierSerialCode(supplierSerialCode);
         serial.setSourceType(SerialSourceType.SUPPLIER.getValue());
         serial.setState(com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState.DRAFT.getValue());
         return serial;

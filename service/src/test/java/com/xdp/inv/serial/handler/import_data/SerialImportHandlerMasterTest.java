@@ -11,6 +11,7 @@ import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import jakarta.persistence.EntityManager;
@@ -43,6 +44,7 @@ class SerialImportHandlerMasterTest {
     @Mock SerialReservationSupport reservationSupport;
     @Mock EntityManager entityManager;
     @Mock SupplierSerialSupport supplierSerialSupport;
+    @Mock SerialCodeGenerationSupport codeGenerationSupport;
 
     @Test
     void importNamNghinMasterSupplierBangMotBatchVaChuaGanChungTu() {
@@ -55,8 +57,11 @@ class SerialImportHandlerMasterTest {
                 .toList();
         when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
                 .thenReturn(List.of(item));
-        when(serialRepository.findExistingSerialCodes(
-                eq(137L), eq(-1L), any(String[].class), eq("DRAFT"))).thenReturn(Set.of());
+        when(serialRepository.findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+                eq(137L), any())).thenReturn(List.of());
+        when(codeGenerationSupport.generate(any(RequestContext.class), eq(5_000)))
+                .thenReturn(IntStream.range(0, 5_000)
+                        .mapToObj(index -> "SERIAL-" + index).toList());
         ImportSerials request = new ImportSerials();
         request.setSerials(rows);
 
@@ -69,13 +74,45 @@ class SerialImportHandlerMasterTest {
             assertThat(serial.getSourceType()).isEqualTo("supplier");
             assertThat(serial.getSourceTransactionId()).isNull();
             assertThat(serial.getState()).isEqualTo("DRAFT");
+            assertThat(serial.getSerialCode()).startsWith("SERIAL-");
+            assertThat(serial.getSupplierSerialCode()).startsWith("SUP-");
         });
-        assertThat(captor.getValue().getFirst().getSerialCode()).isEqualTo("SUP-0");
+        assertThat(captor.getValue().getFirst().getSerialCode()).isEqualTo("SERIAL-0");
+        assertThat(captor.getValue().getFirst().getSupplierSerialCode()).isEqualTo("SUP-0");
+        verify(codeGenerationSupport, times(1)).generate(any(), eq(5_000));
+    }
+
+    @Test
+    void importContractMoiTachMaNoiBoVaMaNhaCungCap() {
+        SerialImportHandler handler = handler();
+        Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
+                .supplierSerialRequired(true).systemSerial(false).build();
+        SerialDTO row = SerialDTO.builder().itemCode(" phone-01 ")
+                .supplierSerialCode(" imei-001 ").build();
+        when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
+                .thenReturn(List.of(item));
+        when(serialRepository.findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+                137L, Set.of("IMEI-001"))).thenReturn(List.of());
+        when(codeGenerationSupport.generate(any(RequestContext.class), eq(1)))
+                .thenReturn(List.of("SERIAL-000001"));
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(row));
+
+        var result = handler.importData(RequestContext.of(137L, "tester"), request);
+
+        assertThat(result.isSuccess()).isTrue();
+        ArgumentCaptor<List<Serial>> captor = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerials(any(), captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(serial -> {
+            assertThat(serial.getSerialCode()).isEqualTo("SERIAL-000001");
+            assertThat(serial.getSupplierSerialCode()).isEqualTo("IMEI-001");
+        });
     }
 
     private SerialImportHandler handler() {
         return new SerialImportHandler(transactionSupport, headerRepository, itemRepository,
                 serialTransactionRepository, serialRepository, customRepository,
-                reservationSupport, entityManager, supplierSerialSupport);
+                reservationSupport, entityManager, supplierSerialSupport,
+                codeGenerationSupport);
     }
 }

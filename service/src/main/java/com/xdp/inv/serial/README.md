@@ -243,8 +243,21 @@ Hủy GR chưa duyệt sẽ:
 
 `SerialImportHandler` hỗ trợ hai chế độ trên cùng API:
 
-- không có `headerId`: tạo trước master supplier từ `itemCode + serialCode`;
+- không có `headerId`: tạo trước master supplier từ `itemCode + supplierSerialCode`;
 - có `headerId`: map snapshot master supplier đã import vào GR hoặc ADJ-IN.
+
+Mỗi master mới luôn giữ hai vai trò mã tách biệt:
+
+- `serialCode`: mã nội bộ do MD GenCode key `SERIAL` cấp, không nhận từ file import;
+- `supplierSerialCode`: mã vật lý do nhà cung cấp/người dùng nhập, có thể để trống
+  với serial system;
+- `sourceType`: chỉ ghi nguồn `system` hoặc `supplier`, không thay thế hai cột mã.
+
+Payload mới nên gửi `supplierSerialCode`. Trường `serialCode` trong API import vẫn
+được chấp nhận như mã nhà cung cấp để tương thích UI cũ. Khi import 5.000 dòng,
+handler xin cả dải 5.000 mã nội bộ trong một lần và ghi master bằng một batch;
+không gọi MD hoặc database theo từng dòng. Dữ liệu legacy có thể còn cùng một giá
+trị ở hai cột và được giữ nguyên để đối soát.
 
 Quy tắc xử lý:
 
@@ -257,6 +270,11 @@ Quy tắc xử lý:
 - `transactionCheckId` và `lotCode` cho phép map chính xác khi cùng item có nhiều dòng;
 - claim/release dùng update có điều kiện và kiểm tra số dòng ảnh hưởng, không dùng
   pessimistic lock.
+
+GI, TRANSFER và ADJ-OUT cho phép quét bằng `serialCode` hoặc
+`supplierSerialCode`; toàn bộ mã được tìm bằng một truy vấn theo tập. Nếu một chuỗi
+đồng thời trỏ tới hai master khác nhau thì request bị từ chối là mơ hồ, không tự
+chọn một bản ghi.
 
 ### Approve
 
@@ -540,6 +558,33 @@ Khi có yêu cầu mở rộng mới, phải xác nhận vòng đời và dữ l
 theo chứng từ và chi tiết serial. Handler tự dùng filter mặc định khi body rỗng và
 mọi repository call đều có `companyId` lấy từ `RequestContext`.
 
+API danh sách trả trực tiếp `id/code/name` của item, site, kho và vị trí; lot hiện
+chỉ có `id/code` theo mô hình `LotMaster`. Với TRANSFER, response trả cả bộ thông
+tin nguồn và đích. API chi tiết cũng trả master, item, tồn hiện tại và lịch sử đã
+làm giàu nên UI không phải gọi danh mục để map lại. Tất cả phần làm giàu được JOIN
+trong query hoặc truy vấn đơn theo master, không gọi database theo từng dòng.
+
+`SerialFilter` hỗ trợ keyword, master state, source type, item/lot/site/kho/vị trí,
+trạng thái còn tồn và reservation. Tra cứu theo chứng từ hỗ trợ thêm transaction,
+transType, history state, header status và khoảng thời gian giao dịch. Keyword chỉ
+tìm gần đúng trên mã serial, mã supplier và mã item; API theo chứng từ tìm thêm mã
+chứng từ. Site, kho, vị trí và lot dùng bộ lọc ID riêng để tránh một khối `OR` lớn
+qua nhiều bảng.
+
+Hai API danh sách dùng `SerialQueryCustomRepo` với `NamedParameterJdbcTemplate`
+để sinh predicate động theo cùng phong cách custom repository của service. Filter
+không có giá trị sẽ không xuất hiện trong SQL; không dùng sentinel `#`, `-1` hoặc
+điều kiện `OR` để vô hiệu hóa filter. State, source type, transaction và transType
+được chuẩn hóa tại biên rồi so sánh trực tiếp để dùng B-tree index. Keyword escape
+`%`, `_` và ký tự escape trước khi bind, không nối input trực tiếp vào query.
+
+Tìm chứa chuỗi vẫn cần `LOWER(column) LIKE '%keyword%'` để tương thích dữ liệu cũ
+khác kiểu chữ. Flyway tạo functional GIN trigram index đúng biểu thức này cho mã
+serial, mã supplier, mã item và mã chứng từ. Reservation dùng `EXISTS` để một
+serial không bị nhân bản theo số dòng lịch sử; count query chỉ join inventory khi
+filter thực sự cần bảng tồn hiện tại. Thứ tự phân trang luôn có
+`createDate DESC, id DESC` để ổn định khi nhiều dòng cùng thời điểm.
+
 `SerialValidationHandler` cung cấp ảnh chụp đối soát read-only cho một chứng từ:
 
 - tổng quantity của item có `serialRequired=true`;
@@ -558,6 +603,19 @@ Controller phục vụ song song hai base path:
 /wms/serial/**   API tương thích ngược cho UI hiện tại
 /serial/**       API chuẩn mới
 ```
+
+Hai đầu export đồng bộ dùng cùng `SerialFilter` và query động của màn hình:
+
+```text
+POST /wms/serial/export và /serial/export
+POST /wms/serial/export-by-header và /serial/export-by-header
+```
+
+`/export` trả toàn bộ `SerialSummaryResponse`; `/export-by-header` trả toàn bộ
+`SerialByHeaderResponse`. Hai đầu không phân trang, không chạy count query và trả
+danh sách DTO để UI tạo Excel. Có thể truyền `serialIds` để chỉ xuất các dòng đã
+chọn. Export không gọi database theo từng serial. Worker export phân tán chưa nằm
+trong phạm vi hiện tại.
 
 `POST /test` được giữ làm alias tương thích nhưng đã chuyển thành kiểm tra
 read-only. Endpoint rõ nghĩa mới là `GET /validate/{headerId}`; cả hai trả cùng

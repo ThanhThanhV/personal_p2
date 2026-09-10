@@ -1,11 +1,7 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.response.SerialByHeaderResponse;
-import com.xdp.inv.dto.response.SerialSummaryResponse;
 import com.xdp.inv.model.Serial;
 import com.xdp.lib.repo.BaseRepo;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,7 +16,78 @@ import java.util.Set;
 @Repository
 public interface SerialRepo extends BaseRepo<Serial, Long> {
 
+    /** Anh xa phan master va ton hien tai cua man hinh chi tiet trong mot query. */
+    interface SerialDetailsView {
+        Long getSerialId();
+        String getSerialCode();
+        String getSupplierSerialCode();
+        String getSourceType();
+        String getMasterState();
+        Long getSourceTransactionId();
+        Long getItemId();
+        String getItemCode();
+        String getItemName();
+        Long getInventoryId();
+        Long getLotId();
+        String getLotCode();
+        Long getSiteId();
+        String getSiteCode();
+        String getSiteName();
+        Long getWarehouseId();
+        String getWarehouseCode();
+        String getWarehouseName();
+        Long getLocationId();
+        String getLocationCode();
+        String getLocationName();
+        String getInventoryState();
+        java.math.BigDecimal getQuantity();
+    }
+
     Optional<Serial> findByCompanyIdAndId(Long companyId, Long id);
+
+    @Query("""
+        SELECT serial.id AS serialId,
+               serial.serialCode AS serialCode,
+               serial.supplierSerialCode AS supplierSerialCode,
+               serial.sourceType AS sourceType,
+               serial.state AS masterState,
+               serial.sourceTransactionId AS sourceTransactionId,
+               item.id AS itemId,
+               item.code AS itemCode,
+               item.name AS itemName,
+               inventory.id AS inventoryId,
+               inventory.lotId AS lotId,
+               lot.code AS lotCode,
+               inventory.siteId AS siteId,
+               site.code AS siteCode,
+               site.name AS siteName,
+               inventory.warehouseId AS warehouseId,
+               warehouse.code AS warehouseCode,
+               warehouse.name AS warehouseName,
+               inventory.locationId AS locationId,
+               location.code AS locationCode,
+               location.name AS locationName,
+               inventory.state AS inventoryState,
+               inventory.quantity AS quantity
+        FROM Serial serial
+        LEFT JOIN Item item ON item.id = serial.itemId
+            AND item.companyId = serial.companyId
+        LEFT JOIN SerialInventory inventory ON inventory.serialId = serial.id
+            AND inventory.companyId = serial.companyId
+        LEFT JOIN LotMaster lot ON lot.id = inventory.lotId
+            AND lot.companyId = serial.companyId
+        LEFT JOIN Site site ON site.id = inventory.siteId
+            AND site.companyId = serial.companyId
+        LEFT JOIN Warehouse warehouse ON warehouse.id = inventory.warehouseId
+            AND warehouse.companyId = serial.companyId
+        LEFT JOIN WarehouseLocation location ON location.id = inventory.locationId
+            AND location.companyId = serial.companyId
+        WHERE serial.companyId = :companyId
+          AND serial.id = :serialId
+        """)
+    Optional<SerialDetailsView> findDetailsView(
+            @Param("companyId") Long companyId,
+            @Param("serialId") Long serialId);
 
     @Query("""
         SELECT serial
@@ -36,128 +103,32 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
         SELECT serial
         FROM Serial serial
         WHERE serial.companyId = :companyId
+          AND UPPER(TRIM(serial.supplierSerialCode)) IN :supplierSerialCodes
+        """)
+    List<Serial> findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+            @Param("companyId") Long companyId,
+            @Param("supplierSerialCodes") Set<String> supplierSerialCodes);
+
+    @Query("""
+        SELECT serial
+        FROM Serial serial
+        WHERE serial.companyId = :companyId
+          AND (UPPER(TRIM(serial.serialCode)) IN :codes
+            OR UPPER(TRIM(serial.supplierSerialCode)) IN :codes)
+        """)
+    List<Serial> findByCompanyIdAndNormalizedAnySerialCodeIn(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes);
+
+    @Query("""
+        SELECT serial
+        FROM Serial serial
+        WHERE serial.companyId = :companyId
           AND serial.id IN :serialIds
         """)
     List<Serial> findAllByCompanyIdAndIdIn(
             @Param("companyId") Long companyId,
             @Param("serialIds") Set<Long> serialIds);
-
-    @Query("""
-        SELECT NEW com.xdp.inv.dto.response.SerialSummaryResponse(
-            serial.id,
-            serial.serialCode,
-            serial.supplierSerialCode,
-            i.id,
-            i.code,
-            lot.id,
-            lot.code,
-            site.id,
-            site.code,
-            w.id,
-            w.code,
-            serial.state,
-            CASE
-                WHEN serial.state = 'CANCELLED' THEN 'CANCELLED'
-                WHEN serial.state = 'DRAFT' AND serial.sourceTransactionId IS NULL THEN 'PRE_REGISTERED'
-                WHEN serial.state = 'DRAFT' THEN 'PENDING_RECEIPT'
-                WHEN inventory.id IS NOT NULL AND reservation.id IS NOT NULL THEN 'RESERVED'
-                WHEN inventory.id IS NOT NULL THEN 'IN_STOCK'
-                WHEN serial.state = 'ACTIVE' THEN 'OUT_OF_STOCK'
-                ELSE 'INCONSISTENT'
-            END,
-            CASE WHEN inventory.id IS NOT NULL THEN true ELSE false END,
-            CASE WHEN reservation.id IS NOT NULL THEN true ELSE false END,
-            serial.sourceTransactionId
-        )
-        FROM Serial serial
-        LEFT JOIN SerialInventory inventory ON inventory.serialId = serial.id
-            AND inventory.companyId = serial.companyId
-        LEFT JOIN SerialTransaction reservation ON reservation.serialId = serial.id
-            AND reservation.companyId = serial.companyId AND reservation.state = 'DRAFT'
-        LEFT JOIN Item i ON i.id = serial.itemId
-            AND i.companyId = serial.companyId
-        LEFT JOIN Warehouse w ON w.id = inventory.warehouseId
-            AND w.companyId = serial.companyId
-        LEFT JOIN Site site ON site.id = inventory.siteId
-            AND site.companyId = serial.companyId
-        LEFT JOIN LotMaster lot ON lot.id = inventory.lotId
-            AND lot.companyId = serial.companyId
-        WHERE serial.companyId = :companyId
-          AND (
-                :keyword = '#'
-                OR LOWER(serial.serialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(serial.supplierSerialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(i.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(lot.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(site.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(w.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-          )
-          AND (
-                :state = '#'
-                OR LOWER(serial.state) LIKE LOWER(CONCAT('%', :state, '%'))
-          )
-        ORDER BY serial.createDate DESC
-        """)
-    Page<SerialSummaryResponse> search(@Param("companyId") Long companyId,
-                                          @Param("keyword") String keyword,
-                                          @Param("state") String state,
-                                          Pageable pageable);
-
-    @Query("""
-        SELECT NEW com.xdp.inv.dto.response.SerialByHeaderResponse(
-            serial.id,
-            serial.serialCode,
-            i.id,
-            i.code,
-            lot.id,
-            lot.code,
-            site.id,
-            site.code,
-            w.id,
-            w.code,
-            transaction.locationId,
-            transaction.toSiteId,
-            toSite.code,
-            transaction.toWarehouseId,
-            toW.code,
-            transaction.toLocationId,
-            transaction.toLotId,
-            toLot.code
-        )
-        FROM Serial serial
-        JOIN SerialTransaction transaction ON transaction.serialId = serial.id
-        LEFT JOIN Item i ON i.id = serial.itemId
-            AND i.companyId = serial.companyId
-        LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
-            AND w.companyId = serial.companyId
-        LEFT JOIN Site site ON site.id = transaction.siteId
-            AND site.companyId = serial.companyId
-        LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
-            AND lot.companyId = serial.companyId
-        LEFT JOIN Warehouse toW ON toW.id = transaction.toWarehouseId
-            AND toW.companyId = serial.companyId
-        LEFT JOIN Site toSite ON toSite.id = transaction.toSiteId
-            AND toSite.companyId = serial.companyId
-        LEFT JOIN LotMaster toLot ON toLot.id = transaction.toLotId
-            AND toLot.companyId = serial.companyId
-        WHERE serial.companyId = :companyId
-          AND (-1 IN :transactionIds OR transaction.transactionId IN :transactionIds)
-          AND (-1 = :headerId OR transaction.headerId = :headerId)
-          AND (
-                :keyword = '#'
-                OR LOWER(serial.serialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(i.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(lot.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(site.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(w.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-          )
-        ORDER BY serial.createDate DESC
-        """)
-    Page<SerialByHeaderResponse> searchByHeader(@Param("companyId") Long companyId,
-                                                   @Param("keyword") String keyword,
-                                                   @Param("transactionIds") List<Long> transactionIds,
-                                                   @Param("headerId") Long headerId,
-                                                   Pageable pageable);
 
     List<Serial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
 

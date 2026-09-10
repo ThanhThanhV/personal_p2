@@ -17,6 +17,7 @@ import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -44,7 +45,7 @@ public class SerialController {
     @PostMapping("/search-by-header")
     @Operation(
             summary = "Tra cứu serial theo chứng từ kho",
-            description = "Lọc serial theo đầu phiếu, các dòng giao dịch và từ khóa. Kết quả được phân trang và giới hạn theo công ty trong header cid.",
+            description = "Lọc theo đầu phiếu, dòng giao dịch, vật tư, lô, site, kho, vị trí, nguồn serial, trạng thái, loại giao dịch và thời gian. Kết quả trả đủ code/name nguồn và đích để UI hiển thị trực tiếp, được phân trang và giới hạn theo công ty trong header cid.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Trang serial gắn với chứng từ kho",
@@ -66,7 +67,7 @@ public class SerialController {
     @PostMapping("/search")
     @Operation(
             summary = "Tra cứu danh sách serial",
-            description = "Tìm kiếm serial theo mã serial, mã nhà cung cấp, vật tư, lô, site, kho và trạng thái master.",
+            description = "Tìm gần đúng theo mã serial, mã nhà cung cấp hoặc mã vật tư; lọc site, kho, vị trí, lô, nguồn serial và trạng thái theo trường riêng. Kết quả trả đủ ID/code/name của vị trí tồn hiện tại để UI hiển thị trực tiếp.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Trang tổng hợp serial",
@@ -88,7 +89,7 @@ public class SerialController {
     @GetMapping("/details")
     @Operation(
             summary = "Xem chi tiết vòng đời một serial",
-            description = "Trả vị trí tồn hiện tại của serial và toàn bộ lịch sử giao dịch GR, GI, TRANSFER thuộc cùng công ty.",
+            description = "Trả master, vật tư, vị trí tồn hiện tại và toàn bộ lịch sử GR, GI, GI-RET, TRANSFER, ADJ-IN, ADJ-OUT. Các danh mục trả kèm ID/code/name và luôn giới hạn theo công ty trong header cid.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Thông tin tồn hiện tại và lịch sử giao dịch của serial",
@@ -97,7 +98,7 @@ public class SerialController {
     public ResponseEntity<?> details(
             @Parameter(description = "Id of Company", example = "137") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Serial master ID", example = "677134909626881") @RequestParam(required = false) Long serialId
+            @Parameter(description = "Serial master ID", example = "677134909626881", required = true) @RequestParam Long serialId
     ) {
         try {
             return ResponseUtils.handlerSuccess(serialQueryHandler.details(RequestContext.of(cid, uid), serialId));
@@ -144,6 +145,52 @@ public class SerialController {
         try {
             return ResponseUtils.handlerSuccess(serialValidationHandler.validate(
                     RequestContext.of(cid, uid), invHeaderId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/export")
+    @Operation(
+            summary = "Xuất danh sách serial",
+            description = "Xuất toàn bộ serial thỏa bộ lọc của màn hình; có thể truyền serialIds để chỉ xuất các dòng được chọn. Kết quả không phân trang và không chạy truy vấn đếm.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "Danh sách serial dùng để tạo tệp Excel",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = SerialSummaryResponse.class)))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> export(
+            @Parameter(description = "Id of Company", example = "137") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Export filter payload DTO") @RequestBody(required = false) SerialFilter filter
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialQueryHandler.export(
+                    RequestContext.of(cid, uid), filter));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/export-by-header")
+    @Operation(
+            summary = "Xuất lịch sử serial theo chứng từ",
+            description = "Xuất toàn bộ lịch sử serial thỏa bộ lọc chứng từ, giao dịch, thời gian và vị trí nguồn/đích; có thể truyền serialIds để chỉ xuất các dòng được chọn.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "Danh sách lịch sử serial dùng để tạo tệp Excel",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = SerialByHeaderResponse.class)))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> exportByHeader(
+            @Parameter(description = "Id of Company", example = "137") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Header serial export filter payload DTO") @RequestBody(required = false) SerialFilter filter
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialQueryHandler.exportByHeader(
+                    RequestContext.of(cid, uid), filter));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

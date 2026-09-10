@@ -14,6 +14,7 @@ import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialItemPolicy;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
 import com.xdp.lib.dto.RequestContext;
@@ -61,6 +62,7 @@ public class SerialImportHandler {
     private final SerialReservationSupport reservationSupport;
     private final EntityManager entityManager;
     private final SupplierSerialSupport supplierSerialSupport;
+    private final SerialCodeGenerationSupport codeGenerationSupport;
 
     /**
      * Import master supplier hoac gan mot snapshot day du vao GR/ADJ-IN.
@@ -78,25 +80,36 @@ public class SerialImportHandler {
     /** Import danh muc supplier truoc khi co GR; khong tao history hay inventory. */
     private ImportResult registerSupplierMasters(RequestContext context, List<SerialDTO> imports) {
         Set<String> itemCodes = new HashSet<>();
-        Set<String> serialCodes = new HashSet<>();
+        Set<String> supplierSerialCodes = new HashSet<>();
         for (SerialDTO dto : imports) {
             if (dto == null) {
                 throw new BusinessException(ValidationCode.invalid_request);
             }
             String itemCode = CodeValidator.normalizeCode(dto.getItemCode());
-            String serialCode = CodeValidator.normalizeCode(dto.getSerialCode());
-            validateCodes(itemCode, serialCode);
+            String supplierSerialCode = normalizeSupplierSerialCode(dto);
+            validateCodes(itemCode, supplierSerialCode);
             dto.setItemCode(itemCode);
-            dto.setSerialCode(serialCode);
-            if (!serialCodes.add(serialCode)) {
+            dto.setSupplierSerialCode(supplierSerialCode);
+            if (!supplierSerialCodes.add(supplierSerialCode)) {
                 throw new BusinessException(
-                        ValidationCode.serial_validate_import_duplicate_serial_code, serialCode);
+                        ValidationCode.serial_validate_import_duplicate_serial_code,
+                        supplierSerialCode);
             }
             itemCodes.add(itemCode);
         }
         Map<String, Item> itemByCode = itemRepository
                 .findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes).stream()
                 .collect(Collectors.toMap(Item::getCode, Function.identity()));
+        List<Serial> existing = serialRepository
+                .findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+                        context.getCompanyId(), supplierSerialCodes);
+        if (!existing.isEmpty()) {
+            throw new BusinessException(ValidationCode.serial_validate_exists_code,
+                    existing.getFirst().getSupplierSerialCode());
+        }
+        // Cap mot dai ma noi bo cho ca file import; khong goi MD theo tung dong.
+        java.util.Iterator<String> internalCodes = codeGenerationSupport
+                .generate(context, imports.size()).iterator();
         List<Serial> masters = new ArrayList<>(imports.size());
         for (SerialDTO dto : imports) {
             Item item = itemByCode.get(dto.getItemCode());
@@ -108,20 +121,14 @@ public class SerialImportHandler {
                 throw new BusinessException(
                         ValidationCode.serial_validate_import_system_item, dto.getItemCode());
             }
-            masters.add(Serial.supplier(context, item, dto.getSerialCode()));
-        }
-        Set<String> existing = serialRepository.findExistingSerialCodes(
-                context.getCompanyId(), -1L, serialCodes.toArray(String[]::new),
-                SerialState.DRAFT.getValue());
-        if (!existing.isEmpty()) {
-            throw new BusinessException(ValidationCode.serial_validate_exists_code,
-                    existing.iterator().next());
+            masters.add(Serial.supplier(
+                    context, item, internalCodes.next(), dto.getSupplierSerialCode()));
         }
         try {
             serialInventoryCustomRepository.insertSerials(context, masters);
         } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(ValidationCode.serial_validate_exists_code,
-                    imports.getFirst().getSerialCode());
+                    imports.getFirst().getSupplierSerialCode());
         }
         return ImportResult.success(masters.size());
     }
@@ -168,12 +175,13 @@ public class SerialImportHandler {
             List<SerialTransaction> allDrafts,
             Map<Long, Serial> currentById
     ) {
-        Set<String> requestedCodes = imports.stream().map(SerialDTO::getSerialCode)
+        Set<String> requestedCodes = imports.stream().map(SerialDTO::getSupplierSerialCode)
                 .collect(Collectors.toSet());
         Map<String, Serial> requestedByCode = serialRepository
-                .findByCompanyIdAndNormalizedSerialCodeIn(context.getCompanyId(), requestedCodes)
+                .findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+                        context.getCompanyId(), requestedCodes)
                 .stream().collect(Collectors.toMap(
-                        serial -> CodeValidator.normalizeCode(serial.getSerialCode()),
+                        serial -> CodeValidator.normalizeCode(serial.getSupplierSerialCode()),
                         Function.identity()));
         requestedByCode.values().forEach(entityManager::detach);
         List<Serial> currentSupplier = currentById.values().stream()
@@ -188,7 +196,7 @@ public class SerialImportHandler {
         Map<Long, java.util.Queue<Serial>> requestedByTransaction = new LinkedHashMap<>();
         for (SerialDTO dto : imports) {
             Item item = itemByCode.get(dto.getItemCode());
-            Serial serial = requestedByCode.get(dto.getSerialCode());
+            Serial serial = requestedByCode.get(dto.getSupplierSerialCode());
             if (serial == null || !Objects.equals(serial.getItemId(), item.getId())
                     || !com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType.SUPPLIER
                     .getValue().equals(serial.getSourceType())
@@ -196,7 +204,8 @@ public class SerialImportHandler {
                     || (serial.getSourceTransactionId() != null
                     && !currentTransactionIds.contains(serial.getSourceTransactionId()))) {
                 throw new BusinessException(
-                        ValidationCode.serial_validate_import_not_found_master, dto.getSerialCode());
+                        ValidationCode.serial_validate_import_not_found_master,
+                        dto.getSupplierSerialCode());
             }
             if (dto.getTransactionCheckId() != null) {
                 requestedByTransaction.computeIfAbsent(
@@ -293,7 +302,7 @@ public class SerialImportHandler {
         Set<String> importedCodes = new HashSet<>();
         for (SerialDTO dto : imports) {
             String itemCode = CodeValidator.normalizeCode(dto.getItemCode());
-            String serialCode = CodeValidator.normalizeCode(dto.getSerialCode());
+            String serialCode = normalizeSupplierSerialCode(dto);
             if (itemCode == null || itemCode.isBlank()) {
                 throw new BusinessException(ValidationCode.serial_validate_import_required_item_code);
             }
@@ -308,7 +317,7 @@ public class SerialImportHandler {
                         serialCode);
             }
             dto.setItemCode(itemCode);
-            dto.setSerialCode(serialCode);
+            dto.setSupplierSerialCode(serialCode);
             if (!importedCodes.add(serialCode)) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_import_duplicate_serial_code,
@@ -336,6 +345,18 @@ public class SerialImportHandler {
                         itemCode);
             }
         }
+    }
+
+    /**
+     * supplierSerialCode la hop dong moi. serialCode duoc giu lam du phong cho UI cu
+     * dang gui ma nha cung cap trong truong ma noi bo.
+     */
+    private String normalizeSupplierSerialCode(SerialDTO dto) {
+        String supplierCode = CodeValidator.normalizeCode(dto.getSupplierSerialCode());
+        if (supplierCode != null && !supplierCode.isBlank()) {
+            return supplierCode;
+        }
+        return CodeValidator.normalizeCode(dto.getSerialCode());
     }
 
     private void validateQuantity(

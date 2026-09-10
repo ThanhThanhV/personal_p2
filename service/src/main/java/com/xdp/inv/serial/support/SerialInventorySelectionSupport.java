@@ -74,8 +74,7 @@ public class SerialInventorySelectionSupport {
 
         Set<String> codes = new LinkedHashSet<>();
         for (SerialDTO requested : requestedSerials) {
-            String code = requested == null ? null
-                    : CodeValidator.normalizeCode(requested.getSerialCode());
+            String code = requested == null ? null : requestedCode(requested);
             if (code == null || code.isBlank()) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_selection_serial_code_required);
@@ -84,7 +83,12 @@ public class SerialInventorySelectionSupport {
                 throw new BusinessException(
                         ValidationCode.serial_validate_selection_serial_code_invalid, code);
             }
-            requested.setSerialCode(code);
+            if (requested.getSupplierSerialCode() != null
+                    && !requested.getSupplierSerialCode().isBlank()) {
+                requested.setSupplierSerialCode(code);
+            } else {
+                requested.setSerialCode(code);
+            }
             if (!codes.add(code)) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_selection_serial_code_duplicate, code);
@@ -92,10 +96,11 @@ public class SerialInventorySelectionSupport {
         }
 
         Map<String, com.xdp.inv.model.Serial> serialByCode = serialRepository
-                .findByCompanyIdAndNormalizedSerialCodeIn(context.getCompanyId(), codes)
-                .stream().collect(Collectors.toMap(
-                        serial -> CodeValidator.normalizeCode(serial.getSerialCode()),
-                        Function.identity()));
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(context.getCompanyId(), codes)
+                .stream().collect(HashMap::new, (result, serial) -> {
+                    putRequestedAlias(result, codes, serial.getSerialCode(), serial);
+                    putRequestedAlias(result, codes, serial.getSupplierSerialCode(), serial);
+                }, HashMap::putAll);
         if (serialByCode.size() != codes.size()) {
             String missing = codes.stream().filter(code -> !serialByCode.containsKey(code))
                     .findFirst().orElse("");
@@ -120,7 +125,8 @@ public class SerialInventorySelectionSupport {
 
         Map<Long, List<SerialInventory>> result = new LinkedHashMap<>();
         for (SerialDTO requested : requestedSerials) {
-            com.xdp.inv.model.Serial serial = serialByCode.get(requested.getSerialCode());
+            String requestedCode = requestedCode(requested);
+            com.xdp.inv.model.Serial serial = serialByCode.get(requestedCode);
             SerialInventory inventory = inventoryBySerialId.get(serial.getId());
             if (inventory == null
                     || !SerialInventoryState.AVAILABLE.getValue().equals(inventory.getState())
@@ -128,7 +134,7 @@ public class SerialInventorySelectionSupport {
                     || inventory.getQuantity().compareTo(BigDecimal.ONE) != 0) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_selection_inventory_not_found,
-                        requested.getSerialCode());
+                        requestedCode);
             }
             Long transactionId = resolveRequestedTransaction(
                     requested, serial, inventory, transactionById, itemById,
@@ -147,6 +153,32 @@ public class SerialInventorySelectionSupport {
         return result;
     }
 
+    /** Cho phep quet ma noi bo hoac ma vat ly nha cung cap bang mot batch query. */
+    private String requestedCode(SerialDTO requested) {
+        String supplierCode = CodeValidator.normalizeCode(requested.getSupplierSerialCode());
+        if (supplierCode != null && !supplierCode.isBlank()) {
+            return supplierCode;
+        }
+        return CodeValidator.normalizeCode(requested.getSerialCode());
+    }
+
+    private void putRequestedAlias(
+            Map<String, com.xdp.inv.model.Serial> result,
+            Set<String> requestedCodes,
+            String rawCode,
+            com.xdp.inv.model.Serial serial
+    ) {
+        String code = CodeValidator.normalizeCode(rawCode);
+        if (code == null || !requestedCodes.contains(code)) {
+            return;
+        }
+        com.xdp.inv.model.Serial previous = result.putIfAbsent(code, serial);
+        if (previous != null && !Objects.equals(previous.getId(), serial.getId())) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_selection_serial_code_duplicate, code);
+        }
+    }
+
     private Long resolveRequestedTransaction(
             SerialDTO requested,
             com.xdp.inv.model.Serial serial,
@@ -155,6 +187,7 @@ public class SerialInventorySelectionSupport {
             Map<Long, Item> itemById,
             Map<Long, Map<SerialPosition, Integer>> remainingByTransaction
     ) {
+        String requestedCode = requestedCode(requested);
         String itemCode = CodeValidator.normalizeCode(requested.getItemCode());
         if (itemCode != null && !itemCode.isBlank()) {
             Item inventoryItem = itemById.get(inventory.getItemId());
@@ -162,14 +195,14 @@ public class SerialInventorySelectionSupport {
                     inventoryItem.getCode()))) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_selection_item_mismatch,
-                        requested.getSerialCode(), itemCode);
+                        requestedCode, itemCode);
             }
             requested.setItemCode(itemCode);
         }
         if (!Objects.equals(serial.getItemId(), inventory.getItemId())) {
             throw new BusinessException(
                     ValidationCode.serial_validate_selection_item_mismatch,
-                    requested.getSerialCode(), itemCode);
+                    requestedCode, itemCode);
         }
         SerialPosition position = position(inventory);
         if (requested.getTransactionCheckId() != null) {
@@ -180,7 +213,7 @@ public class SerialInventorySelectionSupport {
                     || remaining == null || remaining == 0) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_selection_transaction_mismatch,
-                        requested.getSerialCode(), requested.getTransactionCheckId());
+                        requestedCode, requested.getTransactionCheckId());
             }
             return transaction.getId();
         }
@@ -191,7 +224,7 @@ public class SerialInventorySelectionSupport {
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(
                         ValidationCode.serial_validate_selection_position_mismatch,
-                        requested.getSerialCode()));
+                        requestedCode));
     }
 
     /**

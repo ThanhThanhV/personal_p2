@@ -6,11 +6,9 @@ import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialDetailsResponse;
 import com.xdp.inv.dto.response.SerialInventoryResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
-import com.xdp.inv.model.SerialInventory;
-import com.xdp.inv.model.Serial;
 import com.xdp.inv.repository.SerialTransactionRepo;
-import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.custom.SerialQueryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.inv.serial.domain.SerialLifecycleStatus;
@@ -36,8 +34,8 @@ import java.util.stream.Collectors;
 public class SerialQueryHandler {
 
     private final SerialRepo serialRepository;
-    private final SerialInventoryRepo serialInventoryRepository;
     private final SerialTransactionRepo serialTransactionRepository;
+    private final SerialQueryCustomRepo serialQueryRepository;
 
     /** Tim serial theo ma, item, lot, vi tri va trang thai trong mot company. */
     @Transactional(readOnly = true)
@@ -47,11 +45,8 @@ public class SerialQueryHandler {
             Pageable pageable
     ) {
         SerialFilter effectiveFilter = filter != null ? filter : new SerialFilter();
-        Page<SerialSummaryResponse> result = serialRepository.search(
-                context.getCompanyId(),
-                effectiveFilter.getKeyword(),
-                effectiveFilter.getState(),
-                pageable);
+        Page<SerialSummaryResponse> result = serialQueryRepository.search(
+                context.getCompanyId(), effectiveFilter, pageable);
         enrichLifecycle(context, result.getContent());
         return result;
     }
@@ -64,24 +59,39 @@ public class SerialQueryHandler {
             Pageable pageable
     ) {
         SerialFilter effectiveFilter = filter != null ? filter : new SerialFilter();
-        return serialRepository.searchByHeader(
-                context.getCompanyId(),
-                effectiveFilter.getKeyword(),
-                effectiveFilter.getTransactionIds(),
-                effectiveFilter.getHeaderId(),
-                pageable);
+        return serialQueryRepository.searchByHeader(
+                context.getCompanyId(), effectiveFilter, pageable);
+    }
+
+    /** Xuat danh sach serial theo dung filter cua man hinh, khong chay count query. */
+    @Transactional(readOnly = true)
+    public List<SerialSummaryResponse> export(RequestContext context, SerialFilter filter) {
+        SerialFilter effectiveFilter = filter != null ? filter : new SerialFilter();
+        List<SerialSummaryResponse> result = serialQueryRepository.export(
+                context.getCompanyId(), effectiveFilter);
+        enrichLifecycle(context, result);
+        return result;
+    }
+
+    /** Xuat lich su serial theo chung tu va giu nguyen bo loc tim kiem. */
+    @Transactional(readOnly = true)
+    public List<SerialByHeaderResponse> exportByHeader(
+            RequestContext context,
+            SerialFilter filter
+    ) {
+        SerialFilter effectiveFilter = filter != null ? filter : new SerialFilter();
+        return serialQueryRepository.exportByHeader(context.getCompanyId(), effectiveFilter);
     }
 
     /** Tra master, ton hien tai va toan bo history cua mot serial. */
     @Transactional(readOnly = true)
     public SerialDetailsResponse details(RequestContext context, Long serialId) {
-        Serial serial = serialRepository.findByCompanyIdAndId(context.getCompanyId(), serialId)
+        SerialRepo.SerialDetailsView details = serialRepository
+                .findDetailsView(context.getCompanyId(), serialId)
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.serial_validate_query_master_not_found,
                         serialId));
-        SerialInventory inventory = serialInventoryRepository
-                .findByCompanyIdAndSerialId(context.getCompanyId(), serialId)
-                .orElse(null);
+        SerialInventoryResponse inventory = toInventory(context, details);
         List<SerialTransactionResponse> transactionSerials = serialTransactionRepository
                 .getTransactionBySerialId(context.getCompanyId(), serialId);
         boolean reserved = transactionSerials.stream().anyMatch(this::isOutboundDraft);
@@ -92,19 +102,54 @@ public class SerialQueryHandler {
                 .findFirst()
                 .orElse(null);
         SerialLifecycleStatus lifecycleStatus = SerialLifecycleResolver.resolve(
-                serial.getState(), serial.getSourceTransactionId(), inventory != null,
+                details.getMasterState(), details.getSourceTransactionId(), inventory != null,
                 reserved, latestActiveTransaction);
         return SerialDetailsResponse.builder()
-                .serialId(serial.getId())
-                .serialCode(serial.getSerialCode())
-                .sourceType(serial.getSourceType())
-                .masterState(serial.getState())
+                .serialId(details.getSerialId())
+                .serialCode(details.getSerialCode())
+                .supplierSerialCode(details.getSupplierSerialCode())
+                .itemId(details.getItemId())
+                .itemCode(details.getItemCode())
+                .itemName(details.getItemName())
+                .sourceType(details.getSourceType())
+                .masterState(details.getMasterState())
                 .lifecycleStatus(lifecycleStatus.name())
                 .inStock(inventory != null)
                 .reserved(reserved)
                 .dataValid(lifecycleStatus != SerialLifecycleStatus.INCONSISTENT)
-                .inventory(SerialInventoryResponse.from(inventory))
+                .inventory(inventory)
                 .transactionSerials(transactionSerials)
+                .build();
+    }
+
+    /** Map projection cung query sang contract ton hien tai; khong truy van bo sung. */
+    private SerialInventoryResponse toInventory(
+            RequestContext context,
+            SerialRepo.SerialDetailsView details
+    ) {
+        if (details.getInventoryId() == null) {
+            return null;
+        }
+        return SerialInventoryResponse.builder()
+                .id(details.getInventoryId())
+                .companyId(context.getCompanyId())
+                .serialId(details.getSerialId())
+                .itemId(details.getItemId())
+                .itemCode(details.getItemCode())
+                .itemName(details.getItemName())
+                .lotId(details.getLotId())
+                .lotCode(details.getLotCode())
+                .siteId(details.getSiteId())
+                .siteCode(details.getSiteCode())
+                .siteName(details.getSiteName())
+                .warehouseId(details.getWarehouseId())
+                .warehouseCode(details.getWarehouseCode())
+                .warehouseName(details.getWarehouseName())
+                .locationId(details.getLocationId())
+                .locationCode(details.getLocationCode())
+                .locationName(details.getLocationName())
+                .state(details.getInventoryState())
+                .quantity(details.getQuantity())
                 .build();
     }
 
