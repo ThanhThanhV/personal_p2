@@ -2,10 +2,10 @@ package com.xdp.inv.serial.validation;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 class SerialValidationHandlerTest {
 
     @Mock InvHeaderRepo headerRepository;
-    @Mock InvTransactionSerialRepo transactionSerialRepository;
+    @Mock SerialTransactionRepo serialTransactionRepository;
     @Mock SerialInventoryRepo serialInventoryRepository;
     @Mock SerialRepo serialRepository;
     @Mock SerialTransactionSupport transactionSupport;
@@ -66,10 +66,10 @@ class SerialValidationHandlerTest {
     void validateGRMoiDoiChieuDraftVaMasterDraft() {
         mockHeader("GR", ApplicationConstants.STATUS_NEW);
         mockSerialQuantity();
-        List<InvTransactionSerial> drafts = histories(1L, 2L, SerialState.DRAFT.getValue());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        List<SerialTransaction> drafts = histories(1L, 2L, SerialState.DRAFT.getValue());
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.DRAFT.getValue())).thenReturn(drafts);
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(List.of());
         when(serialRepository.countByCompanyIdAndIdInAndState(
                 137L, Set.of(1L, 2L), SerialState.DRAFT.getValue())).thenReturn(2L);
@@ -92,10 +92,10 @@ class SerialValidationHandlerTest {
                         .id(99L).companyId(137L).transaction("ADJ-IN").type("AUDIT")
                         .status(ApplicationConstants.STATUS_NEW).build()));
         mockSerialQuantity();
-        List<InvTransactionSerial> drafts = histories(1L, 2L, SerialState.DRAFT.getValue());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        List<SerialTransaction> drafts = histories(1L, 2L, SerialState.DRAFT.getValue());
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.DRAFT.getValue())).thenReturn(drafts);
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(List.of());
         when(serialRepository.countByCompanyIdAndIdInAndState(
                 137L, Set.of(1L, 2L), SerialState.DRAFT.getValue())).thenReturn(2L);
@@ -113,10 +113,10 @@ class SerialValidationHandlerTest {
     void validateGIDaDuyetKhongDungTonHienTaiDeKetLuanSai() {
         mockHeader("GI", ApplicationConstants.STATUS_APPROVED);
         mockSerialQuantity();
-        List<InvTransactionSerial> active = histories(1L, 2L, SerialState.ACTIVE.getValue());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        List<SerialTransaction> active = histories(1L, 2L, SerialState.ACTIVE.getValue());
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.DRAFT.getValue())).thenReturn(List.of());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(active);
         when(serialRepository.countByCompanyIdAndIdInAndState(
                 137L, Set.of(1L, 2L), SerialState.ACTIVE.getValue())).thenReturn(2L);
@@ -141,10 +141,10 @@ class SerialValidationHandlerTest {
                         .status(ApplicationConstants.STATUS_APPROVED)
                         .build()));
         mockSerialQuantity();
-        List<InvTransactionSerial> active = histories(1L, 2L, SerialState.ACTIVE.getValue());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        List<SerialTransaction> active = histories(1L, 2L, SerialState.ACTIVE.getValue());
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.DRAFT.getValue())).thenReturn(List.of());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(active);
         when(serialRepository.countByCompanyIdAndIdInAndState(
                 137L, Set.of(1L, 2L), SerialState.ACTIVE.getValue())).thenReturn(2L);
@@ -161,10 +161,10 @@ class SerialValidationHandlerTest {
     void validateTransferPendingBaoSaiKhiThieuReservation() {
         mockHeader("TRANSFER", ApplicationConstants.STATUS_PENDING);
         mockSerialQuantity();
-        List<InvTransactionSerial> drafts = histories(1L, SerialState.DRAFT.getValue());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        List<SerialTransaction> drafts = histories(1L, SerialState.DRAFT.getValue());
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.DRAFT.getValue())).thenReturn(drafts);
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(List.of());
         when(serialRepository.countByCompanyIdAndIdInAndState(
                 137L, Set.of(1L), SerialState.ACTIVE.getValue())).thenReturn(1L);
@@ -181,9 +181,9 @@ class SerialValidationHandlerTest {
     @Test
     void validateKhongQueryMasterVaInventoryKhiChungTuKhongCoSerial() {
         mockHeader("GR", ApplicationConstants.STATUS_NEW);
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.DRAFT.getValue())).thenReturn(List.of());
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(List.of());
         when(transactionSupport.requireItem(transaction, Map.of(20L, serialItem)))
                 .thenReturn(Item.builder().id(20L).serialRequired(false).build());
@@ -212,7 +212,7 @@ class SerialValidationHandlerTest {
         when(transactionSupport.requireQuantity(BigDecimal.valueOf(2))).thenReturn(2);
     }
 
-    private List<InvTransactionSerial> histories(
+    private List<SerialTransaction> histories(
             Long firstSerialId,
             Long secondSerialId,
             String state
@@ -220,12 +220,12 @@ class SerialValidationHandlerTest {
         return List.of(history(firstSerialId, state), history(secondSerialId, state));
     }
 
-    private List<InvTransactionSerial> histories(Long serialId, String state) {
+    private List<SerialTransaction> histories(Long serialId, String state) {
         return List.of(history(serialId, state));
     }
 
-    private InvTransactionSerial history(Long serialId, String state) {
-        return InvTransactionSerial.builder()
+    private SerialTransaction history(Long serialId, String state) {
+        return SerialTransaction.builder()
                 .serialId(serialId)
                 .state(state)
                 .build();

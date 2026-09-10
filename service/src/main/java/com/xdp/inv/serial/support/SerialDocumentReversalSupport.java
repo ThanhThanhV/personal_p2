@@ -2,12 +2,12 @@ package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
@@ -46,7 +46,7 @@ public class SerialDocumentReversalSupport {
     private final InvTransactionRepo transactionRepository;
     private final ItemRepo itemRepository;
     private final SerialRepo serialRepository;
-    private final InvTransactionSerialRepo transactionSerialRepository;
+    private final SerialTransactionRepo serialTransactionRepository;
     private final SerialInventoryRepo serialInventoryRepository;
 
     /**
@@ -92,11 +92,11 @@ public class SerialDocumentReversalSupport {
                 ? Map.of()
                 : itemRepository.findAllByCompanyIdAndIdIn(companyId, itemIds).stream()
                         .collect(Collectors.toMap(Item::getId, Function.identity()));
-        List<InvTransactionSerial> sourceHistories = transactionSerialRepository
+        List<SerialTransaction> sourceHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdInAndState(
                         companyId, sourceHeaderIds, SerialState.ACTIVE.getValue());
-        Map<Long, List<InvTransactionSerial>> historiesByHeader = sourceHistories.stream()
-                .collect(Collectors.groupingBy(InvTransactionSerial::getHeaderId));
+        Map<Long, List<SerialTransaction>> historiesByHeader = sourceHistories.stream()
+                .collect(Collectors.groupingBy(SerialTransaction::getHeaderId));
         for (Long sourceHeaderId : sourceHeaderIds) {
             validateHistory(
                     transactionsByHeader.getOrDefault(sourceHeaderId, List.of()),
@@ -110,7 +110,7 @@ public class SerialDocumentReversalSupport {
         }
 
         Set<Long> serialIds = sourceHistories.stream()
-                .map(InvTransactionSerial::getSerialId)
+                .map(SerialTransaction::getSerialId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         long activeCount = serialRepository.countByCompanyIdAndIdInAndState(
@@ -137,7 +137,7 @@ public class SerialDocumentReversalSupport {
     public InvTransaction requireCancelTransaction(
             ReversalData data,
             InvHeaderDTO cancelHeader,
-            InvTransactionSerial sourceHistory
+            SerialTransaction sourceHistory
     ) {
         InvTransaction transaction = data.cancelTransactionsByHeader()
                 .getOrDefault(cancelHeader.getId(), Map.of())
@@ -151,12 +151,12 @@ public class SerialDocumentReversalSupport {
     }
 
     /** Tao history CANCELLED de giu dau vet, khong xoa history ACTIVE ban dau. */
-    public InvTransactionSerial createReverseHistory(
-            InvTransactionSerial source,
+    public SerialTransaction createReverseHistory(
+            SerialTransaction source,
             Long cancelHeaderId,
             Long cancelTransactionId
     ) {
-        return InvTransactionSerial.builder()
+        return SerialTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(source.getCompanyId())
                 .headerId(cancelHeaderId)
@@ -189,12 +189,12 @@ public class SerialDocumentReversalSupport {
     private void validateHistory(
             List<InvTransaction> transactions,
             Map<Long, Item> itemById,
-            List<InvTransactionSerial> histories
+            List<SerialTransaction> histories
     ) {
         Map<Long, Long> actualByTransaction = histories.stream()
                 .filter(history -> history.getTransactionId() != null)
                 .collect(Collectors.groupingBy(
-                        InvTransactionSerial::getTransactionId,
+                        SerialTransaction::getTransactionId,
                         Collectors.counting()));
         Set<Long> transactionIds = new HashSet<>();
         for (InvTransaction transaction : transactions) {
@@ -222,7 +222,7 @@ public class SerialDocumentReversalSupport {
     public record ReversalData(
             Map<Long, InvHeaderDTO> cancelHeaderById,
             Map<Long, Long> sourceHeaderIdByCancelHeader,
-            Map<Long, List<InvTransactionSerial>> historiesByHeader,
+            Map<Long, List<SerialTransaction>> historiesByHeader,
             Map<Long, Map<Long, InvTransaction>> cancelTransactionsByHeader,
             Map<Long, SerialInventory> inventoryBySerialId,
             Set<Long> serialIds

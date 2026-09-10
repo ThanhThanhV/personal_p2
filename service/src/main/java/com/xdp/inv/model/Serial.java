@@ -10,6 +10,18 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+/**
+ * Master dinh danh duy nhat cua serial trong mot company.
+ * Bang nay tra loi: "Serial nay la gi, thuoc item nao va duoc tao tu nguon nao?".
+ *
+ * <p>Master khong dai dien vi tri ton. Vi tri hien tai nam trong
+ * {@code serial_inventory}; reservation va lich su nam trong
+ * {@code serial_transaction}.</p>
+ *
+ * <p>Supplier co the duoc import truoc o DRAFT ma chua co source transaction.
+ * System duoc tao va cap ma ngay khi tao GR/ADJ-IN DRAFT. Sau approve, master
+ * chuyen ACTIVE va tiep tuc ton tai ke ca khi serial da xuat het kho.</p>
+ */
 @Entity
 @Table(name = "serial")
 @Getter
@@ -40,15 +52,18 @@ public class Serial extends PersistableEntity<Long> {
     @Column(name = "source_type")
     private String sourceType;
 
+    /** Transaction tang ton dau tien da claim/tao serial; null khi supplier moi import. */
     @Column(name = "source_transaction_id")
     private Long sourceTransactionId;
 
     @Column(name = "source_transaction_code")
     private String sourceTransactionCode;
 
+    /** DRAFT khi chua nhap kho, ACTIVE trong vong doi su dung, CANCELLED khi dao GR. */
     @Column(name = "state")
     private String state;
 
+    /** Tao master system da gan ngay vao mot transaction tang ton. */
     public static Serial of(RequestContext context,
                                InvTransaction transaction,
                                Item item,
@@ -71,7 +86,10 @@ public class Serial extends PersistableEntity<Long> {
         return serial;
     }
 
-    /** Tao master supplier doc lap, chua thuoc mot chung tu kho nao. */
+    /**
+     * Tao master supplier doc lap, chua thuoc mot chung tu kho nao.
+     * Trang thai vong doi tong hop luc nay la PRE_REGISTERED.
+     */
     public static Serial supplier(RequestContext context, Item item, String serialCode) {
         Serial serial = new Serial();
         serial.setId(SnowflakeId.getInstance().nextId());

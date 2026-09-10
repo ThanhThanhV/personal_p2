@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.support;
 
-import com.xdp.inv.model.InvTransactionSerial;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.model.SerialTransaction;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -22,12 +22,12 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SerialReservationSupport {
 
-    private final InvTransactionSerialRepo transactionSerialRepository;
+    private final SerialTransactionRepo serialTransactionRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
 
     /** Tai toan bo reservation DRAFT cua mot header trong mot lan doc. */
-    public List<InvTransactionSerial> loadDrafts(Long companyId, Long headerId) {
-        return transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+    public List<SerialTransaction> loadDrafts(Long companyId, Long headerId) {
+        return serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 companyId, headerId, SerialState.DRAFT.getValue());
     }
 
@@ -35,12 +35,12 @@ public class SerialReservationSupport {
      * Ghi reservation theo batch. Unique reservation la hang rao cuoi khi hai
      * phieu dong thoi chon cung mot serial.
      */
-    public void reserve(RequestContext context, List<InvTransactionSerial> reservations) {
+    public void reserve(RequestContext context, List<SerialTransaction> reservations) {
         if (reservations.isEmpty()) {
             return;
         }
         try {
-            serialInventoryCustomRepository.insertTransactionSerials(context, reservations);
+            serialInventoryCustomRepository.insertSerialTransactions(context, reservations);
         } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(ValidationCode.serial_validate_reservation_conflict);
         }
@@ -48,7 +48,7 @@ public class SerialReservationSupport {
 
     /** Giai toan bo reservation DRAFT cua header bang mot lenh bulk. */
     public void release(RequestContext context, Long headerId) {
-        transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(
+        serialTransactionRepository.deleteByCompanyIdAndHeaderIdAndState(
                 context.getCompanyId(), headerId, SerialState.DRAFT.getValue());
     }
 }

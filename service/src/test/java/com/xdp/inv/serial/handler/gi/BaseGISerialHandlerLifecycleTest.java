@@ -2,12 +2,12 @@ package com.xdp.inv.serial.handler.gi;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
@@ -65,7 +65,7 @@ class BaseGISerialHandlerLifecycleTest {
     @Mock ItemRepo itemRepository;
     @Mock LotTransactionRepo lotTransactionRepository;
     @Mock SerialRepo serialRepository;
-    @Mock InvTransactionSerialRepo transactionSerialRepository;
+    @Mock SerialTransactionRepo serialTransactionRepository;
     @Mock SerialInventoryRepo serialInventoryRepository;
     @Mock SerialInventoryCustomRepo customRepository;
 
@@ -75,13 +75,13 @@ class BaseGISerialHandlerLifecycleTest {
     @BeforeEach
     void setUp() {
         SerialReservationSupport reservationSupport = new SerialReservationSupport(
-                transactionSerialRepository, customRepository);
+                serialTransactionRepository, customRepository);
         handler = new GISerialHandler(
                 selectionSupport, transactionSupport, reservationSupport,
                 serialInventoryRepository, customRepository);
         SerialDocumentReversalSupport reversalSupport = new SerialDocumentReversalSupport(
                 transactionSupport, headerRepository, transactionRepository, itemRepository,
-                serialRepository, transactionSerialRepository, serialInventoryRepository);
+                serialRepository, serialTransactionRepository, serialInventoryRepository);
         cancelDocumentHandler = new GISerialCancelDocumentHandler(
                 reversalSupport, customRepository);
     }
@@ -97,8 +97,8 @@ class BaseGISerialHandlerLifecycleTest {
         handler.create(CONTEXT, HEADER_ID);
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<InvTransactionSerial>> captor = ArgumentCaptor.forClass(List.class);
-        verify(customRepository).insertTransactionSerials(eq(CONTEXT), captor.capture());
+        ArgumentCaptor<List<SerialTransaction>> captor = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerialTransactions(eq(CONTEXT), captor.capture());
         assertThat(captor.getValue()).singleElement().satisfies(history -> {
             assertThat(history.getSerialId()).isEqualTo(601L);
             assertThat(history.getTransactionId()).isEqualTo(TRANSACTION_ID);
@@ -115,7 +115,7 @@ class BaseGISerialHandlerLifecycleTest {
 
         handler.create(CONTEXT, HEADER_ID);
 
-        verify(customRepository, never()).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).insertSerialTransactions(eq(CONTEXT), anyList());
     }
 
     @Test
@@ -125,7 +125,7 @@ class BaseGISerialHandlerLifecycleTest {
         stubSelection(List.of(transaction), Map.of(ITEM_ID, item),
                 Map.of(TRANSACTION_ID, List.of(inventory(501L, 601L))));
         doThrow(new DataIntegrityViolationException("duplicate reservation"))
-                .when(customRepository).insertTransactionSerials(eq(CONTEXT), anyList());
+                .when(customRepository).insertSerialTransactions(eq(CONTEXT), anyList());
 
         assertCode(
                 ValidationCode.serial_validate_reservation_conflict,
@@ -141,9 +141,9 @@ class BaseGISerialHandlerLifecycleTest {
 
         handler.update(CONTEXT, HEADER_ID);
 
-        verify(transactionSerialRepository, times(1))
+        verify(serialTransactionRepository, times(1))
                 .deleteByCompanyIdAndHeaderIdAndState(COMPANY_ID, HEADER_ID, "DRAFT");
-        verify(customRepository, times(1)).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository, times(1)).insertSerialTransactions(eq(CONTEXT), anyList());
     }
 
     @Test
@@ -156,13 +156,13 @@ class BaseGISerialHandlerLifecycleTest {
                     20_000L + transaction.getId(), 30_000L + transaction.getId())));
         }
         stubSelection(transactions, Map.of(ITEM_ID, item(true)), inventoryByTransaction);
-        List<InvTransactionSerial> reservations = transactions.stream()
+        List<SerialTransaction> reservations = transactions.stream()
                 .map(transaction -> draftHistory(
                         transaction.getId(), 30_000L + transaction.getId()))
                 .toList();
         List<SerialInventory> inventories = inventoryByTransaction.values().stream()
                 .flatMap(List::stream).toList();
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(reservations);
         when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
                 eq(COMPANY_ID), org.mockito.ArgumentMatchers.anySet()))
@@ -175,10 +175,10 @@ class BaseGISerialHandlerLifecycleTest {
 
         handler.approve(CONTEXT, HEADER_ID);
 
-        verify(transactionSerialRepository, times(1))
+        verify(serialTransactionRepository, times(1))
                 .deleteByCompanyIdAndHeaderIdAndState(COMPANY_ID, HEADER_ID, "DRAFT");
         verify(customRepository, times(1)).deleteAvailableAtPositions(eq(CONTEXT), anyList());
-        verify(customRepository, times(1)).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository, times(1)).insertSerialTransactions(eq(CONTEXT), anyList());
     }
 
     @Test
@@ -187,9 +187,9 @@ class BaseGISerialHandlerLifecycleTest {
         Item item = item(true);
         stubSelection(List.of(transaction), Map.of(ITEM_ID, item),
                 Map.of(TRANSACTION_ID, List.of(inventory(501L, 601L))));
-        InvTransactionSerial reservation = draftHistory(TRANSACTION_ID, 601L);
+        SerialTransaction reservation = draftHistory(TRANSACTION_ID, 601L);
         SerialInventory inventory = inventory(501L, 601L);
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(List.of(reservation));
         when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
                 COMPANY_ID, Set.of(601L))).thenReturn(List.of(inventory));
@@ -203,13 +203,13 @@ class BaseGISerialHandlerLifecycleTest {
                 ValidationCode.serial_validate_inventory_position_changed,
                 () -> handler.approve(CONTEXT, HEADER_ID));
 
-        verify(customRepository, never()).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).insertSerialTransactions(eq(CONTEXT), anyList());
     }
 
     @Test
     void huyChungTuXuatKhoKhoiPhucTonVaGhiHistoryDaoTheoBatch() {
         InvHeaderDTO cancelHeader = cancelHeader();
-        InvTransactionSerial sourceHistory = activeHistory();
+        SerialTransaction sourceHistory = activeHistory();
         stubReversal(cancelHeader, sourceHistory);
         when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
                 COMPANY_ID, Set.of(601L))).thenReturn(List.of());
@@ -224,7 +224,7 @@ class BaseGISerialHandlerLifecycleTest {
             assertThat(restored.getState()).isEqualTo("AVAILABLE");
             assertThat(restored.getQuantity()).isEqualByComparingTo(BigDecimal.ONE);
         });
-        verify(customRepository).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository).insertSerialTransactions(eq(CONTEXT), anyList());
     }
 
     @Test
@@ -239,7 +239,7 @@ class BaseGISerialHandlerLifecycleTest {
                 () -> cancelDocumentHandler.reverse(CONTEXT, List.of(cancelHeader)));
 
         verify(customRepository, never()).insertInventories(eq(CONTEXT), anyList());
-        verify(customRepository, never()).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).insertSerialTransactions(eq(CONTEXT), anyList());
     }
 
     @Test
@@ -255,7 +255,7 @@ class BaseGISerialHandlerLifecycleTest {
                 ValidationCode.serial_validate_cancel_inventory_exists,
                 () -> cancelDocumentHandler.reverse(CONTEXT, List.of(cancelHeader)));
 
-        verify(customRepository, never()).insertTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).insertSerialTransactions(eq(CONTEXT), anyList());
     }
 
     private void stubSelection(
@@ -275,7 +275,7 @@ class BaseGISerialHandlerLifecycleTest {
 
     private void stubReversal(
             InvHeaderDTO cancelHeader,
-            InvTransactionSerial sourceHistory
+            SerialTransaction sourceHistory
     ) {
         InvHeader sourceHeader = InvHeader.builder().id(HEADER_ID).companyId(COMPANY_ID)
                 .code(cancelHeader.getRefCode()).transaction("GI").build();
@@ -290,7 +290,7 @@ class BaseGISerialHandlerLifecycleTest {
                 COMPANY_ID, Set.of(HEADER_ID))).thenReturn(List.of(sourceTransaction));
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
                 .thenReturn(List.of(item));
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdInAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdInAndState(
                 COMPANY_ID, Set.of(HEADER_ID), "ACTIVE")).thenReturn(List.of(sourceHistory));
         when(transactionSupport.requireItem(sourceTransaction, Map.of(ITEM_ID, item)))
                 .thenReturn(item);
@@ -327,16 +327,16 @@ class BaseGISerialHandlerLifecycleTest {
                 .quantity(BigDecimal.ONE).state("AVAILABLE").build();
     }
 
-    private InvTransactionSerial activeHistory() {
-        return InvTransactionSerial.builder()
+    private SerialTransaction activeHistory() {
+        return SerialTransaction.builder()
                 .id(701L).companyId(COMPANY_ID).headerId(HEADER_ID)
                 .transactionId(TRANSACTION_ID).serialId(601L).itemId(ITEM_ID)
                 .siteId(10L).warehouseId(20L).locationId(30L).lotId(40L)
                 .quantity(BigDecimal.ONE).state("ACTIVE").build();
     }
 
-    private InvTransactionSerial draftHistory(Long transactionId, Long serialId) {
-        return InvTransactionSerial.builder()
+    private SerialTransaction draftHistory(Long transactionId, Long serialId) {
+        return SerialTransaction.builder()
                 .id(serialId + 10_000L).companyId(COMPANY_ID).headerId(HEADER_ID)
                 .transactionId(transactionId).serialId(serialId).itemId(ITEM_ID)
                 .siteId(10L).warehouseId(20L).locationId(30L).lotId(40L)

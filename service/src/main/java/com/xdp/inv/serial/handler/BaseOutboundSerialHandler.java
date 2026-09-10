@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.handler;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.SerialInventoryRepo;
@@ -61,7 +61,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
                 context.getCompanyId(), transactions);
         Map<Long, List<SerialInventory>> inventoriesByTransaction = selectionSupport
                 .selectByTransactions(context, transactions, itemById);
-        List<InvTransactionSerial> reservations = new ArrayList<>();
+        List<SerialTransaction> reservations = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
             if (!Boolean.TRUE.equals(item.getSerialRequired())) {
@@ -69,7 +69,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
             }
             for (SerialInventory inventory : inventoriesByTransaction
                     .getOrDefault(transaction.getId(), List.of())) {
-                reservations.add(InvTransactionSerial.of(
+                reservations.add(SerialTransaction.of(
                         transaction, inventory, SerialState.DRAFT.getValue()));
             }
         }
@@ -99,10 +99,10 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
                 context.getCompanyId(), headerId);
         Map<Long, Item> itemById = transactionSupport.loadItems(
                 context.getCompanyId(), transactions);
-        List<InvTransactionSerial> reservations = reservationSupport.loadDrafts(
+        List<SerialTransaction> reservations = reservationSupport.loadDrafts(
                 context.getCompanyId(), headerId);
         Set<Long> serialIds = reservations.stream()
-                .map(InvTransactionSerial::getSerialId)
+                .map(SerialTransaction::getSerialId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         List<SerialInventory> inventories = serialIds.isEmpty()
@@ -113,7 +113,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
                 .selectReservedByTransactions(
                         context, transactions, itemById, reservations, inventories);
 
-        List<InvTransactionSerial> activeHistories = new ArrayList<>();
+        List<SerialTransaction> activeHistories = new ArrayList<>();
         List<SerialInventory> inventoriesToDelete = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
@@ -123,7 +123,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
             List<SerialInventory> selected = inventoriesByTransaction
                     .getOrDefault(transaction.getId(), List.of());
             for (SerialInventory inventory : selected) {
-                activeHistories.add(InvTransactionSerial.of(
+                activeHistories.add(SerialTransaction.of(
                         transaction, inventory, SerialState.ACTIVE.getValue()));
             }
             inventoriesToDelete.addAll(selected);
@@ -141,7 +141,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
         }
         reservationSupport.release(context, headerId);
         if (!activeHistories.isEmpty()) {
-            serialInventoryCustomRepository.insertTransactionSerials(context, activeHistories);
+            serialInventoryCustomRepository.insertSerialTransactions(context, activeHistories);
         }
     }
 }

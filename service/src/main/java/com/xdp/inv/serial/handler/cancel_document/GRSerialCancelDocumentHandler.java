@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.handler.cancel_document;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -50,10 +50,10 @@ public class GRSerialCancelDocumentHandler {
             return;
         }
         List<SerialInventory> inventoriesToDelete = new ArrayList<>(data.serialIds().size());
-        List<InvTransactionSerial> reverseHistories = new ArrayList<>(data.serialIds().size());
+        List<SerialTransaction> reverseHistories = new ArrayList<>(data.serialIds().size());
         for (InvHeaderDTO cancelHeader : data.cancelHeaderById().values()) {
             Long sourceHeaderId = data.sourceHeaderIdByCancelHeader().get(cancelHeader.getId());
-            for (InvTransactionSerial sourceHistory : data.historiesByHeader()
+            for (SerialTransaction sourceHistory : data.historiesByHeader()
                     .getOrDefault(sourceHeaderId, List.of())) {
                 InvTransaction cancelTransaction = reversalSupport.requireCancelTransaction(
                         data, cancelHeader, sourceHistory);
@@ -86,10 +86,10 @@ public class GRSerialCancelDocumentHandler {
         if (updated != data.serialIds().size()) {
             throw new BusinessException(ValidationCode.serial_validate_cancel_not_found_master);
         }
-        serialInventoryCustomRepository.insertTransactionSerials(context, reverseHistories);
+        serialInventoryCustomRepository.insertSerialTransactions(context, reverseHistories);
     }
 
-    private void validatePosition(SerialInventory inventory, InvTransactionSerial history) {
+    private void validatePosition(SerialInventory inventory, SerialTransaction history) {
         if (!Objects.equals(inventory.getItemId(), history.getItemId())
                 || !SerialInventoryState.AVAILABLE.getValue().equals(inventory.getState())
                 || inventory.getQuantity() == null

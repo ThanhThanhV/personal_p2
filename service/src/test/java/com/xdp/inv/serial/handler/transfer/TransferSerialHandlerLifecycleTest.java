@@ -1,9 +1,9 @@
 package com.xdp.inv.serial.handler.transfer;
 
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.SerialInventory;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.handler.transfer.TransferSerialPlanner.TransferPair;
@@ -47,7 +47,7 @@ class TransferSerialHandlerLifecycleTest {
     private TransferSerialPlanner planningService;
     private SerialInventorySelectionSupport selectionService;
     private SerialReservationSupport reservationSupport;
-    private InvTransactionSerialRepo transactionSerialRepository;
+    private SerialTransactionRepo serialTransactionRepository;
     private SerialInventoryRepo serialInventoryRepository;
     private SerialInventoryCustomRepo customRepository;
     private TransferSerialHandler draftService;
@@ -58,14 +58,14 @@ class TransferSerialHandlerLifecycleTest {
         planningService = mock(TransferSerialPlanner.class);
         selectionService = mock(SerialInventorySelectionSupport.class);
         reservationSupport = mock(SerialReservationSupport.class);
-        transactionSerialRepository = mock(InvTransactionSerialRepo.class);
+        serialTransactionRepository = mock(SerialTransactionRepo.class);
         serialInventoryRepository = mock(SerialInventoryRepo.class);
         customRepository = mock(SerialInventoryCustomRepo.class);
         draftService = new TransferSerialHandler(
                 planningService, selectionService, new SerialTransactionSupport(
                         mock(com.xdp.inv.repository.InvTransactionRepo.class),
                         mock(com.xdp.inv.repository.ItemRepo.class)),
-                reservationSupport, transactionSerialRepository,
+                reservationSupport, serialTransactionRepository,
                 serialInventoryRepository, customRepository, mock(EntityManager.class));
         approvalService = draftService;
     }
@@ -88,10 +88,10 @@ class TransferSerialHandlerLifecycleTest {
 
         verify(reservationSupport, times(1)).release(CONTEXT, HEADER_ID);
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<InvTransactionSerial>> captor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<SerialTransaction>> captor = ArgumentCaptor.forClass(List.class);
         verify(reservationSupport, times(1)).reserve(eq(CONTEXT), captor.capture());
         assertThat(captor.getValue()).hasSize(2);
-        assertThat(captor.getValue()).extracting(InvTransactionSerial::getSerialId)
+        assertThat(captor.getValue()).extracting(SerialTransaction::getSerialId)
                 .containsExactly(201L, 202L);
         assertThat(captor.getValue()).allSatisfy(history -> {
             assertThat(history.getHeaderId()).isEqualTo(HEADER_ID);
@@ -113,7 +113,7 @@ class TransferSerialHandlerLifecycleTest {
 
         verify(reservationSupport, times(1)).release(CONTEXT, HEADER_ID);
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<InvTransactionSerial>> captor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<SerialTransaction>> captor = ArgumentCaptor.forClass(List.class);
         verify(reservationSupport).reserve(eq(CONTEXT), captor.capture());
         assertThat(captor.getValue()).singleElement().satisfies(reservation -> {
             assertThat(reservation.getSerialId()).isEqualTo(201L);
@@ -133,9 +133,9 @@ class TransferSerialHandlerLifecycleTest {
 
     @Test
     void callbackDuyetLapKhongDiChuyenSerialLanHai() {
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "ACTIVE"))
-                .thenReturn(List.of(InvTransactionSerial.builder().id(1L).build()));
+                .thenReturn(List.of(SerialTransaction.builder().id(1L).build()));
 
         approvalService.approve(CONTEXT, HEADER_ID);
 
@@ -146,7 +146,7 @@ class TransferSerialHandlerLifecycleTest {
     @Test
     void duyetDungReservationHienTaiVaDiChuyenMotNghinSerialBangHaiBatch() {
         List<TransferPair> pairs = new ArrayList<>();
-        List<InvTransactionSerial> reservations = new ArrayList<>();
+        List<SerialTransaction> reservations = new ArrayList<>();
         List<SerialInventory> inventories = new ArrayList<>();
         IntStream.range(0, 1_000).forEach(index -> {
             TransferPair pair = pair(
@@ -157,7 +157,7 @@ class TransferSerialHandlerLifecycleTest {
             reservations.add(reservation(50_000L + index, serialId, pair));
             inventories.add(inventory(60_000L + index, serialId, pair.source()));
         });
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "ACTIVE")).thenReturn(List.of());
         when(planningService.load(CONTEXT, HEADER_ID)).thenReturn(new TransferPlan(pairs));
         when(reservationSupport.loadDrafts(COMPANY_ID, HEADER_ID)).thenReturn(reservations);
@@ -166,7 +166,7 @@ class TransferSerialHandlerLifecycleTest {
                 .thenReturn(inventories);
         when(customRepository.moveAvailableInventories(eq(CONTEXT), anyList()))
                 .thenReturn(1_000);
-        when(customRepository.activateTransactionSerials(eq(CONTEXT), anyList()))
+        when(customRepository.activateSerialTransactions(eq(CONTEXT), anyList()))
                 .thenReturn(1_000);
 
         approvalService.approve(CONTEXT, HEADER_ID);
@@ -178,15 +178,15 @@ class TransferSerialHandlerLifecycleTest {
         verify(customRepository, times(1))
                 .moveAvailableInventories(eq(CONTEXT), anyList());
         verify(customRepository, times(1))
-                .activateTransactionSerials(CONTEXT, reservations);
+                .activateSerialTransactions(CONTEXT, reservations);
         verify(reservationSupport, never()).release(CONTEXT, HEADER_ID);
     }
 
     @Test
     void duyetBiChanNeuReservationKhongConKhopChungTu() {
         TransferPair pair = pair(1L, 2L, 11L, 21L, 2);
-        InvTransactionSerial reservation = reservation(1L, 201L, pair);
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        SerialTransaction reservation = reservation(1L, 201L, pair);
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "ACTIVE")).thenReturn(List.of());
         when(planningService.load(CONTEXT, HEADER_ID))
                 .thenReturn(new TransferPlan(List.of(pair)));
@@ -205,8 +205,8 @@ class TransferSerialHandlerLifecycleTest {
     @Test
     void duyetRollbackNeuTonDaBiLuongKhacDiChuyen() {
         TransferPair pair = pair(1L, 2L, 11L, 21L, 1);
-        InvTransactionSerial reservation = reservation(1L, 201L, pair);
-        when(transactionSerialRepository.findByCompanyIdAndHeaderIdAndState(
+        SerialTransaction reservation = reservation(1L, 201L, pair);
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "ACTIVE")).thenReturn(List.of());
         when(planningService.load(CONTEXT, HEADER_ID))
                 .thenReturn(new TransferPlan(List.of(pair)));
@@ -222,7 +222,7 @@ class TransferSerialHandlerLifecycleTest {
                 () -> approvalService.approve(CONTEXT, HEADER_ID));
 
         verify(customRepository, never())
-                .activateTransactionSerials(eq(CONTEXT), anyList());
+                .activateSerialTransactions(eq(CONTEXT), anyList());
     }
 
     private TransferPair pair(
@@ -255,12 +255,12 @@ class TransferSerialHandlerLifecycleTest {
                 .quantity(BigDecimal.ONE).state("AVAILABLE").build();
     }
 
-    private InvTransactionSerial reservation(
+    private SerialTransaction reservation(
             Long id,
             Long serialId,
             TransferPair pair
     ) {
-        return InvTransactionSerial.builder()
+        return SerialTransaction.builder()
                 .id(id).companyId(COMPANY_ID).headerId(HEADER_ID)
                 .transactionId(pair.source().getInvTransactionId()).itemId(ITEM_ID)
                 .serialId(serialId).quantity(BigDecimal.ONE)
@@ -274,7 +274,7 @@ class TransferSerialHandlerLifecycleTest {
 
     private void verifyNoInventoryWrite() {
         verify(customRepository, never()).moveAvailableInventories(eq(CONTEXT), anyList());
-        verify(customRepository, never()).activateTransactionSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).activateSerialTransactions(eq(CONTEXT), anyList());
     }
 
     private void assertCode(ValidationCode code, Runnable action) {

@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -55,7 +55,7 @@ public class SupplierSerialSupport {
         }
 
         List<Serial> claimed = new ArrayList<>();
-        List<InvTransactionSerial> histories = new ArrayList<>();
+        List<SerialTransaction> histories = new ArrayList<>();
         for (InvTransaction transaction : supplierTransactions) {
             Item item = itemById.get(transaction.getItemId());
             int required = SerialTransactionSupport.requireWholeQuantity(transaction.getQuantity());
@@ -70,7 +70,7 @@ public class SupplierSerialSupport {
                 serial.setSourceTransactionId(transaction.getId());
                 serial.setSourceTransactionCode(transaction.getCode());
                 claimed.add(serial);
-                histories.add(InvTransactionSerial.of(transaction, serial,
+                histories.add(SerialTransaction.of(transaction, serial,
                         com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState.DRAFT.getValue()));
             }
         }

@@ -1,8 +1,8 @@
 package com.xdp.inv.serial.handler.transfer;
 
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.SerialInventory;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo.InventoryMove;
@@ -48,7 +48,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
     private final SerialInventorySelectionSupport selectionSupport;
     private final SerialTransactionSupport transactionSupport;
     private final SerialReservationSupport reservationSupport;
-    private final InvTransactionSerialRepo transactionSerialRepository;
+    private final SerialTransactionRepo serialTransactionRepository;
     private final SerialInventoryRepo serialInventoryRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
     private final EntityManager entityManager;
@@ -67,11 +67,11 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
         TransferPlan plan = planner.load(context, headerId);
         Map<Long, List<SerialInventory>> inventoriesBySourceLot = selectionSupport.selectByLots(
                 context, plan.pairs().stream().map(TransferPair::source).toList());
-        List<InvTransactionSerial> reservations = new ArrayList<>();
+        List<SerialTransaction> reservations = new ArrayList<>();
         for (TransferPair pair : plan.pairs()) {
             for (SerialInventory inventory : inventoriesBySourceLot
                     .getOrDefault(pair.source().getId(), List.of())) {
-                reservations.add(InvTransactionSerial.ofTransfer(
+                reservations.add(SerialTransaction.ofTransfer(
                         inventory, pair.source(), pair.target(), headerId,
                         SerialState.DRAFT.getValue()));
             }
@@ -97,7 +97,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
     protected void approve(RequestContext context, Long headerId) {
         // Approve vi du tren se move SN001 A->B va SN002 C->D bang mot batch,
         // sau do activate toan bo history. History ACTIVE chan callback lap.
-        List<InvTransactionSerial> activeHistories = transactionSerialRepository
+        List<SerialTransaction> activeHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdAndState(
                         context.getCompanyId(), headerId, SerialState.ACTIVE.getValue());
         if (!activeHistories.isEmpty()) {
@@ -105,10 +105,10 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
         }
 
         TransferPlan plan = planner.load(context, headerId);
-        List<InvTransactionSerial> reservations = reservationSupport.loadDrafts(
+        List<SerialTransaction> reservations = reservationSupport.loadDrafts(
                 context.getCompanyId(), headerId);
         Set<Long> serialIds = reservations.stream()
-                .map(InvTransactionSerial::getSerialId)
+                .map(SerialTransaction::getSerialId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         List<SerialInventory> inventories = serialIds.isEmpty()
@@ -130,7 +130,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
                         moves.getFirst().serialId());
             }
         }
-        int activated = serialInventoryCustomRepository.activateTransactionSerials(
+        int activated = serialInventoryCustomRepository.activateSerialTransactions(
                 context, reservations);
         if (activated != reservations.size()) {
             throw new BusinessException(
@@ -143,7 +143,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
             RequestContext context,
             Long headerId,
             TransferPlan plan,
-            List<InvTransactionSerial> reservations,
+            List<SerialTransaction> reservations,
             List<SerialInventory> inventories
     ) {
         // Gom quantity theo route de ho tro mot transaction co nhieu cap lot.
@@ -164,7 +164,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
                 .collect(Collectors.toMap(SerialInventory::getSerialId, Function.identity()));
         Set<Long> usedSerialIds = new HashSet<>();
         List<InventoryMove> moves = new ArrayList<>(reservations.size());
-        for (InvTransactionSerial reservation : reservations) {
+        for (SerialTransaction reservation : reservations) {
             Long serialId = reservation.getSerialId();
             TransferRoute route = route(reservation);
             Integer remaining = expectedByRoute.get(route);
@@ -221,7 +221,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
                 pair.target().getLocationId());
     }
 
-    private TransferRoute route(InvTransactionSerial history) {
+    private TransferRoute route(SerialTransaction history) {
         return new TransferRoute(
                 history.getTransactionId(), history.getItemId(),
                 transactionSupport.normalizeLotId(history.getLotId()),

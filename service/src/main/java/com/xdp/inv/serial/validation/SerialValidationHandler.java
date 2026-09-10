@@ -2,10 +2,10 @@ package com.xdp.inv.serial.validation;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
@@ -48,7 +48,7 @@ public class SerialValidationHandler {
             "serial.validate.snapshot.status.not_evaluated";
 
     private final InvHeaderRepo headerRepository;
-    private final InvTransactionSerialRepo transactionSerialRepository;
+    private final SerialTransactionRepo serialTransactionRepository;
     private final SerialInventoryRepo serialInventoryRepository;
     private final SerialRepo serialRepository;
     private final SerialTransactionSupport transactionSupport;
@@ -84,10 +84,10 @@ public class SerialValidationHandler {
                 .mapToInt(transaction -> expectedQuantity(transaction, itemById))
                 .sum();
 
-        List<InvTransactionSerial> draftHistories = transactionSerialRepository
+        List<SerialTransaction> draftHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdAndState(
                         context.getCompanyId(), headerId, SerialState.DRAFT.getValue());
-        List<InvTransactionSerial> activeHistories = transactionSerialRepository
+        List<SerialTransaction> activeHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdAndState(
                         context.getCompanyId(), headerId, SerialState.ACTIVE.getValue());
         Set<Long> serialIds = collectSerialIds(draftHistories, activeHistories);
@@ -130,16 +130,16 @@ public class SerialValidationHandler {
     }
 
     private Set<Long> collectSerialIds(
-            List<InvTransactionSerial> draftHistories,
-            List<InvTransactionSerial> activeHistories
+            List<SerialTransaction> draftHistories,
+            List<SerialTransaction> activeHistories
     ) {
         Set<Long> serialIds = new HashSet<>();
         draftHistories.stream()
-                .map(InvTransactionSerial::getSerialId)
+                .map(SerialTransaction::getSerialId)
                 .filter(java.util.Objects::nonNull)
                 .forEach(serialIds::add);
         activeHistories.stream()
-                .map(InvTransactionSerial::getSerialId)
+                .map(SerialTransaction::getSerialId)
                 .filter(java.util.Objects::nonNull)
                 .forEach(serialIds::add);
         return serialIds;

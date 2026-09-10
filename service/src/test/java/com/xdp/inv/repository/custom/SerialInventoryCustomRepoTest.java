@@ -1,6 +1,6 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo.InventoryMove;
@@ -41,21 +41,21 @@ class SerialInventoryCustomRepoTest {
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         when(dataSource.getConnection()).thenReturn(connection);
-        when(connection.prepareStatement(contains("inv_transaction_serial")))
+        when(connection.prepareStatement(contains("serial_transaction")))
                 .thenReturn(statement);
         SerialInventoryCustomRepo repository =
                 new SerialInventoryCustomRepo(tenantManager, dataSource);
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
         TransactionSynchronizationManager.setActualTransactionActive(true);
 
-        List<InvTransactionSerial> histories = IntStream.range(0, 3_501)
-                .<InvTransactionSerial>mapToObj(index -> InvTransactionSerial.builder()
+        List<SerialTransaction> histories = IntStream.range(0, 3_501)
+                .<SerialTransaction>mapToObj(index -> SerialTransaction.builder()
                         .id(10_000L + index).companyId(137L).headerId(100L)
                         .transactionId(200L).itemId(300L).serialId(20_000L + index)
                         .quantity(BigDecimal.ONE).state("CANCELLED").build())
                 .toList();
 
-        repository.insertTransactionSerials(
+        repository.insertSerialTransactions(
                 RequestContext.of(137L, "test"), histories);
 
         verify(statement, times(3_501)).addBatch();

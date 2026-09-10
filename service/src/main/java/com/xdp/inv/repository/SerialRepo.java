@@ -66,12 +66,13 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
                 ELSE 'INCONSISTENT'
             END,
             CASE WHEN inventory.id IS NOT NULL THEN true ELSE false END,
-            CASE WHEN reservation.id IS NOT NULL THEN true ELSE false END
+            CASE WHEN reservation.id IS NOT NULL THEN true ELSE false END,
+            serial.sourceTransactionId
         )
         FROM Serial serial
         LEFT JOIN SerialInventory inventory ON inventory.serialId = serial.id
             AND inventory.companyId = serial.companyId
-        LEFT JOIN InvTransactionSerial reservation ON reservation.serialId = serial.id
+        LEFT JOIN SerialTransaction reservation ON reservation.serialId = serial.id
             AND reservation.companyId = serial.companyId AND reservation.state = 'DRAFT'
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = inventory.warehouseId
@@ -120,7 +121,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
             toLot.code
         )
         FROM Serial serial
-        JOIN InvTransactionSerial transaction ON transaction.serialId = serial.id
+        JOIN SerialTransaction transaction ON transaction.serialId = serial.id
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
         LEFT JOIN Site site ON site.id = transaction.siteId
@@ -189,7 +190,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
 
     @Query("""
         SELECT wts.transactionId, COUNT(wts)
-        FROM InvTransactionSerial wts
+        FROM SerialTransaction wts
         WHERE wts.companyId = :companyId
           AND wts.transactionId IN :transactionIds
         GROUP BY wts.transactionId
@@ -199,7 +200,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
 
     @Query("""
     SELECT s
-    FROM InvTransactionSerial its
+    FROM SerialTransaction its
     JOIN Serial s ON s.id = its.serialId
     WHERE its.companyId = :companyId
       AND its.headerId = :headerId
@@ -217,7 +218,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
             WHERE s.company_id = :companyId
               AND NOT EXISTS (
                   SELECT 1
-                  FROM scm_inv_service.inv_transaction_serial its
+                  FROM scm_inv_service.serial_transaction its
                   WHERE its.company_id = s.company_id
                     AND its.header_id = :headerId
                     AND its.serial_id = s.id

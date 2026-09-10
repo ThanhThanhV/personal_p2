@@ -4,7 +4,7 @@ import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -37,7 +37,7 @@ class SerialImportHandlerMasterTest {
     @Mock SerialTransactionSupport transactionSupport;
     @Mock InvHeaderRepo headerRepository;
     @Mock ItemRepo itemRepository;
-    @Mock InvTransactionSerialRepo transactionSerialRepository;
+    @Mock SerialTransactionRepo serialTransactionRepository;
     @Mock SerialRepo serialRepository;
     @Mock SerialInventoryCustomRepo customRepository;
     @Mock SerialReservationSupport reservationSupport;
@@ -75,7 +75,7 @@ class SerialImportHandlerMasterTest {
 
     private SerialImportHandler handler() {
         return new SerialImportHandler(transactionSupport, headerRepository, itemRepository,
-                transactionSerialRepository, serialRepository, customRepository,
+                serialTransactionRepository, serialRepository, customRepository,
                 reservationSupport, entityManager, supplierSerialSupport);
     }
 }

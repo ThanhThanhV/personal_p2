@@ -46,5 +46,5 @@ public class SerialDetailsResponse extends XDPBaseDTO {
     SerialInventoryResponse inventory;
 
     @Schema(description = "Lịch sử giao dịch của serial, mới nhất trước")
-    List<InvTransactionSerialResponse> transactionSerials;
+    List<SerialTransactionResponse> transactionSerials;
 }

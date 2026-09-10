@@ -27,6 +27,21 @@ cùng một nghiệp vụ.
 Chỉ item có `serialRequired=true` mới đi qua nghiệp vụ serial. Item không quản lý
 serial được bỏ qua và không làm gián đoạn posting kho.
 
+Các biến thể đang được dùng lại theo nhóm transaction:
+
+| Nhóm handler | Các transType điển hình |
+|---|---|
+| `GR` | `GR`, `GR-PO`, `SR`, `GR-PROD` khi header lưu `transaction=GR` |
+| `GI` | `GI`, `GI-SO`, `SI`, `GI-MATERIAL`, `GI-SEMI` khi header lưu `transaction=GI` |
+| `GI_RET` | `GI-RET`; dùng base GI nhưng có operation riêng để mở rộng quy tắc trả NCC |
+| `ADJ_IN/ADJ_OUT` | Điều chỉnh trực tiếp, hóa đơn và chênh lệch kiểm kê |
+| `TRANSFER` | Điều chuyển giữa lot, vị trí hoặc kho |
+
+`transType` mới không cần handler riêng nếu vòng đời serial giống hoàn toàn GR hoặc
+GI gốc. Chỉ tạo handler biến thể khi có validation, chọn serial hoặc cách đảo dữ
+liệu khác base; caller vẫn phải chuẩn hóa `transaction` về đúng nhóm trước khi gọi
+`SerialFacade`.
+
 Kiểm kê dùng `header.type=AUDIT`; chiều chênh lệch vẫn được biểu diễn bằng
 `transaction=ADJ-IN` hoặc `ADJ-OUT`, không tạo operation AUDIT riêng. Payload hiện
 tại chưa chỉ định danh sách serial vật lý nên handler chọn/tạo serial theo quantity
@@ -139,7 +154,20 @@ không bị gom trở lại một service lớn.
 |---|---|
 | `serial` | Master định danh serial, item, nguồn sinh mã và trạng thái |
 | `serial_inventory` | Vị trí tồn hiện tại của serial theo item/lot/site/kho/location |
-| `inv_transaction_serial` | Reservation và lịch sử serial theo header/transaction |
+| `serial_transaction` | Reservation và lịch sử serial theo header/transaction |
+
+Có thể đọc nhanh theo ba câu hỏi:
+
+```text
+serial             -> Serial này là gì, thuộc item nào, nguồn supplier hay system?
+serial_inventory   -> Serial hiện còn trong kho không và đang nằm ở đâu?
+serial_transaction -> Serial đang bị phiếu nào giữ và đã đi qua chứng từ nào?
+```
+
+`serial_transaction` không đặt tên là `serial_history` vì dòng `DRAFT` mới là
+reservation tạm thời và có thể bị xóa khi hủy phiếu. Chỉ dòng `ACTIVE` mới là
+lịch sử giao dịch đã hoàn tất. Tên bảng đồng thời giữ ba bảng cùng tiền tố
+`serial` để dễ nhận diện, vận hành và quản lý migration.
 
 Quy ước trạng thái:
 
@@ -149,6 +177,11 @@ Quy ước trạng thái:
 
 Mỗi serial luôn đại diện đúng một đơn vị hàng hóa, vì vậy quantity của serial là
 `1`. Quantity trên transaction cho biết cần bao nhiêu serial khác nhau.
+
+Ví dụ một dòng GR quantity `100` phải tạo hoặc claim đúng `100` master và ghi
+`100` transaction DRAFT. Khi approve thành công mới có `100` inventory. Nếu item
+dùng supplier nhưng pool chỉ còn `60`, thao tác fail thiếu `40` và rollback toàn
+bộ; không claim dở `60` và không tự sinh system để bù.
 
 ## 5. Luồng GR — Goods Receipt
 
@@ -160,12 +193,13 @@ item quản lý serial, service tạo đúng số định danh theo quantity:
 ```text
 GR quantity = 2
 -> 2 serial master DRAFT
--> 2 inv_transaction_serial DRAFT
+-> 2 serial_transaction DRAFT
 ```
 
-Serial system được sinh master có mã ngay; serial nhà cung cấp claim master từ
-pool đã import trước. Cả hai đều có history DRAFT từ bước này. Serial nhà cung
-cấp có thể chưa có mã thật cho đến khi import.
+Serial system được sinh master có mã ngay; serial nhà cung cấp claim master đã
+có mã thật từ pool import trước. Cả hai đều có transaction DRAFT từ bước này.
+Nếu pool supplier không đủ quantity, toàn bộ thao tác bị từ chối và rollback;
+không tự sinh mã system để bù phần thiếu.
 
 ### Update
 
@@ -388,32 +422,32 @@ Mặt hàng `PHONE`, quantity `2`, serial `SN001` và `SN002`.
 ```text
 GR create
   serial:                  SN001 DRAFT, SN002 DRAFT
-  inv_transaction_serial: 2 dòng DRAFT
+  serial_transaction: 2 dòng DRAFT
   serial_inventory:       chưa có
 
 GR approve tại KHO-A
   serial:                  SN001 ACTIVE, SN002 ACTIVE
-  inv_transaction_serial: 2 dòng ACTIVE
+  serial_transaction: 2 dòng ACTIVE
   serial_inventory:       SN001@KHO-A, SN002@KHO-A
 
 TRANSFER create KHO-A -> KHO-B
-  inv_transaction_serial: thêm 2 reservation DRAFT
+  serial_transaction: thêm 2 reservation DRAFT
   serial_inventory:       vẫn ở KHO-A
 
 TRANSFER approve
-  inv_transaction_serial: reservation thành ACTIVE
+  serial_transaction: reservation thành ACTIVE
   serial_inventory:       SN001@KHO-B, SN002@KHO-B
 
 GI create tại KHO-B
-  inv_transaction_serial: thêm 2 reservation DRAFT
+  serial_transaction: thêm 2 reservation DRAFT
   serial_inventory:       vẫn ở KHO-B
 
 GI cancel
-  inv_transaction_serial: xóa 2 reservation DRAFT
+  serial_transaction: xóa 2 reservation DRAFT
   serial_inventory:       vẫn ở KHO-B
 
 GI create + approve
-  inv_transaction_serial: 2 history ACTIVE
+  serial_transaction: 2 history ACTIVE
   serial_inventory:       không còn SN001/SN002
 ```
 

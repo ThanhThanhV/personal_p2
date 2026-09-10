@@ -3,7 +3,7 @@ package com.xdp.inv.serial.handler.gr;
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialReservationSupport;
@@ -21,7 +21,7 @@ class GRSerialHandlerTest {
     void khaiBaoDayDuVongDoiNhapKho() {
         GRSerialHandler handler = new GRSerialHandler(
                 mock(SerialTransactionSupport.class), mock(InvTransactionRepo.class),
-                mock(SerialRepo.class), mock(InvTransactionSerialRepo.class),
+                mock(SerialRepo.class), mock(SerialTransactionRepo.class),
                 mock(SerialInventoryCustomRepo.class), mock(SerialReservationSupport.class),
                 mock(SequenceService.class), mock(EntityManager.class),
                 mock(com.xdp.inv.serial.support.SupplierSerialSupport.class));

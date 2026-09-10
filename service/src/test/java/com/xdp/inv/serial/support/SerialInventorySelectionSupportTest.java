@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.SerialInventory;
@@ -116,7 +116,7 @@ class SerialInventorySelectionSupportTest {
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 2)));
         List<SerialInventory> inventories = List.of(
                 inventory(501L, 40L), inventory(502L, 40L));
-        List<InvTransactionSerial> reservations = inventories.stream()
+        List<SerialTransaction> reservations = inventories.stream()
                 .map(inventory -> reservation(transaction, inventory)).toList();
 
         Map<Long, List<SerialInventory>> result = support.selectReservedByTransactions(
@@ -137,7 +137,7 @@ class SerialInventorySelectionSupportTest {
         when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
                 137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
         SerialInventory movedInventory = inventory(501L, 41L);
-        InvTransactionSerial reservation = InvTransactionSerial.builder()
+        SerialTransaction reservation = SerialTransaction.builder()
                 .id(601L).companyId(137L).headerId(100L).transactionId(200L)
                 .serialId(movedInventory.getSerialId()).itemId(300L)
                 .lotId(40L).siteId(10L).warehouseId(20L).locationId(30L)
@@ -167,11 +167,11 @@ class SerialInventorySelectionSupportTest {
                 .quantity(BigDecimal.ONE).state("AVAILABLE").build();
     }
 
-    private InvTransactionSerial reservation(
+    private SerialTransaction reservation(
             InvTransaction transaction,
             SerialInventory inventory
     ) {
-        return InvTransactionSerial.builder()
+        return SerialTransaction.builder()
                 .id(inventory.getId() + 10_000L).companyId(137L).headerId(100L)
                 .transactionId(transaction.getId()).serialId(inventory.getSerialId())
                 .itemId(transaction.getItemId()).lotId(inventory.getLotId())

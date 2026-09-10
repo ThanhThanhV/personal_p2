@@ -4,11 +4,11 @@ import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -55,7 +55,7 @@ public class SerialImportHandler {
     private final SerialTransactionSupport transactionSupport;
     private final InvHeaderRepo headerRepository;
     private final ItemRepo itemRepository;
-    private final InvTransactionSerialRepo transactionSerialRepository;
+    private final SerialTransactionRepo serialTransactionRepository;
     private final SerialRepo serialRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
     private final SerialReservationSupport reservationSupport;
@@ -142,9 +142,9 @@ public class SerialImportHandler {
         Map<Long, Item> itemById = transactionSupport.loadItems(companyId, transactions);
         Map<String, Item> itemByCode = itemById.values().stream()
                 .collect(Collectors.toMap(Item::getCode, Function.identity()));
-        List<InvTransactionSerial> allDrafts = reservationSupport.loadDrafts(companyId, headerId);
-        Map<Long, List<InvTransactionSerial>> draftsByItem = allDrafts.stream()
-                .collect(Collectors.groupingBy(InvTransactionSerial::getItemId));
+        List<SerialTransaction> allDrafts = reservationSupport.loadDrafts(companyId, headerId);
+        Map<Long, List<SerialTransaction>> draftsByItem = allDrafts.stream()
+                .collect(Collectors.groupingBy(SerialTransaction::getItemId));
         Map<Long, Serial> serialById = serialRepository.findSerialsByHeaderId(companyId, headerId)
                 .stream()
                 .collect(Collectors.toMap(Serial::getId, Function.identity()));
@@ -165,7 +165,7 @@ public class SerialImportHandler {
             List<InvTransaction> transactions,
             Map<String, Item> itemByCode,
             List<SerialDTO> imports,
-            List<InvTransactionSerial> allDrafts,
+            List<SerialTransaction> allDrafts,
             Map<Long, Serial> currentById
     ) {
         Set<String> requestedCodes = imports.stream().map(SerialDTO::getSerialCode)
@@ -207,11 +207,11 @@ public class SerialImportHandler {
             }
         }
 
-        List<InvTransactionSerial> supplierDrafts = allDrafts.stream()
+        List<SerialTransaction> supplierDrafts = allDrafts.stream()
                 .filter(history -> currentIds.contains(history.getSerialId())).toList();
         if (!supplierDrafts.isEmpty()) {
-            transactionSerialRepository.deleteByCompanyIdAndIdIn(context.getCompanyId(),
-                    supplierDrafts.stream().map(InvTransactionSerial::getId).collect(Collectors.toSet()));
+            serialTransactionRepository.deleteByCompanyIdAndIdIn(context.getCompanyId(),
+                    supplierDrafts.stream().map(SerialTransaction::getId).collect(Collectors.toSet()));
         }
         supplierSerialSupport.release(context, currentSupplier, headerId);
         Map<Long, Long> releasedVersionById = currentSupplier.stream()
@@ -225,7 +225,7 @@ public class SerialImportHandler {
         });
 
         List<Serial> claimed = new ArrayList<>();
-        List<InvTransactionSerial> histories = new ArrayList<>();
+        List<SerialTransaction> histories = new ArrayList<>();
         for (InvTransaction transaction : transactions.stream()
                 .sorted(Comparator.comparing(InvTransaction::getId)).toList()) {
             Item item = itemByCode.values().stream()
@@ -247,14 +247,14 @@ public class SerialImportHandler {
                 serial.setSourceTransactionId(transaction.getId());
                 serial.setSourceTransactionCode(transaction.getCode());
                 claimed.add(serial);
-                histories.add(InvTransactionSerial.of(transaction, serial, SerialState.DRAFT.getValue()));
+                histories.add(SerialTransaction.of(transaction, serial, SerialState.DRAFT.getValue()));
             }
         }
         int affected = serialInventoryCustomRepository.claimSupplierSerials(context, claimed);
         if (affected != claimed.size()) {
             throw new BusinessException(ValidationCode.serial_validate_import_concurrent_changed, headerId);
         }
-        serialInventoryCustomRepository.insertTransactionSerials(context, histories);
+        serialInventoryCustomRepository.insertSerialTransactions(context, histories);
     }
 
     private void validateCodes(String itemCode, String serialCode) {
@@ -288,7 +288,7 @@ public class SerialImportHandler {
     private void validateAndNormalize(
             List<SerialDTO> imports,
             Map<String, Item> itemByCode,
-            Map<Long, List<InvTransactionSerial>> draftsByItem
+            Map<Long, List<SerialTransaction>> draftsByItem
     ) {
         Set<String> importedCodes = new HashSet<>();
         for (SerialDTO dto : imports) {
@@ -342,13 +342,13 @@ public class SerialImportHandler {
             List<SerialDTO> imports,
             Map<String, Item> itemByCode,
             Map<Long, Item> itemById,
-            Map<Long, List<InvTransactionSerial>> draftsByItem
+            Map<Long, List<SerialTransaction>> draftsByItem
     ) {
         Map<Long, Long> importedByItem = imports.stream()
                 .collect(Collectors.groupingBy(
                         dto -> itemByCode.get(dto.getItemCode()).getId(),
                         Collectors.counting()));
-        for (Map.Entry<Long, List<InvTransactionSerial>> entry : draftsByItem.entrySet()) {
+        for (Map.Entry<Long, List<SerialTransaction>> entry : draftsByItem.entrySet()) {
             Item item = itemById.get(entry.getKey());
             if (item == null || !SerialItemPolicy.usesSupplierSerial(item)) {
                 continue;

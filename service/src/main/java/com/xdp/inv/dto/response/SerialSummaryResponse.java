@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -60,5 +61,10 @@ public class SerialSummaryResponse extends XDPBaseDTO {
 
     @Schema(description = "Serial đang được phiếu nháp giữ")
     private Boolean reserved;
+
+    /** Chi dung noi bo de tong hop lifecycle, khong thay doi contract JSON cu. */
+    @JsonIgnore
+    @Schema(hidden = true)
+    private Long sourceTransactionId;
 
 }

@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.handler.adjust;
 
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -24,7 +24,7 @@ class AdjustSerialHandlerTest {
     void adjInDungVongDoiTangTon() {
         AdjustInSerialHandler handler = new AdjustInSerialHandler(
                 mock(SerialTransactionSupport.class), mock(InvTransactionRepo.class),
-                mock(SerialRepo.class), mock(InvTransactionSerialRepo.class),
+                mock(SerialRepo.class), mock(SerialTransactionRepo.class),
                 mock(SerialInventoryCustomRepo.class), mock(SerialReservationSupport.class),
                 mock(SequenceService.class), mock(EntityManager.class),
                 mock(com.xdp.inv.serial.support.SupplierSerialSupport.class));

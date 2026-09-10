@@ -13,8 +13,22 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 
+/**
+ * Giao dich vong doi cua mot serial theo chung tu kho.
+ * Bang nay tra loi: "Serial dang bi chung tu nao giu va da di qua cac chung tu nao?".
+ *
+ * <p>Bang {@code serial_transaction} co hai vai tro theo state:</p>
+ * <ul>
+ *     <li>DRAFT: reservation tam thoi, giu serial cho chung tu chua duyet.</li>
+ *     <li>ACTIVE: lich su bien dong da hoan tat cua serial.</li>
+ * </ul>
+ *
+ * <p>Vi du GI quantity=2 tao hai dong DRAFT de giu hai serial. Khi approve,
+ * inventory cua hai serial bi xoa va hai dong giao dich duoc ghi ACTIVE.
+ * Moi dong luon dai dien cho dung mot serial va co quantity=1.</p>
+ */
 @Entity
-@Table(name = "inv_transaction_serial")
+@Table(name = "serial_transaction")
 @Getter
 @Setter
 @SuperBuilder
@@ -23,7 +37,7 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class InvTransactionSerial extends PersistableEntity<Long> {
+public class SerialTransaction extends PersistableEntity<Long> {
 
     @Id
     Long id;
@@ -56,10 +70,12 @@ public class InvTransactionSerial extends PersistableEntity<Long> {
     @Column(name = "lot_id")
     private Long lotId;
 
+    /** DRAFT la reservation tam thoi; ACTIVE la lich su giao dich da hoan tat. */
     @Column(name = "state")
     private String state;
 
-    // Chi su dung cho giao dich dieu chuyen
+    // Cac truong nguon nam o site/warehouse/location/lot phia tren.
+    // Cac truong dich duoi day chi co gia tri voi giao dich TRANSFER.
     @Column(name = "to_site_id")
     private Long toSiteId;
 
@@ -72,12 +88,13 @@ public class InvTransactionSerial extends PersistableEntity<Long> {
     @Column(name = "to_lot_id")
     private Long toLotId;
 
-    public static InvTransactionSerial of(
+    /** Tao giao dich GR/ADJ-IN tu serial master dang duoc gan vao chung tu. */
+    public static SerialTransaction of(
             InvTransaction transaction,
             Serial serial,
             String state
     ) {
-        return InvTransactionSerial.builder()
+        return SerialTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(serial.getCompanyId())
                 .headerId(transaction.getInvHeaderId())
@@ -93,12 +110,13 @@ public class InvTransactionSerial extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransactionSerial of(
+    /** Tao reservation GI/GI-RET/ADJ-OUT tu vi tri ton hien tai cua serial. */
+    public static SerialTransaction of(
             InvTransaction transaction,
             SerialInventory inventory,
             String state
     ) {
-        return InvTransactionSerial.builder()
+        return SerialTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(transaction.getCompanyId())
                 .headerId(transaction.getInvHeaderId())
@@ -114,14 +132,18 @@ public class InvTransactionSerial extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransactionSerial ofTransfer(
+    /**
+     * Tao reservation TRANSFER, giu dong thoi snapshot vi tri nguon va dich.
+     * Inventory van o nguon cho den khi approve thanh cong.
+     */
+    public static SerialTransaction ofTransfer(
             SerialInventory inventory,
             LotTransaction source,
             LotTransaction target,
             Long headerId,
             String state
     ) {
-        return InvTransactionSerial.builder()
+        return SerialTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(inventory.getCompanyId())
                 .headerId(headerId)

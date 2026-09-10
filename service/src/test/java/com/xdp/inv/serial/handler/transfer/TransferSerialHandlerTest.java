@@ -2,7 +2,7 @@ package com.xdp.inv.serial.handler.transfer;
 
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
@@ -21,7 +21,7 @@ class TransferSerialHandlerTest {
         TransferSerialHandler handler = new TransferSerialHandler(
                 mock(TransferSerialPlanner.class), mock(SerialInventorySelectionSupport.class),
                 mock(SerialTransactionSupport.class), mock(SerialReservationSupport.class),
-                mock(InvTransactionSerialRepo.class), mock(SerialInventoryRepo.class),
+                mock(SerialTransactionRepo.class), mock(SerialInventoryRepo.class),
                 mock(SerialInventoryCustomRepo.class), mock(EntityManager.class));
 
         assertThat(handler.operation()).isEqualTo(SerialOperation.TRANSFER);

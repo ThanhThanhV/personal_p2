@@ -1,7 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.SerialInventory;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Serial;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
@@ -215,7 +215,7 @@ public class SerialInventoryCustomRepo {
                       AND candidate.state = ?
                       AND NOT EXISTS (
                           SELECT 1
-                          FROM %s.inv_transaction_serial reservation
+                          FROM %s.serial_transaction reservation
                           WHERE reservation.company_id = candidate.company_id
                             AND reservation.serial_id = candidate.serial_id
                             AND reservation.state = ?
@@ -472,12 +472,12 @@ public class SerialInventoryCustomRepo {
     }
 
     /** Chuyen history serial tu DRAFT sang ACTIVE theo JDBC batch. */
-    public int activateTransactionSerials(
+    public int activateSerialTransactions(
             RequestContext context,
-            List<InvTransactionSerial> histories
+            List<SerialTransaction> histories
     ) {
         String sql = """
-                UPDATE %s.inv_transaction_serial
+                UPDATE %s.serial_transaction
                 SET site_id = ?, warehouse_id = ?, location_id = ?, lot_id = ?, state = ?,
                     update_by = ?, modified_date = NOW(), version = version + 1
                 WHERE company_id = ? AND id = ? AND state = ?
@@ -529,15 +529,15 @@ public class SerialInventoryCustomRepo {
     }
 
     /** Ghi lich su dao serial theo JDBC batch, khong insert tung dong. */
-    public void insertTransactionSerials(
+    public void insertSerialTransactions(
             RequestContext context,
-            List<InvTransactionSerial> histories
+            List<SerialTransaction> histories
     ) {
         if (histories.isEmpty()) {
             return;
         }
         String sql = """
-                INSERT INTO %s.inv_transaction_serial (
+                INSERT INTO %s.serial_transaction (
                     id, company_id, header_id, item_id, location_id, lot_id, quantity,
                     serial_id, site_id, state, to_location_id, to_lot_id, to_site_id,
                     to_warehouse_id, transaction_id, warehouse_id,

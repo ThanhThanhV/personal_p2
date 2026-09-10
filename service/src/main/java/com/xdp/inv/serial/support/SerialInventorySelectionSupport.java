@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.SerialInventory;
@@ -100,7 +100,7 @@ public class SerialInventorySelectionSupport {
             RequestContext context,
             List<InvTransaction> transactions,
             Map<Long, Item> itemById,
-            List<InvTransactionSerial> reservations,
+            List<SerialTransaction> reservations,
             List<SerialInventory> inventories
     ) {
         // Approve chi doi chieu serial da giu, tuyet doi khong tu chon serial khac.
@@ -118,8 +118,8 @@ public class SerialInventorySelectionSupport {
 
         Map<Long, List<LotTransaction>> lotsByTransaction = loadLotsByTransaction(
                 context.getCompanyId(), trackedTransactionById.keySet());
-        Map<Long, List<InvTransactionSerial>> reservationsByTransaction = new HashMap<>();
-        for (InvTransactionSerial reservation : reservations) {
+        Map<Long, List<SerialTransaction>> reservationsByTransaction = new HashMap<>();
+        for (SerialTransaction reservation : reservations) {
             if (reservation == null || reservation.getTransactionId() == null) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_issue_reservation_mismatch);
@@ -146,7 +146,7 @@ public class SerialInventorySelectionSupport {
         Map<Long, List<SerialInventory>> result = new HashMap<>();
         for (InvTransaction transaction : trackedTransactionById.values()) {
             int expected = transactionSupport.requireQuantity(transaction.getQuantity());
-            List<InvTransactionSerial> transactionReservations = reservationsByTransaction
+            List<SerialTransaction> transactionReservations = reservationsByTransaction
                     .getOrDefault(transaction.getId(), List.of());
             if (transactionReservations.size() != expected) {
                 throw new BusinessException(
@@ -161,7 +161,7 @@ public class SerialInventorySelectionSupport {
                         Integer::sum);
             }
             List<SerialInventory> selected = new ArrayList<>(expected);
-            for (InvTransactionSerial reservation : transactionReservations) {
+            for (SerialTransaction reservation : transactionReservations) {
                 Long serialId = reservation.getSerialId();
                 SerialInventory inventory = inventoryBySerialId.get(serialId);
                 if (serialId == null || !usedSerialIds.add(serialId)
@@ -266,7 +266,7 @@ public class SerialInventorySelectionSupport {
     private boolean matchesReservation(
             Long companyId,
             InvTransaction transaction,
-            InvTransactionSerial reservation,
+            SerialTransaction reservation,
             SerialInventory inventory
     ) {
         return Objects.equals(companyId, inventory.getCompanyId())
@@ -292,7 +292,7 @@ public class SerialInventorySelectionSupport {
                 inventory.getWarehouseId(), inventory.getLocationId());
     }
 
-    private SerialPosition position(InvTransactionSerial history) {
+    private SerialPosition position(SerialTransaction history) {
         return new SerialPosition(
                 history.getItemId(), transactionSupport.normalizeLotId(history.getLotId()),
                 history.getSiteId(),

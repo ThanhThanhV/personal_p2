@@ -15,8 +15,8 @@ import java.time.Instant;
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(name = "InvTransactionSerialResponse", description = "Một lần serial tham gia giao dịch kho trong lịch sử vòng đời")
-public class InvTransactionSerialResponse extends XDPBaseDTO {
+@Schema(name = "SerialTransactionResponse", description = "Một lần serial tham gia giao dịch kho trong lịch sử vòng đời")
+public class SerialTransactionResponse extends XDPBaseDTO {
 
     @Schema(description = "ID master serial", example = "677134909626881")
     private Long id;

@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.handler.adjust;
 
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
@@ -26,7 +26,7 @@ public class AdjustInSerialHandler extends BaseInboundSerialHandler {
             SerialTransactionSupport transactionSupport,
             InvTransactionRepo transactionRepository,
             SerialRepo serialRepository,
-            InvTransactionSerialRepo transactionSerialRepository,
+            SerialTransactionRepo serialTransactionRepository,
             SerialInventoryCustomRepo serialInventoryCustomRepository,
             SerialReservationSupport reservationSupport,
             SequenceService sequenceService,
@@ -34,7 +34,7 @@ public class AdjustInSerialHandler extends BaseInboundSerialHandler {
             SupplierSerialSupport supplierSerialSupport
     ) {
         super(transactionSupport, transactionRepository, serialRepository,
-                transactionSerialRepository, serialInventoryCustomRepository,
+                serialTransactionRepository, serialInventoryCustomRepository,
                 reservationSupport, sequenceService, entityManager, supplierSerialSupport);
     }
 

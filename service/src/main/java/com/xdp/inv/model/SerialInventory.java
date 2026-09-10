@@ -12,6 +12,15 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 
+/**
+ * Snapshot vi tri ton hien tai cua mot serial.
+ * Bang nay tra loi: "Serial hien co trong kho khong va dang nam tai vi tri nao?".
+ *
+ * <p>Moi serial ACTIVE chi duoc co toi da mot dong inventory. GR/ADJ-IN approve
+ * tao dong; TRANSFER approve cap nhat vi tri; GI/GI-RET/ADJ-OUT approve xoa dong.
+ * Khong dung bang nay lam lich su vi moi bien dong da nam trong
+ * {@code serial_transaction}.</p>
+ */
 @Entity
 @Table(name = "serial_inventory")
 @Getter
@@ -51,10 +60,12 @@ public class SerialInventory extends PersistableEntity<Long> {
     @Column(name = "state", nullable = false)
     private String state;
 
+    /** Moi serial dai dien dung mot don vi nen quantity luon bang 1. */
     @Column(name = "quantity", nullable = false)
     @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
 
+    /** Tao ton ban dau tai vi tri cua transaction GR hoac ADJ-IN da duyet. */
     public static SerialInventory of(
             RequestContext context,
             InvTransaction transaction,
@@ -74,9 +85,10 @@ public class SerialInventory extends PersistableEntity<Long> {
                 .build();
     }
 
+    /** Khoi phuc ton tai vi tri nguon khi DOCUMENT-CANCEL mot chung tu GI. */
     public static SerialInventory of(
             RequestContext context,
-            InvTransactionSerial history
+            SerialTransaction history
     ) {
         return SerialInventory.builder()
                 .id(SnowflakeId.getInstance().nextId())

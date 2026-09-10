@@ -1,8 +1,8 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.response.InvTransactionSerialResponse;
+import com.xdp.inv.dto.response.SerialTransactionResponse;
 import com.xdp.inv.dto.response.SerialByHeaderResponse;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,24 +16,30 @@ import java.util.List;
 import java.util.Set;
 
 @Repository
-public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial, Long> {
+public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long> {
 
-    List<InvTransactionSerial> findByCompanyIdAndTransactionIdAndState(Long companyId,
+    interface LatestActiveTransaction {
+        Long getSerialId();
+
+        String getTransaction();
+    }
+
+    List<SerialTransaction> findByCompanyIdAndTransactionIdAndState(Long companyId,
                                                                           Long transactionId,
                                                                           String state);
 
-    List<InvTransactionSerial> findByCompanyIdAndTransactionIdInAndState(
+    List<SerialTransaction> findByCompanyIdAndTransactionIdInAndState(
             Long companyId, Set<Long> transactionIds, String state);
 
-    List<InvTransactionSerial> findByCompanyIdAndTransactionIdIn(Long companyId, Set<Long> transactionIds);
+    List<SerialTransaction> findByCompanyIdAndTransactionIdIn(Long companyId, Set<Long> transactionIds);
 
-    List<InvTransactionSerial> findByCompanyIdAndHeaderIdAndState(Long companyId, Long headerId, String state);
+    List<SerialTransaction> findByCompanyIdAndHeaderIdAndState(Long companyId, Long headerId, String state);
 
-    List<InvTransactionSerial> findByCompanyIdAndHeaderIdInAndState(
+    List<SerialTransaction> findByCompanyIdAndHeaderIdInAndState(
             Long companyId, Set<Long> headerIds, String state);
 
     @Query("""
-        SELECT NEW com.xdp.inv.dto.response.InvTransactionSerialResponse(
+        SELECT NEW com.xdp.inv.dto.response.SerialTransactionResponse(
             serial.id,
             serial.serialCode,
             ih.code,
@@ -63,7 +69,7 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
             , ih.status
         )
         FROM Serial serial
-        JOIN InvTransactionSerial transaction ON transaction.serialId = serial.id
+        JOIN SerialTransaction transaction ON transaction.serialId = serial.id
         JOIN InvHeader ih ON transaction.headerId = ih.id
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
@@ -76,11 +82,30 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
           AND serial.id = :serialId
         ORDER BY transaction.createDate DESC
         """)
-    List<InvTransactionSerialResponse> getTransactionBySerialId(@Param("companyId") Long companyId, @Param("serialId") Long serialId);
+    List<SerialTransactionResponse> getTransactionBySerialId(@Param("companyId") Long companyId, @Param("serialId") Long serialId);
+
+    /** Doc giao dich ACTIVE cuoi cua ca trang serial bang mot truy van. */
+    @Query(value = """
+            SELECT DISTINCT ON (st.serial_id)
+                   st.serial_id AS serialId,
+                   ih.transaction AS transaction
+            FROM scm_inv_service.serial_transaction st
+            JOIN scm_inv_service.inv_header ih
+              ON ih.id = st.header_id
+             AND ih.company_id = st.company_id
+            WHERE st.company_id = :companyId
+              AND st.serial_id IN (:serialIds)
+              AND st.state = :activeState
+            ORDER BY st.serial_id, st.create_date DESC NULLS LAST, st.id DESC
+            """, nativeQuery = true)
+    List<LatestActiveTransaction> findLatestActiveBySerialIds(
+            @Param("companyId") Long companyId,
+            @Param("serialIds") Set<Long> serialIds,
+            @Param("activeState") String activeState);
 
     @Query("""
             SELECT DISTINCT wts.transactionId
-            FROM InvTransactionSerial wts
+            FROM SerialTransaction wts
             WHERE wts.companyId = :companyId
               AND wts.headerId = :headerId
             """)
@@ -89,7 +114,7 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
     @Modifying
     @Transactional
     @Query("""
-        DELETE FROM InvTransactionSerial wts
+        DELETE FROM SerialTransaction wts
         WHERE wts.companyId = :companyId
           AND wts.transactionId IN :transactionIds
         """)
@@ -99,7 +124,7 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
     @Modifying
     @Transactional
     @Query("""
-        DELETE FROM InvTransactionSerial wts
+        DELETE FROM SerialTransaction wts
         WHERE wts.companyId = :companyId
           AND wts.headerId = :headerId
           AND wts.state = :state
@@ -111,7 +136,7 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
     @Modifying
     @Transactional
     @Query("""
-        DELETE FROM InvTransactionSerial serial
+        DELETE FROM SerialTransaction serial
         WHERE serial.companyId = :companyId
           AND serial.id IN :ids
         """)

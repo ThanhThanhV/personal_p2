@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.handler.cancel_document;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.InvTransactionSerial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
@@ -42,10 +42,10 @@ public class GISerialCancelDocumentHandler {
             return;
         }
         List<SerialInventory> inventoriesToRestore = new ArrayList<>(data.serialIds().size());
-        List<InvTransactionSerial> reverseHistories = new ArrayList<>(data.serialIds().size());
+        List<SerialTransaction> reverseHistories = new ArrayList<>(data.serialIds().size());
         for (InvHeaderDTO cancelHeader : data.cancelHeaderById().values()) {
             Long sourceHeaderId = data.sourceHeaderIdByCancelHeader().get(cancelHeader.getId());
-            for (InvTransactionSerial sourceHistory : data.historiesByHeader()
+            for (SerialTransaction sourceHistory : data.historiesByHeader()
                     .getOrDefault(sourceHeaderId, List.of())) {
                 InvTransaction cancelTransaction = reversalSupport.requireCancelTransaction(
                         data, cancelHeader, sourceHistory);
@@ -68,7 +68,7 @@ public class GISerialCancelDocumentHandler {
                     ValidationCode.serial_validate_cancel_inventory_exists,
                     inventoriesToRestore.getFirst().getSerialId());
         }
-        serialInventoryCustomRepository.insertTransactionSerials(context, reverseHistories);
+        serialInventoryCustomRepository.insertSerialTransactions(context, reverseHistories);
     }
 
 }

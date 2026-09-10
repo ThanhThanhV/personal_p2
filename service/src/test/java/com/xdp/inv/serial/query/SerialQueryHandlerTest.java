@@ -1,12 +1,12 @@
 package com.xdp.inv.serial.query;
 
 import com.xdp.inv.dto.filter.SerialFilter;
-import com.xdp.inv.dto.response.InvTransactionSerialResponse;
+import com.xdp.inv.dto.response.SerialTransactionResponse;
 import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.model.Serial;
-import com.xdp.inv.repository.InvTransactionSerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -21,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
@@ -31,7 +32,7 @@ class SerialQueryHandlerTest {
 
     @Mock SerialRepo serialRepository;
     @Mock SerialInventoryRepo serialInventoryRepository;
-    @Mock InvTransactionSerialRepo transactionSerialRepository;
+    @Mock SerialTransactionRepo serialTransactionRepository;
     @InjectMocks SerialQueryHandler service;
 
     @Test
@@ -44,6 +45,42 @@ class SerialQueryHandlerTest {
         assertThat(service.search(context, null, pageable)).isSameAs(expected);
 
         verify(serialRepository).search(137L, "#", "#", pageable);
+    }
+
+    @Test
+    void searchDoiChieuLichSuCuoiTheoTapDeTinhDungLifecycle() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        PageRequest pageable = PageRequest.of(0, 20);
+        SerialSummaryResponse issued = SerialSummaryResponse.builder()
+                .id(20L).state("ACTIVE").inStock(false).reserved(false)
+                .sourceTransactionId(10L).build();
+        SerialSummaryResponse invalid = SerialSummaryResponse.builder()
+                .id(21L).state("ACTIVE").inStock(false).reserved(false)
+                .sourceTransactionId(11L).build();
+        Page<SerialSummaryResponse> page = new PageImpl<>(List.of(issued, invalid));
+        SerialTransactionRepo.LatestActiveTransaction latestIssue =
+                new SerialTransactionRepo.LatestActiveTransaction() {
+                    @Override
+                    public Long getSerialId() {
+                        return 20L;
+                    }
+
+                    @Override
+                    public String getTransaction() {
+                        return "GI";
+                    }
+                };
+        when(serialRepository.search(137L, "#", "#", pageable)).thenReturn(page);
+        when(serialTransactionRepository.findLatestActiveBySerialIds(
+                137L, Set.of(20L, 21L), "ACTIVE"))
+                .thenReturn(List.of(latestIssue));
+
+        Page<SerialSummaryResponse> result = service.search(context, null, pageable);
+
+        assertThat(result.getContent().get(0).getLifecycleStatus()).isEqualTo("OUT_OF_STOCK");
+        assertThat(result.getContent().get(1).getLifecycleStatus()).isEqualTo("INCONSISTENT");
+        verify(serialTransactionRepository).findLatestActiveBySerialIds(
+                137L, Set.of(20L, 21L), "ACTIVE");
     }
 
     @Test
@@ -70,12 +107,12 @@ class SerialQueryHandlerTest {
         RequestContext context = RequestContext.of(137L, "tester");
         SerialInventory inventory = SerialInventory.builder().id(1L).serialId(20L).build();
         Serial serial = Serial.builder().id(20L).serialCode("SN-20").state("ACTIVE").build();
-        List<InvTransactionSerialResponse> histories = List.of(
-                new InvTransactionSerialResponse());
+        List<SerialTransactionResponse> histories = List.of(
+                new SerialTransactionResponse());
         when(serialRepository.findByCompanyIdAndId(137L, 20L)).thenReturn(Optional.of(serial));
         when(serialInventoryRepository.findByCompanyIdAndSerialId(137L, 20L))
                 .thenReturn(Optional.of(inventory));
-        when(transactionSerialRepository.getTransactionBySerialId(137L, 20L))
+        when(serialTransactionRepository.getTransactionBySerialId(137L, 20L))
                 .thenReturn(histories);
 
         var result = service.details(context, 20L);
@@ -90,13 +127,13 @@ class SerialQueryHandlerTest {
     void detailsNhanBietSerialDaXuatHetKho() {
         RequestContext context = RequestContext.of(137L, "tester");
         Serial serial = Serial.builder().id(20L).serialCode("SN-20").state("ACTIVE").build();
-        InvTransactionSerialResponse issued = new InvTransactionSerialResponse();
+        SerialTransactionResponse issued = new SerialTransactionResponse();
         issued.setTransaction("GI");
         issued.setHistoryState("ACTIVE");
         when(serialRepository.findByCompanyIdAndId(137L, 20L)).thenReturn(Optional.of(serial));
         when(serialInventoryRepository.findByCompanyIdAndSerialId(137L, 20L))
                 .thenReturn(Optional.empty());
-        when(transactionSerialRepository.getTransactionBySerialId(137L, 20L))
+        when(serialTransactionRepository.getTransactionBySerialId(137L, 20L))
                 .thenReturn(List.of(issued));
 
         var result = service.details(context, 20L);
@@ -114,7 +151,7 @@ class SerialQueryHandlerTest {
         when(serialRepository.findByCompanyIdAndId(137L, 21L)).thenReturn(Optional.of(serial));
         when(serialInventoryRepository.findByCompanyIdAndSerialId(137L, 21L))
                 .thenReturn(Optional.empty());
-        when(transactionSerialRepository.getTransactionBySerialId(137L, 21L))
+        when(serialTransactionRepository.getTransactionBySerialId(137L, 21L))
                 .thenReturn(List.of());
 
         var result = service.details(context, 21L);
