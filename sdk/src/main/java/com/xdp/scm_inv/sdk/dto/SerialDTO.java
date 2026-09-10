@@ -25,5 +25,11 @@ public class SerialDTO {
     @Schema(description = "Mã serial nhà cung cấp; chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang", example = "SUP-IMEI-0001", requiredMode = Schema.RequiredMode.REQUIRED)
     private String serialCode;
 
+    @Schema(description = "ID đối chiếu của dòng giao dịch; dùng khi cùng vật tư xuất hiện trên nhiều dòng", example = "101")
+    private Long transactionCheckId;
+
+    @Schema(description = "Mã lô cần gắn serial; dùng khi một vật tư được nhập vào nhiều lô", example = "LOT-2026-001")
+    private String lotCode;
+
 
 }

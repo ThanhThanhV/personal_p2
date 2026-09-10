@@ -11,6 +11,8 @@ import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
+import com.xdp.inv.serial.support.SerialItemPolicy;
+import com.xdp.inv.serial.support.SupplierSerialSupport;
 import com.xdp.inv.service.support.SequenceService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -55,11 +57,11 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
     private final SerialReservationSupport reservationSupport;
     private final SequenceService sequenceService;
     private final EntityManager entityManager;
+    private final SupplierSerialSupport supplierSerialSupport;
 
     @Override
     public void create(RequestContext context, Long headerId) {
-        // Vi du GR quantity=2: tao 2 master DRAFT va 2 history DRAFT.
-        // Slot supplier chua can co ma that; ma duoc gan boi import truoc approve.
+        // System tao ma ngay. Supplier claim master da import truoc theo item va quantity.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
         persistNewSlots(context, transactions);
@@ -99,26 +101,25 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
 
     @Override
     public void cancel(RequestContext context, Long headerId) {
-        // Vi du GR DRAFT co SN001/SN002: cancel xoa ca 2 history va 2 master.
-        // Day khong phai DOCUMENT-CANCEL, vi vay khong tao history dao.
+        // Supplier duoc tra ve pool; system DRAFT moi bi xoa master.
         List<InvTransactionSerial> drafts = reservationSupport.loadDrafts(
                 context.getCompanyId(), headerId);
         if (drafts.isEmpty()) {
             return;
         }
-        reservationSupport.release(context, headerId);
         Set<Long> serialIds = drafts.stream()
                 .map(InvTransactionSerial::getSerialId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        if (!serialIds.isEmpty()) {
-            serialRepository.deleteByCompanyIdAndIdIn(context.getCompanyId(), serialIds);
-        }
+        List<Serial> serials = serialIds.isEmpty() ? List.of()
+                : serialRepository.findAllByCompanyIdAndIdIn(context.getCompanyId(), serialIds);
+        reservationSupport.release(context, headerId);
+        releaseOrDelete(context, headerId, serials);
     }
 
     @Override
     public void approve(RequestContext context, Long headerId) {
-        // Serial system: cap ma tu sequence. Serial supplier: bat buoc da import ma.
+        // Ma system da duoc cap luc tao draft; supplier da duoc claim tu pool.
         // Approve quantity=2 se activate 2 master, 2 history va tao 2 inventory.
         // Doc toan bo snapshot truoc batch dau tien de loi bat ky dong nao cung rollback.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
@@ -146,25 +147,12 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         historiesByTransaction.values().stream().flatMap(Collection::stream)
                 .forEach(entityManager::detach);
 
-        // Cap mot dai ma cho ca phieu, khong goi sequence tung serial.
-        int generatedQuantity = transactions.stream()
-                .filter(transaction -> {
-                    Item item = transactionSupport.requireItem(transaction, itemById);
-                    return Boolean.TRUE.equals(item.getSerialRequired())
-                            && Boolean.TRUE.equals(item.getSystemSerial());
-                })
-                .mapToInt(transaction -> serialsByTransaction
-                        .getOrDefault(transaction.getId(), List.of()).size())
-                .sum();
-        Iterator<String> generatedCodes = sequenceService.nextSerialCodes(
-                context.getCompanyId(), SERIAL_PREFIX, generatedQuantity).iterator();
-
         List<Serial> serialsToActivate = new ArrayList<>();
         List<InvTransactionSerial> historiesToActivate = new ArrayList<>();
         List<SerialInventory> inventoriesToCreate = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+            if (!SerialItemPolicy.requiresSerial(item)) {
                 continue;
             }
             List<Serial> draftSerials = serialsByTransaction
@@ -183,9 +171,7 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
                         transaction.getId());
             }
             for (Serial serial : draftSerials) {
-                if (Boolean.TRUE.equals(item.getSystemSerial())) {
-                    serial.setSerialCode(generatedCodes.next());
-                } else if (serial.getSerialCode() == null || serial.getSerialCode().isBlank()) {
+                if (serial.getSerialCode() == null || serial.getSerialCode().isBlank()) {
                     throw new BusinessException(
                             ValidationCode.serial_validate_receipt_supplier_code_required,
                             item.getCode());
@@ -272,14 +258,19 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
                     context.getCompanyId(), historyIdsToDelete);
         }
         if (!serialIdsToDelete.isEmpty()) {
-            serialRepository.deleteByCompanyIdAndIdIn(context.getCompanyId(), serialIdsToDelete);
+            List<Serial> serials = serialRepository.findAllByCompanyIdAndIdIn(
+                    context.getCompanyId(), serialIdsToDelete);
+            releaseOrDelete(context, null, serials);
         }
     }
 
     private void deleteByTransactionIds(RequestContext context, Set<Long> transactionIds) {
-        serialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), transactionIds);
+        List<Serial> serials = serialRepository
+                .findByCompanyIdAndSourceTransactionIdInAndState(
+                        context.getCompanyId(), transactionIds, SerialState.DRAFT.getValue());
         transactionSerialRepository.deleteByCompanyIdAndTransactionIdIn(
                 context.getCompanyId(), transactionIds);
+        releaseOrDelete(context, null, serials);
     }
 
     private void persistNewSlots(RequestContext context, List<InvTransaction> transactions) {
@@ -290,17 +281,26 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
                 context.getCompanyId(), transactions);
         List<Serial> serials = new ArrayList<>();
         List<InvTransactionSerial> histories = new ArrayList<>();
+        int systemQuantity = transactions.stream()
+                .filter(transaction -> SerialItemPolicy.usesSystemSerial(itemById.get(transaction.getItemId())))
+                .mapToInt(transaction -> transactionSupport.requireQuantity(transaction.getQuantity()))
+                .sum();
+        Iterator<String> generatedCodes = systemQuantity == 0
+                ? List.<String>of().iterator()
+                : sequenceService.nextSerialCodes(
+                context.getCompanyId(), SERIAL_PREFIX, systemQuantity).iterator();
         // Vong lap chi tao entity trong bo nho; hai lenh cuoi moi ghi DB theo batch.
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+            if (!SerialItemPolicy.usesSystemSerial(item)) {
                 continue;
             }
             int quantity = transactionSupport.requireQuantity(transaction.getQuantity());
             for (int index = 0; index < quantity; index++) {
-                // Tao vi tri serial nhap kho, ma that duoc gan khi import hoac phe duyet.
+                // Ma system ton tai ngay khi luu GR de UI co the xem va in tem.
                 Serial serial = Serial.of(
-                        context, transaction, item, null, null, SerialState.DRAFT.getValue());
+                        context, transaction, item, generatedCodes.next(), null,
+                        SerialState.DRAFT.getValue());
                 serials.add(serial);
                 histories.add(InvTransactionSerial.of(
                         transaction, serial, SerialState.DRAFT.getValue()));
@@ -308,6 +308,27 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         }
         serialInventoryCustomRepository.insertSerials(context, serials);
         reservationSupport.reserve(context, histories);
+        supplierSerialSupport.claimAvailable(context, transactions, itemById);
+    }
+
+    private void releaseOrDelete(
+            RequestContext context,
+            Long headerId,
+            List<Serial> serials
+    ) {
+        List<Serial> supplier = serials.stream()
+                .filter(serial -> com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType.SUPPLIER
+                        .getValue().equals(serial.getSourceType()))
+                .toList();
+        List<Serial> system = serials.stream()
+                .filter(serial -> !com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType.SUPPLIER
+                        .getValue().equals(serial.getSourceType()))
+                .toList();
+        supplierSerialSupport.release(context, supplier, headerId);
+        if (!system.isEmpty()) {
+            serialRepository.deleteByCompanyIdAndIdIn(context.getCompanyId(), system.stream()
+                    .map(Serial::getId).collect(Collectors.toSet()));
+        }
     }
 
     private void activateSerials(
@@ -331,4 +352,3 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         }
     }
 }
-

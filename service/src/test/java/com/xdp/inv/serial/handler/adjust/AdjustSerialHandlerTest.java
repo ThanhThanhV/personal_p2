@@ -26,7 +26,8 @@ class AdjustSerialHandlerTest {
                 mock(SerialTransactionSupport.class), mock(InvTransactionRepo.class),
                 mock(SerialRepo.class), mock(InvTransactionSerialRepo.class),
                 mock(SerialInventoryCustomRepo.class), mock(SerialReservationSupport.class),
-                mock(SequenceService.class), mock(EntityManager.class));
+                mock(SequenceService.class), mock(EntityManager.class),
+                mock(com.xdp.inv.serial.support.SupplierSerialSupport.class));
 
         assertThat(handler).isInstanceOf(BaseInboundSerialHandler.class);
         assertThat(handler.operation()).isEqualTo(SerialOperation.ADJ_IN);

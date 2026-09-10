@@ -109,7 +109,7 @@ public class SerialController {
     @PostMapping("/import")
     @Operation(
             summary = "Import serial nhà cung cấp cho phiếu nhập kho",
-            description = "Gán danh sách mã serial nhà cung cấp vào các slot serial DRAFT của phiếu GR. Payload phải chứa đầy đủ serial của các vật tư do nhà cung cấp cấp mã.",
+            description = "Không truyền headerId để tạo trước master supplier DRAFT. Truyền headerId để map danh sách master đã import vào phiếu GR hoặc ADJ-IN.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Kết quả import serial",

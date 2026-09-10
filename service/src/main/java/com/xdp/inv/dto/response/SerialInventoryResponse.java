@@ -45,7 +45,7 @@ public class SerialInventoryResponse extends XDPBaseDTO {
 
     public static SerialInventoryResponse from(SerialInventory inventory) {
         if (inventory == null || inventory.getId() == null) {
-            return SerialInventoryResponse.builder().build();
+            return null;
         }
         return SerialInventoryResponse.builder()
                 .id(inventory.getId())

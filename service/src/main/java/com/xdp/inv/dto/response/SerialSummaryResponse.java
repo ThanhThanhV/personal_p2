@@ -52,4 +52,13 @@ public class SerialSummaryResponse extends XDPBaseDTO {
     @Schema(description = "Trạng thái master serial", allowableValues = {"DRAFT", "ACTIVE", "CANCELLED"}, example = "ACTIVE")
     private String state;
 
+    @Schema(description = "Trạng thái nghiệp vụ tổng hợp", allowableValues = {"PRE_REGISTERED", "PENDING_RECEIPT", "IN_STOCK", "RESERVED", "OUT_OF_STOCK", "CANCELLED", "INCONSISTENT"})
+    private String lifecycleStatus;
+
+    @Schema(description = "Serial hiện có trong kho")
+    private Boolean inStock;
+
+    @Schema(description = "Serial đang được phiếu nháp giữ")
+    private Boolean reserved;
+
 }

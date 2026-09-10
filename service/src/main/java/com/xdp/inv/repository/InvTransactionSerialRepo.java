@@ -55,6 +55,12 @@ public interface InvTransactionSerialRepo extends BaseRepo<InvTransactionSerial,
             transaction.toLocationId,
             transaction.toLotId,
             toLot.code
+            , transaction.headerId
+            , ih.transType
+            , ih.refCode
+            , ih.refType
+            , transaction.state
+            , ih.status
         )
         FROM Serial serial
         JOIN InvTransactionSerial transaction ON transaction.serialId = serial.id

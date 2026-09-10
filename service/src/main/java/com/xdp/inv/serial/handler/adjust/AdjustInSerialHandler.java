@@ -8,6 +8,7 @@ import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.serial.handler.BaseInboundSerialHandler;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
+import com.xdp.inv.serial.support.SupplierSerialSupport;
 import com.xdp.inv.service.support.SequenceService;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
@@ -29,11 +30,12 @@ public class AdjustInSerialHandler extends BaseInboundSerialHandler {
             SerialInventoryCustomRepo serialInventoryCustomRepository,
             SerialReservationSupport reservationSupport,
             SequenceService sequenceService,
-            EntityManager entityManager
+            EntityManager entityManager,
+            SupplierSerialSupport supplierSerialSupport
     ) {
         super(transactionSupport, transactionRepository, serialRepository,
                 transactionSerialRepository, serialInventoryCustomRepository,
-                reservationSupport, sequenceService, entityManager);
+                reservationSupport, sequenceService, entityManager, supplierSerialSupport);
     }
 
     @Override

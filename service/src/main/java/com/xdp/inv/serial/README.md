@@ -155,7 +155,7 @@ Mỗi serial luôn đại diện đúng một đơn vị hàng hóa, vì vậy q
 ### Create
 
 `GRSerialHandler` tải toàn bộ transaction và item theo tập. Với mỗi
-item quản lý serial, service tạo đúng số slot theo quantity:
+item quản lý serial, service tạo đúng số định danh theo quantity:
 
 ```text
 GR quantity = 2
@@ -163,7 +163,8 @@ GR quantity = 2
 -> 2 inv_transaction_serial DRAFT
 ```
 
-Serial hệ thống và serial nhà cung cấp đều có slot từ bước này. Serial nhà cung
+Serial system được sinh master có mã ngay; serial nhà cung cấp claim master từ
+pool đã import trước. Cả hai đều có history DRAFT từ bước này. Serial nhà cung
 cấp có thể chưa có mã thật cho đến khi import.
 
 ### Update
@@ -181,27 +182,35 @@ Các thao tác xóa và ghi chạy theo tập hoặc batch, không gọi reposit
 Hủy GR chưa duyệt sẽ:
 
 - xóa history `DRAFT`;
-- xóa serial master `DRAFT` tương ứng;
+- trả master supplier về pool chưa gắn chứng từ;
+- chỉ xóa master `DRAFT` do hệ thống tự sinh;
 - không tạo hoặc thay đổi `serial_inventory`.
 
 ### Import serial nhà cung cấp
 
-`SerialImportHandler` nhận toàn bộ danh sách mã supplier của phiếu GR hoặc ADJ-IN:
+`SerialImportHandler` hỗ trợ hai chế độ trên cùng API:
+
+- không có `headerId`: tạo trước master supplier từ `itemCode + serialCode`;
+- có `headerId`: map snapshot master supplier đã import vào GR hoặc ADJ-IN.
+
+Quy tắc xử lý:
 
 - trim hai đầu và chuyển sang chữ hoa;
 - từ chối khoảng trắng bên trong và ký tự không hợp lệ;
 - kiểm tra thiếu, thừa hoặc trùng mã;
-- chỉ chấp nhận item `serialRequired=true` và `systemSerial=false`;
-- import lại sẽ xóa mã cũ bằng batch rồi gán tập mã mới bằng batch trong cùng
-  transaction.
+- item `supplierSerialRequired=true` claim master supplier đã tạo trước;
+- item không tích supplier được cấp nguyên một dải mã system ngay khi lưu GR;
+- `transactionCheckId` và `lotCode` cho phép map chính xác khi cùng item có nhiều dòng;
+- claim/release dùng update có điều kiện và kiểm tra số dòng ảnh hưởng, không dùng
+  pessimistic lock.
 
 ### Approve
 
 Nhánh approve trong `GRSerialHandler`:
 
 1. Tải transaction, item, serial và history theo tập.
-2. Cấp một dải sequence cho toàn bộ serial system của phiếu.
-3. Kiểm tra serial supplier đã có mã thật.
+2. Kiểm tra mọi master system/supplier đã có mã thật từ bước tạo hoặc import.
+3. Đối chiếu version để phát hiện create/import/approve đồng thời.
 4. Chuyển master và history sang `ACTIVE` bằng batch.
 5. Tạo `serial_inventory` tại đúng vị trí nhập bằng batch.
 
@@ -495,3 +504,21 @@ Mỗi field có mô tả, ví dụ và tập giá trị cho enum/state khi áp d
 API chi tiết không trả trực tiếp entity persistence. `serial_inventory` được map
 sang `SerialInventoryResponse` trước khi ra contract; tên field JSON hiện tại được
 giữ nguyên để không ảnh hưởng UI cũ.
+
+### Trạng thái vòng đời dùng để vận hành
+
+API search và details tổng hợp trạng thái từ ba bảng, không lưu thêm cột dẫn xuất:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| `PRE_REGISTERED` | Master supplier đã import, chưa gắn GR |
+| `PENDING_RECEIPT` | Đã gắn phiếu tăng tồn DRAFT, chưa có inventory |
+| `IN_STOCK` | Có đúng một `serial_inventory` AVAILABLE |
+| `RESERVED` | Còn inventory nhưng đang có GI/TRANSFER/ADJ-OUT DRAFT giữ |
+| `OUT_OF_STOCK` | Master ACTIVE, không còn inventory sau giao dịch giảm tồn |
+| `CANCELLED` | Master đã bị DOCUMENT-CANCEL GR hủy |
+| `INCONSISTENT` | Tổ hợp master, history và inventory không hợp lệ |
+
+Một serial chỉ được coi là đã hết kho khi master `ACTIVE`, không còn inventory và
+lịch sử ACTIVE cuối là GI/GI-RET/ADJ-OUT. Không được chỉ kiểm tra inventory null vì
+supplier vừa import và GR chờ duyệt cũng chưa có inventory.

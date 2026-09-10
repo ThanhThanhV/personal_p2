@@ -82,4 +82,22 @@ public class InvTransactionSerialResponse extends XDPBaseDTO {
 
     @Schema(description = "Mã lô đích; chỉ có với TRANSFER", example = "LOT-B")
     private String toLotCode;
+
+    @Schema(description = "ID đầu phiếu kho", example = "7001")
+    private Long headerId;
+
+    @Schema(description = "Loại nghiệp vụ chi tiết", example = "GI-RET")
+    private String transType;
+
+    @Schema(description = "Mã chứng từ tham chiếu", example = "PO-001")
+    private String refCode;
+
+    @Schema(description = "Loại chứng từ tham chiếu", example = "PO")
+    private String refType;
+
+    @Schema(description = "Trạng thái lịch sử serial", allowableValues = {"DRAFT", "ACTIVE", "CANCELLED"})
+    private String historyState;
+
+    @Schema(description = "Trạng thái đầu phiếu kho", example = "1")
+    private Integer headerStatus;
 }

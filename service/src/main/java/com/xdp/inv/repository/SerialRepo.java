@@ -13,11 +13,34 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 
 @Repository
 public interface SerialRepo extends BaseRepo<Serial, Long> {
+
+    Optional<Serial> findByCompanyIdAndId(Long companyId, Long id);
+
+    @Query("""
+        SELECT serial
+        FROM Serial serial
+        WHERE serial.companyId = :companyId
+          AND UPPER(TRIM(serial.serialCode)) IN :serialCodes
+        """)
+    List<Serial> findByCompanyIdAndNormalizedSerialCodeIn(
+            @Param("companyId") Long companyId,
+            @Param("serialCodes") Set<String> serialCodes);
+
+    @Query("""
+        SELECT serial
+        FROM Serial serial
+        WHERE serial.companyId = :companyId
+          AND serial.id IN :serialIds
+        """)
+    List<Serial> findAllByCompanyIdAndIdIn(
+            @Param("companyId") Long companyId,
+            @Param("serialIds") Set<Long> serialIds);
 
     @Query("""
         SELECT NEW com.xdp.inv.dto.response.SerialSummaryResponse(
@@ -32,10 +55,24 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
             site.code,
             w.id,
             w.code,
-            serial.state
+            serial.state,
+            CASE
+                WHEN serial.state = 'CANCELLED' THEN 'CANCELLED'
+                WHEN serial.state = 'DRAFT' AND serial.sourceTransactionId IS NULL THEN 'PRE_REGISTERED'
+                WHEN serial.state = 'DRAFT' THEN 'PENDING_RECEIPT'
+                WHEN inventory.id IS NOT NULL AND reservation.id IS NOT NULL THEN 'RESERVED'
+                WHEN inventory.id IS NOT NULL THEN 'IN_STOCK'
+                WHEN serial.state = 'ACTIVE' THEN 'OUT_OF_STOCK'
+                ELSE 'INCONSISTENT'
+            END,
+            CASE WHEN inventory.id IS NOT NULL THEN true ELSE false END,
+            CASE WHEN reservation.id IS NOT NULL THEN true ELSE false END
         )
         FROM Serial serial
         LEFT JOIN SerialInventory inventory ON inventory.serialId = serial.id
+            AND inventory.companyId = serial.companyId
+        LEFT JOIN InvTransactionSerial reservation ON reservation.serialId = serial.id
+            AND reservation.companyId = serial.companyId AND reservation.state = 'DRAFT'
         LEFT JOIN Item i ON i.id = serial.itemId
         LEFT JOIN Warehouse w ON w.id = inventory.warehouseId
         LEFT JOIN Site site ON site.id = inventory.siteId

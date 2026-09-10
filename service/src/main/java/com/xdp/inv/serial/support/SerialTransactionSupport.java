@@ -25,6 +25,21 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SerialTransactionSupport {
 
+    public static int requireWholeQuantity(java.math.BigDecimal quantity) {
+        if (quantity == null) {
+            throw new BusinessException(ValidationCode.serial_validate_required_quantity);
+        }
+        try {
+            int value = quantity.intValueExact();
+            if (value <= 0) {
+                throw new BusinessException(ValidationCode.serial_validate_invalid_quantity_positive);
+            }
+            return value;
+        } catch (ArithmeticException exception) {
+            throw new BusinessException(ValidationCode.serial_validate_invalid_quantity_integer);
+        }
+    }
+
     private final InvTransactionRepo transactionRepository;
     private final ItemRepo itemRepository;
 

@@ -268,6 +268,9 @@ public class InvHeaderService {
         }
 
         InvHeaderDTO dto = request.getHeader();
+        if (ObjectUtils.isNotEmpty(request.getSerials()) && ObjectUtils.isEmpty(dto.getSerials())) {
+            dto.setSerials(request.getSerials());
+        }
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
         dto.setExchangeRate(BigDecimal.ONE);
@@ -303,8 +306,11 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
+        if (request.getItem() != null) {
+            dto.setTransactions(request.getItem().getTransactions());
+        }
 
-        createSerial(context, header);
+        serialFacade.create(context, dto);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -420,6 +426,9 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
         InvHeaderDTO dto = request.getHeader();
+        if (ObjectUtils.isNotEmpty(request.getSerials()) && ObjectUtils.isEmpty(dto.getSerials())) {
+            dto.setSerials(request.getSerials());
+        }
         InvHeader entity = findByIdInternal(context, id);
         rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
@@ -447,7 +456,12 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
         lotTransactionRepo.flush();
-        updateSerial(context, entity);
+        dto.setId(entity.getId());
+        dto.setTransaction(entity.getTransaction());
+        if (request.getItem() != null) {
+            dto.setTransactions(request.getItem().getTransactions());
+        }
+        serialFacade.update(context, dto);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 

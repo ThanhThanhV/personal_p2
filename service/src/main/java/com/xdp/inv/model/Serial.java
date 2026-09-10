@@ -64,10 +64,24 @@ public class Serial extends PersistableEntity<Long> {
         serial.setSupplierSerialCode(supplierSerialCode);
         serial.setSourceTransactionId(transaction.getId());
         serial.setSourceTransactionCode(transaction.getCode());
-        serial.setSourceType(Boolean.TRUE.equals(item.getSystemSerial())
-                ? SerialSourceType.SYSTEM.getValue()
-                : SerialSourceType.SUPPLIER.getValue());
+        serial.setSourceType(com.xdp.inv.serial.support.SerialItemPolicy.usesSupplierSerial(item)
+                ? SerialSourceType.SUPPLIER.getValue()
+                : SerialSourceType.SYSTEM.getValue());
         serial.setState(state);
+        return serial;
+    }
+
+    /** Tao master supplier doc lap, chua thuoc mot chung tu kho nao. */
+    public static Serial supplier(RequestContext context, Item item, String serialCode) {
+        Serial serial = new Serial();
+        serial.setId(SnowflakeId.getInstance().nextId());
+        serial.setCompanyId(context.getCompanyId());
+        serial.setItemId(item.getId());
+        serial.setItemCode(item.getCode());
+        serial.setSerialCode(serialCode);
+        serial.setSupplierSerialCode(serialCode);
+        serial.setSourceType(SerialSourceType.SUPPLIER.getValue());
+        serial.setState(com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState.DRAFT.getValue());
         return serial;
     }
 

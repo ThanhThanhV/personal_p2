@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.InvTransactionSerialResponse;
 import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
 import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.Serial;
 import com.xdp.inv.repository.InvTransactionSerialRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
@@ -68,8 +69,10 @@ class SerialQueryHandlerTest {
     void detailsTraTonVaLichSuTheoDungCompany() {
         RequestContext context = RequestContext.of(137L, "tester");
         SerialInventory inventory = SerialInventory.builder().id(1L).serialId(20L).build();
+        Serial serial = Serial.builder().id(20L).serialCode("SN-20").state("ACTIVE").build();
         List<InvTransactionSerialResponse> histories = List.of(
                 new InvTransactionSerialResponse());
+        when(serialRepository.findByCompanyIdAndId(137L, 20L)).thenReturn(Optional.of(serial));
         when(serialInventoryRepository.findByCompanyIdAndSerialId(137L, 20L))
                 .thenReturn(Optional.of(inventory));
         when(transactionSerialRepository.getTransactionBySerialId(137L, 20L))
@@ -80,20 +83,43 @@ class SerialQueryHandlerTest {
         assertThat(result.getInventory().getId()).isEqualTo(inventory.getId());
         assertThat(result.getInventory().getSerialId()).isEqualTo(inventory.getSerialId());
         assertThat(result.getTransactionSerials()).isSameAs(histories);
+        assertThat(result.getLifecycleStatus()).isEqualTo("IN_STOCK");
     }
 
     @Test
-    void detailsTraDtoRongKhiSerialKhongConTonKho() {
+    void detailsNhanBietSerialDaXuatHetKho() {
         RequestContext context = RequestContext.of(137L, "tester");
+        Serial serial = Serial.builder().id(20L).serialCode("SN-20").state("ACTIVE").build();
+        InvTransactionSerialResponse issued = new InvTransactionSerialResponse();
+        issued.setTransaction("GI");
+        issued.setHistoryState("ACTIVE");
+        when(serialRepository.findByCompanyIdAndId(137L, 20L)).thenReturn(Optional.of(serial));
         when(serialInventoryRepository.findByCompanyIdAndSerialId(137L, 20L))
                 .thenReturn(Optional.empty());
         when(transactionSerialRepository.getTransactionBySerialId(137L, 20L))
-                .thenReturn(List.of());
+                .thenReturn(List.of(issued));
 
         var result = service.details(context, 20L);
 
-        assertThat(result.getInventory()).isNotNull();
-        assertThat(result.getInventory().getSerialId()).isNull();
-        assertThat(result.getTransactionSerials()).isEmpty();
+        assertThat(result.getInventory()).isNull();
+        assertThat(result.isInStock()).isFalse();
+        assertThat(result.getLifecycleStatus()).isEqualTo("OUT_OF_STOCK");
+    }
+
+    @Test
+    void detailsNhanBietMasterSupplierChuaDuocGanGr() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        Serial serial = Serial.builder().id(21L).serialCode("SUP-21")
+                .sourceType("supplier").state("DRAFT").build();
+        when(serialRepository.findByCompanyIdAndId(137L, 21L)).thenReturn(Optional.of(serial));
+        when(serialInventoryRepository.findByCompanyIdAndSerialId(137L, 21L))
+                .thenReturn(Optional.empty());
+        when(transactionSerialRepository.getTransactionBySerialId(137L, 21L))
+                .thenReturn(List.of());
+
+        var result = service.details(context, 21L);
+
+        assertThat(result.getLifecycleStatus()).isEqualTo("PRE_REGISTERED");
+        assertThat(result.isDataValid()).isTrue();
     }
 }

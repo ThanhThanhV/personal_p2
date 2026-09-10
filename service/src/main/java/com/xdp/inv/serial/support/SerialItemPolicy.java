@@ -1,0 +1,29 @@
+package com.xdp.inv.serial.support;
+
+import com.xdp.inv.model.Item;
+
+/**
+ * Quy tac chon nguon serial tu cau hinh Item.
+ *
+ * <p>supplierSerialRequired la cau hinh chinh. systemSerial=false duoc giu lam
+ * fallback cho du lieu cu da tao truoc khi co cau hinh supplier ro rang.</p>
+ */
+public final class SerialItemPolicy {
+
+    private SerialItemPolicy() {
+    }
+
+    public static boolean requiresSerial(Item item) {
+        return item != null && Boolean.TRUE.equals(item.getSerialRequired());
+    }
+
+    public static boolean usesSupplierSerial(Item item) {
+        return requiresSerial(item)
+                && (Boolean.TRUE.equals(item.getSupplierSerialRequired())
+                || Boolean.FALSE.equals(item.getSystemSerial()));
+    }
+
+    public static boolean usesSystemSerial(Item item) {
+        return requiresSerial(item) && !usesSupplierSerial(item);
+    }
+}

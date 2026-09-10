@@ -23,6 +23,7 @@ import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.xdp.inv.utils.ValidateUtils.resolveMessage;
@@ -60,6 +61,105 @@ public class SerialInventoryCustomRepo {
             Long targetWarehouseId,
             Long targetLocationId
     ) {
+    }
+
+    /** Lay pool supplier chua duoc phieu nao claim theo tung item trong mot query. */
+    public List<Serial> findUnclaimedSupplierSerials(
+            RequestContext context,
+            Map<Long, Integer> requiredByItem
+    ) {
+        if (requiredByItem.isEmpty()) {
+            return List.of();
+        }
+        requireTransaction();
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String values = String.join(", ", java.util.Collections.nCopies(
+                requiredByItem.size(), "(?, ?)"));
+        String sql = """
+                WITH requested(item_id, required_quantity) AS (VALUES %s)
+                SELECT serial.*
+                FROM requested
+                CROSS JOIN LATERAL (
+                    SELECT candidate.*
+                    FROM %s.serial candidate
+                    WHERE candidate.company_id = ?
+                      AND candidate.item_id = requested.item_id
+                      AND candidate.source_type = ?
+                      AND candidate.state = ?
+                      AND candidate.source_transaction_id IS NULL
+                    ORDER BY candidate.create_date, candidate.id
+                    LIMIT requested.required_quantity
+                ) serial
+                ORDER BY serial.item_id, serial.create_date, serial.id
+                """.formatted(values, dbSchema);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            int parameter = 1;
+            for (Map.Entry<Long, Integer> entry : requiredByItem.entrySet()) {
+                statement.setObject(parameter++, entry.getKey(), Types.BIGINT);
+                statement.setInt(parameter++, entry.getValue());
+            }
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialSourceType.SUPPLIER.getValue());
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<Serial> result = new ArrayList<>();
+                while (resultSet.next()) {
+                    result.add(mapSerial(resultSet));
+                }
+                return result;
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_read_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    /** Claim master supplier bang dieu kien nguyen tu, khong lock pessimistic. */
+    public int claimSupplierSerials(RequestContext context, List<Serial> serials) {
+        String sql = """
+                UPDATE %s.serial
+                SET source_transaction_id = ?, source_transaction_code = ?,
+                    update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ? AND item_id = ?
+                  AND source_type = ? AND state = ?
+                  AND source_transaction_id IS NULL AND version = ?
+                """.formatted(dbSchema);
+        return executeCountedBatch(context, sql, serials, (statement, serial) -> {
+            int parameter = 1;
+            statement.setObject(parameter++, serial.getSourceTransactionId(), Types.BIGINT);
+            statement.setString(parameter++, serial.getSourceTransactionCode());
+            statement.setString(parameter++, context.getRequester());
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getItemId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialSourceType.SUPPLIER.getValue());
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+            statement.setObject(parameter++, Optional.ofNullable(serial.getVersion()).orElse(0L));
+        });
+    }
+
+    /** Tra master supplier ve pool khi GR draft bi sua hoac huy. */
+    public int releaseSupplierSerials(RequestContext context, List<Serial> serials) {
+        String sql = """
+                UPDATE %s.serial
+                SET source_transaction_id = NULL, source_transaction_code = NULL,
+                    update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ? AND source_transaction_id = ?
+                  AND source_type = ? AND state = ? AND version = ?
+                """.formatted(dbSchema);
+        return executeCountedBatch(context, sql, serials, (statement, serial) -> {
+            int parameter = 1;
+            statement.setString(parameter++, context.getRequester());
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getId(), Types.BIGINT);
+            statement.setObject(parameter++, serial.getSourceTransactionId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialSourceType.SUPPLIER.getValue());
+            statement.setString(parameter++, ApplicationConstants.SerialState.DRAFT.getValue());
+            statement.setObject(parameter++, Optional.ofNullable(serial.getVersion()).orElse(0L));
+        });
     }
 
     /**
@@ -160,6 +260,22 @@ public class SerialInventoryCustomRepo {
                 .locationId(resultSet.getObject("location_id", Long.class))
                 .state(resultSet.getString("state"))
                 .quantity(resultSet.getBigDecimal("quantity"))
+                .build();
+    }
+
+    private Serial mapSerial(ResultSet resultSet) throws SQLException {
+        return Serial.builder()
+                .id(resultSet.getLong("id"))
+                .companyId(resultSet.getLong("company_id"))
+                .itemId(resultSet.getLong("item_id"))
+                .itemCode(resultSet.getString("item_code"))
+                .serialCode(resultSet.getString("serial_code"))
+                .supplierSerialCode(resultSet.getString("supplier_serial_code"))
+                .sourceType(resultSet.getString("source_type"))
+                .sourceTransactionId(resultSet.getObject("source_transaction_id", Long.class))
+                .sourceTransactionCode(resultSet.getString("source_transaction_code"))
+                .state(resultSet.getString("state"))
+                .version(resultSet.getLong("version"))
                 .build();
     }
 
@@ -486,9 +602,7 @@ public class SerialInventoryCustomRepo {
             List<T> rows,
             StatementBinder<T> binder
     ) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
-        }
+        requireTransaction();
         setTenant(context);
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -518,9 +632,7 @@ public class SerialInventoryCustomRepo {
         if (rows.isEmpty()) {
             return 0;
         }
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
-        }
+        requireTransaction();
         setTenant(context);
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -555,6 +667,12 @@ public class SerialInventoryCustomRepo {
             current = current.getNextException();
         }
         return false;
+    }
+
+    private void requireTransaction() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(resolveMessage(ValidationCode.serial_validate_transaction_required));
+        }
     }
 
     private void setTenant(RequestContext context) {

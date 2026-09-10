@@ -17,6 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Dau vao duy nhat cho cac lenh lam thay doi serial.
@@ -46,12 +50,20 @@ public class SerialFacade {
     @Transactional
     public void create(RequestContext context, InvHeaderDTO header) {
         dispatch(context, header, SerialAction.CREATE);
+        importInboundSerialsWhenProvided(context, header);
     }
 
     /** Can chinh du lieu DRAFT theo transaction va quantity moi nhat cua chung tu. */
     @Transactional
     public void update(RequestContext context, InvHeader header) {
         dispatch(context, header, SerialAction.UPDATE);
+    }
+
+    /** Cap nhat draft va thay snapshot supplier neu caller gui danh sach serial. */
+    @Transactional
+    public void update(RequestContext context, InvHeaderDTO header) {
+        dispatch(context, header, SerialAction.UPDATE);
+        importInboundSerialsWhenProvided(context, header);
     }
 
     /** Huy du lieu DRAFT; khong dung de dao chung tu da duyet. */
@@ -102,6 +114,45 @@ public class SerialFacade {
     @Transactional
     public ImportResult importData(RequestContext context, ImportSerials request) {
         return serialImportHandler.importData(context, request);
+    }
+
+    private void importInboundSerialsWhenProvided(RequestContext context, InvHeaderDTO header) {
+        if (header == null || header.getSerials() == null || header.getSerials().isEmpty()) {
+            return;
+        }
+        resolveTransactionReferences(header);
+        ImportSerials request = new ImportSerials();
+        request.setHeaderId(header.getId());
+        request.setSerials(header.getSerials());
+        serialImportHandler.importData(context, request);
+    }
+
+    /** Doi checkId UI sang transaction id da luu va kiem tra lot neu caller truyen. */
+    private void resolveTransactionReferences(InvHeaderDTO header) {
+        if (header.getTransactions() == null || header.getTransactions().isEmpty()) {
+            return;
+        }
+        Map<Long, com.xdp.scm_inv.sdk.dto.InvTransactionDTO> byCheckId = header.getTransactions()
+                .stream().filter(Objects::nonNull)
+                .filter(transaction -> transaction.getCheckId() != null)
+                .collect(Collectors.toMap(
+                        com.xdp.scm_inv.sdk.dto.InvTransactionDTO::getCheckId,
+                        Function.identity(), (first, ignored) -> first));
+        for (com.xdp.scm_inv.sdk.dto.SerialDTO serial : header.getSerials()) {
+            if (serial.getTransactionCheckId() == null) {
+                continue;
+            }
+            com.xdp.scm_inv.sdk.dto.InvTransactionDTO transaction = byCheckId
+                    .get(serial.getTransactionCheckId());
+            if (transaction == null || transaction.getId() == null
+                    || (serial.getLotCode() != null
+                    && !serial.getLotCode().equalsIgnoreCase(transaction.getLotCode()))) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_not_found_transaction,
+                        serial.getTransactionCheckId());
+            }
+            serial.setTransactionCheckId(transaction.getId());
+        }
     }
 
     private void dispatch(
