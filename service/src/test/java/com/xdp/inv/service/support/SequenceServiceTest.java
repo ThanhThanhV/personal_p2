@@ -1,3 +1,4 @@
+/* Legacy: test cua local sequence cu, duoc rao cung SequenceService de giu lich su.
 package com.xdp.inv.service.support;
 
 import com.xdp.inv.repository.custom.SystemSequenceCustomRepo;
@@ -45,3 +46,4 @@ class SequenceServiceTest {
                         org.mockito.ArgumentMatchers.anyInt());
     }
 }
+*/

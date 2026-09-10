@@ -18,16 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Dau vao duy nhat cho cac lenh lam thay doi serial.
  *
  * <p>Caller truyen nguyen entity hoac DTO cua header. Facade doc transaction va
  * transType tu cung mot object, chuyen lenh sang dispatcher va khong chua quy tac
- * rieng cua GR, GI hay TRANSFER.
+ * rieng cua GR, GI hay TRANSFER. DTO dau vao duoc giu nguyen; entity chi duoc tao
+ * snapshot gom id, transaction, transType va type de khong lam mat type AUDIT.
  * Cach tach nay la Facade ket hop Strategy/Handler: them nghiep vu moi bang handler
  * moi, khong them chuoi if/else vao InvHeaderService.</p>
  */
@@ -49,6 +47,7 @@ public class SerialFacade {
     /** Tao serial cho header DTO tu luong dong bo lien service. */
     @Transactional
     public void create(RequestContext context, InvHeaderDTO header) {
+        resolveTransactionReferencesWhenProvided(header);
         dispatch(context, header, SerialAction.CREATE);
         importInboundSerialsWhenProvided(context, header);
     }
@@ -62,6 +61,7 @@ public class SerialFacade {
     /** Cap nhat draft va thay snapshot supplier neu caller gui danh sach serial. */
     @Transactional
     public void update(RequestContext context, InvHeaderDTO header) {
+        resolveTransactionReferencesWhenProvided(header);
         dispatch(context, header, SerialAction.UPDATE);
         importInboundSerialsWhenProvided(context, header);
     }
@@ -120,11 +120,23 @@ public class SerialFacade {
         if (header == null || header.getSerials() == null || header.getSerials().isEmpty()) {
             return;
         }
-        resolveTransactionReferences(header);
+        SerialOperation operation = SerialOperation.fromDocumentTypes(
+                header.getTransaction(), header.getTransType()).orElse(null);
+        if (operation != SerialOperation.GR && operation != SerialOperation.ADJ_IN) {
+            // GI/ADJ-OUT/TRANSFER doc danh sach trong handler de giu dung serial vat ly.
+            return;
+        }
         ImportSerials request = new ImportSerials();
         request.setHeaderId(header.getId());
         request.setSerials(header.getSerials());
         serialImportHandler.importData(context, request);
+    }
+
+    private void resolveTransactionReferencesWhenProvided(InvHeaderDTO header) {
+        if (header == null || header.getSerials() == null || header.getSerials().isEmpty()) {
+            return;
+        }
+        resolveTransactionReferences(header);
     }
 
     /** Doi checkId UI sang transaction id da luu va kiem tra lot neu caller truyen. */
@@ -132,12 +144,21 @@ public class SerialFacade {
         if (header.getTransactions() == null || header.getTransactions().isEmpty()) {
             return;
         }
-        Map<Long, com.xdp.scm_inv.sdk.dto.InvTransactionDTO> byCheckId = header.getTransactions()
-                .stream().filter(Objects::nonNull)
-                .filter(transaction -> transaction.getCheckId() != null)
-                .collect(Collectors.toMap(
-                        com.xdp.scm_inv.sdk.dto.InvTransactionDTO::getCheckId,
-                        Function.identity(), (first, ignored) -> first));
+        Map<Long, com.xdp.scm_inv.sdk.dto.InvTransactionDTO> byCheckId = new java.util.LinkedHashMap<>();
+        for (com.xdp.scm_inv.sdk.dto.InvTransactionDTO transaction : header.getTransactions()) {
+            if (transaction == null) {
+                continue;
+            }
+            if (transaction.getCheckId() != null) {
+                byCheckId.putIfAbsent(transaction.getCheckId(), transaction);
+            }
+            if (transaction.getId() != null) {
+                byCheckId.putIfAbsent(transaction.getId(), transaction);
+            }
+        }
+        SerialOperation operation = SerialOperation.fromDocumentTypes(
+                header.getTransaction(), header.getTransType()).orElse(null);
+        boolean inbound = operation == SerialOperation.GR || operation == SerialOperation.ADJ_IN;
         for (com.xdp.scm_inv.sdk.dto.SerialDTO serial : header.getSerials()) {
             if (serial.getTransactionCheckId() == null) {
                 continue;
@@ -145,7 +166,7 @@ public class SerialFacade {
             com.xdp.scm_inv.sdk.dto.InvTransactionDTO transaction = byCheckId
                     .get(serial.getTransactionCheckId());
             if (transaction == null || transaction.getId() == null
-                    || (serial.getLotCode() != null
+                    || (inbound && serial.getLotCode() != null
                     && !serial.getLotCode().equalsIgnoreCase(transaction.getLotCode()))) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_import_not_found_transaction,
@@ -161,15 +182,15 @@ public class SerialFacade {
             SerialAction action
     ) {
         if (header == null) {
-            dispatcher.dispatch(command(context, null, null, null, null, action));
+            dispatcher.dispatch(command(context, null, null, action));
             return;
         }
-        dispatch(
-                context,
-                header.getId(),
-                header.getTransaction(),
-                header.getTransType(),
-                action);
+        InvHeaderDTO snapshot = new InvHeaderDTO();
+        snapshot.setId(header.getId());
+        snapshot.setTransaction(header.getTransaction());
+        snapshot.setTransType(header.getTransType());
+        snapshot.setType(header.getType());
+        dispatch(context, snapshot, action);
     }
 
     private void dispatch(
@@ -178,42 +199,23 @@ public class SerialFacade {
             SerialAction action
     ) {
         if (header == null) {
-            dispatcher.dispatch(command(context, null, null, null, null, action));
+            dispatcher.dispatch(command(context, null, null, action));
             return;
         }
-        dispatch(
-                context,
-                header.getId(),
-                header.getTransaction(),
-                header.getTransType(),
-                action);
-    }
-
-    private void dispatch(
-            RequestContext context,
-            Long headerId,
-            String transaction,
-            String transType,
-            SerialAction action
-    ) {
+        String transaction = header.getTransaction();
+        String transType = header.getTransType();
         // Loai chung tu chua co handler serial duoc bo qua de giu tuong thich luong cu.
         SerialOperation.fromDocumentTypes(transaction, transType)
                 .ifPresent(operation -> dispatcher.dispatch(
-                        command(context, headerId, transaction, transType, operation, action)));
+                        command(context, header, operation, action)));
     }
 
     private SerialCommand command(
             RequestContext context,
-            Long headerId,
-            String transaction,
-            String transType,
+            InvHeaderDTO header,
             SerialOperation operation,
             SerialAction action
     ) {
-        InvHeaderDTO header = new InvHeaderDTO();
-        header.setId(headerId);
-        header.setTransaction(transaction);
-        header.setTransType(transType);
         return new SerialCommand(context, header, operation, action);
     }
 }

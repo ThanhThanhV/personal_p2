@@ -10,6 +10,7 @@ import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
+import com.xdp.inv.serial.support.SerialItemPolicy;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -123,8 +124,8 @@ public class SerialValidationHandler {
             InvTransaction transaction,
             Map<Long, Item> itemById
     ) {
-        Item item = transactionSupport. requireItem(transaction, itemById);
-        return Boolean.TRUE.equals(item.getSerialRequired())
+        Item item = transactionSupport.requireItem(transaction, itemById);
+        return SerialItemPolicy.requiresSerial(item)
                 ? transactionSupport.requireQuantity(transaction.getQuantity())
                 : 0;
     }

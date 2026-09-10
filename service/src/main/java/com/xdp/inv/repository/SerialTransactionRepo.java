@@ -71,13 +71,21 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
         FROM Serial serial
         JOIN SerialTransaction transaction ON transaction.serialId = serial.id
         JOIN InvHeader ih ON transaction.headerId = ih.id
+            AND ih.companyId = serial.companyId
         LEFT JOIN Item i ON i.id = serial.itemId
+            AND i.companyId = serial.companyId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
+            AND w.companyId = serial.companyId
         LEFT JOIN Site site ON site.id = transaction.siteId
+            AND site.companyId = serial.companyId
         LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
+            AND lot.companyId = serial.companyId
         LEFT JOIN Warehouse toW ON toW.id = transaction.toWarehouseId
+            AND toW.companyId = serial.companyId
         LEFT JOIN Site toSite ON toSite.id = transaction.toSiteId
+            AND toSite.companyId = serial.companyId
         LEFT JOIN LotMaster toLot ON toLot.id = transaction.toLotId
+            AND toLot.companyId = serial.companyId
         WHERE serial.companyId = :companyId
           AND serial.id = :serialId
         ORDER BY transaction.createDate DESC

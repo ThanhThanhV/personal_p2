@@ -27,14 +27,32 @@ public abstract class AbstractSerialLifecycleHandler implements SerialOperationH
 
     @Override
     public final void handle(SerialCommand command) {
-        RequestContext context = command.context();
-        Long headerId = command.header().getId();
         switch (command.action()) {
-            case CREATE -> create(context, headerId);
-            case UPDATE -> update(context, headerId);
-            case CANCEL -> cancel(context, headerId);
-            case APPROVE -> approve(context, headerId);
+            case CREATE -> create(command);
+            case UPDATE -> update(command);
+            case CANCEL -> cancel(command);
+            case APPROVE -> approve(command);
         }
+    }
+
+    /**
+     * Bien mo rong giu nguyen header DTO de handler doc duoc payload dac thu
+     * nhu danh sach serial vat ly. Mac dinh van delegate ve hop dong headerId cu.
+     */
+    protected void create(SerialCommand command) {
+        create(command.context(), command.header().getId());
+    }
+
+    protected void update(SerialCommand command) {
+        update(command.context(), command.header().getId());
+    }
+
+    protected void cancel(SerialCommand command) {
+        cancel(command.context(), command.header().getId());
+    }
+
+    protected void approve(SerialCommand command) {
+        approve(command.context(), command.header().getId());
     }
 
     protected abstract void create(RequestContext context, Long headerId);

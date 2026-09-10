@@ -8,10 +8,14 @@ import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.SerialInventoryRepo;
+import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.dto.SerialDTO;
+import com.xdp.inv.model.Serial;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,6 +45,8 @@ class SerialInventorySelectionSupportTest {
     @Mock ItemRepo itemRepository;
     @Mock LotTransactionRepo lotTransactionRepository;
     @Mock SerialInventoryCustomRepo customRepository;
+    @Mock SerialRepo serialRepository;
+    @Mock SerialInventoryRepo serialInventoryRepository;
 
     SerialInventorySelectionSupport support;
 
@@ -49,7 +55,8 @@ class SerialInventorySelectionSupportTest {
         SerialTransactionSupport transactionSupport = new SerialTransactionSupport(
                 transactionRepository, itemRepository);
         support = new SerialInventorySelectionSupport(
-                transactionSupport, lotTransactionRepository, customRepository);
+                transactionSupport, lotTransactionRepository, customRepository,
+                serialRepository, serialInventoryRepository);
     }
 
     @Test
@@ -150,6 +157,85 @@ class SerialInventorySelectionSupportTest {
                         List.of(reservation), List.of(movedInventory)));
 
         assertEquals(ValidationCode.serial_validate_inventory_position_changed.getCode(),
+                exception.getCode());
+    }
+
+    @Test
+    void kiemKeGiamGiuDungSerialVatLyDaChon() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.ONE).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
+                137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
+        Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
+                .serialCode("SN001").state("ACTIVE").build();
+        SerialInventory inventory = inventory(501L, 40L);
+        when(serialRepository.findByCompanyIdAndNormalizedSerialCodeIn(
+                137L, Set.of("SN001"))).thenReturn(List.of(serial));
+        when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
+                137L, Set.of(1_501L))).thenReturn(List.of(inventory));
+        SerialDTO requested = SerialDTO.builder().itemCode(" item-01 ")
+                .serialCode(" sn001 ").transactionCheckId(200L).build();
+
+        Map<Long, List<SerialInventory>> result = support.selectRequestedByTransactions(
+                CONTEXT, List.of(transaction), Map.of(300L, item), List.of(requested));
+
+        assertThat(result.get(200L)).containsExactly(inventory);
+        assertThat(requested.getItemCode()).isEqualTo("ITEM-01");
+        assertThat(requested.getSerialCode()).isEqualTo("SN001");
+        verify(customRepository, org.mockito.Mockito.never())
+                .findAvailableInventories(eq(CONTEXT), org.mockito.ArgumentMatchers.anyList());
+    }
+
+    @Test
+    void danhSachVatLyTrungMaBiChanTruocKhiQuery() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.valueOf(2)).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
+                137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 2)));
+        List<SerialDTO> requested = List.of(
+                SerialDTO.builder().serialCode("SN001").build(),
+                SerialDTO.builder().serialCode(" sn001 ").build());
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> support.selectRequestedByTransactions(
+                        CONTEXT, List.of(transaction), Map.of(300L, item), requested));
+
+        assertEquals(ValidationCode.serial_validate_selection_serial_code_duplicate.getCode(),
+                exception.getCode());
+        verify(serialRepository, org.mockito.Mockito.never())
+                .findByCompanyIdAndNormalizedSerialCodeIn(
+                        eq(137L), org.mockito.ArgumentMatchers.anySet());
+    }
+
+    @Test
+    void serialVatLySaiLotBiChan() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.ONE).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        when(lotTransactionRepository.findAllByCompanyIdAndInvTransactionIdIn(
+                137L, Set.of(200L))).thenReturn(List.of(lot(401L, 200L, 40L, 1)));
+        Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
+                .serialCode("SN001").state("ACTIVE").build();
+        SerialInventory inventory = inventory(501L, 99L);
+        when(serialRepository.findByCompanyIdAndNormalizedSerialCodeIn(
+                137L, Set.of("SN001"))).thenReturn(List.of(serial));
+        when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
+                137L, Set.of(1_501L))).thenReturn(List.of(inventory));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> support.selectRequestedByTransactions(
+                        CONTEXT, List.of(transaction), Map.of(300L, item),
+                        List.of(SerialDTO.builder().serialCode("SN001").build())));
+
+        assertEquals(ValidationCode.serial_validate_selection_position_mismatch.getCode(),
                 exception.getCode());
     }
 

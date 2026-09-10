@@ -180,12 +180,25 @@ public class SupportService {
             Map<String, Object> dataReplace,
             Integer count
     ) {
+        return generateCodes(context, entityType.getValue(), dataReplace, count);
+    }
+
+    /**
+     * Sinh nhieu ma theo refId cau hinh MD GenCode.
+     * Dung overload nay khi refId khong phai ten entity persistence.
+     */
+    public List<String> generateCodes(
+            RequestContext context,
+            String refId,
+            Map<String, Object> dataReplace,
+            Integer count
+    ) {
         validateCount(count);
 
         try {
             List<String> codes = mdServiceShare.genCodesByRef(
                     context.getCompanyId(), context.getRequester(),
-                    this.application, "autoCode", entityType.getValue(), count,
+                    this.application, "autoCode", refId, count,
                     new HashMap<>(), dataReplace, true
             );
             if (ObjectUtils.isEmpty(codes)) {
@@ -193,7 +206,7 @@ public class SupportService {
             }
             return codes;
         } catch (Exception e) {
-            log.error("---> SupportService.generateCodes() ---> Error generating code for entityType [{}]: {}", entityType, e.getMessage(), e);
+            log.error("---> SupportService.generateCodes() ---> Error generating code for refId [{}]: {}", refId, e.getMessage(), e);
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.data_error_when_call_service,
                     "[MD-Service]",

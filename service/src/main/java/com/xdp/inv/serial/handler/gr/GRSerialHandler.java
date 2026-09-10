@@ -7,9 +7,9 @@ import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.serial.handler.BaseInboundSerialHandler;
 import com.xdp.inv.serial.support.SerialReservationSupport;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
-import com.xdp.inv.service.support.SequenceService;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 
@@ -24,13 +24,13 @@ public class GRSerialHandler extends BaseInboundSerialHandler {
             SerialTransactionRepo serialTransactionRepository,
             SerialInventoryCustomRepo serialInventoryCustomRepository,
             SerialReservationSupport reservationSupport,
-            SequenceService sequenceService,
+            SerialCodeGenerationSupport codeGenerationSupport,
             EntityManager entityManager,
             SupplierSerialSupport supplierSerialSupport
     ) {
         super(transactionSupport, transactionRepository, serialRepository,
                 serialTransactionRepository, serialInventoryCustomRepository,
-                reservationSupport, sequenceService, entityManager, supplierSerialSupport);
+                reservationSupport, codeGenerationSupport, entityManager, supplierSerialSupport);
     }
 
     @Override

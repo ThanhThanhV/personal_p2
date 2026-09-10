@@ -75,9 +75,13 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
         LEFT JOIN SerialTransaction reservation ON reservation.serialId = serial.id
             AND reservation.companyId = serial.companyId AND reservation.state = 'DRAFT'
         LEFT JOIN Item i ON i.id = serial.itemId
+            AND i.companyId = serial.companyId
         LEFT JOIN Warehouse w ON w.id = inventory.warehouseId
+            AND w.companyId = serial.companyId
         LEFT JOIN Site site ON site.id = inventory.siteId
+            AND site.companyId = serial.companyId
         LEFT JOIN LotMaster lot ON lot.id = inventory.lotId
+            AND lot.companyId = serial.companyId
         WHERE serial.companyId = :companyId
           AND (
                 :keyword = '#'
@@ -123,12 +127,19 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
         FROM Serial serial
         JOIN SerialTransaction transaction ON transaction.serialId = serial.id
         LEFT JOIN Item i ON i.id = serial.itemId
+            AND i.companyId = serial.companyId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
+            AND w.companyId = serial.companyId
         LEFT JOIN Site site ON site.id = transaction.siteId
+            AND site.companyId = serial.companyId
         LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
+            AND lot.companyId = serial.companyId
         LEFT JOIN Warehouse toW ON toW.id = transaction.toWarehouseId
+            AND toW.companyId = serial.companyId
         LEFT JOIN Site toSite ON toSite.id = transaction.toSiteId
+            AND toSite.companyId = serial.companyId
         LEFT JOIN LotMaster toLot ON toLot.id = transaction.toLotId
+            AND toLot.companyId = serial.companyId
         WHERE serial.companyId = :companyId
           AND (-1 IN :transactionIds OR transaction.transactionId IN :transactionIds)
           AND (-1 = :headerId OR transaction.headerId = :headerId)

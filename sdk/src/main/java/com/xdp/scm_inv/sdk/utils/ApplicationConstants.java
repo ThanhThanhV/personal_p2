@@ -615,6 +615,7 @@ public class ApplicationConstants extends Constants {
         inv_audit("inv_audit"), // Kiem ke
         lot("lot"), // Lo
         item("item"), // Hang hoa
+        serial("serial"), // Serial
         wms_request_header("wms_request_header"),
         inv_request_header("wms_request_header"), // Phieu yeu cau nhap kho
         wms_task("wms_task"); // Logistical Task WMS
@@ -1681,6 +1682,19 @@ public class ApplicationConstants extends Constants {
         serial_validate_snapshot_header_not_found("15065", "serial.validate.snapshot.header.not_found", "serial.validate.snapshot.header.not_found"),
         serial_validate_snapshot_operation_unsupported("15066", "serial.validate.snapshot.operation.unsupported", "serial.validate.snapshot.operation.unsupported"),
         serial_validate_query_master_not_found("15067", "serial.validate.query.master.not_found", "serial.validate.query.master.not_found"),
+        serial_validate_generate_failed("15068", "serial.validate.generate.failed", "serial.validate.generate.failed"),
+        serial_validate_generate_quantity_mismatch("15069", "serial.validate.generate.quantity.mismatch", "serial.validate.generate.quantity.mismatch"),
+        serial_validate_generate_code_invalid("15070", "serial.validate.generate.code.invalid", "serial.validate.generate.code.invalid"),
+        serial_validate_generate_code_duplicate("15071", "serial.validate.generate.code.duplicate", "serial.validate.generate.code.duplicate"),
+        serial_validate_selection_serial_code_required("15072", "serial.validate.selection.serial_code.required", "serial.validate.selection.serial_code.required"),
+        serial_validate_selection_serial_code_invalid("15073", "serial.validate.selection.serial_code.invalid", "serial.validate.selection.serial_code.invalid"),
+        serial_validate_selection_serial_code_duplicate("15074", "serial.validate.selection.serial_code.duplicate", "serial.validate.selection.serial_code.duplicate"),
+        serial_validate_selection_serial_not_found("15075", "serial.validate.selection.serial.not_found", "serial.validate.selection.serial.not_found"),
+        serial_validate_selection_inventory_not_found("15076", "serial.validate.selection.inventory.not_found", "serial.validate.selection.inventory.not_found"),
+        serial_validate_selection_item_mismatch("15077", "serial.validate.selection.item.mismatch", "serial.validate.selection.item.mismatch"),
+        serial_validate_selection_transaction_mismatch("15078", "serial.validate.selection.transaction.mismatch", "serial.validate.selection.transaction.mismatch"),
+        serial_validate_selection_position_mismatch("15079", "serial.validate.selection.position.mismatch", "serial.validate.selection.position.mismatch"),
+        serial_validate_selection_quantity_mismatch("15080", "serial.validate.selection.quantity.mismatch", "serial.validate.selection.quantity.mismatch"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
@@ -1884,6 +1898,18 @@ public class ApplicationConstants extends Constants {
 
         public String key() {
             return key;
+        }
+    }
+
+    /** RefId cau hinh MD GenCode danh rieng cho ma serial he thong. */
+    @Getter
+    public enum SerialGenCodeType {
+        SERIAL("SERIAL");
+
+        private final String value;
+
+        SerialGenCodeType(String value) {
+            this.value = value;
         }
     }
 

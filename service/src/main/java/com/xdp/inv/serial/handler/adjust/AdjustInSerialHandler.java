@@ -7,17 +7,18 @@ import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.serial.handler.BaseInboundSerialHandler;
 import com.xdp.inv.serial.support.SerialReservationSupport;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
-import com.xdp.inv.service.support.SequenceService;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 
 /**
  * Handler ADJ-IN dung vong doi tang ton chung cua serial.
  *
- * <p>Vi du kiem ke AUDIT thua 2 san pham: transaction van la ADJ-IN, handler
- * tao 2 slot DRAFT va khi duyet tao 2 inventory nhu mot lan tang ton.</p>
+ * <p>Vi du InvHeader type=AUDIT thua 2 san pham: transaction van la ADJ-IN.
+ * Item system tao 2 ma tu MD; item supplier giu dung 2 master da import. Khi
+ * duyet, handler tao 2 inventory nhu mot lan tang ton binh thuong.</p>
  */
 @Component
 public class AdjustInSerialHandler extends BaseInboundSerialHandler {
@@ -29,13 +30,13 @@ public class AdjustInSerialHandler extends BaseInboundSerialHandler {
             SerialTransactionRepo serialTransactionRepository,
             SerialInventoryCustomRepo serialInventoryCustomRepository,
             SerialReservationSupport reservationSupport,
-            SequenceService sequenceService,
+            SerialCodeGenerationSupport codeGenerationSupport,
             EntityManager entityManager,
             SupplierSerialSupport supplierSerialSupport
     ) {
         super(transactionSupport, transactionRepository, serialRepository,
                 serialTransactionRepository, serialInventoryCustomRepository,
-                reservationSupport, sequenceService, entityManager, supplierSerialSupport);
+                reservationSupport, codeGenerationSupport, entityManager, supplierSerialSupport);
     }
 
     @Override

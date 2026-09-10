@@ -21,7 +21,7 @@ import lombok.experimental.SuperBuilder;
 public class InvRequest extends BaseRequest<InvHeaderDTO, InvTransactionDTO> {
 
     /** Giữ tương thích với UI đang gửi serial ở cấp request thay vì trong header. */
-    @Schema(description = "Danh sách serial gửi cùng phiếu nhập kho")
+    @Schema(description = "Danh sách serial gửi cùng chứng từ; GR/ADJ-IN dùng để gán serial nhà cung cấp, GI/ADJ-OUT dùng để giữ đúng serial đã chọn")
     java.util.List<SerialDTO> serials;
 
     /**

@@ -13,8 +13,8 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialReservationSupport;
-import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SerialItemPolicy;
+import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -320,7 +320,7 @@ public class SerialImportHandler {
                         ValidationCode.serial_validate_import_not_found_item,
                         itemCode);
             }
-            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+            if (!SerialItemPolicy.requiresSerial(item)) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_import_item_not_required,
                         itemCode);

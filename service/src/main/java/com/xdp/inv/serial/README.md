@@ -27,6 +27,24 @@ cùng một nghiệp vụ.
 Chỉ item có `serialRequired=true` mới đi qua nghiệp vụ serial. Item không quản lý
 serial được bỏ qua và không làm gián đoạn posting kho.
 
+Item là nguồn cấu hình duy nhất để bật/tắt serial. Không thêm feature flag serial
+cấp công ty vì việc bật/tắt giữa vòng đời chứng từ có thể tạo master, inventory và
+history không nhất quán. Nguồn mã được chọn theo Item:
+
+- `supplierSerialRequired=true`: claim đúng master supplier đã import trước;
+- còn lại: gọi MD GenCode bằng key chính xác `SERIAL` và nhận mã ngay khi lưu nháp;
+- supplier thiếu không được tự sinh mã system để bù.
+
+`EntityType.serial` giữ giá trị `serial` theo quy ước tên entity. Key sinh mã nằm
+riêng tại `SerialGenCodeType.SERIAL` với giá trị `SERIAL`; không dùng EntityType
+để biểu diễn tên cấu hình GenCode. Nếu sau này MD dùng key khác như `SN`, chỉ mở
+rộng nhóm key sinh mã này mà không đổi tên entity.
+
+Một chứng từ cần 100 mã system chỉ gọi MD một lần với `count=100`. Kết quả phải đủ
+100 mã hợp lệ và không trùng sau khi trim/chuyển chữ hoa rồi mới tạo dữ liệu batch.
+Nếu transaction local rollback sau khi MD đã cấp mã thì dải mã có thể có khoảng
+trống; không tái sử dụng mã đã cấp vì có thể gây trùng khi nhiều request đồng thời.
+
 Các biến thể đang được dùng lại theo nhóm transaction:
 
 | Nhóm handler | Các transType điển hình |
@@ -43,9 +61,10 @@ liệu khác base; caller vẫn phải chuẩn hóa `transaction` về đúng nh
 `SerialFacade`.
 
 Kiểm kê dùng `header.type=AUDIT`; chiều chênh lệch vẫn được biểu diễn bằng
-`transaction=ADJ-IN` hoặc `ADJ-OUT`, không tạo operation AUDIT riêng. Payload hiện
-tại chưa chỉ định danh sách serial vật lý nên handler chọn/tạo serial theo quantity
-chênh lệch. Trả nhà cung cấp `GI-RET` đã được hỗ trợ. `DOCUMENT-CANCEL` áp
+`transaction=ADJ-IN` hoặc `ADJ-OUT`, không tạo operation AUDIT riêng. Khi payload
+ADJ-OUT có `serials`, handler giữ đúng danh sách serial vật lý; khi không có danh
+sách, handler giữ tương thích bằng cách chọn theo quantity và vị trí. Trả nhà cung
+cấp `GI-RET` đã được hỗ trợ. `DOCUMENT-CANCEL` áp
 dụng cho nhóm nhập/xuất; `GI-RET` dùng cơ chế đảo GI, còn `TRANSFER` không có
 nghiệp vụ này.
 
@@ -233,7 +252,8 @@ Quy tắc xử lý:
 - từ chối khoảng trắng bên trong và ký tự không hợp lệ;
 - kiểm tra thiếu, thừa hoặc trùng mã;
 - item `supplierSerialRequired=true` claim master supplier đã tạo trước;
-- item không tích supplier được cấp nguyên một dải mã system ngay khi lưu GR;
+- item không tích supplier được MD GenCode cấp nguyên một dải mã system bằng key
+  `SERIAL` ngay khi lưu GR;
 - `transactionCheckId` và `lotCode` cho phép map chính xác khi cùng item có nhiều dòng;
 - claim/release dùng update có điều kiện và kiểm tra số dòng ảnh hưởng, không dùng
   pessimistic lock.
@@ -380,7 +400,7 @@ Nhánh approve trong `TransferSerialHandler`:
 TRANSFER không có nghiệp vụ `DOCUMENT-CANCEL`. `cancel` của TRANSFER chỉ dùng cho
 phiếu chưa duyệt và không được sử dụng để đảo một điều chuyển đã phê duyệt.
 
-## 9. Luồng ADJ-IN, ADJ-OUT và kiểm kê AUDIT
+## 9. Luồng ADJ-IN, ADJ-OUT loại kiểm kê trên InvHeader
 
 `ADJ-IN` kế thừa `BaseInboundSerialHandler`, dùng cùng cơ chế tăng tồn của GR:
 tạo/cân chỉnh/xóa slot DRAFT và khi duyệt kích hoạt master, history rồi tạo
@@ -389,7 +409,9 @@ hoa/chống trùng của GR. `ADJ-OUT` kế thừa `BaseOutboundSerialHandler`, 
 tồn của GI: giữ serial khi tạo/sửa, giải reservation khi hủy và xóa đúng inventory
 đã giữ khi duyệt.
 
-Kiểm kê không phải operation serial độc lập. Ví dụ:
+Trong tài liệu này, "kiểm kê" chỉ có nghĩa là phiếu `InvHeader type=AUDIT`.
+Module serial không đọc, ghi hoặc mở rộng `InvAudit`/`InvAuditDetail`. Kiểm kê
+không phải operation serial độc lập. Ví dụ:
 
 ```text
 type=AUDIT, transaction=ADJ-IN, quantity=2
@@ -399,12 +421,30 @@ type=AUDIT, transaction=ADJ-OUT, quantity=2
 -> giu va xuat 2 serial dang ton
 ```
 
+`SerialFacade` giữ lại `type=AUDIT` trong command và định tuyến theo chiều
+`transaction`. `AdjustInSerialHandler` và `AdjustOutSerialHandler` hỗ trợ đủ bốn
+action `CREATE`, `UPDATE`, `CANCEL`, `APPROVE` qua base tăng/giảm tồn. Tất cả điểm
+kiểm tra item trong GR, GI, TRANSFER, điều chỉnh, import, document-cancel và API
+đối soát đều gọi `SerialItemPolicy`; không có nhánh kiểm tra cấu hình cấp công ty.
+
+Kiểm thử hồi quy của kiểm kê xác nhận:
+
+- chênh lệch tăng cấp đủ mã system bằng một lần gọi MD rồi ghi master/history batch;
+- chênh lệch giảm giữ đúng inventory khi tạo và dùng lại reservation khi duyệt;
+- `type=AUDIT` không bị mất khi đi qua facade;
+- item không bật serial được bỏ qua, item supplier và system không đi nhầm nguồn.
+
 Một transaction điều chỉnh có thể có nhiều lot transaction; serial được xử lý
 theo `inv_transaction` và vị trí lot hiện hành, không query hoặc ghi từng serial.
-Payload điều chỉnh/kiểm kê hiện tại không chứa danh sách serial thực tế đã quét,
-vì vậy ADJ-OUT tự chọn serial AVAILABLE giống GI. Khi nghiệp vụ yêu cầu đối soát
-đúng mã serial vật lý, phải bổ sung contract danh sách serial riêng; không suy ra
-mã serial chỉ từ quantity.
+Payload tạo/cập nhật điều chỉnh nhận `serials` ở cấp `InvRequest` hoặc
+`InvHeaderDTO`. Với ADJ-OUT, mỗi mã được chuẩn hóa rồi tải master và inventory theo
+tập; handler kiểm tra đúng item, transaction, lot, site, kho, vị trí và quantity
+trước khi tạo reservation. Ví dụ tồn có `SN001`, `SN002` nhưng kiểm kê xác định
+thiếu `SN001` thì payload ADJ-OUT phải gửi `SN001`; approve xóa đúng inventory đã
+giữ, không tự chọn lại `SN002`.
+
+Danh sách serial là dữ liệu của payload tạo/cập nhật chính `InvHeader` điều chỉnh.
+Không liên kết quy tắc này với API hoặc bảng của phân hệ `InvAudit`.
 
 Approve serial được gọi ngay sau batch tồn kho trong cùng Spring transaction.
 Nếu thiếu serial, tranh chấp reservation hoặc snapshot vị trí thay đổi thì lỗi

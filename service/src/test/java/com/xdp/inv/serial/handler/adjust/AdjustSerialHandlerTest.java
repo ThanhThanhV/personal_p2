@@ -6,12 +6,13 @@ import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.handler.BaseInboundSerialHandler;
 import com.xdp.inv.serial.handler.BaseOutboundSerialHandler;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
-import com.xdp.inv.service.support.SequenceService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 
@@ -26,11 +27,12 @@ class AdjustSerialHandlerTest {
                 mock(SerialTransactionSupport.class), mock(InvTransactionRepo.class),
                 mock(SerialRepo.class), mock(SerialTransactionRepo.class),
                 mock(SerialInventoryCustomRepo.class), mock(SerialReservationSupport.class),
-                mock(SequenceService.class), mock(EntityManager.class),
+                mock(SerialCodeGenerationSupport.class), mock(EntityManager.class),
                 mock(com.xdp.inv.serial.support.SupplierSerialSupport.class));
 
         assertThat(handler).isInstanceOf(BaseInboundSerialHandler.class);
         assertThat(handler.operation()).isEqualTo(SerialOperation.ADJ_IN);
+        assertThat(handler.supportedActions()).containsExactlyInAnyOrder(SerialAction.values());
     }
 
     @Test
@@ -42,5 +44,6 @@ class AdjustSerialHandlerTest {
 
         assertThat(handler).isInstanceOf(BaseOutboundSerialHandler.class);
         assertThat(handler.operation()).isEqualTo(SerialOperation.ADJ_OUT);
+        assertThat(handler.supportedActions()).containsExactlyInAnyOrder(SerialAction.values());
     }
 }

@@ -34,7 +34,7 @@ import org.springdoc.core.annotations.ParameterObject;
 @Slf4j
 @Tag(
         name = "Quản lý serial",
-        description = "Tra cứu, import và đối soát vòng đời serial của chứng từ kho GR, GI và TRANSFER")
+        description = "Tra cứu, import và đối soát vòng đời serial của GR, GI, GI-RET, TRANSFER, ADJ-IN và ADJ-OUT")
 public class SerialController {
 
     private final SerialQueryHandler serialQueryHandler;

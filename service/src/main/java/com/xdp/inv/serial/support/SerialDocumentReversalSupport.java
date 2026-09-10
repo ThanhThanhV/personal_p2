@@ -200,7 +200,7 @@ public class SerialDocumentReversalSupport {
         for (InvTransaction transaction : transactions) {
             transactionIds.add(transaction.getId());
             Item item = transactionSupport.requireItem(transaction, itemById);
-            int expected = Boolean.TRUE.equals(item.getSerialRequired())
+            int expected = SerialItemPolicy.requiresSerial(item)
                     ? transactionSupport.requireQuantity(transaction.getQuantity()) : 0;
             long actual = actualByTransaction.getOrDefault(transaction.getId(), 0L);
             if (actual != expected) {

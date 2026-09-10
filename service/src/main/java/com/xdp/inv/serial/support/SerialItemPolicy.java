@@ -5,6 +5,9 @@ import com.xdp.inv.model.Item;
 /**
  * Quy tac chon nguon serial tu cau hinh Item.
  *
+ * <p>Serial chi bat/tat theo Item. Khong dung feature flag cap company vi viec
+ * bat/tat lien tuc co the lam dut vong doi va tao du lieu serial khong nhat quan.</p>
+ *
  * <p>supplierSerialRequired la cau hinh chinh. systemSerial=false duoc giu lam
  * fallback cho du lieu cu da tao truoc khi co cau hinh supplier ro rang.</p>
  */

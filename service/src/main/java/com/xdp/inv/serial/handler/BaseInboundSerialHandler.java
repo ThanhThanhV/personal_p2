@@ -10,10 +10,10 @@ import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialReservationSupport;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SerialItemPolicy;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
-import com.xdp.inv.service.support.SequenceService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
@@ -47,15 +47,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHandler {
 
-    private static final String SERIAL_PREFIX = "serial_";
-
     private final SerialTransactionSupport transactionSupport;
     private final InvTransactionRepo transactionRepository;
     private final SerialRepo serialRepository;
     private final SerialTransactionRepo serialTransactionRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
     private final SerialReservationSupport reservationSupport;
-    private final SequenceService sequenceService;
+    private final SerialCodeGenerationSupport codeGenerationSupport;
     private final EntityManager entityManager;
     private final SupplierSerialSupport supplierSerialSupport;
 
@@ -285,10 +283,11 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
                 .filter(transaction -> SerialItemPolicy.usesSystemSerial(itemById.get(transaction.getItemId())))
                 .mapToInt(transaction -> transactionSupport.requireQuantity(transaction.getQuantity()))
                 .sum();
+        // System lay ma tu MD GenCode SERIAL. Supplier claim master import truoc.
+        // Supplier thieu phai fail toan bo, khong fallback sang ma system.
         Iterator<String> generatedCodes = systemQuantity == 0
                 ? List.<String>of().iterator()
-                : sequenceService.nextSerialCodes(
-                context.getCompanyId(), SERIAL_PREFIX, systemQuantity).iterator();
+                : codeGenerationSupport.generate(context, systemQuantity).iterator();
         // Vong lap chi tao entity trong bo nho; hai lenh cuoi moi ghi DB theo batch.
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);

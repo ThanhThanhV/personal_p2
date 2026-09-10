@@ -7,8 +7,8 @@ import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialReservationSupport;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
-import com.xdp.inv.service.support.SequenceService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +23,7 @@ class GRSerialHandlerTest {
                 mock(SerialTransactionSupport.class), mock(InvTransactionRepo.class),
                 mock(SerialRepo.class), mock(SerialTransactionRepo.class),
                 mock(SerialInventoryCustomRepo.class), mock(SerialReservationSupport.class),
-                mock(SequenceService.class), mock(EntityManager.class),
+                mock(SerialCodeGenerationSupport.class), mock(EntityManager.class),
                 mock(com.xdp.inv.serial.support.SupplierSerialSupport.class));
 
         assertThat(handler.operation()).isEqualTo(SerialOperation.GR);

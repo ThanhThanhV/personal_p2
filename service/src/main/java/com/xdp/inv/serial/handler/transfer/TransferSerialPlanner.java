@@ -5,6 +5,7 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
+import com.xdp.inv.serial.support.SerialItemPolicy;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefTypeLot;
@@ -78,7 +79,7 @@ public class TransferSerialPlanner {
 
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+            if (!SerialItemPolicy.requiresSerial(item)) {
                 continue;
             }
             int expected = transactionSupport.requireQuantity(transaction.getQuantity());
@@ -139,7 +140,7 @@ public class TransferSerialPlanner {
             throw new BusinessException(
                     ValidationCode.serial_validate_transfer_quantity_mismatch, refCode);
         }
-        if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+        if (!SerialItemPolicy.requiresSerial(item)) {
             return null;
         }
         int quantity = transactionSupport.requireQuantity(source.getQuantity());

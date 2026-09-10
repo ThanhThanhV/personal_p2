@@ -19,9 +19,9 @@ import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
-import com.xdp.inv.service.support.SequenceService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -74,7 +74,8 @@ class GRSerialHandlerLifecycleTest {
     @Mock SerialTransactionRepo serialTransactionRepository;
     @Mock SerialInventoryRepo serialInventoryRepository;
     @Mock SerialInventoryCustomRepo customRepository;
-    @Mock SequenceService sequenceService;
+    @Mock SerialCodeGenerationSupport codeGenerationSupport;
+    @Mock com.xdp.inv.serial.support.SupplierSerialSupport supplierSerialSupport;
     @Mock EntityManager entityManager;
 
     GRSerialHandler draftService;
@@ -91,8 +92,7 @@ class GRSerialHandlerLifecycleTest {
         draftService = new GRSerialHandler(
                 transactionSupport, transactionRepository, serialRepository,
                 serialTransactionRepository, customRepository, reservationSupport,
-                sequenceService, entityManager,
-                mock(com.xdp.inv.serial.support.SupplierSerialSupport.class));
+                codeGenerationSupport, entityManager, supplierSerialSupport);
         approvalService = draftService;
         importService = new SerialImportHandler(
                 transactionSupport, headerRepository, itemRepository,
@@ -112,8 +112,8 @@ class GRSerialHandlerLifecycleTest {
                 .thenReturn(Stream.of(transaction(2)));
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
                 .thenReturn(List.of(item(true)));
-        when(sequenceService.nextSerialCodes(COMPANY_ID, "serial_", 2))
-                .thenReturn(List.of("serial_1", "serial_2"));
+        when(codeGenerationSupport.generate(CONTEXT, 2))
+                .thenReturn(List.of("SERIAL-1", "SERIAL-2"));
 
         draftService.create(CONTEXT, HEADER_ID);
 
@@ -127,6 +127,23 @@ class GRSerialHandlerLifecycleTest {
             assertThat(serial.getSourceType()).isEqualTo("system");
             assertThat(serial.getState()).isEqualTo("DRAFT");
         });
+    }
+
+    @Test
+    void taoNhapKhoSupplierKhongGoiMdVaClaimPoolDaImport() {
+        InvTransaction transaction = transaction(2);
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item(false)));
+
+        draftService.create(CONTEXT, HEADER_ID);
+
+        verify(codeGenerationSupport, never()).generate(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(supplierSerialSupport).claimAvailable(
+                eq(CONTEXT), eq(List.of(transaction)),
+                org.mockito.ArgumentMatchers.anyMap());
     }
 
     @Test
@@ -148,8 +165,8 @@ class GRSerialHandlerLifecycleTest {
                 .thenReturn(List.<Object[]>of(new Object[]{TRANSACTION_ID, 2L}));
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
                 .thenReturn(List.of(item(true)));
-        when(sequenceService.nextSerialCodes(COMPANY_ID, "serial_", 1))
-                .thenReturn(List.of("serial_3"));
+        when(codeGenerationSupport.generate(CONTEXT, 1))
+                .thenReturn(List.of("SERIAL-3"));
 
         draftService.update(CONTEXT, HEADER_ID);
 
@@ -204,8 +221,8 @@ class GRSerialHandlerLifecycleTest {
                 .thenReturn(List.of(deletedTransactionId));
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
                 .thenReturn(List.of(item(true)));
-        when(sequenceService.nextSerialCodes(COMPANY_ID, "serial_", 2))
-                .thenReturn(List.of("serial_4", "serial_5"));
+        when(codeGenerationSupport.generate(CONTEXT, 2))
+                .thenReturn(List.of("SERIAL-4", "SERIAL-5"));
 
         draftService.update(CONTEXT, HEADER_ID);
 
@@ -249,8 +266,8 @@ class GRSerialHandlerLifecycleTest {
                 Serial.builder().id(502L).sourceType("system").build()));
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(newItemId)))
                 .thenReturn(List.of(newItem));
-        when(sequenceService.nextSerialCodes(COMPANY_ID, "serial_", 2))
-                .thenReturn(List.of("serial_6", "serial_7"));
+        when(codeGenerationSupport.generate(CONTEXT, 2))
+                .thenReturn(List.of("SERIAL-6", "SERIAL-7"));
 
         draftService.update(CONTEXT, HEADER_ID);
 
@@ -322,7 +339,7 @@ class GRSerialHandlerLifecycleTest {
         verify(serialTransactionRepository, times(1))
                 .findByCompanyIdAndTransactionIdInAndState(
                         eq(COMPANY_ID), anySet(), eq("DRAFT"));
-        verify(sequenceService, never()).nextSerialCodes(COMPANY_ID, "serial_", 1_000);
+        verify(codeGenerationSupport, never()).generate(CONTEXT, 1_000);
         verify(customRepository, times(1)).activateSerials(eq(CONTEXT), anyList());
         verify(customRepository, times(1)).activateSerialTransactions(eq(CONTEXT), anyList());
         verify(customRepository, times(1)).insertInventories(eq(CONTEXT), anyList());

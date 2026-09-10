@@ -9,6 +9,8 @@ import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.BusinessType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import org.junit.jupiter.api.Test;
@@ -37,8 +39,8 @@ class SerialFacadeTest {
         facade.update(context, entity(2L, BusinessType.GI.getValue(), null));
         facade.cancel(context, entity(3L, BusinessType.TRANSFER.getValue(), null));
         facade.approve(context, dto(4L, BusinessType.TRANSFER.getValue(), null));
-        facade.create(context, entity(5L, TransactionType.ADJ_IN.getValue(), null));
-        facade.update(context, entity(6L, TransactionType.ADJ_OUT.getValue(), null));
+        facade.create(context, auditEntity(5L, TransactionType.ADJ_IN.getValue()));
+        facade.update(context, auditEntity(6L, TransactionType.ADJ_OUT.getValue()));
 
         ArgumentCaptor<SerialCommand> captor = ArgumentCaptor.forClass(SerialCommand.class);
         verify(dispatcher, org.mockito.Mockito.times(6)).dispatch(captor.capture());
@@ -60,6 +62,9 @@ class SerialFacadeTest {
         assertThat(captor.getAllValues())
                 .extracting(command -> command.header().getTransaction())
                 .containsExactly("GR", "GI", "TRANSFER", "TRANSFER", "ADJ-IN", "ADJ-OUT");
+        assertThat(captor.getAllValues().subList(4, 6))
+                .extracting(command -> command.header().getType())
+                .containsOnly("AUDIT");
     }
 
     @Test
@@ -88,6 +93,31 @@ class SerialFacadeTest {
         assertThat(captor.getValue().operation()).isEqualTo(SerialOperation.GI_RET);
         assertThat(captor.getValue().header().getTransaction()).isEqualTo("GI");
         assertThat(captor.getValue().header().getTransType()).isEqualTo("GI-RET");
+    }
+
+    @Test
+    void adjOutGiuDanhSachSerialTrongCommandVaKhongGoiImportNhapKho() {
+        SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
+        SerialImportHandler importHandler = mock(SerialImportHandler.class);
+        SerialFacade facade = new SerialFacade(
+                dispatcher, importHandler, mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class));
+        SerialDTO serial = SerialDTO.builder().serialCode("SN-001")
+                .transactionCheckId(-1L).lotCode("LOT-A").build();
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .id(200L).checkId(-1L).lotCode("LOT-KHAC").build();
+        InvHeaderDTO header = InvHeaderDTO.builder().id(100L).type("AUDIT")
+                .transaction("ADJ-OUT").transactions(List.of(transaction))
+                .serials(List.of(serial)).build();
+
+        facade.create(RequestContext.of(137L, "test"), header);
+
+        ArgumentCaptor<SerialCommand> captor = ArgumentCaptor.forClass(SerialCommand.class);
+        verify(dispatcher).dispatch(captor.capture());
+        assertThat(captor.getValue().header().getSerials()).containsExactly(serial);
+        assertThat(serial.getTransactionCheckId()).isEqualTo(200L);
+        verify(importHandler, never()).importData(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -167,6 +197,10 @@ class SerialFacadeTest {
 
     private InvHeader entity(Long id, String transaction, String transType) {
         return InvHeader.builder().id(id).transaction(transaction).transType(transType).build();
+    }
+
+    private InvHeader auditEntity(Long id, String transaction) {
+        return InvHeader.builder().id(id).transaction(transaction).type("AUDIT").build();
     }
 
     private InvHeaderDTO dto(Long id, String transaction, String transType) {

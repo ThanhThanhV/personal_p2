@@ -6,12 +6,16 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.SerialInventoryRepo;
+import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo.AvailabilityRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialInventoryState;
+import com.xdp.scm_inv.sdk.dto.SerialDTO;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -45,6 +49,150 @@ public class SerialInventorySelectionSupport {
     private final SerialTransactionSupport transactionSupport;
     private final LotTransactionRepo lotTransactionRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
+    private final SerialRepo serialRepository;
+    private final SerialInventoryRepo serialInventoryRepository;
+
+    /**
+     * Chon dung danh sach serial caller gui cho GI/ADJ-OUT.
+     *
+     * <p>Vi du kiem ke he thong co SN001, SN002 nhung vat ly chi con SN002:
+     * ADJ-OUT gui SN001 va handler giu dung SN001, khong tu chon SN002. Master,
+     * inventory va lot duoc tai theo tap; vong lap chi doi chieu trong bo nho.</p>
+     */
+    public Map<Long, List<SerialInventory>> selectRequestedByTransactions(
+            RequestContext context,
+            List<InvTransaction> transactions,
+            Map<Long, Item> itemById,
+            List<SerialDTO> requestedSerials
+    ) {
+        Map<Long, InvTransaction> transactionById = transactions.stream()
+                .filter(transaction -> SerialItemPolicy.requiresSerial(
+                        transactionSupport.requireItem(transaction, itemById)))
+                .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
+        Map<Long, List<LotTransaction>> lotsByTransaction = loadLotsByTransaction(
+                context.getCompanyId(), transactionById.keySet());
+
+        Set<String> codes = new LinkedHashSet<>();
+        for (SerialDTO requested : requestedSerials) {
+            String code = requested == null ? null
+                    : CodeValidator.normalizeCode(requested.getSerialCode());
+            if (code == null || code.isBlank()) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_serial_code_required);
+            }
+            if (!CodeValidator.isValidCode(code)) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_serial_code_invalid, code);
+            }
+            requested.setSerialCode(code);
+            if (!codes.add(code)) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_serial_code_duplicate, code);
+            }
+        }
+
+        Map<String, com.xdp.inv.model.Serial> serialByCode = serialRepository
+                .findByCompanyIdAndNormalizedSerialCodeIn(context.getCompanyId(), codes)
+                .stream().collect(Collectors.toMap(
+                        serial -> CodeValidator.normalizeCode(serial.getSerialCode()),
+                        Function.identity()));
+        if (serialByCode.size() != codes.size()) {
+            String missing = codes.stream().filter(code -> !serialByCode.containsKey(code))
+                    .findFirst().orElse("");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_selection_serial_not_found, missing);
+        }
+        Set<Long> serialIds = serialByCode.values().stream()
+                .map(com.xdp.inv.model.Serial::getId).collect(Collectors.toSet());
+        Map<Long, SerialInventory> inventoryBySerialId = serialInventoryRepository
+                .findByCompanyIdAndSerialIdIn(context.getCompanyId(), serialIds).stream()
+                .collect(Collectors.toMap(SerialInventory::getSerialId, Function.identity()));
+
+        Map<Long, Map<SerialPosition, Integer>> remainingByTransaction = new LinkedHashMap<>();
+        for (Map.Entry<Long, InvTransaction> entry : transactionById.entrySet()) {
+            Map<SerialPosition, Integer> remaining = new LinkedHashMap<>();
+            for (LotTransaction lot : lotsByTransaction.get(entry.getKey())) {
+                remaining.merge(position(lot),
+                        transactionSupport.requireQuantity(lot.getQuantity()), Integer::sum);
+            }
+            remainingByTransaction.put(entry.getKey(), remaining);
+        }
+
+        Map<Long, List<SerialInventory>> result = new LinkedHashMap<>();
+        for (SerialDTO requested : requestedSerials) {
+            com.xdp.inv.model.Serial serial = serialByCode.get(requested.getSerialCode());
+            SerialInventory inventory = inventoryBySerialId.get(serial.getId());
+            if (inventory == null
+                    || !SerialInventoryState.AVAILABLE.getValue().equals(inventory.getState())
+                    || inventory.getQuantity() == null
+                    || inventory.getQuantity().compareTo(BigDecimal.ONE) != 0) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_inventory_not_found,
+                        requested.getSerialCode());
+            }
+            Long transactionId = resolveRequestedTransaction(
+                    requested, serial, inventory, transactionById, itemById,
+                    remainingByTransaction);
+            SerialPosition inventoryPosition = position(inventory);
+            Map<SerialPosition, Integer> remaining = remainingByTransaction.get(transactionId);
+            remaining.put(inventoryPosition, remaining.get(inventoryPosition) - 1);
+            result.computeIfAbsent(transactionId, ignored -> new ArrayList<>()).add(inventory);
+        }
+        boolean quantityMismatch = remainingByTransaction.values().stream()
+                .flatMap(map -> map.values().stream()).anyMatch(quantity -> quantity != 0);
+        if (quantityMismatch) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_selection_quantity_mismatch);
+        }
+        return result;
+    }
+
+    private Long resolveRequestedTransaction(
+            SerialDTO requested,
+            com.xdp.inv.model.Serial serial,
+            SerialInventory inventory,
+            Map<Long, InvTransaction> transactionById,
+            Map<Long, Item> itemById,
+            Map<Long, Map<SerialPosition, Integer>> remainingByTransaction
+    ) {
+        String itemCode = CodeValidator.normalizeCode(requested.getItemCode());
+        if (itemCode != null && !itemCode.isBlank()) {
+            Item inventoryItem = itemById.get(inventory.getItemId());
+            if (inventoryItem == null || !itemCode.equals(CodeValidator.normalizeCode(
+                    inventoryItem.getCode()))) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_item_mismatch,
+                        requested.getSerialCode(), itemCode);
+            }
+            requested.setItemCode(itemCode);
+        }
+        if (!Objects.equals(serial.getItemId(), inventory.getItemId())) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_selection_item_mismatch,
+                    requested.getSerialCode(), itemCode);
+        }
+        SerialPosition position = position(inventory);
+        if (requested.getTransactionCheckId() != null) {
+            InvTransaction transaction = transactionById.get(requested.getTransactionCheckId());
+            Integer remaining = remainingByTransaction
+                    .getOrDefault(requested.getTransactionCheckId(), Map.of()).get(position);
+            if (transaction == null || !Objects.equals(transaction.getItemId(), inventory.getItemId())
+                    || remaining == null || remaining == 0) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_transaction_mismatch,
+                        requested.getSerialCode(), requested.getTransactionCheckId());
+            }
+            return transaction.getId();
+        }
+        return transactionById.values().stream()
+                .filter(transaction -> Objects.equals(transaction.getItemId(), inventory.getItemId()))
+                .map(InvTransaction::getId)
+                .filter(id -> remainingByTransaction.get(id).getOrDefault(position, 0) > 0)
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.serial_validate_selection_position_mismatch,
+                        requested.getSerialCode()));
+    }
 
     /**
      * Chon ton cho create GI/GI-RET theo tat ca lot cua cac transaction.
@@ -57,8 +205,8 @@ public class SerialInventorySelectionSupport {
     ) {
         // Vi du mot GI co hai lot cung vi tri: gom quantity truoc khi query ton.
         Set<Long> trackedTransactionIds = transactions.stream()
-                .filter(transaction -> Boolean.TRUE.equals(
-                        transactionSupport.requireItem(transaction, itemById).getSerialRequired()))
+                .filter(transaction -> SerialItemPolicy.requiresSerial(
+                        transactionSupport.requireItem(transaction, itemById)))
                 .map(InvTransaction::getId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (trackedTransactionIds.isEmpty()) {
@@ -105,8 +253,8 @@ public class SerialInventorySelectionSupport {
     ) {
         // Approve chi doi chieu serial da giu, tuyet doi khong tu chon serial khac.
         Map<Long, InvTransaction> trackedTransactionById = transactions.stream()
-                .filter(transaction -> Boolean.TRUE.equals(
-                        transactionSupport.requireItem(transaction, itemById).getSerialRequired()))
+                .filter(transaction -> SerialItemPolicy.requiresSerial(
+                        transactionSupport.requireItem(transaction, itemById)))
                 .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
         if (trackedTransactionById.isEmpty()) {
             if (!reservations.isEmpty()) {

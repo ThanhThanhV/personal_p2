@@ -12,8 +12,9 @@ import org.springframework.stereotype.Component;
 /**
  * Handler ADJ-OUT dung vong doi giam ton chung cua serial.
  *
- * <p>Vi du kiem ke AUDIT thieu 2 san pham: transaction van la ADJ-OUT, handler
- * giu 2 serial AVAILABLE khi tao phieu va xoa ton dung 2 serial khi duyet.</p>
+ * <p>Vi du InvHeader type=AUDIT thieu SN001 va SN002: transaction van la
+ * ADJ-OUT. Neu payload gui hai ma nay, handler giu dung hai inventory khi tao
+ * phieu va xoa dung hai inventory khi duyet.</p>
  */
 @Component
 public class AdjustOutSerialHandler extends BaseOutboundSerialHandler {

@@ -192,7 +192,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
     List<InvTransactionDTO> transactions;
 
     @Builder.Default
-    @Schema(description = "Danh sách serial gửi kèm phiếu; dùng cho GR nhập tay hoặc import Excel")
+    @Schema(description = "Danh sách serial gửi kèm chứng từ; hỗ trợ gán serial nhập và chọn đích danh serial xuất hoặc điều chỉnh giảm")
     List<SerialDTO> serials = new ArrayList<>();
 
     // Danh sach du lieu giao dich lo

@@ -7,8 +7,10 @@ import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
+import com.xdp.inv.serial.support.SerialItemPolicy;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
+import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
@@ -52,6 +54,19 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
 
     @Override
     public void create(RequestContext context, Long headerId) {
+        create(context, headerId, List.of());
+    }
+
+    @Override
+    protected void create(SerialCommand command) {
+        create(command.context(), command.header().getId(), command.header().getSerials());
+    }
+
+    private void create(
+            RequestContext context,
+            Long headerId,
+            List<com.xdp.scm_inv.sdk.dto.SerialDTO> requestedSerials
+    ) {
         // Vi du GI quantity=2 tai LOT-A: chon 2 inventory AVAILABLE va tao 2 DRAFT.
         // Inventory van o LOT-A; create chi giu serial de phieu khac khong dung lai.
         // Chon ton mot lan cho ca phieu, sau do tao reservation trong bo nho.
@@ -59,12 +74,15 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
                 context.getCompanyId(), headerId);
         Map<Long, Item> itemById = transactionSupport.loadItems(
                 context.getCompanyId(), transactions);
-        Map<Long, List<SerialInventory>> inventoriesByTransaction = selectionSupport
-                .selectByTransactions(context, transactions, itemById);
+        Map<Long, List<SerialInventory>> inventoriesByTransaction = requestedSerials == null
+                || requestedSerials.isEmpty()
+                ? selectionSupport.selectByTransactions(context, transactions, itemById)
+                : selectionSupport.selectRequestedByTransactions(
+                        context, transactions, itemById, requestedSerials);
         List<SerialTransaction> reservations = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+            if (!SerialItemPolicy.requiresSerial(item)) {
                 continue;
             }
             for (SerialInventory inventory : inventoriesByTransaction
@@ -82,6 +100,13 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
         // Release va create cung transaction; tao moi loi thi reservation cu duoc rollback.
         cancel(context, headerId);
         create(context, headerId);
+    }
+
+    @Override
+    protected void update(SerialCommand command) {
+        // Danh sach moi thay the tron ven reservation cu trong cung transaction.
+        cancel(command.context(), command.header().getId());
+        create(command);
     }
 
     @Override
@@ -117,7 +142,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
         List<SerialInventory> inventoriesToDelete = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+            if (!SerialItemPolicy.requiresSerial(item)) {
                 continue;
             }
             List<SerialInventory> selected = inventoriesByTransaction
@@ -145,4 +170,3 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
         }
     }
 }
-
