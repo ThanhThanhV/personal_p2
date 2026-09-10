@@ -18,12 +18,6 @@ import java.util.Set;
 @Repository
 public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long> {
 
-    interface LatestActiveTransaction {
-        Long getSerialId();
-
-        String getTransaction();
-    }
-
     List<SerialTransaction> findByCompanyIdAndTransactionIdAndState(Long companyId,
                                                                           Long transactionId,
                                                                           String state);
@@ -119,7 +113,7 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
               AND st.state = :activeState
             ORDER BY st.serial_id, st.create_date DESC NULLS LAST, st.id DESC
             """, nativeQuery = true)
-    List<LatestActiveTransaction> findLatestActiveBySerialIds(
+    List<LatestActiveSerialTransaction> findLatestActiveBySerialIds(
             @Param("companyId") Long companyId,
             @Param("serialIds") Set<Long> serialIds,
             @Param("activeState") String activeState);

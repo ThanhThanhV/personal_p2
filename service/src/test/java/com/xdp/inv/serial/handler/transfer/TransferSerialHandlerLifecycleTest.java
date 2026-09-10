@@ -6,8 +6,6 @@ import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.serial.handler.transfer.TransferSerialPlanner.TransferPair;
-import com.xdp.inv.serial.handler.transfer.TransferSerialPlanner.TransferPlan;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;

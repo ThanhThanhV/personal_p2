@@ -38,31 +38,6 @@ public class SerialInventoryCustomRepo {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
-    public record AvailabilityRequest(
-            Long itemId,
-            Long lotId,
-            Long siteId,
-            Long warehouseId,
-            Long locationId,
-            int quantity
-    ) {
-    }
-
-    public record InventoryMove(
-            Long id,
-            Long serialId,
-            Long itemId,
-            Long sourceLotId,
-            Long sourceSiteId,
-            Long sourceWarehouseId,
-            Long sourceLocationId,
-            Long targetLotId,
-            Long targetSiteId,
-            Long targetWarehouseId,
-            Long targetLocationId
-    ) {
-    }
-
     /** Lay pool supplier chua duoc phieu nao claim theo tung item trong mot query. */
     public List<Serial> findUnclaimedSupplierSerials(
             RequestContext context,
@@ -600,7 +575,7 @@ public class SerialInventoryCustomRepo {
             RequestContext context,
             String sql,
             List<T> rows,
-            StatementBinder<T> binder
+            SerialStatementBinder<T> binder
     ) {
         requireTransaction();
         setTenant(context);
@@ -627,7 +602,7 @@ public class SerialInventoryCustomRepo {
             RequestContext context,
             String sql,
             List<T> rows,
-            StatementBinder<T> binder
+            SerialStatementBinder<T> binder
     ) {
         if (rows.isEmpty()) {
             return 0;
@@ -651,11 +626,6 @@ public class SerialInventoryCustomRepo {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
-    }
-
-    @FunctionalInterface
-    private interface StatementBinder<T> {
-        void bind(PreparedStatement statement, T row) throws SQLException;
     }
 
     private boolean isUniqueViolation(SQLException exception) {

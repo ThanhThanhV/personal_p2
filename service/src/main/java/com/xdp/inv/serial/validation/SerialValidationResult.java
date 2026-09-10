@@ -19,13 +19,6 @@ public record SerialValidationResult(
         @Schema(description = "Số master serial ở trạng thái phù hợp với vòng đời chứng từ", example = "2") long masterQuantity,
         @Schema(description = "Số serial trong tập đối soát hiện còn tồn kho; chỉ mang tính tham khảo với phiếu đã duyệt", example = "2") int currentInventoryQuantity,
         @Schema(description = "Không phát hiện sai lệch theo các quy tắc đối soát được hỗ trợ", example = "true") boolean valid,
-        @Schema(description = "Danh sách sai lệch; rỗng khi valid=true") List<Issue> issues
+        @Schema(description = "Danh sách sai lệch; rỗng khi valid=true") List<SerialValidationIssue> issues
 ) {
-    @Schema(name = "SerialValidationIssue", description = "Một sai lệch phát hiện khi đối soát serial")
-    public record Issue(
-            @Schema(description = "Mã message đa ngôn ngữ mô tả sai lệch", example = "serial.validate.snapshot.draft_history.mismatch") String messageKey,
-            @Schema(description = "Số lượng mong đợi", example = "2") long expected,
-            @Schema(description = "Số lượng thực tế", example = "1") long actual
-    ) {
-    }
 }

@@ -8,6 +8,8 @@ import com.xdp.inv.dto.response.SerialInventoryResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.LatestActiveSerialTransaction;
+import com.xdp.inv.repository.SerialDetailsView;
 import com.xdp.inv.repository.custom.SerialQueryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -86,7 +88,7 @@ public class SerialQueryHandler {
     /** Tra master, ton hien tai va toan bo history cua mot serial. */
     @Transactional(readOnly = true)
     public SerialDetailsResponse details(RequestContext context, Long serialId) {
-        SerialRepo.SerialDetailsView details = serialRepository
+        SerialDetailsView details = serialRepository
                 .findDetailsView(context.getCompanyId(), serialId)
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.serial_validate_query_master_not_found,
@@ -125,7 +127,7 @@ public class SerialQueryHandler {
     /** Map projection cung query sang contract ton hien tai; khong truy van bo sung. */
     private SerialInventoryResponse toInventory(
             RequestContext context,
-            SerialRepo.SerialDetailsView details
+            SerialDetailsView details
     ) {
         if (details.getInventoryId() == null) {
             return null;
@@ -163,15 +165,15 @@ public class SerialQueryHandler {
         Set<Long> serialIds = serials.stream()
                 .map(SerialSummaryResponse::getId)
                 .collect(Collectors.toSet());
-        Map<Long, SerialTransactionRepo.LatestActiveTransaction> latestBySerial =
+        Map<Long, LatestActiveSerialTransaction> latestBySerial =
                 serialTransactionRepository.findLatestActiveBySerialIds(
                                 context.getCompanyId(), serialIds,
                                 ApplicationConstants.SerialState.ACTIVE.getValue())
                         .stream().collect(Collectors.toMap(
-                                SerialTransactionRepo.LatestActiveTransaction::getSerialId,
+                                LatestActiveSerialTransaction::getSerialId,
                                 Function.identity()));
         for (SerialSummaryResponse serial : serials) {
-            SerialTransactionRepo.LatestActiveTransaction latest = latestBySerial.get(serial.getId());
+            LatestActiveSerialTransaction latest = latestBySerial.get(serial.getId());
             SerialLifecycleStatus lifecycle = SerialLifecycleResolver.resolve(
                     serial.getState(), serial.getSourceTransactionId(),
                     Boolean.TRUE.equals(serial.getInStock()),

@@ -5,7 +5,7 @@ import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
-import com.xdp.inv.serial.support.SerialDocumentReversalSupport.ReversalData;
+import com.xdp.inv.serial.support.SerialReversalData;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -37,7 +37,7 @@ public class GISerialCancelDocumentHandler {
     public void reverse(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
         // Vi du GI da xuat SN001 tu LOT-A: huy chung tu tao lai inventory SN001
         // tai LOT-A va ghi history CANCELLED tham chieu transaction huy.
-        ReversalData data = reversalSupport.load(context, cancelHeaders);
+        SerialReversalData data = reversalSupport.load(context, cancelHeaders);
         if (data.isEmpty()) {
             return;
         }

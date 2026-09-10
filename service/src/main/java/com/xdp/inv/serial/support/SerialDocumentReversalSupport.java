@@ -56,9 +56,9 @@ public class SerialDocumentReversalSupport {
      * nguon, transaction, history va inventory theo tung nhom ID, sau do handler
      * lap tren snapshot trong bo nho.</p>
      */
-    public ReversalData load(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
+    public SerialReversalData load(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
         if (cancelHeaders == null || cancelHeaders.isEmpty()) {
-            return new ReversalData(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of());
+            return new SerialReversalData(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of());
         }
         Long companyId = context.getCompanyId();
         Map<Long, InvHeaderDTO> cancelHeaderById = validateCancelHeaders(cancelHeaders);
@@ -104,7 +104,7 @@ public class SerialDocumentReversalSupport {
                     historiesByHeader.getOrDefault(sourceHeaderId, List.of()));
         }
         if (sourceHistories.isEmpty()) {
-            return new ReversalData(
+            return new SerialReversalData(
                     cancelHeaderById, sourceHeaderIdByCancelHeader,
                     historiesByHeader, Map.of(), Map.of(), Set.of());
         }
@@ -128,14 +128,14 @@ public class SerialDocumentReversalSupport {
         Map<Long, SerialInventory> inventoryBySerialId = serialInventoryRepository
                 .findByCompanyIdAndSerialIdIn(companyId, serialIds).stream()
                 .collect(Collectors.toMap(SerialInventory::getSerialId, Function.identity()));
-        return new ReversalData(
+        return new SerialReversalData(
                 cancelHeaderById, sourceHeaderIdByCancelHeader, historiesByHeader,
                 cancelTransactionsByHeader, inventoryBySerialId, serialIds);
     }
 
     /** Tim transaction dao tu refId cua transaction nguon. */
     public InvTransaction requireCancelTransaction(
-            ReversalData data,
+            SerialReversalData data,
             InvHeaderDTO cancelHeader,
             SerialTransaction sourceHistory
     ) {
@@ -219,16 +219,4 @@ public class SerialDocumentReversalSupport {
         }
     }
 
-    public record ReversalData(
-            Map<Long, InvHeaderDTO> cancelHeaderById,
-            Map<Long, Long> sourceHeaderIdByCancelHeader,
-            Map<Long, List<SerialTransaction>> historiesByHeader,
-            Map<Long, Map<Long, InvTransaction>> cancelTransactionsByHeader,
-            Map<Long, SerialInventory> inventoryBySerialId,
-            Set<Long> serialIds
-    ) {
-        public boolean isEmpty() {
-            return serialIds.isEmpty();
-        }
-    }
 }

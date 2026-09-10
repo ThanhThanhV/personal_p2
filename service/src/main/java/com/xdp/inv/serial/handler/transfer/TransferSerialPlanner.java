@@ -147,9 +147,4 @@ public class TransferSerialPlanner {
         return new TransferPair(source, target, quantity);
     }
 
-    public record TransferPlan(List<TransferPair> pairs) {
-    }
-
-    public record TransferPair(LotTransaction source, LotTransaction target, int quantity) {
-    }
 }

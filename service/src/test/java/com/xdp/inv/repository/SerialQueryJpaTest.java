@@ -108,7 +108,7 @@ class SerialQueryJpaTest {
         assertThat(summary.getLocationCode()).isEqualTo("A-01-01");
         assertThat(summary.getLocationName()).isEqualTo("Kệ A - Tầng 01");
 
-        SerialRepo.SerialDetailsView details = serialRepository
+        SerialDetailsView details = serialRepository
                 .findDetailsView(137L, 70L).orElseThrow();
         assertThat(details.getItemCode()).isEqualTo("PHONE-001");
         assertThat(details.getLotCode()).isEqualTo("LOT-001");

@@ -10,6 +10,7 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.custom.AvailabilityRequest;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -81,11 +82,11 @@ class SerialInventorySelectionSupportTest {
         assertThat(result.get(200L)).extracting(SerialInventory::getId)
                 .containsExactly(501L, 502L, 503L);
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<SerialInventoryCustomRepo.AvailabilityRequest>> captor =
+        ArgumentCaptor<List<AvailabilityRequest>> captor =
                 ArgumentCaptor.forClass(List.class);
         verify(customRepository, times(1)).findAvailableInventories(eq(CONTEXT), captor.capture());
         assertThat(captor.getValue()).extracting(
-                SerialInventoryCustomRepo.AvailabilityRequest::quantity)
+                AvailabilityRequest::quantity)
                 .containsExactly(2, 1);
     }
 

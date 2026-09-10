@@ -9,7 +9,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.repository.custom.SerialInventoryCustomRepo.AvailabilityRequest;
+import com.xdp.inv.repository.custom.AvailabilityRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -480,12 +480,4 @@ public class SerialInventorySelectionSupport {
                 history.getWarehouseId(), history.getLocationId());
     }
 
-    private record SerialPosition(
-            Long itemId,
-            Long lotId,
-            Long siteId,
-            Long warehouseId,
-            Long locationId
-    ) {
-    }
 }

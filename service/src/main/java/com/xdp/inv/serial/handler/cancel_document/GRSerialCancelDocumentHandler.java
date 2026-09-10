@@ -6,7 +6,7 @@ import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
-import com.xdp.inv.serial.support.SerialDocumentReversalSupport.ReversalData;
+import com.xdp.inv.serial.support.SerialReversalData;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -45,7 +45,7 @@ public class GRSerialCancelDocumentHandler {
     public void reverse(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
         // Vi du huy GR da nhap SN001 vao LOT-A: chi cho phep xoa inventory neu
         // SN001 van ACTIVE va con dung LOT-A/site/kho/location cua history nhap.
-        ReversalData data = reversalSupport.load(context, cancelHeaders);
+        SerialReversalData data = reversalSupport.load(context, cancelHeaders);
         if (data.isEmpty()) {
             return;
         }

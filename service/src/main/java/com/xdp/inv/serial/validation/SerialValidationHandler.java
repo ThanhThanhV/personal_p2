@@ -103,7 +103,7 @@ public class SerialValidationHandler {
                         .findByCompanyIdAndSerialIdIn(context.getCompanyId(), serialIds)
                         .size();
 
-        List<SerialValidationResult.Issue> issues = new ArrayList<>();
+        List<SerialValidationIssue> issues = new ArrayList<>();
         validateLifecycleCounts(
                 header.getStatus(), operation, expectedQuantity,
                 draftHistories.size(), activeHistories.size(), masterQuantity, issues);
@@ -160,7 +160,7 @@ public class SerialValidationHandler {
             int draftHistoryQuantity,
             int activeHistoryQuantity,
             long masterQuantity,
-            List<SerialValidationResult.Issue> issues
+            List<SerialValidationIssue> issues
     ) {
         if (ApplicationConstants.STATUS_NEW.equals(headerStatus)
                 || ApplicationConstants.STATUS_PENDING.equals(headerStatus)) {
@@ -180,7 +180,7 @@ public class SerialValidationHandler {
             }
             return;
         }
-        issues.add(new SerialValidationResult.Issue(
+        issues.add(new SerialValidationIssue(
                 STATUS_NOT_EVALUATED, 0, headerStatus != null ? headerStatus : -1));
     }
 
@@ -189,13 +189,13 @@ public class SerialValidationHandler {
     }
 
     private void addMismatch(
-            List<SerialValidationResult.Issue> issues,
+            List<SerialValidationIssue> issues,
             String messageKey,
             long expected,
             long actual
     ) {
         if (expected != actual) {
-            issues.add(new SerialValidationResult.Issue(messageKey, expected, actual));
+            issues.add(new SerialValidationIssue(messageKey, expected, actual));
         }
     }
 }

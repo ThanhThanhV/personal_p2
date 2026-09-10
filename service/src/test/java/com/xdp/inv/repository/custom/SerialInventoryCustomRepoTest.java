@@ -3,7 +3,7 @@ package com.xdp.inv.repository.custom;
 import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
-import com.xdp.inv.repository.custom.SerialInventoryCustomRepo.InventoryMove;
+import com.xdp.inv.repository.custom.InventoryMove;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
 import org.junit.jupiter.api.AfterEach;
@@ -78,9 +78,9 @@ class SerialInventoryCustomRepoTest {
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
         TransactionSynchronizationManager.setActualTransactionActive(true);
 
-        List<SerialInventoryCustomRepo.AvailabilityRequest> requests =
+        List<AvailabilityRequest> requests =
                 IntStream.range(0, 3_501)
-                        .mapToObj(index -> new SerialInventoryCustomRepo.AvailabilityRequest(
+                        .mapToObj(index -> new AvailabilityRequest(
                                 100L + index, null, 10L, 20L, 30L, 1))
                         .toList();
 

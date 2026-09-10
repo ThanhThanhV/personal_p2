@@ -6,6 +6,8 @@ import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.LatestActiveSerialTransaction;
+import com.xdp.inv.repository.SerialDetailsView;
 import com.xdp.inv.repository.custom.SerialQueryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
@@ -65,8 +67,8 @@ class SerialQueryHandlerTest {
                 .id(21L).state("ACTIVE").inStock(false).reserved(false)
                 .sourceTransactionId(11L).build();
         Page<SerialSummaryResponse> page = new PageImpl<>(List.of(issued, invalid));
-        SerialTransactionRepo.LatestActiveTransaction latestIssue =
-                new SerialTransactionRepo.LatestActiveTransaction() {
+        LatestActiveSerialTransaction latestIssue =
+                new LatestActiveSerialTransaction() {
                     @Override
                     public Long getSerialId() {
                         return 20L;
@@ -167,7 +169,7 @@ class SerialQueryHandlerTest {
     @Test
     void detailsTraTonVaLichSuTheoDungCompany() {
         RequestContext context = RequestContext.of(137L, "tester");
-        SerialRepo.SerialDetailsView details = mock(SerialRepo.SerialDetailsView.class);
+        SerialDetailsView details = mock(SerialDetailsView.class);
         when(details.getSerialId()).thenReturn(20L);
         when(details.getSerialCode()).thenReturn("SN-20");
         when(details.getSupplierSerialCode()).thenReturn("SUP-20");
@@ -197,7 +199,7 @@ class SerialQueryHandlerTest {
     @Test
     void detailsNhanBietSerialDaXuatHetKho() {
         RequestContext context = RequestContext.of(137L, "tester");
-        SerialRepo.SerialDetailsView details = mock(SerialRepo.SerialDetailsView.class);
+        SerialDetailsView details = mock(SerialDetailsView.class);
         when(details.getSerialId()).thenReturn(20L);
         when(details.getMasterState()).thenReturn("ACTIVE");
         when(details.getInventoryId()).thenReturn(null);
@@ -218,7 +220,7 @@ class SerialQueryHandlerTest {
     @Test
     void detailsNhanBietMasterSupplierChuaDuocGanGr() {
         RequestContext context = RequestContext.of(137L, "tester");
-        SerialRepo.SerialDetailsView details = mock(SerialRepo.SerialDetailsView.class);
+        SerialDetailsView details = mock(SerialDetailsView.class);
         when(details.getSerialId()).thenReturn(21L);
         when(details.getSerialCode()).thenReturn("SUP-21");
         when(details.getSourceType()).thenReturn("supplier");

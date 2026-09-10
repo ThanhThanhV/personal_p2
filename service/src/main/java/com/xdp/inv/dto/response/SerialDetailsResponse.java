@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
+import com.xdp.scm_inv.sdk.dto.ItemReferenceDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -19,7 +19,7 @@ import java.util.List;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "SerialDetailsResponse", description = "Chi tiết tồn hiện tại và lịch sử giao dịch của một serial")
-public class SerialDetailsResponse extends XDPBaseDTO {
+public class SerialDetailsResponse extends ItemReferenceDTO {
 
     @Schema(description = "ID master serial")
     Long serialId;
@@ -29,15 +29,6 @@ public class SerialDetailsResponse extends XDPBaseDTO {
 
     @Schema(description = "Mã serial gốc do nhà cung cấp gửi")
     String supplierSerialCode;
-
-    @Schema(description = "ID vật tư/hàng hóa")
-    Long itemId;
-
-    @Schema(description = "Mã vật tư/hàng hóa")
-    String itemCode;
-
-    @Schema(description = "Tên vật tư/hàng hóa")
-    String itemName;
 
     @Schema(description = "Nguồn tạo mã", allowableValues = {"system", "supplier"})
     String sourceType;

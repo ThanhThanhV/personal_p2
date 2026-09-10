@@ -91,6 +91,28 @@ com.xdp.inv.serial
 Mỗi handler sở hữu lifecycle của đúng operation. Logic thực sự dùng chung mới
 được đặt tại `support`; handler không gọi service trung gian rồi chuyển tiếp.
 
+Các kiểu dữ liệu có tên và có khả năng kiểm thử/tái sử dụng không đặt lồng trong
+class triển khai. Projection, kế hoạch điều chuyển, khóa vị trí, dữ liệu đảo chứng
+từ và tham số batch JDBC nằm ở file riêng. Cách này giúp test tham chiếu trực tiếp
+đến kiểu dữ liệu, tránh phụ thuộc tên class chứa và không làm thay đổi hiệu năng
+runtime.
+
+Các response giữ JSON phẳng để tương thích UI nhưng dùng base DTO trong SDK:
+
+```text
+ItemReferenceDTO
+└── InventoryDimensionDTO
+    └── InventoryMovementDTO
+```
+
+`ItemReferenceDTO` gom `itemId/itemCode/itemName`; `InventoryDimensionDTO` bổ sung
+lot, site, warehouse và location; `InventoryMovementDTO` bổ sung các chiều đích
+`to*`. `SerialDetailsResponse`, `SerialInventoryResponse`,
+`SerialSummaryResponse`, `SerialByHeaderResponse` và `SerialTransactionResponse`
+kế thừa đúng tầng cần dùng. Không dùng composition hoặc object JSON lồng vì sẽ
+đổi contract từ `warehouseId` thành `warehouse.id`. Các DTO cũ ngoài serial được
+chuyển dần khi có test contract, không sửa hàng loạt trong cùng một thay đổi.
+
 ## 3. Design pattern
 
 ### Facade

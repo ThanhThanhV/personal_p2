@@ -174,7 +174,7 @@ class SerialValidationHandlerTest {
         SerialValidationResult result = service.validate(context, 99L);
 
         assertThat(result.valid()).isFalse();
-        assertThat(result.issues()).extracting(SerialValidationResult.Issue::messageKey)
+        assertThat(result.issues()).extracting(SerialValidationIssue::messageKey)
                 .containsExactly(SerialValidationHandler.DRAFT_HISTORY_MISMATCH);
     }
 

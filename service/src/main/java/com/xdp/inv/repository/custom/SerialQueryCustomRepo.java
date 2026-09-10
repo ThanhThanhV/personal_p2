@@ -193,7 +193,7 @@ public class SerialQueryCustomRepo {
     final NamedParameterJdbcTemplate jdbcTemplate;
 
     public Page<SerialSummaryResponse> search(Long companyId, SerialFilter filter, Pageable pageable) {
-        QueryParts parts = queryParts(companyId);
+        SerialQueryParts parts = queryParts(companyId);
         appendSummaryFilters(parts, filter);
         String dataSql = sql(SUMMARY_SELECT + SUMMARY_FROM + parts.where
                 + " ORDER BY serial.create_date DESC, serial.id DESC");
@@ -206,7 +206,7 @@ public class SerialQueryCustomRepo {
             SerialFilter filter,
             Pageable pageable
     ) {
-        QueryParts parts = queryParts(companyId);
+        SerialQueryParts parts = queryParts(companyId);
         appendHeaderFilters(parts, filter);
         String dataSql = sql(HEADER_SELECT + HEADER_FROM + parts.where
                 + " ORDER BY serial.create_date DESC, serial.id DESC, "
@@ -217,7 +217,7 @@ public class SerialQueryCustomRepo {
 
     /** Xuat toan bo ket qua theo filter, khong chay count query. */
     public List<SerialSummaryResponse> export(Long companyId, SerialFilter filter) {
-        QueryParts parts = queryParts(companyId);
+        SerialQueryParts parts = queryParts(companyId);
         appendSummaryFilters(parts, filter);
         String dataSql = sql(SUMMARY_SELECT + SUMMARY_FROM + parts.where
                 + " ORDER BY serial.create_date DESC, serial.id DESC");
@@ -226,7 +226,7 @@ public class SerialQueryCustomRepo {
 
     /** Xuat lich su theo chung tu voi cung bo loc cua man hinh. */
     public List<SerialByHeaderResponse> exportByHeader(Long companyId, SerialFilter filter) {
-        QueryParts parts = queryParts(companyId);
+        SerialQueryParts parts = queryParts(companyId);
         appendHeaderFilters(parts, filter);
         String dataSql = sql(HEADER_SELECT + HEADER_FROM + parts.where
                 + " ORDER BY serial.create_date DESC, serial.id DESC, "
@@ -235,7 +235,7 @@ public class SerialQueryCustomRepo {
     }
 
     /** Keyword chi tim ma chinh; cac chieu kho dung filter ID de tranh OR rong. */
-    private void appendSummaryFilters(QueryParts parts, SerialFilter filter) {
+    private void appendSummaryFilters(SerialQueryParts parts, SerialFilter filter) {
         appendKeyword(parts, filter.getKeyword(), false);
         appendIn(parts, "serial.id", "serialIds", filter.getSerialIds());
         appendEquals(parts, "serial.state", "state", filter.getState());
@@ -249,7 +249,7 @@ public class SerialQueryCustomRepo {
         appendReservationPresence(parts, filter.getReserved());
     }
 
-    private void appendHeaderFilters(QueryParts parts, SerialFilter filter) {
+    private void appendHeaderFilters(SerialQueryParts parts, SerialFilter filter) {
         appendKeyword(parts, filter.getKeyword(), true);
         appendIn(parts, "serial.id", "serialIds", filter.getSerialIds());
         appendIn(parts, "history.transaction_id", "transactionIds", filter.getTransactionIds());
@@ -294,7 +294,7 @@ public class SerialQueryCustomRepo {
                 || !filter.getLocationIds().isEmpty();
     }
 
-    private void appendKeyword(QueryParts parts, String keyword, boolean includeHeaderCode) {
+    private void appendKeyword(SerialQueryParts parts, String keyword, boolean includeHeaderCode) {
         if (keyword == null) {
             return;
         }
@@ -309,7 +309,7 @@ public class SerialQueryCustomRepo {
         parts.parameters.addValue("keyword", containsPattern(keyword));
     }
 
-    private void appendEquals(QueryParts parts, String expression, String parameter, Object value) {
+    private void appendEquals(SerialQueryParts parts, String expression, String parameter, Object value) {
         if (value == null) {
             return;
         }
@@ -317,7 +317,7 @@ public class SerialQueryCustomRepo {
         parts.parameters.addValue(parameter, value);
     }
 
-    private void appendIn(QueryParts parts, String expression, String parameter, List<Long> values) {
+    private void appendIn(SerialQueryParts parts, String expression, String parameter, List<Long> values) {
         if (values == null || values.isEmpty()) {
             return;
         }
@@ -326,7 +326,7 @@ public class SerialQueryCustomRepo {
     }
 
     private void appendSourceOrTargetIn(
-            QueryParts parts,
+            SerialQueryParts parts,
             String sourceExpression,
             String targetExpression,
             String parameter,
@@ -341,7 +341,7 @@ public class SerialQueryCustomRepo {
         parts.parameters.addValue(parameter, values);
     }
 
-    private void appendNullPresence(QueryParts parts, String expression, Boolean present) {
+    private void appendNullPresence(SerialQueryParts parts, String expression, Boolean present) {
         if (present == null) {
             return;
         }
@@ -350,7 +350,7 @@ public class SerialQueryCustomRepo {
     }
 
     /** Dung EXISTS de mot serial co nhieu history DRAFT van chi tra mot dong. */
-    private void appendReservationPresence(QueryParts parts, Boolean present) {
+    private void appendReservationPresence(SerialQueryParts parts, Boolean present) {
         if (present == null) {
             return;
         }
@@ -361,7 +361,7 @@ public class SerialQueryCustomRepo {
                 .append("AND reservation.state = :draftState)");
     }
 
-    private void appendCurrentInventoryPresence(QueryParts parts, Boolean present) {
+    private void appendCurrentInventoryPresence(SerialQueryParts parts, Boolean present) {
         if (present == null) {
             return;
         }
@@ -372,7 +372,7 @@ public class SerialQueryCustomRepo {
     }
 
     private void appendRange(
-            QueryParts parts,
+            SerialQueryParts parts,
             String expression,
             String parameter,
             Object value,
@@ -487,8 +487,8 @@ public class SerialQueryCustomRepo {
         return value != null ? value.longValue() : null;
     }
 
-    private QueryParts queryParts(Long companyId) {
-        QueryParts parts = new QueryParts();
+    private SerialQueryParts queryParts(Long companyId) {
+        SerialQueryParts parts = new SerialQueryParts();
         parts.parameters
                 .addValue("companyId", companyId)
                 .addValue("draftState", SerialState.DRAFT.getValue())
@@ -508,9 +508,4 @@ public class SerialQueryCustomRepo {
         return value.replace("{db_schema}", dbSchema);
     }
 
-    /** Giu predicate va parameter cung mot doi tuong de data/count khong bi lech. */
-    private static final class QueryParts {
-        final StringBuilder where = new StringBuilder(" WHERE serial.company_id = :companyId");
-        final MapSqlParameterSource parameters = new MapSqlParameterSource();
-    }
 }
