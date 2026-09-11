@@ -14,12 +14,16 @@ import java.util.List;
 @Setter
 @NoArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Schema(name = "ImportSerials", description = "Payload import master supplier hoặc gán serial supplier vào phiếu nhập")
+@Schema(
+        name = "ImportSerials",
+        description = "Payload import master supplier hoặc gán serial supplier vào phiếu nhập. Mỗi dòng mới chỉ nhập itemCode và supplierSerialCode; serialCode nội bộ luôn do hệ thống sinh")
 public class ImportSerials {
 
     @Schema(description = "ID đầu phiếu GR/ADJ-IN; để trống khi import danh mục serial nhà cung cấp trước", example = "677134909626880")
     Long headerId;
 
-    @Schema(description = "Danh sách mã serial theo vật tư; phải đủ đúng số lượng cần import", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(
+            description = "Danh sách itemCode và supplierSerialCode; khi gán vào phiếu phải đủ đúng số lượng serial supplier cần nhập",
+            requiredMode = Schema.RequiredMode.REQUIRED)
     List<SerialDTO> serials;
 }

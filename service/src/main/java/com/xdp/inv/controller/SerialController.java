@@ -49,7 +49,7 @@ public class SerialController {
     @PostMapping("/search-by-header")
     @Operation(
             summary = "Tra cứu serial theo chứng từ kho",
-            description = "Lọc theo đầu phiếu, dòng giao dịch, vật tư, lô, site, kho, vị trí, nguồn serial, trạng thái, loại giao dịch và thời gian. Kết quả trả đủ code/name nguồn và đích để UI hiển thị trực tiếp, được phân trang và giới hạn theo công ty trong header cid.",
+            description = "Lọc theo đầu phiếu, dòng giao dịch, vật tư, lô, site, kho, vị trí, nhiều nguồn serial, nhiều trạng thái, nhiều loại giao dịch và thời gian. Kết quả trả đủ code/name nguồn và đích để UI hiển thị trực tiếp, được phân trang và giới hạn theo công ty trong header cid.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Trang serial gắn với chứng từ kho",
@@ -71,7 +71,7 @@ public class SerialController {
     @PostMapping("/search")
     @Operation(
             summary = "Tra cứu danh sách serial",
-            description = "Tìm gần đúng theo mã serial, mã nhà cung cấp hoặc mã vật tư; lọc site, kho, vị trí, lô, nguồn serial và trạng thái theo trường riêng. Kết quả trả đủ ID/code/name của vị trí tồn hiện tại để UI hiển thị trực tiếp.",
+            description = "Tìm gần đúng theo mã serial, mã nhà cung cấp hoặc mã vật tư; lọc site, kho, vị trí, lô, nhiều nguồn serial, nhiều trạng thái master và nhiều trạng thái vòng đời. Kết quả trả đủ ID/code/name của vị trí tồn hiện tại để UI hiển thị trực tiếp.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Trang tổng hợp serial",
@@ -114,7 +114,7 @@ public class SerialController {
     @PostMapping("/import")
     @Operation(
             summary = "Import serial nhà cung cấp cho phiếu nhập kho",
-            description = "Không truyền headerId để tạo trước master supplier DRAFT. Truyền headerId để map danh sách master đã import vào phiếu GR hoặc ADJ-IN.",
+            description = "Mỗi dòng payload mới chỉ cần itemCode và supplierSerialCode; serialCode nội bộ luôn được backend sinh bằng MD GenCode. Không truyền headerId để tạo trước master supplier DRAFT. Truyền headerId để map danh sách master đã import vào phiếu GR hoặc ADJ-IN. Trường serialCode chỉ còn là alias deprecated để tương thích UI cũ.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Kết quả import serial",

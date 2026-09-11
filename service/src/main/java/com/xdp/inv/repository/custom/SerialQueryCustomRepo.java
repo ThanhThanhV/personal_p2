@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
 import com.xdp.inv.serial.domain.SerialLifecycleStatus;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -32,6 +33,68 @@ import java.util.Locale;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class SerialQueryCustomRepo {
 
+    private static final String SUMMARY_LIFECYCLE_EXPRESSION = """
+            CASE
+                WHEN serial.state = :replacedState AND inventory.id IS NULL
+                    THEN :replacedLifecycle
+                WHEN serial.state = :cancelledState AND inventory.id IS NULL
+                    THEN :cancelledLifecycle
+                WHEN serial.state = :draftState AND inventory.id IS NULL
+                     AND serial.source_transaction_id IS NULL
+                    THEN :preRegisteredLifecycle
+                WHEN serial.state = :draftState AND inventory.id IS NULL
+                    THEN :pendingReceiptLifecycle
+                WHEN serial.state = :activeState AND inventory.id IS NOT NULL AND EXISTS (
+                    SELECT 1
+                    FROM {db_schema}.serial_transaction reservation
+                    WHERE reservation.company_id = serial.company_id
+                      AND reservation.serial_id = serial.id
+                      AND reservation.state = :draftState
+                ) THEN :reservedLifecycle
+                WHEN serial.state = :activeState AND inventory.id IS NOT NULL
+                    THEN :inStockLifecycle
+                WHEN serial.state = :activeState AND inventory.id IS NULL
+                    THEN :outOfStockLifecycle
+                ELSE :inconsistentLifecycle
+            END
+            """;
+
+    private static final String FILTER_LIFECYCLE_EXPRESSION = """
+            CASE
+                WHEN serial.state = :replacedState AND inventory.id IS NULL
+                    THEN :replacedLifecycle
+                WHEN serial.state = :cancelledState AND inventory.id IS NULL
+                    THEN :cancelledLifecycle
+                WHEN serial.state = :draftState AND inventory.id IS NULL
+                     AND serial.source_transaction_id IS NULL
+                    THEN :preRegisteredLifecycle
+                WHEN serial.state = :draftState AND inventory.id IS NULL
+                    THEN :pendingReceiptLifecycle
+                WHEN serial.state = :activeState AND inventory.id IS NOT NULL AND EXISTS (
+                    SELECT 1
+                    FROM {db_schema}.serial_transaction reservation
+                    WHERE reservation.company_id = serial.company_id
+                      AND reservation.serial_id = serial.id
+                      AND reservation.state = :draftState
+                ) THEN :reservedLifecycle
+                WHEN serial.state = :activeState AND inventory.id IS NOT NULL
+                    THEN :inStockLifecycle
+                WHEN serial.state = :activeState AND inventory.id IS NULL AND (
+                    SELECT latest_header.transaction
+                    FROM {db_schema}.serial_transaction latest_history
+                    JOIN {db_schema}.inv_header latest_header
+                      ON latest_header.id = latest_history.header_id
+                     AND latest_header.company_id = latest_history.company_id
+                    WHERE latest_history.company_id = serial.company_id
+                      AND latest_history.serial_id = serial.id
+                      AND latest_history.state = :activeState
+                    ORDER BY latest_history.create_date DESC NULLS LAST, latest_history.id DESC
+                    LIMIT 1
+                ) IN (:outboundTransactions) THEN :outOfStockLifecycle
+                ELSE :inconsistentLifecycle
+            END
+            """;
+
     private static final String SUMMARY_SELECT = """
             SELECT
                 serial.id AS serial_id,
@@ -53,22 +116,8 @@ public class SerialQueryCustomRepo {
                 location.code AS location_code,
                 location.name AS location_name,
                 serial.state,
-                CASE
-                    WHEN serial.state = :cancelledState THEN :cancelledLifecycle
-                    WHEN serial.state = :draftState AND serial.source_transaction_id IS NULL
-                        THEN :preRegisteredLifecycle
-                    WHEN serial.state = :draftState THEN :pendingReceiptLifecycle
-                    WHEN inventory.id IS NOT NULL AND EXISTS (
-                        SELECT 1
-                        FROM {db_schema}.serial_transaction reservation
-                        WHERE reservation.company_id = serial.company_id
-                          AND reservation.serial_id = serial.id
-                          AND reservation.state = :draftState
-                    ) THEN :reservedLifecycle
-                    WHEN inventory.id IS NOT NULL THEN :inStockLifecycle
-                    WHEN serial.state = :activeState THEN :outOfStockLifecycle
-                    ELSE :inconsistentLifecycle
-                END AS lifecycle_status,
+                """ + SUMMARY_LIFECYCLE_EXPRESSION + """
+                 AS lifecycle_status,
                 CASE WHEN inventory.id IS NOT NULL THEN TRUE ELSE FALSE END AS in_stock,
                 CASE WHEN EXISTS (
                     SELECT 1
@@ -238,8 +287,10 @@ public class SerialQueryCustomRepo {
     private void appendSummaryFilters(SerialQueryParts parts, SerialFilter filter) {
         appendKeyword(parts, filter.getKeyword(), false);
         appendIn(parts, "serial.id", "serialIds", filter.getSerialIds());
-        appendEquals(parts, "serial.state", "state", filter.getState());
-        appendEquals(parts, "serial.source_type", "sourceType", filter.getSourceType());
+        appendIn(parts, "serial.state", "states", filter.getStates());
+        appendIn(parts, "serial.source_type", "sourceTypes", filter.getSourceTypes());
+        appendIn(parts, FILTER_LIFECYCLE_EXPRESSION,
+                "lifecycleStatuses", filter.getLifecycleStatuses());
         appendIn(parts, "serial.item_id", "itemIds", filter.getItemIds());
         appendIn(parts, "inventory.lot_id", "lotIds", filter.getLotIds());
         appendIn(parts, "inventory.site_id", "siteIds", filter.getSiteIds());
@@ -254,8 +305,8 @@ public class SerialQueryCustomRepo {
         appendIn(parts, "serial.id", "serialIds", filter.getSerialIds());
         appendIn(parts, "history.transaction_id", "transactionIds", filter.getTransactionIds());
         appendEquals(parts, "history.header_id", "headerId", filter.getHeaderId());
-        appendEquals(parts, "serial.state", "state", filter.getState());
-        appendEquals(parts, "serial.source_type", "sourceType", filter.getSourceType());
+        appendIn(parts, "serial.state", "states", filter.getStates());
+        appendIn(parts, "serial.source_type", "sourceTypes", filter.getSourceTypes());
         appendIn(parts, "serial.item_id", "itemIds", filter.getItemIds());
         appendSourceOrTargetIn(parts, "history.lot_id", "history.to_lot_id",
                 "lotIds", filter.getLotIds());
@@ -267,10 +318,10 @@ public class SerialQueryCustomRepo {
                 "locationIds", filter.getLocationIds());
         appendCurrentInventoryPresence(parts, filter.getInStock());
         appendReservationPresence(parts, filter.getReserved());
-        appendEquals(parts, "header.transaction", "transaction", filter.getTransaction());
-        appendEquals(parts, "header.trans_type", "transType", filter.getTransType());
-        appendEquals(parts, "history.state", "historyState", filter.getHistoryState());
-        appendEquals(parts, "header.status", "headerStatus", filter.getHeaderStatus());
+        appendIn(parts, "header.transaction", "transactions", filter.getTransactions());
+        appendIn(parts, "header.trans_type", "transTypes", filter.getTransTypes());
+        appendIn(parts, "history.state", "historyStates", filter.getHistoryStates());
+        appendIn(parts, "header.status", "headerStatuses", filter.getHeaderStatuses());
         appendRange(parts, "header.trans_date", "fromDate", filter.getFromDate(), ">=");
         appendRange(parts, "header.trans_date", "toDate", filter.getToDate(), "<=");
     }
@@ -288,6 +339,7 @@ public class SerialQueryCustomRepo {
 
     private boolean needsSummaryInventory(SerialFilter filter) {
         return filter.getInStock() != null
+                || !filter.getLifecycleStatuses().isEmpty()
                 || !filter.getLotIds().isEmpty()
                 || !filter.getSiteIds().isEmpty()
                 || !filter.getWarehouseIds().isEmpty()
@@ -317,7 +369,7 @@ public class SerialQueryCustomRepo {
         parts.parameters.addValue(parameter, value);
     }
 
-    private void appendIn(SerialQueryParts parts, String expression, String parameter, List<Long> values) {
+    private void appendIn(SerialQueryParts parts, String expression, String parameter, List<?> values) {
         if (values == null || values.isEmpty()) {
             return;
         }
@@ -493,14 +545,18 @@ public class SerialQueryCustomRepo {
                 .addValue("companyId", companyId)
                 .addValue("draftState", SerialState.DRAFT.getValue())
                 .addValue("activeState", SerialState.ACTIVE.getValue())
+                .addValue("replacedState", SerialState.REPLACED.getValue())
                 .addValue("cancelledState", SerialState.CANCELLED.getValue())
                 .addValue("preRegisteredLifecycle", SerialLifecycleStatus.PRE_REGISTERED.name())
                 .addValue("pendingReceiptLifecycle", SerialLifecycleStatus.PENDING_RECEIPT.name())
                 .addValue("reservedLifecycle", SerialLifecycleStatus.RESERVED.name())
                 .addValue("inStockLifecycle", SerialLifecycleStatus.IN_STOCK.name())
                 .addValue("outOfStockLifecycle", SerialLifecycleStatus.OUT_OF_STOCK.name())
+                .addValue("replacedLifecycle", SerialLifecycleStatus.REPLACED.name())
                 .addValue("cancelledLifecycle", SerialLifecycleStatus.CANCELLED.name())
-                .addValue("inconsistentLifecycle", SerialLifecycleStatus.INCONSISTENT.name());
+                .addValue("inconsistentLifecycle", SerialLifecycleStatus.INCONSISTENT.name())
+                .addValue("outboundTransactions", List.of(
+                        TransactionType.GI.getValue(), TransactionType.ADJ_OUT.getValue()));
         return parts;
     }
 

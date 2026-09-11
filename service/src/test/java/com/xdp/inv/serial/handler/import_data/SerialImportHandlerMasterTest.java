@@ -53,7 +53,7 @@ class SerialImportHandlerMasterTest {
                 .supplierSerialRequired(true).systemSerial(false).build();
         List<SerialDTO> rows = IntStream.range(0, 5_000)
                 .<SerialDTO>mapToObj(index -> SerialDTO.builder()
-                        .itemCode(" phone-01 ").serialCode(" sup-" + index + " ").build())
+                        .itemCode(" phone-01 ").supplierSerialCode(" sup-" + index + " ").build())
                 .toList();
         when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
                 .thenReturn(List.of(item));
@@ -106,6 +106,32 @@ class SerialImportHandlerMasterTest {
         assertThat(captor.getValue()).singleElement().satisfies(serial -> {
             assertThat(serial.getSerialCode()).isEqualTo("SERIAL-000001");
             assertThat(serial.getSupplierSerialCode()).isEqualTo("IMEI-001");
+        });
+    }
+
+    @Test
+    void importVanNhanAliasSerialCodeCuaUiCuNhungKhongDungLamMaNoiBo() {
+        SerialImportHandler handler = handler();
+        Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
+                .supplierSerialRequired(true).systemSerial(false).build();
+        SerialDTO row = SerialDTO.builder().itemCode("PHONE-01")
+                .serialCode("IMEI-LEGACY-001").build();
+        when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
+                .thenReturn(List.of(item));
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                137L, Set.of("IMEI-LEGACY-001"))).thenReturn(List.of());
+        when(codeGenerationSupport.generate(any(RequestContext.class), eq(1)))
+                .thenReturn(List.of("SERIAL-000002"));
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(row));
+
+        handler.importData(RequestContext.of(137L, "tester"), request);
+
+        ArgumentCaptor<List<Serial>> captor = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerials(any(), captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(serial -> {
+            assertThat(serial.getSerialCode()).isEqualTo("SERIAL-000002");
+            assertThat(serial.getSupplierSerialCode()).isEqualTo("IMEI-LEGACY-001");
         });
     }
 

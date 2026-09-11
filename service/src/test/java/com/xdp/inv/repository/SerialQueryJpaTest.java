@@ -149,6 +149,84 @@ class SerialQueryJpaTest {
     }
 
     @Test
+    void queryHoTroChonNhieuTrangThaiNguonVaLoaiGiaoDich() {
+        seedData();
+        PageRequest pageable = PageRequest.of(0, 20);
+
+        SerialFilter summaryFilter = SerialFilter.builder()
+                .state("DRAFT")
+                .states(List.of(" active ", "ACTIVE"))
+                .sourceType("system")
+                .sourceTypes(List.of(" SUPPLIER ", "supplier"))
+                .lifecycleStatuses(List.of("reserved", " in_stock "))
+                .build();
+
+        Page<SerialSummaryResponse> summaries = serialQueryRepository.search(
+                137L, summaryFilter, pageable);
+
+        assertThat(summaryFilter.getStates()).containsExactly("DRAFT", "ACTIVE");
+        assertThat(summaryFilter.getSourceTypes()).containsExactly("system", "supplier");
+        assertThat(summaryFilter.getLifecycleStatuses())
+                .containsExactly("RESERVED", "IN_STOCK");
+        assertThat(summaries).hasSize(1);
+        assertThat(summaries.getContent().getFirst().getLifecycleStatus()).isEqualTo("IN_STOCK");
+
+        SerialFilter historyFilter = SerialFilter.builder()
+                .transaction("GI")
+                .transactions(List.of(" gr "))
+                .transType("GI-RET")
+                .transTypes(List.of(" gr-po "))
+                .historyState("DRAFT")
+                .historyStates(List.of(" active "))
+                .headerStatus(0)
+                .headerStatuses(List.of(1))
+                .build();
+
+        Page<SerialByHeaderResponse> histories = serialQueryRepository.searchByHeader(
+                137L, historyFilter, pageable);
+
+        assertThat(histories).hasSize(1);
+        assertThat(histories.getContent().getFirst().getHeaderCode()).isEqualTo("GR-001");
+    }
+
+    @Test
+    void queryLocDungVongDoiDaXuatVaDuLieuKhongNhatQuan() {
+        seedData();
+        entityManager.persist(InvHeader.builder()
+                .id(61L).companyId(137L).code("GI-001").transCode("GI")
+                .transType("GI").transaction("GI").type("OUT")
+                .transDate(Instant.parse("2026-09-11T03:00:00Z"))
+                .documentDate(Instant.parse("2026-09-11T03:00:00Z"))
+                .currency("VND").exchangeRate(BigDecimal.ONE).status(1).build());
+        entityManager.persist(Serial.builder()
+                .id(75L).companyId(137L).itemId(40L).itemCode("PHONE-001")
+                .serialCode("SERIAL-OUT").sourceType("system")
+                .sourceTransactionId(85L).state("ACTIVE").build());
+        entityManager.persist(SerialTransaction.builder()
+                .id(76L).companyId(137L).serialId(75L).itemId(40L).headerId(61L)
+                .transactionId(85L).state("ACTIVE").quantity(BigDecimal.ONE).build());
+        entityManager.persist(Serial.builder()
+                .id(77L).companyId(137L).itemId(40L).itemCode("PHONE-001")
+                .serialCode("SERIAL-BROKEN").sourceType("system")
+                .sourceTransactionId(87L).state("ACTIVE").build());
+        entityManager.persist(SerialTransaction.builder()
+                .id(78L).companyId(137L).serialId(77L).itemId(40L).headerId(60L)
+                .transactionId(87L).state("ACTIVE").quantity(BigDecimal.ONE).build());
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<SerialSummaryResponse> result = serialQueryRepository.search(
+                137L,
+                SerialFilter.builder()
+                        .lifecycleStatuses(List.of("OUT_OF_STOCK", "INCONSISTENT"))
+                        .build(),
+                PageRequest.of(0, 20));
+
+        assertThat(result).extracting(SerialSummaryResponse::getId)
+                .containsExactlyInAnyOrder(75L, 77L);
+    }
+
+    @Test
     void keywordEscapeKyTuWildcardDeKhongMoRongPhamViTimKiem() {
         seedData();
 

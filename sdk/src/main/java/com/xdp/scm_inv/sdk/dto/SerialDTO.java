@@ -22,10 +22,14 @@ public class SerialDTO {
     @Schema(description = "Mã vật tư/hàng hóa trên phiếu GR", example = "PHONE-001", requiredMode = Schema.RequiredMode.REQUIRED)
     String itemCode;
 
-    @Schema(description = "Mã serial nội bộ do hệ thống sinh; tại API import cũ trường này vẫn được chấp nhận như mã nhà cung cấp", example = "SERIAL-000001")
+    @Schema(
+            description = "Mã serial nội bộ do hệ thống sinh; được dùng để chọn/quét ở luồng xuất. Với API import supplier mới không truyền trường này; API vẫn nhận như alias cũ của supplierSerialCode để tương thích UI",
+            example = "SERIAL-000001")
     String serialCode;
 
-    @Schema(description = "Mã serial vật lý do nhà cung cấp hoặc người dùng nhập; chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang", example = "SUP-IMEI-0001")
+    @Schema(
+            description = "Mã serial vật lý do nhà cung cấp hoặc người dùng nhập. Đây là trường đầu vào bắt buộc của import supplier cùng itemCode; chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang",
+            example = "SUP-IMEI-0001")
     String supplierSerialCode;
 
     @Schema(description = "ID đối chiếu của dòng giao dịch; dùng khi cùng vật tư xuất hiện trên nhiều dòng", example = "101")
