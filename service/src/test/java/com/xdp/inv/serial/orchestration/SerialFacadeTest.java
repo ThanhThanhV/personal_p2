@@ -6,6 +6,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
+import com.xdp.inv.serial.handler.transformation.SerialTransformationHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -101,7 +102,8 @@ class SerialFacadeTest {
         SerialImportHandler importHandler = mock(SerialImportHandler.class);
         SerialFacade facade = new SerialFacade(
                 dispatcher, importHandler, mock(GRSerialCancelDocumentHandler.class),
-                mock(GISerialCancelDocumentHandler.class));
+                mock(GISerialCancelDocumentHandler.class),
+                mock(SerialTransformationHandler.class));
         SerialDTO serial = SerialDTO.builder().serialCode("SN-001")
                 .transactionCheckId(-1L).lotCode("LOT-A").build();
         InvTransactionDTO transaction = InvTransactionDTO.builder()
@@ -130,6 +132,12 @@ class SerialFacadeTest {
         assertTransactional("reverseDocuments", RequestContext.class, List.class);
         assertTransactional("importData", RequestContext.class,
                 com.xdp.inv.handler.import_data.dto.ImportSerials.class);
+        assertTransactional("replace", RequestContext.class,
+                com.xdp.inv.dto.request.SerialReplacementRequest.class);
+        assertTransactional("split", RequestContext.class,
+                com.xdp.inv.dto.request.SerialSplitRequest.class);
+        assertTransactional("merge", RequestContext.class,
+                com.xdp.inv.dto.request.SerialMergeRequest.class);
     }
 
     @Test
@@ -186,7 +194,8 @@ class SerialFacadeTest {
             GISerialCancelDocumentHandler giCancelDocumentHandler
     ) {
         return new SerialFacade(dispatcher, mock(SerialImportHandler.class),
-                grCancelDocumentHandler, giCancelDocumentHandler);
+                grCancelDocumentHandler, giCancelDocumentHandler,
+                mock(SerialTransformationHandler.class));
     }
 
     private void assertTransactional(String methodName, Class<?>... parameterTypes)

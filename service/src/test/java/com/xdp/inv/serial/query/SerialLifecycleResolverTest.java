@@ -34,4 +34,11 @@ class SerialLifecycleResolverTest {
                 true, false, "GR"))
                 .isEqualTo(SerialLifecycleStatus.INCONSISTENT);
     }
+
+    @Test
+    void serialCuDaThayTheKhongConTonCoTrangThaiRieng() {
+        assertThat(SerialLifecycleResolver.resolve("REPLACED", 10L,
+                false, false, null))
+                .isEqualTo(SerialLifecycleStatus.REPLACED);
+    }
 }

@@ -32,13 +32,19 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
     List<SerialTransaction> findByCompanyIdAndHeaderIdInAndState(
             Long companyId, Set<Long> headerIds, String state);
 
+    List<SerialTransaction> findByCompanyIdAndSerialIdInAndState(
+            Long companyId, Set<Long> serialIds, String state);
+
+    boolean existsByCompanyIdAndSerialIdInAndTransformationIdIsNotNull(
+            Long companyId, Set<Long> serialIds);
+
     @Query("""
         SELECT NEW com.xdp.inv.dto.response.SerialTransactionResponse(
             serial.id,
             serial.serialCode,
             ih.code,
             ih.transaction,
-            ih.transDate,
+            COALESCE(ih.transDate, transaction.createDate),
             i.id,
             i.code,
             i.name,
@@ -70,11 +76,21 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
             , ih.refType
             , transaction.state
             , ih.status
+            , transaction.transformationId
+            , transaction.transformationType
+            , transaction.relationType
+            , transaction.relatedSerialId
+            , relatedSerial.serialCode
+            , relatedSerial.supplierSerialCode
+            , transaction.referenceCode
+            , transaction.reason
         )
         FROM Serial serial
         JOIN SerialTransaction transaction ON transaction.serialId = serial.id
-        JOIN InvHeader ih ON transaction.headerId = ih.id
+        LEFT JOIN InvHeader ih ON transaction.headerId = ih.id
             AND ih.companyId = serial.companyId
+        LEFT JOIN Serial relatedSerial ON relatedSerial.id = transaction.relatedSerialId
+            AND relatedSerial.companyId = serial.companyId
         LEFT JOIN Item i ON i.id = serial.itemId
             AND i.companyId = serial.companyId
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId

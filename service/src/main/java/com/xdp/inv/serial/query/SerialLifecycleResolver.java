@@ -24,6 +24,10 @@ final class SerialLifecycleResolver {
             boolean reserved,
             String latestActiveTransaction
     ) {
+        if (SerialState.REPLACED.getValue().equals(masterState)) {
+            return inStock ? SerialLifecycleStatus.INCONSISTENT
+                    : SerialLifecycleStatus.REPLACED;
+        }
         if (SerialState.CANCELLED.getValue().equals(masterState)) {
             return inStock ? SerialLifecycleStatus.INCONSISTENT
                     : SerialLifecycleStatus.CANCELLED;

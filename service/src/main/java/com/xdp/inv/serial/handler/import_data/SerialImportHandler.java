@@ -101,11 +101,14 @@ public class SerialImportHandler {
                 .findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes).stream()
                 .collect(Collectors.toMap(Item::getCode, Function.identity()));
         List<Serial> existing = serialRepository
-                .findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(
                         context.getCompanyId(), supplierSerialCodes);
         if (!existing.isEmpty()) {
-            throw new BusinessException(ValidationCode.serial_validate_exists_code,
-                    existing.getFirst().getSupplierSerialCode());
+            throw new BusinessException(ValidationCode.serial_validate_namespace_ambiguous,
+                    supplierSerialCodes.stream().filter(code -> existing.stream().anyMatch(serial ->
+                            code.equals(CodeValidator.normalizeCode(serial.getSerialCode()))
+                                    || code.equals(CodeValidator.normalizeCode(
+                                    serial.getSupplierSerialCode())))).findFirst().orElse(""));
         }
         // Cap mot dai ma noi bo cho ca file import; khong goi MD theo tung dong.
         java.util.Iterator<String> internalCodes = codeGenerationSupport

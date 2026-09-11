@@ -32,10 +32,10 @@ public class SerialSummaryResponse extends InventoryDimensionDTO {
     @Schema(description = "Nguồn tạo mã serial", allowableValues = {"system", "supplier"}, example = "system")
     String sourceType;
 
-    @Schema(description = "Trạng thái master serial", allowableValues = {"DRAFT", "ACTIVE", "CANCELLED"}, example = "ACTIVE")
+    @Schema(description = "Trạng thái master serial", allowableValues = {"DRAFT", "ACTIVE", "REPLACED", "CANCELLED"}, example = "ACTIVE")
     String state;
 
-    @Schema(description = "Trạng thái nghiệp vụ tổng hợp", allowableValues = {"PRE_REGISTERED", "PENDING_RECEIPT", "IN_STOCK", "RESERVED", "OUT_OF_STOCK", "CANCELLED", "INCONSISTENT"})
+    @Schema(description = "Trạng thái nghiệp vụ tổng hợp", allowableValues = {"PRE_REGISTERED", "PENDING_RECEIPT", "IN_STOCK", "RESERVED", "OUT_OF_STOCK", "REPLACED", "CANCELLED", "INCONSISTENT"})
     String lifecycleStatus;
 
     @Schema(description = "Serial hiện có trong kho")

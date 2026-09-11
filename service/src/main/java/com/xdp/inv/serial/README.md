@@ -574,7 +574,60 @@ Khi có yêu cầu mở rộng mới, phải xác nhận vòng đời và dữ l
 7. Test create, update, cancel, approve, race condition và dữ liệu lớn.
 8. Chỉ thêm `DOCUMENT-CANCEL` khi nghiệp vụ xác nhận cần; hiện chỉ GR và GI có.
 
-## 13. Giai đoạn cuối - query, API và rào code legacy
+## 13. Chống mơ hồ mã và biến đổi sản phẩm có serial
+
+### Hai namespace mã serial
+
+`serialCode` và `supplierSerialCode` vẫn là hai cột độc lập nhưng một chuỗi mã
+không được thuộc hai master khác nhau trong cùng company. Application kiểm tra
+cả hai cột bằng một query theo tập; trigger database dùng transaction advisory
+lock theo `company + normalizedCode` làm hàng rào cuối cho hai request đồng thời.
+Không dùng `PESSIMISTIC_WRITE`.
+
+Dữ liệu legacy mơ hồ làm migration dừng để người vận hành đối soát; migration
+không tự đổi mã vật lý. Cùng một giá trị ở hai cột của chính một master vẫn không
+mơ hồ vì cả hai cách quét đều trỏ tới cùng một định danh.
+
+### REPLACE - đổi serial/thay thế thiết bị
+
+`POST /serial/replace` và alias `/wms/serial/replace` thực hiện 1-1:
+
+1. serial nguồn phải `ACTIVE`, còn đúng một inventory `AVAILABLE`, quantity=1 và
+   không bị chứng từ DRAFT giữ;
+2. hệ thống cấp `serialCode` mới qua MD GenCode `SERIAL`; caller có thể truyền
+   `replacementSupplierSerialCode` cho tem vật lý mới;
+3. master cũ chuyển `REPLACED`, inventory được chuyển nguyên item/lot/site/kho/
+   location sang master mới;
+4. hai dòng history `SOURCE`/`TARGET` cùng `transformationId` ghi liên kết hai chiều.
+
+Update state có version và xóa inventory có snapshot. Reservation GI/ADJ-OUT/
+TRANSFER và REPLACE dùng cùng advisory lock theo tập serial, nên request thua race
+phải tải lại thay vì để reservation mồ côi.
+
+### SPLIT/MERGE - tách/gộp sản phẩm
+
+Serial luôn đại diện đúng một đơn vị. Vì vậy API serial không được tự biến một
+inventory thành N inventory hoặc ngược lại; làm vậy sẽ lệch `item_warehouse`, lot,
+giá và accounting. Luồng chuẩn gồm hai phần:
+
+```text
+SPLIT 1 -> N
+  GI/ADJ-OUT serial cha -> GR/ADJ-IN cac serial con -> POST /serial/split
+
+MERGE N -> 1
+  GI/ADJ-OUT cac serial thanh phan -> GR/ADJ-IN serial thanh pham -> POST /serial/merge
+```
+
+Handler kiểm tra nguồn `ACTIVE`, đã hết tồn và giao dịch ACTIVE cuối là GI hoặc
+ADJ-OUT; đích `ACTIVE` và đang có inventory. Sau đó handler ghi từng cạnh quan hệ
+hai chiều vào `serial_transaction` theo một batch. Một `referenceCode` chỉ thuộc
+một `transformationId` trong cùng company/type. Không query hoặc insert từng serial.
+
+Sau khi serial đã tham gia REPLACE/SPLIT/MERGE, DOCUMENT-CANCEL của chứng từ nguồn
+bị chặn để không phá lineage. Chi tiết serial trả thêm transformation type, role,
+serial liên quan, reference và reason để UI dựng toàn bộ cây nguồn-đích.
+
+## 14. Giai đoạn cuối - query, API và rào code legacy
 
 `SerialQueryHandler` là đầu mối read-only cho ba API tra cứu danh sách, danh sách
 theo chứng từ và chi tiết serial. Handler tự dùng filter mặc định khi body rỗng và

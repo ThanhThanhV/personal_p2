@@ -77,6 +77,26 @@ class SerialControllerTest {
     }
 
     @Test
+    void controllerCoBaDauDoiTachGopVaSwaggerTiengViet() throws NoSuchMethodException {
+        Operation replace = SerialController.class.getMethod(
+                        "replace", Long.class, String.class,
+                        com.xdp.inv.dto.request.SerialReplacementRequest.class)
+                .getAnnotation(Operation.class);
+        Operation split = SerialController.class.getMethod(
+                        "split", Long.class, String.class,
+                        com.xdp.inv.dto.request.SerialSplitRequest.class)
+                .getAnnotation(Operation.class);
+        Operation merge = SerialController.class.getMethod(
+                        "merge", Long.class, String.class,
+                        com.xdp.inv.dto.request.SerialMergeRequest.class)
+                .getAnnotation(Operation.class);
+
+        assertThat(replace.summary()).contains("thay thế thiết bị");
+        assertThat(split.description()).contains("không tự thay đổi số lượng");
+        assertThat(merge.description()).contains("GI/ADJ-OUT", "GR/ADJ-IN");
+    }
+
+    @Test
     void testLegacyChiGoiKiemTraReadOnly() {
         SerialQueryHandler queryService = mock(SerialQueryHandler.class);
         SerialValidationHandler validationService = mock(SerialValidationHandler.class);

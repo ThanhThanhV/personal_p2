@@ -1,6 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.repository.SerialRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialGenCodeType;
@@ -21,6 +22,7 @@ import java.util.Set;
 public class SerialCodeGenerationSupport {
 
     private final SupportService supportService;
+    private final SerialRepo serialRepository;
 
     public List<String> generate(RequestContext context, int quantity) {
         if (quantity <= 0) {
@@ -59,6 +61,23 @@ public class SerialCodeGenerationSupport {
                         normalizedCode);
             }
             normalizedCodes.add(normalizedCode);
+        }
+
+        // Kiem tra ca hai namespace trong mot query. Trigger database van la hang
+        // rao cuoi neu mot request supplier chen trung dung luc nay.
+        List<com.xdp.inv.model.Serial> existing = serialRepository
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(
+                        context.getCompanyId(), uniqueCodes);
+        if (!existing.isEmpty()) {
+            String conflictCode = uniqueCodes.stream().filter(code -> existing.stream()
+                    .anyMatch(serial -> code.equals(CodeValidator.normalizeCode(
+                            serial.getSerialCode()))
+                            || code.equals(CodeValidator.normalizeCode(
+                            serial.getSupplierSerialCode()))))
+                    .findFirst().orElse("");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_namespace_ambiguous,
+                    conflictCode);
         }
 
         // Neu transaction local rollback, dai ma MD da cap co the co khoang trong.

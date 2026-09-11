@@ -129,7 +129,10 @@ class SerialInventoryCustomRepoTest {
         DataSource dataSource = mock(DataSource.class);
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
+        PreparedStatement lockStatement = mock(PreparedStatement.class);
         when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(contains("pg_advisory_xact_lock")))
+                .thenReturn(lockStatement);
         when(connection.prepareStatement(contains("UPDATE scm_inv_service.serial")))
                 .thenReturn(statement);
         when(statement.executeBatch()).thenReturn(new int[3_501]);
@@ -161,7 +164,10 @@ class SerialInventoryCustomRepoTest {
         DataSource dataSource = mock(DataSource.class);
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
+        PreparedStatement lockStatement = mock(PreparedStatement.class);
         when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(contains("pg_advisory_xact_lock")))
+                .thenReturn(lockStatement);
         when(connection.prepareStatement(contains("UPDATE scm_inv_service.serial")))
                 .thenReturn(statement);
         when(statement.executeBatch()).thenReturn(new int[]{1});

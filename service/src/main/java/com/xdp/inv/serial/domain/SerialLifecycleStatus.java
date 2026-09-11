@@ -42,6 +42,12 @@ public enum SerialLifecycleStatus {
     OUT_OF_STOCK,
 
     /**
+     * Serial cu da duoc thay bang mot serial moi tai cung vi tri ton.
+     * Master khong con inventory nhung lich su van giu quan he cu-moi de truy vet.
+     */
+    REPLACED,
+
+    /**
      * Master da bi dao boi DOCUMENT-CANCEL cua GR va khong con inventory.
      * TRANSFER, ADJ-IN va ADJ-OUT khong su dung trang thai nay.
      */

@@ -8,6 +8,11 @@ import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
+import com.xdp.inv.serial.handler.transformation.SerialTransformationHandler;
+import com.xdp.inv.dto.request.SerialMergeRequest;
+import com.xdp.inv.dto.request.SerialReplacementRequest;
+import com.xdp.inv.dto.request.SerialSplitRequest;
+import com.xdp.inv.dto.response.SerialTransformationResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -37,6 +42,7 @@ public class SerialFacade {
     private final SerialImportHandler serialImportHandler;
     private final GRSerialCancelDocumentHandler grCancelDocumentHandler;
     private final GISerialCancelDocumentHandler giCancelDocumentHandler;
+    private final SerialTransformationHandler transformationHandler;
 
     /** Tao du lieu DRAFT cua serial sau khi chung tu moi da duoc luu. */
     @Transactional
@@ -114,6 +120,33 @@ public class SerialFacade {
     @Transactional
     public ImportResult importData(RequestContext context, ImportSerials request) {
         return serialImportHandler.importData(context, request);
+    }
+
+    /** Doi serial/thiet bi 1-1 va bao toan vi tri ton trong cung transaction. */
+    @Transactional
+    public SerialTransformationResponse replace(
+            RequestContext context,
+            SerialReplacementRequest request
+    ) {
+        return transformationHandler.replace(context, request);
+    }
+
+    /** Ghi quan he tach sau khi cac chung tu kho nguon/dich da duoc duyet. */
+    @Transactional
+    public SerialTransformationResponse split(
+            RequestContext context,
+            SerialSplitRequest request
+    ) {
+        return transformationHandler.split(context, request);
+    }
+
+    /** Ghi quan he gop sau khi cac chung tu kho nguon/dich da duoc duyet. */
+    @Transactional
+    public SerialTransformationResponse merge(
+            RequestContext context,
+            SerialMergeRequest request
+    ) {
+        return transformationHandler.merge(context, request);
     }
 
     private void importInboundSerialsWhenProvided(RequestContext context, InvHeaderDTO header) {

@@ -1696,6 +1696,22 @@ public class ApplicationConstants extends Constants {
         serial_validate_selection_position_mismatch("15079", "serial.validate.selection.position.mismatch", "serial.validate.selection.position.mismatch"),
         serial_validate_selection_quantity_mismatch("15080", "serial.validate.selection.quantity.mismatch", "serial.validate.selection.quantity.mismatch"),
 
+        serial_validate_namespace_ambiguous("15081", "serial.validate.namespace.ambiguous", "serial.validate.namespace.ambiguous"),
+        serial_validate_transformation_request_required("15082", "serial.validate.transformation.request.required", "serial.validate.transformation.request.required"),
+        serial_validate_transformation_code_required("15083", "serial.validate.transformation.code.required", "serial.validate.transformation.code.required"),
+        serial_validate_transformation_code_invalid("15084", "serial.validate.transformation.code.invalid", "serial.validate.transformation.code.invalid"),
+        serial_validate_transformation_code_duplicate("15085", "serial.validate.transformation.code.duplicate", "serial.validate.transformation.code.duplicate"),
+        serial_validate_transformation_serial_not_found("15086", "serial.validate.transformation.serial.not_found", "serial.validate.transformation.serial.not_found"),
+        serial_validate_transformation_serial_ambiguous("15087", "serial.validate.transformation.serial.ambiguous", "serial.validate.transformation.serial.ambiguous"),
+        serial_validate_transformation_source_not_available("15088", "serial.validate.transformation.source.not_available", "serial.validate.transformation.source.not_available"),
+        serial_validate_transformation_source_not_consumed("15089", "serial.validate.transformation.source.not_consumed", "serial.validate.transformation.source.not_consumed"),
+        serial_validate_transformation_target_not_available("15090", "serial.validate.transformation.target.not_available", "serial.validate.transformation.target.not_available"),
+        serial_validate_transformation_cardinality_invalid("15092", "serial.validate.transformation.cardinality.invalid", "serial.validate.transformation.cardinality.invalid"),
+        serial_validate_transformation_reservation_exists("15093", "serial.validate.transformation.reservation.exists", "serial.validate.transformation.reservation.exists"),
+        serial_validate_transformation_concurrent_changed("15094", "serial.validate.transformation.concurrent.changed", "serial.validate.transformation.concurrent.changed"),
+        serial_validate_transformation_reason_too_long("15095", "serial.validate.transformation.reason.too_long", "serial.validate.transformation.reason.too_long"),
+        serial_validate_transformation_already_linked("15096", "serial.validate.transformation.already_linked", "serial.validate.transformation.already_linked"),
+
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
         wms_config_validate_not_equals_enable_request_planning("11323", "wms_config.validate.not_equals.enable_request_planning", "wms_config.validate.not_equals.enable_request_planning"),
@@ -1918,6 +1934,7 @@ public class ApplicationConstants extends Constants {
     public enum SerialState {
         DRAFT("DRAFT"),
         ACTIVE("ACTIVE"),
+        REPLACED("REPLACED"),
         CANCELLED("CANCELLED");
 
         private final String value;

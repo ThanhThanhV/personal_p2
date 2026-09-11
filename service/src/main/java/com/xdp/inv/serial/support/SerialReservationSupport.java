@@ -12,6 +12,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Ho tro doc, tao va giai reservation DRAFT theo batch.
@@ -39,6 +41,9 @@ public class SerialReservationSupport {
         if (reservations.isEmpty()) {
             return;
         }
+        serialInventoryCustomRepository.lockSerialIds(context, reservations.stream()
+                .map(SerialTransaction::getSerialId)
+                .collect(Collectors.toSet()));
         try {
             serialInventoryCustomRepository.insertSerialTransactions(context, reservations);
         } catch (DataIntegrityViolationException exception) {

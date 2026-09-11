@@ -110,4 +110,25 @@ public class Serial extends PersistableEntity<Long> {
         return serial;
     }
 
+    /** Tao master ACTIVE cho thiet bi thay the, khong lam thay doi item ton kho. */
+    public static Serial replacement(
+            RequestContext context,
+            Serial source,
+            String serialCode,
+            String supplierSerialCode
+    ) {
+        return Serial.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .itemId(source.getItemId())
+                .itemCode(source.getItemCode())
+                .serialCode(serialCode)
+                .supplierSerialCode(supplierSerialCode)
+                .sourceType(supplierSerialCode == null
+                        ? SerialSourceType.SYSTEM.getValue()
+                        : SerialSourceType.SUPPLIER.getValue())
+                .state(com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState.ACTIVE.getValue())
+                .build();
+    }
+
 }

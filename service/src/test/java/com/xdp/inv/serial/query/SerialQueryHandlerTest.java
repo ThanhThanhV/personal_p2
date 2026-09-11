@@ -218,6 +218,29 @@ class SerialQueryHandlerTest {
     }
 
     @Test
+    void historyBienDoiKhongCheMatMovementKhoGanNhat() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        SerialDetailsView details = mock(SerialDetailsView.class);
+        when(details.getSerialId()).thenReturn(20L);
+        when(details.getMasterState()).thenReturn("ACTIVE");
+        when(details.getInventoryId()).thenReturn(null);
+        SerialTransactionResponse transformation = new SerialTransactionResponse();
+        transformation.setTransformationType("SPLIT");
+        transformation.setHistoryState("ACTIVE");
+        SerialTransactionResponse issued = new SerialTransactionResponse();
+        issued.setTransaction("GI");
+        issued.setHistoryState("ACTIVE");
+        when(serialRepository.findDetailsView(137L, 20L)).thenReturn(Optional.of(details));
+        when(serialTransactionRepository.getTransactionBySerialId(137L, 20L))
+                .thenReturn(List.of(transformation, issued));
+
+        var result = service.details(context, 20L);
+
+        assertThat(result.getLifecycleStatus()).isEqualTo("OUT_OF_STOCK");
+        assertThat(result.getTransactionSerials()).hasSize(2);
+    }
+
+    @Test
     void detailsNhanBietMasterSupplierChuaDuocGanGr() {
         RequestContext context = RequestContext.of(137L, "tester");
         SerialDetailsView details = mock(SerialDetailsView.class);

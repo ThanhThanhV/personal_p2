@@ -52,6 +52,30 @@ public class SerialTransactionResponse extends InventoryMovementDTO {
     @Schema(description = "Trạng thái đầu phiếu kho", example = "1")
     Integer headerStatus;
 
+    @Schema(description = "ID nhóm đổi, tách hoặc gộp serial")
+    Long transformationId;
+
+    @Schema(description = "Loại biến đổi", allowableValues = {"REPLACE", "SPLIT", "MERGE"})
+    String transformationType;
+
+    @Schema(description = "Vai trò trong quan hệ biến đổi", allowableValues = {"SOURCE", "TARGET"})
+    String relationType;
+
+    @Schema(description = "ID serial liên quan ở đầu còn lại")
+    Long relatedSerialId;
+
+    @Schema(description = "Mã nội bộ của serial liên quan")
+    String relatedSerialCode;
+
+    @Schema(description = "Mã nhà cung cấp của serial liên quan")
+    String relatedSupplierSerialCode;
+
+    @Schema(description = "Mã tham chiếu nghiệp vụ của lần biến đổi")
+    String transformationReferenceCode;
+
+    @Schema(description = "Lý do đổi, tách hoặc gộp")
+    String transformationReason;
+
     /**
      * Constructor danh rieng cho JPQL projection cua lich su serial.
      * Them field response moi se khong lam thay doi ngam thu tu tham so cua query cu.
@@ -92,7 +116,15 @@ public class SerialTransactionResponse extends InventoryMovementDTO {
             String refCode,
             String refType,
             String historyState,
-            Integer headerStatus
+            Integer headerStatus,
+            Long transformationId,
+            String transformationType,
+            String relationType,
+            Long relatedSerialId,
+            String relatedSerialCode,
+            String relatedSupplierSerialCode,
+            String transformationReferenceCode,
+            String transformationReason
     ) {
         this.id = id;
         this.serialCode = serialCode;
@@ -130,5 +162,13 @@ public class SerialTransactionResponse extends InventoryMovementDTO {
         this.refType = refType;
         this.historyState = historyState;
         this.headerStatus = headerStatus;
+        this.transformationId = transformationId;
+        this.transformationType = transformationType;
+        this.relationType = relationType;
+        this.relatedSerialId = relatedSerialId;
+        this.relatedSerialCode = relatedSerialCode;
+        this.relatedSupplierSerialCode = relatedSupplierSerialCode;
+        this.transformationReferenceCode = transformationReferenceCode;
+        this.transformationReason = transformationReason;
     }
 }

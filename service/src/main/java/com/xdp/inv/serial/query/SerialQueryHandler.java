@@ -100,6 +100,7 @@ public class SerialQueryHandler {
         String latestActiveTransaction = transactionSerials.stream()
                 .filter(history -> ApplicationConstants.SerialState.ACTIVE.getValue()
                         .equals(history.getHistoryState()))
+                .filter(history -> history.getTransaction() != null)
                 .map(SerialTransactionResponse::getTransaction)
                 .findFirst()
                 .orElse(null);

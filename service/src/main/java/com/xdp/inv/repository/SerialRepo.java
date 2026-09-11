@@ -128,6 +128,23 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
 
     @Modifying
     @Transactional
+    @Query("""
+        UPDATE Serial serial
+        SET serial.state = :targetState
+        WHERE serial.companyId = :companyId
+          AND serial.id = :serialId
+          AND serial.state = :sourceState
+          AND serial.version = :version
+        """)
+    int updateStateBySnapshot(
+            @Param("companyId") Long companyId,
+            @Param("serialId") Long serialId,
+            @Param("sourceState") String sourceState,
+            @Param("targetState") String targetState,
+            @Param("version") Long version);
+
+    @Modifying
+    @Transactional
     @Query("DELETE FROM Serial serial WHERE serial.companyId = :companyId AND serial.id IN :ids")
     void deleteByCompanyIdAndIdIn(
             @Param("companyId") Long companyId,

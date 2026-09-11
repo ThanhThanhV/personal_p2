@@ -6,6 +6,10 @@ import com.xdp.inv.dto.filter.SerialFilter;
 import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialDetailsResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
+import com.xdp.inv.dto.request.SerialMergeRequest;
+import com.xdp.inv.dto.request.SerialReplacementRequest;
+import com.xdp.inv.dto.request.SerialSplitRequest;
+import com.xdp.inv.dto.response.SerialTransformationResponse;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.serial.query.SerialQueryHandler;
 import com.xdp.inv.serial.validation.SerialValidationHandler;
@@ -89,7 +93,7 @@ public class SerialController {
     @GetMapping("/details")
     @Operation(
             summary = "Xem chi tiết vòng đời một serial",
-            description = "Trả master, vật tư, vị trí tồn hiện tại và toàn bộ lịch sử GR, GI, GI-RET, TRANSFER, ADJ-IN, ADJ-OUT. Các danh mục trả kèm ID/code/name và luôn giới hạn theo công ty trong header cid.",
+            description = "Trả master, vật tư, vị trí tồn hiện tại, lịch sử GR/GI/GI-RET/TRANSFER/ADJ-IN/ADJ-OUT và quan hệ REPLACE/SPLIT/MERGE. Các danh mục trả kèm ID/code/name và luôn giới hạn theo công ty trong header cid.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Thông tin tồn hiện tại và lịch sử giao dịch của serial",
@@ -213,6 +217,66 @@ public class SerialController {
         try {
             return ResponseUtils.handlerSuccess(serialValidationHandler.validate(
                     RequestContext.of(cid, uid), headerId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/replace")
+    @Operation(
+            summary = "Đổi serial hoặc thay thế thiết bị",
+            description = "Thay một serial đang có trong kho bằng serial mới của cùng vật tư, giữ nguyên lô/site/kho/vị trí và ghi quan hệ hai chiều. Toàn bộ thay đổi chạy trong một transaction.",
+            responses = @ApiResponse(responseCode = "200", description = "Kết quả thay thế serial",
+                    content = @Content(schema = @Schema(implementation = SerialTransformationResponse.class))))
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> replace(
+            @Parameter(description = "Id of Company", example = "137") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Serial replacement payload DTO") @RequestBody SerialReplacementRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialFacade.replace(
+                    RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/split")
+    @Operation(
+            summary = "Ghi nhận tách sản phẩm có serial",
+            description = "Liên kết một serial nguồn đã được GI/ADJ-OUT đưa ra khỏi tồn với tối thiểu hai serial đích đã được GR/ADJ-IN đưa vào tồn. API không tự thay đổi số lượng hoặc giá kho.",
+            responses = @ApiResponse(responseCode = "200", description = "Kết quả ghi nhận tách serial",
+                    content = @Content(schema = @Schema(implementation = SerialTransformationResponse.class))))
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> split(
+            @Parameter(description = "Id of Company", example = "137") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Serialized product split payload DTO") @RequestBody SerialSplitRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialFacade.split(
+                    RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/merge")
+    @Operation(
+            summary = "Ghi nhận gộp sản phẩm có serial",
+            description = "Liên kết tối thiểu hai serial nguồn đã được GI/ADJ-OUT đưa ra khỏi tồn với một serial đích đã được GR/ADJ-IN đưa vào tồn. API không tự thay đổi số lượng hoặc giá kho.",
+            responses = @ApiResponse(responseCode = "200", description = "Kết quả ghi nhận gộp serial",
+                    content = @Content(schema = @Schema(implementation = SerialTransformationResponse.class))))
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> merge(
+            @Parameter(description = "Id of Company", example = "137") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Serialized product merge payload DTO") @RequestBody SerialMergeRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(serialFacade.merge(
+                    RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

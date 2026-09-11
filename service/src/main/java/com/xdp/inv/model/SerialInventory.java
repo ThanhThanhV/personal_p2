@@ -85,6 +85,26 @@ public class SerialInventory extends PersistableEntity<Long> {
                 .build();
     }
 
+    /** Chuyen nguyen vi tri ton tu serial cu sang serial thay the. */
+    public static SerialInventory replacement(
+            RequestContext context,
+            SerialInventory source,
+            Serial replacement
+    ) {
+        return SerialInventory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .serialId(replacement.getId())
+                .itemId(source.getItemId())
+                .lotId(source.getLotId())
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .locationId(source.getLocationId())
+                .state(SerialInventoryState.AVAILABLE.getValue())
+                .quantity(BigDecimal.ONE)
+                .build();
+    }
+
     /** Khoi phuc ton tai vi tri nguon khi DOCUMENT-CANCEL mot chung tu GI. */
     public static SerialInventory of(
             RequestContext context,

@@ -1,6 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.repository.SerialRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.EntityType;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import com.xdp.inv.model.Serial;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,8 +28,9 @@ class SerialCodeGenerationSupportTest {
     private static final RequestContext CONTEXT = RequestContext.of(137L, "test");
 
     private final SupportService supportService = mock(SupportService.class);
+    private final SerialRepo serialRepository = mock(SerialRepo.class);
     private final SerialCodeGenerationSupport generationSupport =
-            new SerialCodeGenerationSupport(supportService);
+            new SerialCodeGenerationSupport(supportService, serialRepository);
 
     @Test
     void sinhMotTramMaChiGoiMdMotLanVaChuanHoaMa() {
@@ -112,6 +115,21 @@ class SerialCodeGenerationSupportTest {
 
         verify(supportService, never()).generateCodes(
                 CONTEXT, SerialGenCodeType.SERIAL.getValue(), Map.of(), 0);
+    }
+
+    @Test
+    void maHeThongTrungMaSupplierDaCoBiTuChoi() {
+        when(supportService.generateCodes(
+                CONTEXT, SerialGenCodeType.SERIAL.getValue(), Map.of(), 1))
+                .thenReturn(List.of("SERIAL-1"));
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                137L, java.util.Set.of("SERIAL-1")))
+                .thenReturn(List.of(Serial.builder()
+                        .serialCode("SERIAL-OLD")
+                        .supplierSerialCode("SERIAL-1").build()));
+
+        assertCode(ValidationCode.serial_validate_namespace_ambiguous,
+                () -> generationSupport.generate(CONTEXT, 1));
     }
 
     private void assertCode(ValidationCode code, Runnable action) {

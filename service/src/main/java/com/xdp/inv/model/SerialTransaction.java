@@ -12,6 +12,8 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import com.xdp.inv.serial.domain.SerialRelationType;
+import com.xdp.inv.serial.domain.SerialTransformationType;
 
 /**
  * Giao dich vong doi cua mot serial theo chung tu kho.
@@ -22,6 +24,9 @@ import java.math.BigDecimal;
  *     <li>DRAFT: reservation tam thoi, giu serial cho chung tu chua duyet.</li>
  *     <li>ACTIVE: lich su bien dong da hoan tat cua serial.</li>
  * </ul>
+ * Dong ACTIVE co {@code transformationId} la canh quan he REPLACE/SPLIT/MERGE;
+ * co the khong co headerId/transactionId vi bien dong quantity da duoc posting
+ * boi chung tu kho nguon va dich.
  *
  * <p>Vi du GI quantity=2 tao hai dong DRAFT de giu hai serial. Khi approve,
  * inventory cua hai serial bi xoa va hai dong giao dich duoc ghi ACTIVE.
@@ -87,6 +92,64 @@ public class SerialTransaction extends PersistableEntity<Long> {
 
     @Column(name = "to_lot_id")
     private Long toLotId;
+
+    /** ID gom cac canh quan he cua cung mot lan doi, tach hoac gop serial. */
+    @Column(name = "transformation_id")
+    private Long transformationId;
+
+    /** Loai bien doi vat ly: REPLACE, SPLIT hoac MERGE. */
+    @Column(name = "transformation_type")
+    private String transformationType;
+
+    /** Vai tro cua serial tren canh quan he: SOURCE hoac TARGET. */
+    @Column(name = "relation_type")
+    private String relationType;
+
+    /** Serial o dau con lai cua canh quan he nguon-dich. */
+    @Column(name = "related_serial_id")
+    private Long relatedSerialId;
+
+    /** Ma tham chieu ben ngoai de doi soat thao tac bien doi. */
+    @Column(name = "reference_code")
+    private String referenceCode;
+
+    /** Ly do nghiep vu, khong dung de luu payload ky thuat. */
+    @Column(name = "reason")
+    private String reason;
+
+    /**
+     * Tao mot dau cua canh quan he bien doi. Moi canh luu hai dong SOURCE/TARGET
+     * de timeline cua ca serial nguon va serial dich deu truy vet duoc truc tiep.
+     */
+    public static SerialTransaction transformation(
+            Serial serial,
+            Serial relatedSerial,
+            SerialInventory position,
+            Long transformationId,
+            SerialTransformationType type,
+            SerialRelationType relationType,
+            String referenceCode,
+            String reason
+    ) {
+        return SerialTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(serial.getCompanyId())
+                .itemId(serial.getItemId())
+                .serialId(serial.getId())
+                .quantity(BigDecimal.ONE)
+                .siteId(position != null ? position.getSiteId() : null)
+                .warehouseId(position != null ? position.getWarehouseId() : null)
+                .locationId(position != null ? position.getLocationId() : null)
+                .lotId(position != null ? position.getLotId() : null)
+                .state(com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState.ACTIVE.getValue())
+                .transformationId(transformationId)
+                .transformationType(type.name())
+                .relationType(relationType.name())
+                .relatedSerialId(relatedSerial.getId())
+                .referenceCode(referenceCode)
+                .reason(reason)
+                .build();
+    }
 
     /** Tao giao dich GR/ADJ-IN tu serial master dang duoc gan vao chung tu. */
     public static SerialTransaction of(

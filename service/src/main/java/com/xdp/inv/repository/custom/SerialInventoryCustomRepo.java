@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.LinkedHashSet;
 
 import static com.xdp.inv.utils.ValidateUtils.resolveMessage;
 
@@ -359,6 +361,7 @@ public class SerialInventoryCustomRepo {
         if (serials.isEmpty()) {
             return;
         }
+        lockSerialCodes(context, serials);
         String sql = """
                 INSERT INTO %s.serial (
                     id, company_id, item_id, item_code, serial_code, supplier_serial_code,
@@ -385,6 +388,7 @@ public class SerialInventoryCustomRepo {
 
     /** Chuyen serial master tu DRAFT sang ACTIVE theo JDBC batch. */
     public int activateSerials(RequestContext context, List<Serial> serials) {
+        lockSerialCodes(context, serials);
         String sql = """
                 UPDATE %s.serial
                 SET serial_code = ?, supplier_serial_code = ?, state = ?,
@@ -406,6 +410,7 @@ public class SerialInventoryCustomRepo {
 
     /** Gan ma serial nha cung cap cho cac master DRAFT theo JDBC batch. */
     public int updateDraftSerialIdentities(RequestContext context, List<Serial> serials) {
+        lockSerialCodes(context, serials);
         String sql = """
                 UPDATE %s.serial
                 SET serial_code = ?, supplier_serial_code = ?,
@@ -516,8 +521,10 @@ public class SerialInventoryCustomRepo {
                     id, company_id, header_id, item_id, location_id, lot_id, quantity,
                     serial_id, site_id, state, to_location_id, to_lot_id, to_site_id,
                     to_warehouse_id, transaction_id, warehouse_id,
+                    transformation_id, transformation_type, relation_type,
+                    related_serial_id, reference_code, reason,
                     create_by, update_by, create_date, modified_date, status, version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), 1, 0)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), 1, 0)
                 """.formatted(dbSchema);
         executeBatch(context, sql, histories, (statement, history) -> {
             int parameter = 1;
@@ -537,9 +544,83 @@ public class SerialInventoryCustomRepo {
             statement.setObject(parameter++, history.getToWarehouseId(), Types.BIGINT);
             statement.setObject(parameter++, history.getTransactionId(), Types.BIGINT);
             statement.setObject(parameter++, history.getWarehouseId(), Types.BIGINT);
+            statement.setObject(parameter++, history.getTransformationId(), Types.BIGINT);
+            statement.setString(parameter++, history.getTransformationType());
+            statement.setString(parameter++, history.getRelationType());
+            statement.setObject(parameter++, history.getRelatedSerialId(), Types.BIGINT);
+            statement.setString(parameter++, history.getReferenceCode());
+            statement.setString(parameter++, history.getReason());
             statement.setString(parameter++, context.getRequester());
             statement.setString(parameter++, context.getRequester());
         });
+    }
+
+    /**
+     * Khoa logic cac serial theo thu tu tang dan trong mot lan round-trip.
+     * Day la PostgreSQL advisory transaction lock, khong phai JPA PESSIMISTIC_WRITE.
+     */
+    public void lockSerialIds(RequestContext context, Set<Long> serialIds) {
+        if (serialIds.isEmpty()) {
+            return;
+        }
+        requireTransaction();
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                SELECT pg_advisory_xact_lock(
+                    hashtextextended(?::text || ':' || serial_id::text, 0))
+                FROM unnest(CAST(? AS bigint[])) serial_id
+                ORDER BY serial_id
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, context.getCompanyId(), Types.BIGINT);
+            statement.setArray(2, connection.createArrayOf(
+                    "bigint", serialIds.stream().sorted().toArray(Long[]::new)));
+            statement.executeQuery();
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_read_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    /** Khoa toan bo ma cua mot batch theo cung thu tu de tranh deadlock cheo namespace. */
+    private void lockSerialCodes(RequestContext context, List<Serial> serials) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (Serial serial : serials) {
+            if (serial.getSerialCode() != null && !serial.getSerialCode().isBlank()) {
+                codes.add(serial.getSerialCode().trim().toUpperCase(java.util.Locale.ROOT));
+            }
+            if (serial.getSupplierSerialCode() != null
+                    && !serial.getSupplierSerialCode().isBlank()) {
+                codes.add(serial.getSupplierSerialCode().trim()
+                        .toUpperCase(java.util.Locale.ROOT));
+            }
+        }
+        if (codes.isEmpty()) {
+            return;
+        }
+        requireTransaction();
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                SELECT pg_advisory_xact_lock(
+                    hashtextextended(?::text || ':' || code, 0))
+                FROM unnest(CAST(? AS text[])) code
+                ORDER BY code
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, context.getCompanyId(), Types.BIGINT);
+            statement.setArray(2, connection.createArrayOf(
+                    "text", codes.stream().sorted().toArray(String[]::new)));
+            statement.executeQuery();
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_read_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     private void bind(

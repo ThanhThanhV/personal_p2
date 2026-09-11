@@ -57,7 +57,7 @@ class SerialImportHandlerMasterTest {
                 .toList();
         when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
                 .thenReturn(List.of(item));
-        when(serialRepository.findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
                 eq(137L), any())).thenReturn(List.of());
         when(codeGenerationSupport.generate(any(RequestContext.class), eq(5_000)))
                 .thenReturn(IntStream.range(0, 5_000)
@@ -91,7 +91,7 @@ class SerialImportHandlerMasterTest {
                 .supplierSerialCode(" imei-001 ").build();
         when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
                 .thenReturn(List.of(item));
-        when(serialRepository.findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
                 137L, Set.of("IMEI-001"))).thenReturn(List.of());
         when(codeGenerationSupport.generate(any(RequestContext.class), eq(1)))
                 .thenReturn(List.of("SERIAL-000001"));

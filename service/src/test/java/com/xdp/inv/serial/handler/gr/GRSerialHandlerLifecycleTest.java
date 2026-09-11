@@ -102,7 +102,8 @@ class GRSerialHandlerLifecycleTest {
                 codeGenerationSupport);
         SerialDocumentReversalSupport reversalSupport = new SerialDocumentReversalSupport(
                 transactionSupport, headerRepository, transactionRepository, itemRepository,
-                serialRepository, serialTransactionRepository, serialInventoryRepository);
+                serialRepository, serialTransactionRepository, serialInventoryRepository,
+                customRepository);
         cancelDocumentHandler = new GRSerialCancelDocumentHandler(
                 transactionSupport, reversalSupport, serialRepository, customRepository);
     }

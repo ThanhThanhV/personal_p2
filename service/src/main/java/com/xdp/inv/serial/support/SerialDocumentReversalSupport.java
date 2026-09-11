@@ -11,6 +11,7 @@ import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
@@ -48,6 +49,7 @@ public class SerialDocumentReversalSupport {
     private final SerialRepo serialRepository;
     private final SerialTransactionRepo serialTransactionRepository;
     private final SerialInventoryRepo serialInventoryRepository;
+    private final SerialInventoryCustomRepo serialInventoryCustomRepository;
 
     /**
      * Tai mot snapshot cho ca batch chung tu huy.
@@ -113,6 +115,16 @@ public class SerialDocumentReversalSupport {
                 .map(SerialTransaction::getSerialId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+        // Dong bo voi REPLACE/SPLIT/MERGE bang mot lan khoa theo tap serial.
+        // Neu da tao quan he bien doi thi khong cho dao chung tu nguon lam sai lineage.
+        serialInventoryCustomRepository.lockSerialIds(context, serialIds);
+        if (serialTransactionRepository
+                .existsByCompanyIdAndSerialIdInAndTransformationIdIsNotNull(
+                        companyId, serialIds)) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_transformation_already_linked,
+                    serialIds.iterator().next());
+        }
         long activeCount = serialRepository.countByCompanyIdAndIdInAndState(
                 companyId, serialIds, SerialState.ACTIVE.getValue());
         if (serialIds.size() != sourceHistories.size() || activeCount != serialIds.size()) {

@@ -33,7 +33,7 @@ public class SerialDetailsResponse extends ItemReferenceDTO {
     @Schema(description = "Nguồn tạo mã", allowableValues = {"system", "supplier"})
     String sourceType;
 
-    @Schema(description = "Trạng thái master", allowableValues = {"DRAFT", "ACTIVE", "CANCELLED"})
+    @Schema(description = "Trạng thái master", allowableValues = {"DRAFT", "ACTIVE", "REPLACED", "CANCELLED"})
     String masterState;
 
     @Schema(description = "Trạng thái nghiệp vụ tổng hợp")
