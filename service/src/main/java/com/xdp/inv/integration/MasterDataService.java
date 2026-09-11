@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ObjectUtils;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -126,7 +127,7 @@ public class MasterDataService {
     public Map<String, ManagementAccountDTO> getManagementAccounting(RequestContext context) {
         Map<String, ManagementAccountDTO> result = new HashMap<>();
         Map<Long, Map<String, ManagementAccountDTO>> data = fetch(context, ContextPath.MANAGEMENT_ACCOUNTING.getPath(), "accountCode", ManagementAccountDTO.class);
-        if (data != null) {
+        if (!ObjectUtils.isEmpty(data)) {
             result.putAll(data.get(context.getCompanyId()));
         }
         return result;
