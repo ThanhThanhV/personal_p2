@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,8 +47,8 @@ import java.util.stream.Collectors;
  * Dau moi import ma serial nha cung cap.
  *
  * <p>Khong co headerId: tao master supplier truoc, chua co history va inventory.
- * Co headerId: claim cac master da import vao GR/ADJ-IN theo item, quantity va
- * transactionCheckId neu caller cung cap.</p>
+ * Co headerId: tai su dung master da import hoac tao master con thieu, sau do
+ * claim vao GR/ADJ-IN theo item, quantity va transactionCheckId neu caller cung cap.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -74,7 +75,7 @@ public class SerialImportHandler {
         if (request.getHeaderId() == null) {
             return registerSupplierMasters(context, request.getSerials());
         }
-        return assignRegisteredSupplierSerials(context, request);
+        return assignSupplierSerials(context, request);
     }
 
     /** Import danh muc supplier truoc khi co GR; khong tao history hay inventory. */
@@ -136,8 +137,8 @@ public class SerialImportHandler {
         return ImportResult.success(masters.size());
     }
 
-    /** Thay snapshot supplier cua GR bang cac master da import truoc. */
-    private ImportResult assignRegisteredSupplierSerials(
+    /** Gan snapshot supplier vao GR; tai su dung master cu hoac tao master con thieu. */
+    private ImportResult assignSupplierSerials(
             RequestContext context,
             ImportSerials request
     ) {
@@ -153,8 +154,6 @@ public class SerialImportHandler {
         Map<String, Item> itemByCode = itemById.values().stream()
                 .collect(Collectors.toMap(Item::getCode, Function.identity()));
         List<SerialTransaction> allDrafts = reservationSupport.loadDrafts(companyId, headerId);
-        Map<Long, List<SerialTransaction>> draftsByItem = allDrafts.stream()
-                .collect(Collectors.groupingBy(SerialTransaction::getItemId));
         Map<Long, Serial> serialById = serialRepository.findSerialsByHeaderId(companyId, headerId)
                 .stream()
                 .collect(Collectors.toMap(Serial::getId, Function.identity()));
@@ -162,8 +161,10 @@ public class SerialImportHandler {
 
         List<SerialDTO> imports = Optional.ofNullable(request.getSerials()).orElseGet(List::of);
         // Chuan hoa ma truoc moi truy van kiem tra trung de so sanh cung mot dang.
-        validateAndNormalize(imports, itemByCode, draftsByItem);
-        validateQuantity(imports, itemByCode, itemById, draftsByItem);
+        Set<Long> transactionItemIds = transactions.stream()
+                .map(InvTransaction::getItemId).collect(Collectors.toSet());
+        validateAndNormalize(imports, itemByCode, transactionItemIds);
+        validateQuantity(imports, itemByCode, itemById, transactions);
         replaceSupplierClaims(context, headerId, transactions, itemByCode, imports,
                 allDrafts, serialById);
         return ImportResult.success(imports.size());
@@ -180,13 +181,16 @@ public class SerialImportHandler {
     ) {
         Set<String> requestedCodes = imports.stream().map(SerialDTO::getSupplierSerialCode)
                 .collect(Collectors.toSet());
-        Map<String, Serial> requestedByCode = serialRepository
-                .findByCompanyIdAndNormalizedSupplierSerialCodeIn(
-                        context.getCompanyId(), requestedCodes)
-                .stream().collect(Collectors.toMap(
-                        serial -> CodeValidator.normalizeCode(serial.getSupplierSerialCode()),
-                        Function.identity()));
-        requestedByCode.values().forEach(entityManager::detach);
+        List<Serial> existingMatches = serialRepository
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(
+                        context.getCompanyId(), requestedCodes);
+        existingMatches.forEach(entityManager::detach);
+        Map<String, Serial> requestedByCode = resolveExistingSupplierSerials(
+                requestedCodes, existingMatches);
+        List<SerialDTO> newImports = imports.stream()
+                .filter(dto -> !requestedByCode.containsKey(dto.getSupplierSerialCode()))
+                .toList();
+        createMissingSupplierSerials(context, newImports, itemByCode, requestedByCode);
         List<Serial> currentSupplier = currentById.values().stream()
                 .filter(serial -> com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType.SUPPLIER
                         .getValue().equals(serial.getSourceType()))
@@ -197,6 +201,8 @@ public class SerialImportHandler {
 
         Map<Long, java.util.Queue<Serial>> requestedByItem = new LinkedHashMap<>();
         Map<Long, java.util.Queue<Serial>> requestedByTransaction = new LinkedHashMap<>();
+        Map<Long, Item> itemById = itemByCode.values().stream()
+                .collect(Collectors.toMap(Item::getId, Function.identity()));
         for (SerialDTO dto : imports) {
             Item item = itemByCode.get(dto.getItemCode());
             Serial serial = requestedByCode.get(dto.getSupplierSerialCode());
@@ -240,9 +246,7 @@ public class SerialImportHandler {
         List<SerialTransaction> histories = new ArrayList<>();
         for (InvTransaction transaction : transactions.stream()
                 .sorted(Comparator.comparing(InvTransaction::getId)).toList()) {
-            Item item = itemByCode.values().stream()
-                    .filter(candidate -> Objects.equals(candidate.getId(), transaction.getItemId()))
-                    .findFirst().orElse(null);
+            Item item = itemById.get(transaction.getItemId());
             if (!SerialItemPolicy.usesSupplierSerial(item)) {
                 continue;
             }
@@ -267,6 +271,81 @@ public class SerialImportHandler {
             throw new BusinessException(ValidationCode.serial_validate_import_concurrent_changed, headerId);
         }
         serialInventoryCustomRepository.insertSerialTransactions(context, histories);
+    }
+
+    /**
+     * Mot ma chi duoc tro den mot master trong ca hai namespace. Neu ma supplier
+     * trung serialCode cua master khac thi dung ngay, khong tu chon ban ghi.
+     */
+    private Map<String, Serial> resolveExistingSupplierSerials(
+            Set<String> requestedCodes,
+            List<Serial> existingMatches
+    ) {
+        Map<String, List<Serial>> matchesByCode = new HashMap<>();
+        for (Serial serial : existingMatches) {
+            String internalCode = CodeValidator.normalizeCode(serial.getSerialCode());
+            String supplierCode = CodeValidator.normalizeCode(serial.getSupplierSerialCode());
+            if (requestedCodes.contains(internalCode)) {
+                matchesByCode.computeIfAbsent(internalCode, ignored -> new ArrayList<>())
+                        .add(serial);
+            }
+            if (requestedCodes.contains(supplierCode)
+                    && !Objects.equals(internalCode, supplierCode)) {
+                matchesByCode.computeIfAbsent(supplierCode, ignored -> new ArrayList<>())
+                        .add(serial);
+            }
+        }
+        Map<String, Serial> result = new LinkedHashMap<>();
+        for (String code : requestedCodes) {
+            List<Serial> matches = matchesByCode.getOrDefault(code, List.of());
+            List<Serial> supplierMatches = matches.stream()
+                    .filter(serial -> code.equals(CodeValidator.normalizeCode(
+                            serial.getSupplierSerialCode())))
+                    .toList();
+            boolean ambiguous = supplierMatches.size() > 1
+                    || (supplierMatches.size() == 1 && matches.stream()
+                    .anyMatch(serial -> !Objects.equals(
+                            serial.getId(), supplierMatches.getFirst().getId())));
+            if (ambiguous || (supplierMatches.isEmpty() && !matches.isEmpty())) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_namespace_ambiguous, code);
+            }
+            if (!supplierMatches.isEmpty()) {
+                result.put(code, supplierMatches.getFirst());
+            }
+        }
+        return result;
+    }
+
+    /** Tao cac master supplier moi cua tab Serial bang mot lan cap ma va mot batch. */
+    private void createMissingSupplierSerials(
+            RequestContext context,
+            List<SerialDTO> newImports,
+            Map<String, Item> itemByCode,
+            Map<String, Serial> requestedByCode
+    ) {
+        if (newImports.isEmpty()) {
+            return;
+        }
+        java.util.Iterator<String> generatedCodes = codeGenerationSupport
+                .generate(context, newImports.size()).iterator();
+        List<Serial> newMasters = new ArrayList<>(newImports.size());
+        for (SerialDTO dto : newImports) {
+            Serial master = Serial.supplier(
+                    context,
+                    itemByCode.get(dto.getItemCode()),
+                    generatedCodes.next(),
+                    dto.getSupplierSerialCode());
+            newMasters.add(master);
+            requestedByCode.put(dto.getSupplierSerialCode(), master);
+        }
+        try {
+            serialInventoryCustomRepository.insertSerials(context, newMasters);
+        } catch (DataIntegrityViolationException exception) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_exists_code,
+                    newImports.getFirst().getSupplierSerialCode());
+        }
     }
 
     private void validateCodes(String itemCode, String serialCode) {
@@ -300,10 +379,13 @@ public class SerialImportHandler {
     private void validateAndNormalize(
             List<SerialDTO> imports,
             Map<String, Item> itemByCode,
-            Map<Long, List<SerialTransaction>> draftsByItem
+            Set<Long> transactionItemIds
     ) {
         Set<String> importedCodes = new HashSet<>();
         for (SerialDTO dto : imports) {
+            if (dto == null) {
+                throw new BusinessException(ValidationCode.invalid_request);
+            }
             String itemCode = CodeValidator.normalizeCode(dto.getItemCode());
             String serialCode = normalizeSupplierSerialCode(dto);
             if (itemCode == null || itemCode.isBlank()) {
@@ -342,7 +424,7 @@ public class SerialImportHandler {
                         ValidationCode.serial_validate_import_system_item,
                         itemCode);
             }
-            if (draftsByItem.getOrDefault(item.getId(), List.of()).isEmpty()) {
+            if (!transactionItemIds.contains(item.getId())) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_import_not_found_item_draft,
                         itemCode);
@@ -366,18 +448,26 @@ public class SerialImportHandler {
             List<SerialDTO> imports,
             Map<String, Item> itemByCode,
             Map<Long, Item> itemById,
-            Map<Long, List<SerialTransaction>> draftsByItem
+            List<InvTransaction> transactions
     ) {
         Map<Long, Long> importedByItem = imports.stream()
                 .collect(Collectors.groupingBy(
                         dto -> itemByCode.get(dto.getItemCode()).getId(),
                         Collectors.counting()));
-        for (Map.Entry<Long, List<SerialTransaction>> entry : draftsByItem.entrySet()) {
-            Item item = itemById.get(entry.getKey());
+        Map<Long, Long> requiredByItem = new LinkedHashMap<>();
+        for (InvTransaction transaction : transactions) {
+            Item item = itemById.get(transaction.getItemId());
             if (item == null || !SerialItemPolicy.usesSupplierSerial(item)) {
                 continue;
             }
-            long required = entry.getValue().size();
+            requiredByItem.merge(
+                    transaction.getItemId(),
+                    (long) transactionSupport.requireQuantity(transaction.getQuantity()),
+                    Long::sum);
+        }
+        for (Map.Entry<Long, Long> entry : requiredByItem.entrySet()) {
+            Item item = itemById.get(entry.getKey());
+            long required = entry.getValue();
             long imported = importedByItem.getOrDefault(entry.getKey(), 0L);
             if (imported < required) {
                 throw new BusinessException(

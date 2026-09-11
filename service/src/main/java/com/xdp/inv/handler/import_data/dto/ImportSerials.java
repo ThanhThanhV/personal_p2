@@ -16,7 +16,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(
         name = "ImportSerials",
-        description = "Payload import master supplier hoặc gán serial supplier vào phiếu nhập. Mỗi dòng mới chỉ nhập itemCode và supplierSerialCode; serialCode nội bộ luôn do hệ thống sinh")
+        description = "Payload import master supplier hoặc gán serial supplier vào phiếu nhập. Khi gắn phiếu, master có sẵn được tái sử dụng và mã mới được tạo ngay trong cùng transaction. Mỗi dòng chỉ nhập itemCode và supplierSerialCode; serialCode nội bộ luôn do hệ thống sinh")
 public class ImportSerials {
 
     @Schema(description = "ID đầu phiếu GR/ADJ-IN; để trống khi import danh mục serial nhà cung cấp trước", example = "677134909626880")

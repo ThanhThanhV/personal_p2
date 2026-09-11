@@ -14,6 +14,7 @@ import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SerialItemPolicy;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
+import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
@@ -59,14 +60,36 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
 
     @Override
     public void create(RequestContext context, Long headerId) {
-        // System tao ma ngay. Supplier claim master da import truoc theo item va quantity.
+        create(context, headerId, true);
+    }
+
+    /**
+     * Payload co danh sach supplier se duoc import handler gan dung snapshot.
+     * Khong claim pool truoc roi release lai trong cung mot lan luu.
+     */
+    @Override
+    protected void create(SerialCommand command) {
+        create(command.context(), command.header().getId(), !hasExplicitSerials(command));
+    }
+
+    private void create(RequestContext context, Long headerId, boolean autoClaimSupplier) {
+        // System tao ma ngay. Supplier chi auto-claim khi UI khong gui snapshot cu the.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
-        persistNewSlots(context, transactions);
+        persistNewSlots(context, transactions, autoClaimSupplier);
     }
 
     @Override
     public void update(RequestContext context, Long headerId) {
+        update(context, headerId, true);
+    }
+
+    @Override
+    protected void update(SerialCommand command) {
+        update(command.context(), command.header().getId(), !hasExplicitSerials(command));
+    }
+
+    private void update(RequestContext context, Long headerId, boolean autoClaimSupplier) {
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
         Set<Long> currentIds = transactions.stream()
@@ -94,7 +117,7 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
                 .filter(Objects::nonNull)
                 .collect(Collectors.toCollection(ArrayList::new));
         reconcileRetainedTransactions(context, retainedIds, slotsToCreate);
-        persistNewSlots(context, slotsToCreate);
+        persistNewSlots(context, slotsToCreate, autoClaimSupplier);
     }
 
     @Override
@@ -271,7 +294,11 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         releaseOrDelete(context, null, serials);
     }
 
-    private void persistNewSlots(RequestContext context, List<InvTransaction> transactions) {
+    private void persistNewSlots(
+            RequestContext context,
+            List<InvTransaction> transactions,
+            boolean autoClaimSupplier
+    ) {
         if (transactions.isEmpty()) {
             return;
         }
@@ -307,7 +334,13 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         }
         serialInventoryCustomRepository.insertSerials(context, serials);
         reservationSupport.reserve(context, histories);
-        supplierSerialSupport.claimAvailable(context, transactions, itemById);
+        if (autoClaimSupplier) {
+            supplierSerialSupport.claimAvailable(context, transactions, itemById);
+        }
+    }
+
+    private boolean hasExplicitSerials(SerialCommand command) {
+        return command.header().getSerials() != null && !command.header().getSerials().isEmpty();
     }
 
     private void releaseOrDelete(

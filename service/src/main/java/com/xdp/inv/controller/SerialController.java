@@ -114,7 +114,7 @@ public class SerialController {
     @PostMapping("/import")
     @Operation(
             summary = "Import serial nhà cung cấp cho phiếu nhập kho",
-            description = "Mỗi dòng payload mới chỉ cần itemCode và supplierSerialCode; serialCode nội bộ luôn được backend sinh bằng MD GenCode. Không truyền headerId để tạo trước master supplier DRAFT. Truyền headerId để map danh sách master đã import vào phiếu GR hoặc ADJ-IN. Trường serialCode chỉ còn là alias deprecated để tương thích UI cũ.",
+            description = "Mỗi dòng payload mới chỉ cần itemCode và supplierSerialCode; serialCode nội bộ luôn được backend sinh bằng MD GenCode. Không truyền headerId để tạo trước master supplier DRAFT. Truyền headerId để gắn vào phiếu GR hoặc ADJ-IN: master có sẵn được tái sử dụng, mã supplier mới được tạo và claim trong cùng transaction. Trường serialCode chỉ còn là alias deprecated để tương thích UI cũ.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Kết quả import serial",

@@ -18,6 +18,9 @@ import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
+import com.xdp.inv.serial.domain.SerialAction;
+import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.inv.serial.support.SerialDocumentReversalSupport;
 import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
@@ -145,6 +148,28 @@ class GRSerialHandlerLifecycleTest {
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
         verify(supplierSerialSupport).claimAvailable(
                 eq(CONTEXT), eq(List.of(transaction)),
+                org.mockito.ArgumentMatchers.anyMap());
+    }
+
+    @Test
+    void taoNhapKhoCoSnapshotSupplierKhongClaimPoolTruoc() {
+        InvTransaction transaction = transaction(1);
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item(false)));
+        InvHeaderDTO header = InvHeaderDTO.builder()
+                .id(HEADER_ID).transaction("GR")
+                .serials(List.of(SerialDTO.builder()
+                        .itemCode("PHONE-01").supplierSerialCode("IMEI-001").build()))
+                .build();
+
+        draftService.handle(new SerialCommand(
+                CONTEXT, header, SerialOperation.GR, SerialAction.CREATE));
+
+        verify(supplierSerialSupport, never()).claimAvailable(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyList(),
                 org.mockito.ArgumentMatchers.anyMap());
     }
 
@@ -366,6 +391,91 @@ class GRSerialHandlerLifecycleTest {
     }
 
     @Test
+    void importTrucTiepTrongGrTaoMasterMoiVaClaimTrongCungLanLuu() {
+        when(headerRepository.findByCompanyIdAndId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Optional.of(InvHeader.builder().id(HEADER_ID)
+                        .companyId(COMPANY_ID).transaction("GR").build()));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction(1)));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item(false)));
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
+                COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(List.of());
+        when(serialRepository.findSerialsByHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(List.of());
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                COMPANY_ID, Set.of("IMEI-NEW-001"))).thenReturn(List.of());
+        when(codeGenerationSupport.generate(CONTEXT, 1))
+                .thenReturn(List.of("SERIAL-NEW-001"));
+        when(customRepository.claimSupplierSerials(eq(CONTEXT), anyList())).thenReturn(1);
+        SerialDTO row = SerialDTO.builder().itemCode("PHONE-01")
+                .supplierSerialCode("IMEI-NEW-001").build();
+
+        ImportResult result = importService.importData(
+                CONTEXT, importRequest(List.of(row)));
+
+        assertThat(result.isSuccess()).isTrue();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> inserted = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerials(eq(CONTEXT), inserted.capture());
+        assertThat(inserted.getValue()).singleElement().satisfies(serial -> {
+            assertThat(serial.getSerialCode()).isEqualTo("SERIAL-NEW-001");
+            assertThat(serial.getSupplierSerialCode()).isEqualTo("IMEI-NEW-001");
+        });
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> claimed = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).claimSupplierSerials(eq(CONTEXT), claimed.capture());
+        assertThat(claimed.getValue()).singleElement().satisfies(serial ->
+                assertThat(serial.getSourceTransactionId()).isEqualTo(TRANSACTION_ID));
+        verify(customRepository).insertSerialTransactions(eq(CONTEXT), anyList());
+    }
+
+    @Test
+    void importTrucTiepTaiSuDungMaCuVaChiTaoMasterConThieu() {
+        Serial existing = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .itemId(ITEM_ID).itemCode("PHONE-01")
+                .serialCode("SERIAL-OLD-001").supplierSerialCode("IMEI-OLD-001")
+                .sourceType("supplier").state("DRAFT").version(0L).build();
+        when(headerRepository.findByCompanyIdAndId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Optional.of(InvHeader.builder().id(HEADER_ID)
+                        .companyId(COMPANY_ID).transaction("GR").build()));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction(2)));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item(false)));
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
+                COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(List.of());
+        when(serialRepository.findSerialsByHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(List.of());
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                COMPANY_ID, Set.of("IMEI-OLD-001", "IMEI-NEW-002")))
+                .thenReturn(List.of(existing));
+        when(codeGenerationSupport.generate(CONTEXT, 1))
+                .thenReturn(List.of("SERIAL-NEW-002"));
+        when(customRepository.claimSupplierSerials(eq(CONTEXT), anyList())).thenReturn(2);
+
+        importService.importData(CONTEXT, importRequest(List.of(
+                SerialDTO.builder().itemCode("PHONE-01")
+                        .supplierSerialCode("IMEI-OLD-001").build(),
+                SerialDTO.builder().itemCode("PHONE-01")
+                        .supplierSerialCode("IMEI-NEW-002").build())));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> inserted = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).insertSerials(eq(CONTEXT), inserted.capture());
+        assertThat(inserted.getValue()).singleElement().satisfies(serial -> {
+            assertThat(serial.getSerialCode()).isEqualTo("SERIAL-NEW-002");
+            assertThat(serial.getSupplierSerialCode()).isEqualTo("IMEI-NEW-002");
+        });
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Serial>> claimed = ArgumentCaptor.forClass(List.class);
+        verify(customRepository).claimSupplierSerials(eq(CONTEXT), claimed.capture());
+        assertThat(claimed.getValue()).extracting(Serial::getSupplierSerialCode)
+                .containsExactly("IMEI-OLD-001", "IMEI-NEW-002");
+        verify(codeGenerationSupport).generate(CONTEXT, 1);
+    }
+
+    @Test
     void importNhaCungCapChoDieuChinhTangDungChungCoCheNhap() {
         Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
                 .itemId(ITEM_ID).sourceTransactionId(TRANSACTION_ID)
@@ -552,7 +662,7 @@ class GRSerialHandlerLifecycleTest {
             serial.setItemId(ITEM_ID);
             serial.setSourceTransactionId(TRANSACTION_ID);
         });
-        lenient().when(serialRepository.findByCompanyIdAndNormalizedSupplierSerialCodeIn(
+        lenient().when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
                 eq(COMPANY_ID), anySet())).thenReturn(serials);
         lenient().when(customRepository.claimSupplierSerials(eq(CONTEXT), anyList()))
                 .thenReturn(serials.size());
