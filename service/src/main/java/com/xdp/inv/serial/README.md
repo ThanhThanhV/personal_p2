@@ -338,6 +338,10 @@ Quy tắc xử lý:
 - từ chối khoảng trắng bên trong và ký tự không hợp lệ;
 - kiểm tra thiếu, thừa hoặc trùng mã;
 - item `supplierSerialRequired=true` không có snapshot sẽ tự claim pool đã import;
+- nếu không gửi danh sách mà pool thiếu, trả
+  `serial.validate.receipt.supplier_pool.not_enough` và hướng dẫn import trước
+  hoặc gửi danh sách cùng phiếu; lỗi `serial.validate.import.quantity.not_enough`
+  chỉ dùng khi chính payload serial gửi kèm thiếu số lượng;
   nếu UI gửi snapshot thì chỉ dùng đúng danh sách đó, tái sử dụng master có sẵn và
   tạo master còn thiếu, không auto-claim pool trước;
 - item không tích supplier được MD GenCode cấp nguyên một dải mã system bằng key
@@ -356,7 +360,9 @@ chọn một bản ghi.
 Nhánh approve trong `GRSerialHandler`:
 
 1. Tải transaction, item, serial và history theo tập.
-2. Kiểm tra mọi master system/supplier đã có mã thật từ bước tạo hoặc import.
+2. Kiểm tra mọi master đã có `serialCode` hệ thống; riêng item supplier phải có
+   thêm `supplierSerialCode`. Hai trường hợp thiếu trả hai message riêng để không
+   nhầm dữ liệu hệ thống với dữ liệu nhà cung cấp.
 3. Đối chiếu version để phát hiện create/import/approve đồng thời.
 4. Chuyển master và history sang `ACTIVE` bằng batch.
 5. Tạo `serial_inventory` tại đúng vị trí nhập bằng batch.

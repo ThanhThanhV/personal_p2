@@ -125,17 +125,31 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         // Supplier duoc tra ve pool; system DRAFT moi bi xoa master.
         List<SerialTransaction> drafts = reservationSupport.loadDrafts(
                 context.getCompanyId(), headerId);
-        if (drafts.isEmpty()) {
-            return;
-        }
         Set<Long> serialIds = drafts.stream()
                 .map(SerialTransaction::getSerialId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        List<Serial> serials = serialIds.isEmpty() ? List.of()
+        List<Serial> historySerials = serialIds.isEmpty() ? List.of()
                 : serialRepository.findAllByCompanyIdAndIdIn(context.getCompanyId(), serialIds);
-        reservationSupport.release(context, headerId);
-        releaseOrDelete(context, headerId, serials);
+        Set<Long> transactionIds = transactionSupport.loadTransactions(
+                        context.getCompanyId(), headerId).stream()
+                .map(InvTransaction::getId)
+                .collect(Collectors.toSet());
+        // Du lieu legacy co the co master da gan transaction nhung khong co history DRAFT.
+        // Tai theo tap transaction de huy/update khong de lai master rong mo coi.
+        List<Serial> transactionSerials = transactionIds.isEmpty() ? List.of()
+                : serialRepository.findByCompanyIdAndSourceTransactionIdInAndState(
+                        context.getCompanyId(), transactionIds, SerialState.DRAFT.getValue());
+        Map<Long, Serial> serialById = new java.util.LinkedHashMap<>();
+        historySerials.forEach(serial -> serialById.put(serial.getId(), serial));
+        transactionSerials.forEach(serial -> serialById.put(serial.getId(), serial));
+        if (drafts.isEmpty() && serialById.isEmpty()) {
+            return;
+        }
+        if (!drafts.isEmpty()) {
+            reservationSupport.release(context, headerId);
+        }
+        releaseOrDelete(context, headerId, List.copyOf(serialById.values()));
     }
 
     @Override
@@ -194,6 +208,13 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
             }
             for (Serial serial : draftSerials) {
                 if (serial.getSerialCode() == null || serial.getSerialCode().isBlank()) {
+                    throw new BusinessException(
+                            ValidationCode.serial_validate_receipt_system_code_required,
+                            item.getCode());
+                }
+                if (SerialItemPolicy.usesSupplierSerial(item)
+                        && (serial.getSupplierSerialCode() == null
+                        || serial.getSupplierSerialCode().isBlank())) {
                     throw new BusinessException(
                             ValidationCode.serial_validate_receipt_supplier_code_required,
                             item.getCode());
