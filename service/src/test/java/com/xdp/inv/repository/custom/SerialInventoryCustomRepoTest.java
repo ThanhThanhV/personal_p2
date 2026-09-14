@@ -5,7 +5,10 @@ import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.custom.InventoryMove;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import jakarta.persistence.Column;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -22,6 +25,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.contains;
@@ -29,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SerialInventoryCustomRepoTest {
@@ -36,6 +41,27 @@ class SerialInventoryCustomRepoTest {
     @AfterEach
     void clearTransactionFlag() {
         TransactionSynchronizationManager.setActualTransactionActive(false);
+    }
+
+    @Test
+    void serialCodeBatBuocTaiEntityVaBiChanTruocKhiGhiJdbc() throws Exception {
+        Column mapping = Serial.class.getDeclaredField("serialCode").getAnnotation(Column.class);
+        assertFalse(mapping.nullable());
+
+        TenantManager tenantManager = mock(TenantManager.class);
+        DataSource dataSource = mock(DataSource.class);
+        SerialInventoryCustomRepo repository =
+                new SerialInventoryCustomRepo(tenantManager, dataSource);
+        Serial invalid = Serial.builder().id(1L).itemId(300L).itemCode("PHONE-01")
+                .sourceType("system").state("DRAFT").build();
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> repository.insertSerials(
+                        RequestContext.of(137L, "test"), List.of(invalid)));
+
+        assertEquals(ValidationCode.serial_validate_receipt_system_code_required.getCode(),
+                exception.getCode());
+        verifyNoInteractions(dataSource);
     }
 
     @Test
