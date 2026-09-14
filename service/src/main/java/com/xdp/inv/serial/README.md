@@ -273,6 +273,16 @@ Ví dụ một dòng GR quantity `100` phải tạo hoặc claim đúng `100` ma
 dùng supplier nhưng pool chỉ còn `60`, thao tác fail thiếu `40` và rollback toàn
 bộ; không claim dở `60` và không tự sinh system để bù.
 
+`serialCode` là định danh nội bộ bắt buộc của mọi master mới. `SerialService`
+legacy từng tạo slot DRAFT bằng `Serial.of(..., null, null, ...)`, vì vậy dữ liệu
+cũ có thể còn cả `serialCode` và `supplierSerialCode` cùng null. Luồng mới không
+tạo placeholder này: system được cấp mã trước khi insert, supplier cũng được cấp
+mã nội bộ khi import. Entity khai báo `serialCode` không nullable; database dùng
+check constraint `NOT VALID` để chặn dữ liệu mới nhưng không tự xóa hoặc sinh mã
+giả cho các dòng legacy chưa đối soát. Custom JDBC batch gọi lại invariant của
+entity trước khi lấy connection; method cũ từng đặt hai cột mã về null đã bị loại
+bỏ hoàn toàn vì không còn caller và vi phạm định danh bắt buộc.
+
 ## 5. Luồng GR — Goods Receipt
 
 ### Create

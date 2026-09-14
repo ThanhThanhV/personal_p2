@@ -2,9 +2,11 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -43,8 +45,8 @@ public class Serial extends PersistableEntity<Long> {
     @Column(name = "item_code")
     private String itemCode;
 
-    /** Ma noi bo do MD GenCode key SERIAL cap; moi master moi luon co gia tri. */
-    @Column(name = "serial_code")
+    /** Ma noi bo do MD GenCode key SERIAL cap; moi master moi bat buoc co gia tri. */
+    @Column(name = "serial_code", nullable = false)
     private String serialCode;
 
     /** Ma vat ly nha cung cap/nguoi dung nhap; null voi serial system. */
@@ -64,6 +66,17 @@ public class Serial extends PersistableEntity<Long> {
     /** DRAFT khi chua nhap kho, ACTIVE trong vong doi su dung, CANCELLED khi dao GR. */
     @Column(name = "state")
     private String state;
+
+    /** Chan moi duong ghi JPA/JDBC tao master khong co ma noi bo. */
+    @PrePersist
+    @PreUpdate
+    public void validateIdentity() {
+        if (serialCode == null || serialCode.isBlank()) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_receipt_system_code_required,
+                    itemCode != null ? itemCode : itemId);
+        }
+    }
 
     /** Tao master system da gan ngay vao mot transaction tang ton. */
     public static Serial of(RequestContext context,
