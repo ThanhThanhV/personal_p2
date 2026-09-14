@@ -648,7 +648,7 @@ mơ hồ vì cả hai cách quét đều trỏ tới cùng một định danh.
 
 ### REPLACE - đổi serial/thay thế thiết bị
 
-`POST /serial/replace` và alias `/wms/serial/replace` thực hiện 1-1:
+`POST /serial/replace` thực hiện 1-1:
 
 1. serial nguồn phải `ACTIVE`, còn đúng một inventory `AVAILABLE`, quantity=1 và
    không bị chứng từ DRAFT giữ;
@@ -730,18 +730,17 @@ Với chứng từ đã duyệt, số inventory hiện tại chỉ là thông ti
 con số này để kết luận dữ liệu sai vì serial có thể đã được xuất hoặc điều chuyển
 tiếp bởi chứng từ khác. API không tự sửa, sinh lại hoặc xóa dữ liệu.
 
-Controller phục vụ song song hai base path:
+Controller chỉ công khai base path chuẩn:
 
 ```text
-/wms/serial/**   API tương thích ngược cho UI hiện tại
-/serial/**       API chuẩn mới
+/serial/**
 ```
 
 Hai đầu export đồng bộ dùng cùng `SerialFilter` và query động của màn hình:
 
 ```text
-POST /wms/serial/export và /serial/export
-POST /wms/serial/export-by-header và /serial/export-by-header
+POST /serial/export
+POST /serial/export-by-header
 ```
 
 `/export` trả toàn bộ `SerialSummaryResponse`; `/export-by-header` trả toàn bộ

@@ -22,11 +22,11 @@ import static org.mockito.Mockito.when;
 class SerialControllerTest {
 
     @Test
-    void controllerGiuApiCuVaBoSungApiMoi() {
+    void controllerChiCongKhaiBasePathSerial() {
         RequestMapping mapping = SerialController.class.getAnnotation(RequestMapping.class);
         Tag tag = SerialController.class.getAnnotation(Tag.class);
 
-        assertThat(mapping.value()).containsExactlyInAnyOrder("/wms/serial", "/serial");
+        assertThat(mapping.value()).containsExactly("/serial");
         assertThat(tag.name()).isEqualTo("Quản lý serial");
         assertThat(tag.description()).contains("Tra cứu", "đối soát");
     }
