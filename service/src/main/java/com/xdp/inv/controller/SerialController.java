@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springdoc.core.annotations.ParameterObject;
 
 @RestController
-@RequestMapping({"/wms/serial", "/serial"})
+@RequestMapping("/serial")
 @RequiredArgsConstructor
 @Slf4j
 @Tag(

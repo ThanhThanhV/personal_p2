@@ -110,8 +110,18 @@ class SerialQueryJpaTest {
 
         SerialDetailsView details = serialRepository
                 .findDetailsView(137L, 70L).orElseThrow();
+        assertThat(details.getItemId()).isEqualTo(40L);
         assertThat(details.getItemCode()).isEqualTo("PHONE-001");
+        assertThat(details.getItemName()).isEqualTo("Điện thoại A");
         assertThat(details.getLotCode()).isEqualTo("LOT-001");
+        assertThat(details.getSiteId()).isEqualTo(10L);
+        assertThat(details.getSiteCode()).isEqualTo("HN");
+        assertThat(details.getSiteName()).isEqualTo("Chi nhánh Hà Nội");
+        assertThat(details.getWarehouseId()).isEqualTo(20L);
+        assertThat(details.getWarehouseCode()).isEqualTo("WH-HN");
+        assertThat(details.getWarehouseName()).isEqualTo("Kho Hà Nội");
+        assertThat(details.getLocationId()).isEqualTo(30L);
+        assertThat(details.getLocationCode()).isEqualTo("A-01-01");
         assertThat(details.getLocationName()).isEqualTo("Kệ A - Tầng 01");
 
         SerialFilter headerFilter = SerialFilter.builder()
@@ -137,15 +147,37 @@ class SerialQueryJpaTest {
         Page<SerialByHeaderResponse> byHeader = serialQueryRepository.searchByHeader(
                 137L, headerFilter, pageable);
         assertThat(byHeader).hasSize(1);
-        assertThat(byHeader.getContent().getFirst().getHeaderCode()).isEqualTo("GR-001");
-        assertThat(byHeader.getContent().getFirst().getLocationCode()).isEqualTo("A-01-01");
+        SerialByHeaderResponse headerSerial = byHeader.getContent().getFirst();
+        assertThat(headerSerial.getHeaderCode()).isEqualTo("GR-001");
+        assertThat(headerSerial.getItemId()).isEqualTo(40L);
+        assertThat(headerSerial.getItemCode()).isEqualTo("PHONE-001");
+        assertThat(headerSerial.getItemName()).isEqualTo("Điện thoại A");
+        assertThat(headerSerial.getSiteId()).isEqualTo(10L);
+        assertThat(headerSerial.getSiteCode()).isEqualTo("HN");
+        assertThat(headerSerial.getSiteName()).isEqualTo("Chi nhánh Hà Nội");
+        assertThat(headerSerial.getWarehouseId()).isEqualTo(20L);
+        assertThat(headerSerial.getWarehouseCode()).isEqualTo("WH-HN");
+        assertThat(headerSerial.getWarehouseName()).isEqualTo("Kho Hà Nội");
+        assertThat(headerSerial.getLocationId()).isEqualTo(30L);
+        assertThat(headerSerial.getLocationCode()).isEqualTo("A-01-01");
+        assertThat(headerSerial.getLocationName()).isEqualTo("Kệ A - Tầng 01");
 
         List<SerialTransactionResponse> history = transactionRepository
                 .getTransactionBySerialId(137L, 70L);
         assertThat(history).hasSize(1);
-        assertThat(history.getFirst().getItemName()).isEqualTo("Điện thoại A");
-        assertThat(history.getFirst().getWarehouseName()).isEqualTo("Kho Hà Nội");
-        assertThat(history.getFirst().getLocationName()).isEqualTo("Kệ A - Tầng 01");
+        SerialTransactionResponse detailHistory = history.getFirst();
+        assertThat(detailHistory.getItemId()).isEqualTo(40L);
+        assertThat(detailHistory.getItemCode()).isEqualTo("PHONE-001");
+        assertThat(detailHistory.getItemName()).isEqualTo("Điện thoại A");
+        assertThat(detailHistory.getSiteId()).isEqualTo(10L);
+        assertThat(detailHistory.getSiteCode()).isEqualTo("HN");
+        assertThat(detailHistory.getSiteName()).isEqualTo("Chi nhánh Hà Nội");
+        assertThat(detailHistory.getWarehouseId()).isEqualTo(20L);
+        assertThat(detailHistory.getWarehouseCode()).isEqualTo("WH-HN");
+        assertThat(detailHistory.getWarehouseName()).isEqualTo("Kho Hà Nội");
+        assertThat(detailHistory.getLocationId()).isEqualTo(30L);
+        assertThat(detailHistory.getLocationCode()).isEqualTo("A-01-01");
+        assertThat(detailHistory.getLocationName()).isEqualTo("Kệ A - Tầng 01");
     }
 
     @Test
