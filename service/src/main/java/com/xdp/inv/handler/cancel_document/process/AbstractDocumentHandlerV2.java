@@ -13,7 +13,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.AccountUsageValidator;
-import com.xdp.inv.service.SerialService;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -60,7 +60,7 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     @Autowired
     protected AccountUsageValidator accountUsageValidator;
     @Autowired
-    protected SerialService serialService;
+    protected SerialFacade serialFacade;
 
     protected InvHeaderService headerService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -157,9 +157,9 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         lockManager.lockInventory(context, source);
         validate(context, source, false);
         DocumentResult calculated = calculate(context, source);
-        // Serial phải được hoàn tác trong cùng transaction với tồn kho. Nếu vị trí
-        // serial không còn hợp lệ thì toàn bộ thao tác duyệt hủy phải rollback.
-        serialService.reverseDocumentCancelSerials(context, cancelHeaders, getType());
+        // Serial phai duoc hoan tac trong cung transaction voi ton kho. Neu vi tri
+        // serial khong con hop le thi toan bo thao tac duyet huy phai rollback.
+        serialFacade.reverseDocuments(context, cancelHeaders);
         boolean skipGl = CancellationExecutionContext.skipGl();
         planWriter.write(context, cancelHeaders, calculated, (ctx, headers, result) -> {
             if (skipGl) CancellationExecutionContext.withoutGl(

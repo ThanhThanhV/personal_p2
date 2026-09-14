@@ -13,16 +13,30 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Schema(name = "SerialDTO", description = "Một mã serial cần import cho vật tư")
 public class SerialDTO {
 
-    @Schema(description = "ID")
+    @Schema(description = "ID dòng dữ liệu nếu caller cần đối chiếu; có thể để trống khi tạo mới", example = "1")
     Long id;
 
-    @Schema(description = "item code")
-    private String itemCode;
+    @Schema(description = "Mã vật tư/hàng hóa trên phiếu GR", example = "PHONE-001", requiredMode = Schema.RequiredMode.REQUIRED)
+    String itemCode;
 
-    @Schema(description = "serial code")
-    private String serialCode;
+    @Schema(
+            description = "Mã serial nội bộ do hệ thống sinh; được dùng để chọn/quét ở luồng xuất. Với API import supplier mới không truyền trường này; API vẫn nhận như alias cũ của supplierSerialCode để tương thích UI",
+            example = "SERIAL-000001")
+    String serialCode;
+
+    @Schema(
+            description = "Mã serial vật lý do nhà cung cấp hoặc người dùng nhập. Đây là trường đầu vào bắt buộc của import supplier cùng itemCode; chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang",
+            example = "SUP-IMEI-0001")
+    String supplierSerialCode;
+
+    @Schema(description = "ID đối chiếu của dòng giao dịch; dùng khi cùng vật tư xuất hiện trên nhiều dòng", example = "101")
+    Long transactionCheckId;
+
+    @Schema(description = "Mã lô cần gắn serial; dùng khi một vật tư được nhập vào nhiều lô", example = "LOT-2026-001")
+    String lotCode;
 
 
 }

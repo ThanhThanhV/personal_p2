@@ -5,6 +5,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -17,6 +18,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -33,6 +35,9 @@ import java.util.*;
 public class AdjustCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
+
+    @Autowired
+    private SerialFacade serialFacade;
 
     @Override
     public String getType() {
@@ -65,6 +70,9 @@ public class AdjustCalculationHandler
 
         // Save
         super.saveBatchAll(context, header, result, false);
+
+        // Serial va ton kho cung transaction; serial loi thi rollback ca lan phe duyet.
+        serialFacade.approve(context, header);
 
         return validate;
     }

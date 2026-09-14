@@ -260,7 +260,9 @@ public class InvHeaderCustomRepo {
         Long version = MapUtils.getField(headerObj, "version");
 
         if (cid == null || id == null) {
-            throw new BusinessException("1997", "Invalid header/dto for updateFields");
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.inv_header_validate_update_invalid
+            );
         }
 
         // Build SET
@@ -295,7 +297,13 @@ public class InvHeaderCustomRepo {
             ps.setObject(idx++, cid);
             ps.setObject(idx, id);
 
-            ps.executeUpdate();
+            int affectedRows = ps.executeUpdate();
+            if (affectedRows != 1) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_update_failed,
+                        id
+                );
+            }
         } catch (SQLException e) {
             handleSqlError("InvHeaderCustomRepo.updateFields", e);
         }

@@ -6,6 +6,7 @@ import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -33,6 +34,7 @@ public class GiSyncHandler extends BaseSyncHandler {
     private final ItemExchangeService itemExchangeService;
     private final LotService lotService;
     private final CoElementService coElementService;
+    private final SerialFacade serialFacade;
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
@@ -225,6 +227,8 @@ public class GiSyncHandler extends BaseSyncHandler {
             return result;
         }
 
+        processSerialAfterSync(context, headerDTO, transactionType, syncAuto);
+
         // [B3g] Sync ERP GL
         List<CoElement> elements;
         List<Long> invAccountIds = new ArrayList<>();
@@ -238,6 +242,28 @@ public class GiSyncHandler extends BaseSyncHandler {
         log.info("---> [B3-GI] GiSyncHandler.processSync() | DONE | invCode={}", headerDTO.getCode());
         log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
         return result;
+    }
+
+    /**
+     * Hoan tat serial GI_RET sau khi du lieu kho da duoc luu.
+     * Che do thu cong chi giu DRAFT; che do tu dong tao va duyet trong cung transaction.
+     */
+    void processSerialAfterSync(
+            RequestContext context,
+            InvHeaderDTO header,
+            TransactionType transactionType,
+            boolean syncAuto
+    ) {
+        if (TransactionType.GI_RET != transactionType) {
+            return;
+        }
+        serialFacade.create(context, header);
+        if (syncAuto) {
+            // Sync tu dong khong qua start-request, vi vay phai dong bang snapshot
+            // Item truoc approve de GI-RET co cung bat bien voi luong thu cong.
+            serialFacade.prepareForSubmission(context, header);
+            serialFacade.approve(context, header);
+        }
     }
 
     @Override

@@ -615,6 +615,7 @@ public class ApplicationConstants extends Constants {
         inv_audit("inv_audit"), // Kiem ke
         lot("lot"), // Lo
         item("item"), // Hang hoa
+        serial("serial"), // Serial
         wms_request_header("wms_request_header"),
         inv_request_header("wms_request_header"), // Phieu yeu cau nhap kho
         wms_task("wms_task"); // Logistical Task WMS
@@ -1426,6 +1427,9 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
         inv_header_validate_invalid_request_source_type("8602", "inv_header.validate.invalid.request_source_type", "inv_header.validate.invalid.request_source_type"),
         inv_header_validate_not_equals_request_planning_enabled("8603", "inv_header.validate.not_equals.request_planning_enabled", "inv_header.validate.not_equals.request_planning_enabled"),
+        inv_header_validate_update_invalid("8604", "inv_header.validate.update.invalid", "inv_header.validate.update.invalid"),
+        inv_header_validate_update_failed("8605", "inv_header.validate.update.failed", "inv_header.validate.update.failed"),
+        inv_header_validate_transaction_required("8606", "inv_header.validate.transaction.required", "inv_header.validate.transaction.required"),
         inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
         inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
 
@@ -1611,13 +1615,16 @@ public class ApplicationConstants extends Constants {
         item_packaging_transaction_barcode_mismatch("12031", "item_packaging.transaction.barcode.mismatch", "item_packaging.transaction.barcode.mismatch"),
 
         // Serial
+        // Giao dich cot loi
         serial_validate_not_found_transaction("15001", "serial.validate.transaction.not_found", "serial.validate.transaction.not_found"),
         serial_validate_not_found_transaction_history("15002", "serial.validate.transaction_history.not_found", "serial.validate.transaction_history.not_found"),
+        // Huy chung tu
         serial_validate_cancel_not_found_source_header("15003", "serial.validate.cancel.source_header.not_found", "serial.validate.cancel.source_header.not_found"),
         serial_validate_cancel_not_found_transaction("15004", "serial.validate.cancel.transaction.not_found", "serial.validate.cancel.transaction.not_found"),
         serial_validate_cancel_not_found_inventory("15005", "serial.validate.cancel.inventory.not_found", "serial.validate.cancel.inventory.not_found"),
         serial_validate_cancel_inventory_exists("15006", "serial.validate.cancel.inventory.exists", "serial.validate.cancel.inventory.exists"),
         serial_validate_cancel_not_found_master("15007", "serial.validate.cancel.master.not_found", "serial.validate.cancel.master.not_found"),
+        // Import du lieu
         serial_validate_import_not_found_header("15008", "serial.validate.import.header.not_found", "serial.validate.import.header.not_found"),
         serial_validate_import_invalid_header_type("15009", "serial.validate.import.header_type.invalid", "serial.validate.import.header_type.invalid"),
         serial_validate_import_not_found_draft("15010", "serial.validate.import.draft.not_found", "serial.validate.import.draft.not_found"),
@@ -1629,6 +1636,7 @@ public class ApplicationConstants extends Constants {
         serial_validate_import_duplicate_serial_code("15016", "serial.validate.import.serial_code.duplicate", "serial.validate.import.serial_code.duplicate"),
         serial_validate_import_not_found_item("15017", "serial.validate.import.item.not_found", "serial.validate.import.item.not_found"),
         serial_validate_import_item_not_required("15018", "serial.validate.import.item.not_required", "serial.validate.import.item.not_required"),
+        // Ton kho, hang hoa va so luong dung chung
         serial_validate_exists_code("15019", "serial.validate.code.exists", "serial.validate.code.exists"),
         serial_validate_not_enough_inventory("15020", "serial.validate.inventory.not_enough", "serial.validate.inventory.not_enough"),
         serial_validate_not_found_lot_transaction("15021", "serial.validate.lot_transaction.not_found", "serial.validate.lot_transaction.not_found"),
@@ -1637,6 +1645,7 @@ public class ApplicationConstants extends Constants {
         serial_validate_invalid_quantity_integer("15024", "serial.validate.quantity.integer", "serial.validate.quantity.integer"),
         serial_validate_required_item_id("15025", "serial.validate.item_id.required", "serial.validate.item_id.required"),
         serial_validate_not_found_item("15026", "serial.validate.item.not_found", "serial.validate.item.not_found"),
+        // Dieu chuyen
         serial_validate_transfer_required_ref_code("15027", "serial.validate.transfer.ref_code.required", "serial.validate.transfer.ref_code.required"),
         serial_validate_transfer_required_source("15028", "serial.validate.transfer.source.required", "serial.validate.transfer.source.required"),
         serial_validate_transfer_required_target("15029", "serial.validate.transfer.target.required", "serial.validate.transfer.target.required"),
@@ -1645,8 +1654,79 @@ public class ApplicationConstants extends Constants {
         serial_validate_transfer_not_found_transaction("15032", "serial.validate.transfer.transaction.not_found", "serial.validate.transfer.transaction.not_found"),
         serial_validate_transfer_item_mismatch("15033", "serial.validate.transfer.item.mismatch", "serial.validate.transfer.item.mismatch"),
         serial_validate_transfer_quantity_mismatch("15034", "serial.validate.transfer.quantity.mismatch", "serial.validate.transfer.quantity.mismatch"),
+        // Mo rong import va huy chung tu; ma loi la hop dong on dinh
         serial_validate_inventory_position_changed("15035", "serial.validate.inventory.position_changed", "serial.validate.inventory.position_changed"),
         serial_validate_import_not_found_item_draft("15036", "serial.validate.import.item_draft.not_found", "serial.validate.import.item_draft.not_found"),
+        serial_validate_import_invalid_serial_code("15037", "serial.validate.import.serial_code.invalid", "serial.validate.import.serial_code.invalid"),
+        serial_validate_cancel_invalid_transaction_type("15038", "serial.validate.cancel.transaction_type.invalid", "serial.validate.cancel.transaction_type.invalid"),
+        serial_validate_cancel_history_mismatch("15039", "serial.validate.cancel.history.mismatch", "serial.validate.cancel.history.mismatch"),
+        // Dong thoi va luu tru
+        serial_validate_reservation_conflict("15040", "serial.validate.reservation.conflict", "serial.validate.reservation.conflict"),
+        serial_validate_transaction_required("15041", "serial.validate.transaction.required", "serial.validate.transaction.required"),
+        serial_validate_datasource_unavailable("15042", "serial.validate.datasource.unavailable", "serial.validate.datasource.unavailable"),
+        serial_validate_inventory_read_failed("15043", "serial.validate.inventory.read.failed", "serial.validate.inventory.read.failed"),
+        serial_validate_inventory_delete_failed("15044", "serial.validate.inventory.delete.failed", "serial.validate.inventory.delete.failed"),
+        serial_validate_inventory_update_failed("15045", "serial.validate.inventory.update.failed", "serial.validate.inventory.update.failed"),
+        serial_validate_persistence_write_failed("15046", "serial.validate.persistence.write.failed", "serial.validate.persistence.write.failed"),
+        serial_validate_persistence_update_failed("15047", "serial.validate.persistence.update.failed", "serial.validate.persistence.update.failed"),
+        serial_validate_persistence_duplicate("15048", "serial.validate.persistence.duplicate", "serial.validate.persistence.duplicate"),
+        serial_validate_sequence_allocate_failed("15049", "serial.validate.sequence.allocate.failed", "serial.validate.sequence.allocate.failed"),
+        // Mo rong import va nhap kho
+        serial_validate_import_too_many_quantity("15050", "serial.validate.import.quantity.too_many", "serial.validate.import.quantity.too_many"),
+        serial_validate_import_system_item("15051", "serial.validate.import.item.system", "serial.validate.import.item.system"),
+        serial_validate_receipt_supplier_code_required("15052", "serial.validate.receipt.supplier_code.required", "serial.validate.receipt.supplier_code.required"),
+        serial_validate_import_concurrent_changed("15053", "serial.validate.import.concurrent.changed", "serial.validate.import.concurrent.changed"),
+        serial_validate_receipt_concurrent_changed("15054", "serial.validate.receipt.concurrent.changed", "serial.validate.receipt.concurrent.changed"),
+        // Dieu phoi handler
+        serial_validate_command_required("15055", "serial.validate.command.required", "serial.validate.command.required"),
+        serial_validate_context_required("15056", "serial.validate.context.required", "serial.validate.context.required"),
+        serial_validate_header_required("15057", "serial.validate.header.required", "serial.validate.header.required"),
+        serial_validate_operation_required("15058", "serial.validate.operation.required", "serial.validate.operation.required"),
+        serial_validate_action_required("15059", "serial.validate.action.required", "serial.validate.action.required"),
+        serial_validate_handler_not_found("15060", "serial.validate.handler.not_found", "serial.validate.handler.not_found"),
+        serial_validate_handler_duplicate("15061", "serial.validate.handler.duplicate", "serial.validate.handler.duplicate"),
+        serial_validate_handler_action_unsupported("15062", "serial.validate.handler.action.unsupported", "serial.validate.handler.action.unsupported"),
+        // Giu serial xuat kho va dieu chuyen
+        serial_validate_issue_reservation_mismatch("15063", "serial.validate.issue.reservation.mismatch", "serial.validate.issue.reservation.mismatch"),
+        serial_validate_transfer_reservation_mismatch("15064", "serial.validate.transfer.reservation.mismatch", "serial.validate.transfer.reservation.mismatch"),
+        // Doi soat snapshot va truy van
+        serial_validate_snapshot_header_not_found("15065", "serial.validate.snapshot.header.not_found", "serial.validate.snapshot.header.not_found"),
+        serial_validate_snapshot_operation_unsupported("15066", "serial.validate.snapshot.operation.unsupported", "serial.validate.snapshot.operation.unsupported"),
+        serial_validate_query_master_not_found("15067", "serial.validate.query.master.not_found", "serial.validate.query.master.not_found"),
+        // Sinh ma he thong
+        serial_validate_generate_failed("15068", "serial.validate.generate.failed", "serial.validate.generate.failed"),
+        serial_validate_generate_quantity_mismatch("15069", "serial.validate.generate.quantity.mismatch", "serial.validate.generate.quantity.mismatch"),
+        serial_validate_generate_code_invalid("15070", "serial.validate.generate.code.invalid", "serial.validate.generate.code.invalid"),
+        serial_validate_generate_code_duplicate("15071", "serial.validate.generate.code.duplicate", "serial.validate.generate.code.duplicate"),
+        // Chon serial chi dinh
+        serial_validate_selection_serial_code_required("15072", "serial.validate.selection.serial_code.required", "serial.validate.selection.serial_code.required"),
+        serial_validate_selection_serial_code_invalid("15073", "serial.validate.selection.serial_code.invalid", "serial.validate.selection.serial_code.invalid"),
+        serial_validate_selection_serial_code_duplicate("15074", "serial.validate.selection.serial_code.duplicate", "serial.validate.selection.serial_code.duplicate"),
+        serial_validate_selection_serial_not_found("15075", "serial.validate.selection.serial.not_found", "serial.validate.selection.serial.not_found"),
+        serial_validate_selection_inventory_not_found("15076", "serial.validate.selection.inventory.not_found", "serial.validate.selection.inventory.not_found"),
+        serial_validate_selection_item_mismatch("15077", "serial.validate.selection.item.mismatch", "serial.validate.selection.item.mismatch"),
+        serial_validate_selection_transaction_mismatch("15078", "serial.validate.selection.transaction.mismatch", "serial.validate.selection.transaction.mismatch"),
+        serial_validate_selection_position_mismatch("15079", "serial.validate.selection.position.mismatch", "serial.validate.selection.position.mismatch"),
+        serial_validate_selection_quantity_mismatch("15080", "serial.validate.selection.quantity.mismatch", "serial.validate.selection.quantity.mismatch"),
+
+        // Khong gian ma va bien doi serial
+        serial_validate_namespace_ambiguous("15081", "serial.validate.namespace.ambiguous", "serial.validate.namespace.ambiguous"),
+        serial_validate_transformation_request_required("15082", "serial.validate.transformation.request.required", "serial.validate.transformation.request.required"),
+        serial_validate_transformation_code_required("15083", "serial.validate.transformation.code.required", "serial.validate.transformation.code.required"),
+        serial_validate_transformation_code_invalid("15084", "serial.validate.transformation.code.invalid", "serial.validate.transformation.code.invalid"),
+        serial_validate_transformation_code_duplicate("15085", "serial.validate.transformation.code.duplicate", "serial.validate.transformation.code.duplicate"),
+        serial_validate_transformation_serial_not_found("15086", "serial.validate.transformation.serial.not_found", "serial.validate.transformation.serial.not_found"),
+        serial_validate_transformation_serial_ambiguous("15087", "serial.validate.transformation.serial.ambiguous", "serial.validate.transformation.serial.ambiguous"),
+        serial_validate_transformation_source_not_available("15088", "serial.validate.transformation.source.not_available", "serial.validate.transformation.source.not_available"),
+        serial_validate_transformation_source_not_consumed("15089", "serial.validate.transformation.source.not_consumed", "serial.validate.transformation.source.not_consumed"),
+        serial_validate_transformation_target_not_available("15090", "serial.validate.transformation.target.not_available", "serial.validate.transformation.target.not_available"),
+        serial_validate_transformation_cardinality_invalid("15092", "serial.validate.transformation.cardinality.invalid", "serial.validate.transformation.cardinality.invalid"),
+        serial_validate_transformation_reservation_exists("15093", "serial.validate.transformation.reservation.exists", "serial.validate.transformation.reservation.exists"),
+        serial_validate_transformation_concurrent_changed("15094", "serial.validate.transformation.concurrent.changed", "serial.validate.transformation.concurrent.changed"),
+        serial_validate_transformation_reason_too_long("15095", "serial.validate.transformation.reason.too_long", "serial.validate.transformation.reason.too_long"),
+        serial_validate_transformation_already_linked("15096", "serial.validate.transformation.already_linked", "serial.validate.transformation.already_linked"),
+        // Snapshot cau hinh Item
+        serial_validate_policy_concurrent_changed("15097", "serial.validate.policy.concurrent.changed", "serial.validate.policy.concurrent.changed"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
@@ -1851,6 +1931,46 @@ public class ApplicationConstants extends Constants {
         public String key() {
             return key;
         }
+    }
+
+    /** RefId cau hinh MD GenCode danh rieng cho ma serial he thong. */
+    @Getter
+    public enum SerialGenCodeType {
+        SERIAL("SERIAL");
+
+        private final String value;
+
+        SerialGenCodeType(String value) {
+            this.value = value;
+        }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum SerialState {
+        DRAFT("DRAFT"),
+        ACTIVE("ACTIVE"),
+        REPLACED("REPLACED"),
+        CANCELLED("CANCELLED");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum SerialInventoryState {
+        AVAILABLE("AVAILABLE");
+
+        private final String value;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum SerialSourceType {
+        SYSTEM("system"),
+        SUPPLIER("supplier");
+
+        private final String value;
     }
 
     public enum ConfigKey {

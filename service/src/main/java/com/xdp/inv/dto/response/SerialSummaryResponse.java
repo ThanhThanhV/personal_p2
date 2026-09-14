@@ -1,10 +1,14 @@
 package com.xdp.inv.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.xdp.scm_inv.sdk.dto.InventoryDimensionDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 @Data
@@ -12,30 +16,39 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class SerialSummaryResponse extends XDPBaseDTO {
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "SerialSummaryResponse", description = "Thông tin tổng hợp của một serial và vị trí tồn hiện tại")
+public class SerialSummaryResponse extends InventoryDimensionDTO {
 
-    private Long id;
+    @Schema(description = "ID master serial", example = "677134909626881")
+    Long id;
 
-    private String serialCode;
+    @Schema(description = "Mã serial chuẩn dùng làm định danh trong công ty", example = "SN-2026-0001")
+    String serialCode;
 
-    private String supplierSerialCode;
+    @Schema(description = "Mã serial gốc do nhà cung cấp gửi", example = "SUP-IMEI-0001")
+    String supplierSerialCode;
 
-    private Long itemId;
+    @Schema(description = "Nguồn tạo mã serial", allowableValues = {"system", "supplier"}, example = "system")
+    String sourceType;
 
-    private String itemCode;
+    @Schema(description = "Trạng thái master serial", allowableValues = {"DRAFT", "ACTIVE", "REPLACED", "CANCELLED"}, example = "ACTIVE")
+    String state;
 
-    private Long lotId;
+    @Schema(description = "Trạng thái nghiệp vụ tổng hợp", allowableValues = {"PRE_REGISTERED", "PENDING_RECEIPT", "IN_STOCK", "RESERVED", "OUT_OF_STOCK", "REPLACED", "CANCELLED", "INCONSISTENT"})
+    String lifecycleStatus;
 
-    private String lotCode;
+    @Schema(description = "Serial hiện có trong kho")
+    Boolean inStock;
 
-    private Long siteId;
+    @Schema(description = "Serial đang được phiếu nháp giữ")
+    Boolean reserved;
 
-    private String siteCode;
-
-    private Long warehouseId;
-
-    private String warehouseCode;
-
-    private String state;
+    /**
+     * Chi dung noi bo de tong hop lifecycle, khong thay doi contract JSON cu.
+     */
+    @JsonIgnore
+    @Schema(hidden = true)
+    Long sourceTransactionId;
 
 }

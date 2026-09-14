@@ -240,11 +240,13 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
-                .supplierSerialRequired(dto.getSupplierSerialRequired())
+                .supplierSerialRequired(resolveSupplierSerial(
+                        dto.getSupplierSerialRequired(), dto.getSystemSerial()))
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
                 .serialRequired(dto.getSerialRequired())
-                .systemSerial(dto.getSystemSerial())
+                .systemSerial(!resolveSupplierSerial(
+                        dto.getSupplierSerialRequired(), dto.getSystemSerial()))
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -371,11 +373,13 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setVendorId(request.getVendorId());
         this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
-        this.setSupplierSerialRequired(request.getSupplierSerialRequired());
+        boolean supplierSerial = resolveSupplierSerial(
+                request.getSupplierSerialRequired(), request.getSystemSerial());
+        this.setSupplierSerialRequired(supplierSerial);
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
         this.setSerialRequired(request.getSerialRequired());
-        this.setSystemSerial(request.getSystemSerial());
+        this.setSystemSerial(!supplierSerial);
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -464,6 +468,13 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     public Boolean getSerialRequired() {
         return this.serialRequired != null ? serialRequired : false;
+    }
+
+    private static boolean resolveSupplierSerial(Boolean supplierRequired, Boolean systemSerial) {
+        if (supplierRequired != null) {
+            return Boolean.TRUE.equals(supplierRequired);
+        }
+        return Boolean.FALSE.equals(systemSerial);
     }
 
 }

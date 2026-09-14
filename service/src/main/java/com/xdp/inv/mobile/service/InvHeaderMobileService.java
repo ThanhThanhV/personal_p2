@@ -14,6 +14,7 @@ import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.service.TransactionTypeMappingService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -57,6 +58,7 @@ public class InvHeaderMobileService {
     final TransactionTypeMappingService transactionTypeMappingService;
     final TransactionTypeSharedService transactionTypeSharedService;
     final WorkflowService workflowService;
+    final SerialFacade serialFacade;
 
     @Transactional
     public InvHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
@@ -117,6 +119,9 @@ public class InvHeaderMobileService {
 
         // Kiem tra du lieu Huy chung tu
         checkCancelDocument(context, invHeader);
+
+        // Dong bo cau hinh serial Item lan cuoi va dong bang tren transaction.
+        serialFacade.prepareForSubmission(context, invHeader);
 
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GI.getValue())) {

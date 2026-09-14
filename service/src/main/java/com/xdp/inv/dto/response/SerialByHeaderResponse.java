@@ -1,10 +1,13 @@
 package com.xdp.inv.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
+import com.xdp.scm_inv.sdk.dto.InventoryMovementDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 
@@ -13,44 +16,35 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class SerialByHeaderResponse extends XDPBaseDTO {
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "SerialByHeaderResponse", description = "Serial gắn với một chứng từ hoặc dòng giao dịch kho")
+public class SerialByHeaderResponse extends InventoryMovementDTO {
 
-    private Long id;
+    @Schema(description = "ID master serial", example = "677134909626881")
+    Long id;
 
-    private String serialCode;
+    @Schema(description = "Mã serial", example = "SN-2026-0001")
+    String serialCode;
 
-    private Long itemId;
+    @Schema(description = "Mã serial gốc do nhà cung cấp gửi", example = "SUP-IMEI-0001")
+    String supplierSerialCode;
 
-    private String itemCode;
+    @Schema(description = "Nguồn tạo mã serial", allowableValues = {"system", "supplier"}, example = "supplier")
+    String sourceType;
 
-    private Long lotId;
+    @Schema(description = "ID đầu phiếu kho", example = "7001")
+    Long headerId;
 
-    private String lotCode;
+    @Schema(description = "Mã chứng từ kho", example = "TRF-2026-00001")
+    String headerCode;
 
-    private Long siteId;
+    @Schema(description = "Nhóm giao dịch kho", allowableValues = {"GR", "GI", "TRANSFER", "ADJ-IN", "ADJ-OUT"}, example = "TRANSFER")
+    String transaction;
 
-    private String siteCode;
+    @Schema(description = "Loại nghiệp vụ chi tiết", example = "GI-RET")
+    String transType;
 
-    private Long warehouseId;
-
-    private String warehouseCode;
-
-    private Long locationId;
-
-    // transfer only
-
-    private Long toSiteId;
-
-    private String toSiteCode;
-
-    private Long toWarehouseId;
-
-    private String toWarehouseCode;
-
-    private Long toLocationId;
-
-    private Long toLotId;
-
-    private String toLotCode;
+    @Schema(description = "Trạng thái lịch sử serial", allowableValues = {"DRAFT", "ACTIVE", "CANCELLED"}, example = "DRAFT")
+    String historyState;
 
 }
