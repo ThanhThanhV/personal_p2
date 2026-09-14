@@ -87,7 +87,7 @@ class TransferSerialHandlerLifecycleTest {
         verify(reservationSupport, times(1)).release(CONTEXT, HEADER_ID);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SerialTransaction>> captor = ArgumentCaptor.forClass(List.class);
-        verify(reservationSupport, times(1)).reserve(eq(CONTEXT), captor.capture());
+        verify(reservationSupport, times(1)).reserveOutbound(eq(CONTEXT), captor.capture());
         assertThat(captor.getValue()).hasSize(2);
         assertThat(captor.getValue()).extracting(SerialTransaction::getSerialId)
                 .containsExactly(201L, 202L);
@@ -112,7 +112,7 @@ class TransferSerialHandlerLifecycleTest {
         verify(reservationSupport, times(1)).release(CONTEXT, HEADER_ID);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SerialTransaction>> captor = ArgumentCaptor.forClass(List.class);
-        verify(reservationSupport).reserve(eq(CONTEXT), captor.capture());
+        verify(reservationSupport).reserveOutbound(eq(CONTEXT), captor.capture());
         assertThat(captor.getValue()).singleElement().satisfies(reservation -> {
             assertThat(reservation.getSerialId()).isEqualTo(201L);
             assertThat(reservation.getToWarehouseId()).isEqualTo(99L);

@@ -62,8 +62,8 @@ public class SupplierSerialSupport {
             Queue<Serial> pool = availableByItem.getOrDefault(transaction.getItemId(), new ArrayDeque<>());
             if (pool.size() < required) {
                 throw new BusinessException(
-                        ValidationCode.serial_validate_import_not_enough_quantity,
-                        required - pool.size(), item.getCode(), required, pool.size());
+                        ValidationCode.serial_validate_receipt_supplier_pool_not_enough,
+                        item.getCode(), required, pool.size(), required - pool.size());
             }
             for (int index = 0; index < required; index++) {
                 Serial serial = pool.remove();

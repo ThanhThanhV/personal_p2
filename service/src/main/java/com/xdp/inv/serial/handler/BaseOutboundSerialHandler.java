@@ -91,7 +91,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
                         transaction, inventory, SerialState.DRAFT.getValue()));
             }
         }
-        reservationSupport.reserve(context, reservations);
+        reservationSupport.reserveOutbound(context, reservations);
     }
 
     @Override

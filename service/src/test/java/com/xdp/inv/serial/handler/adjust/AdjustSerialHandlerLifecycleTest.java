@@ -107,7 +107,7 @@ class AdjustSerialHandlerLifecycleTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SerialTransaction>> reservationCaptor =
                 ArgumentCaptor.forClass(List.class);
-        verify(reservationSupport).reserve(eq(CONTEXT), reservationCaptor.capture());
+        verify(reservationSupport).reserveOutbound(eq(CONTEXT), reservationCaptor.capture());
         assertThat(reservationCaptor.getValue()).hasSize(2);
 
         List<SerialTransaction> reservations = reservationCaptor.getValue();
@@ -163,7 +163,7 @@ class AdjustSerialHandlerLifecycleTest {
                 CONTEXT, List.of(transaction), itemById, requested);
         verify(selectionSupport, org.mockito.Mockito.never()).selectByTransactions(
                 CONTEXT, List.of(transaction), itemById);
-        verify(reservationSupport).reserve(eq(CONTEXT), anyList());
+        verify(reservationSupport).reserveOutbound(eq(CONTEXT), anyList());
     }
 
     private InvTransaction transaction() {

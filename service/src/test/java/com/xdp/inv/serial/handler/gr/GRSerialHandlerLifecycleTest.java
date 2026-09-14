@@ -332,6 +332,29 @@ class GRSerialHandlerLifecycleTest {
     }
 
     @Test
+    void huyDraftDonMasterSystemLegacyKhongCoHistoryTheoTapTransaction() {
+        InvTransaction transaction = transaction(5);
+        List<Serial> orphanMasters = List.of(
+                Serial.builder().id(501L).sourceType("system").state("DRAFT")
+                        .sourceTransactionId(TRANSACTION_ID).build(),
+                Serial.builder().id(502L).sourceType("system").state("DRAFT")
+                        .sourceTransactionId(TRANSACTION_ID).build());
+        when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
+                COMPANY_ID, HEADER_ID, "DRAFT")).thenReturn(List.of());
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction));
+        when(serialRepository.findByCompanyIdAndSourceTransactionIdInAndState(
+                COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT")).thenReturn(orphanMasters);
+
+        draftService.cancel(CONTEXT, HEADER_ID);
+
+        verify(serialTransactionRepository, never())
+                .deleteByCompanyIdAndHeaderIdAndState(COMPANY_ID, HEADER_ID, "DRAFT");
+        verify(serialRepository).deleteByCompanyIdAndIdIn(
+                COMPANY_ID, Set.of(501L, 502L));
+    }
+
+    @Test
     void duyetMotNghinSerialChiDocVaGhiTheoNhomBulk() {
         List<InvTransaction> transactions = IntStream.range(0, 1_000)
                 .mapToObj(index -> transaction(10_000L + index, 1))
@@ -593,6 +616,36 @@ class GRSerialHandlerLifecycleTest {
     }
 
     @Test
+    void duyetTuChoiKhiThieuMaSerialHeThong() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .itemId(ITEM_ID).sourceTransactionId(TRANSACTION_ID)
+                .supplierSerialCode("IMEI-001")
+                .sourceType("supplier").state("DRAFT").build();
+        stubApproval(serial, item(false));
+
+        assertCode(ValidationCode.serial_validate_receipt_system_code_required,
+                () -> approvalService.approve(CONTEXT, HEADER_ID));
+
+        verify(customRepository, never()).activateSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).insertInventories(eq(CONTEXT), anyList());
+    }
+
+    @Test
+    void duyetTuChoiKhiItemSupplierThieuMaNhaCungCap() {
+        Serial serial = Serial.builder().id(501L).companyId(COMPANY_ID)
+                .itemId(ITEM_ID).sourceTransactionId(TRANSACTION_ID)
+                .serialCode("SERIAL-001")
+                .sourceType("supplier").state("DRAFT").build();
+        stubApproval(serial, item(false));
+
+        assertCode(ValidationCode.serial_validate_receipt_supplier_code_required,
+                () -> approvalService.approve(CONTEXT, HEADER_ID));
+
+        verify(customRepository, never()).activateSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).insertInventories(eq(CONTEXT), anyList());
+    }
+
+    @Test
     void huyChungTuNhapXuLyNhieuSerialBangMotLanDocVaGhi() {
         InvHeaderDTO cancelHeader = new InvHeaderDTO();
         cancelHeader.setId(900L);
@@ -634,6 +687,18 @@ class GRSerialHandlerLifecycleTest {
 
     private void stubImport(List<Serial> serials, int quantity, boolean systemSerial) {
         stubImport(serials, quantity, systemSerial, "GR");
+    }
+
+    private void stubApproval(Serial serial, Item item) {
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction(1)));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item));
+        when(serialRepository.findByCompanyIdAndSourceTransactionIdInAndState(
+                COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT")).thenReturn(List.of(serial));
+        when(serialTransactionRepository.findByCompanyIdAndTransactionIdInAndState(
+                COMPANY_ID, Set.of(TRANSACTION_ID), "DRAFT"))
+                .thenReturn(List.of(history(601L, TRANSACTION_ID, 501L, "DRAFT")));
     }
 
     private void stubImport(

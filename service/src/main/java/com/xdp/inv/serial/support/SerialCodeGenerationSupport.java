@@ -63,8 +63,8 @@ public class SerialCodeGenerationSupport {
             normalizedCodes.add(normalizedCode);
         }
 
-        // Kiem tra ca hai namespace trong mot query. Trigger database van la hang
-        // rao cuoi neu mot request supplier chen trung dung luc nay.
+        // Kiem tra ca hai namespace trong mot query. Rang buoc unique trong database
+        // la hang rao cuoi neu mot request supplier chen trung dung luc nay.
         List<com.xdp.inv.model.Serial> existing = serialRepository
                 .findByCompanyIdAndNormalizedAnySerialCodeIn(
                         context.getCompanyId(), uniqueCodes);

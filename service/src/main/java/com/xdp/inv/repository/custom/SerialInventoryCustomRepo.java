@@ -10,6 +10,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -22,11 +23,14 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.LinkedHashSet;
 
 import static com.xdp.inv.utils.ValidateUtils.resolveMessage;
 
@@ -361,7 +365,7 @@ public class SerialInventoryCustomRepo {
         if (serials.isEmpty()) {
             return;
         }
-        lockSerialCodes(context, serials);
+        guardSerialCodeNamespace(context, serials);
         String sql = """
                 INSERT INTO %s.serial (
                     id, company_id, item_id, item_code, serial_code, supplier_serial_code,
@@ -388,7 +392,7 @@ public class SerialInventoryCustomRepo {
 
     /** Chuyen serial master tu DRAFT sang ACTIVE theo JDBC batch. */
     public int activateSerials(RequestContext context, List<Serial> serials) {
-        lockSerialCodes(context, serials);
+        guardSerialCodeNamespace(context, serials);
         String sql = """
                 UPDATE %s.serial
                 SET serial_code = ?, supplier_serial_code = ?, state = ?,
@@ -410,7 +414,7 @@ public class SerialInventoryCustomRepo {
 
     /** Gan ma serial nha cung cap cho cac master DRAFT theo JDBC batch. */
     public int updateDraftSerialIdentities(RequestContext context, List<Serial> serials) {
-        lockSerialCodes(context, serials);
+        guardSerialCodeNamespace(context, serials);
         String sql = """
                 UPDATE %s.serial
                 SET serial_code = ?, supplier_serial_code = ?,
@@ -585,19 +589,131 @@ public class SerialInventoryCustomRepo {
         }
     }
 
-    /** Khoa toan bo ma cua mot batch theo cung thu tu de tranh deadlock cheo namespace. */
-    private void lockSerialCodes(RequestContext context, List<Serial> serials) {
-        Set<String> codes = new LinkedHashSet<>();
-        for (Serial serial : serials) {
-            if (serial.getSerialCode() != null && !serial.getSerialCode().isBlank()) {
-                codes.add(serial.getSerialCode().trim().toUpperCase(java.util.Locale.ROOT));
-            }
-            if (serial.getSupplierSerialCode() != null
-                    && !serial.getSupplierSerialCode().isBlank()) {
-                codes.add(serial.getSupplierSerialCode().trim()
-                        .toUpperCase(java.util.Locale.ROOT));
-            }
+    /**
+     * Doi chieu lai toan bo reservation sau khi caller da khoa tap serial.
+     * Mot query kiem tra master, ton hien tai, vi tri va reservation DRAFT khac.
+     */
+    public boolean areOutboundReservationsAvailable(
+            RequestContext context,
+            List<SerialTransaction> reservations
+    ) {
+        if (reservations.isEmpty()) {
+            return true;
         }
+        requireTransaction();
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String values = String.join(", ", java.util.Collections.nCopies(
+                reservations.size(), "(?, ?, ?, ?, ?, ?)"));
+        String sql = """
+                WITH requested(serial_id, item_id, lot_id, site_id, warehouse_id, location_id) AS (
+                    VALUES %s
+                )
+                SELECT COUNT(*)
+                FROM requested
+                JOIN %s.serial master
+                  ON master.company_id = ?
+                 AND master.id = requested.serial_id
+                 AND master.state = ?
+                JOIN %s.serial_inventory inventory
+                  ON inventory.company_id = master.company_id
+                 AND inventory.serial_id = master.id
+                 AND inventory.item_id = requested.item_id
+                 AND inventory.lot_id IS NOT DISTINCT FROM requested.lot_id
+                 AND inventory.site_id IS NOT DISTINCT FROM requested.site_id
+                 AND inventory.warehouse_id IS NOT DISTINCT FROM requested.warehouse_id
+                 AND inventory.location_id IS NOT DISTINCT FROM requested.location_id
+                 AND inventory.state = ?
+                 AND inventory.quantity = 1
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM %s.serial_transaction draft
+                    WHERE draft.company_id = master.company_id
+                      AND draft.serial_id = master.id
+                      AND draft.state = ?
+                )
+                """.formatted(values, dbSchema, dbSchema, dbSchema);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            int parameter = 1;
+            for (SerialTransaction reservation : reservations) {
+                statement.setObject(parameter++, reservation.getSerialId(), Types.BIGINT);
+                statement.setObject(parameter++, reservation.getItemId(), Types.BIGINT);
+                statement.setObject(parameter++, reservation.getLotId(), Types.BIGINT);
+                statement.setObject(parameter++, reservation.getSiteId(), Types.BIGINT);
+                statement.setObject(parameter++, reservation.getWarehouseId(), Types.BIGINT);
+                statement.setObject(parameter++, reservation.getLocationId(), Types.BIGINT);
+            }
+            statement.setObject(parameter++, context.getCompanyId(), Types.BIGINT);
+            statement.setString(parameter++, ApplicationConstants.SerialState.ACTIVE.getValue());
+            statement.setString(parameter++, ApplicationConstants.SerialInventoryState.AVAILABLE.getValue());
+            statement.setString(parameter, ApplicationConstants.SerialState.DRAFT.getValue());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() && resultSet.getLong(1) == reservations.size();
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_read_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    /**
+     * Khoa reference cua lan doi/tach/gop va kiem tra retry trong cung transaction.
+     * Reference chi duoc gan cho mot transformation ID cua cung company va type.
+     */
+    public boolean transformationReferenceExists(
+            RequestContext context,
+            String transformationType,
+            String normalizedReference
+    ) {
+        requireTransaction();
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String lockSql = """
+                SELECT pg_advisory_xact_lock(hashtextextended(
+                    ?::text || ':' || ? || ':' || ?, 0))
+                """;
+        String existsSql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM %s.serial_transaction existing
+                    WHERE existing.company_id = ?
+                      AND existing.transformation_type = ?
+                      AND UPPER(BTRIM(existing.reference_code)) = ?
+                      AND existing.transformation_id IS NOT NULL
+                )
+                """.formatted(dbSchema);
+        try (PreparedStatement lock = connection.prepareStatement(lockSql);
+             PreparedStatement exists = connection.prepareStatement(existsSql)) {
+            lock.setObject(1, context.getCompanyId(), Types.BIGINT);
+            lock.setString(2, transformationType);
+            lock.setString(3, normalizedReference);
+            lock.executeQuery();
+
+            exists.setObject(1, context.getCompanyId(), Types.BIGINT);
+            exists.setString(2, transformationType);
+            exists.setString(3, normalizedReference);
+            try (ResultSet resultSet = exists.executeQuery()) {
+                return resultSet.next() && resultSet.getBoolean(1);
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_read_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    /** Khoa va doi chieu namespace ma truoc khi insert/update ca batch. */
+    private void guardSerialCodeNamespace(RequestContext context, List<Serial> serials) {
+        Set<String> codes = normalizedCodes(serials);
+        lockSerialCodes(context, codes);
+        validateSerialCodeNamespace(context, serials, codes);
+    }
+
+    /** Khoa toan bo ma cua mot batch theo cung thu tu de tranh deadlock cheo namespace. */
+    private void lockSerialCodes(RequestContext context, Set<String> codes) {
         if (codes.isEmpty()) {
             return;
         }
@@ -621,6 +737,99 @@ public class SerialInventoryCustomRepo {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
+    }
+
+    /** Kiem tra trung cheo serialCode/supplierSerialCode sau khi da khoa ma. */
+    private void validateSerialCodeNamespace(
+            RequestContext context,
+            List<Serial> serials,
+            Set<String> codes
+    ) {
+        if (codes.isEmpty()) {
+            return;
+        }
+        validateBatchCodeOwnership(serials);
+        Set<Long> serialIds = serials.stream()
+                .map(Serial::getId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        requireTransaction();
+        setTenant(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM %s.serial existing
+                    WHERE existing.company_id = ?
+                      AND NOT (existing.id = ANY(CAST(? AS bigint[])))
+                      AND (
+                          UPPER(BTRIM(existing.serial_code)) = ANY(CAST(? AS text[]))
+                          OR UPPER(BTRIM(existing.supplier_serial_code)) = ANY(CAST(? AS text[]))
+                      )
+                )
+                """.formatted(dbSchema);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            String[] requestedCodes = codes.toArray(String[]::new);
+            statement.setObject(1, context.getCompanyId(), Types.BIGINT);
+            statement.setArray(2, connection.createArrayOf(
+                    "bigint", serialIds.stream().sorted().toArray(Long[]::new)));
+            statement.setArray(3, connection.createArrayOf("text", requestedCodes));
+            statement.setArray(4, connection.createArrayOf("text", requestedCodes));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next() && resultSet.getBoolean(1)) {
+                    throw namespaceConflict();
+                }
+            }
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    resolveMessage(ValidationCode.serial_validate_inventory_read_failed), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    private void validateBatchCodeOwnership(List<Serial> serials) {
+        Map<String, Object> ownerByCode = new HashMap<>();
+        for (Serial serial : serials) {
+            Object owner = serial.getId() != null ? serial.getId() : serial;
+            registerCodeOwner(ownerByCode, owner, serial.getSerialCode());
+            registerCodeOwner(ownerByCode, owner, serial.getSupplierSerialCode());
+        }
+    }
+
+    private void registerCodeOwner(
+            Map<String, Object> ownerByCode,
+            Object owner,
+            String rawCode
+    ) {
+        if (rawCode == null || rawCode.isBlank()) {
+            return;
+        }
+        String code = rawCode.trim().toUpperCase(Locale.ROOT);
+        Object previous = ownerByCode.putIfAbsent(code, owner);
+        if (previous != null && !Objects.equals(previous, owner)) {
+            throw namespaceConflict();
+        }
+    }
+
+    private Set<String> normalizedCodes(List<Serial> serials) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (Serial serial : serials) {
+            addNormalizedCode(codes, serial.getSerialCode());
+            addNormalizedCode(codes, serial.getSupplierSerialCode());
+        }
+        return codes;
+    }
+
+    private void addNormalizedCode(Set<String> codes, String rawCode) {
+        if (rawCode != null && !rawCode.isBlank()) {
+            codes.add(rawCode.trim().toUpperCase(Locale.ROOT));
+        }
+    }
+
+    private DataIntegrityViolationException namespaceConflict() {
+        return new DataIntegrityViolationException(
+                resolveMessage(ValidationCode.serial_validate_namespace_ambiguous));
     }
 
     private void bind(

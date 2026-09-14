@@ -74,6 +74,8 @@ class BaseGISerialHandlerLifecycleTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(customRepository.areOutboundReservationsAvailable(
+                eq(CONTEXT), anyList())).thenReturn(true);
         SerialReservationSupport reservationSupport = new SerialReservationSupport(
                 serialTransactionRepository, customRepository);
         handler = new GISerialHandler(

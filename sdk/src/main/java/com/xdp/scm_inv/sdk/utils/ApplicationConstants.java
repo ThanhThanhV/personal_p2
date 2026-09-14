@@ -1675,6 +1675,7 @@ public class ApplicationConstants extends Constants {
         serial_validate_import_too_many_quantity("15050", "serial.validate.import.quantity.too_many", "serial.validate.import.quantity.too_many"),
         serial_validate_import_system_item("15051", "serial.validate.import.item.system", "serial.validate.import.item.system"),
         serial_validate_receipt_supplier_code_required("15052", "serial.validate.receipt.supplier_code.required", "serial.validate.receipt.supplier_code.required"),
+        serial_validate_receipt_supplier_pool_not_enough("15098", "serial.validate.receipt.supplier_pool.not_enough", "serial.validate.receipt.supplier_pool.not_enough"),
         serial_validate_import_concurrent_changed("15053", "serial.validate.import.concurrent.changed", "serial.validate.import.concurrent.changed"),
         serial_validate_receipt_concurrent_changed("15054", "serial.validate.receipt.concurrent.changed", "serial.validate.receipt.concurrent.changed"),
         // Dieu phoi handler
@@ -1727,6 +1728,8 @@ public class ApplicationConstants extends Constants {
         serial_validate_transformation_already_linked("15096", "serial.validate.transformation.already_linked", "serial.validate.transformation.already_linked"),
         // Snapshot cau hinh Item
         serial_validate_policy_concurrent_changed("15097", "serial.validate.policy.concurrent.changed", "serial.validate.policy.concurrent.changed"),
+        // Dinh danh bat buoc khi duyet nhap kho
+        serial_validate_receipt_system_code_required("15099", "serial.validate.receipt.system_code.required", "serial.validate.receipt.system_code.required"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),

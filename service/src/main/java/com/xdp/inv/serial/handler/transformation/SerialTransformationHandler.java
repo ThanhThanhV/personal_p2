@@ -70,6 +70,8 @@ public class SerialTransformationHandler {
         String supplierCode = normalizeOptionalCode(request.getReplacementSupplierSerialCode());
         String referenceCode = normalizeRequiredCode(request.getReferenceCode());
         String reason = normalizeReason(request.getReason());
+        requireTransformationReferenceAvailable(
+                context, SerialTransformationType.REPLACE, referenceCode);
         if (supplierCode != null && supplierCode.equals(sourceCode)) {
             throw new BusinessException(
                     ValidationCode.serial_validate_transformation_code_duplicate, supplierCode);
@@ -164,6 +166,7 @@ public class SerialTransformationHandler {
         List<String> targetCodes = normalizeDistinct(rawTargetCodes);
         String referenceCode = normalizeRequiredCode(rawReferenceCode);
         String reason = normalizeReason(rawReason);
+        requireTransformationReferenceAvailable(context, type, referenceCode);
         Set<String> allCodes = new LinkedHashSet<>(sourceCodes);
         if (!allCodes.addAll(targetCodes)) {
             throw new BusinessException(
@@ -390,5 +393,19 @@ public class SerialTransformationHandler {
                     MAX_REASON_LENGTH);
         }
         return reason;
+    }
+
+    /** Khoa reference va chan retry tao mot nhom transformation moi. */
+    private void requireTransformationReferenceAvailable(
+            RequestContext context,
+            SerialTransformationType type,
+            String referenceCode
+    ) {
+        if (customRepository.transformationReferenceExists(
+                context, type.name(), referenceCode)) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_transformation_concurrent_changed,
+                    referenceCode);
+        }
     }
 }

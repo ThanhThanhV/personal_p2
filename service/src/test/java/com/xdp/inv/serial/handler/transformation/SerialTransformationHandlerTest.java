@@ -167,6 +167,22 @@ class SerialTransformationHandlerTest {
         verify(customRepository, never()).insertSerials(any(), any());
     }
 
+    @Test
+    void referenceDaDungBiTuChoiTruocKhiDocVaGhiSerial() {
+        when(customRepository.transformationReferenceExists(
+                CONTEXT, "REPLACE", "RMA-001")).thenReturn(true);
+        SerialReplacementRequest request = new SerialReplacementRequest();
+        request.setSourceSerialCode("serial-old");
+        request.setReferenceCode("rma-001");
+
+        assertCode(ValidationCode.serial_validate_transformation_concurrent_changed,
+                () -> handler.replace(CONTEXT, request));
+
+        verify(serialRepository, never())
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(any(), any());
+        verify(customRepository, never()).insertSerialTransactions(any(), any());
+    }
+
     private Serial serial(Long id, String code, String supplierCode, Long itemId) {
         return Serial.builder().id(id).companyId(137L).itemId(itemId)
                 .itemCode("ITEM-" + itemId).serialCode(code)

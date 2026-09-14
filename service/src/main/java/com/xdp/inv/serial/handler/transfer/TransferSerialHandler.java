@@ -74,7 +74,7 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
                         SerialState.DRAFT.getValue()));
             }
         }
-        reservationSupport.reserve(context, reservations);
+        reservationSupport.reserveOutbound(context, reservations);
     }
 
     @Override
