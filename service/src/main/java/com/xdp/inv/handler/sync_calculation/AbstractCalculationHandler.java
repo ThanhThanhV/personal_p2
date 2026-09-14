@@ -269,21 +269,13 @@ public abstract class AbstractCalculationHandler {
 
         DataSource dataSource = null;
         Connection connection = null;
-        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
-
-            log.info("---> [SAVE][TX] localTransaction={} (true=manual commit, false=Spring TX commit)", localTransaction);
-
-            if (localTransaction) {
-                connection.setAutoCommit(false);
-            }
-            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
-
-            if (localTransaction) {
-                connection.setAutoCommit(false);
+            if (!DataSourceUtils.isConnectionTransactional(connection, dataSource)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_transaction_required
+                );
             }
 
             // Luu Hang hoa theo Nha may
@@ -315,19 +307,9 @@ public abstract class AbstractCalculationHandler {
 //                integrationService.syncErpGL(context, invHeaderDTO.getId());
 //            }
 
-            if (localTransaction) {
-                connection.commit();
-            }
-        } catch (Exception e) {
-            if (localTransaction && connection != null) {
-                try {
-                    connection.rollback();
-                } catch (Exception rollbackException) {
-                    log.error("Khong the rollback batch tinh ton kho: {}", rollbackException.getMessage(), rollbackException);
-                }
-            }
+        } catch (RuntimeException e) {
             log.error("---> {}.calculate() ---> Catch: {}", AbstractCalculationHandler.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
+            throw e;
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

@@ -10,7 +10,7 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
-import com.xdp.inv.service.SerialService;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -60,7 +60,7 @@ public class GICalculationHandler
     private ItemWarehouseAllocationCustomRepo itemWarehouseAllocationCustomRepo;
 
     @Autowired
-    private SerialService serialService;
+    private SerialFacade serialFacade;
 
     @Override
     public String getType() {
@@ -147,7 +147,7 @@ public class GICalculationHandler
         // Save
         super.saveBatchAll(context, header, result, false);
 
-        serialService.createIssueSerialApproved(context, header.getId());
+        serialFacade.approve(context, header);
 
         return validate;
     }

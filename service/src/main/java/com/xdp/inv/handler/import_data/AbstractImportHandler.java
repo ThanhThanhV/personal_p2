@@ -8,6 +8,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ValidateUtils;
@@ -117,6 +118,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected ConfigService configService;
+
+    @Autowired
+    protected SerialFacade serialFacade;
 
     @Autowired
     protected TenantManager tenantManager;
@@ -286,6 +290,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // Luu du lieu
         saveBatchAll(context, headers, response);
+
+        // Header, transaction va serial cung nam trong mot Spring transaction.
+        headers.stream()
+                .filter(header -> ApplicationConstants.TransactionType.GR.getValue()
+                        .equals(header.getTransaction())
+                        || ApplicationConstants.TransactionType.ADJ_IN.getValue()
+                        .equals(header.getTransaction()))
+                .forEach(header -> serialFacade.create(context, header));
 
         return ImportResult.success(successCount);
     }
@@ -904,12 +916,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
 
         //
-        DataSource dataSource = null;
-        Connection connection = null;
+        DataSource dataSource = getDataSource(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
-            dataSource = getDataSource(context);
-            connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
 
             // Luu du lieu Giao dich
             savePrimaryRecords(connection, context, response);
@@ -923,10 +932,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, response);
 
-            connection.commit();
         } catch (Exception e) {
             log.error("---> {}.calculate() ---> Catch: {}", AbstractImportHandler.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
+            if (e instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new BusinessException(ValidationCode.invalid_request);
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

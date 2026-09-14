@@ -6,18 +6,13 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface SerialInventoryRepo extends BaseRepo<SerialInventory, Long> {
 
     Optional<SerialInventory> findByCompanyIdAndSerialId(Long companyId, Long serialId);
 
-    List<SerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndLocationIdAndStateOrderByIdAsc(
-            Long companyId,
-            Long itemId,
-            Long lotId,
-            Long siteId,
-            Long warehouseId,
-            Long locationId,
-            String state);
+    List<SerialInventory> findByCompanyIdAndSerialIdIn(Long companyId, Set<Long> serialIds);
+
 }

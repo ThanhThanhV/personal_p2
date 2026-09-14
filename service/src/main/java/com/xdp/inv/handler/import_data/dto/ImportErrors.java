@@ -3,6 +3,7 @@ package com.xdp.inv.handler.import_data.dto;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,10 +20,14 @@ import java.util.Map;
 @Setter
 @NoArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "ImportErrors", description = "Danh sách lỗi import được nhóm theo đối tượng nguồn")
 public class ImportErrors {
 
+    @Schema(description = "Lỗi theo ID đầu phiếu")
     Map<Long, List<InfoMessageDTO>> headers = new LinkedHashMap<>();
+    @Schema(description = "Lỗi theo ID dòng giao dịch")
     Map<Long, List<InfoMessageDTO>> transactions = new LinkedHashMap<>();
+    @Schema(description = "Lỗi theo số thứ tự hoặc ID dòng dữ liệu import")
     Map<Long, List<InfoMessageDTO>> rows = new LinkedHashMap<>();
 
     public boolean hasError() {
