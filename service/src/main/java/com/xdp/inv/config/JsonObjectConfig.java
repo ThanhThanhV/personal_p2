@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.xdp.inv.config.json.deserializer.DurationDeserializer;
+import com.xdp.inv.config.json.deserializer.NormalizedStringDeserializer;
 import com.xdp.inv.config.json.module.DurationModule;
 import com.xdp.inv.config.json.serializer.DurationSerializer;
 import io.vertx.core.json.jackson.DatabindCodec;
@@ -43,6 +44,10 @@ public class JsonObjectConfig {
                  * Custom Duration module.
                  */
                 .addModule(new DurationModule())
+                /*
+                 * Chuẩn hóa toàn bộ String nhận từ JSON trước khi map vào DTO.
+                 */
+                .addModule(inputStringModule())
                 /*
                  * Ignore field dư từ service khác.
                  */
@@ -114,6 +119,7 @@ public class JsonObjectConfig {
         durationModule.addDeserializer(Duration.class, new DurationDeserializer());
 
         mapper.registerModule(durationModule);
+        mapper.registerModule(inputStringModule());
 
         /*
          * Ignore unknown fields.
@@ -150,6 +156,12 @@ public class JsonObjectConfig {
         );
 
         log.info("---> Vertx DatabindCodec configured");
+    }
+
+    private SimpleModule inputStringModule() {
+        SimpleModule module = new SimpleModule("input-string-normalization");
+        module.addDeserializer(String.class, new NormalizedStringDeserializer());
+        return module;
     }
 
 }
