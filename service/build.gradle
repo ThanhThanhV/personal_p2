@@ -76,7 +76,6 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 configurations.configureEach {
-    exclude group: 'org.apache.logging.log4j'
     exclude group: 'org.springframework.boot', module: 'spring-boot-starter-webflux'
     exclude group: 'org.springframework.boot', module: 'spring-boot-starter-reactor-netty'
     exclude group: 'org.springframework', module: 'spring-webflux'
