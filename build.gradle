@@ -89,6 +89,11 @@ subprojects {
             dependency "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springDocVersion}"
             dependency "commons-validator:commons-validator:${commonsValidatorVersion}"
             dependency "io.hypersistence:hypersistence-utils-hibernate-71:${utilsHibernateVersion}"
+            // The server-side OTel Logback appender calls LogRecordBuilder#setException,
+            // which is unavailable in the 1.55.0 API managed by Spring Boot 4.0.7.
+            dependency "io.opentelemetry:opentelemetry-api:${opentelemetryApiVersion}"
+            dependency "io.opentelemetry:opentelemetry-context:${opentelemetryApiVersion}"
+            dependency "io.opentelemetry:opentelemetry-common:${opentelemetryApiVersion}"
         }
     }
 
