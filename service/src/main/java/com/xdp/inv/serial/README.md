@@ -266,7 +266,9 @@ Hủy GR chưa duyệt sẽ:
 `SerialImportHandler` hỗ trợ hai chế độ trên cùng API:
 
 - không có `headerId`: tạo trước master supplier từ `itemCode + supplierSerialCode`;
-- có `headerId`: map snapshot master supplier đã import vào GR hoặc ADJ-IN.
+- có `headerId`: thay snapshot supplier của GR hoặc ADJ-IN; master đã có được tái
+  sử dụng, mã supplier chưa có được cấp `serialCode` nội bộ, tạo master và claim
+  ngay trong cùng transaction.
 
 Mỗi master mới luôn giữ hai vai trò mã tách biệt:
 
@@ -286,7 +288,9 @@ Quy tắc xử lý:
 - trim hai đầu và chuyển sang chữ hoa;
 - từ chối khoảng trắng bên trong và ký tự không hợp lệ;
 - kiểm tra thiếu, thừa hoặc trùng mã;
-- item `supplierSerialRequired=true` claim master supplier đã tạo trước;
+- item `supplierSerialRequired=true` không có snapshot sẽ tự claim pool đã import;
+  nếu UI gửi snapshot thì chỉ dùng đúng danh sách đó, tái sử dụng master có sẵn và
+  tạo master còn thiếu, không auto-claim pool trước;
 - item không tích supplier được MD GenCode cấp nguyên một dải mã system bằng key
   `SERIAL` ngay khi lưu GR;
 - `transactionCheckId` và `lotCode` cho phép map chính xác khi cùng item có nhiều dòng;
