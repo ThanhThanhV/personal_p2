@@ -353,6 +353,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             WHERE i.company_id = :companyId
               AND """ + TRANSLATE_I + """
               AND i.status = 1
+              AND (i.id IN :itemIds OR -1 IN :itemIds)
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit, ct.item_type
@@ -366,6 +367,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     WHERE i.company_id = :companyId
                         AND """ + TRANSLATE_I + """
                         AND i.status = 1
+                        AND (i.id IN :itemIds OR -1 IN :itemIds)
                         AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
                         AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
                     """,
@@ -375,6 +377,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("keyword") String keyword,
             @Param("itemTypes") Set<String> itemTypes,
             @Param("ignoreItemTypes") Set<String> ignoreItemTypes,
+            @Param("itemIds") Set<Long> itemIds,
             Pageable pageable
     );
 

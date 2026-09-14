@@ -334,22 +334,16 @@ public class InvHeaderService {
                 ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
         ).orElseThrow(() -> new BusinessException(ValidationCode.inv_header_validate_not_found));
 
+        repo.updateStatus(context.getCompanyId(), Set.of(cancelHeader.getId()), ApplicationConstants.STATUS_PENDING);
         // 4. Approve ngay — đảo ngược tồn kho + set cancel document status=1
         InvHeaderDTO cancelDTO = getByIdInternal(context, cancelHeader.getId());
-        processSyncForPos(context, cancelDTO, ApplicationConstants.STATUS_NEW);
+        processSyncForPos(context, cancelDTO, ApplicationConstants.STATUS_PENDING);
 
         // 5. Cập nhật phiếu gốc → status = CANCELLED (4)
         repo.updateStatus(context.getCompanyId(), Set.of(originalHeader.getId()), ApplicationConstants.STATUS_CANCELLED);
 
         log.info("---> InvHeaderService.createAndApproveCancelDocumentForPos() ---> Cancel approved. cancelId={}, originalId={}, refCode={}",
                 cancelHeader.getId(), originalHeader.getId(), originalCode);
-    }
-
-    @Transactional
-    public InvHeader createInvHeaderForPos(RequestContext context,
-                                           InvHeaderDTO headerDTO,
-                                           TransactionRequest<InvTransactionDTO> txRequest) {
-        return createInvHeaderForPos(context, headerDTO, txRequest, TransactionType.GI_SO.getValue());
     }
 
     @Transactional
@@ -365,7 +359,12 @@ public class InvHeaderService {
         InvHeader header = InvHeader.of(context, headerDTO);
         // Giữ nguyên code từ DTO (không generate lại)
         header.setCode(headerDTO.getCode());
-        header.setDocumentNo(headerDTO.getDocumentNo());
+        if (ObjectUtils.isEmpty(headerDTO.getDocumentNo())) {
+            header.setDocumentNo(generateDocumentNo(context, headerDTO));
+        } else {
+            header.setDocumentNo(headerDTO.getDocumentNo());
+        }
+        headerDTO.setDocumentNo(header.getDocumentNo());
         // Restore status mà caller đã set trước init() (InvHeader.of và init() đều hardcode STATUS_NEW)
         if (callerStatus != null) {
             header.setStatus(callerStatus);
