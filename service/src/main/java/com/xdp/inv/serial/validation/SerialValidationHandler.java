@@ -81,16 +81,21 @@ public class SerialValidationHandler {
                 .loadTransactions(context.getCompanyId(), headerId);
         Map<Long, Item> itemById = transactionSupport
                 .loadItems(context.getCompanyId(), transactions);
-        int expectedQuantity = transactions.stream()
-                .mapToInt(transaction -> expectedQuantity(transaction, itemById))
-                .sum();
-
         List<SerialTransaction> draftHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdAndState(
                         context.getCompanyId(), headerId, SerialState.DRAFT.getValue());
         List<SerialTransaction> activeHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdAndState(
                         context.getCompanyId(), headerId, SerialState.ACTIVE.getValue());
+        Set<Long> trackedTransactionIds = new HashSet<>();
+        draftHistories.stream().map(SerialTransaction::getTransactionId)
+                .filter(java.util.Objects::nonNull).forEach(trackedTransactionIds::add);
+        activeHistories.stream().map(SerialTransaction::getTransactionId)
+                .filter(java.util.Objects::nonNull).forEach(trackedTransactionIds::add);
+        int expectedQuantity = transactions.stream()
+                .mapToInt(transaction -> expectedQuantity(
+                        transaction, itemById, header.getStatus(), trackedTransactionIds))
+                .sum();
         Set<Long> serialIds = collectSerialIds(draftHistories, activeHistories);
         long masterQuantity = serialIds.isEmpty()
                 ? 0L
@@ -122,10 +127,18 @@ public class SerialValidationHandler {
 
     private int expectedQuantity(
             InvTransaction transaction,
-            Map<Long, Item> itemById
+            Map<Long, Item> itemById,
+            Integer headerStatus,
+            Set<Long> trackedTransactionIds
     ) {
         Item item = transactionSupport.requireItem(transaction, itemById);
-        return SerialItemPolicy.requiresSerial(item)
+        boolean submitted = ApplicationConstants.STATUS_PENDING.equals(headerStatus)
+                || ApplicationConstants.STATUS_APPROVED.equals(headerStatus);
+        boolean required = submitted
+                ? SerialItemPolicy.requiresSerialForExecution(
+                transaction, trackedTransactionIds.contains(transaction.getId()))
+                : SerialItemPolicy.requiresSerial(item);
+        return required
                 ? transactionSupport.requireQuantity(transaction.getQuantity())
                 : 0;
     }

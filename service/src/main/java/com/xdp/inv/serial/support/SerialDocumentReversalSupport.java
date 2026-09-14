@@ -3,12 +3,10 @@ package com.xdp.inv.serial.support;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.SerialTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -45,7 +43,6 @@ public class SerialDocumentReversalSupport {
     private final SerialTransactionSupport transactionSupport;
     private final InvHeaderRepo headerRepository;
     private final InvTransactionRepo transactionRepository;
-    private final ItemRepo itemRepository;
     private final SerialRepo serialRepository;
     private final SerialTransactionRepo serialTransactionRepository;
     private final SerialInventoryRepo serialInventoryRepository;
@@ -86,14 +83,6 @@ public class SerialDocumentReversalSupport {
                 .findByCompanyIdAndInvHeaderIdIn(companyId, sourceHeaderIds);
         Map<Long, List<InvTransaction>> transactionsByHeader = sourceTransactions.stream()
                 .collect(Collectors.groupingBy(InvTransaction::getInvHeaderId));
-        Set<Long> itemIds = sourceTransactions.stream()
-                .map(InvTransaction::getItemId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, Item> itemById = itemIds.isEmpty()
-                ? Map.of()
-                : itemRepository.findAllByCompanyIdAndIdIn(companyId, itemIds).stream()
-                        .collect(Collectors.toMap(Item::getId, Function.identity()));
         List<SerialTransaction> sourceHistories = serialTransactionRepository
                 .findByCompanyIdAndHeaderIdInAndState(
                         companyId, sourceHeaderIds, SerialState.ACTIVE.getValue());
@@ -102,7 +91,6 @@ public class SerialDocumentReversalSupport {
         for (Long sourceHeaderId : sourceHeaderIds) {
             validateHistory(
                     transactionsByHeader.getOrDefault(sourceHeaderId, List.of()),
-                    itemById,
                     historiesByHeader.getOrDefault(sourceHeaderId, List.of()));
         }
         if (sourceHistories.isEmpty()) {
@@ -200,7 +188,6 @@ public class SerialDocumentReversalSupport {
 
     private void validateHistory(
             List<InvTransaction> transactions,
-            Map<Long, Item> itemById,
             List<SerialTransaction> histories
     ) {
         Map<Long, Long> actualByTransaction = histories.stream()
@@ -211,8 +198,12 @@ public class SerialDocumentReversalSupport {
         Set<Long> transactionIds = new HashSet<>();
         for (InvTransaction transaction : transactions) {
             transactionIds.add(transaction.getId());
-            Item item = transactionSupport.requireItem(transaction, itemById);
-            int expected = SerialItemPolicy.requiresSerial(item)
+            // Phieu nguon legacy khong co snapshot: history ACTIVE cho biet dong
+            // do da quan ly serial. Tuyet doi khong doc cau hinh Item hien tai.
+            boolean required = SerialPolicySnapshot.fromTransaction(transaction)
+                    .map(SerialPolicySnapshot::required)
+                    .orElseGet(() -> actualByTransaction.containsKey(transaction.getId()));
+            int expected = required
                     ? transactionSupport.requireQuantity(transaction.getQuantity()) : 0;
             long actual = actualByTransaction.getOrDefault(transaction.getId(), 0L);
             if (actual != expected) {

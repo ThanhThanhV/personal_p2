@@ -9,6 +9,7 @@ import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.inv.serial.handler.transformation.SerialTransformationHandler;
+import com.xdp.inv.serial.support.SerialPolicySnapshotSupport;
 import com.xdp.inv.dto.request.SerialMergeRequest;
 import com.xdp.inv.dto.request.SerialReplacementRequest;
 import com.xdp.inv.dto.request.SerialSplitRequest;
@@ -17,6 +18,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,38 +40,63 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SerialFacade {
 
+    private static final int POLICY_STABILIZATION_ATTEMPTS = 3;
+
     private final SerialOperationDispatcher dispatcher;
     private final SerialImportHandler serialImportHandler;
     private final GRSerialCancelDocumentHandler grCancelDocumentHandler;
     private final GISerialCancelDocumentHandler giCancelDocumentHandler;
     private final SerialTransformationHandler transformationHandler;
+    private final SerialPolicySnapshotSupport policySnapshotSupport;
 
     /** Tao du lieu DRAFT cua serial sau khi chung tu moi da duoc luu. */
     @Transactional
     public void create(RequestContext context, InvHeader header) {
+        InvHeaderDTO snapshot = snapshot(header);
+        if (isCancelDocument(snapshot)) {
+            policySnapshotSupport.captureFromSource(context, snapshot.getId());
+            return;
+        }
         dispatch(context, header, SerialAction.CREATE);
+        stabilizeCurrentPolicy(context, snapshot, false);
     }
 
     /** Tao serial cho header DTO tu luong dong bo lien service. */
     @Transactional
     public void create(RequestContext context, InvHeaderDTO header) {
+        if (isCancelDocument(header)) {
+            policySnapshotSupport.captureFromSource(context, header.getId());
+            return;
+        }
         resolveTransactionReferencesWhenProvided(header);
         dispatch(context, header, SerialAction.CREATE);
         importInboundSerialsWhenProvided(context, header);
+        stabilizeCurrentPolicy(context, header, false);
     }
 
     /** Can chinh du lieu DRAFT theo transaction va quantity moi nhat cua chung tu. */
     @Transactional
     public void update(RequestContext context, InvHeader header) {
-        dispatch(context, header, SerialAction.UPDATE);
+        InvHeaderDTO snapshot = snapshot(header);
+        if (isCancelDocument(snapshot)) {
+            policySnapshotSupport.captureFromSource(context, snapshot.getId());
+            return;
+        }
+        reconcile(context, snapshot);
+        stabilizeCurrentPolicy(context, snapshot, false);
     }
 
     /** Cap nhat draft va thay snapshot supplier neu caller gui danh sach serial. */
     @Transactional
     public void update(RequestContext context, InvHeaderDTO header) {
+        if (isCancelDocument(header)) {
+            policySnapshotSupport.captureFromSource(context, header.getId());
+            return;
+        }
         resolveTransactionReferencesWhenProvided(header);
-        dispatch(context, header, SerialAction.UPDATE);
+        reconcile(context, header);
         importInboundSerialsWhenProvided(context, header);
+        stabilizeCurrentPolicy(context, header, false);
     }
 
     /** Huy du lieu DRAFT; khong dung de dao chung tu da duyet. */
@@ -82,6 +109,37 @@ public class SerialFacade {
     @Transactional
     public void approve(RequestContext context, InvHeaderDTO header) {
         dispatch(context, header, SerialAction.APPROVE);
+    }
+
+    /**
+     * Dong bo cau hinh Item lan cuoi truoc workflow va dong bang snapshot.
+     * Approval sau do chi doc inv_transaction.data, khong bam Item hien tai.
+     */
+    @Transactional
+    public void prepareForSubmission(RequestContext context, InvHeader header) {
+        prepareForSubmission(context, snapshot(header));
+    }
+
+    /**
+     * Dong bang snapshot cho luong dong bo tu service ngoai khong tao entity
+     * InvHeader tai caller. Dung truoc approve tu dong de co cung bat bien voi
+     * luong start-request tren Web/Mobile.
+     */
+    @Transactional
+    public void prepareForSubmission(RequestContext context, InvHeaderDTO header) {
+        if (header == null || SerialOperation.fromDocumentTypes(
+                header.getTransaction(), header.getTransType()).isEmpty()) {
+            return;
+        }
+        if (isCancelDocument(header)) {
+            policySnapshotSupport.captureFromSource(context, header.getId());
+            return;
+        }
+        if (policySnapshotSupport.hasCurrentPolicyChanged(context, header.getId())) {
+            dispatch(context, header, SerialAction.CANCEL);
+            dispatch(context, header, SerialAction.CREATE);
+        }
+        stabilizeCurrentPolicy(context, header, true);
     }
 
     /** Dao serial cua DOCUMENT-CANCEL theo batch; hien chi ho tro GR va GI. */
@@ -218,12 +276,7 @@ public class SerialFacade {
             dispatcher.dispatch(command(context, null, null, action));
             return;
         }
-        InvHeaderDTO snapshot = new InvHeaderDTO();
-        snapshot.setId(header.getId());
-        snapshot.setTransaction(header.getTransaction());
-        snapshot.setTransType(header.getTransType());
-        snapshot.setType(header.getType());
-        dispatch(context, snapshot, action);
+        dispatch(context, snapshot(header), action);
     }
 
     private void dispatch(
@@ -250,5 +303,68 @@ public class SerialFacade {
             SerialAction action
     ) {
         return new SerialCommand(context, header, operation, action);
+    }
+
+    private void reconcile(RequestContext context, InvHeaderDTO header) {
+        if (header == null || SerialOperation.fromDocumentTypes(
+                header.getTransaction(), header.getTransType()).isEmpty()) {
+            return;
+        }
+        if (isCancelDocument(header)) {
+            policySnapshotSupport.captureFromSource(context, header.getId());
+            return;
+        }
+        if (policySnapshotSupport.hasCurrentPolicyChanged(context, header.getId())) {
+            // Doi bat/tat hoac system/supplier phai giai sach draft cu roi tao lai.
+            dispatch(context, header, SerialAction.CANCEL);
+            dispatch(context, header, SerialAction.CREATE);
+            return;
+        }
+        dispatch(context, header, SerialAction.UPDATE);
+    }
+
+    private void stabilizeCurrentPolicy(
+            RequestContext context,
+            InvHeaderDTO header,
+            boolean frozen
+    ) {
+        if (header == null || isCancelDocument(header)
+                || SerialOperation.fromDocumentTypes(
+                header.getTransaction(), header.getTransType()).isEmpty()) {
+            return;
+        }
+        for (int attempt = 0; attempt < POLICY_STABILIZATION_ATTEMPTS; attempt++) {
+            policySnapshotSupport.captureCurrent(context, header.getId(), frozen);
+            if (!policySnapshotSupport.hasCurrentPolicyChanged(context, header.getId())) {
+                return;
+            }
+            // Item doi cau hinh giua luc handler lap ke hoach va luc ghi snapshot.
+            // Giai draft cu va tao lai de snapshot luon khop du lieu serial.
+            dispatch(context, header, SerialAction.CANCEL);
+            dispatch(context, header, SerialAction.CREATE);
+            importInboundSerialsWhenProvided(context, header);
+        }
+        throw new BusinessException(
+                ValidationCode.serial_validate_policy_concurrent_changed,
+                header.getId());
+    }
+
+    private boolean isCancelDocument(InvHeaderDTO header) {
+        return header != null && ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
+                .equals(header.getRefType());
+    }
+
+    private InvHeaderDTO snapshot(InvHeader header) {
+        if (header == null) {
+            return null;
+        }
+        InvHeaderDTO snapshot = new InvHeaderDTO();
+        snapshot.setId(header.getId());
+        snapshot.setTransaction(header.getTransaction());
+        snapshot.setTransType(header.getTransType());
+        snapshot.setType(header.getType());
+        snapshot.setRefType(header.getRefType());
+        snapshot.setRefCode(header.getRefCode());
+        return snapshot;
     }
 }

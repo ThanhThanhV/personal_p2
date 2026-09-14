@@ -226,6 +226,7 @@ class SerialValidationHandlerTest {
 
     private SerialTransaction history(Long serialId, String state) {
         return SerialTransaction.builder()
+                .transactionId(10L)
                 .serialId(serialId)
                 .state(state)
                 .build();

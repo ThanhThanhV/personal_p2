@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -18,6 +19,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -142,6 +144,17 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     @Column(columnDefinition = "TEXT")
     String description;
+
+    /**
+     * Du lieu snapshot rieng cua dong giao dich.
+     *
+     * <p>Serial luu cau hinh Item tai day de phieu dang cho duyet khong bi thay
+     * doi hanh vi khi nguoi dung bat/tat serial tren danh muc Item. Truong nay
+     * do backend quan ly, khong nhan gia tri serialPolicy tu payload UI.</p>
+     */
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> data;
 
     /**
      * Điều chỉnh số lượng kế hoạch của dòng GI trước khi phiếu được post.

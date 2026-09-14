@@ -7,6 +7,7 @@ import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.inv.serial.handler.transformation.SerialTransformationHandler;
+import com.xdp.inv.serial.support.SerialPolicySnapshotSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class SerialFacadeTest {
 
@@ -103,7 +105,8 @@ class SerialFacadeTest {
         SerialFacade facade = new SerialFacade(
                 dispatcher, importHandler, mock(GRSerialCancelDocumentHandler.class),
                 mock(GISerialCancelDocumentHandler.class),
-                mock(SerialTransformationHandler.class));
+                mock(SerialTransformationHandler.class),
+                mock(SerialPolicySnapshotSupport.class));
         SerialDTO serial = SerialDTO.builder().serialCode("SN-001")
                 .transactionCheckId(-1L).lotCode("LOT-A").build();
         InvTransactionDTO transaction = InvTransactionDTO.builder()
@@ -129,6 +132,8 @@ class SerialFacadeTest {
         assertTransactional("update", RequestContext.class, InvHeader.class);
         assertTransactional("cancel", RequestContext.class, InvHeader.class);
         assertTransactional("approve", RequestContext.class, InvHeaderDTO.class);
+        assertTransactional("prepareForSubmission", RequestContext.class, InvHeader.class);
+        assertTransactional("prepareForSubmission", RequestContext.class, InvHeaderDTO.class);
         assertTransactional("reverseDocuments", RequestContext.class, List.class);
         assertTransactional("importData", RequestContext.class,
                 com.xdp.inv.handler.import_data.dto.ImportSerials.class);
@@ -188,6 +193,66 @@ class SerialFacadeTest {
                 context, List.of(dto(2L, TransactionType.ADJ_OUT.getValue(), "ADJ-OUT"))));
     }
 
+    @Test
+    void updateDoiCauHinhThiGiaiDraftCuVaTaoLai() {
+        SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
+        SerialPolicySnapshotSupport policy = mock(SerialPolicySnapshotSupport.class);
+        SerialFacade facade = new SerialFacade(
+                dispatcher, mock(SerialImportHandler.class),
+                mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class),
+                mock(SerialTransformationHandler.class), policy);
+        RequestContext context = RequestContext.of(137L, "test");
+        when(policy.hasCurrentPolicyChanged(context, 10L)).thenReturn(true, false);
+
+        facade.update(context, entity(10L, BusinessType.GR.getValue(), null));
+
+        ArgumentCaptor<SerialCommand> captor = ArgumentCaptor.forClass(SerialCommand.class);
+        verify(dispatcher, org.mockito.Mockito.times(2)).dispatch(captor.capture());
+        assertThat(captor.getAllValues()).extracting(SerialCommand::action)
+                .containsExactly(SerialAction.CANCEL, SerialAction.CREATE);
+        verify(policy).captureCurrent(context, 10L, false);
+    }
+
+    @Test
+    void guiDuyetKhongDoiCauHinhThiGiuNguyenReservationVaChiDongBang() {
+        SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
+        SerialPolicySnapshotSupport policy = mock(SerialPolicySnapshotSupport.class);
+        SerialFacade facade = new SerialFacade(
+                dispatcher, mock(SerialImportHandler.class),
+                mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class),
+                mock(SerialTransformationHandler.class), policy);
+        RequestContext context = RequestContext.of(137L, "test");
+        when(policy.hasCurrentPolicyChanged(context, 10L)).thenReturn(false);
+
+        facade.prepareForSubmission(
+                context, entity(10L, BusinessType.GI.getValue(), null));
+
+        verify(dispatcher, never()).dispatch(org.mockito.ArgumentMatchers.any());
+        verify(policy).captureCurrent(context, 10L, true);
+    }
+
+    @Test
+    void guiDuyetHuyChungTuLaySnapshotTuPhieuNguon() {
+        SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
+        SerialPolicySnapshotSupport policy = mock(SerialPolicySnapshotSupport.class);
+        SerialFacade facade = new SerialFacade(
+                dispatcher, mock(SerialImportHandler.class),
+                mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class),
+                mock(SerialTransformationHandler.class), policy);
+        RequestContext context = RequestContext.of(137L, "test");
+        InvHeader header = entity(10L, BusinessType.GR.getValue(), null);
+        header.setRefType(com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType
+                .DOCUMENT_CANCEL.getValue());
+
+        facade.prepareForSubmission(context, header);
+
+        verify(policy).captureFromSource(context, 10L);
+        verify(dispatcher, never()).dispatch(org.mockito.ArgumentMatchers.any());
+    }
+
     private SerialFacade facade(
             SerialOperationDispatcher dispatcher,
             GRSerialCancelDocumentHandler grCancelDocumentHandler,
@@ -195,7 +260,8 @@ class SerialFacadeTest {
     ) {
         return new SerialFacade(dispatcher, mock(SerialImportHandler.class),
                 grCancelDocumentHandler, giCancelDocumentHandler,
-                mock(SerialTransformationHandler.class));
+                mock(SerialTransformationHandler.class),
+                mock(SerialPolicySnapshotSupport.class));
     }
 
     private void assertTransactional(String methodName, Class<?>... parameterTypes)

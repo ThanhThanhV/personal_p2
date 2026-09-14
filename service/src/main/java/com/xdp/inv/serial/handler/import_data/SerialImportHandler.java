@@ -2,27 +2,20 @@ package com.xdp.inv.serial.handler.import_data;
 
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Serial;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.serial.support.SerialReservationSupport;
-import com.xdp.inv.serial.support.SerialItemPolicy;
-import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
-import com.xdp.inv.serial.support.SerialTransactionSupport;
-import com.xdp.inv.serial.support.SupplierSerialSupport;
+import com.xdp.inv.serial.support.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.BusinessType;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import jakarta.persistence.EntityManager;
@@ -30,16 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -78,7 +62,9 @@ public class SerialImportHandler {
         return assignSupplierSerials(context, request);
     }
 
-    /** Import danh muc supplier truoc khi co GR; khong tao history hay inventory. */
+    /**
+     * Import danh muc supplier truoc khi co GR; khong tao history hay inventory.
+     */
     private ImportResult registerSupplierMasters(RequestContext context, List<SerialDTO> imports) {
         Set<String> itemCodes = new HashSet<>();
         Set<String> supplierSerialCodes = new HashSet<>();
@@ -137,7 +123,9 @@ public class SerialImportHandler {
         return ImportResult.success(masters.size());
     }
 
-    /** Gan snapshot supplier vao GR; tai su dung master cu hoac tao master con thieu. */
+    /**
+     * Gan snapshot supplier vao GR; tai su dung master cu hoac tao master con thieu.
+     */
     private ImportResult assignSupplierSerials(
             RequestContext context,
             ImportSerials request
@@ -192,7 +180,7 @@ public class SerialImportHandler {
                 .toList();
         createMissingSupplierSerials(context, newImports, itemByCode, requestedByCode);
         List<Serial> currentSupplier = currentById.values().stream()
-                .filter(serial -> com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType.SUPPLIER
+                .filter(serial -> ApplicationConstants.SerialSourceType.SUPPLIER
                         .getValue().equals(serial.getSourceType()))
                 .toList();
         Set<Long> currentIds = currentSupplier.stream().map(Serial::getId).collect(Collectors.toSet());
@@ -207,7 +195,7 @@ public class SerialImportHandler {
             Item item = itemByCode.get(dto.getItemCode());
             Serial serial = requestedByCode.get(dto.getSupplierSerialCode());
             if (serial == null || !Objects.equals(serial.getItemId(), item.getId())
-                    || !com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType.SUPPLIER
+                    || !ApplicationConstants.SerialSourceType.SUPPLIER
                     .getValue().equals(serial.getSourceType())
                     || !SerialState.DRAFT.getValue().equals(serial.getState())
                     || (serial.getSourceTransactionId() != null
@@ -317,7 +305,9 @@ public class SerialImportHandler {
         return result;
     }
 
-    /** Tao cac master supplier moi cua tab Serial bang mot lan cap ma va mot batch. */
+    /**
+     * Tao cac master supplier moi cua tab Serial bang mot lan cap ma va mot batch.
+     */
     private void createMissingSupplierSerials(
             RequestContext context,
             List<SerialDTO> newImports,

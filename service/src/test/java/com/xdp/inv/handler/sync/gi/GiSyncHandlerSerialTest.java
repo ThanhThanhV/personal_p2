@@ -5,7 +5,9 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +25,7 @@ class GiSyncHandlerSerialTest {
         handler.processSerialAfterSync(CONTEXT, header, TransactionType.GI_RET, false);
 
         verify(facade).create(CONTEXT, header);
+        verify(facade, never()).prepareForSubmission(CONTEXT, header);
         verify(facade, never()).approve(CONTEXT, header);
     }
 
@@ -34,8 +37,10 @@ class GiSyncHandlerSerialTest {
 
         handler.processSerialAfterSync(CONTEXT, header, TransactionType.GI_RET, true);
 
-        verify(facade).create(CONTEXT, header);
-        verify(facade).approve(CONTEXT, header);
+        InOrder order = inOrder(facade);
+        order.verify(facade).create(CONTEXT, header);
+        order.verify(facade).prepareForSubmission(CONTEXT, header);
+        order.verify(facade).approve(CONTEXT, header);
     }
 
     @Test

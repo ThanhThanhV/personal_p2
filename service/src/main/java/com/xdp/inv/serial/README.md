@@ -35,6 +35,55 @@ history không nhất quán. Nguồn mã được chọn theo Item:
 - còn lại: gọi MD GenCode bằng key chính xác `SERIAL` và nhận mã ngay khi lưu nháp;
 - supplier thiếu không được tự sinh mã system để bù.
 
+### Snapshot cấu hình theo vòng đời chứng từ
+
+`inv_transaction.data.serialPolicy` là dữ liệu do backend sở hữu, không nhận từ
+payload UI. Mỗi dòng lưu ảnh chụp:
+
+```json
+{
+  "serialPolicy": {
+    "version": 1,
+    "required": true,
+    "sourceType": "supplier",
+    "frozen": true
+  }
+}
+```
+
+Quy tắc xử lý khi người dùng thay đổi cấu hình Item:
+
+| Thời điểm | Nguồn cấu hình | Hành vi |
+|---|---|---|
+| Tạo/cập nhật `NEW` | Item mới nhất | Bật thì tạo/giữ serial; tắt thì giải dữ liệu draft; đổi system/supplier thì dựng lại |
+| `start-request` | Item mới nhất | Đối chiếu lần cuối, cân chỉnh rồi lưu `frozen=true` |
+| Approve | `inv_transaction.data` | Không đổi hành vi theo Item sau khi phiếu đã gửi duyệt |
+| `DOCUMENT-CANCEL` | Transaction của phiếu nguồn | Không dùng cấu hình Item hiện tại; dữ liệu legacy suy ra từ history `ACTIVE` |
+
+Phiếu `PENDING` legacy chưa có snapshot suy ra việc có quản lý serial từ
+reservation/history đang lưu trong DB. Approval không fallback về cờ Item hiện
+tại, nhờ vậy việc đổi cấu hình sau khi phiếu legacy đã gửi duyệt không đổi hành vi.
+
+Sau mỗi lần lưu snapshot, backend đọc đối chiếu lại cấu hình Item. Nếu Item đổi
+giữa lúc lập dữ liệu serial và ghi snapshot, toàn bộ draft được giải rồi dựng lại.
+Sau ba lần cấu hình vẫn liên tục thay đổi, request trả
+`serial.validate.policy.concurrent.changed` và rollback thay vì để dữ liệu nửa
+cũ nửa mới. Cơ chế này không dùng `PESSIMISTIC_WRITE`.
+
+`GI-RET` dùng lifecycle GI nên cũng áp dụng đầy đủ quy tắc snapshot trên. Phiếu
+hủy của `GI-RET` tiếp tục lấy dữ liệu từ phiếu xuất trả nguồn.
+
+### Quy hoạch message serial
+
+Message nghiệp vụ serial chỉ nằm trong một khu vực `# Serial` của hai file ngôn
+ngữ và dùng tiền tố `serial.validate.<nhom>.*`. Các nhóm hiện tại gồm `cancel`,
+`import`, `receipt`, `inventory`, `transfer`, `issue`, `snapshot`, `query`,
+`generate`, `selection`, `transformation` và `policy`. Khi bổ sung lỗi mới phải
+đặt cạnh nhóm tương ứng trong `ValidationCode`, `message.properties` và
+`message_vi.properties`; không chèn message serial ở đầu hoặc cuối file rời rạc.
+Mã lỗi `150xx` và message key đã phát hành là contract nên không đổi hoặc tái sử
+dụng cho ý nghĩa khác chỉ để sắp xếp lại vị trí.
+
 `EntityType.serial` giữ giá trị `serial` theo quy ước tên entity. Key sinh mã nằm
 riêng tại `SerialGenCodeType.SERIAL` với giá trị `SERIAL`; không dùng EntityType
 để biểu diễn tên cấu hình GenCode. Nếu sau này MD dùng key khác như `SN`, chỉ mở
@@ -387,8 +436,9 @@ cầu lot/vị trí trước khi truy vấn. Không có database call theo từn
 Với dữ liệu PO đồng bộ:
 
 - `syncAuto=false`: lưu phiếu NEW rồi tạo reservation trong cùng transaction;
-- `syncAuto=true`: posting số lượng/giá xong sẽ tạo và approve serial ngay trong
-  cùng transaction;
+- `syncAuto=true`: posting số lượng/giá xong sẽ tạo reservation, đóng băng
+  `serialPolicy` rồi approve serial ngay trong cùng transaction; luồng này không
+  đi qua `start-request` nhưng vẫn phải lưu `frozen=true`;
 - lỗi thiếu serial, reservation race hoặc snapshot inventory thay đổi làm ném
   exception ra ngoài và rollback cả tồn kho, lot, giá, header và serial.
 
@@ -548,6 +598,10 @@ GI create + approve
 - Unique serial inventory ngăn một serial tồn tại đồng thời ở hai vị trí.
 - Update/delete theo snapshot phát hiện inventory bị thay đổi giữa lúc đọc và ghi.
 - Approve lặp của TRANSFER không di chuyển serial lần thứ hai.
+- Item đổi `false -> true`, `true -> false` hoặc `system <-> supplier` khi phiếu
+  còn `NEW` sẽ giải/cân chỉnh draft và lưu snapshot mới.
+- Item đổi sau `start-request` không làm approve đổi tập serial đã giữ.
+- `DOCUMENT-CANCEL` đọc snapshot/history của phiếu nguồn, không đọc cờ Item hiện tại.
 
 Ví dụ hai người cùng tạo GI giữ `SN001`:
 

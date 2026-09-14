@@ -137,7 +137,8 @@ class TransferSerialHandlerLifecycleTest {
 
         approvalService.approve(CONTEXT, HEADER_ID);
 
-        verify(planningService, never()).load(CONTEXT, HEADER_ID);
+        verify(planningService, never()).loadForExecution(
+                eq(CONTEXT), eq(HEADER_ID), org.mockito.ArgumentMatchers.anySet());
         verifyNoInventoryWrite();
     }
 
@@ -157,7 +158,9 @@ class TransferSerialHandlerLifecycleTest {
         });
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "ACTIVE")).thenReturn(List.of());
-        when(planningService.load(CONTEXT, HEADER_ID)).thenReturn(new TransferPlan(pairs));
+        when(planningService.loadForExecution(
+                eq(CONTEXT), eq(HEADER_ID), org.mockito.ArgumentMatchers.anySet()))
+                .thenReturn(new TransferPlan(pairs));
         when(reservationSupport.loadDrafts(COMPANY_ID, HEADER_ID)).thenReturn(reservations);
         when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
                 eq(COMPANY_ID), org.mockito.ArgumentMatchers.anySet()))
@@ -186,7 +189,8 @@ class TransferSerialHandlerLifecycleTest {
         SerialTransaction reservation = reservation(1L, 201L, pair);
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "ACTIVE")).thenReturn(List.of());
-        when(planningService.load(CONTEXT, HEADER_ID))
+        when(planningService.loadForExecution(
+                eq(CONTEXT), eq(HEADER_ID), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(new TransferPlan(List.of(pair)));
         when(reservationSupport.loadDrafts(COMPANY_ID, HEADER_ID))
                 .thenReturn(List.of(reservation));
@@ -206,7 +210,8 @@ class TransferSerialHandlerLifecycleTest {
         SerialTransaction reservation = reservation(1L, 201L, pair);
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 COMPANY_ID, HEADER_ID, "ACTIVE")).thenReturn(List.of());
-        when(planningService.load(CONTEXT, HEADER_ID))
+        when(planningService.loadForExecution(
+                eq(CONTEXT), eq(HEADER_ID), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(new TransferPlan(List.of(pair)));
         when(reservationSupport.loadDrafts(COMPANY_ID, HEADER_ID))
                 .thenReturn(List.of(reservation));

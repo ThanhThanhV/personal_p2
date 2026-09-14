@@ -140,9 +140,14 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
 
         List<SerialTransaction> activeHistories = new ArrayList<>();
         List<SerialInventory> inventoriesToDelete = new ArrayList<>();
+        Set<Long> reservedTransactionIds = reservations.stream()
+                .map(SerialTransaction::getTransactionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!SerialItemPolicy.requiresSerial(item)) {
+            if (!SerialItemPolicy.requiresSerialForExecution(
+                    transaction, reservedTransactionIds.contains(transaction.getId()))) {
                 continue;
             }
             List<SerialInventory> selected = inventoriesByTransaction

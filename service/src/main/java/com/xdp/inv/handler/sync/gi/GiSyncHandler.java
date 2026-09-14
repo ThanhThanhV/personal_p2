@@ -258,6 +258,9 @@ public class GiSyncHandler extends BaseSyncHandler {
         }
         serialFacade.create(context, header);
         if (syncAuto) {
+            // Sync tu dong khong qua start-request, vi vay phai dong bang snapshot
+            // Item truoc approve de GI-RET co cung bat bien voi luong thu cong.
+            serialFacade.prepareForSubmission(context, header);
             serialFacade.approve(context, header);
         }
     }

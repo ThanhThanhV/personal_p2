@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -44,6 +45,24 @@ public class TransferSerialPlanner {
      * Tong quantity cac cap cua item serial phai bang quantity transaction.
      */
     public TransferPlan load(RequestContext context, Long headerId) {
+        return load(context, headerId, false, Set.of());
+    }
+
+    /** Approve doc cau hinh da dong bang tren inv_transaction. */
+    public TransferPlan loadForExecution(
+            RequestContext context,
+            Long headerId,
+            Set<Long> legacyTrackedTransactionIds
+    ) {
+        return load(context, headerId, true, legacyTrackedTransactionIds);
+    }
+
+    private TransferPlan load(
+            RequestContext context,
+            Long headerId,
+            boolean useSnapshot,
+            Set<Long> legacyTrackedTransactionIds
+    ) {
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
         Map<Long, InvTransaction> transactionById = transactions.stream()
@@ -69,7 +88,7 @@ public class TransferSerialPlanner {
         Map<Long, Integer> quantityByTransaction = new LinkedHashMap<>();
         for (Map.Entry<String, List<LotTransaction>> entry : lotsByRefCode.entrySet()) {
             TransferPair pair = requirePair(entry.getKey(), entry.getValue(), transactionById,
-                    itemById);
+                    itemById, useSnapshot, legacyTrackedTransactionIds);
             if (pair != null) {
                 pairs.add(pair);
                 quantityByTransaction.merge(
@@ -79,7 +98,8 @@ public class TransferSerialPlanner {
 
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!SerialItemPolicy.requiresSerial(item)) {
+            if (!requiresSerial(
+                    transaction, item, useSnapshot, legacyTrackedTransactionIds)) {
                 continue;
             }
             int expected = transactionSupport.requireQuantity(transaction.getQuantity());
@@ -97,7 +117,9 @@ public class TransferSerialPlanner {
             String refCode,
             List<LotTransaction> lots,
             Map<Long, InvTransaction> transactionById,
-            Map<Long, Item> itemById
+            Map<Long, Item> itemById,
+            boolean useSnapshot,
+            Set<Long> legacyTrackedTransactionIds
     ) {
         List<LotTransaction> sources = lots.stream()
                 .filter(lot -> RefTypeLot.SOURCE.key().equals(lot.getRefType()))
@@ -140,11 +162,23 @@ public class TransferSerialPlanner {
             throw new BusinessException(
                     ValidationCode.serial_validate_transfer_quantity_mismatch, refCode);
         }
-        if (!SerialItemPolicy.requiresSerial(item)) {
+        if (!requiresSerial(transaction, item, useSnapshot, legacyTrackedTransactionIds)) {
             return null;
         }
         int quantity = transactionSupport.requireQuantity(source.getQuantity());
         return new TransferPair(source, target, quantity);
+    }
+
+    private boolean requiresSerial(
+            InvTransaction transaction,
+            Item item,
+            boolean useSnapshot,
+            Set<Long> legacyTrackedTransactionIds
+    ) {
+        return useSnapshot
+                ? SerialItemPolicy.requiresSerialForExecution(
+                        transaction, legacyTrackedTransactionIds.contains(transaction.getId()))
+                : SerialItemPolicy.requiresSerial(item);
     }
 
 }

@@ -7,6 +7,7 @@ import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +15,11 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.dao.DataAccessResourceFailureException;
 
+import javax.sql.DataSource;
 import java.sql.*;
 import java.time.Instant;
 import java.util.List;
@@ -92,6 +97,57 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 InvTransactionDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
         );
+    }
+
+    /**
+     * Luu snapshot cau hinh serial cua cac transaction bang mot JDBC batch.
+     * Method bat buoc tham gia transaction hien tai de snapshot va reservation
+     * cung commit hoac cung rollback.
+     */
+    public int updateSerialPolicySnapshots(
+            RequestContext context,
+            List<InvTransaction> transactions
+    ) {
+        if (ObjectUtils.isEmpty(transactions)) {
+            return 0;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.serial_validate_transaction_required.getMsg()));
+        }
+        DataSource dataSource = getDataSource(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                UPDATE %s.inv_transaction
+                SET data = ?, update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ?
+                """.formatted(getDBSchema());
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (InvTransaction transaction : transactions) {
+                JdbcParameterBinder.bind(
+                        statement,
+                        toJson(transaction.getData()),
+                        DbSanitizer.clean(context.getRequester()),
+                        context.getCompanyId(),
+                        transaction.getId());
+                statement.addBatch();
+            }
+            int affected = 0;
+            for (int count : statement.executeBatch()) {
+                if (count == Statement.SUCCESS_NO_INFO) {
+                    affected++;
+                } else if (count > 0) {
+                    affected += count;
+                }
+            }
+            return affected;
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    MessageContext.getMessage(ApplicationConstants.ValidationCode
+                            .serial_validate_persistence_update_failed.getMsg()), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     /**

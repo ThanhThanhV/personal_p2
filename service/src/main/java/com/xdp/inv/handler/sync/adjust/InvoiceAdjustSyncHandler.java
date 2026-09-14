@@ -199,6 +199,9 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     ) {
         serialFacade.create(context, header);
         if (syncAuto) {
+            // Sync tu dong khong qua start-request nen can dong bang cau hinh
+            // serial truoc khi approve trong cung transaction.
+            serialFacade.prepareForSubmission(context, header);
             serialFacade.approve(context, header);
         }
     }

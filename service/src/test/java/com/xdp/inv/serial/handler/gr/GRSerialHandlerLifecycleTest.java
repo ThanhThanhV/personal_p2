@@ -104,7 +104,7 @@ class GRSerialHandlerLifecycleTest {
                 mock(com.xdp.inv.serial.support.SupplierSerialSupport.class),
                 codeGenerationSupport);
         SerialDocumentReversalSupport reversalSupport = new SerialDocumentReversalSupport(
-                transactionSupport, headerRepository, transactionRepository, itemRepository,
+                transactionSupport, headerRepository, transactionRepository,
                 serialRepository, serialTransactionRepository, serialInventoryRepository,
                 customRepository);
         cancelDocumentHandler = new GRSerialCancelDocumentHandler(
@@ -612,8 +612,6 @@ class GRSerialHandlerLifecycleTest {
                 .thenReturn(List.of(sourceHeader));
         when(transactionRepository.findByCompanyIdAndInvHeaderIdIn(
                 COMPANY_ID, Set.of(HEADER_ID))).thenReturn(List.of(sourceTransaction));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item(false)));
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdInAndState(
                 COMPANY_ID, Set.of(HEADER_ID), "ACTIVE")).thenReturn(histories);
         when(serialRepository.countByCompanyIdAndIdInAndState(

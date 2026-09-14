@@ -80,7 +80,7 @@ class BaseGISerialHandlerLifecycleTest {
                 selectionSupport, transactionSupport, reservationSupport,
                 serialInventoryRepository, customRepository);
         SerialDocumentReversalSupport reversalSupport = new SerialDocumentReversalSupport(
-                transactionSupport, headerRepository, transactionRepository, itemRepository,
+                transactionSupport, headerRepository, transactionRepository,
                 serialRepository, serialTransactionRepository, serialInventoryRepository,
                 customRepository);
         cancelDocumentHandler = new GISerialCancelDocumentHandler(
@@ -284,17 +284,12 @@ class BaseGISerialHandlerLifecycleTest {
         InvTransaction cancelTransaction = transaction(901L);
         cancelTransaction.setInvHeaderId(cancelHeader.getId());
         cancelTransaction.setRefId(TRANSACTION_ID);
-        Item item = item(true);
         when(headerRepository.findAllByCompanyIdAndCodeIn(
                 COMPANY_ID, Set.of(cancelHeader.getRefCode()))).thenReturn(List.of(sourceHeader));
         when(transactionRepository.findByCompanyIdAndInvHeaderIdIn(
                 COMPANY_ID, Set.of(HEADER_ID))).thenReturn(List.of(sourceTransaction));
-        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
-                .thenReturn(List.of(item));
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdInAndState(
                 COMPANY_ID, Set.of(HEADER_ID), "ACTIVE")).thenReturn(List.of(sourceHistory));
-        when(transactionSupport.requireItem(sourceTransaction, Map.of(ITEM_ID, item)))
-                .thenReturn(item);
         when(transactionSupport.requireQuantity(BigDecimal.ONE)).thenReturn(1);
         when(serialRepository.countByCompanyIdAndIdInAndState(
                 COMPANY_ID, Set.of(601L), "ACTIVE")).thenReturn(1L);

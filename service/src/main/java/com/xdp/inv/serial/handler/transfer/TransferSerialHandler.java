@@ -102,9 +102,14 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
             return;
         }
 
-        TransferPlan plan = planner.load(context, headerId);
         List<SerialTransaction> reservations = reservationSupport.loadDrafts(
                 context.getCompanyId(), headerId);
+        Set<Long> reservedTransactionIds = reservations.stream()
+                .map(SerialTransaction::getTransactionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        TransferPlan plan = planner.loadForExecution(
+                context, headerId, reservedTransactionIds);
         Set<Long> serialIds = reservations.stream()
                 .map(SerialTransaction::getSerialId)
                 .filter(Objects::nonNull)

@@ -285,9 +285,19 @@ public class SerialInventorySelectionSupport {
             List<SerialInventory> inventories
     ) {
         // Approve chi doi chieu serial da giu, tuyet doi khong tu chon serial khac.
+        Map<Long, List<SerialTransaction>> reservationsByTransaction = new HashMap<>();
+        for (SerialTransaction reservation : reservations) {
+            if (reservation == null || reservation.getTransactionId() == null) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_issue_reservation_mismatch);
+            }
+            reservationsByTransaction.computeIfAbsent(
+                    reservation.getTransactionId(), ignored -> new ArrayList<>()).add(reservation);
+        }
         Map<Long, InvTransaction> trackedTransactionById = transactions.stream()
-                .filter(transaction -> SerialItemPolicy.requiresSerial(
-                        transactionSupport.requireItem(transaction, itemById)))
+                .filter(transaction -> SerialItemPolicy.requiresSerialForExecution(
+                        transaction, reservationsByTransaction.containsKey(transaction.getId())))
+                .peek(transaction -> transactionSupport.requireItem(transaction, itemById))
                 .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
         if (trackedTransactionById.isEmpty()) {
             if (!reservations.isEmpty()) {
@@ -299,15 +309,6 @@ public class SerialInventorySelectionSupport {
 
         Map<Long, List<LotTransaction>> lotsByTransaction = loadLotsByTransaction(
                 context.getCompanyId(), trackedTransactionById.keySet());
-        Map<Long, List<SerialTransaction>> reservationsByTransaction = new HashMap<>();
-        for (SerialTransaction reservation : reservations) {
-            if (reservation == null || reservation.getTransactionId() == null) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_issue_reservation_mismatch);
-            }
-            reservationsByTransaction.computeIfAbsent(
-                    reservation.getTransactionId(), ignored -> new ArrayList<>()).add(reservation);
-        }
         if (reservationsByTransaction.keySet().stream()
                 .anyMatch(id -> !trackedTransactionById.containsKey(id))) {
             throw new BusinessException(

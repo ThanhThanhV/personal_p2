@@ -1,6 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.InvTransaction;
 
 /**
  * Quy tac chon nguon serial tu cau hinh Item.
@@ -28,5 +29,18 @@ public final class SerialItemPolicy {
 
     public static boolean usesSystemSerial(Item item) {
         return requiresSerial(item) && !usesSupplierSerial(item);
+    }
+
+    /**
+     * Doc snapshot cua transaction khi approve. Du lieu cu chua co snapshot chi
+     * duoc suy ra tu reservation/history trong DB, khong doc cau hinh Item hien tai.
+     */
+    public static boolean requiresSerialForExecution(
+            InvTransaction transaction,
+            boolean legacyTrackedInDatabase
+    ) {
+        return SerialPolicySnapshot.fromTransaction(transaction)
+                .map(SerialPolicySnapshot::required)
+                .orElse(legacyTrackedInDatabase);
     }
 }

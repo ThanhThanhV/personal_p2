@@ -7,7 +7,9 @@ import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,6 +29,7 @@ class InvoiceAdjustSyncHandlerSerialTest {
         handler.processSerialAfterSync(context, header, false);
 
         verify(serialFacade).create(context, header);
+        verify(serialFacade, never()).prepareForSubmission(context, header);
         verify(serialFacade, never()).approve(context, header);
     }
 
@@ -34,7 +37,9 @@ class InvoiceAdjustSyncHandlerSerialTest {
     void syncTuDongTaoVaDuyetSerialTrongCungLuot() {
         handler.processSerialAfterSync(context, header, true);
 
-        verify(serialFacade).create(context, header);
-        verify(serialFacade).approve(context, header);
+        InOrder order = inOrder(serialFacade);
+        order.verify(serialFacade).create(context, header);
+        order.verify(serialFacade).prepareForSubmission(context, header);
+        order.verify(serialFacade).approve(context, header);
     }
 }

@@ -173,13 +173,14 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         List<SerialInventory> inventoriesToCreate = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
             Item item = transactionSupport.requireItem(transaction, itemById);
-            if (!SerialItemPolicy.requiresSerial(item)) {
-                continue;
-            }
             List<Serial> draftSerials = serialsByTransaction
                     .getOrDefault(transaction.getId(), List.of());
             List<SerialTransaction> draftHistories = historiesByTransaction
                     .getOrDefault(transaction.getId(), List.of());
+            if (!SerialItemPolicy.requiresSerialForExecution(
+                    transaction, !draftSerials.isEmpty() || !draftHistories.isEmpty())) {
+                continue;
+            }
             int required = transactionSupport.requireQuantity(transaction.getQuantity());
             if (draftSerials.size() != required) {
                 throw new BusinessException(
