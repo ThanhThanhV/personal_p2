@@ -608,12 +608,13 @@ Ví dụ hai người cùng tạo GI giữ `SN001`:
 ```text
 Request A đọc thấy SN001 AVAILABLE
 Request B đọc thấy SN001 AVAILABLE
-Request A ghi reservation DRAFT thành công
-Request B vi phạm unique reservation và nhận serial.validate.reservation.conflict
+Request A khóa SN001, kiểm tra lại inventory rồi ghi reservation DRAFT
+Request B chờ khóa, kiểm tra lại thấy DRAFT của A và nhận serial.validate.reservation.conflict
 ```
 
-Không dùng `PESSIMISTIC_WRITE`. Các lớp bảo vệ chính là transaction, batch update
-có điều kiện và unique index tại database.
+Không dùng `PESSIMISTIC_WRITE` và không dùng database trigger. Các lớp bảo vệ chính
+là transaction, advisory lock được code chủ động gọi theo tập, truy vấn đối chiếu
+lại sau khóa, batch update có điều kiện và unique index tại database.
 
 ## 12. Phạm vi và quy tắc mở rộng
 
@@ -638,9 +639,9 @@ Khi có yêu cầu mở rộng mới, phải xác nhận vòng đời và dữ l
 
 `serialCode` và `supplierSerialCode` vẫn là hai cột độc lập nhưng một chuỗi mã
 không được thuộc hai master khác nhau trong cùng company. Application kiểm tra
-cả hai cột bằng một query theo tập; trigger database dùng transaction advisory
-lock theo `company + normalizedCode` làm hàng rào cuối cho hai request đồng thời.
-Không dùng `PESSIMISTIC_WRITE`.
+cả hai cột bằng một query theo tập sau khi khóa toàn bộ `company + normalizedCode`.
+Mọi insert/update định danh đi qua `SerialInventoryCustomRepo`; không dùng
+`PESSIMISTIC_WRITE` hoặc trigger database.
 
 Dữ liệu legacy mơ hồ làm migration dừng để người vận hành đối soát; migration
 không tự đổi mã vật lý. Cùng một giá trị ở hai cột của chính một master vẫn không
