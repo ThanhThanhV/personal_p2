@@ -89,11 +89,6 @@ subprojects {
             dependency "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springDocVersion}"
             dependency "commons-validator:commons-validator:${commonsValidatorVersion}"
             dependency "io.hypersistence:hypersistence-utils-hibernate-71:${utilsHibernateVersion}"
-            // The server-side OTel Logback appender calls LogRecordBuilder#setException,
-            // which is unavailable in the 1.55.0 API managed by Spring Boot 4.0.7.
-            // dependency "io.opentelemetry:opentelemetry-api:${opentelemetryApiVersion}"
-            // dependency "io.opentelemetry:opentelemetry-context:${opentelemetryApiVersion}"
-            // dependency "io.opentelemetry:opentelemetry-common:${opentelemetryApiVersion}"
         }
     }
 
@@ -114,6 +109,19 @@ subprojects {
         // compile.exclude group: 'org.apache.tomcat'
         // compile.exclude(group: 'org.springframework.boot',module: 'spring-boot-starter-logging')
         // runtime.exclude(group: 'org.springframework.boot',module: 'spring-boot-starter-logging')
+    }
+
+    configurations.configureEach {
+        exclude group: 'io.opentelemetry'
+        exclude group: 'io.opentelemetry.contrib'
+        exclude group: 'io.opentelemetry.instrumentation'
+        exclude group: 'io.opentelemetry.proto'
+        exclude group: 'io.opentelemetry.semconv'
+        exclude group: 'io.micrometer', module: 'micrometer-registry-otlp'
+        exclude group: 'io.micrometer', module: 'micrometer-tracing-bridge-otel'
+        exclude group: 'org.springframework.boot', module: 'spring-boot-micrometer-tracing-opentelemetry'
+        exclude group: 'org.springframework.boot', module: 'spring-boot-opentelemetry'
+        exclude group: 'org.springframework.boot', module: 'spring-boot-starter-opentelemetry'
     }
 
     repositories {

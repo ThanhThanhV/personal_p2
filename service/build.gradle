@@ -47,17 +47,6 @@ dependencies {
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
-    // OpenTelemetry for both JVM and Native
-//    implementation "io.opentelemetry:opentelemetry-api:${opentelemetryVersion}"
-//    implementation "io.opentelemetry:opentelemetry-sdk:${opentelemetryVersion}"
-//    implementation "io.opentelemetry:opentelemetry-exporter-otlp:${opentelemetryVersion}"
-//    // implementation 'io.opentelemetry:opentelemetry-semconv:1.32.0-alpha'
-//    implementation "io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:${opentelemetryVersion}"
-//    implementation "io.opentelemetry:opentelemetry-exporter-jaeger:${opentelemetryVersion}"
-//
-//    // Spring Boot 3.x OTel Instrumentation
-//    implementation "io.micrometer:micrometer-tracing-bridge-otel:${micrometerVersion}"
-
     // JDBC
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
