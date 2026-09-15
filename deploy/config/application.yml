@@ -80,10 +80,6 @@ eventuatelocal:
       string: ${ZOOKEEPER_URL}
 
 management:
-  otlp:
-    metrics:
-      export:
-        enabled: false
   endpoints:
     enabled-by-default: false
     web:
@@ -302,17 +298,6 @@ nspace:
       cache:
         expires: 5
         expiresAfter: write
-
-otel:
-  service:
-    name: ${APP_NAME}
-  exporter:
-    otlp:
-      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
-      metrics:
-        enabled: false
-    jaeger:
-      endpoint: http://jaeger:14250
 
 springdoc:
   api-docs:
