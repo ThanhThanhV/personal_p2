@@ -1,18 +1,21 @@
 package com.xdp.inv.serial.handler.transfer;
 
-import com.xdp.inv.model.SerialTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.SerialInventory;
-import com.xdp.inv.repository.SerialTransactionRepo;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.SerialInventoryRepo;
-import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.InventoryMove;
+import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.serial.handler.AbstractSerialLifecycleHandler;
+import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialInventoryState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -21,13 +24,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -58,13 +55,32 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
 
     @Override
     protected void create(RequestContext context, Long headerId) {
+        create(context, headerId, List.of());
+    }
+
+    /** Import/API co the gui danh sach serial dich danh; neu rong thi tu chon theo bucket nguon. */
+    @Override
+    protected void create(SerialCommand command) {
+        create(command.context(), command.header().getId(), command.header().getSerials());
+    }
+
+    private void create(
+            RequestContext context,
+            Long headerId,
+            List<SerialDTO> requestedSerials
+    ) {
         // Vi du mot transaction quantity=2 co hai cap lot quantity=1:
         // LOT-A -> LOT-B giu SN001, LOT-C -> LOT-D giu SN002.
         // History DRAFT luu ca vi tri nguon va dich; inventory van nam tai nguon.
         reservationSupport.release(context, headerId);
         TransferPlan plan = planner.load(context, headerId);
-        Map<Long, List<SerialInventory>> inventoriesBySourceLot = selectionSupport.selectByLots(
-                context, plan.pairs().stream().map(TransferPair::source).toList());
+        List<LotTransaction> sourceLots = plan.pairs().stream()
+                .map(TransferPair::source).toList();
+        Map<Long, List<SerialInventory>> inventoriesBySourceLot = requestedSerials == null
+                || requestedSerials.isEmpty()
+                ? selectionSupport.selectByLots(context, sourceLots)
+                : selectionSupport.selectRequestedByTransferLots(
+                        context, sourceLots, requestedSerials);
         List<SerialTransaction> reservations = new ArrayList<>();
         for (TransferPair pair : plan.pairs()) {
             for (SerialInventory inventory : inventoriesBySourceLot
@@ -82,6 +98,11 @@ public class TransferSerialHandler extends AbstractSerialLifecycleHandler {
         // Vi du doi dich LOT-B sang LOT-E: tao lai reservation de toLotId la LOT-E.
         // Ke hoach dich co the doi nen can tao lai toan bo reservation cua header.
         create(context, headerId);
+    }
+
+    @Override
+    protected void update(SerialCommand command) {
+        create(command);
     }
 
     @Override

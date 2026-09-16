@@ -76,8 +76,14 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     String pricingMethod;
 
     @Builder.Default
-    @Schema(description = "Hàng hóa có quản lý lô nghiệp vụ hay không")
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot")
     Boolean lotManaged = false;
+
+    @Builder.Default
+    @Schema(description = "Có bắt buộc chọn mã lô từ danh mục khi nhập kho hay không. "
+            + "false: hệ thống tự sinh lô như hiện tại; true: người dùng chọn lô thủ công.",
+            defaultValue = "false")
+    Boolean useManualLot = false;
 
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
     @Schema(description = "Giá tiêu chuẩn")
@@ -231,6 +237,23 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    /** Projection constructor including both independent lot flags. */
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot, BigDecimal standardCost,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
+                   Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, standardCost, leadTime, safetyStock, stock, shelfLife,
+                minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount, vendorId, vendorItemCode, orgId,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.lotManaged = Boolean.TRUE.equals(lotManaged);
+        this.useManualLot = Boolean.TRUE.equals(useManualLot);
+    }
+
     // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
     // grossWeight, weightUnit, size, netWeight, oldMaterialNumber
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
@@ -277,6 +300,25 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    /** Extended projection constructor including both independent lot flags. */
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot, BigDecimal standardCost,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand,
+                   Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Double grossWeight, String weightUnit, String size, Double netWeight, String oldMaterialNumber,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, standardCost, leadTime, safetyStock, stock, shelfLife,
+                minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount, grossWeight, weightUnit, size, netWeight,
+                oldMaterialNumber, vendorId, vendorItemCode, orgId,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.lotManaged = Boolean.TRUE.equals(lotManaged);
+        this.useManualLot = Boolean.TRUE.equals(useManualLot);
     }
 
     // 40-arg constructor: 38 gốc + tagType + tags (dùng cho JPQL projection getItemDTOByIds)

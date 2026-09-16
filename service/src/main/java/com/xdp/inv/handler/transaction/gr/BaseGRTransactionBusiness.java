@@ -5,6 +5,7 @@ import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.LotAssignmentPolicyService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -46,6 +47,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
     protected EntityReferenceResolver entityReferenceResolver() {
         return StaticContextAccessor.getBean(EntityReferenceResolver.class);
+    }
+
+    protected LotAssignmentPolicyService lotAssignmentPolicyService() {
+        return StaticContextAccessor.getBean(LotAssignmentPolicyService.class);
     }
 
     @Override
@@ -108,6 +113,14 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
         entityReferenceResolver().resolve(record, refResponse);
+
+        ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService()
+                .applyDraftPolicy(context, header.getTransDate(), record);
+        if (lotPolicyError != null) {
+            handleInfoMessages(showError, infoMessages, checkId,
+                    "selectedLotCatalogId", lotPolicyError);
+            return;
+        }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {

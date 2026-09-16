@@ -40,6 +40,13 @@ public class GrImportHandler extends AbstractImportHandler {
                                               RefTransactionResponse response,
                                               ImportErrors errors
     ) {
+        ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService
+                .applyImportDraftPolicy(context, header.getTransDate(), transaction);
+        if (lotPolicyError != null) {
+            errors.addTransaction(transaction.getCheckId(), "selectedLotCatalogId", lotPolicyError);
+            return;
+        }
+
         String locationCode = transaction.getLocationCode();
         if (ObjectUtils.isNotEmpty(locationCode)) {
             WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationCode);

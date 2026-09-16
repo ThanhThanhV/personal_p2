@@ -1,11 +1,8 @@
 package com.xdp.inv.serial.support;
 
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
@@ -48,6 +45,7 @@ public class SerialInventorySelectionSupport {
 
     private final SerialTransactionSupport transactionSupport;
     private final LotTransactionRepo lotTransactionRepository;
+    private final LotMasterRepo lotMasterRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
     private final SerialRepo serialRepository;
     private final SerialInventoryRepo serialInventoryRepository;
@@ -95,7 +93,7 @@ public class SerialInventorySelectionSupport {
             }
         }
 
-        Map<String, com.xdp.inv.model.Serial> serialByCode = serialRepository
+        Map<String, Serial> serialByCode = serialRepository
                 .findByCompanyIdAndNormalizedAnySerialCodeIn(context.getCompanyId(), codes)
                 .stream().collect(HashMap::new, (result, serial) -> {
                     putRequestedAlias(result, codes, serial.getSerialCode(), serial);
@@ -108,10 +106,12 @@ public class SerialInventorySelectionSupport {
                     ValidationCode.serial_validate_selection_serial_not_found, missing);
         }
         Set<Long> serialIds = serialByCode.values().stream()
-                .map(com.xdp.inv.model.Serial::getId).collect(Collectors.toSet());
+                .map(Serial::getId).collect(Collectors.toSet());
         Map<Long, SerialInventory> inventoryBySerialId = serialInventoryRepository
                 .findByCompanyIdAndSerialIdIn(context.getCompanyId(), serialIds).stream()
                 .collect(Collectors.toMap(SerialInventory::getSerialId, Function.identity()));
+        Map<Long, String> lotCodeById = loadRequestedLotCodes(
+                context, requestedSerials, inventoryBySerialId.values());
 
         Map<Long, Map<SerialPosition, Integer>> remainingByTransaction = new LinkedHashMap<>();
         for (Map.Entry<Long, InvTransaction> entry : transactionById.entrySet()) {
@@ -126,7 +126,7 @@ public class SerialInventorySelectionSupport {
         Map<Long, List<SerialInventory>> result = new LinkedHashMap<>();
         for (SerialDTO requested : requestedSerials) {
             String requestedCode = requestedCode(requested);
-            com.xdp.inv.model.Serial serial = serialByCode.get(requestedCode);
+            Serial serial = serialByCode.get(requestedCode);
             SerialInventory inventory = inventoryBySerialId.get(serial.getId());
             if (inventory == null
                     || !SerialInventoryState.AVAILABLE.getValue().equals(inventory.getState())
@@ -136,6 +136,7 @@ public class SerialInventorySelectionSupport {
                         ValidationCode.serial_validate_selection_inventory_not_found,
                         requestedCode);
             }
+            validateRequestedLotCode(requested, inventory, lotCodeById, requestedCode);
             Long transactionId = resolveRequestedTransaction(
                     requested, serial, inventory, transactionById, itemById,
                     remainingByTransaction);
@@ -153,7 +154,170 @@ public class SerialInventorySelectionSupport {
         return result;
     }
 
-    /** Cho phep quet ma noi bo hoac ma vat ly nha cung cap bang mot batch query. */
+    /**
+     * Chon dung serial caller gui cho TRANSFER va phan bo vao cac source lot.
+     * Target lot khong duoc dung de doi chieu vi serial van nam o bucket nguon khi tao draft.
+     */
+    public Map<Long, List<SerialInventory>> selectRequestedByTransferLots(
+            RequestContext context,
+            List<LotTransaction> sourceLots,
+            List<SerialDTO> requestedSerials
+    ) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (SerialDTO requested : requestedSerials) {
+            String code = requested == null ? null : requestedCode(requested);
+            if (code == null || code.isBlank()) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_serial_code_required);
+            }
+            if (!CodeValidator.isValidCode(code)) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_serial_code_invalid, code);
+            }
+            if (requested.getSupplierSerialCode() != null
+                    && !requested.getSupplierSerialCode().isBlank()) {
+                requested.setSupplierSerialCode(code);
+            } else {
+                requested.setSerialCode(code);
+            }
+            if (!codes.add(code)) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_serial_code_duplicate, code);
+            }
+        }
+
+        Map<String, Serial> serialByCode = serialRepository
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(context.getCompanyId(), codes)
+                .stream().collect(HashMap::new, (result, serial) -> {
+                    putRequestedAlias(result, codes, serial.getSerialCode(), serial);
+                    putRequestedAlias(result, codes, serial.getSupplierSerialCode(), serial);
+                }, HashMap::putAll);
+        if (serialByCode.size() != codes.size()) {
+            String missing = codes.stream().filter(code -> !serialByCode.containsKey(code))
+                    .findFirst().orElse("");
+            throw new BusinessException(
+                    ValidationCode.serial_validate_selection_serial_not_found, missing);
+        }
+        Set<Long> serialIds = serialByCode.values().stream()
+                .map(Serial::getId).collect(Collectors.toSet());
+        Map<Long, SerialInventory> inventoryBySerialId = serialInventoryRepository
+                .findByCompanyIdAndSerialIdIn(context.getCompanyId(), serialIds).stream()
+                .collect(Collectors.toMap(SerialInventory::getSerialId, Function.identity()));
+        Map<Long, String> lotCodeById = loadRequestedLotCodes(
+                context, requestedSerials, inventoryBySerialId.values());
+
+        Long headerId = sourceLots.isEmpty() ? null : sourceLots.getFirst().getInvHeaderId();
+        List<InvTransaction> transactions = headerId == null ? List.of()
+                : transactionSupport.loadTransactions(context.getCompanyId(), headerId);
+        Map<Long, Item> itemById = transactionSupport.loadItems(
+                context.getCompanyId(), transactions);
+        Map<Long, Integer> remainingByLot = new LinkedHashMap<>();
+        for (LotTransaction source : sourceLots) {
+            remainingByLot.put(source.getId(),
+                    transactionSupport.requireQuantity(source.getQuantity()));
+        }
+
+        Map<Long, List<SerialInventory>> result = new LinkedHashMap<>();
+        for (SerialDTO requested : requestedSerials) {
+            String code = requestedCode(requested);
+            Serial serial = serialByCode.get(code);
+            SerialInventory inventory = inventoryBySerialId.get(serial.getId());
+            if (inventory == null
+                    || !SerialInventoryState.AVAILABLE.getValue().equals(inventory.getState())
+                    || inventory.getQuantity() == null
+                    || inventory.getQuantity().compareTo(BigDecimal.ONE) != 0) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_inventory_not_found, code);
+            }
+            validateRequestedLotCode(requested, inventory, lotCodeById, code);
+            String itemCode = CodeValidator.normalizeCode(requested.getItemCode());
+            Item inventoryItem = itemById.get(inventory.getItemId());
+            if (itemCode != null && !itemCode.isBlank()) {
+                if (inventoryItem == null || !itemCode.equals(
+                        CodeValidator.normalizeCode(inventoryItem.getCode()))) {
+                    throw new BusinessException(
+                            ValidationCode.serial_validate_selection_item_mismatch,
+                            code, itemCode);
+                }
+                requested.setItemCode(itemCode);
+            }
+            if (!Objects.equals(serial.getItemId(), inventory.getItemId())) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_selection_item_mismatch,
+                        code, itemCode);
+            }
+
+            LotTransaction matched = sourceLots.stream()
+                    .filter(source -> remainingByLot.getOrDefault(source.getId(), 0) > 0)
+                    .filter(source -> requested.getTransactionCheckId() == null
+                            || Objects.equals(requested.getTransactionCheckId(),
+                            source.getInvTransactionId()))
+                    .filter(source -> Objects.equals(source.getItemId(), inventory.getItemId()))
+                    .filter(source -> Objects.equals(position(source), position(inventory)))
+                    .findFirst().orElse(null);
+            if (matched == null) {
+                ValidationCode error = requested.getTransactionCheckId() == null
+                        ? ValidationCode.serial_validate_selection_position_mismatch
+                        : ValidationCode.serial_validate_selection_transaction_mismatch;
+                throw new BusinessException(error, code, requested.getTransactionCheckId());
+            }
+            remainingByLot.put(matched.getId(), remainingByLot.get(matched.getId()) - 1);
+            result.computeIfAbsent(matched.getId(), ignored -> new ArrayList<>())
+                    .add(inventory);
+        }
+        if (remainingByLot.values().stream().anyMatch(quantity -> quantity != 0)) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_selection_quantity_mismatch);
+        }
+        return result;
+    }
+
+    private Map<Long, String> loadRequestedLotCodes(
+            RequestContext context,
+            List<SerialDTO> requestedSerials,
+            java.util.Collection<SerialInventory> inventories
+    ) {
+        boolean requiresLotCode = requestedSerials.stream()
+                .filter(Objects::nonNull)
+                .map(SerialDTO::getLotCode)
+                .anyMatch(code -> code != null && !code.isBlank());
+        if (!requiresLotCode) {
+            return Map.of();
+        }
+        Set<Long> lotIds = inventories.stream().map(SerialInventory::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        if (lotIds.isEmpty()) {
+            return Map.of();
+        }
+        return lotMasterRepository.findAllByCompanyIdAndIdIn(
+                        context.getCompanyId(), lotIds).stream()
+                .collect(Collectors.toMap(
+                        LotMaster::getId,
+                        LotMaster::getCode));
+    }
+
+    private void validateRequestedLotCode(
+            SerialDTO requested,
+            SerialInventory inventory,
+            Map<Long, String> lotCodeById,
+            String serialCode
+    ) {
+        String requestedLotCode = CodeValidator.normalizeCode(requested.getLotCode());
+        if (requestedLotCode == null || requestedLotCode.isBlank()) {
+            return;
+        }
+        String actualLotCode = CodeValidator.normalizeCode(lotCodeById.get(inventory.getLotId()));
+        if (!requestedLotCode.equals(actualLotCode)) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_selection_position_mismatch,
+                    serialCode);
+        }
+        requested.setLotCode(requestedLotCode);
+    }
+
+    /**
+     * Cho phep quet ma noi bo hoac ma vat ly nha cung cap bang mot batch query.
+     */
     private String requestedCode(SerialDTO requested) {
         String supplierCode = CodeValidator.normalizeCode(requested.getSupplierSerialCode());
         if (supplierCode != null && !supplierCode.isBlank()) {
@@ -163,16 +327,16 @@ public class SerialInventorySelectionSupport {
     }
 
     private void putRequestedAlias(
-            Map<String, com.xdp.inv.model.Serial> result,
+            Map<String, Serial> result,
             Set<String> requestedCodes,
             String rawCode,
-            com.xdp.inv.model.Serial serial
+            Serial serial
     ) {
         String code = CodeValidator.normalizeCode(rawCode);
         if (code == null || !requestedCodes.contains(code)) {
             return;
         }
-        com.xdp.inv.model.Serial previous = result.putIfAbsent(code, serial);
+        Serial previous = result.putIfAbsent(code, serial);
         if (previous != null && !Objects.equals(previous.getId(), serial.getId())) {
             throw new BusinessException(
                     ValidationCode.serial_validate_selection_serial_code_duplicate, code);
@@ -181,7 +345,7 @@ public class SerialInventorySelectionSupport {
 
     private Long resolveRequestedTransaction(
             SerialDTO requested,
-            com.xdp.inv.model.Serial serial,
+            Serial serial,
             SerialInventory inventory,
             Map<Long, InvTransaction> transactionById,
             Map<Long, Item> itemById,
@@ -373,7 +537,9 @@ public class SerialInventorySelectionSupport {
         return result;
     }
 
-    /** Chon ton theo tung source lot cho TRANSFER co mot hoac nhieu cap lot. */
+    /**
+     * Chon ton theo tung source lot cho TRANSFER co mot hoac nhieu cap lot.
+     */
     public Map<Long, List<SerialInventory>> selectByLots(
             RequestContext context,
             List<LotTransaction> lots

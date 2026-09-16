@@ -70,6 +70,14 @@ public class LotMaster extends PersistableEntity<Long> {
 
     Long invTransactionId;
 
+    /** Catalog nguồn của lô thủ công; null với lô AUTO/legacy. */
+    @Column(name = "lot_catalog_id")
+    Long lotCatalogId;
+
+    /** Binding Warehouse định danh lô thủ công; null với lô AUTO/legacy. */
+    @Column(name = "lot_binding_id")
+    Long lotBindingId;
+
     Long index;
 
     @Column(nullable = false)

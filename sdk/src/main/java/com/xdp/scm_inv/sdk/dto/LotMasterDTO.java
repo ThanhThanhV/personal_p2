@@ -45,6 +45,12 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
+    @Schema(description = "ID mã lô danh mục; null đối với AUTO/legacy")
+    Long lotCatalogId;
+
+    @Schema(description = "ID binding dùng để định danh LotMaster MANUAL")
+    Long lotBindingId;
+
     @Schema(description = "ID inv transaction tham chiếu")
     Long invTransactionRefId;
 
@@ -269,6 +275,8 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .invHeaderId(source.getInvHeaderId())
                 .invHeaderCode(source.getInvHeaderCode())
                 .invTransactionId(source.getInvTransactionId())
+                .lotCatalogId(source.getLotCatalogId())
+                .lotBindingId(source.getLotBindingId())
                 .invTransactionRefId(source.getInvTransactionRefId())
                 .index(source.getIndex())
                 .itemId(source.getItemId())
@@ -306,6 +314,7 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .invHeaderId(headerDTO.getId())
                 .invHeaderCode(headerDTO.getCode())
                 .invTransactionId(transactionDTO.getId())
+                .lotCatalogId(transactionDTO.getSelectedLotCatalogId())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .index(0L)
                 .code(lotCode)

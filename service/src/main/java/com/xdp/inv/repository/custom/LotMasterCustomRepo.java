@@ -22,6 +22,14 @@ import java.util.Optional;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotMasterCustomRepo extends AbstractSqlProvider {
 
+    private static final List<String> INSERT_COLUMNS = List.of(
+            "company_id", "create_by", "create_date", "modified_date", "status", "update_by", "version",
+            "id", "code", "trans_code", "trans_type", "type", "inv_header_id", "inv_transaction_id",
+            "lot_catalog_id", "lot_binding_id", "index", "item_id", "site_id", "warehouse_id", "receiver_date",
+            "expired_date", "location_id", "location_type", "quantity", "available", "unit", "unit_cost",
+            "total_amount", "description"
+    );
+
     public String getName() {
         return LotMasterCustomRepo.class.getSimpleName();
     }
@@ -29,12 +37,9 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(28, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(INSERT_COLUMNS.size(), "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_master( \n");
-        sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, code, trans_code, trans_type, type, inv_header_id, inv_transaction_id, index, \n");
-        sql.append("item_id, site_id, warehouse_id, receiver_date, expired_date, \n");
-        sql.append("location_id, location_type, quantity, available, unit, unit_cost, total_amount, description) \n");
+        sql.append(String.join(", ", INSERT_COLUMNS)).append(") \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -45,7 +50,7 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_master SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, code = ?, trans_code = ?, trans_type = ?, \s
-                type = ?, inv_header_id = ?, inv_transaction_id = ?, index = ?, item_id = ?, \s
+                type = ?, inv_header_id = ?, inv_transaction_id = ?, lot_catalog_id = ?, lot_binding_id = ?, index = ?, item_id = ?, \s
                 site_id = ?, warehouse_id = ?, receiver_date = ?, expired_date = ?, \s
                 location_id = ?, location_type = ?, quantity = ?, available = ?,
                 unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
@@ -80,7 +85,7 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         );
     }
 
-    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
+    void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
@@ -99,6 +104,8 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getType()),
                 dto.getInvHeaderId(),
                 dto.getInvTransactionId(),
+                dto.getLotCatalogId(),
+                dto.getLotBindingId(),
                 dto.getIndex(),
                 dto.getItemId(),
                 dto.getSiteId(),
@@ -115,7 +122,7 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getDescription()));
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
+    void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         JdbcParameterBinder.bind(preparedStatement,
@@ -129,6 +136,8 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getType()),
                 dto.getInvHeaderId(),
                 dto.getInvTransactionId(),
+                dto.getLotCatalogId(),
+                dto.getLotBindingId(),
                 dto.getIndex(),
                 dto.getItemId(),
                 dto.getSiteId(),

@@ -57,6 +57,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "goodsTypeId",
                     "goodsGroupId",
                     "lotManaged",
+                    "useManualLot",
                     "pricingMethod",
                     "standardCost",
                     "unit",
@@ -99,6 +100,15 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(name = "lot_managed", nullable = false)
     @Builder.Default
     Boolean lotManaged = false;
+
+    /**
+     * Cách cấp mã lô cho nghiệp vụ nhập kho.
+     * false giữ nguyên cơ chế tự sinh; true bắt buộc chọn mã trong danh mục lô.
+     * Trường này độc lập với lotManaged đang được luồng điều chuyển sử dụng.
+     */
+    @Column(name = "use_manual_lot", nullable = false)
+    @Builder.Default
+    Boolean useManualLot = false;
 
     // So ngay mua toi thieu cua Hang hoa (Don vi tinh theo Ngay)
     Integer leadTime;
@@ -195,6 +205,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .stock(request.getStock())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()))
                 .lotManaged(Boolean.TRUE.equals(request.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(request.getUseManualLot()))
                 .standardCost(request.getStandardCost())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
@@ -232,6 +243,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsOriginId(dto.getGoodsOriginId())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
                 .lotManaged(Boolean.TRUE.equals(dto.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(dto.getUseManualLot()))
                 //
                 .grossWeight(dto.getGrossWeight())
                 .weightUnit(dto.getWeightUnit())
@@ -296,6 +308,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 ? request.getPricingMethod() : pricingMethod;
         Boolean nextLotManaged = mdFields.contains("lotManaged")
                 ? Boolean.TRUE.equals(request.getLotManaged()) : lotManaged;
+        Boolean nextUseManualLot = mdFields.contains("useManualLot")
+                ? Boolean.TRUE.equals(request.getUseManualLot()) : useManualLot;
         BigDecimal nextStandardCost = mdFields.contains("standardCost")
                 ? request.getStandardCost() : standardCost;
         String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
@@ -313,6 +327,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(goodsGroupId, nextGoodsGroupId)
                 && Objects.equals(pricingMethod, nextPricingMethod)
                 && Objects.equals(lotManaged, nextLotManaged)
+                && Objects.equals(useManualLot, nextUseManualLot)
                 && Objects.equals(standardCost, nextStandardCost)
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
@@ -331,6 +346,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsGroupId(nextGoodsGroupId);
         this.setPricingMethod(nextPricingMethod);
         this.setLotManaged(nextLotManaged);
+        this.setUseManualLot(nextUseManualLot);
         this.setStandardCost(nextStandardCost);
         this.setUnit(nextUnit);
         this.setNetWeight(nextNetWeight);
@@ -364,6 +380,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());
         this.setLotManaged(Boolean.TRUE.equals(request.getLotManaged()));
+        this.setUseManualLot(Boolean.TRUE.equals(request.getUseManualLot()));
         //
         this.setGrossWeight(request.getGrossWeight());
         this.setWeightUnit(request.getWeightUnit());
@@ -413,6 +430,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsPropertyId(getGoodsPropertyId())
                 .pricingMethod(getPricingMethod())
                 .lotManaged(getLotManaged())
+                .useManualLot(getUseManualLot())
                 .standardCost(getStandardCost())
                 .leadTime(getLeadTime())
                 .safetyStock(getSafetyStock())

@@ -11,6 +11,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.service.LotLocationBindingService;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -56,6 +57,9 @@ class PutAwayTaskProcessSaveHandlerTest {
     private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
     @Mock
+    private LotLocationBindingService lotLocationBindingService;
+
+    @Mock
     private WarehouseLocationRepo warehouseLocationRepo;
 
     @Mock
@@ -79,6 +83,7 @@ class PutAwayTaskProcessSaveHandlerTest {
                 "itemLocationCalculationProcessor",
                 itemLocationCalculationProcessor
         );
+        ReflectionTestUtils.setField(handler, "lotLocationBindingService", lotLocationBindingService);
         ReflectionTestUtils.setField(handler, "warehouseLocationRepo", warehouseLocationRepo);
         ReflectionTestUtils.setField(handler, "warehouseRepo", warehouseRepo);
         ReflectionTestUtils.setField(handler, "siteRepo", siteRepo);
@@ -280,6 +285,8 @@ class PutAwayTaskProcessSaveHandlerTest {
 
         verify(itemLocationCalculationProcessor)
                 .processTaskLocationStock(context, task, List.of(completedLine));
+        verify(lotLocationBindingService)
+                .recordPutAwayBindings(context, List.of(completedLine));
     }
 
     private WmsTaskLine taskLine(Long id, Long refId, Long itemId) {

@@ -1686,6 +1686,23 @@ public class InvHeaderService {
                 .forEach(lockKeySet::add);
 
         if (goodsReceipt) {
+            // Hai GR MANUAL cùng catalog/dimension phải tuần tự hóa cả bước tạo binding
+            // và cộng dồn vào LotMaster dùng chung.
+            transactions.stream()
+                    .filter(transaction -> Boolean.TRUE.equals(transaction.getUseManualLot()))
+                    .filter(transaction -> transaction.getSelectedLotCatalogId() != null)
+                    .forEach(transaction -> {
+                        lockKeySet.add(RedisLockService.LockKeyBuilder.lotCatalog(
+                                context.getCompanyId(), transaction.getSelectedLotCatalogId()));
+                        if (transaction.getItemId() != null && transaction.getSiteId() != null
+                                && transaction.getWarehouseId() != null) {
+                            lockKeySet.add(RedisLockService.LockKeyBuilder.lotBinding(
+                                    context.getCompanyId(), transaction.getSelectedLotCatalogId(),
+                                    transaction.getItemId(), transaction.getSiteId(), transaction.getWarehouseId(),
+                                    transaction.getLocationId()));
+                        }
+                    });
+
             // GR có vị trí còn cập nhật tồn vật lý item_location.
             transactions.stream()
                     .filter(transaction -> transaction.getItemId() != null

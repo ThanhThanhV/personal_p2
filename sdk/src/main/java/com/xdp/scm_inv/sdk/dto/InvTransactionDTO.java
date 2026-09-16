@@ -46,6 +46,18 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Mã lô hàng")
     String lotCode;
 
+    @Builder.Default
+    @Schema(description = "Snapshot cấu hình dùng lô thủ công tại thời điểm lưu dòng; "
+            + "backend lấy từ Item, không nhận quyết định của client", defaultValue = "false")
+    Boolean useManualLot = false;
+
+    @Schema(description = "ID mã lô danh mục được chọn; bắt buộc khi useManualLot=true và phải null khi false")
+    Long selectedLotCatalogId;
+
+    @Schema(description = "Mã Lot Catalog nhập từ file GR. Backend tra mã trong company và chuyển thành selectedLotCatalogId; Item AUTO bỏ qua giá trị này",
+            example = "LOT-2026-09")
+    String selectedLotCatalogCode;
+
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
@@ -244,7 +256,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
      * storage đích. Không thêm join TRANSFER vào các query dùng chung.
      */
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
-                             Long invHeaderId, Long lotId, String lotCode, Long itemId, String itemCode, String unitBase,
+                             Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
+                             Long selectedLotCatalogId,
+                             Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
                              Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
                              String credit, String debit, Long coaId, Long sobId,
@@ -258,7 +272,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              String updateBy, Long version, Integer status) {
         this(
                 id, code, type, refId, refCode, refHeaderCode,
-                invHeaderId, lotId, lotCode,
+                invHeaderId, lotId, lotCode, useManualLot,
+                selectedLotCatalogId,
                 itemId, itemCode, null, unitBase,
                 shelfLife, pricingMethod, transCode, transType, transaction, transDate,
                 siteId, siteCode, null,
@@ -280,7 +295,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
      * đồng bộ với SELECT NEW của query Transfer trong InvTransactionRepo.
      */
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
-                             Long invHeaderId, Long lotId, String lotCode,
+                             Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
+                             Long selectedLotCatalogId,
                              Long itemId, String itemCode, String itemName, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
                              Instant transDate,
@@ -307,6 +323,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.invHeaderId = invHeaderId;
         setLotId(lotId);
         this.lotCode = lotCode;
+        this.useManualLot = useManualLot;
+        this.selectedLotCatalogId = selectedLotCatalogId;
         setItemId(itemId);
         this.itemCode = itemCode;
         this.itemName = itemName;
@@ -378,6 +396,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refHeaderCode(dto.getRefHeaderCode())
                 .lotCode(dto.getLotCode())
                 .lotId(dto.getLotId())
+                .useManualLot(dto.getUseManualLot())
+                .selectedLotCatalogId(dto.getSelectedLotCatalogId())
                 .itemCode(dto.getItemCode())
                 .itemId(dto.getItemId())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
@@ -440,6 +460,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.locationId = dto.getLocationId();
         this.lotCode = dto.getLotCode();
         this.lotId = dto.getLotId();
+        this.useManualLot = dto.getUseManualLot();
+        this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();

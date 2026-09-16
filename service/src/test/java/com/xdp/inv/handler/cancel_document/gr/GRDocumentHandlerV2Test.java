@@ -14,6 +14,7 @@ import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.*;
 
 class GRDocumentHandlerV2Test {
@@ -28,9 +29,9 @@ class GRDocumentHandlerV2Test {
                 .doesNotContain("invTransactionId", "invHeaderId", "refType", "refCode", "status");
     }
 
-    @Test void blocksUsedLot() {
+    @Test void downstreamLotUsageIsValidatedByBalanceAndTimelineInsteadOfBlanketLotIdBlock() {
         TestHandler handler = handler(Set.of(99L));
-        assertThatThrownBy(() -> handler.validateSource(source(false, false))).isInstanceOf(BusinessException.class);
+        assertThatCode(() -> handler.validateSource(source(false, false))).doesNotThrowAnyException();
     }
     @Test void blocksChangedLotBalance() {
         TestHandler handler = handler(Set.of());
@@ -40,11 +41,25 @@ class GRDocumentHandlerV2Test {
         TestHandler handler = handler(Set.of());
         assertThatThrownBy(() -> handler.validateSource(source(false, true))).isInstanceOf(BusinessException.class);
     }
-    @Test void blocksTransactionQuantityDifferentFromOriginalLotQuantity() {
+    @Test void sharedLotAllowsCancellingOnlyTheSourceReceiptQuantity() {
         TestHandler handler = handler(Set.of());
         CancellationSourceData source = source(false, false);
         source.transactionsByHeader().get(1L).get(0).setQuantity(BigDecimal.ONE);
-        assertThatThrownBy(() -> handler.validateSource(source)).isInstanceOf(BusinessException.class);
+        assertThatCode(() -> handler.validateSource(source)).doesNotThrowAnyException();
+    }
+
+    @Test void sharedLotSubtractsReceiptDeltaWithoutOwningWholeMaster() {
+        TestHandler handler = handler(Set.of());
+        CancellationSourceData source = source(false, false);
+        source.lotsById().get(99L).setQuantity(new BigDecimal("30"));
+        source.lotsById().get(99L).setAvailable(new BigDecimal("20"));
+
+        var result = handler.calculateSource(source);
+
+        assertThat(result.getLotMasters()).singleElement().satisfies(lot -> {
+            assertThat(lot.getQuantity()).isEqualByComparingTo("30");
+            assertThat(lot.getAvailable()).isEqualByComparingTo("10");
+        });
     }
 
     @Test void reversesUntouchedReceiptQuantitiesBeforeTimelinePlanning() {
