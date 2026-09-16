@@ -64,7 +64,7 @@ public class InventoryCancellationPlanner {
         result.getItemWarehouseHistories().forEach(history -> rows
                 .computeIfAbsent(history.getItemWarehouseId(), ignored -> new ArrayList<>())
                 .add(Row.newRow(history.getId(), history.getInvHeaderId(), history.getQuantity(), history.getCommand(),
-                        history.getTransDate(), history.getCreateDate(),
+                        history.getTransDate(), history.getCreateDate(), null,
                         headerTimes.get(history.getInvHeaderId()))));
         List<MapSqlParameterSource> updates = new ArrayList<>();
         for (Map.Entry<Long, ItemWarehouseDTO> entry : masters.entrySet()) {
@@ -127,7 +127,7 @@ public class InventoryCancellationPlanner {
         if (masters.isEmpty()) return;
         List<Map<String, Object>> existing = queryByIds(jdbc, """
                 SELECT h.id,h.lot_id,h.inv_header_id,ih.code header_code,
-                       h.quantity,h.command,h.create_date,
+                       h.quantity,h.command,h.unit_cost,h.create_date,
                        COALESCE(ih.trans_date,h.trans_date,h.create_date) movement_date
                 FROM scm_inv_service.lot_history h
                 JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
@@ -146,17 +146,20 @@ public class InventoryCancellationPlanner {
                                 (left, right) -> safe(left).add(safe(right)))));
         result.getLotHistories().forEach(history -> rows.computeIfAbsent(history.getLotId(), ignored -> new ArrayList<>())
                 .add(Row.newRow(history.getId(), history.getInvHeaderId(), history.getQuantity(), history.getCommand(),
-                        history.getTransDate(), history.getCreateDate(),
+                        history.getTransDate(), history.getCreateDate(), history.getUnitCost(),
                         headerTimes.get(history.getInvHeaderId()))));
         List<MapSqlParameterSource> updates = new ArrayList<>();
         for (Map.Entry<Long, LotMasterDTO> entry : masters.entrySet()) {
             BigDecimal available = BigDecimal.ZERO;
+            BigDecimal inventoryValue = BigDecimal.ZERO;
             List<Row> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
             timeline.sort(needsCorrectionOrder(timeline) ? Row.CORRECTION_ORDER : Row.ORDER);
             for (Row row : timeline) {
                 BigDecimal availableBefore = available;
                 BigDecimal sign = increase(row.command) ? BigDecimal.ONE : BigDecimal.ONE.negate();
                 available = available.add(row.quantity.multiply(sign));
+                inventoryValue = inventoryValue.add(
+                        row.quantity.multiply(row.unitCost).multiply(sign));
                 if (available.signum() < 0) {
                     throw new IllegalArgumentException("Hủy chứng từ bị dừng vì tồn lô âm | lotId="
                             + entry.getKey() + "; historyId=" + row.id()
@@ -165,6 +168,11 @@ public class InventoryCancellationPlanner {
                             + "; chiều=" + row.command() + "; số lượng=" + row.quantity()
                             + "; available trước=" + availableBefore + "; available sau=" + available
                             + ". Cần kiểm tra thứ tự ngày, phiếu nguồn và lịch sử của lô này.");
+                }
+                if (inventoryValue.signum() < 0) {
+                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì giá trị tồn lô âm | lotId="
+                            + entry.getKey() + "; historyId=" + row.id()
+                            + "; giá trị sau=" + inventoryValue + "; đơn giá movement=" + row.unitCost());
                 }
                 LotHistoryDTO fresh = newById.get(row.id);
                 if (fresh != null) fresh.setAvailable(available);
@@ -183,7 +191,9 @@ public class InventoryCancellationPlanner {
                         + ". Tổng số lượng hủy GR đang lớn hơn số lượng gốc của lô.");
             }
             entry.getValue().setStatus(available.signum() > 0 ? 1 : 0);
-            entry.getValue().setTotalAmount(available.multiply(safe(entry.getValue().getUnitCost())));
+            entry.getValue().setTotalAmount(inventoryValue);
+            entry.getValue().setUnitCost(available.signum() == 0 ? BigDecimal.ZERO
+                    : inventoryValue.divide(available, MathContext.DECIMAL128));
         }
         add(batches, "UPDATE scm_inv_service.lot_history SET available=:available,modified_date=NOW() WHERE id=:id", updates);
     }
@@ -467,7 +477,7 @@ public class InventoryCancellationPlanner {
     }
 
     private record Row(Long id, Long headerId, String headerCode, BigDecimal quantity,
-                       String command, Instant date, Instant created, boolean fresh)
+                       String command, Instant date, Instant created, BigDecimal unitCost, boolean fresh)
             implements TimelineRow {
         private static final Comparator<Row> ORDER = Comparator.comparing(Row::date,
                 Comparator.nullsLast(Comparator.naturalOrder()))
@@ -488,14 +498,15 @@ public class InventoryCancellationPlanner {
             return new Row(longOf(row.get("id")), longOf(row.get("inv_header_id")),
                     Objects.toString(row.get("header_code"), null), dec(row.get("quantity")),
                     Objects.toString(row.get("command"), ""), instant(row.get("movement_date")),
-                    instant(row.get("create_date")), false);
+                    instant(row.get("create_date")), dec(row.get("unit_cost")), false);
         }
 
         static Row newRow(Long id, Long headerId, BigDecimal qty, String command, Instant date,
-                          Instant created, HeaderTime time) {
+                          Instant created, BigDecimal unitCost, HeaderTime time) {
             return new Row(id, headerId, time == null ? null : time.code, dec(qty), command,
                     time == null ? date : time.date,
-                    created == null ? (time == null ? Instant.MAX : time.created) : created, true);
+                    created == null ? (time == null ? Instant.MAX : time.created) : created,
+                    dec(unitCost), true);
         }
 
         private int cancellationPriority() {

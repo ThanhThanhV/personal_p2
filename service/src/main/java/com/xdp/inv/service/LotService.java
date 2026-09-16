@@ -92,6 +92,12 @@ public class LotService {
         LotMaster entity = lotMasterRepo.getById(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
 
+        if ((dto.getReceiverDate() != null && !Objects.equals(dto.getReceiverDate(), entity.getReceiverDate()))
+                || (dto.getExpiredDate() != null && !Objects.equals(dto.getExpiredDate(), entity.getExpiredDate()))) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.lot_master_protected_date_immutable);
+        }
+
         entity.update(context, dto);
 
         return lotMasterRepo.save(entity);
@@ -1104,15 +1110,24 @@ public class LotService {
         // phân bổ tiếp qua nhiều lô theo đúng thứ tự khi lô đầu không đủ số lượng.
         boolean explicitlySelectedLot = restrictToSelectedLot(pricingMethod);
 
-        List<LotMasterDTO> lotMasterDTOsBy = lotMasterDTOs.stream()
+        List<LotMasterDTO> matchingLots = lotMasterDTOs.stream()
                 .filter(lot -> Optional.ofNullable(lot.getQuantity()).orElse(BigDecimal.ZERO)
                         .compareTo(BigDecimal.ZERO) > 0
                         && (!explicitlySelectedLot || matchesSelectedLot(lot, invTransaction))
                         && matchesStorage(lot, invTransaction))
+                .toList();
+        Instant businessTime = effectiveBusinessTime(invHeader.getTransDate(), context);
+        List<LotMasterDTO> lotMasterDTOsBy = matchingLots.stream()
+                .filter(lot -> !requiresUnexpiredLot(invHeader.getTransaction())
+                        || isNotExpired(lot.getExpiredDate(), businessTime))
                 .sorted(issueComparator(pricingMethod))
                 .toList();
 
         if (ObjectUtils.isEmpty(lotMasterDTOsBy)) {
+            if (!matchingLots.isEmpty()) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.lot_master_expired_not_allowed);
+            }
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
@@ -1217,7 +1232,7 @@ public class LotService {
         return baseProcessUpdateLot(
                 context, showError, infoMessages, invTransactionDTO, pricingMethod,
                 baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
-                invHeader.getTransType(), refResponse
+                invHeader.getTransType(), invHeader.getTransDate(), refResponse
         );
     }
 
@@ -1234,7 +1249,7 @@ public class LotService {
         return baseProcessUpdateLot(
                 context, showError, infoMessages, invTransactionDTO, pricingMethod,
                 baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
-                invHeader.getTransType(), refResponse
+                invHeader.getTransType(), invHeader.getTransDate(), refResponse
         );
     }
 
@@ -1249,21 +1264,29 @@ public class LotService {
             String transCode,
             String transaction,
             String transType,
+            Instant transDate,
             RefTransactionResponse refResponse
     ) {
         BigDecimal remainQuantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
 
-        List<LotMasterDTO> lotMasterDTOsBy = refResponse.getLotMasterDTOs().stream()
+        List<LotMasterDTO> matchingLots = refResponse.getLotMasterDTOs().stream()
                 .filter(lot -> Optional.ofNullable(lot.getQuantity()).orElse(BigDecimal.ZERO)
                         .compareTo(BigDecimal.ZERO) > 0
                         && matchesStorage(lot, invTransactionDTO))
+                .toList();
+        Instant businessTime = effectiveBusinessTime(transDate, context);
+        List<LotMasterDTO> lotMasterDTOsBy = matchingLots.stream()
+                .filter(lot -> !requiresUnexpiredLot(transaction)
+                        || isNotExpired(lot.getExpiredDate(), businessTime))
                 .sorted(issueComparator(pricingMethod))
                 .toList();
 
         if (ObjectUtils.isEmpty(lotMasterDTOsBy)) {
             handleInfoMessages(
                     showError, infoMessages, invTransactionDTO.getCheckId(), "lotMasters",
-                    ValidationCode.lot_master_validate_not_found
+                    matchingLots.isEmpty()
+                            ? ValidationCode.lot_master_validate_not_found
+                            : ValidationCode.lot_master_expired_not_allowed
             );
             return BigDecimal.valueOf(-1);
         }
@@ -1360,7 +1383,7 @@ public class LotService {
         baseProcessUpdateLot(
                 context, showError, infoMessages, baseQuantity, baseUnit,
                 invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
-                invTransactionDTO, inputLotMasterDTOs, refResponse
+                invHeader.getTransDate(), invTransactionDTO, inputLotMasterDTOs, refResponse
         );
     }
 
@@ -1378,7 +1401,7 @@ public class LotService {
         baseProcessUpdateLot(
                 context, showError, infoMessages, baseQuantity, baseUnit,
                 invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
-                invTransactionDTO, inputLotMasterDTOs, refResponse
+                invHeader.getTransDate(), invTransactionDTO, inputLotMasterDTOs, refResponse
         );
     }
 
@@ -1391,6 +1414,7 @@ public class LotService {
             Long headerId,
             String transCode,
             String transaction,
+            Instant transDate,
             InvTransactionDTO invTransactionDTO,
             List<LotMasterDTO> inputLotMasterDTOs,
             RefTransactionResponse refResponse
@@ -1423,6 +1447,16 @@ public class LotService {
                 handleInfoMessages(
                         showError, infoMessages, checkId, "lotMasters",
                         ValidationCode.lot_master_validate_not_found
+                );
+                continue;
+            }
+
+            if (requiresUnexpiredLot(transaction)
+                    && !isNotExpired(currentDTO.getExpiredDate(),
+                    effectiveBusinessTime(transDate, context))) {
+                handleInfoMessages(
+                        showError, infoMessages, checkId, "lotMasters",
+                        ValidationCode.lot_master_expired_not_allowed
                 );
                 continue;
             }
@@ -1558,6 +1592,27 @@ public class LotService {
         return (transaction.getLotId() == null || Objects.equals(lot.getId(), transaction.getLotId()))
                 && (ObjectUtils.isEmpty(transaction.getLotCode())
                 || StringUtils.equalsIgnoreCase(lot.getCode(), transaction.getLotCode()));
+    }
+
+    public static boolean isNotExpired(Instant expiredAt, Instant businessTime) {
+        return expiredAt == null || expiredAt.isAfter(businessTime);
+    }
+
+    static boolean requiresUnexpiredLot(String transaction) {
+        if (transaction == null) return false;
+        if (ApplicationConstants.TransactionType.ADJ_OUT.getValue().equalsIgnoreCase(transaction)) {
+            // Điều chỉnh giảm là lối ra có kiểm soát để tiêu hủy/xử lý tồn hết hạn.
+            return false;
+        }
+        return Stream.concat(
+                        ApplicationConstants.TransactionType.OUTBOUND_TYPES.stream(),
+                        ApplicationConstants.TransactionType.TRANSFER_TYPES.stream())
+                .anyMatch(value -> value.equalsIgnoreCase(transaction));
+    }
+
+    private static Instant effectiveBusinessTime(Instant transDate, RequestContext context) {
+        if (transDate != null) return transDate;
+        return context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
     }
 
     static boolean restrictToSelectedLot(String pricingMethod) {

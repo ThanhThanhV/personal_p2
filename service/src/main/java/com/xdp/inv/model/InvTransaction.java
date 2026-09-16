@@ -11,6 +11,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -55,6 +56,15 @@ public class InvTransaction extends PersistableEntity<Long> {
     Long invHeaderId;
 
     Long lotId;
+
+    /** Snapshot cách cấp lô tại lần lưu dòng; không đọc lại Item khi chứng từ đã duyệt. */
+    @Column(name = "use_manual_lot", nullable = false)
+    @Builder.Default
+    Boolean useManualLot = false;
+
+    /** Catalog được người dùng chọn cho MANUAL; null với AUTO. */
+    @Column(name = "selected_lot_catalog_id")
+    Long selectedLotCatalogId;
 
     @Column(nullable = false)
     Long itemId;
@@ -230,6 +240,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .id(id)
                 .invHeaderId(header.getId())
                 .lotId(lotMaster.getId())
+                .useManualLot(lotMaster.getLotBindingId() != null)
+                .selectedLotCatalogId(lotMaster.getLotCatalogId())
                 .itemId(lotMaster.getItemId())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(pricingMethod))
                 .siteId(lotMaster.getSiteId())
@@ -256,6 +268,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
+                .useManualLot(Boolean.TRUE.equals(transactionDTO.getUseManualLot()))
+                .selectedLotCatalogId(transactionDTO.getSelectedLotCatalogId())
                 .itemId(transactionDTO.getItemId())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(transactionDTO.getPricingMethod()))
                 .siteId(transactionDTO.getSiteId())
@@ -334,6 +348,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.state = dto.getState();
         this.description = dto.getDescription();
         this.lotId = dto.getLotId();
+        this.useManualLot = Boolean.TRUE.equals(dto.getUseManualLot());
+        this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
 
         // Audit
         this.setUpdateBy(context.getRequester());

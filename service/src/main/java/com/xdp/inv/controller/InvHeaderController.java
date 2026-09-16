@@ -484,7 +484,9 @@ public class InvHeaderController {
     }
 
     @PostMapping("/export")
-    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
+    @Operation(
+            summary = "Xuất danh sách chứng từ kho",
+            description = "Xuất dữ liệu Header/Transaction theo bộ lọc. Danh sách Serial không được nhúng vào kết quả này; dùng POST /serial/export hoặc POST /serial/export-by-header để xuất Serial.")
     public ResponseEntity<?> importFromList(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -498,6 +500,9 @@ public class InvHeaderController {
     }
 
     @PostMapping("/export-data")
+    @Operation(
+            summary = "Kết xuất chứng từ kho theo mẫu",
+            description = "Tạo file chứng từ từ Header/Transaction/Lot theo mẫu GR, GI hoặc TRANSFER. Serial được kết xuất riêng qua POST /serial/export-by-header.")
     @ActionMapping(action = Permission.CREATE)
     public ResponseEntity<?> exportData(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

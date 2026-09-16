@@ -26,6 +26,10 @@ import java.util.stream.Stream;
 @Repository
 public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
+    Optional<LotMaster> findByCompanyIdAndLotBindingId(Long companyId, Long lotBindingId);
+
+    Optional<LotMaster> findByCompanyIdAndLotCatalogId(Long companyId, Long lotCatalogId);
+
     Stream<LotMaster> findByCompanyIdAndIdInAndStatus(Long cid, Set<Long> ids, Integer status);
 
     @Query("""

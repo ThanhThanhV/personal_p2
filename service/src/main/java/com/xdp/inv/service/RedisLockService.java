@@ -73,6 +73,17 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:lot_id:%d", cid, lotId);
         }
 
+        public static String lotCatalog(Long cid, Long lotCatalogId) {
+            return String.format("lock:company_id:%d:lot_catalog_id:%d", cid, lotCatalogId);
+        }
+
+        public static String lotBinding(Long cid, Long lotCatalogId, Long itemId,
+                                        Long siteId, Long warehouseId, Long locationId) {
+            return String.format("lock:company_id:%d:lot_binding:%d:%d:%d:%d:%s",
+                    cid, lotCatalogId, itemId, siteId, warehouseId,
+                    locationId == null ? "WAREHOUSE" : "LOCATION-" + locationId);
+        }
+
         public static String invHeader(Long cid, Long headerId) {
             return String.format("lock:company_id:%d:inv_header_id:%d", cid, headerId);
         }

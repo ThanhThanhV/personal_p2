@@ -2,6 +2,7 @@ package com.xdp.inv.handler.import_data;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -16,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class AbstractImportHandlerUnitValidationTest {
 
@@ -43,6 +46,22 @@ class AbstractImportHandlerUnitValidationTest {
 
         assertThat(unitErrors(errors, row.getCheckId())).singleElement()
                 .satisfies(error -> assertThat(error.getMessage()).isNotBlank());
+    }
+
+    @Test
+    void importRoutesSerialLifecycleForReceiptIssueAndTransfer() {
+        ExposedImportHandler handler = new ExposedImportHandler();
+        SerialFacade facade = mock(SerialFacade.class);
+        RequestContext context = RequestContext.of(1L, "test");
+        InvHeaderDTO gr = InvHeaderDTO.builder().id(1L).transaction("GR").build();
+        InvHeaderDTO gi = InvHeaderDTO.builder().id(2L).transaction("GI").build();
+        InvHeaderDTO transfer = InvHeaderDTO.builder().id(3L).transaction("TRANSFER").build();
+
+        handler.routeSerialDrafts(facade, context, List.of(gr, gi, transfer));
+
+        verify(facade).create(context, gr);
+        verify(facade).create(context, gi);
+        verify(facade).create(context, transfer);
     }
 
     private List<InfoMessageDTO> unitErrors(ImportErrors errors, Long checkId) {
@@ -97,6 +116,15 @@ class AbstractImportHandlerUnitValidationTest {
             InvHeaderDTO header = new InvHeaderDTO();
             header.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
             validateImportRecord(header, row, references, errors);
+        }
+
+        void routeSerialDrafts(
+                SerialFacade facade,
+                RequestContext context,
+                List<InvHeaderDTO> headers
+        ) {
+            this.serialFacade = facade;
+            createSerialDrafts(context, headers);
         }
     }
 }

@@ -9,8 +9,13 @@ import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
+import com.xdp.inv.serial.domain.SerialAction;
+import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,6 +101,33 @@ class TransferSerialHandlerLifecycleTest {
             assertThat(history.getState()).isEqualTo("DRAFT");
             assertThat(history.getToWarehouseId()).isNotNull();
         });
+    }
+
+    @Test
+    void importDieuChuyenGiuDungDanhSachSerialDichDanh() {
+        TransferPair pair = pair(1L, 2L, 11L, 21L, 1);
+        SerialInventory inventory = inventory(101L, 201L, pair.source());
+        SerialDTO requested = SerialDTO.builder().serialCode("SN-001")
+                .transactionCheckId(11L).build();
+        when(planningService.load(CONTEXT, HEADER_ID))
+                .thenReturn(new TransferPlan(List.of(pair)));
+        when(selectionService.selectRequestedByTransferLots(
+                CONTEXT, List.of(pair.source()), List.of(requested)))
+                .thenReturn(Map.of(pair.source().getId(), List.of(inventory)));
+        InvHeaderDTO header = InvHeaderDTO.builder().id(HEADER_ID)
+                .transaction("TRANSFER").serials(List.of(requested)).build();
+
+        draftService.handle(new SerialCommand(
+                CONTEXT, header, SerialOperation.TRANSFER, SerialAction.CREATE));
+
+        verify(selectionService).selectRequestedByTransferLots(
+                CONTEXT, List.of(pair.source()), List.of(requested));
+        verify(selectionService, never()).selectByLots(CONTEXT, List.of(pair.source()));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SerialTransaction>> captor = ArgumentCaptor.forClass(List.class);
+        verify(reservationSupport).reserveOutbound(eq(CONTEXT), captor.capture());
+        assertThat(captor.getValue()).singleElement()
+                .satisfies(value -> assertThat(value.getSerialId()).isEqualTo(201L));
     }
 
     @Test

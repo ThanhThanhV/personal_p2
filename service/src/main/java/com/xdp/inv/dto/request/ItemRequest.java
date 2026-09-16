@@ -59,8 +59,14 @@ public class ItemRequest implements Serializable {
     String pricingMethod;
 
     @Builder.Default
-    @Schema(description = "Hàng hóa có quản lý lô nghiệp vụ hay không")
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot")
     Boolean lotManaged = false;
+
+    @Builder.Default
+    @Schema(description = "Bật để bắt buộc chọn mã lô trong danh mục khi nhập kho; "
+            + "tắt để hệ thống tự sinh mã lô như hiện tại. Có thể thay đổi tự do và không ảnh hưởng dữ liệu đã duyệt.",
+            defaultValue = "false")
+    Boolean useManualLot = false;
 
     @Schema(description = "Vật tư/hàng hóa loại")
     String itemType;

@@ -217,6 +217,18 @@ public class ApplicationConstants extends Constants {
         PERCENT    // Tách theo tỷ lệ phần trăm
     }
 
+    public enum LotCatalogState {
+        DRAFT,
+        ACTIVE,
+        CLOSED,
+        INACTIVE
+    }
+
+    public enum LotBindingLevel {
+        WAREHOUSE,
+        LOCATION
+    }
+
     public enum AuditRole {
         admin, member
     }
@@ -1884,6 +1896,19 @@ public class ApplicationConstants extends Constants {
         stock_card_report_request_required("14023", "stock_card_report.request.required", "stock_card_report.request.required"),
         stock_card_report_from_date_required("14024", "stock_card_report.from_date.required", "stock_card_report.from_date.required"),
         stock_card_report_to_date_required("14025", "stock_card_report.to_date.required", "stock_card_report.to_date.required"),
+
+        // Manual Lot Catalog
+        lot_policy_manual_catalog_required("14501", "lot.policy.manual.catalog.required", "lot.policy.manual.catalog.required"),
+        lot_policy_catalog_not_eligible("14502", "lot.policy.catalog.not_eligible", "lot.policy.catalog.not_eligible"),
+        lot_catalog_invalid_period("14503", "lot.catalog.invalid_period", "lot.catalog.invalid_period"),
+        lot_catalog_duplicate_code("14504", "lot.catalog.duplicate_code", "lot.catalog.duplicate_code"),
+        lot_catalog_invalid_state_transition("14505", "lot.catalog.invalid_state_transition", "lot.catalog.invalid_state_transition"),
+        lot_catalog_used_identity_immutable("14506", "lot.catalog.used_identity_immutable", "lot.catalog.used_identity_immutable"),
+        lot_catalog_invalid_status_filter("14507", "lot.catalog.invalid_status_filter", "lot.catalog.invalid_status_filter"),
+        lot_catalog_expiry_amendment_requires_used_lot("14508", "lot.catalog.expiry_amendment.requires_used_lot", "lot.catalog.expiry_amendment.requires_used_lot"),
+        lot_catalog_invalid_expiry_amendment("14509", "lot.catalog.invalid_expiry_amendment", "lot.catalog.invalid_expiry_amendment"),
+        lot_master_protected_date_immutable("14510", "lot.master.protected_date_immutable", "lot.master.protected_date_immutable"),
+        lot_master_expired_not_allowed("14511", "lot.master.expired_not_allowed", "lot.master.expired_not_allowed"),
         ;
 
 

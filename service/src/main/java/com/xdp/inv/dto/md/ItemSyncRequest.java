@@ -55,8 +55,11 @@ public class ItemSyncRequest {
     @Builder.Default
     String pricingMethod = ApplicationConstants.PricingMethod.LIFO.name();
     @Builder.Default
-    @Schema(description = "Hàng hóa có quản lý lô nghiệp vụ hay không")
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot")
     Boolean lotManaged = false;
+    @Builder.Default
+    @Schema(description = "Bắt buộc chọn lô danh mục khi nhập kho; false dùng cơ chế tự sinh lô")
+    Boolean useManualLot = false;
     @Schema(description = "Giá tiêu chuẩn bắt buộc khi pricingMethod là STANDARD_COST")
     BigDecimal standardCost;
     @Schema(description = "Mã đối tượng / Mã giao dịch")

@@ -533,6 +533,7 @@ public class ItemService {
                 dto.setTagType(entity.getTagType());
                 dto.setTags(entity.getTags());
                 dto.setLotManaged(Boolean.TRUE.equals(entity.getLotManaged()));
+                dto.setUseManualLot(Boolean.TRUE.equals(entity.getUseManualLot()));
             }
         });
     }
