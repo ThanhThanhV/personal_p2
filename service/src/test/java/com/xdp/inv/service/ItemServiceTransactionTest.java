@@ -5,11 +5,7 @@ import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemStandardCostHistory;
-import com.xdp.inv.repository.ItemAttributeRepo;
-import com.xdp.inv.repository.ItemExchangeRepo;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.EntityReferenceResolver;
@@ -52,9 +48,11 @@ class ItemServiceTransactionTest {
     private final ItemClient itemClient = mock(ItemClient.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final RedisLockService redisLockService = mock(RedisLockService.class);
+    private final CommonSyncErrorLogRepo commonSyncErrorLogRepo = mock(CommonSyncErrorLogRepo.class);
     private final ItemService service = new ItemService(
             itemRepo,
             itemStandardCostHistoryRepo,
+            commonSyncErrorLogRepo,
             exchangeRepo,
             categoryService,
             mock(CategoryInfoService.class),
