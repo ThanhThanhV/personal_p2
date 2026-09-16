@@ -12,11 +12,7 @@ import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.observer.event.ItemChangeEvent;
-import com.xdp.inv.repository.ItemAttributeRepo;
-import com.xdp.inv.repository.ItemExchangeRepo;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.EntityReferenceResolver;
@@ -62,6 +58,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
@@ -82,6 +80,7 @@ public class ItemService {
 
     private final ItemRepo itemRepo;
     private final ItemStandardCostHistoryRepo itemStandardCostHistoryRepo;
+    private final CommonSyncErrorLogRepo commonSyncErrorLogRepo;
     private final ItemExchangeRepo exchangeRepo;
     private final CategoryService categoryService;
     private final CategoryInfoService categoryInfoService;
@@ -1846,6 +1845,15 @@ public class ItemService {
                 if (!attrMap.isEmpty()) itemInfo.put("attributes", attrMap);
             } catch (Exception ex) {
                 log.warn("sendItemEvent: enrich attributes lỗi item {}: {}", item.getId(), ex.getMessage());
+
+                commonSyncErrorLogRepo.save(CommonSyncErrorLog.builder()
+                        .syncType(action)
+                        .referenceId(String.valueOf(item.getId()))
+                        .referenceCode(item.getCode())
+                        .description("sendItemEvent: enrich attributes lỗi item")
+                        .errorMessage(ex.getMessage())
+                        .stackTrace(getStackTrace(ex))
+                        .build());
             }
             payload.put("item", itemInfo);
             payload.put("action", action);
@@ -1860,6 +1868,15 @@ public class ItemService {
             log.debug("Published item event: {} for item: {}", action, item.getId());
         } catch (Exception e) {
             log.error("Failed to send item event for item: {}", item.getId(), e);
+
+            commonSyncErrorLogRepo.save(CommonSyncErrorLog.builder()
+                    .syncType(action)
+                    .referenceId(String.valueOf(item.getId()))
+                    .referenceCode(item.getCode())
+                    .description("Failed to send item event for item")
+                    .errorMessage(e.getMessage())
+                    .stackTrace(getStackTrace(e))
+                    .build());
             // Don't throw exception - event publishing should not break main flow
         }
     }
@@ -1981,6 +1998,12 @@ public class ItemService {
         Set<Long> itemIds = itemWarehouses.stream().map(ItemWarehouse::getItemId).collect(Collectors.toSet());
 
         return itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds);
+    }
+
+    private String getStackTrace(Exception e) {
+        StringWriter sw = new StringWriter();
+        e.printStackTrace(new PrintWriter(sw));
+        return sw.toString();
     }
 
 }
