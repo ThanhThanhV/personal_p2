@@ -17,6 +17,8 @@ import java.util.Optional;
 public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
     Optional<LotCatalog> findByCompanyIdAndId(Long companyId, Long id);
 
+    Optional<LotCatalog> findByCompanyIdAndNormalizedCode(Long companyId, String normalizedCode);
+
     boolean existsByCompanyIdAndNormalizedCodeAndIdNot(
             Long companyId, String normalizedCode, Long excludedId);
 
@@ -25,13 +27,10 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
             WHERE c.companyId = :companyId
               AND (:keyword IS NULL OR UPPER(c.code) LIKE UPPER(CONCAT('%', :keyword, '%'))
                    OR UPPER(COALESCE(c.name, '')) LIKE UPPER(CONCAT('%', :keyword, '%')))
-              AND (:filterStates = false OR c.state IN :states)
               AND (:filterStatuses = false OR c.status IN :statuses)
             """)
     Page<LotCatalog> search(@Param("companyId") Long companyId,
                             @Param("keyword") String keyword,
-                            @Param("filterStates") boolean filterStates,
-                            @Param("states") List<String> states,
                             @Param("filterStatuses") boolean filterStatuses,
                             @Param("statuses") List<Integer> statuses,
                             Pageable pageable);
@@ -43,42 +42,34 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
     @Query("""
             SELECT new com.xdp.inv.dto.response.EligibleLotCatalogResponse(
                 c.id, c.code, c.name, c.validFrom, c.validTo,
-                CASE WHEN b.id IS NULL THEN 'UNUSED'
-                     WHEN :locationId IS NULL THEN 'MATCHED'
-                     WHEN lb.id IS NULL THEN 'WAREHOUSE_MATCHED'
-                     ELSE 'LOCATION_MATCHED' END,
+                CASE WHEN b.id IS NULL THEN 'UNUSED' ELSE 'MATCHED' END,
                 lm.id,
-                CASE WHEN lb.id IS NULL THEN b.bindingLevel ELSE lb.bindingLevel END,
-                b.id, lb.id, lb.locationId)
+                b.bindingLevel,
+                CASE WHEN b.bindingLevel = 'WAREHOUSE' THEN b.id ELSE NULL END,
+                CASE WHEN b.bindingLevel = 'LOCATION' THEN b.id ELSE NULL END,
+                b.locationId)
             FROM LotCatalog c
             LEFT JOIN LotBinding b ON b.companyId = :companyId
                 AND b.lotCatalogId = c.id
-                AND b.bindingLevel = 'WAREHOUSE'
                 AND b.itemId = :itemId
                 AND b.siteId = :siteId
                 AND b.warehouseId = :warehouseId
                 AND b.state = 'ACTIVE' AND b.status = 1
+                AND ((:locationId IS NULL AND b.bindingLevel = 'WAREHOUSE' AND b.locationId IS NULL)
+                  OR (:locationId IS NOT NULL AND b.bindingLevel = 'LOCATION' AND b.locationId = :locationId))
             LEFT JOIN LotMaster lm ON lm.companyId = :companyId
                 AND lm.lotBindingId = b.id AND lm.status = 1
-            LEFT JOIN LotBinding lb ON lb.companyId = :companyId
-                AND lb.parentBindingId = b.id
-                AND lb.bindingLevel = 'LOCATION'
-                AND lb.locationId = :locationId
-                AND lb.state = 'ACTIVE' AND lb.status = 1
             WHERE c.companyId = :companyId
-              AND c.state = 'ACTIVE' AND c.status = 1
+              AND c.status = 1
               AND c.validFrom <= :businessTime
               AND c.validTo > :businessTime
               AND (c.expiredAt IS NULL OR c.expiredAt > :businessTime)
-              AND NOT EXISTS (
+              AND (b.id IS NOT NULL OR NOT EXISTS (
                     SELECT other.id FROM LotBinding other
                     WHERE other.companyId = :companyId
                       AND other.lotCatalogId = c.id
-                      AND other.bindingLevel = 'WAREHOUSE'
                       AND other.state = 'ACTIVE' AND other.status = 1
-                      AND (other.itemId <> :itemId OR other.siteId <> :siteId
-                           OR other.warehouseId <> :warehouseId)
-              )
+              ))
             ORDER BY c.validFrom, c.code
             """)
     List<EligibleLotCatalogResponse> findEligible(

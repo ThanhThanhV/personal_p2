@@ -1698,7 +1698,8 @@ public class InvHeaderService {
                                 && transaction.getWarehouseId() != null) {
                             lockKeySet.add(RedisLockService.LockKeyBuilder.lotBinding(
                                     context.getCompanyId(), transaction.getSelectedLotCatalogId(),
-                                    transaction.getItemId(), transaction.getSiteId(), transaction.getWarehouseId()));
+                                    transaction.getItemId(), transaction.getSiteId(), transaction.getWarehouseId(),
+                                    transaction.getLocationId()));
                         }
                     });
 

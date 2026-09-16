@@ -4,10 +4,12 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.custom.AvailabilityRequest;
@@ -28,6 +30,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,6 +48,7 @@ class SerialInventorySelectionSupportTest {
     @Mock InvTransactionRepo transactionRepository;
     @Mock ItemRepo itemRepository;
     @Mock LotTransactionRepo lotTransactionRepository;
+    @Mock LotMasterRepo lotMasterRepository;
     @Mock SerialInventoryCustomRepo customRepository;
     @Mock SerialRepo serialRepository;
     @Mock SerialInventoryRepo serialInventoryRepository;
@@ -56,7 +60,7 @@ class SerialInventorySelectionSupportTest {
         SerialTransactionSupport transactionSupport = new SerialTransactionSupport(
                 transactionRepository, itemRepository);
         support = new SerialInventorySelectionSupport(
-                transactionSupport, lotTransactionRepository, customRepository,
+                transactionSupport, lotTransactionRepository, lotMasterRepository, customRepository,
                 serialRepository, serialInventoryRepository);
     }
 
@@ -293,9 +297,111 @@ class SerialInventorySelectionSupportTest {
                 exception.getCode());
     }
 
+    @Test
+    void dieuChuyenGiuDungSerialDichDanhTaiSourceLot() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).invHeaderId(100L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.ONE).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        LotTransaction source = lot(401L, 200L, 40L, 1);
+        Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
+                .serialCode("SN001").state("ACTIVE").build();
+        SerialInventory inventory = inventory(501L, 40L);
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                137L, Set.of("SN001"))).thenReturn(List.of(serial));
+        when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
+                137L, Set.of(1_501L))).thenReturn(List.of(inventory));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(137L, 100L))
+                .thenReturn(Stream.of(transaction));
+        when(itemRepository.findAllByCompanyIdAndIdIn(137L, Set.of(300L)))
+                .thenReturn(List.of(item));
+        when(lotMasterRepository.findAllByCompanyIdAndIdIn(137L, Set.of(40L)))
+                .thenReturn(List.of(LotMaster.builder().id(40L).companyId(137L)
+                        .code("LOT-40").build()));
+        SerialDTO requested = SerialDTO.builder().itemCode(" item-01 ")
+                .serialCode(" sn001 ").lotCode(" lot-40 ")
+                .transactionCheckId(200L).build();
+
+        Map<Long, List<SerialInventory>> result = support.selectRequestedByTransferLots(
+                CONTEXT, List.of(source), List.of(requested));
+
+        assertThat(result.get(401L)).containsExactly(inventory);
+        assertThat(requested.getItemCode()).isEqualTo("ITEM-01");
+        assertThat(requested.getSerialCode()).isEqualTo("SN001");
+        assertThat(requested.getLotCode()).isEqualTo("LOT-40");
+    }
+
+    @Test
+    void dieuChuyenTuChoiSerialCuaHangHoaKhac() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).invHeaderId(100L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.ONE).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        LotTransaction source = lot(401L, 200L, 40L, 1);
+        Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(999L)
+                .serialCode("SN-WRONG").state("ACTIVE").build();
+        SerialInventory inventory = SerialInventory.builder()
+                .id(501L).companyId(137L).serialId(1_501L).itemId(999L)
+                .lotId(40L).siteId(10L).warehouseId(20L).locationId(30L)
+                .quantity(BigDecimal.ONE).state("AVAILABLE").build();
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                137L, Set.of("SN-WRONG"))).thenReturn(List.of(serial));
+        when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
+                137L, Set.of(1_501L))).thenReturn(List.of(inventory));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(137L, 100L))
+                .thenReturn(Stream.of(transaction));
+        when(itemRepository.findAllByCompanyIdAndIdIn(137L, Set.of(300L)))
+                .thenReturn(List.of(item));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> support.selectRequestedByTransferLots(
+                        CONTEXT, List.of(source), List.of(SerialDTO.builder()
+                                .itemCode("ITEM-01").serialCode("SN-WRONG")
+                                .transactionCheckId(200L).build())));
+
+        assertEquals(ValidationCode.serial_validate_selection_item_mismatch.getCode(),
+                exception.getCode());
+    }
+
+    @Test
+    void dieuChuyenTuChoiSerialKhongThuocLotNguoiDungGui() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(200L).invHeaderId(100L).companyId(137L).itemId(300L)
+                .quantity(BigDecimal.ONE).build();
+        Item item = Item.builder().id(300L).code("ITEM-01").companyId(137L)
+                .serialRequired(true).build();
+        LotTransaction source = lot(401L, 200L, 40L, 1);
+        Serial serial = Serial.builder().id(1_501L).companyId(137L).itemId(300L)
+                .serialCode("SN001").state("ACTIVE").build();
+        SerialInventory inventory = inventory(501L, 40L);
+        when(serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
+                137L, Set.of("SN001"))).thenReturn(List.of(serial));
+        when(serialInventoryRepository.findByCompanyIdAndSerialIdIn(
+                137L, Set.of(1_501L))).thenReturn(List.of(inventory));
+        when(lotMasterRepository.findAllByCompanyIdAndIdIn(137L, Set.of(40L)))
+                .thenReturn(List.of(LotMaster.builder().id(40L).companyId(137L)
+                        .code("LOT-40").build()));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(137L, 100L))
+                .thenReturn(Stream.of(transaction));
+        when(itemRepository.findAllByCompanyIdAndIdIn(137L, Set.of(300L)))
+                .thenReturn(List.of(item));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> support.selectRequestedByTransferLots(
+                        CONTEXT, List.of(source), List.of(SerialDTO.builder()
+                                .itemCode("ITEM-01").serialCode("SN001")
+                                .lotCode("LOT-OTHER").transactionCheckId(200L).build())));
+
+        assertEquals(ValidationCode.serial_validate_selection_position_mismatch.getCode(),
+                exception.getCode());
+    }
+
     private LotTransaction lot(Long id, Long transactionId, Long lotId, int quantity) {
         return LotTransaction.builder()
-                .id(id).companyId(137L).invTransactionId(transactionId).itemId(300L)
+                .id(id).companyId(137L).invHeaderId(100L)
+                .invTransactionId(transactionId).itemId(300L)
                 .lotId(lotId).siteId(10L).warehouseId(20L).locationId(30L)
                 .quantity(BigDecimal.valueOf(quantity)).build();
     }

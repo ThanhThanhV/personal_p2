@@ -38,14 +38,12 @@ class ManualLotReceiptResolverTest {
     @Mock LotCatalogRepo catalogRepo;
     @Mock LotBindingRepo bindingRepo;
     @Mock LotMasterRepo lotMasterRepo;
-    @Mock LotLocationBindingService locationBindingService;
 
     ManualLotReceiptResolver resolver;
 
     @BeforeEach
     void setUp() {
-        resolver = new ManualLotReceiptResolver(
-                catalogRepo, bindingRepo, lotMasterRepo, locationBindingService);
+        resolver = new ManualLotReceiptResolver(catalogRepo, bindingRepo, lotMasterRepo);
     }
 
     @Test
@@ -88,9 +86,9 @@ class ManualLotReceiptResolverTest {
         Instant transactionTime = Instant.parse("2026-09-15T08:00:00Z");
         LotCatalog catalog = LotCatalog.builder().id(50L).companyId(1L).code("LOT-SEP")
                 .validFrom(transactionTime.minusSeconds(60)).validTo(transactionTime.plusSeconds(60))
-                .state("ACTIVE").status(1).build();
+                .status(1).build();
         LotBinding binding = LotBinding.builder().id(60L).companyId(1L).lotCatalogId(50L)
-                .itemId(10L).siteId(20L).warehouseId(30L).bindingLevel("WAREHOUSE")
+                .itemId(10L).siteId(20L).warehouseId(30L).locationId(40L).bindingLevel("LOCATION")
                 .state("ACTIVE").status(1).build();
         LotMaster existing = LotMaster.builder().id(70L).companyId(1L).code("LOT-SEP")
                 .lotCatalogId(50L).lotBindingId(60L).itemId(10L).siteId(20L).warehouseId(30L)
@@ -101,8 +99,8 @@ class ManualLotReceiptResolverTest {
         when(catalogRepo.findEligible(1L, 10L, 20L, 30L, 40L, transactionTime)).thenReturn(List.of(
                 new EligibleLotCatalogResponse(50L, "LOT-SEP", null, catalog.getValidFrom(), catalog.getValidTo(),
                         "MATCHED", 70L, "WAREHOUSE")));
-        when(bindingRepo.findByCompanyIdAndLotCatalogIdAndItemIdAndSiteIdAndWarehouseIdAndBindingLevelAndStatus(
-                1L, 50L, 10L, 20L, 30L, "WAREHOUSE", 1)).thenReturn(Optional.of(binding));
+        when(bindingRepo.findExactActive(
+                1L, 50L, 10L, 20L, 30L, 40L, "LOCATION")).thenReturn(Optional.of(binding));
         when(bindingRepo.save(any(LotBinding.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(lotMasterRepo.findByCompanyIdAndLotBindingId(1L, 60L)).thenReturn(Optional.of(existing));
         InvTransactionDTO transaction = InvTransactionDTO.builder().id(80L).itemId(10L).siteId(20L)
@@ -121,8 +119,6 @@ class ManualLotReceiptResolverTest {
         assertThat(transaction.getLotId()).isEqualTo(70L);
         assertThat(transaction.getLotCode()).isEqualTo("LOT-SEP");
         assertThat(result.movement().getAvailable()).isEqualByComparingTo("20");
-        verify(locationBindingService).recordReceiptBinding(
-                any(RequestContext.class), eq(binding), eq(40L), eq(80L));
     }
 
     private static LotMasterDTO.LotMasterDTOBuilder<?, ?> baseLot() {

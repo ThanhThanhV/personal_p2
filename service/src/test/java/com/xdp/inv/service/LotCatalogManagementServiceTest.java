@@ -53,7 +53,7 @@ class LotCatalogManagementServiceTest {
 
         var result = service.create(RequestContext.of(1L, "tester"), request);
 
-        assertThat(result.code()).isEqualTo("lot-01");
+        assertThat(result.code()).isEqualTo("LOT-01");
         assertThat(result.validFrom()).isEqualTo(Instant.parse("2026-09-15T08:15:00Z"));
         assertThat(result.validTo()).isEqualTo(Instant.parse("2026-10-15T08:15:00Z"));
     }
@@ -79,9 +79,13 @@ class LotCatalogManagementServiceTest {
     }
 
     @Test
-    void closedCatalogCannotBeReactivated() {
-        assertThatThrownBy(() -> LotCatalogManagementService.validateTransition("CLOSED", "ACTIVE"))
-                .isInstanceOf(BusinessException.class);
+    void codeWithWhitespaceUnicodeOrSpecialCharactersIsRejected() {
+        for (String invalidCode : List.of("LOT 01", "LÔ-01", "LOT@01")) {
+            LotCatalogRequest invalid = request();
+            invalid.setCode(invalidCode);
+            assertThatThrownBy(() -> service.create(RequestContext.of(1L, "tester"), invalid))
+                    .isInstanceOf(BusinessException.class);
+        }
     }
 
     @Test
@@ -90,12 +94,12 @@ class LotCatalogManagementServiceTest {
                 .id(10L).companyId(1L).code("lot-01").normalizedCode("LOT-01")
                 .validFrom(Instant.parse("2026-09-15T08:15:00Z"))
                 .validTo(Instant.parse("2026-10-15T08:15:00Z"))
-                .state("ACTIVE").build();
+                .status(1).build();
         when(catalogRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(existing));
         when(bindingRepo.existsByCompanyIdAndLotCatalogId(1L, 10L)).thenReturn(true);
         LotCatalogRequest request = request();
         request.setValidTo(Instant.parse("2026-11-15T08:15:00Z"));
-        request.setState("ACTIVE");
+        request.setStatus(1);
 
         assertThatThrownBy(() -> service.update(RequestContext.of(1L, "tester"), 10L, request))
                 .isInstanceOf(BusinessException.class);
@@ -104,41 +108,26 @@ class LotCatalogManagementServiceTest {
     @Test
     void searchMergesSingleAndMultiValueFiltersWithoutDuplicates() {
         Pageable pageable = Pageable.unpaged();
-        when(catalogRepo.search(eq(1L), eq("LOT"), eq(true),
-                eq(List.of("ACTIVE", "DRAFT")), eq(true), eq(List.of(1, 0)), eq(pageable)))
+        when(catalogRepo.search(eq(1L), eq("LOT"), eq(true), eq(List.of(1, 0)), eq(pageable)))
                 .thenReturn(Page.empty());
 
-        service.search(RequestContext.of(1L, "tester"), " LOT ",
-                "active", List.of("DRAFT", "ACTIVE"), 1, List.of(0, 1), pageable);
+        service.search(RequestContext.of(1L, "tester"), " LOT ", 1, List.of(0, 1), pageable);
 
-        verify(catalogRepo).search(1L, "LOT", true,
-                List.of("ACTIVE", "DRAFT"), true, List.of(1, 0), pageable);
+        verify(catalogRepo).search(1L, "LOT", true, List.of(1, 0), pageable);
     }
 
     @Test
-    void searchRejectsUnknownStateInsideMultiValueFilter() {
+    void searchRejectsUnknownStatusInsideMultiValueFilter() {
         assertThatThrownBy(() -> service.search(RequestContext.of(1L, "tester"), null,
-                null, List.of("ACTIVE", "UNKNOWN"), null, null, Pageable.unpaged()))
+                null, List.of(1, 99), Pageable.unpaged()))
                 .isInstanceOf(BusinessException.class);
     }
 
     @Test
-    void createOnlyAcceptsDraftOrActiveInitialState() {
-        LotCatalogRequest inactive = request();
-        inactive.setState("INACTIVE");
-        LotCatalogRequest closed = request();
-        closed.setState("CLOSED");
-
-        assertThatThrownBy(() -> service.create(RequestContext.of(1L, "tester"), inactive))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.create(RequestContext.of(1L, "tester"), closed))
-                .isInstanceOf(BusinessException.class);
-    }
-
-    @Test
-    void searchOnlyAcceptsRecordStatusZeroOrOne() {
-        assertThatThrownBy(() -> service.search(RequestContext.of(1L, "tester"), null,
-                null, null, null, List.of(1, 99), Pageable.unpaged()))
+    void createOnlyAcceptsStatusZeroOrOne() {
+        LotCatalogRequest request = request();
+        request.setStatus(2);
+        assertThatThrownBy(() -> service.create(RequestContext.of(1L, "tester"), request))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -157,12 +146,12 @@ class LotCatalogManagementServiceTest {
                 .id(10L).companyId(1L).code("lot-01").normalizedCode("LOT-01")
                 .validFrom(Instant.parse("2026-09-15T08:15:00Z"))
                 .validTo(Instant.parse("2026-10-15T08:15:00Z"))
-                .state("ACTIVE").build();
+                .status(1).build();
         when(catalogRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(existing));
         when(bindingRepo.existsByCompanyIdAndLotCatalogId(1L, 10L)).thenReturn(true);
         LotCatalogRequest changed = request();
         changed.setCode("LOT-CHANGED");
-        changed.setState("ACTIVE");
+        changed.setStatus(1);
 
         assertThatThrownBy(() -> service.update(RequestContext.of(1L, "tester"), 10L, changed))
                 .isInstanceOf(BusinessException.class);
@@ -174,12 +163,12 @@ class LotCatalogManagementServiceTest {
                 .id(10L).companyId(1L).code("lot-01").normalizedCode("LOT-01")
                 .validFrom(Instant.parse("2026-09-15T08:15:00Z"))
                 .validTo(Instant.parse("2026-10-15T08:15:00Z"))
-                .state("ACTIVE").build();
+                .status(1).build();
         when(catalogRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(existing));
         when(bindingRepo.existsByCompanyIdAndLotCatalogId(1L, 10L)).thenReturn(true);
         LotCatalogRequest changedCase = request();
         changedCase.setCode("LOT-01");
-        changedCase.setState("ACTIVE");
+        changedCase.setStatus(1);
 
         assertThatThrownBy(() -> service.update(
                 RequestContext.of(1L, "tester"), 10L, changedCase))

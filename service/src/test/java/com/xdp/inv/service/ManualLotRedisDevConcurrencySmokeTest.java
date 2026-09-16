@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
@@ -24,13 +24,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Smoke test opt-in với hai Redisson client thật, tương đương hai pod duyệt hai
  * GR cùng catalog/binding. Không truy cập database và không để lại lock sau test.
  */
-@EnabledIfSystemProperty(named = "manual.lot.redis.address", matches = ".+")
+@EnabledIf("redisConfigured")
 class ManualLotRedisDevConcurrencySmokeTest {
 
     @Test
     void twoClientsSerializeManualLotReceipts() throws Exception {
-        String address = System.getProperty("manual.lot.redis.address");
-        int database = Integer.getInteger("manual.lot.redis.database", 2);
+        String address = setting("manual.lot.redis.address", "MANUAL_LOT_REDIS_ADDRESS");
+        int database = integerSetting(
+                "manual.lot.redis.database", "MANUAL_LOT_REDIS_DATABASE", 2);
+        long companyId = longSetting(
+                "manual.lot.company-id", "MANUAL_LOT_COMPANY_ID", 137L);
         RedissonClient firstClient = client(address, database);
         RedissonClient secondClient = client(address, database);
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -39,9 +42,9 @@ class ManualLotRedisDevConcurrencySmokeTest {
             RedisLockService secondService = new RedisLockService(secondClient);
             long uniqueCatalog = System.nanoTime();
             List<String> keys = List.of(
-                    RedisLockService.LockKeyBuilder.lotCatalog(1L, uniqueCatalog),
+                    RedisLockService.LockKeyBuilder.lotCatalog(companyId, uniqueCatalog),
                     RedisLockService.LockKeyBuilder.lotBinding(
-                            1L, uniqueCatalog, 100L, 200L, 300L));
+                            companyId, uniqueCatalog, 100L, 200L, 300L, null));
             CountDownLatch firstEntered = new CountDownLatch(1);
             CountDownLatch releaseFirst = new CountDownLatch(1);
             AtomicReference<BigDecimal> quantity = new AtomicReference<>(BigDecimal.ZERO);
@@ -86,6 +89,26 @@ class ManualLotRedisDevConcurrencySmokeTest {
         Config config = new Config();
         config.useSingleServer().setAddress(address).setDatabase(database);
         return Redisson.create(config);
+    }
+
+    static boolean redisConfigured() {
+        String address = setting("manual.lot.redis.address", "MANUAL_LOT_REDIS_ADDRESS");
+        return address != null && !address.isBlank();
+    }
+
+    private static String setting(String property, String environment) {
+        String value = System.getProperty(property);
+        return value != null && !value.isBlank() ? value : System.getenv(environment);
+    }
+
+    private static int integerSetting(String property, String environment, int defaultValue) {
+        String value = setting(property, environment);
+        return value == null || value.isBlank() ? defaultValue : Integer.parseInt(value);
+    }
+
+    private static long longSetting(String property, String environment, long defaultValue) {
+        String value = setting(property, environment);
+        return value == null || value.isBlank() ? defaultValue : Long.parseLong(value);
     }
 
     private static void await(CountDownLatch latch) {

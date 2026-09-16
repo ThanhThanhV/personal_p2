@@ -12,14 +12,13 @@ public record EligibleLotCatalogResponse(
         @Schema(description = "Tên mã lô") String name,
         @Schema(description = "Bắt đầu hiệu lực, bao gồm") Instant validFrom,
         @Schema(description = "Kết thúc hiệu lực, loại trừ") Instant validTo,
-        @Schema(description = "UNUSED: chưa dùng; MATCHED: đúng Warehouse khi không lọc Location; "
-                + "WAREHOUSE_MATCHED: đúng Warehouse nhưng chưa có Location; LOCATION_MATCHED: đúng cả Location",
-                allowableValues = {"UNUSED", "MATCHED", "WAREHOUSE_MATCHED", "LOCATION_MATCHED"}) String usageStatus,
-        @Schema(description = "LotMaster hiện có khi catalog đã bind Warehouse") Long lotId,
-        @Schema(description = "Cấp binding khớp sâu nhất", allowableValues = {"WAREHOUSE", "LOCATION"}) String bindingLevel,
-        @Schema(description = "ID binding cấp Warehouse; null khi catalog chưa dùng") Long warehouseBindingId,
-        @Schema(description = "ID binding cấp Location; chỉ có khi khớp đúng location") Long locationBindingId,
-        @Schema(description = "ID Location đã khớp; null nếu không truyền hoặc chưa có binding Location") Long matchedLocationId
+        @Schema(description = "UNUSED: catalog chưa được dùng; MATCHED: khớp chính xác cấp Warehouse hoặc Warehouse–Location đang hỏi",
+                allowableValues = {"UNUSED", "MATCHED"}) String usageStatus,
+        @Schema(description = "LotMaster hiện có của binding khớp chính xác") Long lotId,
+        @Schema(description = "Cấp binding độc lập", allowableValues = {"WAREHOUSE", "LOCATION"}) String bindingLevel,
+        @Schema(description = "ID binding nếu cấp WAREHOUSE") Long warehouseBindingId,
+        @Schema(description = "ID binding nếu cấp LOCATION") Long locationBindingId,
+        @Schema(description = "ID Location của binding LOCATION") Long matchedLocationId
 ) {
     /** Giữ source compatibility cho caller chỉ dùng kết quả cấp Warehouse. */
     public EligibleLotCatalogResponse(Long catalogId, String code, String name,

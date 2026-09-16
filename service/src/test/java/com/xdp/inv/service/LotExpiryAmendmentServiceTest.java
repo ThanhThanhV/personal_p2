@@ -169,7 +169,7 @@ class LotExpiryAmendmentServiceTest {
                 .id(10L).companyId(1L).code("LOT-01").normalizedCode("LOT-01")
                 .manufacturedAt(Instant.parse("2026-08-01T00:00:00Z"))
                 .expiredAt(Instant.parse("2027-01-01T00:00:00Z"))
-                .state("ACTIVE").status(1).build();
+                .status(1).build();
     }
 
     private static LotMaster lot() {

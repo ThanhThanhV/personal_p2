@@ -514,6 +514,25 @@ class GRSerialHandlerLifecycleTest {
     }
 
     @Test
+    void importGrTuChoiSerialCuaHangHoaKhongCoTrongGiaoDich() {
+        when(headerRepository.findByCompanyIdAndId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Optional.of(InvHeader.builder().id(HEADER_ID)
+                        .companyId(COMPANY_ID).transaction("GR").build()));
+        when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction(1)));
+        when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
+                .thenReturn(List.of(item(false)));
+
+        assertCode(ValidationCode.serial_validate_import_not_found_item,
+                () -> importService.importData(CONTEXT, importRequest(List.of(
+                        SerialDTO.builder().itemCode("ITEM-KHONG-CO")
+                                .supplierSerialCode("SUP-OUTSIDE-001").build()))));
+
+        verify(customRepository, never()).insertSerials(eq(CONTEXT), anyList());
+        verify(customRepository, never()).claimSupplierSerials(eq(CONTEXT), anyList());
+    }
+
+    @Test
     void importLaiChoPhepHaiSerialTrongCungPhieuDoiMaChoNhau() {
         Serial first = Serial.builder().id(501L).companyId(COMPANY_ID)
                 .serialCode("SUP-001").supplierSerialCode("SUP-001")

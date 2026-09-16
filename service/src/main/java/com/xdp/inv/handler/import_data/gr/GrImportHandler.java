@@ -41,7 +41,7 @@ public class GrImportHandler extends AbstractImportHandler {
                                               ImportErrors errors
     ) {
         ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService
-                .applyDraftPolicy(context, header.getTransDate(), transaction);
+                .applyImportDraftPolicy(context, header.getTransDate(), transaction);
         if (lotPolicyError != null) {
             errors.addTransaction(transaction.getCheckId(), "selectedLotCatalogId", lotPolicyError);
             return;

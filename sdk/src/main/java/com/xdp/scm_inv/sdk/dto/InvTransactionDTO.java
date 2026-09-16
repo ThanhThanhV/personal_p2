@@ -54,6 +54,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "ID mã lô danh mục được chọn; bắt buộc khi useManualLot=true và phải null khi false")
     Long selectedLotCatalogId;
 
+    @Schema(description = "Mã Lot Catalog nhập từ file GR. Backend tra mã trong company và chuyển thành selectedLotCatalogId; Item AUTO bỏ qua giá trị này",
+            example = "LOT-2026-09")
+    String selectedLotCatalogCode;
+
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 

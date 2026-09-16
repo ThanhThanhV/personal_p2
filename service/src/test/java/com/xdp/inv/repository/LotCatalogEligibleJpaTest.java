@@ -65,23 +65,29 @@ class LotCatalogEligibleJpaTest {
         persistCatalog(1L, "UNUSED", start, end);
         persistCatalog(2L, "MATCHED", start, end);
         persistCatalog(3L, "OTHER-WH", start, end);
+        persistCatalog(5L, "LOCATION-MATCHED", start, end);
         LotCatalog expired = LotCatalog.builder()
                 .id(4L).companyId(1L).code("EXPIRED").normalizedCode("EXPIRED")
                 .validFrom(start).validTo(end)
                 .expiredAt(Instant.parse("2026-09-10T00:00:00Z"))
-                .state("ACTIVE").status(1).build();
+                .status(1).build();
         entityManager.persist(expired);
         persistBinding(20L, 2L, 10L, 100L, 200L);
         persistBinding(30L, 3L, 10L, 100L, 999L);
         entityManager.persist(LotBinding.builder()
-                .id(21L).companyId(1L).lotCatalogId(2L).itemId(10L)
+                .id(21L).companyId(1L).lotCatalogId(5L).itemId(10L)
                 .siteId(100L).warehouseId(200L).bindingLevel("LOCATION")
-                .locationId(400L).parentBindingId(20L)
+                .locationId(400L)
                 .state("ACTIVE").status(1).build());
         entityManager.persist(LotMaster.builder()
                 .id(2000L).companyId(1L).lotCatalogId(2L).lotBindingId(20L)
                 .code("MATCHED").itemId(10L).siteId(100L).warehouseId(200L)
                 .quantity(BigDecimal.TEN).available(BigDecimal.TEN).unit("EA").status(1).build());
+        entityManager.persist(LotMaster.builder()
+                .id(2001L).companyId(1L).lotCatalogId(5L).lotBindingId(21L)
+                .code("LOCATION-MATCHED").itemId(10L).siteId(100L).warehouseId(200L)
+                .locationId(400L).quantity(BigDecimal.TEN).available(BigDecimal.TEN)
+                .unit("EA").status(1).build());
         entityManager.flush();
 
         List<EligibleLotCatalogResponse> result = repository.findEligible(
@@ -101,46 +107,47 @@ class LotCatalogEligibleJpaTest {
         List<EligibleLotCatalogResponse> atMatchedLocation = repository.findEligible(
                 1L, 10L, 100L, 200L, 400L, Instant.parse("2026-09-15T08:00:00Z"));
         EligibleLotCatalogResponse locationMatched = atMatchedLocation.stream()
-                .filter(value -> "MATCHED".equals(value.code())).findFirst().orElseThrow();
-        assertThat(locationMatched.usageStatus()).isEqualTo("LOCATION_MATCHED");
+                .filter(value -> "LOCATION-MATCHED".equals(value.code())).findFirst().orElseThrow();
+        assertThat(locationMatched.usageStatus()).isEqualTo("MATCHED");
         assertThat(locationMatched.bindingLevel()).isEqualTo("LOCATION");
-        assertThat(locationMatched.warehouseBindingId()).isEqualTo(20L);
+        assertThat(locationMatched.warehouseBindingId()).isNull();
         assertThat(locationMatched.locationBindingId()).isEqualTo(21L);
         assertThat(locationMatched.matchedLocationId()).isEqualTo(400L);
 
-        EligibleLotCatalogResponse warehouseMatched = repository.findEligible(
-                        1L, 10L, 100L, 200L, 401L, Instant.parse("2026-09-15T08:00:00Z"))
-                .stream().filter(value -> "MATCHED".equals(value.code())).findFirst().orElseThrow();
-        assertThat(warehouseMatched.usageStatus()).isEqualTo("WAREHOUSE_MATCHED");
-        assertThat(warehouseMatched.bindingLevel()).isEqualTo("WAREHOUSE");
-        assertThat(warehouseMatched.locationBindingId()).isNull();
+        assertThat(repository.findEligible(
+                        1L, 10L, 100L, 200L, 401L, Instant.parse("2026-09-15T08:00:00Z")))
+                .extracting(EligibleLotCatalogResponse::code)
+                .containsExactly("UNUSED");
     }
 
     @Test
-    void searchSupportsMultipleStatesAndStatuses() {
+    void searchSupportsMultipleStatuses() {
         Instant start = Instant.parse("2026-09-01T00:00:00Z");
         Instant end = Instant.parse("2026-10-01T00:00:00Z");
-        persistCatalog(11L, "ACTIVE-LOT", start, end, "ACTIVE", 1);
-        persistCatalog(12L, "DRAFT-LOT", start, end, "DRAFT", 0);
-        persistCatalog(13L, "CLOSED-LOT", start, end, "CLOSED", 1);
+        persistCatalog(11L, "ACTIVE-LOT", start, end, 1);
+        persistCatalog(12L, "INACTIVE-LOT", start, end, 0);
+        persistCatalog(13L, "OTHER-ACTIVE-LOT", start, end, 1);
         entityManager.flush();
 
-        var result = repository.search(1L, "LOT", true, List.of("ACTIVE", "DRAFT"),
-                true, List.of(1, 0), PageRequest.of(0, 20));
+        var result = repository.search(1L, "LOT", true, List.of(1, 0), PageRequest.of(0, 20));
 
         assertThat(result.getContent()).extracting(LotCatalog::getCode)
-                .containsExactlyInAnyOrder("ACTIVE-LOT", "DRAFT-LOT");
+                .containsExactlyInAnyOrder("ACTIVE-LOT", "INACTIVE-LOT", "OTHER-ACTIVE-LOT");
+
+        var activeOnly = repository.search(1L, "LOT", true, List.of(1), PageRequest.of(0, 20));
+        assertThat(activeOnly.getContent()).extracting(LotCatalog::getCode)
+                .containsExactlyInAnyOrder("ACTIVE-LOT", "OTHER-ACTIVE-LOT");
     }
 
     private void persistCatalog(Long id, String code, Instant from, Instant to) {
-        persistCatalog(id, code, from, to, "ACTIVE", 1);
+        persistCatalog(id, code, from, to, 1);
     }
 
     private void persistCatalog(Long id, String code, Instant from, Instant to,
-                                String state, Integer status) {
+                                Integer status) {
         entityManager.persist(LotCatalog.builder()
                 .id(id).companyId(1L).code(code).normalizedCode(code)
-                .validFrom(from).validTo(to).state(state).status(status).build());
+                .validFrom(from).validTo(to).status(status).build());
     }
 
     private void persistBinding(Long id, Long catalogId, Long itemId, Long siteId, Long warehouseId) {

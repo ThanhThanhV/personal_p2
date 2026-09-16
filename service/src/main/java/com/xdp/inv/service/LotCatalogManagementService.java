@@ -16,6 +16,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,9 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Quản trị danh mục mã lô thủ công độc lập.
@@ -42,32 +41,24 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class LotCatalogManagementService {
 
-    private static final String DRAFT = ApplicationConstants.LotCatalogState.DRAFT.name();
-    private static final String ACTIVE = ApplicationConstants.LotCatalogState.ACTIVE.name();
-    private static final String CLOSED = ApplicationConstants.LotCatalogState.CLOSED.name();
-    private static final String INACTIVE = ApplicationConstants.LotCatalogState.INACTIVE.name();
-
     private final LotCatalogRepo catalogRepo;
     private final LotBindingRepo bindingRepo;
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
     private final WarehouseLocationRepo locationRepo;
 
-    /** Tạo trực tiếp một mã lô; mặc định ở DRAFT. */
+    /** Tạo trực tiếp một mã lô; mặc định hoạt động. */
     @Transactional
     public LotCatalogResponse create(RequestContext context, LotCatalogRequest request) {
         validateTimes(request);
-        String normalizedCode = normalizeCode(request.getCode());
+        String normalizedCode = validateAndNormalizeCode(request.getCode());
         ensureUnique(context, normalizedCode, -1L);
-        String state = normalizeState(request.getState(), DRAFT);
-        if (!Set.of(DRAFT, ACTIVE).contains(state)) {
-            invalidStateTransition();
-        }
+        int status = normalizeStatus(request.getStatus(), Constants.ENTITY_ACTIVE);
         Instant now = now(context);
         LotCatalog entity = LotCatalog.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
-                .code(requireText(request.getCode()))
+                .code(normalizedCode)
                 .normalizedCode(normalizedCode)
                 .name(trimToNull(request.getName()))
                 .description(trimToNull(request.getDescription()))
@@ -75,8 +66,7 @@ public class LotCatalogManagementService {
                 .validTo(request.getValidTo())
                 .manufacturedAt(request.getManufacturedAt())
                 .expiredAt(request.getExpiredAt())
-                .state(state)
-                .status(Constants.ENTITY_ACTIVE)
+                .status(status)
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(now)
@@ -93,16 +83,15 @@ public class LotCatalogManagementService {
     public LotCatalogResponse update(RequestContext context, Long id, LotCatalogRequest request) {
         LotCatalog entity = getEntity(context, id);
         validateTimes(request);
-        String normalizedCode = normalizeCode(request.getCode());
+        String normalizedCode = validateAndNormalizeCode(request.getCode());
         ensureUnique(context, normalizedCode, id);
-        String nextState = normalizeState(request.getState(), entity.getState());
-        validateTransition(entity.getState(), nextState);
+        int status = normalizeStatus(request.getStatus(), entity.getStatus());
         boolean used = bindingRepo.existsByCompanyIdAndLotCatalogId(context.getCompanyId(), id);
         if (used && identityChanged(entity, request, normalizedCode)) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.lot_catalog_used_identity_immutable);
         }
-        entity.setCode(requireText(request.getCode()));
+        entity.setCode(normalizedCode);
         entity.setNormalizedCode(normalizedCode);
         entity.setName(trimToNull(request.getName()));
         entity.setDescription(trimToNull(request.getDescription()));
@@ -110,7 +99,7 @@ public class LotCatalogManagementService {
         entity.setValidTo(request.getValidTo());
         entity.setManufacturedAt(request.getManufacturedAt());
         entity.setExpiredAt(request.getExpiredAt());
-        entity.setState(nextState);
+        entity.setStatus(status);
         entity.setUpdateBy(context.getRequester());
         entity.setModifiedDate(now(context));
         return LotCatalogResponse.from(saveWithDuplicateCodeMapping(entity));
@@ -122,15 +111,12 @@ public class LotCatalogManagementService {
     }
 
     @Transactional(readOnly = true)
-    public Page<LotCatalogResponse> search(RequestContext context, String keyword, String state,
-                                           List<String> states, Integer status, List<Integer> statuses,
+    public Page<LotCatalogResponse> search(RequestContext context, String keyword,
+                                           Integer status, List<Integer> statuses,
                                            Pageable pageable) {
-        List<String> normalizedStates = mergeStates(state, states);
         List<Integer> normalizedStatuses = mergeStatuses(status, statuses);
-        boolean filterStates = !normalizedStates.isEmpty();
         boolean filterStatuses = !normalizedStatuses.isEmpty();
         return catalogRepo.search(context.getCompanyId(), trimToNull(keyword),
-                filterStates, filterStates ? normalizedStates : List.of("#"),
                 filterStatuses, filterStatuses ? normalizedStatuses : List.of(-1), pageable)
                 .map(LotCatalogResponse::from);
     }
@@ -199,45 +185,12 @@ public class LotCatalogManagementService {
     }
 
     private static boolean identityChanged(LotCatalog entity, LotCatalogRequest request, String normalizedCode) {
-        return !Objects.equals(entity.getCode(), requireText(request.getCode()))
+        return !Objects.equals(entity.getCode(), normalizedCode)
                 || !Objects.equals(entity.getNormalizedCode(), normalizedCode)
                 || !Objects.equals(entity.getValidFrom(), request.getValidFrom())
                 || !Objects.equals(entity.getValidTo(), request.getValidTo())
                 || !Objects.equals(entity.getManufacturedAt(), request.getManufacturedAt())
                 || !Objects.equals(entity.getExpiredAt(), request.getExpiredAt());
-    }
-
-    static void validateTransition(String current, String next) {
-        if (Objects.equals(current, next)) return;
-        boolean valid = (DRAFT.equals(current) && Set.of(ACTIVE, INACTIVE).contains(next))
-                || (ACTIVE.equals(current) && Set.of(CLOSED, INACTIVE).contains(next));
-        if (!valid) invalidStateTransition();
-    }
-
-    private static String normalizeState(String value, String defaultValue) {
-        String normalized = trimToNull(value);
-        if (normalized == null) return defaultValue;
-        normalized = normalized.toUpperCase(Locale.ROOT);
-        try {
-            return ApplicationConstants.LotCatalogState.valueOf(normalized).name();
-        } catch (IllegalArgumentException exception) {
-            invalidStateTransition();
-            return null;
-        }
-    }
-
-    private static List<String> mergeStates(String state, List<String> states) {
-        LinkedHashSet<String> result = new LinkedHashSet<>();
-        if (trimToNull(state) != null) {
-            result.add(normalizeState(state, null));
-        }
-        if (states != null) {
-            states.stream()
-                    .filter(value -> trimToNull(value) != null)
-                    .map(value -> normalizeState(value, null))
-                    .forEach(result::add);
-        }
-        return new ArrayList<>(result);
     }
 
     private static List<Integer> mergeStatuses(Integer status, List<Integer> statuses) {
@@ -254,14 +207,17 @@ public class LotCatalogManagementService {
         return new ArrayList<>(result);
     }
 
-    private static String normalizeCode(String value) {
-        return requireText(value).toUpperCase(Locale.ROOT);
+    private static int normalizeStatus(Integer value, Integer defaultValue) {
+        int normalized = value == null ? defaultValue : value;
+        if (normalized != Constants.ENTITY_ACTIVE && normalized != Constants.ENTITY_INACTIVE) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.lot_catalog_invalid_status_filter);
+        }
+        return normalized;
     }
 
-    private static String requireText(String value) {
-        String result = trimToNull(value);
-        if (result == null) invalid();
-        return result;
+    private static String validateAndNormalizeCode(String value) {
+        return CodeValidator.normalizeCode(CodeValidator.validateAndNormalize(value));
     }
 
     private static String trimToNull(String value) {
@@ -276,11 +232,6 @@ public class LotCatalogManagementService {
 
     private static void invalid() {
         throw new BusinessException(ApplicationConstants.ValidationCode.lot_catalog_invalid_period);
-    }
-
-    private static void invalidStateTransition() {
-        throw new BusinessException(
-                ApplicationConstants.ValidationCode.lot_catalog_invalid_state_transition);
     }
 
     private static BusinessException notEligible() {

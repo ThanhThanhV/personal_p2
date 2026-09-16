@@ -192,7 +192,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
     List<InvTransactionDTO> transactions;
 
     @Builder.Default
-    @Schema(description = "Danh sách serial gửi kèm chứng từ. GR/ADJ-IN supplier có thể import mã mới hoặc gán mã đã có trong cùng lần lưu; item system được backend tự sinh. GI/ADJ-OUT dùng danh sách để chọn đích danh serial")
+    @Schema(description = "Danh sách serial gửi kèm chứng từ. GR/ADJ-IN supplier có thể import mã mới hoặc gán mã đã có trong cùng lần lưu; item system được backend tự sinh. GI/ADJ-OUT/TRANSFER dùng danh sách để chọn đích danh serial; TRANSFER kiểm tra theo bucket SOURCE")
     List<SerialDTO> serials = new ArrayList<>();
 
     // Danh sach du lieu giao dich lo

@@ -15,8 +15,6 @@ public record LotCatalogResponse(
         @Schema(description = "Kết thúc hiệu lực, loại trừ") Instant validTo,
         @Schema(description = "Thời điểm sản xuất") Instant manufacturedAt,
         @Schema(description = "Thời điểm hết hạn") Instant expiredAt,
-        @Schema(description = "Trạng thái vòng đời",
-                allowableValues = {"DRAFT", "ACTIVE", "CLOSED", "INACTIVE"}) String state,
         @Schema(description = "Trạng thái bản ghi: 1 hoạt động, 0 ngừng hoạt động") Integer status,
         @Schema(description = "Thời điểm tạo") Instant createDate,
         @Schema(description = "Người tạo") String createBy,
@@ -26,7 +24,7 @@ public record LotCatalogResponse(
     public static LotCatalogResponse from(LotCatalog entity) {
         return new LotCatalogResponse(entity.getId(), entity.getCode(), entity.getName(), entity.getDescription(),
                 entity.getValidFrom(), entity.getValidTo(), entity.getManufacturedAt(), entity.getExpiredAt(),
-                entity.getState(), entity.getStatus(), entity.getCreateDate(), entity.getCreateBy(),
+                entity.getStatus(), entity.getCreateDate(), entity.getCreateBy(),
                 entity.getModifiedDate(), entity.getUpdateBy());
     }
 }

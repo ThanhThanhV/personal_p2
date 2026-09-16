@@ -294,15 +294,17 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // Luu du lieu
         saveBatchAll(context, headers, response);
 
-        // Header, transaction va serial cung nam trong mot Spring transaction.
-        headers.stream()
-                .filter(header -> ApplicationConstants.TransactionType.GR.getValue()
-                        .equals(header.getTransaction())
-                        || ApplicationConstants.TransactionType.ADJ_IN.getValue()
-                        .equals(header.getTransaction()))
-                .forEach(header -> serialFacade.create(context, header));
+        createSerialDrafts(context, headers);
 
         return ImportResult.success(successCount);
+    }
+
+    /**
+     * Header, transaction, lot va serial cung nam trong transaction cua InvHeaderService#importData.
+     * SerialFacade tu dinh tuyen GR/GI/TRANSFER; loai khong ho tro duoc bo qua an toan.
+     */
+    protected void createSerialDrafts(RequestContext context, List<InvHeaderDTO> headers) {
+        headers.forEach(header -> serialFacade.create(context, header));
     }
 
     public void initHeader(RequestContext context, InvHeaderDTO header) {

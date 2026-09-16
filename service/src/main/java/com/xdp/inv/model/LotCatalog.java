@@ -14,7 +14,7 @@ import java.time.Instant;
 @Entity
 @Table(name = "lot_catalog", indexes = {
         @Index(name = "lot_catalog_idx_eligible",
-                columnList = "companyId, state, status, validFrom, validTo")
+                columnList = "companyId, status, validFrom, validTo")
 })
 @Data
 @SuperBuilder
@@ -59,7 +59,4 @@ public class LotCatalog extends PersistableEntity<Long> {
     @Schema(description = "Thời điểm hết hạn tùy chọn", example = "2027-09-01T00:00:00Z")
     Instant expiredAt;
 
-    @Column(nullable = false, length = 20)
-    @Schema(description = "Trạng thái vòng đời", allowableValues = {"DRAFT", "ACTIVE", "CLOSED", "INACTIVE"})
-    String state;
 }

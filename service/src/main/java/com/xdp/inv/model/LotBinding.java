@@ -48,10 +48,8 @@ public class LotBinding extends PersistableEntity<Long> {
     @Schema(description = "Cấp binding", allowableValues = {"WAREHOUSE", "LOCATION"})
     String bindingLevel;
 
-    @Schema(description = "ID Location; chỉ có ở binding LOCATION", nullable = true)
+    @Schema(description = "ID Location; chỉ có ở binding LOCATION độc lập", nullable = true)
     Long locationId;
-    @Schema(description = "Binding WAREHOUSE cha; bắt buộc ở binding LOCATION", nullable = true)
-    Long parentBindingId;
 
     @Column(length = 20)
     @Schema(description = "Loại nghiệp vụ sử dụng mã lần đầu", example = "GR")

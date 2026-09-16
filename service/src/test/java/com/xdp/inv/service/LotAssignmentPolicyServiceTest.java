@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.response.EligibleLotCatalogResponse;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotCatalogRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -41,6 +42,7 @@ class LotAssignmentPolicyServiceTest {
         when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item(false)));
         InvTransactionDTO transaction = transaction();
         transaction.setSelectedLotCatalogId(99L);
+        transaction.setSelectedLotCatalogCode("CLIENT-LOT");
         transaction.setLotId(77L);
         transaction.setLotCode("CLIENT-LOT");
 
@@ -49,6 +51,7 @@ class LotAssignmentPolicyServiceTest {
         assertThat(error).isNull();
         assertThat(transaction.getUseManualLot()).isFalse();
         assertThat(transaction.getSelectedLotCatalogId()).isNull();
+        assertThat(transaction.getSelectedLotCatalogCode()).isNull();
         assertThat(transaction.getLotId()).isNull();
         assertThat(transaction.getLotCode()).isNull();
     }
@@ -80,6 +83,57 @@ class LotAssignmentPolicyServiceTest {
         assertThat(error).isNull();
         assertThat(transaction.getUseManualLot()).isTrue();
         assertThat(transaction.getSelectedLotCatalogId()).isEqualTo(50L);
+    }
+
+    @Test
+    void importManualItemResolvesNormalizedCatalogCodeToInternalId() {
+        Instant businessTime = Instant.parse("2026-09-15T03:00:00Z");
+        when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item(true)));
+        when(catalogRepo.findByCompanyIdAndNormalizedCode(1L, "LOT-SEP-2026"))
+                .thenReturn(Optional.of(LotCatalog.builder().id(50L).companyId(1L)
+                        .code("LOT-SEP-2026").normalizedCode("LOT-SEP-2026").status(1).build()));
+        when(catalogRepo.findEligible(1L, 10L, 30L, 40L, null, businessTime)).thenReturn(List.of(
+                new EligibleLotCatalogResponse(50L, "LOT-SEP-2026", null, businessTime,
+                        businessTime.plusSeconds(3600), "UNUSED", null, null)));
+        InvTransactionDTO transaction = transaction();
+        transaction.setSelectedLotCatalogCode(" lot-sep-2026 ");
+
+        var error = service.applyImportDraftPolicy(context, businessTime, transaction);
+
+        assertThat(error).isNull();
+        assertThat(transaction.getUseManualLot()).isTrue();
+        assertThat(transaction.getSelectedLotCatalogCode()).isEqualTo("LOT-SEP-2026");
+        assertThat(transaction.getSelectedLotCatalogId()).isEqualTo(50L);
+    }
+
+    @Test
+    void importManualItemDoesNotAcceptInternalIdWithoutCatalogCode() {
+        when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item(true)));
+        InvTransactionDTO transaction = transaction();
+        transaction.setSelectedLotCatalogId(50L);
+
+        var error = service.applyImportDraftPolicy(
+                context, Instant.parse("2026-09-15T03:00:00Z"), transaction);
+
+        assertThat(error).isEqualTo(
+                ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required);
+        assertThat(transaction.getSelectedLotCatalogId()).isNull();
+    }
+
+    @Test
+    void importAutoItemIgnoresCatalogCodeAndId() {
+        when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item(false)));
+        InvTransactionDTO transaction = transaction();
+        transaction.setSelectedLotCatalogCode("LOT-WILL-BE-IGNORED");
+        transaction.setSelectedLotCatalogId(50L);
+
+        var error = service.applyImportDraftPolicy(
+                context, Instant.parse("2026-09-15T03:00:00Z"), transaction);
+
+        assertThat(error).isNull();
+        assertThat(transaction.getUseManualLot()).isFalse();
+        assertThat(transaction.getSelectedLotCatalogCode()).isNull();
+        assertThat(transaction.getSelectedLotCatalogId()).isNull();
     }
 
     private static Item item(boolean manual) {

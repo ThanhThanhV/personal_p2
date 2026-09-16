@@ -136,7 +136,7 @@ class RedisLockServiceConcurrencyTest {
     @Test
     void twoManualLotReceiptsWaitAndAccumulateWithoutLostUpdate() throws Exception {
         String catalogKey = RedisLockService.LockKeyBuilder.lotCatalog(1L, 501L);
-        String bindingKey = RedisLockService.LockKeyBuilder.lotBinding(1L, 501L, 100L, 200L, 300L);
+        String bindingKey = RedisLockService.LockKeyBuilder.lotBinding(1L, 501L, 100L, 200L, 300L, null);
         ReentrantLock catalogLock = new ReentrantLock();
         ReentrantLock bindingLock = new ReentrantLock();
         RLock catalogRedisLock = org.mockito.Mockito.mock(RLock.class);

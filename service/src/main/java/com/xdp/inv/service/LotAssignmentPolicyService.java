@@ -8,6 +8,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,19 @@ public class LotAssignmentPolicyService {
     @Transactional(readOnly = true)
     public ApplicationConstants.ValidationCode applyDraftPolicy(
             RequestContext context, Instant transactionTime, InvTransactionDTO transaction) {
+        return applyPolicy(context, transactionTime, transaction, false);
+    }
+
+    /** Import GR nhận mã catalog từ file, không yêu cầu người dùng biết ID nội bộ. */
+    @Transactional(readOnly = true)
+    public ApplicationConstants.ValidationCode applyImportDraftPolicy(
+            RequestContext context, Instant transactionTime, InvTransactionDTO transaction) {
+        return applyPolicy(context, transactionTime, transaction, true);
+    }
+
+    private ApplicationConstants.ValidationCode applyPolicy(
+            RequestContext context, Instant transactionTime, InvTransactionDTO transaction,
+            boolean importByCode) {
         Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), transaction.getItemId())
                 .filter(value -> Objects.equals(value.getStatus(), Constants.ENTITY_ACTIVE))
                 .orElse(null);
@@ -45,8 +59,29 @@ public class LotAssignmentPolicyService {
 
         if (!manual) {
             transaction.setSelectedLotCatalogId(null);
+            transaction.setSelectedLotCatalogCode(null);
             transaction.setLotCode(null);
             return null;
+        }
+        if (importByCode) {
+            String rawCode = transaction.getSelectedLotCatalogCode();
+            if (rawCode == null || rawCode.isBlank()) {
+                transaction.setSelectedLotCatalogId(null);
+                return ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required;
+            }
+            if (CodeValidator.checkValidate(rawCode) != null) {
+                transaction.setSelectedLotCatalogId(null);
+                return ApplicationConstants.ValidationCode.lot_policy_catalog_not_eligible;
+            }
+            String normalizedCode = CodeValidator.normalizeCode(rawCode);
+            transaction.setSelectedLotCatalogCode(normalizedCode);
+            var catalog = catalogRepo.findByCompanyIdAndNormalizedCode(
+                    context.getCompanyId(), normalizedCode).orElse(null);
+            if (catalog == null) {
+                transaction.setSelectedLotCatalogId(null);
+                return ApplicationConstants.ValidationCode.lot_policy_catalog_not_eligible;
+            }
+            transaction.setSelectedLotCatalogId(catalog.getId());
         }
         if (transaction.getSelectedLotCatalogId() == null) {
             return ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required;

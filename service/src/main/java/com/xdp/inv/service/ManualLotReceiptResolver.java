@@ -31,7 +31,8 @@ import java.util.Optional;
 /**
  * Ghi nhận một receipt MANUAL khi duyệt GR.
  *
- * <p>Service kiểm tra lại catalog, resolve binding Warehouse, tạo LotMaster nếu
+ * <p>Service kiểm tra lại catalog, resolve đúng một binding độc lập theo cấp
+ * Warehouse hoặc Warehouse–Location, tạo LotMaster nếu
  * chưa có hoặc cộng đúng receipt delta vào LotMaster dùng chung. Map batch giúp
  * nhiều dòng cùng binding trong một GR được cộng dồn tuần tự nhưng chỉ lưu một
  * trạng thái cuối của master.</p>
@@ -43,7 +44,6 @@ public class ManualLotReceiptResolver {
     private final LotCatalogRepo catalogRepo;
     private final LotBindingRepo bindingRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final LotLocationBindingService locationBindingService;
 
     /**
      * Resolve catalog/binding và trả đồng thời master sau cập nhật, master trước
@@ -55,10 +55,6 @@ public class ManualLotReceiptResolver {
                                    Map<Long, LotMasterDTO> batchMastersByBinding) {
         LotCatalog catalog = validateCatalog(context, header, transaction);
         LotBinding binding = resolveBinding(context, header, transaction, catalog);
-        if (transaction.getLocationId() != null) {
-            locationBindingService.recordReceiptBinding(
-                    context, binding, transaction.getLocationId(), transaction.getId());
-        }
 
         LotMasterDTO master = batchMastersByBinding.get(binding.getId());
         if (master == null) {
@@ -94,7 +90,6 @@ public class ManualLotReceiptResolver {
         }
         LotCatalog catalog = catalogRepo.findByCompanyIdAndId(
                         context.getCompanyId(), transaction.getSelectedLotCatalogId())
-                .filter(value -> ApplicationConstants.LotCatalogState.ACTIVE.name().equals(value.getState()))
                 .filter(value -> Objects.equals(value.getStatus(), Constants.ENTITY_ACTIVE))
                 .orElseThrow(ManualLotReceiptResolver::notEligible);
         Instant businessTime = header.getTransDate();
@@ -113,11 +108,13 @@ public class ManualLotReceiptResolver {
     private LotBinding resolveBinding(RequestContext context, InvHeaderDTO header,
                                       InvTransactionDTO transaction, LotCatalog catalog) {
         Instant now = now(context);
+        String level = transaction.getLocationId() == null
+                ? ApplicationConstants.LotBindingLevel.WAREHOUSE.name()
+                : ApplicationConstants.LotBindingLevel.LOCATION.name();
         LotBinding binding = bindingRepo
-                .findByCompanyIdAndLotCatalogIdAndItemIdAndSiteIdAndWarehouseIdAndBindingLevelAndStatus(
+                .findExactActive(
                         context.getCompanyId(), catalog.getId(), transaction.getItemId(), transaction.getSiteId(),
-                        transaction.getWarehouseId(), ApplicationConstants.LotBindingLevel.WAREHOUSE.name(),
-                        Constants.ENTITY_ACTIVE)
+                        transaction.getWarehouseId(), transaction.getLocationId(), level)
                 .orElseGet(() -> LotBinding.builder()
                         .id(SnowflakeId.getInstance().nextId())
                         .companyId(context.getCompanyId())
@@ -125,7 +122,8 @@ public class ManualLotReceiptResolver {
                         .itemId(transaction.getItemId())
                         .siteId(transaction.getSiteId())
                         .warehouseId(transaction.getWarehouseId())
-                        .bindingLevel(ApplicationConstants.LotBindingLevel.WAREHOUSE.name())
+                        .bindingLevel(level)
+                        .locationId(transaction.getLocationId())
                         .firstSourceType(ApplicationConstants.TransactionType.GR.name())
                         .firstHeaderId(header.getId())
                         .firstTransactionId(transaction.getId())

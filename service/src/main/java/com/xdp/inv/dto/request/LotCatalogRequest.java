@@ -1,6 +1,8 @@
 package com.xdp.inv.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -39,8 +41,9 @@ public class LotCatalogRequest {
     @Schema(description = "Thời điểm hết hạn tùy chọn; không được trước manufacturedAt", example = "2027-09-01T00:00:00Z")
     private Instant expiredAt;
 
-    @Schema(description = "Trạng thái vòng đời; khi tạo bỏ trống sẽ là DRAFT. "
-            + "Chỉ được tạo DRAFT/ACTIVE; CLOSED/INACTIVE chỉ dùng khi chuyển trạng thái",
-            allowableValues = {"DRAFT", "ACTIVE", "CLOSED", "INACTIVE"}, example = "DRAFT")
-    private String state;
+    @Min(0)
+    @Max(1)
+    @Schema(description = "Trạng thái sử dụng: 1 hoạt động, 0 ngừng hoạt động; khi tạo bỏ trống mặc định 1",
+            allowableValues = {"0", "1"}, example = "1")
+    private Integer status;
 }
