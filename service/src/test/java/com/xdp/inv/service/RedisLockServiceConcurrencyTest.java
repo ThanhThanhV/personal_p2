@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.math.BigDecimal;
 import java.util.concurrent.locks.ReentrantLock;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,7 +50,7 @@ class RedisLockServiceConcurrencyTest {
         lockAttempts = new AtomicInteger();
 
         ReentrantLock localLock = new ReentrantLock();
-        when(redissonClient.getLock("shared-picking-source"))
+        lenient().when(redissonClient.getLock("shared-picking-source"))
                 .thenReturn(distributedLock);
         lenient().when(distributedLock.tryLock(
                 anyLong(),
@@ -64,7 +65,7 @@ class RedisLockServiceConcurrencyTest {
                     TimeUnit.SECONDS
             );
         });
-        when(distributedLock.isHeldByCurrentThread())
+        lenient().when(distributedLock.isHeldByCurrentThread())
                 .thenAnswer(ignored -> localLock.isHeldByCurrentThread());
         lenient().doAnswer(ignored -> {
             localLock.unlock();
@@ -133,6 +134,55 @@ class RedisLockServiceConcurrencyTest {
     }
 
     @Test
+    void twoManualLotReceiptsWaitAndAccumulateWithoutLostUpdate() throws Exception {
+        String catalogKey = RedisLockService.LockKeyBuilder.lotCatalog(1L, 501L);
+        String bindingKey = RedisLockService.LockKeyBuilder.lotBinding(1L, 501L, 100L, 200L, 300L);
+        ReentrantLock catalogLock = new ReentrantLock();
+        ReentrantLock bindingLock = new ReentrantLock();
+        RLock catalogRedisLock = org.mockito.Mockito.mock(RLock.class);
+        RLock bindingRedisLock = org.mockito.Mockito.mock(RLock.class);
+        mockLock(catalogKey, catalogRedisLock, catalogLock);
+        mockLock(bindingKey, bindingRedisLock, bindingLock);
+
+        CountDownLatch firstRead = new CountDownLatch(1);
+        CountDownLatch allowFirstCommit = new CountDownLatch(1);
+        AtomicInteger activeApprovals = new AtomicInteger();
+        AtomicInteger maximumConcurrentApprovals = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<BigDecimal> persistedQuantity =
+                new java.util.concurrent.atomic.AtomicReference<>(BigDecimal.ZERO);
+        List<String> keys = List.of(catalogKey, bindingKey);
+
+        Future<BigDecimal> first = executor.submit(() -> lockService.executeMultiLock(keys, () -> {
+            enterCriticalSection(activeApprovals, maximumConcurrentApprovals);
+            BigDecimal current = persistedQuantity.get();
+            firstRead.countDown();
+            await(allowFirstCommit);
+            BigDecimal next = current.add(new BigDecimal("60"));
+            persistedQuantity.set(next);
+            activeApprovals.decrementAndGet();
+            return next;
+        }, 0, 0));
+
+        assertTrue(firstRead.await(2, TimeUnit.SECONDS));
+        Future<BigDecimal> second = executor.submit(() -> lockService.executeMultiLock(keys, () -> {
+            enterCriticalSection(activeApprovals, maximumConcurrentApprovals);
+            BigDecimal next = persistedQuantity.get().add(new BigDecimal("40"));
+            persistedQuantity.set(next);
+            activeApprovals.decrementAndGet();
+            return next;
+        }, 0, 0));
+
+        Thread.sleep(100);
+        assertFalse(second.isDone(), "GR thứ hai phải chờ GR thứ nhất nhả catalog/binding lock");
+        allowFirstCommit.countDown();
+
+        assertEquals(new BigDecimal("60"), first.get(2, TimeUnit.SECONDS));
+        assertEquals(new BigDecimal("100"), second.get(2, TimeUnit.SECONDS));
+        assertEquals(new BigDecimal("100"), persistedQuantity.get());
+        assertEquals(1, maximumConcurrentApprovals.get());
+    }
+
+    @Test
     void retriesOnlyLockAcquisitionAndRunsBusinessActionOnce() throws Exception {
         AtomicInteger attempts = new AtomicInteger();
         AtomicInteger actionRuns = new AtomicInteger();
@@ -171,5 +221,16 @@ class RedisLockServiceConcurrencyTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(exception);
         }
+    }
+
+    private void mockLock(String key, RLock redisLock, ReentrantLock localLock) throws InterruptedException {
+        when(redissonClient.getLock(key)).thenReturn(redisLock);
+        when(redisLock.tryLock(anyLong(), eq(TimeUnit.SECONDS))).thenAnswer(invocation ->
+                localLock.tryLock(invocation.getArgument(0, Long.class), TimeUnit.SECONDS));
+        when(redisLock.isHeldByCurrentThread()).thenAnswer(ignored -> localLock.isHeldByCurrentThread());
+        doAnswer(ignored -> {
+            localLock.unlock();
+            return null;
+        }).when(redisLock).unlock();
     }
 }

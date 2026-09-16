@@ -800,7 +800,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.useManualLot,
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
@@ -832,7 +834,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.useManualLot,
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
@@ -862,7 +866,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code,
+                trans.invHeaderId, trans.lotId, lot.code, trans.useManualLot,
+                trans.selectedLotCatalogId,
                 trans.itemId, item.code, item.name, item.unit, item.shelfLife,
                 COALESCE(trans.pricingMethod, item.pricingMethod),
                 header.transCode, header.transType, header.transaction, header.transDate,
@@ -916,7 +921,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.useManualLot,
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
@@ -949,7 +956,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.useManualLot,
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,

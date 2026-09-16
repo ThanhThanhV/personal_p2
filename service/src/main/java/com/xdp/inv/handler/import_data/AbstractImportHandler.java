@@ -123,6 +123,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected SerialFacade serialFacade;
 
     @Autowired
+    protected LotAssignmentPolicyService lotAssignmentPolicyService;
+
+    @Autowired
     protected TenantManager tenantManager;
 
     @Autowired

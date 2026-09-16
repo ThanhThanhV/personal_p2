@@ -3,6 +3,7 @@ package com.xdp.inv.wms.operation.handler.process_save;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.LotLocationBindingService;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -72,6 +73,9 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
     @Autowired
     private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
+
+    @Autowired
+    private LotLocationBindingService lotLocationBindingService;
 
     @Override
     public void preProcess(RequestContext context, WmsTask task, List<WmsTaskLine> lines,
@@ -244,5 +248,6 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
          * chứng từ TRN và không chạy TransferCalculationHandler tại đây.
          */
         itemLocationCalculationProcessor.processTaskLocationStock(context, task, completedDetails);
+        lotLocationBindingService.recordPutAwayBindings(context, completedDetails);
     }
 }

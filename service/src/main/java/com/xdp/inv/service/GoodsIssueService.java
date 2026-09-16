@@ -179,7 +179,10 @@ public class GoodsIssueService {
                             context.getCompanyId(), request.getItemId(), baseUnit,
                             request.getWarehouseId(), request.getSiteId(),
                             ApplicationConstants.ENTITY_ACTIVE
-                    ),
+                    ).stream()
+                            .filter(lot -> LotService.isNotExpired(
+                                    lot.getExpiredDate(), businessTime(context)))
+                            .toList(),
                     method
             );
             if (availableLots.isEmpty()) {
@@ -519,7 +522,9 @@ public class GoodsIssueService {
                 invTransaction.getWarehouseId(),
                 invTransaction.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
-        ), resolvePricingMethod(item, invTransaction));
+        ).stream().filter(lot -> LotService.isNotExpired(
+                lot.getExpiredDate(), businessTime(context))).toList(),
+                resolvePricingMethod(item, invTransaction));
 
         if (availableLots.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
@@ -688,7 +693,8 @@ public class GoodsIssueService {
                 invTransaction.getWarehouseId(),
                 invTransaction.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
-        );
+        ).stream().filter(lot -> LotService.isNotExpired(
+                lot.getExpiredDate(), businessTime(context))).toList();
 
         if (ApplicationConstants.PricingMethod.isSpecificLotSelection(method)) {
             if (invTransaction.getLotId() == null) {
@@ -700,6 +706,10 @@ public class GoodsIssueService {
         }
 
         return sortLotsForIssue(results, method);
+    }
+
+    private static Instant businessTime(RequestContext context) {
+        return context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
     }
 
     private void applyIssueCost(

@@ -33,7 +33,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
 
     private static final List<String> INSERT_COLUMNS = List.of(
             "company_id", "create_by", "create_date", "modified_date", "status", "update_by", "version",
-            "id", "code", "inv_header_id", "lot_id", "item_id", "pricing_method", "site_id", "warehouse_id",
+            "id", "code", "inv_header_id", "lot_id", "use_manual_lot", "selected_lot_catalog_id",
+            "item_id", "pricing_method", "site_id", "warehouse_id",
             "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
             "ref_id", "ref_code", "ref_header_code", "quantity", "unit", "item_packaging_id",
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
@@ -60,7 +61,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     public StringBuilder getUpdateSql() {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
-                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?,
+                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?,
+                use_manual_lot = ?, selected_lot_catalog_id = ?, item_id = ?,
                 pricing_method = COALESCE(?, pricing_method), \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, \s
                 location_id = ?, to_site_id = ?, to_warehouse_id = ?, to_location_id = ?, location_path = ?, location_type = ?, \s
@@ -188,7 +190,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 });
     }
 
-    private void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
@@ -204,6 +206,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getCode()),
                 dto.getInvHeaderId(),
                 dto.getLotId(),
+                Boolean.TRUE.equals(dto.getUseManualLot()),
+                dto.getSelectedLotCatalogId(),
                 dto.getItemId(),
                 DbSanitizer.clean(dto.getPricingMethod()),
                 dto.getSiteId(),
@@ -236,7 +240,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getDescription()));
     }
 
-    private void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
         JdbcParameterBinder.bind(ps,
                 DbSanitizer.clean(context.getRequester()),
@@ -244,6 +248,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
                 dto.getStatus(),
                 dto.getLotId(),
+                Boolean.TRUE.equals(dto.getUseManualLot()),
+                dto.getSelectedLotCatalogId(),
                 dto.getItemId(),
                 DbSanitizer.clean(dto.getPricingMethod()),
                 dto.getSiteId(),
@@ -326,7 +332,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         }
     }
 
-    private void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         JdbcParameterBinder.bind(preparedStatement,

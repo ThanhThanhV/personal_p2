@@ -24,10 +24,9 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Hủy GR theo nguyên tắc chỉ được hoàn tác một phiếu nhập chưa từng bị sử dụng.
- * Chỉ cần lot xuất hiện trong bất kỳ {@code lot_transaction.lot_id} nào (GI, điều
- * chỉnh, điều chuyển...) thì GR bị chặn. Đồng thời {@code available} phải còn bằng
- * {@code quantity} gốc của lot và tồn warehouse phải đủ để trừ.
+ * Hủy GR theo đúng lượng của phiếu nguồn. Với LotMaster MANUAL dùng chung, một
+ * phiếu chỉ được trừ phần nó đã nhập; planner sẽ replay timeline và chặn nếu việc
+ * rút movement này làm âm tồn ở bất kỳ thời điểm nào.
  */
 @Component
 public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
@@ -45,25 +44,17 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
     }
 
     @Override
-    /** Kiểm tra lot chưa dùng, chưa giảm số lượng, tồn warehouse và liên kết AP. */
+    /** Kiểm tra đủ số dư hiện tại để rút movement nguồn, tồn warehouse và liên kết AP. */
     protected void validate(RequestContext context, CancellationSourceData source, boolean creating) {
         List<InvTransactionDTO> transactions = source.transactionsByHeader().values().stream()
                 .flatMap(Collection::stream).toList();
-        Set<Long> lotIds = transactions.stream().map(InvTransactionDTO::getLotId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> used = lotIds.isEmpty() ? Set.of()
-                : lotTransactionRepo.findUsedLotIds(context.getCompanyId(), lotIds);
         Map<Long, BigDecimal> lotDemand = new HashMap<>();
         Map<String, BigDecimal> warehouseDemand = new HashMap<>();
         Map<String, BigDecimal> siteDemand = new HashMap<>();
         for (InvTransactionDTO tx : transactions) {
             LotMasterDTO lot = source.lotsById().get(tx.getLotId());
             if (lot == null) throw new BusinessException(ValidationCode.lot_not_found);
-            if (used.contains(lot.getId())) throw new BusinessException(
-                    ValidationCode.inv_transaction_validate_not_found_check_row_header_used,
-                    source.headers().get(tx.getInvHeaderId()).getCode());
-            if (lot.getQuantity() == null || lot.getAvailable() == null
-                    || lot.getAvailable().compareTo(lot.getQuantity()) != 0) {
+            if (lot.getQuantity() == null || lot.getAvailable() == null) {
                 throw new BusinessException(
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                         lot.getCode());
@@ -97,7 +88,8 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         });
         lotDemand.forEach((lotId, demand) -> {
             LotMasterDTO lot = source.lotsById().get(lotId);
-            if (demand.compareTo(lot.getQuantity()) != 0)
+            if (safe(lot.getAvailable()).compareTo(demand) < 0
+                    || safe(lot.getQuantity()).compareTo(demand) < 0)
                 throw new BusinessException(
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                         lot.getCode());
@@ -135,8 +127,12 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                 LotMasterDTO lot = lots.get(tx.getLotId());
                 LotMasterDTO oldLot = MapperUtils.copy(lot, new LotMasterDTO());
                 lot.setAvailable(safe(lot.getAvailable()).subtract(quantity));
-                result.getLotHistories().add(LotHistoryDTO.buildHistory(
-                        lot, oldLot, header, tx, quantity, ApplicationConstants.Command.DECREASE.name()));
+                LotHistoryDTO lotHistory = LotHistoryDTO.buildHistory(
+                        lot, oldLot, header, tx, quantity, ApplicationConstants.Command.DECREASE.name());
+                // Đây là giá của movement GR bị rút, không phải toàn bộ số dư lô dùng chung.
+                lotHistory.setUnitCost(safe(tx.getUnitCost()));
+                lotHistory.setTotalAmount(quantity.multiply(safe(tx.getUnitCost())));
+                result.getLotHistories().add(lotHistory);
                 ItemWarehouseDTO warehouse = warehouses.get(CancellationSourceData.warehouseKey(tx));
                 ItemWarehouseDTO oldWarehouse = MapperUtils.copy(warehouse, new ItemWarehouseDTO());
                 warehouse.setAvailable(safe(warehouse.getAvailable()).subtract(quantity));
