@@ -105,6 +105,15 @@ public interface ItemTransactionResponse {
     @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
     Long getLotId();
 
+    @Schema(description = "Snapshot cách cấp lô của dòng: true dùng Catalog thủ công, false tự sinh")
+    Boolean getUseManualLot();
+
+    @Schema(description = "ID Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    Long getSelectedLotCatalogId();
+
+    @Schema(description = "Mã Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    String getSelectedLotCatalogCode();
+
     @Schema(description = "Chart-of-accounts ID used for accounting classification")
     Long getCoaId();
 

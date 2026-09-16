@@ -13,6 +13,8 @@ import java.time.Instant;
 
 @Entity
 @Table(name = "lot_catalog", indexes = {
+        @Index(name = "lot_catalog_uq_company_code",
+                columnList = "companyId, normalizedCode", unique = true),
         @Index(name = "lot_catalog_idx_eligible",
                 columnList = "companyId, status, validFrom, validTo")
 })

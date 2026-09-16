@@ -1,5 +1,9 @@
 package com.xdp.inv.serial.orchestration;
 
+import com.xdp.inv.dto.request.SerialMergeRequest;
+import com.xdp.inv.dto.request.SerialReplacementRequest;
+import com.xdp.inv.dto.request.SerialSplitRequest;
+import com.xdp.inv.dto.response.SerialTransformationResponse;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.model.InvHeader;
@@ -10,15 +14,13 @@ import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
 import com.xdp.inv.serial.handler.transformation.SerialTransformationHandler;
 import com.xdp.inv.serial.support.SerialPolicySnapshotSupport;
-import com.xdp.inv.dto.request.SerialMergeRequest;
-import com.xdp.inv.dto.request.SerialReplacementRequest;
-import com.xdp.inv.dto.request.SerialSplitRequest;
-import com.xdp.inv.dto.response.SerialTransformationResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -235,8 +237,8 @@ public class SerialFacade {
         if (header.getTransactions() == null || header.getTransactions().isEmpty()) {
             return;
         }
-        Map<Long, com.xdp.scm_inv.sdk.dto.InvTransactionDTO> byCheckId = new java.util.LinkedHashMap<>();
-        for (com.xdp.scm_inv.sdk.dto.InvTransactionDTO transaction : header.getTransactions()) {
+        Map<Long, InvTransactionDTO> byCheckId = new java.util.LinkedHashMap<>();
+        for (InvTransactionDTO transaction : header.getTransactions()) {
             if (transaction == null) {
                 continue;
             }
@@ -250,11 +252,11 @@ public class SerialFacade {
         SerialOperation operation = SerialOperation.fromDocumentTypes(
                 header.getTransaction(), header.getTransType()).orElse(null);
         boolean inbound = operation == SerialOperation.GR || operation == SerialOperation.ADJ_IN;
-        for (com.xdp.scm_inv.sdk.dto.SerialDTO serial : header.getSerials()) {
+        for (SerialDTO serial : header.getSerials()) {
             if (serial.getTransactionCheckId() == null) {
                 continue;
             }
-            com.xdp.scm_inv.sdk.dto.InvTransactionDTO transaction = byCheckId
+            InvTransactionDTO transaction = byCheckId
                     .get(serial.getTransactionCheckId());
             if (transaction == null || transaction.getId() == null
                     || (inbound && serial.getLotCode() != null

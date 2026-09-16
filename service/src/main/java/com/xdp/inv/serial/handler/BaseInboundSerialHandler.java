@@ -332,7 +332,7 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
                 .filter(transaction -> SerialItemPolicy.usesSystemSerial(itemById.get(transaction.getItemId())))
                 .mapToInt(transaction -> transactionSupport.requireQuantity(transaction.getQuantity()))
                 .sum();
-        // System lay ma tu MD GenCode SERIAL. Supplier claim master import truoc.
+        // System lay ma tu MD GenCode refId serial. Supplier claim master import truoc.
         // Supplier thieu phai fail toan bo, khong fallback sang ma system.
         Iterator<String> generatedCodes = systemQuantity == 0
                 ? List.<String>of().iterator()

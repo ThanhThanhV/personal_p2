@@ -12,6 +12,8 @@ import java.time.Instant;
 
 @Entity
 @Table(name = "lot_binding", indexes = {
+        @Index(name = "lot_binding_uq_catalog_scope",
+                columnList = "companyId, lotCatalogId", unique = true),
         @Index(name = "lot_binding_idx_storage",
                 columnList = "companyId, itemId, siteId, warehouseId, locationId, status")
 })

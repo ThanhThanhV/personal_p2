@@ -106,6 +106,17 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Mã số lô hàng")
     String lotCode;
 
+    @Builder.Default
+    @Schema(description = "Snapshot cách cấp lô của dòng: true dùng Catalog thủ công, false tự sinh",
+            defaultValue = "false")
+    Boolean useManualLot = false;
+
+    @Schema(description = "ID Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    Long selectedLotCatalogId;
+
+    @Schema(description = "Mã Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    String selectedLotCatalogCode;
+
     @Schema(description = "ID tài khoản kế toán (COA ID)")
     Long coaId;
 
@@ -219,6 +230,9 @@ public class ItemTransactionResponseDTO {
                 .locationType(source.getLocationType())
                 .lotId(source.getLotId())
                 .lotCode(source.getLotCode())
+                .useManualLot(Boolean.TRUE.equals(source.getUseManualLot()))
+                .selectedLotCatalogId(source.getSelectedLotCatalogId())
+                .selectedLotCatalogCode(source.getSelectedLotCatalogCode())
                 .coaId(source.getCoaId())
                 .sobId(source.getSobId())
                 .debit(source.getDebit())

@@ -230,6 +230,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.lot_id AS lotId,
                         lm.code AS lotCode,
+                        trans.use_manual_lot AS useManualLot,
+                        trans.selected_lot_catalog_id AS selectedLotCatalogId,
+                        selected_catalog.code AS selectedLotCatalogCode,
                     
                         trans.coa_id AS coaId,
                         trans.sob_id AS sobId,
@@ -355,6 +358,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     LEFT JOIN {h-schema}lot_master lm
                         ON lm.company_id = trans.company_id
                        AND lm.id = trans.lot_id
+
+                    LEFT JOIN {h-schema}lot_catalog selected_catalog
+                        ON selected_catalog.company_id = trans.company_id
+                       AND selected_catalog.id = trans.selected_lot_catalog_id
                     
                     /*
                      * Lấy danh sách đơn vị quy đổi và tồn khả dụng
@@ -522,6 +529,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.lot_id AS lotId,
                         lm.code AS lotCode,
+                        trans.use_manual_lot AS useManualLot,
+                        trans.selected_lot_catalog_id AS selectedLotCatalogId,
+                        selected_catalog.code AS selectedLotCatalogCode,
                     
                         trans.coa_id AS coaId,
                         trans.sob_id AS sobId,
@@ -647,6 +657,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     LEFT JOIN {h-schema}lot_master lm
                         ON lm.company_id = trans.company_id
                        AND lm.id = trans.lot_id
+
+                    LEFT JOIN {h-schema}lot_catalog selected_catalog
+                        ON selected_catalog.company_id = trans.company_id
+                       AND selected_catalog.id = trans.selected_lot_catalog_id
                     
                     /*
                      * Lấy danh sách đơn vị quy đổi và tồn khả dụng

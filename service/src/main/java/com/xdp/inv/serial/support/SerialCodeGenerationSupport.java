@@ -1,22 +1,20 @@
 package com.xdp.inv.serial.support;
 
-import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialGenCodeType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
-/** Cap va kiem tra ma serial he thong tu cau hinh MD GenCode {@code SERIAL}. */
+/**
+ * Cap va kiem tra ma serial he thong tu cau hinh MD GenCode {@code serial}.
+ */
 @Component
 @RequiredArgsConstructor
 public class SerialCodeGenerationSupport {
@@ -33,12 +31,19 @@ public class SerialCodeGenerationSupport {
         try {
             // Quantity=100 chi goi MD mot lan de cap nguyen dai ma.
             generatedCodes = supportService.generateCodes(
-                    context, SerialGenCodeType.SERIAL.getValue(), Map.of(), quantity);
+                    context, ApplicationConstants.EntityType.serial.getValue(),
+                    Map.of(), quantity);
         } catch (Exception exception) {
             throw new BusinessException(ValidationCode.serial_validate_generate_failed);
         }
 
-        int actual = generatedCodes == null ? 0 : generatedCodes.size();
+        // MD khong duoc tra null/danh sach rong cho mot yeu cau co so luong duong.
+        // Chan truoc khi tao entity de giao dich rollback toan bo, khong luu nua chung tu.
+        if (generatedCodes == null || generatedCodes.isEmpty()) {
+            throw new BusinessException(ValidationCode.serial_validate_generate_failed);
+        }
+
+        int actual = generatedCodes.size();
         if (actual != quantity) {
             throw new BusinessException(
                     ValidationCode.serial_validate_generate_quantity_mismatch,
@@ -49,6 +54,11 @@ public class SerialCodeGenerationSupport {
         List<String> normalizedCodes = new ArrayList<>(quantity);
         Set<String> uniqueCodes = new HashSet<>(quantity);
         for (String generatedCode : generatedCodes) {
+            if (generatedCode == null || generatedCode.isBlank()) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_generate_code_invalid,
+                        generatedCode);
+            }
             String normalizedCode = CodeValidator.normalizeCode(generatedCode);
             if (!CodeValidator.isValidCode(normalizedCode)) {
                 throw new BusinessException(
@@ -70,10 +80,10 @@ public class SerialCodeGenerationSupport {
                         context.getCompanyId(), uniqueCodes);
         if (!existing.isEmpty()) {
             String conflictCode = uniqueCodes.stream().filter(code -> existing.stream()
-                    .anyMatch(serial -> code.equals(CodeValidator.normalizeCode(
-                            serial.getSerialCode()))
-                            || code.equals(CodeValidator.normalizeCode(
-                            serial.getSupplierSerialCode()))))
+                            .anyMatch(serial -> code.equals(CodeValidator.normalizeCode(
+                                    serial.getSerialCode()))
+                                    || code.equals(CodeValidator.normalizeCode(
+                                    serial.getSupplierSerialCode()))))
                     .findFirst().orElse("");
             throw new BusinessException(
                     ValidationCode.serial_validate_namespace_ambiguous,
