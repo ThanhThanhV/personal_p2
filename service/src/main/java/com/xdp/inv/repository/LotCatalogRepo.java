@@ -25,11 +25,13 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
     @Query("""
             SELECT c FROM LotCatalog c
             WHERE c.companyId = :companyId
-              AND (:keyword IS NULL OR UPPER(c.code) LIKE UPPER(CONCAT('%', :keyword, '%'))
-                   OR UPPER(COALESCE(c.name, '')) LIKE UPPER(CONCAT('%', :keyword, '%')))
+              AND (:filterKeyword = false
+                   OR UPPER(c.code) LIKE CONCAT('%', :keyword, '%')
+                   OR UPPER(COALESCE(c.name, '')) LIKE CONCAT('%', :keyword, '%'))
               AND (:filterStatuses = false OR c.status IN :statuses)
             """)
     Page<LotCatalog> search(@Param("companyId") Long companyId,
+                            @Param("filterKeyword") boolean filterKeyword,
                             @Param("keyword") String keyword,
                             @Param("filterStatuses") boolean filterStatuses,
                             @Param("statuses") List<Integer> statuses,
