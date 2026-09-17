@@ -87,6 +87,23 @@ public class SerialImportHandler {
         Map<String, Item> itemByCode = itemRepository
                 .findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes).stream()
                 .collect(Collectors.toMap(Item::getCode, Function.identity()));
+        // Validate the complete Item policy before checking namespaces or reserving
+        // internal codes. An invalid import must not consume an MD code range.
+        for (String itemCode : itemCodes) {
+            Item item = itemByCode.get(itemCode);
+            if (item == null) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_not_found_item, itemCode);
+            }
+            if (!SerialItemPolicy.requiresSerial(item)) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_item_not_required, itemCode);
+            }
+            if (!SerialItemPolicy.usesSupplierSerial(item)) {
+                throw new BusinessException(
+                        ValidationCode.serial_validate_import_system_item, itemCode);
+            }
+        }
         List<Serial> existing = serialRepository
                 .findByCompanyIdAndNormalizedAnySerialCodeIn(
                         context.getCompanyId(), supplierSerialCodes);
@@ -103,14 +120,6 @@ public class SerialImportHandler {
         List<Serial> masters = new ArrayList<>(imports.size());
         for (SerialDTO dto : imports) {
             Item item = itemByCode.get(dto.getItemCode());
-            if (item == null) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_not_found_item, dto.getItemCode());
-            }
-            if (!SerialItemPolicy.usesSupplierSerial(item)) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_system_item, dto.getItemCode());
-            }
             masters.add(Serial.supplier(
                     context, item, internalCodes.next(), dto.getSupplierSerialCode()));
         }

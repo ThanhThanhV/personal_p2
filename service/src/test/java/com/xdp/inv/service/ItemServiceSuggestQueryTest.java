@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.repository.ItemAttributeRepo;
+import com.xdp.inv.repository.CommonSyncErrorLogRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
@@ -33,6 +34,7 @@ class ItemServiceSuggestQueryTest {
     private final ItemService service = new ItemService(
             itemRepo,
             mock(ItemStandardCostHistoryRepo.class),
+            mock(CommonSyncErrorLogRepo.class),
             mock(ItemExchangeRepo.class),
             mock(CategoryService.class),
             mock(CategoryInfoService.class),

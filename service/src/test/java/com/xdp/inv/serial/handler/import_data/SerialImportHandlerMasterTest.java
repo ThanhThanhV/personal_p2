@@ -13,7 +13,9 @@ import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
 import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,8 +28,11 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,7 +55,7 @@ class SerialImportHandlerMasterTest {
     void importNamNghinMasterSupplierBangMotBatchVaChuaGanChungTu() {
         SerialImportHandler handler = handler();
         Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
-                .supplierSerialRequired(true).systemSerial(false).build();
+                .serialSupplierRequired(true).build();
         List<SerialDTO> rows = IntStream.range(0, 5_000)
                 .<SerialDTO>mapToObj(index -> SerialDTO.builder()
                         .itemCode(" phone-01 ").supplierSerialCode(" sup-" + index + " ").build())
@@ -86,7 +91,7 @@ class SerialImportHandlerMasterTest {
     void importContractMoiTachMaNoiBoVaMaNhaCungCap() {
         SerialImportHandler handler = handler();
         Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
-                .supplierSerialRequired(true).systemSerial(false).build();
+                .serialSupplierRequired(true).build();
         SerialDTO row = SerialDTO.builder().itemCode(" phone-01 ")
                 .supplierSerialCode(" imei-001 ").build();
         when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
@@ -113,7 +118,7 @@ class SerialImportHandlerMasterTest {
     void importVanNhanAliasSerialCodeCuaUiCuNhungKhongDungLamMaNoiBo() {
         SerialImportHandler handler = handler();
         Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
-                .supplierSerialRequired(true).systemSerial(false).build();
+                .serialSupplierRequired(true).build();
         SerialDTO row = SerialDTO.builder().itemCode("PHONE-01")
                 .serialCode("IMEI-LEGACY-001").build();
         when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
@@ -133,6 +138,46 @@ class SerialImportHandlerMasterTest {
             assertThat(serial.getSerialCode()).isEqualTo("SERIAL-000002");
             assertThat(serial.getSupplierSerialCode()).isEqualTo("IMEI-LEGACY-001");
         });
+    }
+
+    @Test
+    void importItemKhongQuanLySerialBiChanTruocKhiCapMaNoiBo() {
+        SerialImportHandler handler = handler();
+        Item item = Item.builder().id(10L).code("XOAI").serialRequired(false)
+                .serialSupplierRequired(false).build();
+        when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("XOAI")))
+                .thenReturn(List.of(item));
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(SerialDTO.builder()
+                .itemCode("XOAI").supplierSerialCode("CCCCC").build()));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> handler.importData(RequestContext.of(137L, "tester"), request));
+
+        assertEquals(ValidationCode.serial_validate_import_item_not_required.getCode(),
+                exception.getCode());
+        verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
+        verify(customRepository, never()).insertSerials(any(), any());
+    }
+
+    @Test
+    void importItemDungSerialHeThongBiChanTruocKhiCapMaNoiBo() {
+        SerialImportHandler handler = handler();
+        Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
+                .serialSupplierRequired(false).build();
+        when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("PHONE-01")))
+                .thenReturn(List.of(item));
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(SerialDTO.builder()
+                .itemCode("PHONE-01").supplierSerialCode("CCCCC").build()));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> handler.importData(RequestContext.of(137L, "tester"), request));
+
+        assertEquals(ValidationCode.serial_validate_import_system_item.getCode(),
+                exception.getCode());
+        verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
+        verify(customRepository, never()).insertSerials(any(), any());
     }
 
     private SerialImportHandler handler() {

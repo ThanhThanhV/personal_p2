@@ -275,7 +275,7 @@ class GRSerialHandlerLifecycleTest {
                 history(601L, TRANSACTION_ID, 501L, "DRAFT"),
                 history(602L, TRANSACTION_ID, 502L, "DRAFT"));
         Item newItem = Item.builder().id(newItemId).companyId(COMPANY_ID)
-                .code("PHONE-02").serialRequired(true).systemSerial(true).build();
+                .code("PHONE-02").serialRequired(true).serialSupplierRequired(false).build();
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(current));
         when(serialTransactionRepository.findByCompanyIdAndHeaderId(COMPANY_ID, HEADER_ID))
@@ -763,8 +763,8 @@ class GRSerialHandlerLifecycleTest {
 
     private Item item(boolean systemSerial) {
         return Item.builder().id(ITEM_ID).companyId(COMPANY_ID).code("PHONE-01")
-                .serialRequired(true).supplierSerialRequired(!systemSerial)
-                .systemSerial(systemSerial).build();
+                .serialRequired(true).serialSupplierRequired(!systemSerial)
+                .build();
     }
 
     private SerialTransaction history(Long id, Long transactionId, Long serialId, String state) {

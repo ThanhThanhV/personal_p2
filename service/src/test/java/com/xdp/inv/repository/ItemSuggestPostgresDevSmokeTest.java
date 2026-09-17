@@ -59,8 +59,7 @@ class ItemSuggestPostgresDevSmokeTest {
                     assertThat(item.getUseManualLot()).isNotNull();
                     assertThat(item.getLotManaged()).isNotNull();
                     assertThat(item.getSerialRequired()).isNotNull();
-                    assertThat(item.getSupplierSerialRequired()).isNotNull();
-                    assertThat(item.getSystemSerial()).isNotNull();
+                    assertThat(item.getSerialSupplierRequired()).isNotNull();
                 });
 
         assertThatCode(() -> itemRepo.getSuggest(
@@ -122,8 +121,7 @@ class ItemSuggestPostgresDevSmokeTest {
             assertThat(item.getLotManaged()).isNotNull();
             assertThat(item.getUseManualLot()).isNotNull();
             assertThat(item.getSerialRequired()).isNotNull();
-            assertThat(item.getSupplierSerialRequired()).isNotNull();
-            assertThat(item.getSystemSerial()).isNotNull();
+            assertThat(item.getSerialSupplierRequired()).isNotNull();
         });
 
         if (!page.isEmpty()) {
@@ -132,13 +130,11 @@ class ItemSuggestPostgresDevSmokeTest {
                  var byIds = itemRepo.getItemDTOByIds(COMPANY_ID, Set.of(first.getId()))) {
                 assertThat(byCodes.toList()).allSatisfy(item -> {
                     assertThat(item.getSerialRequired()).isNotNull();
-                    assertThat(item.getSupplierSerialRequired()).isNotNull();
-                    assertThat(item.getSystemSerial()).isNotNull();
+                    assertThat(item.getSerialSupplierRequired()).isNotNull();
                 });
                 assertThat(byIds.toList()).allSatisfy(item -> {
                     assertThat(item.getSerialRequired()).isNotNull();
-                    assertThat(item.getSupplierSerialRequired()).isNotNull();
-                    assertThat(item.getSystemSerial()).isNotNull();
+                    assertThat(item.getSerialSupplierRequired()).isNotNull();
                 });
             }
         }

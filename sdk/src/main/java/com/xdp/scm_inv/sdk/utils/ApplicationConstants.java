@@ -1351,6 +1351,7 @@ public class ApplicationConstants extends Constants {
         item_validate_lock_timeout("6503", "item.validate.lock.timeout", "item.validate.lock.timeout"),
         item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
         item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
+        item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
         item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Item Material

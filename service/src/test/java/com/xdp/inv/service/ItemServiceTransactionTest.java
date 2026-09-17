@@ -165,6 +165,80 @@ class ItemServiceTransactionTest {
     }
 
     @Test
+    void syncRejectsSupplierSerialForItemThatDoesNotManageSerial() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .serialRequired(false)
+                .serialSupplierRequired(false)
+                .build();
+        ItemSyncRequest request = ItemSyncRequest.builder()
+                .code("ITEM-01")
+                .serialSupplierRequired(true)
+                .build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request,
+                Set.of("serialSupplierRequired")))
+                .isInstanceOf(BusinessException.class);
+
+        verify(itemRepo, never()).save(any(Item.class));
+    }
+
+    @Test
+    void syncDisablingSerialAlsoClearsSupplierRequirement() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .serialRequired(true)
+                .serialSupplierRequired(true)
+                .build();
+        ItemSyncRequest request = ItemSyncRequest.builder()
+                .id(100L)
+                .serialRequired(false)
+                .build();
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+
+        service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request,
+                Set.of("serialRequired"));
+
+        assertThat(existing.getSerialRequired()).isFalse();
+        assertThat(existing.getSerialSupplierRequired()).isFalse();
+        verify(itemRepo).save(existing);
+    }
+
+    @Test
+    void syncAcceptsLegacySupplierFieldNameDuringMdRollout() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .serialRequired(true)
+                .serialSupplierRequired(false)
+                .build();
+        ItemSyncRequest request = ItemSyncRequest.builder()
+                .code("ITEM-01")
+                .serialSupplierRequired(true)
+                .build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+
+        service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request,
+                Set.of("supplierSerialRequired"));
+
+        assertThat(existing.getSerialSupplierRequired()).isTrue();
+        verify(itemRepo).save(existing);
+    }
+
+    @Test
     void syncWritesStandardCostHistoryWithOldAndNewSnapshot() {
         Item existing = Item.builder()
                 .id(100L)
@@ -403,6 +477,36 @@ class ItemServiceTransactionTest {
                 .unit("EA")
                 .itemType("item")
                 .pricingMethod("MOVING_AVERAGE")
+                .build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.update(
+                RequestContext.of(10L, "api-user"), 100L, request))
+                .isInstanceOf(BusinessException.class);
+
+        verify(itemRepo, never()).save(any(Item.class));
+    }
+
+    @Test
+    void regularUpdateRejectsSupplierSerialForItemThatDoesNotManageSerial() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .pricingMethod("FIFO")
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .itemType("item")
+                .pricingMethod("FIFO")
+                .serialRequired(false)
+                .serialSupplierRequired(true)
                 .build();
         when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
                 .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));

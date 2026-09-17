@@ -49,11 +49,7 @@ public class ItemTransactionResponseDTO {
 
     @Builder.Default
     @Schema(description = "Item dùng serial vật lý của nhà cung cấp/người dùng hay không", defaultValue = "false")
-    Boolean itemSupplierSerialRequired = false;
-
-    @Builder.Default
-    @Schema(description = "Cờ tương thích cho serial hệ thống của Item", defaultValue = "true")
-    Boolean itemSystemSerial = true;
+    Boolean itemSerialSupplierRequired = false;
 
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long siteId;
@@ -228,8 +224,7 @@ public class ItemTransactionResponseDTO {
                 .itemCode(source.getItemCode())
                 .itemPricingMethod(source.getItemPricingMethod())
                 .itemSerialRequired(Boolean.TRUE.equals(source.getItemSerialRequired()))
-                .itemSupplierSerialRequired(Boolean.TRUE.equals(source.getItemSupplierSerialRequired()))
-                .itemSystemSerial(!Boolean.FALSE.equals(source.getItemSystemSerial()))
+                .itemSerialSupplierRequired(Boolean.TRUE.equals(source.getItemSerialSupplierRequired()))
                 .siteId(source.getSiteId())
                 .siteCode(source.getSiteCode())
                 .warehouseId(source.getWarehouseId())

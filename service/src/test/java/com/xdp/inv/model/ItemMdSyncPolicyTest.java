@@ -1,5 +1,6 @@
 package com.xdp.inv.model;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
@@ -17,8 +18,7 @@ class ItemMdSyncPolicyTest {
         Item item = Item.builder()
                 .useManualLot(true)
                 .serialRequired(true)
-                .supplierSerialRequired(true)
-                .systemSerial(false)
+                .serialSupplierRequired(true)
                 .build();
         ItemSyncRequest request = ItemSyncRequest.builder().name("Tên mới").build();
 
@@ -26,8 +26,7 @@ class ItemMdSyncPolicyTest {
 
         assertThat(item.getUseManualLot()).isTrue();
         assertThat(item.getSerialRequired()).isTrue();
-        assertThat(item.getSupplierSerialRequired()).isTrue();
-        assertThat(item.getSystemSerial()).isFalse();
+        assertThat(item.getSerialSupplierRequired()).isTrue();
     }
 
     @Test
@@ -35,54 +34,69 @@ class ItemMdSyncPolicyTest {
         Item item = Item.builder()
                 .useManualLot(false)
                 .serialRequired(false)
-                .supplierSerialRequired(false)
-                .systemSerial(true)
+                .serialSupplierRequired(false)
                 .build();
         ItemSyncRequest request = ItemSyncRequest.builder()
                 .useManualLot(true)
                 .serialRequired(true)
-                .supplierSerialRequired(true)
-                .systemSerial(true)
+                .serialSupplierRequired(true)
                 .build();
 
         item.updateFrom(CONTEXT, request, Set.of(
                 "useManualLot", "serialRequired",
-                "supplierSerialRequired", "systemSerial"));
+                "serialSupplierRequired"));
 
         assertThat(item.getUseManualLot()).isTrue();
         assertThat(item.getSerialRequired()).isTrue();
-        assertThat(item.getSupplierSerialRequired()).isTrue();
-        assertThat(item.getSystemSerial()).isFalse();
+        assertThat(item.getSerialSupplierRequired()).isTrue();
     }
 
     @Test
-    void legacySystemSerialFieldCanSwitchPolicyBackToSystem() {
+    void supplierFlagCanSwitchPolicyBackToSystemGenerated() {
         Item item = Item.builder()
                 .serialRequired(true)
-                .supplierSerialRequired(true)
-                .systemSerial(false)
+                .serialSupplierRequired(true)
                 .build();
-        ItemSyncRequest request = ItemSyncRequest.builder().systemSerial(true).build();
+        ItemSyncRequest request = ItemSyncRequest.builder().serialSupplierRequired(false).build();
 
-        item.updateFrom(CONTEXT, request, Set.of("systemSerial"));
+        item.updateFrom(CONTEXT, request, Set.of("serialSupplierRequired"));
 
-        assertThat(item.getSupplierSerialRequired()).isFalse();
-        assertThat(item.getSystemSerial()).isTrue();
+        assertThat(item.getSerialSupplierRequired()).isFalse();
     }
 
     @Test
-    void mdCreateCanonicalizesSupplierAndSystemSerialFlags() {
+    void disablingSerialThroughPartialMdPatchAlsoClearsSupplierRequirement() {
+        Item item = Item.builder()
+                .serialRequired(true)
+                .serialSupplierRequired(true)
+                .build();
+        ItemSyncRequest request = ItemSyncRequest.builder().serialRequired(false).build();
+
+        item.updateFrom(CONTEXT, request, Set.of("serialRequired"));
+
+        assertThat(item.getSerialRequired()).isFalse();
+        assertThat(item.getSerialSupplierRequired()).isFalse();
+    }
+
+    @Test
+    void mdCreateKeepsTheTwoCanonicalSerialFlags() {
         ItemSyncRequest request = ItemSyncRequest.builder()
                 .id(10L)
                 .serialRequired(true)
-                .supplierSerialRequired(true)
-                .systemSerial(true)
+                .serialSupplierRequired(true)
                 .build();
 
         Item item = Item.of(CONTEXT, request);
 
         assertThat(item.getSerialRequired()).isTrue();
-        assertThat(item.getSupplierSerialRequired()).isTrue();
-        assertThat(item.getSystemSerial()).isFalse();
+        assertThat(item.getSerialSupplierRequired()).isTrue();
+    }
+
+    @Test
+    void mdPayloadAcceptsLegacySupplierFieldAsInputAlias() throws Exception {
+        ItemSyncRequest request = new ObjectMapper().readValue(
+                "{\"supplierSerialRequired\":true}", ItemSyncRequest.class);
+
+        assertThat(request.getSerialSupplierRequired()).isTrue();
     }
 }
