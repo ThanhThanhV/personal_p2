@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
@@ -74,6 +75,12 @@ public class Category extends PersistableEntity<Long> {
     String description;
 
     String prefix;
+
+    @Transient
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    List<Attribute> attributes;
 
     public CategoryDTO toCategoryDTO() {
         return CategoryDTO.builder()
