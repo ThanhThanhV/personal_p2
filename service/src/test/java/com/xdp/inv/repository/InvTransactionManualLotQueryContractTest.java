@@ -26,6 +26,17 @@ class InvTransactionManualLotQueryContractTest {
         assertThat(occurrences(source,
                 "LEFT JOIN {h-schema}lot_catalog selected_catalog"))
                 .isEqualTo(2);
+
+        assertThat(occurrences(source, "AS itemSerialRequired")).isEqualTo(4);
+        assertThat(occurrences(source, "AS itemSupplierSerialRequired")).isEqualTo(4);
+        assertThat(occurrences(source, "AS itemSystemSerial")).isEqualTo(4);
+
+        // Hai API JPQL cũ theo header cũng phải trả snapshot MANUAL giống /search và /list.
+        assertThat(occurrences(source, "trans.useManualLot AS useManualLot")).isEqualTo(2);
+        assertThat(occurrences(source,
+                "trans.selectedLotCatalogId AS selectedLotCatalogId")).isEqualTo(2);
+        assertThat(occurrences(source,
+                "selectedCatalog.code AS selectedLotCatalogCode")).isEqualTo(2);
     }
 
     private static int occurrences(String source, String value) {

@@ -43,6 +43,18 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, FEFO, LOT...)")
     String itemPricingMethod;
 
+    @Builder.Default
+    @Schema(description = "Item có bắt buộc quản lý từng đơn vị bằng serial hay không", defaultValue = "false")
+    Boolean itemSerialRequired = false;
+
+    @Builder.Default
+    @Schema(description = "Item dùng serial vật lý của nhà cung cấp/người dùng hay không", defaultValue = "false")
+    Boolean itemSupplierSerialRequired = false;
+
+    @Builder.Default
+    @Schema(description = "Cờ tương thích cho serial hệ thống của Item", defaultValue = "true")
+    Boolean itemSystemSerial = true;
+
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long siteId;
 
@@ -215,6 +227,9 @@ public class ItemTransactionResponseDTO {
                 .itemName(source.getItemName())
                 .itemCode(source.getItemCode())
                 .itemPricingMethod(source.getItemPricingMethod())
+                .itemSerialRequired(Boolean.TRUE.equals(source.getItemSerialRequired()))
+                .itemSupplierSerialRequired(Boolean.TRUE.equals(source.getItemSupplierSerialRequired()))
+                .itemSystemSerial(!Boolean.FALSE.equals(source.getItemSystemSerial()))
                 .siteId(source.getSiteId())
                 .siteCode(source.getSiteCode())
                 .warehouseId(source.getWarehouseId())
