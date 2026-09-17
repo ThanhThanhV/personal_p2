@@ -95,4 +95,10 @@ public class ItemSyncRequest {
     @Schema(description = "Serial number required")
     @Builder.Default
     Boolean serialRequired = false;
+
+    @Schema(description = "Item dùng serial vật lý do nhà cung cấp/người dùng cung cấp")
+    Boolean supplierSerialRequired;
+
+    @Schema(description = "Cờ tương thích cho serial hệ thống; luôn ngược với supplierSerialRequired")
+    Boolean systemSerial;
 }

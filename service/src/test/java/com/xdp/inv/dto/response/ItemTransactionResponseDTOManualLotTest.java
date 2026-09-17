@@ -61,4 +61,30 @@ class ItemTransactionResponseDTOManualLotTest {
         assertThat(result.getSelectedLotCatalogId()).isEqualTo(501L);
         assertThat(result.getSelectedLotCatalogCode()).isEqualTo("LOT-MANUAL-09");
     }
+
+    @Test
+    void transactionReturnsItemSerialPolicyForTheUi() {
+        ItemTransactionResponse source = mock(ItemTransactionResponse.class);
+        when(source.getItemSerialRequired()).thenReturn(true);
+        when(source.getItemSupplierSerialRequired()).thenReturn(true);
+        when(source.getItemSystemSerial()).thenReturn(false);
+
+        ItemTransactionResponseDTO result = ItemTransactionResponseDTO.of(source);
+
+        assertThat(result.getItemSerialRequired()).isTrue();
+        assertThat(result.getItemSupplierSerialRequired()).isTrue();
+        assertThat(result.getItemSystemSerial()).isFalse();
+    }
+
+    @Test
+    void missingItemSerialPolicyUsesBackwardCompatibleDefaults() {
+        ItemTransactionResponse source = mock(ItemTransactionResponse.class);
+        when(source.getItemSystemSerial()).thenReturn(null);
+
+        ItemTransactionResponseDTO result = ItemTransactionResponseDTO.of(source);
+
+        assertThat(result.getItemSerialRequired()).isFalse();
+        assertThat(result.getItemSupplierSerialRequired()).isFalse();
+        assertThat(result.getItemSystemSerial()).isTrue();
+    }
 }

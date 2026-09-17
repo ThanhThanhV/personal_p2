@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ItemSuggestManualLotQueryContractTest {
 
     @Test
-    void everyItemSuggestProjectionQueryReturnsUseManualLot() throws IOException {
+    void everyItemSuggestProjectionQueryReturnsLotAndSerialFlags() throws IOException {
         String source = Files.readString(Path.of(
                 "src/main/java/com/xdp/inv/repository/ItemRepo.java"));
 
@@ -25,6 +25,14 @@ class ItemSuggestManualLotQueryContractTest {
 
         assertThat(suggestProjectionQueries).isEqualTo(12);
         assertThat(occurrencesIgnoringCase(source, "as useManualLot"))
+                .isEqualTo(suggestProjectionQueries);
+        assertThat(occurrencesIgnoringCase(source, "as lotManaged"))
+                .isEqualTo(suggestProjectionQueries);
+        assertThat(occurrencesIgnoringCase(source, "as serialRequired"))
+                .isEqualTo(suggestProjectionQueries);
+        assertThat(occurrencesIgnoringCase(source, "as supplierSerialRequired"))
+                .isEqualTo(suggestProjectionQueries);
+        assertThat(occurrencesIgnoringCase(source, "as systemSerial"))
                 .isEqualTo(suggestProjectionQueries);
     }
 

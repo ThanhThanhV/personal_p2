@@ -30,6 +30,22 @@ public interface ItemWarehouseSuggestResponse {
             defaultValue = "false")
     Boolean getUseManualLot();
 
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot",
+            defaultValue = "false")
+    Boolean getLotManaged();
+
+    @Schema(description = "Item có bắt buộc quản lý từng đơn vị bằng serial hay không",
+            defaultValue = "false")
+    Boolean getSerialRequired();
+
+    @Schema(description = "Serial vật lý do nhà cung cấp/người dùng cung cấp; false dùng serial hệ thống",
+            defaultValue = "false")
+    Boolean getSupplierSerialRequired();
+
+    @Schema(description = "Cờ tương thích cho serial hệ thống; đồng bộ ngược với supplierSerialRequired",
+            defaultValue = "true")
+    Boolean getSystemSerial();
+
     List<String> getExchanges();
 
     BigDecimal getMinOnHand();

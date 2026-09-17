@@ -45,6 +45,15 @@ public interface ItemTransactionResponse {
      */
     String getItemPricingMethod();
 
+    @Schema(description = "Item có bắt buộc quản lý từng đơn vị bằng serial hay không")
+    Boolean getItemSerialRequired();
+
+    @Schema(description = "Item dùng serial vật lý của nhà cung cấp/người dùng hay không")
+    Boolean getItemSupplierSerialRequired();
+
+    @Schema(description = "Cờ tương thích cho serial hệ thống của Item")
+    Boolean getItemSystemSerial();
+
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long getSiteId();
 

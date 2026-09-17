@@ -58,6 +58,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "goodsGroupId",
                     "lotManaged",
                     "useManualLot",
+                    "serialRequired",
+                    "supplierSerialRequired",
+                    "systemSerial",
                     "pricingMethod",
                     "standardCost",
                     "unit",
@@ -215,6 +218,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .tagType(request.getTagType())
                 .tags(request.getTags())
                 .serialRequired(request.getSerialRequired())
+                .supplierSerialRequired(resolveSupplierSerial(
+                        request.getSupplierSerialRequired(), request.getSystemSerial()))
+                .systemSerial(!resolveSupplierSerial(
+                        request.getSupplierSerialRequired(), request.getSystemSerial()))
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -310,6 +317,19 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 ? Boolean.TRUE.equals(request.getLotManaged()) : lotManaged;
         Boolean nextUseManualLot = mdFields.contains("useManualLot")
                 ? Boolean.TRUE.equals(request.getUseManualLot()) : useManualLot;
+        Boolean nextSerialRequired = mdFields.contains("serialRequired")
+                ? Boolean.TRUE.equals(request.getSerialRequired()) : getSerialRequired();
+        boolean serialSourceProvided = mdFields.contains("supplierSerialRequired")
+                || mdFields.contains("systemSerial");
+        Boolean nextSupplierSerialRequired = serialSourceProvided
+                ? resolveSupplierSerial(
+                        mdFields.contains("supplierSerialRequired")
+                                ? request.getSupplierSerialRequired() : null,
+                        mdFields.contains("systemSerial") ? request.getSystemSerial() : null)
+                : getSupplierSerialRequired();
+        Boolean nextSystemSerial = serialSourceProvided
+                ? !Boolean.TRUE.equals(nextSupplierSerialRequired)
+                : systemSerial;
         BigDecimal nextStandardCost = mdFields.contains("standardCost")
                 ? request.getStandardCost() : standardCost;
         String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
@@ -328,6 +348,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(pricingMethod, nextPricingMethod)
                 && Objects.equals(lotManaged, nextLotManaged)
                 && Objects.equals(useManualLot, nextUseManualLot)
+                && Objects.equals(getSerialRequired(), nextSerialRequired)
+                && Objects.equals(getSupplierSerialRequired(), nextSupplierSerialRequired)
+                && Objects.equals(getSystemSerial(), nextSystemSerial)
                 && Objects.equals(standardCost, nextStandardCost)
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
@@ -347,6 +370,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setPricingMethod(nextPricingMethod);
         this.setLotManaged(nextLotManaged);
         this.setUseManualLot(nextUseManualLot);
+        this.setSerialRequired(nextSerialRequired);
+        this.setSupplierSerialRequired(nextSupplierSerialRequired);
+        this.setSystemSerial(nextSystemSerial);
         this.setStandardCost(nextStandardCost);
         this.setUnit(nextUnit);
         this.setNetWeight(nextNetWeight);

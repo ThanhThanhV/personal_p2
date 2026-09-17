@@ -75,7 +75,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                                        @Param("ids") Set<Long> ids);
 
     @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit, "
-            + "i.useManualLot as useManualLot FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
+            + "i.useManualLot as useManualLot, i.lotManaged as lotManaged, "
+            + "i.serialRequired as serialRequired, i.supplierSerialRequired as supplierSerialRequired, "
+            + "i.systemSerial as systemSerial FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
     Stream<ItemSuggestResponse> getIdActiveByIds(@Param("companyId") Long cid, @Param("ids") Set<Long> ids);
 
     @Query("SELECT i FROM Item i where i.companyId= :companyId and i.code in :codes")
@@ -137,6 +139,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name as name,
                 i.unit as unit,
                 i.useManualLot as useManualLot,
+                i.lotManaged as lotManaged,
+                i.serialRequired as serialRequired,
+                i.supplierSerialRequired as supplierSerialRequired,
+                i.systemSerial as systemSerial,
                 c.accountId as accountId,
                 c.revenueAccount as revenueAccount,
                 c.cogsAccount as cogsAccount
@@ -146,7 +152,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 inner join Category  c on c.id=i.goodsGroupId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.pricingMethod, i.companyId,
+            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
+                i.serialRequired, i.supplierSerialRequired, i.systemSerial, i.pricingMethod, i.companyId,
                 c.accountId, c.revenueAccount, c.cogsAccount
             ORDER BY i.name DESC
             """)
@@ -161,12 +168,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code as code,
                 i.name as name,
                 i.unit as unit,
-                i.useManualLot as useManualLot
+                i.useManualLot as useManualLot,
+                i.lotManaged as lotManaged,
+                i.serialRequired as serialRequired,
+                i.supplierSerialRequired as supplierSerialRequired,
+                i.systemSerial as systemSerial
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.pricingMethod, i.companyId
+            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
+                i.serialRequired, i.supplierSerialRequired, i.systemSerial, i.pricingMethod, i.companyId
             ORDER BY i.name DESC
             """)
     List<ItemSuggestResponse> searchItemWarehouseNoPage(@Param("companyId") Long cid,
@@ -318,6 +330,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name      AS name,
                 i.unit      AS unit,
                 i.use_manual_lot AS useManualLot,
+                i.lot_managed AS lotManaged,
+                i.serial_required AS serialRequired,
+                i.supplier_serial_required AS supplierSerialRequired,
+                i.system_serial AS systemSerial,
             
                 jsonb_agg(
                     jsonb_build_object(
@@ -383,6 +399,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name                       AS name,
                 i.unit                       AS unit,
                 i.use_manual_lot             AS useManualLot,
+                i.lot_managed                AS lotManaged,
+                i.serial_required            AS serialRequired,
+                i.supplier_serial_required   AS supplierSerialRequired,
+                i.system_serial              AS systemSerial,
                 ct.item_type                 AS itemType,
                 ARRAY(
                     SELECT DISTINCT u
@@ -440,6 +460,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.name                                                  AS name,
                i.unit                                                  AS unit,
                i.use_manual_lot                                        AS useManualLot,
+               i.lot_managed                                           AS lotManaged,
+               i.serial_required                                       AS serialRequired,
+               i.supplier_serial_required                              AS supplierSerialRequired,
+               i.system_serial                                         AS systemSerial,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -625,6 +649,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.name                                                  AS name,
                i.unit                                                  AS unit,
                i.use_manual_lot                                        AS useManualLot,
+               i.lot_managed                                           AS lotManaged,
+               i.serial_required                                       AS serialRequired,
+               i.supplier_serial_required                              AS supplierSerialRequired,
+               i.system_serial                                         AS systemSerial,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -722,6 +750,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.name                                                  AS name,
                i.unit                                                  AS unit,
                i.use_manual_lot                                        AS useManualLot,
+               i.lot_managed                                           AS lotManaged,
+               i.serial_required                                       AS serialRequired,
+               i.supplier_serial_required                              AS supplierSerialRequired,
+               i.system_serial                                         AS systemSerial,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -811,6 +843,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.name                                                  AS name,
                i.unit                                                  AS unit,
                i.use_manual_lot                                        AS useManualLot,
+               i.lot_managed                                           AS lotManaged,
+               i.serial_required                                       AS serialRequired,
+               i.supplier_serial_required                              AS supplierSerialRequired,
+               i.system_serial                                         AS systemSerial,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -921,6 +957,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name                       AS name,
                 i.unit                       AS unit,
                 i.use_manual_lot             AS useManualLot,
+                i.lot_managed                AS lotManaged,
+                i.serial_required            AS serialRequired,
+                i.supplier_serial_required   AS supplierSerialRequired,
+                i.system_serial              AS systemSerial,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.sku                 AS sku,
@@ -1031,6 +1071,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name                       AS name,
                 i.unit                       AS unit,
                 i.use_manual_lot             AS useManualLot,
+                i.lot_managed                AS lotManaged,
+                i.serial_required            AS serialRequired,
+                i.supplier_serial_required   AS supplierSerialRequired,
+                i.system_serial              AS systemSerial,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,
@@ -1068,6 +1112,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name                       AS name,
                 i.unit                       AS unit,
                 i.use_manual_lot             AS useManualLot,
+                i.lot_managed                AS lotManaged,
+                i.serial_required            AS serialRequired,
+                i.supplier_serial_required   AS supplierSerialRequired,
+                i.system_serial              AS systemSerial,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,
