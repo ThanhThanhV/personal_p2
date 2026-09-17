@@ -534,6 +534,9 @@ public class ItemService {
                 dto.setTags(entity.getTags());
                 dto.setLotManaged(Boolean.TRUE.equals(entity.getLotManaged()));
                 dto.setUseManualLot(Boolean.TRUE.equals(entity.getUseManualLot()));
+                dto.setSerialRequired(Boolean.TRUE.equals(entity.getSerialRequired()));
+                dto.setSupplierSerialRequired(Boolean.TRUE.equals(entity.getSupplierSerialRequired()));
+                dto.setSystemSerial(!Boolean.FALSE.equals(entity.getSystemSerial()));
             }
         });
     }

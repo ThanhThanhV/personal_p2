@@ -5,6 +5,7 @@ import com.xdp.scm_inv.sdk.dto.condition.ConditionTreeDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Set;
 
@@ -16,14 +17,6 @@ import java.util.Set;
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemSearch extends BasicSearch {
-
-    @Builder.Default
-    @Schema(description = "Keyword")
-    String keyword = DEFAULT_STRING;
-
-    @Builder.Default
-    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
-    Integer status = DEFAULT_INT;
 
     @Builder.Default
     @Schema(description = "ID goods loại")
@@ -48,10 +41,6 @@ public class ItemSearch extends BasicSearch {
     @Builder.Default
     @Schema(description = "ID tài khoản")
     String accountId = DEFAULT_STRING;
-
-    @Builder.Default
-    @Schema(description = "Đơn vị tính giao dịch")
-    String unit = DEFAULT_STRING;
 
     @Builder.Default
     @Schema(description = "Goods loại ids")
@@ -81,35 +70,35 @@ public class ItemSearch extends BasicSearch {
     @Schema(description = "Units")
     Set<String> units = DEFAULT_STRING_SET;
 
-    @Builder.Default
-    @Schema(description = "Vật tư/hàng hóa ids")
-    Set<Long> itemIds = DEFAULT_LONG_SET;
-
-    @Builder.Default
-    @Schema(description = "Vật tư/hàng hóa codes")
-    Set<String> itemCodes = DEFAULT_STRING_SET;
-
-    @Builder.Default
-    @Schema(description = "Nhà máy codes")
-    Set<String> siteCodes = DEFAULT_STRING_SET;
-
-    @Builder.Default
-    @Schema(description = "Kho codes")
-    Set<String> warehouseCodes = DEFAULT_STRING_SET;
-
-    @Builder.Default
-    @Schema(description = "ID nhà máy")
-    Long siteId = DEFAULT_LONG;
-
-    @Builder.Default
-    @Schema(description = "ID kho")
-    Long warehouseId = DEFAULT_LONG;
-
-    @Builder.Default
-    @Schema(description = "ID location")
-    Long locationId = DEFAULT_LONG;
-
     @Schema(description = "Conditions")
     ConditionTreeDTO conditions;
+
+    public Set<Long> getGoodsTypeIds() {
+        return ObjectUtils.isEmpty(goodsTypeIds) ? DEFAULT_LONG_SET : goodsTypeIds;
+    }
+
+    public Set<Long> getGoodsGroupIds() {
+        return ObjectUtils.isEmpty(goodsGroupIds) ? DEFAULT_LONG_SET : goodsGroupIds;
+    }
+
+    public Set<Long> getGoodsOriginIds() {
+        return ObjectUtils.isEmpty(goodsOriginIds) ? DEFAULT_LONG_SET : goodsOriginIds;
+    }
+
+    public Set<Long> getGoodsPropertyIds() {
+        return ObjectUtils.isEmpty(goodsPropertyIds) ? DEFAULT_LONG_SET : goodsPropertyIds;
+    }
+
+    public Set<String> getPricingMethods() {
+        return ObjectUtils.isEmpty(pricingMethods) ? DEFAULT_STRING_SET : pricingMethods;
+    }
+
+    public Set<String> getAccountIds() {
+        return ObjectUtils.isEmpty(accountIds) ? DEFAULT_STRING_SET : accountIds;
+    }
+
+    public Set<String> getUnits() {
+        return ObjectUtils.isEmpty(units) ? DEFAULT_STRING_SET : units;
+    }
 
 }

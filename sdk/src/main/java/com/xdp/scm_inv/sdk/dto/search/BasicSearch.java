@@ -198,24 +198,19 @@ public class BasicSearch {
     }
 
     public Set<Long> getIds() {
-        if (ids == null) {
-            return Set.of(-1L);
-        }
-        return ids;
+        return ObjectUtils.isEmpty(ids) ? DEFAULT_LONG_SET : ids;
     }
 
     public Set<String> getWarehouseCodes() {
-        if (warehouseCodes == null) {
-            return DEFAULT_STRING_SET;
-        }
-        return warehouseCodes;
+        return ObjectUtils.isEmpty(warehouseCodes) ? DEFAULT_STRING_SET : warehouseCodes;
     }
 
     public Set<String> getItemTypes() {
-        if (itemTypes == null) {
-            return DEFAULT_STRING_SET;
-        }
-        return itemTypes;
+        return ObjectUtils.isEmpty(itemTypes) ? DEFAULT_STRING_SET : itemTypes;
+    }
+
+    public Set<String> getIgnoreItemTypes() {
+        return ObjectUtils.isEmpty(ignoreItemTypes) ? DEFAULT_STRING_SET : ignoreItemTypes;
     }
 
     public String getKeyword() {
