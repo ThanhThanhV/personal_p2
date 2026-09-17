@@ -425,7 +425,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name,
-                i.unit, i.use_manual_lot, ct.item_type
+                i.unit, i.use_manual_lot, i.lot_managed, i.serial_required, i.supplier_serial_required, i.system_serial, ct.item_type
             ORDER BY i.code DESC
             """,
             countQuery = """
@@ -1025,7 +1025,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             i.update_by,
             i.version,
             i.status,
-            i.use_manual_lot
+            i.use_manual_lot,
+            i.lot_managed,
+            i.serial_required,
+            i.supplier_serial_required,
+            i.system_serial
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> getAll(
@@ -1095,7 +1099,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :cid
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,
-                i.status, i.name, i.unit, i.use_manual_lot, ct.item_type, c.code
+                i.status, i.name, i.unit, i.use_manual_lot, i.lot_managed, i.serial_required, i.supplier_serial_required, i.system_serial, ct.item_type, c.code
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> streamAllByCompanyIdForSyncCouchDB(@Param("cid") Long cid);
@@ -1136,7 +1140,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.id = :id
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,
-                i.status, i.name, i.unit, i.use_manual_lot, ct.item_type, c.code
+                i.status, i.name, i.unit, i.use_manual_lot, i.lot_managed, i.serial_required, i.supplier_serial_required, i.system_serial, ct.item_type, c.code
             """, nativeQuery = true)
     Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id") Long id);
 
