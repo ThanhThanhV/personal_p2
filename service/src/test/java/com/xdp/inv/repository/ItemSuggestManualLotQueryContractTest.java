@@ -18,8 +18,7 @@ class ItemSuggestManualLotQueryContractTest {
             "i.use_manual_lot",
             "i.lot_managed",
             "i.serial_required",
-            "i.supplier_serial_required",
-            "i.system_serial"
+            "i.serial_supplier_required"
     );
 
     @Test
@@ -41,23 +40,18 @@ class ItemSuggestManualLotQueryContractTest {
                 .isEqualTo(suggestProjectionQueries);
         assertThat(occurrencesIgnoringCase(source, "as serialRequired"))
                 .isEqualTo(suggestProjectionQueries);
-        assertThat(occurrencesIgnoringCase(source, "as supplierSerialRequired"))
+        assertThat(occurrencesIgnoringCase(source, "as serialSupplierRequired"))
                 .isEqualTo(suggestProjectionQueries);
-        assertThat(occurrencesIgnoringCase(source, "as systemSerial"))
-                .isEqualTo(suggestProjectionQueries);
-        assertThat(occurrencesIgnoringCase(source, "COALESCE(i.systemSerial, true)"))
-                .isEqualTo(3);
-        assertThat(occurrencesIgnoringCase(source, "COALESCE(i.system_serial, TRUE)"))
-                .isEqualTo(9);
+        assertThat(source).doesNotContain("systemSerial", "system_serial");
         for (String camelCaseColumn : List.of(
-                "useManualLot", "lotManaged", "serialRequired", "supplierSerialRequired")) {
+                "useManualLot", "lotManaged", "serialRequired", "serialSupplierRequired")) {
             assertThat(occurrencesIgnoringCase(
                     source, "COALESCE(i." + camelCaseColumn + ", false)"))
                     .as("JPQL projection default for %s", camelCaseColumn)
                     .isEqualTo(3);
         }
         for (String snakeCaseColumn : List.of(
-                "use_manual_lot", "lot_managed", "serial_required", "supplier_serial_required")) {
+                "use_manual_lot", "lot_managed", "serial_required", "serial_supplier_required")) {
             assertThat(occurrencesIgnoringCase(
                     source, "COALESCE(i." + snakeCaseColumn + ", FALSE)"))
                     .as("native projection default for %s", snakeCaseColumn)

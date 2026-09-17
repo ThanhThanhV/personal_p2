@@ -208,8 +208,7 @@ public class SerialService {
         int generatedCodeQuantity = transactions.stream()
                 .filter(transaction -> {
                     Item item = requireItem(transaction, itemById);
-                    return Boolean.TRUE.equals(item.getSerialRequired())
-                            && Boolean.TRUE.equals(item.getSystemSerial());
+                    return SerialItemPolicy.usesSystemSerial(item);
                 })
                 .mapToInt(transaction -> draftSerialsByTransaction
                         .getOrDefault(transaction.getId(), List.of()).size())
@@ -249,7 +248,7 @@ public class SerialService {
 
             // Cap nhat serial va tao ton serial
             for (Serial serial : serialsDraft) {
-                if (Boolean.TRUE.equals(item.getSystemSerial())) {
+                if (SerialItemPolicy.usesSystemSerial(item)) {
                     serial.setSerialCode(generatedCodes.next());
                 } else if (serial.getSerialCode() == null || serial.getSerialCode().isBlank()) {
                     throw new BusinessException(
@@ -791,7 +790,7 @@ public class SerialService {
             Long itemId = entry.getKey();
             Item item = itemById.get(itemId);
 
-            if (item == null || Boolean.TRUE.equals(item.getSystemSerial())) {
+            if (!SerialItemPolicy.usesSupplierSerial(item)) {
                 continue;
             }
 
@@ -909,7 +908,7 @@ public class SerialService {
                         itemCode);
             }
 
-            if (Boolean.TRUE.equals(item.getSystemSerial())) {
+            if (!SerialItemPolicy.usesSupplierSerial(item)) {
                 throw new BusinessException(
                         ValidationCode.serial_validate_import_system_item,
                         itemCode);

@@ -31,7 +31,7 @@ Item là nguồn cấu hình duy nhất để bật/tắt serial. Không thêm f
 cấp công ty vì việc bật/tắt giữa vòng đời chứng từ có thể tạo master, inventory và
 history không nhất quán. Nguồn mã được chọn theo Item:
 
-- `supplierSerialRequired=true`: claim đúng master supplier đã import trước;
+- `serialSupplierRequired=true`: claim đúng master supplier đã import trước;
 - còn lại: gọi MD GenCode bằng refId chính xác `serial` và nhận mã ngay khi lưu nháp;
 - supplier thiếu không được tự sinh mã system để bù.
 
@@ -277,10 +277,12 @@ legacy từng tạo slot DRAFT bằng `Serial.of(..., null, null, ...)`, vì v�
 cũ có thể còn cả `serialCode` và `supplierSerialCode` cùng null. Luồng mới không
 tạo placeholder này: system được cấp mã trước khi insert, supplier cũng được cấp
 mã nội bộ khi import. Entity khai báo `serialCode` không nullable; database dùng
-check constraint `NOT VALID` để chặn dữ liệu mới nhưng không tự xóa hoặc sinh mã
-giả cho các dòng legacy chưa đối soát. Custom JDBC batch gọi lại invariant của
-entity trước khi lấy connection; method cũ từng đặt hai cột mã về null đã bị loại
-bỏ hoàn toàn vì không còn caller và vi phạm định danh bắt buộc.
+`NOT NULL` cùng check format để chặn dữ liệu mới ngay tại schema. Baseline
+`V20260917_01__recreate_serial_schema.sql` chỉ chạy khi các bảng serial legacy và
+hiện tại đều rỗng; migration không tự đổi mã, copy hoặc xóa lịch sử. Custom JDBC
+batch gọi lại invariant của entity trước khi lấy connection; method cũ từng đặt
+hai cột mã về null đã bị loại bỏ hoàn toàn vì không còn caller và vi phạm định
+danh bắt buộc.
 
 ## 5. Luồng GR — Goods Receipt
 
@@ -346,7 +348,7 @@ Quy tắc xử lý:
 - trim hai đầu và chuyển sang chữ hoa;
 - từ chối khoảng trắng bên trong và ký tự không hợp lệ;
 - kiểm tra thiếu, thừa hoặc trùng mã;
-- item `supplierSerialRequired=true` không có snapshot sẽ tự claim pool đã import;
+- item `serialSupplierRequired=true` không có snapshot sẽ tự claim pool đã import;
 - nếu không gửi danh sách mà pool thiếu, trả
   `serial.validate.receipt.supplier_pool.not_enough` và hướng dẫn import trước
   hoặc gửi danh sách cùng phiếu; lỗi `serial.validate.import.quantity.not_enough`

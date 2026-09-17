@@ -114,7 +114,7 @@ public class SerialController {
     @PostMapping("/import")
     @Operation(
             summary = "Import serial nhà cung cấp cho phiếu nhập kho",
-            description = "Mỗi dòng payload mới chỉ cần itemCode và supplierSerialCode; serialCode nội bộ luôn được backend sinh bằng MD GenCode. Không truyền headerId để tạo trước master supplier DRAFT. Truyền headerId để gắn vào phiếu GR hoặc ADJ-IN: master có sẵn được tái sử dụng, mã supplier mới được tạo và claim trong cùng transaction. Trường serialCode chỉ còn là alias deprecated để tương thích UI cũ.",
+            description = "Mỗi dòng payload mới truyền checkId, itemCode và supplierSerialCode; serialCode nội bộ luôn được backend sinh bằng MD GenCode. Lỗi thuộc dòng được trả tại errors.rows với key đúng checkId; nếu thiếu checkId sẽ fallback id hoặc số thứ tự 1..n. Lỗi request/header/hạ tầng không quy được về dòng sẽ trả lỗi trực tiếp. Import là atomic: có lỗi dòng thì không cấp mã và không ghi dữ liệu. Không truyền headerId để tạo trước master supplier DRAFT. Truyền headerId để gắn vào phiếu GR hoặc ADJ-IN: master có sẵn được tái sử dụng, mã supplier mới được tạo và claim trong cùng transaction. Trường serialCode chỉ còn là alias deprecated để tương thích UI cũ.",
             responses = @ApiResponse(
                     responseCode = "200",
                     description = "Kết quả import serial",

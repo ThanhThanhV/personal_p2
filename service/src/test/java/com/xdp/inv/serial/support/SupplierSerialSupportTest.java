@@ -35,7 +35,7 @@ class SupplierSerialSupportTest {
     void claimTheoItemVaQuantityBangMotLanDocMotBatch() {
         RequestContext context = RequestContext.of(137L, "tester");
         Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
-                .supplierSerialRequired(true).systemSerial(false).build();
+                .serialSupplierRequired(true).build();
         InvTransaction transaction = InvTransaction.builder().id(20L).invHeaderId(30L)
                 .itemId(10L).code("GR-LINE-01").quantity(BigDecimal.valueOf(2)).build();
         List<Serial> pool = List.of(master(101L), master(102L));
@@ -58,7 +58,7 @@ class SupplierSerialSupportTest {
     void poolSupplierThieuTraMaLoiRiengKhongNhanVoiPayloadImport() {
         RequestContext context = RequestContext.of(137L, "tester");
         Item item = Item.builder().id(10L).code("PHONE-01").serialRequired(true)
-                .supplierSerialRequired(true).systemSerial(false).build();
+                .serialSupplierRequired(true).build();
         InvTransaction transaction = InvTransaction.builder().id(20L).invHeaderId(30L)
                 .itemId(10L).quantity(BigDecimal.valueOf(5)).build();
         when(customRepository.findUnclaimedSupplierSerials(context, Map.of(10L, 5)))

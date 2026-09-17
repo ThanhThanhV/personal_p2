@@ -11,8 +11,7 @@ class SerialItemPolicyTest {
     void itemKhongBatSerialThiKhongDiVaoBatKyNguonNao() {
         Item item = Item.builder()
                 .serialRequired(false)
-                .supplierSerialRequired(true)
-                .systemSerial(false)
+                .serialSupplierRequired(true)
                 .build();
 
         assertThat(SerialItemPolicy.requiresSerial(item)).isFalse();
@@ -24,8 +23,7 @@ class SerialItemPolicyTest {
     void itemSupplierChiDungPoolDaImport() {
         Item item = Item.builder()
                 .serialRequired(true)
-                .supplierSerialRequired(true)
-                .systemSerial(false)
+                .serialSupplierRequired(true)
                 .build();
 
         assertThat(SerialItemPolicy.usesSupplierSerial(item)).isTrue();
@@ -36,23 +34,11 @@ class SerialItemPolicyTest {
     void itemSystemDungMdGenCode() {
         Item item = Item.builder()
                 .serialRequired(true)
-                .supplierSerialRequired(false)
-                .systemSerial(true)
+                .serialSupplierRequired(false)
                 .build();
 
         assertThat(SerialItemPolicy.usesSupplierSerial(item)).isFalse();
         assertThat(SerialItemPolicy.usesSystemSerial(item)).isTrue();
     }
 
-    @Test
-    void duLieuCuSystemSerialFalseVanDuocHieuLaSupplier() {
-        Item item = Item.builder()
-                .serialRequired(true)
-                .supplierSerialRequired(null)
-                .systemSerial(false)
-                .build();
-
-        assertThat(SerialItemPolicy.usesSupplierSerial(item)).isTrue();
-        assertThat(SerialItemPolicy.usesSystemSerial(item)).isFalse();
-    }
 }

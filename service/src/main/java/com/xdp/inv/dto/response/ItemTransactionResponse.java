@@ -49,10 +49,7 @@ public interface ItemTransactionResponse {
     Boolean getItemSerialRequired();
 
     @Schema(description = "Item dùng serial vật lý của nhà cung cấp/người dùng hay không")
-    Boolean getItemSupplierSerialRequired();
-
-    @Schema(description = "Cờ tương thích cho serial hệ thống của Item")
-    Boolean getItemSystemSerial();
+    Boolean getItemSerialSupplierRequired();
 
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long getSiteId();

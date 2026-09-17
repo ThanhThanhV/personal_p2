@@ -134,8 +134,7 @@ class LotSerialPostgresDevSmokeTest {
         assertThat(page.getContent()).allSatisfy(row -> {
             assertThat(row.getUseManualLot()).isNotNull();
             assertThat(row.getItemSerialRequired()).isNotNull();
-            assertThat(row.getItemSupplierSerialRequired()).isNotNull();
-            assertThat(row.getItemSystemSerial()).isNotNull();
+            assertThat(row.getItemSerialSupplierRequired()).isNotNull();
         });
 
         assertThatCode(() -> {
