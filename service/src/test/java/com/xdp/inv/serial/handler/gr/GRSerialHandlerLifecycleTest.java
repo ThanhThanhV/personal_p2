@@ -523,11 +523,15 @@ class GRSerialHandlerLifecycleTest {
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
                 .thenReturn(List.of(item(false)));
 
-        assertCode(ValidationCode.serial_validate_import_not_found_item,
-                () -> importService.importData(CONTEXT, importRequest(List.of(
-                        SerialDTO.builder().itemCode("ITEM-KHONG-CO")
-                                .supplierSerialCode("SUP-OUTSIDE-001").build()))));
+        ImportResult result = importService.importData(CONTEXT, importRequest(List.of(
+                SerialDTO.builder().checkId(7001L).itemCode("ITEM-KHONG-CO")
+                        .supplierSerialCode("SUP-OUTSIDE-001").build())));
 
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getSuccessCount()).isZero();
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(7001L);
+        assertThat(result.getErrors().getRows().get(7001L)).singleElement()
+                .satisfies(message -> assertThat(message.getField()).isEqualTo("itemCode"));
         verify(customRepository, never()).insertSerials(eq(CONTEXT), anyList());
         verify(customRepository, never()).claimSupplierSerials(eq(CONTEXT), anyList());
     }

@@ -1,6 +1,7 @@
 package com.xdp.inv.serial.handler.import_data;
 
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
+import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -151,11 +152,12 @@ class SerialImportHandlerMasterTest {
         request.setSerials(List.of(SerialDTO.builder()
                 .itemCode("XOAI").supplierSerialCode("CCCCC").build()));
 
-        BusinessException exception = assertThrows(BusinessException.class,
-                () -> handler.importData(RequestContext.of(137L, "tester"), request));
+        ImportResult result = handler.importData(RequestContext.of(137L, "tester"), request);
 
-        assertEquals(ValidationCode.serial_validate_import_item_not_required.getCode(),
-                exception.getCode());
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(1L);
+        assertThat(result.getErrors().getRows().get(1L)).singleElement()
+                .satisfies(message -> assertThat(message.getField()).isEqualTo("itemCode"));
         verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
         verify(customRepository, never()).insertSerials(any(), any());
     }
@@ -171,13 +173,116 @@ class SerialImportHandlerMasterTest {
         request.setSerials(List.of(SerialDTO.builder()
                 .itemCode("PHONE-01").supplierSerialCode("CCCCC").build()));
 
+        ImportResult result = handler.importData(RequestContext.of(137L, "tester"), request);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(1L);
+        assertThat(result.getErrors().getRows().get(1L)).singleElement()
+                .satisfies(message -> assertThat(message.getField()).isEqualTo("itemCode"));
+        verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
+        verify(customRepository, never()).insertSerials(any(), any());
+    }
+
+    @Test
+    void importTraVeTatCaLoiTheoDungCheckIdUiVaKhongGhiDuLieu() {
+        SerialImportHandler handler = handler();
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(
+                SerialDTO.builder().checkId(701L).itemCode(" ")
+                        .supplierSerialCode("BAD CODE").build(),
+                SerialDTO.builder().checkId(909L).itemCode("MISSING")
+                        .supplierSerialCode("SUP-02").build()));
+        when(itemRepository.findByCompanyIdAndCodeIn(137L, Set.of("MISSING")))
+                .thenReturn(List.of());
+
+        ImportResult result = handler.importData(RequestContext.of(137L, "tester"), request);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getSuccessCount()).isZero();
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(701L, 909L);
+        assertThat(result.getErrors().getRows().get(701L))
+                .extracting("field").containsExactlyInAnyOrder("itemCode", "supplierSerialCode");
+        assertThat(result.getErrors().getRows().get(909L))
+                .extracting("field").containsExactly("itemCode");
+        verify(serialRepository, never())
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(any(), any());
+        verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
+        verify(customRepository, never()).insertSerials(any(), any());
+    }
+
+    @Test
+    void importFallbackCheckIdTheoIdSauDoTheoSoThuTuDong() {
+        SerialImportHandler handler = handler();
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(
+                SerialDTO.builder().id(88L).itemCode("").supplierSerialCode("SUP-01").build(),
+                SerialDTO.builder().itemCode("").supplierSerialCode("SUP-02").build()));
+
+        ImportResult result = handler.importData(RequestContext.of(137L, "tester"), request);
+
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(88L, 2L);
+        assertThat(request.getSerials().get(0).getCheckId()).isEqualTo(88L);
+        assertThat(request.getSerials().get(1).getCheckId()).isEqualTo(2L);
+        verify(itemRepository, never()).findByCompanyIdAndCodeIn(any(), any());
+        verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
+    }
+
+    @Test
+    void importHaiDongTrungSupplierCodeDanhDauCaHaiDong() {
+        SerialImportHandler handler = handler();
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(
+                SerialDTO.builder().checkId(11L).itemCode("PHONE-01")
+                        .supplierSerialCode(" DUP-01 ").build(),
+                SerialDTO.builder().checkId(12L).itemCode("PHONE-01")
+                        .supplierSerialCode("dup-01").build()));
+
+        ImportResult result = handler.importData(RequestContext.of(137L, "tester"), request);
+
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(11L, 12L);
+        assertThat(result.getErrors().getRows().values())
+                .allSatisfy(messages -> assertThat(messages).singleElement()
+                        .satisfies(message -> assertThat(message.getField())
+                                .isEqualTo("supplierSerialCode")));
+        verify(itemRepository, never()).findByCompanyIdAndCodeIn(any(), any());
+        verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
+        verify(customRepository, never()).insertSerials(any(), any());
+    }
+
+    @Test
+    void importDongNullTraLoiTheoSoThuTu() {
+        SerialImportHandler handler = handler();
+        ImportSerials request = new ImportSerials();
+        java.util.ArrayList<SerialDTO> rows = new java.util.ArrayList<>();
+        rows.add(null);
+        request.setSerials(rows);
+
+        ImportResult result = handler.importData(RequestContext.of(137L, "tester"), request);
+
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(1L);
+        assertThat(result.getErrors().getRows().get(1L)).singleElement()
+                .satisfies(message -> assertThat(message.getField()).isEqualTo("row"));
+        verify(itemRepository, never()).findByCompanyIdAndCodeIn(any(), any());
+        verify(serialRepository, never())
+                .findByCompanyIdAndNormalizedAnySerialCodeIn(any(), any());
+    }
+
+    @Test
+    void importCheckIdTrungNhauLaLoiRequestTrucTiep() {
+        SerialImportHandler handler = handler();
+        ImportSerials request = new ImportSerials();
+        request.setSerials(List.of(
+                SerialDTO.builder().checkId(5L).itemCode("PHONE-01")
+                        .supplierSerialCode("SUP-01").build(),
+                SerialDTO.builder().checkId(5L).itemCode("PHONE-01")
+                        .supplierSerialCode("SUP-02").build()));
+
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> handler.importData(RequestContext.of(137L, "tester"), request));
 
-        assertEquals(ValidationCode.serial_validate_import_system_item.getCode(),
-                exception.getCode());
+        assertEquals(ValidationCode.invalid_request.getCode(), exception.getCode());
+        verify(itemRepository, never()).findByCompanyIdAndCodeIn(any(), any());
         verify(codeGenerationSupport, never()).generate(any(), any(Integer.class));
-        verify(customRepository, never()).insertSerials(any(), any());
     }
 
     private SerialImportHandler handler() {

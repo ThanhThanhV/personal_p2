@@ -2,6 +2,63 @@
 -- File nay chi duoc dung khi cac bang serial cu khong con du lieu can giu lai.
 -- Preflight se dung migration neu con bat ky dong nao de tranh xoa nham lich su kho.
 
+-- Fail-fast truoc moi DDL/DML: baseline nay phu thuoc bon bang Inventory Core va
+-- chi duoc phep tai tao schema serial khi tat ca bang serial cu/hien tai deu rong.
+DO $$
+DECLARE
+    required_table TEXT;
+    serial_table TEXT;
+    has_data BOOLEAN;
+BEGIN
+    FOREACH required_table IN ARRAY ARRAY[
+        'item',
+        'inv_header',
+        'inv_transaction',
+        'system_sequence'
+    ]
+    LOOP
+        IF to_regclass(format('scm_inv_service.%I', required_table)) IS NULL THEN
+            RAISE EXCEPTION
+                'Dung migration serial: thieu bang nen scm_inv_service.%',
+                required_table;
+        END IF;
+    END LOOP;
+
+    FOREACH serial_table IN ARRAY ARRAY[
+        'serial_transaction',
+        'inv_transaction_serial',
+        'serial_inventory',
+        'serial',
+        'wms_inv_transaction_serial',
+        'wms_serial_inventory',
+        'wms_serial'
+    ]
+    LOOP
+        IF to_regclass(format('scm_inv_service.%I', serial_table)) IS NOT NULL THEN
+            EXECUTE format(
+                'SELECT EXISTS (SELECT 1 FROM scm_inv_service.%I LIMIT 1)',
+                serial_table
+            ) INTO has_data;
+
+            IF has_data THEN
+                RAISE EXCEPTION
+                    'Dung migration serial: bang scm_inv_service.% con du lieu; phai sao luu hoac don du lieu truoc khi tao lai schema',
+                    serial_table;
+            END IF;
+        END IF;
+    END LOOP;
+
+    IF EXISTS (
+        SELECT 1
+        FROM scm_inv_service.system_sequence
+        GROUP BY cid, code
+        HAVING COUNT(*) > 1
+    ) THEN
+        RAISE EXCEPTION
+            'Dung migration sequence: ton tai trung cap cid va code trong system_sequence';
+    END IF;
+END $$;
+
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- Item chi con hai co serial: serial_required bat/tat quan ly va
@@ -80,36 +137,6 @@ COMMENT ON COLUMN scm_inv_service.item.serial_required IS
     'TRUE neu moi don vi hang hoa bat buoc duoc quan ly bang serial';
 COMMENT ON COLUMN scm_inv_service.item.serial_supplier_required IS
     'TRUE nhan ma serial vat ly tu nha cung cap; FALSE he thong tu sinh. serial_code noi bo luon do MD GenCode cap';
-
-DO $$
-DECLARE
-    serial_table TEXT;
-    has_data BOOLEAN;
-BEGIN
-    FOREACH serial_table IN ARRAY ARRAY[
-        'serial_transaction',
-        'inv_transaction_serial',
-        'serial_inventory',
-        'serial',
-        'wms_inv_transaction_serial',
-        'wms_serial_inventory',
-        'wms_serial'
-    ]
-    LOOP
-        IF to_regclass(format('scm_inv_service.%I', serial_table)) IS NOT NULL THEN
-            EXECUTE format(
-                'SELECT EXISTS (SELECT 1 FROM scm_inv_service.%I LIMIT 1)',
-                serial_table
-            ) INTO has_data;
-
-            IF has_data THEN
-                RAISE EXCEPTION
-                    'Dung migration serial: bang scm_inv_service.% con du lieu; phai sao luu hoac don du lieu truoc khi tao lai schema',
-                    serial_table;
-            END IF;
-        END IF;
-    END LOOP;
-END $$;
 
 -- Xoa ca ten bang legacy va ten bang hien tai sau khi da xac nhan khong co du lieu.
 DROP TABLE IF EXISTS scm_inv_service.serial_transaction;
@@ -360,20 +387,8 @@ ALTER TABLE scm_inv_service.inv_transaction
 COMMENT ON COLUMN scm_inv_service.inv_transaction.data IS
     'Du lieu backend theo dong giao dich; serialPolicy dong bang cau hinh serial khi gui duyet';
 
--- Sequence fallback phai duy nhat theo company va loai ma.
-DO $$
-BEGIN
-    IF EXISTS (
-        SELECT 1
-        FROM scm_inv_service.system_sequence
-        GROUP BY cid, code
-        HAVING COUNT(*) > 1
-    ) THEN
-        RAISE EXCEPTION
-            'Dung migration sequence: ton tai trung cap cid va code trong system_sequence';
-    END IF;
-END $$;
-
+-- Sequence fallback phai duy nhat theo company va loai ma; duplicate da duoc
+-- preflight o dau migration de khong tai tao schema serial roi moi bao loi.
 CREATE UNIQUE INDEX IF NOT EXISTS uk_system_sequence_cid_code
     ON scm_inv_service.system_sequence (cid, code);
 

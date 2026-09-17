@@ -38,6 +38,7 @@ class SerialIdentityMigrationContractTest {
         String sql = Files.readString(MIGRATION);
 
         assertThat(sql)
+                .contains("thieu bang nen scm_inv_service.%")
                 .contains("SELECT EXISTS (SELECT 1 FROM scm_inv_service.%I LIMIT 1)")
                 .contains("con du lieu")
                 .contains("DROP TABLE IF EXISTS scm_inv_service.wms_serial")
@@ -50,5 +51,10 @@ class SerialIdentityMigrationContractTest {
                 .contains("CREATE UNIQUE INDEX IF NOT EXISTS uk_system_sequence_cid_code")
                 .contains("CREATE EXTENSION IF NOT EXISTS pg_trgm")
                 .contains("ADD COLUMN IF NOT EXISTS data TEXT");
+
+        assertThat(sql.indexOf("thieu bang nen scm_inv_service.%"))
+                .isLessThan(sql.indexOf("CREATE EXTENSION IF NOT EXISTS pg_trgm"));
+        assertThat(sql.indexOf("con du lieu"))
+                .isLessThan(sql.indexOf("ALTER TABLE scm_inv_service.item"));
     }
 }
