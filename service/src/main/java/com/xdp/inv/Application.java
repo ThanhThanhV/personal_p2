@@ -16,7 +16,12 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-@SpringBootApplication(scanBasePackages = {"com.xdp"})
+@SpringBootApplication(
+        scanBasePackages = {"com.xdp"},
+        excludeName = {
+            "com.xdp.lib.logging.config.OpenTelemetryLogAppenderAutoConfiguration",
+            "com.xdp.lib.logging.config.XdpOpenTelemetryMetricsAutoConfiguration"
+        })
 @EnableResilientMethods
 @EnableScheduling
 @EnableStringTrim
