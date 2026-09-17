@@ -1,7 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.model.Attribute;
 import com.xdp.inv.model.Category;
+import com.xdp.inv.repository.AttributeRepo;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -48,6 +50,9 @@ public class CategoryService {
 
     @Autowired
     private CategoryRepo categoryRepo;
+
+    @Autowired
+    private AttributeRepo attributeRepo;
 
     private ItemService getItemService() {
         return StaticContextAccessor.getBean(ItemService.class);
@@ -374,12 +379,36 @@ public class CategoryService {
         if (keyword == null || keyword.isEmpty()) {
             keyword = "#";
         }
-        return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
+        Page<Category> page = repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
+        if ("goods-group".equalsIgnoreCase(type)) {
+            enrichAttributes(context.getCompanyId(), page.getContent());
+        }
+        return page;
     }
 
     @Transactional(readOnly = true)
     public List<Category> getByType(RequestContext context, String type, Integer status) {
         return repo.getByType(context.getCompanyId(), type, status);
+    }
+
+    private void enrichAttributes(Long companyId, List<Category> categories) {
+        if (ObjectUtils.isEmpty(categories)) {
+            return;
+        }
+        Set<Long> categoryIds = categories.stream()
+                .map(Category::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (categoryIds.isEmpty()) {
+            return;
+        }
+        Map<Long, List<Attribute>> attributeMap = attributeRepo.findByCompanyIdAndCategoryIdIn(companyId, categoryIds)
+                .stream()
+                .collect(Collectors.groupingBy(Attribute::getCategoryId));
+
+        for (Category category : categories) {
+            category.setAttributes(attributeMap.getOrDefault(category.getId(), new ArrayList<>()));
+        }
     }
 
 
