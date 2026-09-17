@@ -48,6 +48,9 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
         @Index(name = "lot_master_idx_expired_date", columnList = "companyId, expiredDate"),
         @Index(name = "lot_master_idx_receiver_date", columnList = "companyId, receiverDate"),
         @Index(name = "lot_master_idx_item_warehouse_status_id", columnList = "companyId, itemId, warehouseId, status"),
+        @Index(name = "lot_master_idx_lot_catalog", columnList = "companyId, lotCatalogId"),
+        @Index(name = "lot_master_uq_manual_binding",
+                columnList = "companyId, lotBindingId", unique = true),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Slf4j
@@ -74,7 +77,7 @@ public class LotMaster extends PersistableEntity<Long> {
     @Column(name = "lot_catalog_id")
     Long lotCatalogId;
 
-    /** Binding Warehouse định danh lô thủ công; null với lô AUTO/legacy. */
+    /** Binding Warehouse hoặc Location độc lập định danh lô thủ công; null với AUTO/legacy. */
     @Column(name = "lot_binding_id")
     Long lotBindingId;
 

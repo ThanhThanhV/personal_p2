@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotCatalogRequest;
+import com.xdp.inv.dto.search.LotCatalogSearch;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotBindingRepo;
@@ -114,6 +115,33 @@ class LotCatalogManagementServiceTest {
         service.search(RequestContext.of(1L, "tester"), " LOT ", 1, List.of(0, 1), pageable);
 
         verify(catalogRepo).search(1L, "LOT", true, List.of(1, 0), pageable);
+    }
+
+    @Test
+    void payloadSearchDelegatesKeywordAndStatusFilters() {
+        Pageable pageable = Pageable.unpaged();
+        LotCatalogSearch search = LotCatalogSearch.builder()
+                .keyword(" LOT ")
+                .status(1)
+                .statuses(List.of(0, 1))
+                .build();
+        when(catalogRepo.search(eq(1L), eq("LOT"), eq(true), eq(List.of(1, 0)), eq(pageable)))
+                .thenReturn(Page.empty());
+
+        service.search(RequestContext.of(1L, "tester"), search, pageable);
+
+        verify(catalogRepo).search(1L, "LOT", true, List.of(1, 0), pageable);
+    }
+
+    @Test
+    void nullPayloadSearchesWithoutFilters() {
+        Pageable pageable = Pageable.unpaged();
+        when(catalogRepo.search(eq(1L), eq(null), eq(false), eq(List.of(-1)), eq(pageable)))
+                .thenReturn(Page.empty());
+
+        service.search(RequestContext.of(1L, "tester"), (LotCatalogSearch) null, pageable);
+
+        verify(catalogRepo).search(1L, null, false, List.of(-1), pageable);
     }
 
     @Test

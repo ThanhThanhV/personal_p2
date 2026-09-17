@@ -25,6 +25,11 @@ public interface ItemWarehouseSuggestResponse {
 
     String getUnit();
 
+    @Schema(description = "Có bắt buộc chọn mã lô từ danh mục khi nhập kho hay không. "
+            + "false: hệ thống tự sinh lô; true: người dùng chọn lô thủ công.",
+            defaultValue = "false")
+    Boolean getUseManualLot();
+
     List<String> getExchanges();
 
     BigDecimal getMinOnHand();

@@ -74,7 +74,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Stream<Item> findByCompanyIdAndIds(@Param("companyId") Long cid,
                                        @Param("ids") Set<Long> ids);
 
-    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
+    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit, "
+            + "i.useManualLot as useManualLot FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
     Stream<ItemSuggestResponse> getIdActiveByIds(@Param("companyId") Long cid, @Param("ids") Set<Long> ids);
 
     @Query("SELECT i FROM Item i where i.companyId= :companyId and i.code in :codes")
@@ -135,6 +136,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code as code,
                 i.name as name,
                 i.unit as unit,
+                i.useManualLot as useManualLot,
                 c.accountId as accountId,
                 c.revenueAccount as revenueAccount,
                 c.cogsAccount as cogsAccount
@@ -144,7 +146,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 inner join Category  c on c.id=i.goodsGroupId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId
+            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.pricingMethod, i.companyId,
+                c.accountId, c.revenueAccount, c.cogsAccount
             ORDER BY i.name DESC
             """)
     Page<ItemSuggestResponse> searchItemWarehouse(@Param("companyId") Long cid,
@@ -157,12 +160,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.pricingMethod as pricingMethod,
                 i.code as code,
                 i.name as name,
-                i.unit as unit
+                i.unit as unit,
+                i.useManualLot as useManualLot
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId
+            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.pricingMethod, i.companyId
             ORDER BY i.name DESC
             """)
     List<ItemSuggestResponse> searchItemWarehouseNoPage(@Param("companyId") Long cid,
@@ -313,6 +317,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code      AS code,
                 i.name      AS name,
                 i.unit      AS unit,
+                i.use_manual_lot AS useManualLot,
             
                 jsonb_agg(
                     jsonb_build_object(
@@ -357,7 +362,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 AND (-1 IN (:itemIds) OR i.id IN (:itemIds))
             
             GROUP BY
-                i.id, i.code, i.name, i.unit
+                i.id, i.code, i.name, i.unit, i.use_manual_lot
             
             ORDER BY i.code DESC;
             """,
@@ -377,6 +382,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
+                i.use_manual_lot             AS useManualLot,
                 ct.item_type                 AS itemType,
                 ARRAY(
                     SELECT DISTINCT u
@@ -398,7 +404,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (i.id IN :itemIds OR -1 IN :itemIds)
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit, ct.item_type
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name,
+                i.unit, i.use_manual_lot, ct.item_type
             ORDER BY i.code DESC
             """,
             countQuery = """
@@ -432,6 +439,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
+               i.use_manual_lot                                        AS useManualLot,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -616,6 +624,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
+               i.use_manual_lot                                        AS useManualLot,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -712,6 +721,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
+               i.use_manual_lot                                        AS useManualLot,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -800,6 +810,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
+               i.use_manual_lot                                        AS useManualLot,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -909,6 +920,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
+                i.use_manual_lot             AS useManualLot,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.sku                 AS sku,
@@ -972,7 +984,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             i.modified_date,
             i.update_by,
             i.version,
-            i.status
+            i.status,
+            i.use_manual_lot
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> getAll(
@@ -1017,6 +1030,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
+                i.use_manual_lot             AS useManualLot,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,
@@ -1036,7 +1050,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :cid
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,i.status, i.name, i.unit, ct.item_type, c.code
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,
+                i.status, i.name, i.unit, i.use_manual_lot, ct.item_type, c.code
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> streamAllByCompanyIdForSyncCouchDB(@Param("cid") Long cid);
@@ -1052,6 +1067,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
+                i.use_manual_lot             AS useManualLot,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,
@@ -1071,7 +1087,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.id = :id
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,i.status, i.name, i.unit, ct.item_type, c.code
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,
+                i.status, i.name, i.unit, i.use_manual_lot, ct.item_type, c.code
             """, nativeQuery = true)
     Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id") Long id);
 
