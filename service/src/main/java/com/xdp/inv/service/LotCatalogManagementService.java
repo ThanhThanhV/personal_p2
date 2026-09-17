@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -126,7 +127,10 @@ public class LotCatalogManagementService {
                                            Pageable pageable) {
         List<Integer> normalizedStatuses = mergeStatuses(status, statuses);
         boolean filterStatuses = !normalizedStatuses.isEmpty();
-        return catalogRepo.search(context.getCompanyId(), trimToNull(keyword),
+        String normalizedKeyword = trimToNull(keyword);
+        boolean filterKeyword = normalizedKeyword != null;
+        normalizedKeyword = filterKeyword ? normalizedKeyword.toUpperCase(Locale.ROOT) : "";
+        return catalogRepo.search(context.getCompanyId(), filterKeyword, normalizedKeyword,
                 filterStatuses, filterStatuses ? normalizedStatuses : List.of(-1), pageable)
                 .map(LotCatalogResponse::from);
     }
