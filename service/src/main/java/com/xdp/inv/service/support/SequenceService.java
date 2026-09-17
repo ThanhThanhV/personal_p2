@@ -1,4 +1,4 @@
-/* Legacy: da thay bang MD GenCode key SERIAL. Giu lai de doi chieu lich su, khong wire runtime.
+/* Legacy: da thay bang MD GenCode refId serial. Giu lai de doi chieu lich su, khong wire runtime.
 package com.xdp.inv.service.support;
 
 import com.xdp.inv.repository.custom.SystemSequenceCustomRepo;

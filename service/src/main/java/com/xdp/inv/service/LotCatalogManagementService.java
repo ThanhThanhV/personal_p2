@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.request.LotCatalogRequest;
 import com.xdp.inv.dto.response.EligibleLotCatalogResponse;
 import com.xdp.inv.dto.response.LotCatalogResponse;
+import com.xdp.inv.dto.search.LotCatalogSearch;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.ItemRepo;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -111,12 +113,24 @@ public class LotCatalogManagementService {
     }
 
     @Transactional(readOnly = true)
+    public Page<LotCatalogResponse> search(RequestContext context, LotCatalogSearch search,
+                                           Pageable pageable) {
+        LotCatalogSearch criteria = search == null ? new LotCatalogSearch() : search;
+        return search(context, criteria.getKeyword(), criteria.getStatus(),
+                criteria.getStatuses(), pageable);
+    }
+
+    /** Tương thích endpoint GET cũ; bộ lọc mới đi qua {@link LotCatalogSearch}. */
+    @Transactional(readOnly = true)
     public Page<LotCatalogResponse> search(RequestContext context, String keyword,
                                            Integer status, List<Integer> statuses,
                                            Pageable pageable) {
         List<Integer> normalizedStatuses = mergeStatuses(status, statuses);
         boolean filterStatuses = !normalizedStatuses.isEmpty();
-        return catalogRepo.search(context.getCompanyId(), trimToNull(keyword),
+        String normalizedKeyword = trimToNull(keyword);
+        boolean filterKeyword = normalizedKeyword != null;
+        normalizedKeyword = filterKeyword ? normalizedKeyword.toUpperCase(Locale.ROOT) : "";
+        return catalogRepo.search(context.getCompanyId(), filterKeyword, normalizedKeyword,
                 filterStatuses, filterStatuses ? normalizedStatuses : List.of(-1), pageable)
                 .map(LotCatalogResponse::from);
     }

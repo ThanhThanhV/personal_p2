@@ -193,6 +193,11 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                 .code(response.getCode())
                 .name(response.getName())
                 .unit(response.getUnit())
+                .lotManaged(Boolean.TRUE.equals(response.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(response.getUseManualLot()))
+                .serialRequired(Boolean.TRUE.equals(response.getSerialRequired()))
+                .supplierSerialRequired(Boolean.TRUE.equals(response.getSupplierSerialRequired()))
+                .systemSerial(!Boolean.FALSE.equals(response.getSystemSerial()))
                 .stockUnits(stockUnits)
                 .build();
     }

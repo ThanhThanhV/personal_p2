@@ -4,6 +4,7 @@ import com.xdp.inv.dto.request.LotCatalogRequest;
 import com.xdp.inv.dto.request.LotExpiryAmendmentRequest;
 import com.xdp.inv.dto.response.EligibleLotCatalogResponse;
 import com.xdp.inv.dto.response.LotCatalogResponse;
+import com.xdp.inv.dto.search.LotCatalogSearch;
 import com.xdp.inv.service.LotCatalogManagementService;
 import com.xdp.inv.service.LotExpiryAmendmentService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -107,20 +108,40 @@ public class LotCatalogController {
         }
     }
 
-    @GetMapping
+    @PostMapping("/search")
     @Operation(summary = "Tìm danh mục mã lô thủ công",
-            description = "Tìm theo code/name và một hoặc nhiều status 0/1 trong company, có phân trang. "
-                    + "Giữ status đơn để tương thích cách gọi cũ; dùng statuses khi UI chọn nhiều.")
+            description = "Các điều kiện keyword/status/statuses được truyền trong JSON payload; "
+                    + "page/size/sort dùng tham số Pageable. status và statuses được hợp nhất, loại trùng.",
+            responses = @ApiResponse(responseCode = "200", description = "Trang kết quả Lot Catalog",
+                    content = @Content(schema = @Schema(implementation = LotCatalogResponse.class))))
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> search(@RequestHeader(name = "cid") Long cid,
-                                    @RequestHeader(name = "uid", defaultValue = "system") String uid,
-                                    @RequestParam(required = false) String keyword,
-                                    @Parameter(description = "Một trạng thái bản ghi (tương thích cách gọi cũ)")
-                                    @RequestParam(required = false) Integer status,
-                                    @Parameter(description = "Nhiều trạng thái bản ghi; hỗ trợ lặp tham số hoặc phân tách bằng dấu phẩy",
-                                            example = "1,0")
-                                    @RequestParam(required = false) List<Integer> statuses,
-                                    Pageable pageable) {
+    public ResponseEntity<?> searchByPayload(
+            @RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody LotCatalogSearch search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(service.search(
+                    RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /** Tương thích client cũ; client mới dùng POST /lot-catalog/search. */
+    @Deprecated
+    @GetMapping
+    @Operation(summary = "Tìm Lot Catalog bằng query parameters (deprecated)",
+            description = "Dùng POST /lot-catalog/search với JSON payload cho tích hợp mới.",
+            deprecated = true)
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchLegacy(
+            @RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) List<Integer> statuses,
+            Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(service.search(
                     RequestContext.of(cid, uid), keyword, status, statuses, pageable));

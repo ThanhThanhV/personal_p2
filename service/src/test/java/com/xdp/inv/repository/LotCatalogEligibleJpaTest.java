@@ -129,14 +129,21 @@ class LotCatalogEligibleJpaTest {
         persistCatalog(13L, "OTHER-ACTIVE-LOT", start, end, 1);
         entityManager.flush();
 
-        var result = repository.search(1L, "LOT", true, List.of(1, 0), PageRequest.of(0, 20));
+        var result = repository.search(
+                1L, true, "LOT", true, List.of(1, 0), PageRequest.of(0, 20));
 
         assertThat(result.getContent()).extracting(LotCatalog::getCode)
                 .containsExactlyInAnyOrder("ACTIVE-LOT", "INACTIVE-LOT", "OTHER-ACTIVE-LOT");
 
-        var activeOnly = repository.search(1L, "LOT", true, List.of(1), PageRequest.of(0, 20));
+        var activeOnly = repository.search(
+                1L, true, "LOT", true, List.of(1), PageRequest.of(0, 20));
         assertThat(activeOnly.getContent()).extracting(LotCatalog::getCode)
                 .containsExactlyInAnyOrder("ACTIVE-LOT", "OTHER-ACTIVE-LOT");
+
+        var withoutKeyword = repository.search(
+                1L, false, "", false, List.of(-1), PageRequest.of(0, 20));
+        assertThat(withoutKeyword.getContent()).extracting(LotCatalog::getCode)
+                .containsExactlyInAnyOrder("ACTIVE-LOT", "INACTIVE-LOT", "OTHER-ACTIVE-LOT");
     }
 
     private void persistCatalog(Long id, String code, Instant from, Instant to) {

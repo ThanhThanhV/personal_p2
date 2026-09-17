@@ -265,6 +265,7 @@ public class ItemController {
     }
 
     @PostMapping("/get-with-info-exchanges")
+    @Operation(summary = "Get items with unit exchange information and manual-lot flag")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getItemWithInfoExchanges(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

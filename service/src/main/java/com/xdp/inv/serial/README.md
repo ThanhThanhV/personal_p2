@@ -32,7 +32,7 @@ cấp công ty vì việc bật/tắt giữa vòng đời chứng từ có thể
 history không nhất quán. Nguồn mã được chọn theo Item:
 
 - `supplierSerialRequired=true`: claim đúng master supplier đã import trước;
-- còn lại: gọi MD GenCode bằng key chính xác `SERIAL` và nhận mã ngay khi lưu nháp;
+- còn lại: gọi MD GenCode bằng refId chính xác `serial` và nhận mã ngay khi lưu nháp;
 - supplier thiếu không được tự sinh mã system để bù.
 
 ### Snapshot cấu hình theo vòng đời chứng từ
@@ -84,10 +84,9 @@ ngữ và dùng tiền tố `serial.validate.<nhom>.*`. Các nhóm hiện tại 
 Mã lỗi `150xx` và message key đã phát hành là contract nên không đổi hoặc tái sử
 dụng cho ý nghĩa khác chỉ để sắp xếp lại vị trí.
 
-`EntityType.serial` giữ giá trị `serial` theo quy ước tên entity. Key sinh mã nằm
-riêng tại `SerialGenCodeType.SERIAL` với giá trị `SERIAL`; không dùng EntityType
-để biểu diễn tên cấu hình GenCode. Nếu sau này MD dùng key khác như `SN`, chỉ mở
-rộng nhóm key sinh mã này mà không đổi tên entity.
+Tên entity và refId cấu hình GenCode dùng thống nhất
+`EntityType.serial.getValue() = "serial"`. Cấu hình MD phải khai báo đúng refId
+`serial`; không tạo thêm hằng riêng chỉ khác kiểu chữ hoa/thường.
 
 Một chứng từ cần 100 mã system chỉ gọi MD một lần với `count=100`. Kết quả phải đủ
 100 mã hợp lệ và không trùng sau khi trim/chuyển chữ hoa rồi mới tạo dữ liệu batch.
@@ -331,7 +330,7 @@ Hủy GR chưa duyệt sẽ:
 
 Mỗi master mới luôn giữ hai vai trò mã tách biệt:
 
-- `serialCode`: mã nội bộ do MD GenCode key `SERIAL` cấp, không nhận từ file import;
+- `serialCode`: mã nội bộ do MD GenCode refId `serial` cấp, không nhận từ file import;
 - `supplierSerialCode`: mã vật lý do nhà cung cấp/người dùng nhập, có thể để trống
   với serial system;
 - `sourceType`: chỉ ghi nguồn `system` hoặc `supplier`, không thay thế hai cột mã.
@@ -669,7 +668,7 @@ mơ hồ vì cả hai cách quét đều trỏ tới cùng một định danh.
 
 1. serial nguồn phải `ACTIVE`, còn đúng một inventory `AVAILABLE`, quantity=1 và
    không bị chứng từ DRAFT giữ;
-2. hệ thống cấp `serialCode` mới qua MD GenCode `SERIAL`; caller có thể truyền
+2. hệ thống cấp `serialCode` mới qua MD GenCode refId `serial`; caller có thể truyền
    `replacementSupplierSerialCode` cho tem vật lý mới;
 3. master cũ chuyển `REPLACED`, inventory được chuyển nguyên item/lot/site/kho/
    location sang master mới;

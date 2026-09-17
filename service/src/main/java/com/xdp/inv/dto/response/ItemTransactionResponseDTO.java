@@ -43,6 +43,18 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, FEFO, LOT...)")
     String itemPricingMethod;
 
+    @Builder.Default
+    @Schema(description = "Item có bắt buộc quản lý từng đơn vị bằng serial hay không", defaultValue = "false")
+    Boolean itemSerialRequired = false;
+
+    @Builder.Default
+    @Schema(description = "Item dùng serial vật lý của nhà cung cấp/người dùng hay không", defaultValue = "false")
+    Boolean itemSupplierSerialRequired = false;
+
+    @Builder.Default
+    @Schema(description = "Cờ tương thích cho serial hệ thống của Item", defaultValue = "true")
+    Boolean itemSystemSerial = true;
+
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long siteId;
 
@@ -105,6 +117,17 @@ public class ItemTransactionResponseDTO {
 
     @Schema(description = "Mã số lô hàng")
     String lotCode;
+
+    @Builder.Default
+    @Schema(description = "Snapshot cách cấp lô của dòng: true dùng Catalog thủ công, false tự sinh",
+            defaultValue = "false")
+    Boolean useManualLot = false;
+
+    @Schema(description = "ID Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    Long selectedLotCatalogId;
+
+    @Schema(description = "Mã Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    String selectedLotCatalogCode;
 
     @Schema(description = "ID tài khoản kế toán (COA ID)")
     Long coaId;
@@ -204,6 +227,9 @@ public class ItemTransactionResponseDTO {
                 .itemName(source.getItemName())
                 .itemCode(source.getItemCode())
                 .itemPricingMethod(source.getItemPricingMethod())
+                .itemSerialRequired(Boolean.TRUE.equals(source.getItemSerialRequired()))
+                .itemSupplierSerialRequired(Boolean.TRUE.equals(source.getItemSupplierSerialRequired()))
+                .itemSystemSerial(!Boolean.FALSE.equals(source.getItemSystemSerial()))
                 .siteId(source.getSiteId())
                 .siteCode(source.getSiteCode())
                 .warehouseId(source.getWarehouseId())
@@ -219,6 +245,9 @@ public class ItemTransactionResponseDTO {
                 .locationType(source.getLocationType())
                 .lotId(source.getLotId())
                 .lotCode(source.getLotCode())
+                .useManualLot(Boolean.TRUE.equals(source.getUseManualLot()))
+                .selectedLotCatalogId(source.getSelectedLotCatalogId())
+                .selectedLotCatalogCode(source.getSelectedLotCatalogCode())
                 .coaId(source.getCoaId())
                 .sobId(source.getSobId())
                 .debit(source.getDebit())

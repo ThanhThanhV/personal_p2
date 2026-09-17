@@ -45,7 +45,7 @@ public class Serial extends PersistableEntity<Long> {
     @Column(name = "item_code")
     private String itemCode;
 
-    /** Ma noi bo do MD GenCode key SERIAL cap; moi master moi bat buoc co gia tri. */
+    /** Ma noi bo do MD GenCode refId {@code serial} cap; moi master moi bat buoc co gia tri. */
     @Column(name = "serial_code", nullable = false)
     private String serialCode;
 

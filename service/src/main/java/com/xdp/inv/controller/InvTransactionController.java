@@ -123,7 +123,11 @@ public class InvTransactionController {
     }
 
     @PostMapping("/inv-header/{invHeaderId}/list")
-    @Operation(summary = "Get all item transactions by invoice header with paging and status filter")
+    @Operation(summary = "Get all item transactions by invoice header with status filter",
+            description = "lotId/lotCode là LotMaster thực tế sau khi sinh lô. useManualLot cho biết "
+                    + "snapshot AUTO/MANUAL; selectedLotCatalogId/selectedLotCatalogCode chỉ có với MANUAL "
+                    + "và vẫn được trả khi phiếu nháp chưa sinh LotMaster. "
+                    + "itemSerialRequired/itemSupplierSerialRequired/itemSystemSerial trả policy Item để UI hiển thị tab serial.")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getInvHeaderByList(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
