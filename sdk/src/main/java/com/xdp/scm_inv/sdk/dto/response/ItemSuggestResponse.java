@@ -44,11 +44,7 @@ public interface ItemSuggestResponse extends CouchDbEntity {
 
     @Schema(description = "Serial vật lý do nhà cung cấp/người dùng cung cấp; false dùng serial hệ thống",
             defaultValue = "false")
-    Boolean getSupplierSerialRequired();
-
-    @Schema(description = "Cờ tương thích cho serial hệ thống; đồng bộ ngược với supplierSerialRequired",
-            defaultValue = "true")
-    Boolean getSystemSerial();
+    Boolean getSerialSupplierRequired();
 
     String getGoodsGroupCode();
 

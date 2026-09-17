@@ -1350,6 +1350,7 @@ public class ApplicationConstants extends Constants {
         item_validate_lock_timeout("6503", "item.validate.lock.timeout", "item.validate.lock.timeout"),
         item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
         item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
+        item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
         item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Item Material
@@ -1742,6 +1743,8 @@ public class ApplicationConstants extends Constants {
         serial_validate_policy_concurrent_changed("15097", "serial.validate.policy.concurrent.changed", "serial.validate.policy.concurrent.changed"),
         // Dinh danh bat buoc khi duyet nhap kho
         serial_validate_receipt_system_code_required("15099", "serial.validate.receipt.system_code.required", "serial.validate.receipt.system_code.required"),
+        // Dinh dang ma hang hoa trong import supplier
+        serial_validate_import_invalid_item_code("15100", "serial.validate.import.item_code.invalid", "serial.validate.import.item_code.invalid"),
 
         // WMS Config
         wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),

@@ -56,7 +56,8 @@ class SerialControllerTest {
         assertThat(searchOperation.summary()).isEqualTo("Tra cứu danh sách serial");
         assertThat(searchOperation.description()).contains("mã nhà cung cấp", "trạng thái");
         assertThat(importOperation.summary()).isEqualTo("Import serial nhà cung cấp cho phiếu nhập kho");
-        assertThat(importOperation.description()).contains("phiếu GR", "DRAFT");
+        assertThat(importOperation.description())
+                .contains("phiếu GR", "DRAFT", "checkId", "errors.rows", "atomic");
         assertThat(exportOperation.summary()).isEqualTo("Xuất danh sách serial");
         assertThat(exportOperation.description()).contains("serialIds", "không phân trang");
     }

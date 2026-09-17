@@ -3,6 +3,7 @@ package com.xdp.inv.dto.md;
 // import com.fasterxml.jackson.annotation.JsonFormat;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
@@ -92,13 +93,16 @@ public class ItemSyncRequest {
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
-    @Schema(description = "Serial number required")
+    @Schema(description = "Bật quản lý từng đơn vị hàng hóa bằng serial. "
+            + "Khi false, serialSupplierRequired bắt buộc phải false.", defaultValue = "false")
     @Builder.Default
     Boolean serialRequired = false;
 
-    @Schema(description = "Item dùng serial vật lý do nhà cung cấp/người dùng cung cấp")
-    Boolean supplierSerialRequired;
+    @Schema(description = "Bắt buộc nhập serial vật lý do nhà cung cấp/người dùng cung cấp. "
+            + "Chỉ được bật khi serialRequired=true; false nghĩa là hệ thống tự sinh serial vật lý.",
+            defaultValue = "false")
+    @Builder.Default
+    @JsonAlias("supplierSerialRequired")
+    Boolean serialSupplierRequired = false;
 
-    @Schema(description = "Cờ tương thích cho serial hệ thống; luôn ngược với supplierSerialRequired")
-    Boolean systemSerial;
 }

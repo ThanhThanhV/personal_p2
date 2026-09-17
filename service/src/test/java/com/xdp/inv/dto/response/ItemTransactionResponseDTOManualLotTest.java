@@ -66,25 +66,21 @@ class ItemTransactionResponseDTOManualLotTest {
     void transactionReturnsItemSerialPolicyForTheUi() {
         ItemTransactionResponse source = mock(ItemTransactionResponse.class);
         when(source.getItemSerialRequired()).thenReturn(true);
-        when(source.getItemSupplierSerialRequired()).thenReturn(true);
-        when(source.getItemSystemSerial()).thenReturn(false);
+        when(source.getItemSerialSupplierRequired()).thenReturn(true);
 
         ItemTransactionResponseDTO result = ItemTransactionResponseDTO.of(source);
 
         assertThat(result.getItemSerialRequired()).isTrue();
-        assertThat(result.getItemSupplierSerialRequired()).isTrue();
-        assertThat(result.getItemSystemSerial()).isFalse();
+        assertThat(result.getItemSerialSupplierRequired()).isTrue();
     }
 
     @Test
     void missingItemSerialPolicyUsesBackwardCompatibleDefaults() {
         ItemTransactionResponse source = mock(ItemTransactionResponse.class);
-        when(source.getItemSystemSerial()).thenReturn(null);
 
         ItemTransactionResponseDTO result = ItemTransactionResponseDTO.of(source);
 
         assertThat(result.getItemSerialRequired()).isFalse();
-        assertThat(result.getItemSupplierSerialRequired()).isFalse();
-        assertThat(result.getItemSystemSerial()).isTrue();
+        assertThat(result.getItemSerialSupplierRequired()).isFalse();
     }
 }
