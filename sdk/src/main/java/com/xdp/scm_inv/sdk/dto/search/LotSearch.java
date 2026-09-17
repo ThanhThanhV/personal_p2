@@ -96,36 +96,89 @@ public class LotSearch extends BasicSearch {
         this.lotCodes = ObjectUtils.isEmpty(lotCodes) ? DEFAULT_STRING_SET : lotCodes;
     }
 
+    public Set<String> getLotCodes() {
+        return ObjectUtils.isEmpty(lotCodes) ? DEFAULT_STRING_SET : lotCodes;
+    }
+
     public void setLocationCodes(Set<String> locationCodes) {
         this.locationCodes = ObjectUtils.isEmpty(locationCodes) ? DEFAULT_STRING_SET : locationCodes;
+    }
+
+    public Set<String> getLocationCodes() {
+        return ObjectUtils.isEmpty(locationCodes) ? DEFAULT_STRING_SET : locationCodes;
     }
 
     public void setSiteCodes(Set<String> siteCodes) {
         this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? DEFAULT_STRING_SET : siteCodes;
     }
 
+    public Set<String> getSiteCodes() {
+        return ObjectUtils.isEmpty(siteCodes) ? DEFAULT_STRING_SET : siteCodes;
+    }
+
     public void setItemCodes(Set<String> itemCodes) {
         this.itemCodes = ObjectUtils.isEmpty(itemCodes) ? DEFAULT_STRING_SET : itemCodes;
+    }
+
+    public Set<String> getItemCodes() {
+        return ObjectUtils.isEmpty(itemCodes) ? DEFAULT_STRING_SET : itemCodes;
+    }
+
+    public Set<String> getRefHeaderCodes() {
+        return ObjectUtils.isEmpty(refHeaderCodes) ? DEFAULT_STRING_SET : refHeaderCodes;
     }
 
     public void setItemIds(Set<Long> itemIds) {
         this.itemIds = ObjectUtils.isEmpty(itemIds) ? DEFAULT_LONG_SET : itemIds;
     }
 
+    public Set<Long> getItemIds() {
+        return ObjectUtils.isEmpty(itemIds) ? DEFAULT_LONG_SET : itemIds;
+    }
+
     public void setSiteIds(Set<Long> siteIds) {
         this.siteIds = ObjectUtils.isEmpty(siteIds) ? DEFAULT_LONG_SET : siteIds;
+    }
+
+    public Set<Long> getSiteIds() {
+        return ObjectUtils.isEmpty(siteIds) ? DEFAULT_LONG_SET : siteIds;
     }
 
     public void setWarehouseIds(Set<Long> warehouseIds) {
         this.warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? DEFAULT_LONG_SET : warehouseIds;
     }
 
+    public Set<Long> getWarehouseIds() {
+        return ObjectUtils.isEmpty(warehouseIds) ? DEFAULT_LONG_SET : warehouseIds;
+    }
+
     public void setLocationIds(Set<Long> locationIds) {
         this.locationIds = ObjectUtils.isEmpty(locationIds) ? DEFAULT_LONG_SET : locationIds;
     }
 
+    public Set<Long> getLocationIds() {
+        return ObjectUtils.isEmpty(locationIds) ? DEFAULT_LONG_SET : locationIds;
+    }
+
     public void setLotIds(Set<Long> lotIds) {
         this.lotIds = ObjectUtils.isEmpty(lotIds) ? DEFAULT_LONG_SET : lotIds;
+    }
+
+    public Set<Long> getLotIds() {
+        return ObjectUtils.isEmpty(lotIds) ? DEFAULT_LONG_SET : lotIds;
+    }
+
+    public BigDecimal getFromUnitCost() {
+        return fromUnitCost != null ? fromUnitCost : BigDecimal.valueOf(-1);
+    }
+
+    public BigDecimal getToUnitCost() {
+        return toUnitCost != null ? toUnitCost : BigDecimal.valueOf(-1);
+    }
+
+    @Override
+    public Integer getStatus() {
+        return status != null ? status : DEFAULT_INT;
     }
 
     public void setFromUnitCost(BigDecimal fromUnitCost) {
@@ -138,13 +191,13 @@ public class LotSearch extends BasicSearch {
 
     public void normalize() {
         if (this.siteId != null) {
-            this.siteIds = new HashSet<>(this.siteIds);
+            this.siteIds = new HashSet<>(getSiteIds());
             this.siteIds.remove(DEFAULT_LONG);
             this.siteIds.add(this.siteId);
         }
 
         if (this.warehouseId != null) {
-            this.warehouseIds = new HashSet<>(this.warehouseIds);
+            this.warehouseIds = new HashSet<>(getWarehouseIds());
             this.warehouseIds.remove(DEFAULT_LONG);
             this.warehouseIds.add(this.warehouseId);
         }

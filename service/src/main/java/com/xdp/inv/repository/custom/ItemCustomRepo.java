@@ -79,8 +79,11 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.goods_group_id,
                         it.goods_origin_id,
                         it.pricing_method,
-                        it.lot_managed,
-                        it.use_manual_lot,
+                        COALESCE(it.lot_managed, FALSE) AS lot_managed,
+                        COALESCE(it.use_manual_lot, FALSE) AS use_manual_lot,
+                        COALESCE(it.serial_required, FALSE) AS serial_required,
+                        COALESCE(it.supplier_serial_required, FALSE) AS supplier_serial_required,
+                        COALESCE(it.system_serial, TRUE) AS system_serial,
                         it.standard_cost,
                         cgg.account_id,
                         it.status,
@@ -241,6 +244,9 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             dto.setPricingMethod(rs.getString("pricing_method"));
             dto.setLotManaged(rs.getBoolean("lot_managed"));
             dto.setUseManualLot(rs.getBoolean("use_manual_lot"));
+            dto.setSerialRequired(rs.getBoolean("serial_required"));
+            dto.setSupplierSerialRequired(rs.getBoolean("supplier_serial_required"));
+            dto.setSystemSerial(rs.getBoolean("system_serial"));
             dto.setStandardCost(rs.getBigDecimal("standard_cost"));
 
             dto.setStatus(rs.getInt("status"));
