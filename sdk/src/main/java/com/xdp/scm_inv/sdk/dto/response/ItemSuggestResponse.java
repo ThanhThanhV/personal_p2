@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
 import com.xdp.lib.models.CouchDbEntity;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -27,6 +28,23 @@ public interface ItemSuggestResponse extends CouchDbEntity {
     String getUnit();
 
     String getItemType();
+
+    @Schema(description = "Có bắt buộc chọn mã lô từ danh mục khi nhập kho hay không. "
+            + "false: hệ thống tự sinh lô; true: người dùng chọn lô thủ công.",
+            defaultValue = "false")
+    Boolean getUseManualLot();
+
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot",
+            defaultValue = "false")
+    Boolean getLotManaged();
+
+    @Schema(description = "Item có bắt buộc quản lý từng đơn vị bằng serial hay không",
+            defaultValue = "false")
+    Boolean getSerialRequired();
+
+    @Schema(description = "Serial vật lý do nhà cung cấp/người dùng cung cấp; false dùng serial hệ thống",
+            defaultValue = "false")
+    Boolean getSerialSupplierRequired();
 
     String getGoodsGroupCode();
 

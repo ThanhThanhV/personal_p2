@@ -15,6 +15,14 @@ import java.util.*;
 
 public class ValidateUtils {
 
+    /** Lay message da quoc ngu tu ma validation dung chung. */
+    public static String resolveMessage(
+            ApplicationConstants.ValidationCode code,
+            Object... args
+    ) {
+        return MessageContext.getMessage(code.getMsg(), args);
+    }
+
     public static void validateStatus(Integer status) {
         Set<Integer> allowed = Set.of(
                 ApplicationConstants.STATUS_NEW,

@@ -2,6 +2,7 @@ package com.xdp.inv.dto.md;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
@@ -54,8 +55,11 @@ public class ItemSyncRequest {
     @Builder.Default
     String pricingMethod = ApplicationConstants.PricingMethod.LIFO.name();
     @Builder.Default
-    @Schema(description = "Hàng hóa có quản lý lô nghiệp vụ hay không")
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot")
     Boolean lotManaged = false;
+    @Builder.Default
+    @Schema(description = "Bắt buộc chọn lô danh mục khi nhập kho; false dùng cơ chế tự sinh lô")
+    Boolean useManualLot = false;
     @Schema(description = "Giá tiêu chuẩn bắt buộc khi pricingMethod là STANDARD_COST")
     BigDecimal standardCost;
     @Schema(description = "Mã đối tượng / Mã giao dịch")
@@ -88,7 +92,16 @@ public class ItemSyncRequest {
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
-    @Schema(description = "Serial number required")
+    @Schema(description = "Bật quản lý từng đơn vị hàng hóa bằng serial. "
+            + "Khi false, serialSupplierRequired bắt buộc phải false.", defaultValue = "false")
     @Builder.Default
     Boolean serialRequired = false;
+
+    @Schema(description = "Bắt buộc nhập serial vật lý do nhà cung cấp/người dùng cung cấp. "
+            + "Chỉ được bật khi serialRequired=true; false nghĩa là hệ thống tự sinh serial vật lý.",
+            defaultValue = "false")
+    @Builder.Default
+    @JsonAlias("supplierSerialRequired")
+    Boolean serialSupplierRequired = false;
+
 }

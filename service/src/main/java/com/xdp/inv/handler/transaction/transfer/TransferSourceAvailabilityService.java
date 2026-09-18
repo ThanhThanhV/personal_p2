@@ -23,6 +23,7 @@ import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.math.MathContext;
 import java.util.Collections;
 import java.util.ArrayList;
@@ -321,6 +323,10 @@ public class TransferSourceAvailabilityService {
         List<LotMaster> lots = lotMasterRepo.findAvailableLotsForTransferV2(
                 companyId, item.getId(), baseUnit, site.getId(), warehouse.getId(),
                 location == null ? null : location.getId(), ApplicationConstants.STATUS_ACTIVE);
+        Instant businessTime = context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+        lots = lots.stream()
+                .filter(lot -> LotService.isNotExpired(lot.getExpiredDate(), businessTime))
+                .toList();
         lots = TransferV2TransactionBusiness.sort(lots, item.getPricingMethod());
 
         Set<Long> lotIds = lots.stream().map(LotMaster::getId).collect(Collectors.toSet());

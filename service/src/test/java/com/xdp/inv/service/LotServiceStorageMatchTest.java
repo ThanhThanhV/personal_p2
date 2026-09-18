@@ -16,6 +16,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LotServiceStorageMatchTest {
 
     @Test
+    void expiryBoundaryIsExclusiveAndNullMeansNoExpiry() {
+        Instant businessTime = Instant.parse("2026-09-16T08:00:00Z");
+
+        assertTrue(LotService.isNotExpired(null, businessTime));
+        assertTrue(LotService.isNotExpired(
+                Instant.parse("2026-09-16T08:00:01Z"), businessTime));
+        assertFalse(LotService.isNotExpired(businessTime, businessTime));
+        assertFalse(LotService.isNotExpired(
+                Instant.parse("2026-09-16T07:59:59Z"), businessTime));
+    }
+
+    @Test
+    void expiryIsEnforcedOnlyForOutboundAndTransfer() {
+        assertTrue(LotService.requiresUnexpiredLot("GI"));
+        assertTrue(LotService.requiresUnexpiredLot("GI-SO"));
+        assertTrue(LotService.requiresUnexpiredLot("TRANSFER"));
+        assertFalse(LotService.requiresUnexpiredLot("GR"));
+        assertFalse(LotService.requiresUnexpiredLot("GI-RET"));
+        assertFalse(LotService.requiresUnexpiredLot("ADJ-OUT"));
+    }
+
+    @Test
     void selectedLocationOnlyMatchesLotAtThatExactLocation() {
         InvTransactionDTO transaction = transaction(10L);
 

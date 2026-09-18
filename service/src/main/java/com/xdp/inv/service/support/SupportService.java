@@ -9,6 +9,7 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.request.TransactionTypeRequest;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -94,12 +95,12 @@ public class SupportService {
             payload.put("dataReplace", dataReplace);
         }
 
+        String code;
         try {
-            String code = mdServiceShare.genCodeByRef(context.getCompanyId(), context.getRequester(), payload, true);
+            code = mdServiceShare.genCodeByRef(context.getCompanyId(), context.getRequester(), payload, true);
             if (StringUtils.isBlank(code)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_generate_code);
             }
-            return code;
         } catch (Exception e) {
             log.error("---> SupportService.generateCode() ---> Error generating code for entityType [{}]: {}", entityType, e.getMessage(), e);
             throw new BusinessException(
@@ -108,6 +109,7 @@ public class SupportService {
                     e.getMessage()
             );
         }
+        return validateGeneratedCode(entityType.getValue(), code);
     }
 
     public String generateCodeDate(
@@ -135,12 +137,12 @@ public class SupportService {
             payload.put("dataReplace", dataReplace);
         }
         payload.put("date", dateStr);
+        String code;
         try {
-            String code = mdServiceShare.genCodeByRef(context.getCompanyId(), context.getRequester(), payload, true);
+            code = mdServiceShare.genCodeByRef(context.getCompanyId(), context.getRequester(), payload, true);
             if (StringUtils.isBlank(code)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_generate_code);
             }
-            return code;
         } catch (Exception e) {
             log.error("---> SupportService.generateCode() ---> Error generating code for entityType [{}]: {}", entityType, e.getMessage(), e);
             throw new BusinessException(
@@ -149,6 +151,7 @@ public class SupportService {
                     e.getMessage()
             );
         }
+        return validateGeneratedCode(entityType.getValue(), code);
     }
 
     public Map<Integer, String> generateCodeByMap(
@@ -180,26 +183,47 @@ public class SupportService {
             Map<String, Object> dataReplace,
             Integer count
     ) {
+        return generateCodes(context, entityType.getValue(), dataReplace, count);
+    }
+
+    /**
+     * Sinh nhieu ma theo refId cau hinh MD GenCode.
+     * Dung overload nay khi refId khong phai ten entity persistence.
+     */
+    public List<String> generateCodes(
+            RequestContext context,
+            String refId,
+            Map<String, Object> dataReplace,
+            Integer count
+    ) {
         validateCount(count);
 
+        List<String> codes;
         try {
-            List<String> codes = mdServiceShare.genCodesByRef(
+            codes = mdServiceShare.genCodesByRef(
                     context.getCompanyId(), context.getRequester(),
-                    this.application, "autoCode", entityType.getValue(), count,
+                    this.application, "autoCode", refId, count,
                     new HashMap<>(), dataReplace, true
             );
             if (ObjectUtils.isEmpty(codes)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_generate_code);
             }
-            return codes;
         } catch (Exception e) {
-            log.error("---> SupportService.generateCodes() ---> Error generating code for entityType [{}]: {}", entityType, e.getMessage(), e);
+            log.error("---> SupportService.generateCodes() ---> Error generating code for refId [{}]: {}", refId, e.getMessage(), e);
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.data_error_when_call_service,
                     "[MD-Service]",
                     e.getMessage()
             );
         }
+        return codes.stream().map(code -> validateGeneratedCode(refId, code)).toList();
+    }
+
+    private static String validateGeneratedCode(String refId, String code) {
+        if (!ApplicationConstants.EntityType.lot.getValue().equalsIgnoreCase(refId)) {
+            return code;
+        }
+        return CodeValidator.normalizeCode(CodeValidator.validateAndNormalize(code));
     }
 
     private void validateCount(Integer count) {

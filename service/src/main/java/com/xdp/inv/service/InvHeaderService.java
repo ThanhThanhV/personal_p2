@@ -22,6 +22,7 @@ import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -29,7 +30,6 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
-// import com.xdp.inv.service.SerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -110,7 +110,7 @@ public class InvHeaderService {
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
-    final SerialService serialService;
+    final SerialFacade serialFacade;
     final AccountUsageValidator accountUsageValidator;
 
     private ImportHandlerFactory getImportHandlerFactory() {
@@ -268,6 +268,9 @@ public class InvHeaderService {
         }
 
         InvHeaderDTO dto = request.getHeader();
+        if (ObjectUtils.isNotEmpty(request.getSerials()) && ObjectUtils.isEmpty(dto.getSerials())) {
+            dto.setSerials(request.getSerials());
+        }
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
         dto.setExchangeRate(BigDecimal.ONE);
@@ -303,8 +306,11 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
+        if (request.getItem() != null) {
+            dto.setTransactions(request.getItem().getTransactions());
+        }
 
-        createSerial(context, header);
+        serialFacade.create(context, dto);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -419,6 +425,9 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
         InvHeaderDTO dto = request.getHeader();
+        if (ObjectUtils.isNotEmpty(request.getSerials()) && ObjectUtils.isEmpty(dto.getSerials())) {
+            dto.setSerials(request.getSerials());
+        }
         InvHeader entity = findByIdInternal(context, id);
         rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
@@ -446,7 +455,12 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
         lotTransactionRepo.flush();
-        updateSerial(context, entity);
+        dto.setId(entity.getId());
+        dto.setTransaction(entity.getTransaction());
+        if (request.getItem() != null) {
+            dto.setTransactions(request.getItem().getTransactions());
+        }
+        serialFacade.update(context, dto);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -680,7 +694,7 @@ public class InvHeaderService {
     public InvHeader disable(RequestContext context, Long id) {
         InvHeader header = findByIdInternal(context, id);
         if (Objects.equals(header.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            serialService.cancelSerialDraft(context, header.getId(), header.getTransaction());
+            cancelSerialDraft(context, header);
         }
         return changeStatus(context, id, ApplicationConstants.ENTITY_INACTIVE);
     }
@@ -1254,6 +1268,10 @@ public class InvHeaderService {
         // Kiem tra du lieu Huy chung tu
         checkCancelDocument(context, invHeader);
 
+        // Doc cau hinh Item moi nhat, can chinh serial draft va dong bang snapshot
+        // truoc khi workflow chuyen phieu sang PENDING.
+        serialFacade.prepareForSubmission(context, invHeader);
+
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
             if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(invHeader.getRequestSourceType())) {
@@ -1498,7 +1516,7 @@ public class InvHeaderService {
             rollbackGoodsIssueReservation(context, entity);
         }
         if (Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING).contains(prevStatus)) {
-            serialService.cancelSerialDraft(context, entity.getId(), entity.getTransaction());
+            cancelSerialDraft(context, entity);
         }
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -1668,6 +1686,23 @@ public class InvHeaderService {
                 .forEach(lockKeySet::add);
 
         if (goodsReceipt) {
+            // Hai GR MANUAL cùng catalog/dimension phải tuần tự hóa cả bước tạo binding
+            // và cộng dồn vào LotMaster dùng chung.
+            transactions.stream()
+                    .filter(transaction -> Boolean.TRUE.equals(transaction.getUseManualLot()))
+                    .filter(transaction -> transaction.getSelectedLotCatalogId() != null)
+                    .forEach(transaction -> {
+                        lockKeySet.add(RedisLockService.LockKeyBuilder.lotCatalog(
+                                context.getCompanyId(), transaction.getSelectedLotCatalogId()));
+                        if (transaction.getItemId() != null && transaction.getSiteId() != null
+                                && transaction.getWarehouseId() != null) {
+                            lockKeySet.add(RedisLockService.LockKeyBuilder.lotBinding(
+                                    context.getCompanyId(), transaction.getSelectedLotCatalogId(),
+                                    transaction.getItemId(), transaction.getSiteId(), transaction.getWarehouseId(),
+                                    transaction.getLocationId()));
+                        }
+                    });
+
             // GR có vị trí còn cập nhật tồn vật lý item_location.
             transactions.stream()
                     .filter(transaction -> transaction.getItemId() != null
@@ -1836,7 +1871,7 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(rejected, prevStatus, transactions)) {
             rollbackGoodsIssueReservation(context, rejected);
         }
-        serialService.cancelSerialDraft(context, rejected.getId(), rejected.getTransaction());
+        cancelSerialDraft(context, rejected);
         rejected.setStatus(status);
         rejected.setUpdateBy(context.getRequester());
         rejected.setModifiedDate(context.getRequestTime() != null
@@ -2338,20 +2373,15 @@ public class InvHeaderService {
                     transferRequestExecutionService.complete(context, id);
                 }
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
             logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
             logSyncData.setMessageError(e.getMessage());
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
-            // Phiếu hủy phải rollback và trả lỗi cho workflow; không được log rồi coi như duyệt thành công.
-            if (isCancelDocument
-                    || TransactionType.TRANSFER.getValue().equals(transaction)
-                    || e instanceof BusinessException) {
-                if (e instanceof RuntimeException runtimeException) throw runtimeException;
-                throw new IllegalStateException("Inventory approval failed", e);
-            }
+            // Moi loi phe duyet phai quay lai bien transaction de rollback toan bo du lieu.
+            throw e;
         } finally {
             Instant end = Instant.now();
 
@@ -2743,23 +2773,15 @@ public class InvHeaderService {
     }
 
     private void createSerial(RequestContext context, InvHeader invHeader) {
-        switch (invHeader.getTransaction()) {
-            case "GI" -> serialService.createIssueSerialDraft(context, invHeader.getId());
-            case "GR" -> serialService.createReceiptSerialDraft(context, invHeader.getId());
-            case "TRANSFER" ->
-                    serialService.createTransferSerialDraft(context, invHeader.getId());
-            default -> log.debug("Skip serial draft for transaction {}", invHeader.getTransaction());
-        }
+        serialFacade.create(context, invHeader);
     }
 
     private void updateSerial(RequestContext context, InvHeader invHeader) {
-        switch (invHeader.getTransaction()) {
-            case "GI" -> serialService.updateIssueSerialDraft(context, invHeader.getId());
-            case "GR" -> serialService.updateReceiptSerialDraft(context, invHeader.getId());
-            case "TRANSFER" ->
-                    serialService.updateTransferSerialDraft(context, invHeader.getId());
-            default -> log.debug("Skip serial update for transaction {}", invHeader.getTransaction());
-        }
+        serialFacade.update(context, invHeader);
+    }
+
+    private void cancelSerialDraft(RequestContext context, InvHeader header) {
+        serialFacade.cancel(context, header);
     }
 
 }

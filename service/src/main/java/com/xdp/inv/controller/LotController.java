@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.LotPickRequest;
+import com.xdp.inv.dto.request.LotExpiryAmendmentRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
 import com.xdp.inv.dto.search.LotItemSearch;
@@ -8,6 +9,7 @@ import com.xdp.scm_inv.sdk.dto.search.LotSearch;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.service.GoodsIssueService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.LotExpiryAmendmentService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -15,6 +17,7 @@ import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +37,7 @@ public class LotController {
 
     private final LotService lotService;
     private final GoodsIssueService goodsIssueService;
+    private final LotExpiryAmendmentService lotExpiryAmendmentService;
 
     /**
      * Tạo lot từ invHeader
@@ -57,6 +61,10 @@ public class LotController {
     }
 
     @PutMapping("/{id}")
+    @Operation(summary = "Cập nhật thông tin vị trí kỹ thuật của LotMaster",
+            description = "Không cho phép thay receiverDate/expiredDate. Hạn sử dụng của lô MANUAL đã nhập "
+                    + "phải điều chỉnh qua PATCH /lot/{id}/expiry hoặc PATCH /lot-catalog/{catalogId}/expiry "
+                    + "để đồng bộ và lưu audit.")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -66,6 +74,25 @@ public class LotController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(lotService.update(RequestContext.of(cid, uid), id, dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PatchMapping("/{id}/expiry")
+    @Operation(summary = "Điều chỉnh hạn sử dụng từ LotMaster",
+            description = "Chỉ áp dụng cho lô MANUAL đã liên kết Lot Catalog. Dùng chung nghiệp vụ với "
+                    + "PATCH /lot-catalog/{catalogId}/expiry: cập nhật nguyên tử cả LotMaster và Catalog, "
+                    + "ghi lịch sử old/new/reason. Cho phép hạn cũ null và đặt hạn mới; không cho xóa hạn về null.")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> amendExpiry(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "ID LotMaster") @PathVariable Long id,
+            @Valid @RequestBody LotExpiryAmendmentRequest request) {
+        try {
+            return ResponseUtils.handlerSuccess(lotExpiryAmendmentService.amendByLotId(
+                    RequestContext.of(cid, uid), id, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

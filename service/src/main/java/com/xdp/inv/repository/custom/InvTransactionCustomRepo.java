@@ -7,6 +7,7 @@ import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +15,11 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.dao.DataAccessResourceFailureException;
 
+import javax.sql.DataSource;
 import java.sql.*;
 import java.time.Instant;
 import java.util.List;
@@ -28,7 +33,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
 
     private static final List<String> INSERT_COLUMNS = List.of(
             "company_id", "create_by", "create_date", "modified_date", "status", "update_by", "version",
-            "id", "code", "inv_header_id", "lot_id", "item_id", "pricing_method", "site_id", "warehouse_id",
+            "id", "code", "inv_header_id", "lot_id", "use_manual_lot", "selected_lot_catalog_id",
+            "item_id", "pricing_method", "site_id", "warehouse_id",
             "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
             "ref_id", "ref_code", "ref_header_code", "quantity", "unit", "item_packaging_id",
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
@@ -55,7 +61,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     public StringBuilder getUpdateSql() {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
-                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?,
+                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?,
+                use_manual_lot = ?, selected_lot_catalog_id = ?, item_id = ?,
                 pricing_method = COALESCE(?, pricing_method), \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, \s
                 location_id = ?, to_site_id = ?, to_warehouse_id = ?, to_location_id = ?, location_path = ?, location_type = ?, \s
@@ -92,6 +99,57 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 InvTransactionDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
         );
+    }
+
+    /**
+     * Luu snapshot cau hinh serial cua cac transaction bang mot JDBC batch.
+     * Method bat buoc tham gia transaction hien tai de snapshot va reservation
+     * cung commit hoac cung rollback.
+     */
+    public int updateSerialPolicySnapshots(
+            RequestContext context,
+            List<InvTransaction> transactions
+    ) {
+        if (ObjectUtils.isEmpty(transactions)) {
+            return 0;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.serial_validate_transaction_required.getMsg()));
+        }
+        DataSource dataSource = getDataSource(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                UPDATE %s.inv_transaction
+                SET data = ?, update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ?
+                """.formatted(getDBSchema());
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (InvTransaction transaction : transactions) {
+                JdbcParameterBinder.bind(
+                        statement,
+                        toJson(transaction.getData()),
+                        DbSanitizer.clean(context.getRequester()),
+                        context.getCompanyId(),
+                        transaction.getId());
+                statement.addBatch();
+            }
+            int affected = 0;
+            for (int count : statement.executeBatch()) {
+                if (count == Statement.SUCCESS_NO_INFO) {
+                    affected++;
+                } else if (count > 0) {
+                    affected += count;
+                }
+            }
+            return affected;
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    MessageContext.getMessage(ApplicationConstants.ValidationCode
+                            .serial_validate_persistence_update_failed.getMsg()), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     /**
@@ -132,7 +190,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 });
     }
 
-    private void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
@@ -148,6 +206,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getCode()),
                 dto.getInvHeaderId(),
                 dto.getLotId(),
+                Boolean.TRUE.equals(dto.getUseManualLot()),
+                dto.getSelectedLotCatalogId(),
                 dto.getItemId(),
                 DbSanitizer.clean(dto.getPricingMethod()),
                 dto.getSiteId(),
@@ -180,7 +240,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getDescription()));
     }
 
-    private void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
         JdbcParameterBinder.bind(ps,
                 DbSanitizer.clean(context.getRequester()),
@@ -188,6 +248,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
                 dto.getStatus(),
                 dto.getLotId(),
+                Boolean.TRUE.equals(dto.getUseManualLot()),
+                dto.getSelectedLotCatalogId(),
                 dto.getItemId(),
                 DbSanitizer.clean(dto.getPricingMethod()),
                 dto.getSiteId(),
@@ -270,7 +332,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         }
     }
 
-    private void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         JdbcParameterBinder.bind(preparedStatement,

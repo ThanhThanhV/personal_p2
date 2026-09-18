@@ -16,6 +16,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
@@ -30,6 +31,8 @@ import java.util.Set;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
+@Check(name = "ck_item_serial_supplier_requires_serial",
+        constraints = "serial_supplier_required = false OR serial_required = true")
 @Table(indexes = {
         @Index(name = "item_code_idx", columnList = "companyId, code", unique = true),
         @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId"),
@@ -57,6 +60,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "goodsTypeId",
                     "goodsGroupId",
                     "lotManaged",
+                    "useManualLot",
+                    "serialRequired",
+                    "serialSupplierRequired",
                     "pricingMethod",
                     "standardCost",
                     "unit",
@@ -99,6 +105,15 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(name = "lot_managed", nullable = false)
     @Builder.Default
     Boolean lotManaged = false;
+
+    /**
+     * Cách cấp mã lô cho nghiệp vụ nhập kho.
+     * false giữ nguyên cơ chế tự sinh; true bắt buộc chọn mã trong danh mục lô.
+     * Trường này độc lập với lotManaged đang được luồng điều chuyển sử dụng.
+     */
+    @Column(name = "use_manual_lot", nullable = false)
+    @Builder.Default
+    Boolean useManualLot = false;
 
     // So ngay mua toi thieu cua Hang hoa (Don vi tinh theo Ngay)
     Integer leadTime;
@@ -148,13 +163,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     Long orgId;
 
-    @Column(
-            name = "supplier_serial_required",
-            nullable = false
-    )
-    @Builder.Default
-    private Boolean supplierSerialRequired = false;
-
+    /**
+     * Bật quản lý serial cho từng đơn vị hàng hóa. Khi tắt, serialSupplierRequired
+     * luôn phải tắt; database cũng bảo vệ cùng bất biến này.
+     */
     @Column(
             name = "serial_required",
             nullable = false
@@ -162,9 +174,16 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Builder.Default
     Boolean serialRequired = false;
 
-    @Column(name = "system_serial")
+    /**
+     * Bắt buộc nhập mã serial vật lý của nhà cung cấp/người dùng. Chỉ được bật
+     * khi serialRequired=true; serialCode nội bộ vẫn luôn do MD GenCode cấp.
+     */
+    @Column(
+            name = "serial_supplier_required",
+            nullable = false
+    )
     @Builder.Default
-    Boolean systemSerial = true;
+    private Boolean serialSupplierRequired = false;
 
     // Hình thức hàng hoá — code của Category type=form (map sang MDM tagType)
     @Column(name = "tag_type")
@@ -193,6 +212,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .stock(request.getStock())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()))
                 .lotManaged(Boolean.TRUE.equals(request.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(request.getUseManualLot()))
                 .standardCost(request.getStandardCost())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
@@ -201,7 +221,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(request.getOrgId())
                 .tagType(request.getTagType())
                 .tags(request.getTags())
-                .serialRequired(request.getSerialRequired())
+                .serialRequired(Boolean.TRUE.equals(request.getSerialRequired()))
+                .serialSupplierRequired(Boolean.TRUE.equals(request.getSerialSupplierRequired()))
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -230,6 +251,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsOriginId(dto.getGoodsOriginId())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
                 .lotManaged(Boolean.TRUE.equals(dto.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(dto.getUseManualLot()))
                 //
                 .grossWeight(dto.getGrossWeight())
                 .weightUnit(dto.getWeightUnit())
@@ -238,11 +260,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
-                .supplierSerialRequired(dto.getSupplierSerialRequired())
+                .serialSupplierRequired(Boolean.TRUE.equals(dto.getSerialSupplierRequired()))
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
-                .serialRequired(dto.getSerialRequired())
-                .systemSerial(dto.getSystemSerial())
+                .serialRequired(Boolean.TRUE.equals(dto.getSerialRequired()))
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -292,6 +313,19 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 ? request.getPricingMethod() : pricingMethod;
         Boolean nextLotManaged = mdFields.contains("lotManaged")
                 ? Boolean.TRUE.equals(request.getLotManaged()) : lotManaged;
+        Boolean nextUseManualLot = mdFields.contains("useManualLot")
+                ? Boolean.TRUE.equals(request.getUseManualLot()) : useManualLot;
+        Boolean nextSerialRequired = mdFields.contains("serialRequired")
+                ? Boolean.TRUE.equals(request.getSerialRequired()) : getSerialRequired();
+        Boolean nextSerialSupplierRequired = mdFields.contains("serialSupplierRequired")
+                ? Boolean.TRUE.equals(request.getSerialSupplierRequired())
+                : getSerialSupplierRequired();
+        // MD có thể chỉ gửi patch serialRequired=false. Tắt quản lý serial đồng
+        // nghĩa cờ yêu cầu serial nhà cung cấp không còn hiệu lực và phải được hạ theo.
+        if (!nextSerialRequired && mdFields.contains("serialRequired")
+                && !mdFields.contains("serialSupplierRequired")) {
+            nextSerialSupplierRequired = false;
+        }
         BigDecimal nextStandardCost = mdFields.contains("standardCost")
                 ? request.getStandardCost() : standardCost;
         String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
@@ -310,6 +344,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(goodsGroupId, nextGoodsGroupId)
                 && Objects.equals(pricingMethod, nextPricingMethod)
                 && Objects.equals(lotManaged, nextLotManaged)
+                && Objects.equals(useManualLot, nextUseManualLot)
+                && Objects.equals(getSerialRequired(), nextSerialRequired)
+                && Objects.equals(getSerialSupplierRequired(), nextSerialSupplierRequired)
                 && Objects.equals(standardCost, nextStandardCost)
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
@@ -328,6 +365,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsGroupId(nextGoodsGroupId);
         this.setPricingMethod(nextPricingMethod);
         this.setLotManaged(nextLotManaged);
+        this.setUseManualLot(nextUseManualLot);
+        this.setSerialRequired(nextSerialRequired);
+        this.setSerialSupplierRequired(nextSerialSupplierRequired);
         this.setStandardCost(nextStandardCost);
         this.setUnit(nextUnit);
         this.setNetWeight(nextNetWeight);
@@ -361,6 +401,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());
         this.setLotManaged(Boolean.TRUE.equals(request.getLotManaged()));
+        this.setUseManualLot(Boolean.TRUE.equals(request.getUseManualLot()));
         //
         this.setGrossWeight(request.getGrossWeight());
         this.setWeightUnit(request.getWeightUnit());
@@ -370,11 +411,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setVendorId(request.getVendorId());
         this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
-        this.setSupplierSerialRequired(request.getSupplierSerialRequired());
+        this.setSerialSupplierRequired(Boolean.TRUE.equals(request.getSerialSupplierRequired()));
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
-        this.setSerialRequired(request.getSerialRequired());
-        this.setSystemSerial(request.getSystemSerial());
+        this.setSerialRequired(Boolean.TRUE.equals(request.getSerialRequired()));
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -408,6 +448,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsPropertyId(getGoodsPropertyId())
                 .pricingMethod(getPricingMethod())
                 .lotManaged(getLotManaged())
+                .useManualLot(getUseManualLot())
                 .standardCost(getStandardCost())
                 .leadTime(getLeadTime())
                 .safetyStock(getSafetyStock())
@@ -425,11 +466,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .vendorId(getVendorId())
                 .vendorItemCode(getVendorItemCode())
                 .orgId(getOrgId())
-                .supplierSerialRequired(getSupplierSerialRequired())
+                .serialSupplierRequired(getSerialSupplierRequired())
                 .tagType(getTagType())
                 .tags(getTags())
                 .serialRequired(getSerialRequired())
-                .systemSerial(getSystemSerial())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())
@@ -457,8 +497,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         return id != null ? String.valueOf(id) : null;
     }
 
-    public Boolean getSupplierSerialRequired() {
-        return this.supplierSerialRequired != null ? supplierSerialRequired : false;
+    public Boolean getSerialSupplierRequired() {
+        return this.serialSupplierRequired != null ? serialSupplierRequired : false;
     }
 
     public Boolean getSerialRequired() {

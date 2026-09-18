@@ -8,6 +8,7 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.utils.ValidateUtils;
@@ -308,6 +309,12 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                     ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch);
             return List.of();
         }
+        Instant businessTime = context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+        if (!LotService.isNotExpired(lot.getExpiredDate(), businessTime)) {
+            handleInfoMessages(showError, errors, checkId, "lot",
+                    ApplicationConstants.ValidationCode.lot_master_expired_not_allowed);
+            return List.of();
+        }
         if (availableOf(lot).subtract(alreadyAllocated(refs, lot.getId())).compareTo(quantity) < 0) {
             handleInfoMessages(showError, errors, checkId, "quantity",
                     ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability);
@@ -330,6 +337,10 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         List<LotMaster> candidates = lotMasterRepo.findAvailableLotsForTransferV2(
                 context.getCompanyId(), item.getId(), item.getUnit(), request.getSiteId(),
                 request.getWarehouseId(), request.getLocationId(), ApplicationConstants.STATUS_ACTIVE);
+        Instant businessTime = context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+        candidates = candidates.stream()
+                .filter(lot -> LotService.isNotExpired(lot.getExpiredDate(), businessTime))
+                .toList();
         candidates = sort(candidates, request.getPricingMethod());
 
         BigDecimal remaining = quantity;

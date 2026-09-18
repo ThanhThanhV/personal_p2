@@ -6,7 +6,8 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.inv.service.SerialService;
+import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.ManualLotReceiptResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
@@ -59,7 +60,10 @@ public class GRCalculationHandler
     private WmsInboundRequestExecutionService inboundRequestExecutionService;
 
     @Autowired
-    private SerialService serialService;
+    private SerialFacade serialFacade;
+
+    @Autowired
+    private ManualLotReceiptResolver manualLotReceiptResolver;
 
     @Override
     public String getType() {
@@ -95,7 +99,7 @@ public class GRCalculationHandler
         super.saveBatchAll(context, header, result, false);
 
         // Xu ly serial
-        serialService.confirmReceiptSerialApproved(context, header.getId());
+        serialFacade.approve(context, header);
 
         processWarehouseLogisticsAfterApproval(context, header, transactions);
 
@@ -217,7 +221,9 @@ public class GRCalculationHandler
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
+        List<LotMasterDTO> receiptLotMovements = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
+        Map<Long, LotMasterDTO> manualMastersByBinding = new LinkedHashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -230,7 +236,6 @@ public class GRCalculationHandler
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
-        Map<Long, Long> lotWithTransactionByMap = new HashMap<>();
 
         Set<Long> filterItemIds = invTransactions.stream()
                 .filter(Objects::nonNull)
@@ -253,7 +258,10 @@ public class GRCalculationHandler
             Optional.ofNullable(tranDTO.getLocationId()).ifPresent(locationIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
-            String lotCode = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
+            boolean manualLot = Boolean.TRUE.equals(tranDTO.getUseManualLot());
+            String lotCode = manualLot
+                    ? null
+                    : generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = LotMasterDTO.build(header, tranDTO, lotCode);
 
             log.debug("---> [GR][lot] after build: lotCode={} itemId={} qty={} available={} unit='{}' unitCost={}",
@@ -302,12 +310,28 @@ public class GRCalculationHandler
             }
 
             lotMasterDTO.setInvHeaderId(header.getId());
-            processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(
-                    LotHistoryDTO.buildHistory(
-                            lotMasterDTO, header, tranDTO,
-                            ApplicationConstants.Command.INCREASE.name()
-                    ));
+            LotMasterDTO persistedLot = lotMasterDTO;
+            LotMasterDTO previousLot = null;
+            if (manualLot) {
+                ManualLotReceiptResolver.ResolvedReceipt resolved = manualLotReceiptResolver.resolve(
+                        context, header, tranDTO, lotMasterDTO, manualMastersByBinding);
+                persistedLot = resolved.master();
+                previousLot = resolved.previous();
+                lotMasterDTO = resolved.movement();
+                LotHistoryDTO receiptHistory = LotHistoryDTO.buildHistory(
+                        persistedLot, previousLot, header, tranDTO, lotMasterDTO.getAvailable(),
+                        ApplicationConstants.Command.INCREASE.name());
+                // History lưu giá của movement nhập, còn persistedLot giữ WAC của
+                // toàn bộ số dư MANUAL dùng chung.
+                receiptHistory.setUnitCost(lotMasterDTO.getUnitCost());
+                receiptHistory.setTotalAmount(lotMasterDTO.getTotalAmount());
+                processLotHistories.add(receiptHistory);
+            } else {
+                processLotMasters.add(persistedLot);
+                processLotHistories.add(LotHistoryDTO.buildHistory(
+                        persistedLot, header, tranDTO, ApplicationConstants.Command.INCREASE.name()));
+            }
+            receiptLotMovements.add(lotMasterDTO);
 
             // Group by unit + itemId + siteId
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
@@ -324,12 +348,13 @@ public class GRCalculationHandler
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
 
             // Gan LotId va LotCode cho Transaction
-            tranDTO.setLotId(lotMasterDTO.getId());
-            tranDTO.setLotCode(lotMasterDTO.getCode());
-
-            // Map ID lot voi Transaction
-            lotWithTransactionByMap.put(lotMasterDTO.getId(), tranDTO.getId());
+            tranDTO.setLotId(persistedLot.getId());
+            tranDTO.setLotCode(persistedLot.getCode());
         }
+
+        // Mỗi binding MANUAL chỉ ghi một trạng thái cuối của LotMaster, kể cả khi
+        // trong cùng phiếu có nhiều dòng cùng mã lô.
+        processLotMasters.addAll(manualMastersByBinding.values());
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
@@ -340,11 +365,11 @@ public class GRCalculationHandler
                 itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
 
         // Xu ly du lieu Tu LotMaster
-        processLotMasters.forEach(dto -> {
+        receiptLotMovements.forEach(dto -> {
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
             ItemWarehouseDTO itemWarehouseDTO = ItemWarehouseDTO.buildHistory(
                     itemWarehouseKey, header,
-                    dto, lotWithTransactionByMap, itemWareHouseDTOByMap,
+                    dto, Map.of(dto.getId(), dto.getInvTransactionId()), itemWareHouseDTOByMap,
                     processItemWarehouseHistories, false
             );
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
@@ -384,15 +409,16 @@ public class GRCalculationHandler
         invTransactions.forEach(CalculationBusiness::validateStandardCostSnapshot);
 
         // Build lot_transaction cho từng lot_master vừa tạo (GR_PO nhập → +qty)
-        Map<Long, InvTransactionDTO> txByLotId = invTransactions.stream()
-                .filter(t -> t.getLotId() != null)
-                .collect(Collectors.toMap(InvTransactionDTO::getLotId, t -> t, (a, b) -> a));
+        Map<Long, InvTransactionDTO> txById = invTransactions.stream()
+                .filter(t -> t.getId() != null)
+                .collect(Collectors.toMap(InvTransactionDTO::getId, t -> t, (a, b) -> a));
 
         List<LotTransactionDTO> processLotTransactions = new ArrayList<>();
-        for (LotMasterDTO lot : processLotMasters) {
-            InvTransactionDTO matchedTx = txByLotId.get(lot.getId());
+        for (LotMasterDTO lot : receiptLotMovements) {
+            InvTransactionDTO matchedTx = txById.get(lot.getInvTransactionId());
             if (matchedTx == null) {
-                log.warn("---> [GR] lot_transaction: SKIP lotId={} code={} — không tìm thấy inv_transaction tương ứng", lot.getId(), lot.getCode());
+                log.warn("---> [GR] lot_transaction: SKIP lotId={} code={} transactionId={} — không tìm thấy inv_transaction tương ứng",
+                        lot.getId(), lot.getCode(), lot.getInvTransactionId());
                 continue;
             }
             LotTransactionDTO lt = LotTransactionDTO.create(

@@ -118,17 +118,22 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.refCode AS refCode,
                     trans.invHeaderId AS invHeaderId,
                     trans.itemId AS itemId,
-                    i.name AS itemName,
-                    i.code AS itemCode,
-                    COALESCE(trans.pricingMethod, i.pricingMethod) AS itemPricingMethod,
+                   i.name AS itemName,
+                   i.code AS itemCode,
+                   COALESCE(trans.pricingMethod, i.pricingMethod) AS itemPricingMethod,
+                   COALESCE(i.serialRequired, false) AS itemSerialRequired,
+                   COALESCE(i.serialSupplierRequired, false) AS itemSerialSupplierRequired,
                     trans.siteId AS siteId,
                     site.code AS siteCode,
                     trans.warehouseId AS warehouseId,
                     warehouse.code AS warehouseCode,
                     trans.locationId AS locationId,
                     location.code AS locationCode,
-                    trans.lotId AS lotId,
-                    lot.code AS lotCode,
+                   trans.lotId AS lotId,
+                   lot.code AS lotCode,
+                   COALESCE(trans.useManualLot, false) AS useManualLot,
+                   trans.selectedLotCatalogId AS selectedLotCatalogId,
+                   selectedCatalog.code AS selectedLotCatalogCode,
                     trans.locationPath AS locationPath,
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
@@ -146,6 +151,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                     LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
                     LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+                    LEFT JOIN LotCatalog selectedCatalog ON selectedCatalog.id = trans.selectedLotCatalogId
+                        AND selectedCatalog.companyId = trans.companyId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId = :invHeaderId
                 ORDER BY trans.createDate DESC
@@ -166,6 +173,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     i.name AS itemName,
                     i.code AS itemCode,
                     COALESCE(trans.pricingMethod, i.pricingMethod) AS itemPricingMethod,
+                    COALESCE(i.serialRequired, false) AS itemSerialRequired,
+                    COALESCE(i.serialSupplierRequired, false) AS itemSerialSupplierRequired,
                     trans.siteId AS siteId,
                     site.code AS siteCode,
                     trans.warehouseId AS warehouseId,
@@ -174,6 +183,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     location.code AS locationCode,
                     trans.lotId AS lotId,
                     lot.code AS lotCode,
+                    COALESCE(trans.useManualLot, false) AS useManualLot,
+                    trans.selectedLotCatalogId AS selectedLotCatalogId,
+                    selectedCatalog.code AS selectedLotCatalogCode,
                     trans.locationPath AS locationPath,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
@@ -194,6 +206,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                 LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
                 LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+                LEFT JOIN LotCatalog selectedCatalog ON selectedCatalog.id = trans.selectedLotCatalogId
+                    AND selectedCatalog.companyId = trans.companyId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId IN :headerIds
                 ORDER BY trans.createDate DESC
@@ -217,6 +231,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         i.code AS itemCode,
                         i.unit AS baseUnit,
                         COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
+                        COALESCE(i.serial_required, FALSE) AS itemSerialRequired,
+                        COALESCE(i.serial_supplier_required, FALSE) AS itemSerialSupplierRequired,
                     
                         trans.site_id AS siteId,
                         site.code AS siteCode,
@@ -230,6 +246,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.lot_id AS lotId,
                         lm.code AS lotCode,
+                        COALESCE(trans.use_manual_lot, FALSE) AS useManualLot,
+                        trans.selected_lot_catalog_id AS selectedLotCatalogId,
+                        selected_catalog.code AS selectedLotCatalogCode,
                     
                         trans.coa_id AS coaId,
                         trans.sob_id AS sobId,
@@ -355,6 +374,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     LEFT JOIN {h-schema}lot_master lm
                         ON lm.company_id = trans.company_id
                        AND lm.id = trans.lot_id
+
+                    LEFT JOIN {h-schema}lot_catalog selected_catalog
+                        ON selected_catalog.company_id = trans.company_id
+                       AND selected_catalog.id = trans.selected_lot_catalog_id
                     
                     /*
                      * Lấy danh sách đơn vị quy đổi và tồn khả dụng
@@ -509,6 +532,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         i.code AS itemCode,
                         i.unit AS baseUnit,
                         COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
+                        COALESCE(i.serial_required, FALSE) AS itemSerialRequired,
+                        COALESCE(i.serial_supplier_required, FALSE) AS itemSerialSupplierRequired,
                     
                         trans.site_id AS siteId,
                         site.code AS siteCode,
@@ -522,6 +547,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.lot_id AS lotId,
                         lm.code AS lotCode,
+                        COALESCE(trans.use_manual_lot, FALSE) AS useManualLot,
+                        trans.selected_lot_catalog_id AS selectedLotCatalogId,
+                        selected_catalog.code AS selectedLotCatalogCode,
                     
                         trans.coa_id AS coaId,
                         trans.sob_id AS sobId,
@@ -647,6 +675,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     LEFT JOIN {h-schema}lot_master lm
                         ON lm.company_id = trans.company_id
                        AND lm.id = trans.lot_id
+
+                    LEFT JOIN {h-schema}lot_catalog selected_catalog
+                        ON selected_catalog.company_id = trans.company_id
+                       AND selected_catalog.id = trans.selected_lot_catalog_id
                     
                     /*
                      * Lấy danh sách đơn vị quy đổi và tồn khả dụng
@@ -800,7 +832,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
@@ -832,7 +866,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
@@ -862,7 +898,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code,
+                trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
                 trans.itemId, item.code, item.name, item.unit, item.shelfLife,
                 COALESCE(trans.pricingMethod, item.pricingMethod),
                 header.transCode, header.transType, header.transaction, header.transDate,
@@ -916,7 +953,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
@@ -949,7 +988,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
                 COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,

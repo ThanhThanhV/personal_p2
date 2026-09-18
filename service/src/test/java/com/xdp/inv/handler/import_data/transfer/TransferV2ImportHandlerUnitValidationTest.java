@@ -198,6 +198,7 @@ class TransferV2ImportHandlerUnitValidationTest {
         HeaderOnlyHandler(AtomicBoolean persisted) {
             super(null, mock(TransferLotSourceResolver.class));
             this.persisted = persisted;
+            this.serialFacade = mock(com.xdp.inv.serial.orchestration.SerialFacade.class);
         }
 
         @Override

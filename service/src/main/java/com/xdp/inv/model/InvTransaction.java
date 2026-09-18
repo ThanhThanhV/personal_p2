@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -10,6 +11,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -18,6 +20,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -37,6 +40,8 @@ import java.util.Optional;
         @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
         @Index(name = "inv_transaction_idx_site_id", columnList = "companyId, siteId"),
         @Index(name = "inv_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "inv_transaction_idx_selected_lot_catalog",
+                columnList = "companyId, selectedLotCatalogId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -53,6 +58,15 @@ public class InvTransaction extends PersistableEntity<Long> {
     Long invHeaderId;
 
     Long lotId;
+
+    /** Snapshot cách cấp lô tại lần lưu dòng; không đọc lại Item khi chứng từ đã duyệt. */
+    @Column(name = "use_manual_lot", nullable = false)
+    @Builder.Default
+    Boolean useManualLot = false;
+
+    /** Catalog được người dùng chọn cho MANUAL; null với AUTO. */
+    @Column(name = "selected_lot_catalog_id")
+    Long selectedLotCatalogId;
 
     @Column(nullable = false)
     Long itemId;
@@ -144,6 +158,17 @@ public class InvTransaction extends PersistableEntity<Long> {
     String description;
 
     /**
+     * Du lieu snapshot rieng cua dong giao dich.
+     *
+     * <p>Serial luu cau hinh Item tai day de phieu dang cho duyet khong bi thay
+     * doi hanh vi khi nguoi dung bat/tat serial tren danh muc Item. Truong nay
+     * do backend quan ly, khong nhan gia tri serialPolicy tu payload UI.</p>
+     */
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> data;
+
+    /**
      * Điều chỉnh số lượng kế hoạch của dòng GI trước khi phiếu được post.
      */
     public void adjustPendingQuantity(
@@ -217,6 +242,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .id(id)
                 .invHeaderId(header.getId())
                 .lotId(lotMaster.getId())
+                .useManualLot(lotMaster.getLotBindingId() != null)
+                .selectedLotCatalogId(lotMaster.getLotCatalogId())
                 .itemId(lotMaster.getItemId())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(pricingMethod))
                 .siteId(lotMaster.getSiteId())
@@ -243,6 +270,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
+                .useManualLot(Boolean.TRUE.equals(transactionDTO.getUseManualLot()))
+                .selectedLotCatalogId(transactionDTO.getSelectedLotCatalogId())
                 .itemId(transactionDTO.getItemId())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(transactionDTO.getPricingMethod()))
                 .siteId(transactionDTO.getSiteId())
@@ -321,6 +350,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.state = dto.getState();
         this.description = dto.getDescription();
         this.lotId = dto.getLotId();
+        this.useManualLot = Boolean.TRUE.equals(dto.getUseManualLot());
+        this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
 
         // Audit
         this.setUpdateBy(context.getRequester());
