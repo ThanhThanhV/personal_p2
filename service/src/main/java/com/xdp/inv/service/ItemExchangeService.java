@@ -12,6 +12,7 @@ import com.xdp.inv.service.support.ItemExchangeConversionEngine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
@@ -43,6 +44,7 @@ public class ItemExchangeService {
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemExchangeHistoryRepo itemExchangeHistoryRepo;
     private final ItemClient itemClient;
+    private final UnitSharedService unitSharedService;
 
     // =============== Lenh cap nhat ===============
 
@@ -51,6 +53,7 @@ public class ItemExchangeService {
         ItemDTO itemDTO = resolveItem(context, request)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         normalizeAndValidateRequest(request, Boolean.TRUE.equals(itemDTO.getSerialRequired()));
+        validateKnownUnits(context, List.of(request));
         validateUnique(context, itemDTO.getId(), request);
         Item tempItem = new Item();
         tempItem.setId(itemDTO.getId());
@@ -69,15 +72,17 @@ public class ItemExchangeService {
         ItemDTO itemDTO = resolveItem(context, request)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         normalizeAndValidateRequest(request, Boolean.TRUE.equals(itemDTO.getSerialRequired()));
+        validateKnownUnits(context, List.of(request));
+        if (!Objects.equals(existing.getItemId(), itemDTO.getId())) {
+            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_item_immutable);
+        }
         protectLockedExchange(existing, itemDTO.getId(), request);
         if (!existing.getItemId().equals(itemDTO.getId()) ||
                 !existing.getFromUnit().equals(request.getFromUnit()) ||
                 !existing.getToUnit().equals(request.getToUnit())) {
             validateUnique(context, itemDTO.getId(), request);
         }
-        Long previousItemId = existing.getItemId();
-        boolean changed = !Objects.equals(previousItemId, itemDTO.getId())
-                || !sameConfiguration(existing, request);
+        boolean changed = !sameConfiguration(existing, request);
         if (!changed) {
             return existing;
         }
@@ -86,9 +91,6 @@ public class ItemExchangeService {
         existing.setLock(Boolean.TRUE.equals(request.getLock()));
         ItemExchange saved = itemExchangeRepo.save(existing);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
-        if (!Objects.equals(previousItemId, saved.getItemId())) {
-            evictItemCacheAfterCommit(context, previousItemId);
-        }
         evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
     }
@@ -454,6 +456,7 @@ public class ItemExchangeService {
                     return request;
                 })
                 .toList();
+        validateKnownUnits(context, normalizedRequests);
 
         Map<String, ItemExchangeRequest> requestByKey = new LinkedHashMap<>();
         for (ItemExchangeRequest request : normalizedRequests) {
@@ -693,6 +696,34 @@ public class ItemExchangeService {
             return;
         }
         requests.forEach(request -> normalizeAndValidateRequest(request, serialRequired));
+    }
+
+    public void validateKnownUnits(
+            RequestContext context,
+            Collection<ItemExchangeRequest> requests
+    ) {
+        if (requests == null || requests.isEmpty()) {
+            return;
+        }
+        Map<String, ?> unitMap = Optional.ofNullable(
+                unitSharedService.getUnitByCompany(context.getCompanyId()))
+                .orElseGet(Map::of);
+        Set<String> knownUnits = unitMap
+                .keySet()
+                .stream()
+                .map(CodeValidator::normalizeUnit)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        requests.stream()
+                .flatMap(request -> Stream.of(request.getFromUnit(), request.getToUnit()))
+                .map(CodeValidator::validateAndNormalizeUnit)
+                .filter(unit -> !knownUnits.contains(unit))
+                .findFirst()
+                .ifPresent(unit -> {
+                    throw exchangeError(
+                            ApplicationConstants.ValidationCode.item_validate_not_found_unit,
+                            unit);
+                });
     }
 
     // =============== Kiem tra noi bo, lich su va bo nho dem ===============

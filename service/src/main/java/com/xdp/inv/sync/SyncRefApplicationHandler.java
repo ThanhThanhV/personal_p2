@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.sync;
 
 import com.xdp.kafka.dto.EventRequest;
@@ -26,3 +27,4 @@ public class SyncRefApplicationHandler extends AbstractHandler<Map<String, Objec
         return null;
     }
 }
+*/

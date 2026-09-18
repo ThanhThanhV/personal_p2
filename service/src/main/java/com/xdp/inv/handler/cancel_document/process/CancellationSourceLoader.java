@@ -11,8 +11,10 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_invoice.sdk.api.SharedInvoiceAPI;
 import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -25,6 +27,7 @@ import java.util.stream.Stream;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CancellationSourceLoader {
 
     private final InvTransactionService transactionService;
@@ -35,6 +38,7 @@ public class CancellationSourceLoader {
     private final ItemSiteService siteService;
     private final ConfigService configService;
     private final SharedInvoiceAPI invoiceApi;
+    private final ItemExchangeService itemExchangeService;
 
     /**
      * Nạp dữ liệu của toàn bộ header trong một lượt. Với GI_RET hủy, khóa AP được
@@ -57,9 +61,11 @@ public class CancellationSourceLoader {
         if (transactions.isEmpty()) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
         }
+        resolveBaseQuantities(context, transactions);
         Map<Long, List<InvTransactionDTO>> transactionsByHeader = transactions.stream()
                 .collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId, LinkedHashMap::new,
                         Collectors.toList()));
+        validateCancelSnapshots(context, headers, transactions);
 
         Set<Long> lotIds = transactions.stream().map(InvTransactionDTO::getLotId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
@@ -168,5 +174,123 @@ public class CancellationSourceLoader {
 
     private boolean isCancellation(InvHeaderDTO header) {
         return "DOCUMENT-CANCEL".equals(header.getRefType());
+    }
+
+    /** Doi chieu snapshot phieu huy voi dung giao dich goc truoc khi tinh ton. */
+    private void validateCancelSnapshots(
+            RequestContext context,
+            List<InvHeaderDTO> headers,
+            List<InvTransactionDTO> transactions
+    ) {
+        Set<Long> cancelHeaderIds = headers.stream()
+                .filter(this::isCancellation)
+                .map(InvHeaderDTO::getId)
+                .collect(Collectors.toSet());
+        if (cancelHeaderIds.isEmpty()) {
+            return;
+        }
+        List<InvTransactionDTO> cancelTransactions = transactions.stream()
+                .filter(transaction -> cancelHeaderIds.contains(transaction.getInvHeaderId()))
+                .toList();
+        Set<Long> sourceIds = cancelTransactions.stream()
+                .map(InvTransactionDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, InvTransactionDTO> sourceById = sourceIds.isEmpty()
+                ? Map.of()
+                : transactionService.getMapDTOByIds(context, sourceIds, Set.of(-1L));
+        resolveBaseQuantities(context, sourceById.values());
+        for (InvTransactionDTO cancel : cancelTransactions) {
+            InvTransactionDTO source = sourceById.get(cancel.getRefId());
+            if (source == null
+                    || !Objects.equals(cancel.getItemId(), source.getItemId())
+                    || !sameDecimal(cancel.getQuantity(), source.getQuantity())
+                    || !sameText(cancel.getUnit(), source.getUnit())
+                    || !sameNullableDecimal(cancel.getBaseQuantity(), source.getBaseQuantity())
+                    || !sameText(cancel.getUnitBase(), source.getUnitBase())) {
+                throw new BusinessException(
+                        ValidationCode.inv_transaction_cancel_snapshot_mismatch,
+                        cancel.getId(), cancel.getRefId());
+            }
+        }
+    }
+
+    private boolean sameDecimal(java.math.BigDecimal left, java.math.BigDecimal right) {
+        return left != null && right != null && left.compareTo(right) == 0;
+    }
+
+    private boolean sameNullableDecimal(java.math.BigDecimal left, java.math.BigDecimal right) {
+        return left == null ? right == null : right != null && left.compareTo(right) == 0;
+    }
+
+    private boolean sameText(String left, String right) {
+        return Objects.equals(
+                left == null ? null : left.trim().toUpperCase(Locale.ROOT),
+                right == null ? null : right.trim().toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * Uu tien snapshot da luu. Giao dich legacy thieu snapshot moi duoc quy doi
+     * lai theo cau hinh hien tai va ket qua duoc gan vao DTO de phieu huy luu lai.
+     */
+    private void resolveBaseQuantities(
+            RequestContext context,
+            Collection<InvTransactionDTO> transactions
+    ) {
+        for (InvTransactionDTO transaction : transactions) {
+            if (transaction.getQuantity() == null
+                    || transaction.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException(ValidationCode.transaction_validate_quantity_not_positive);
+            }
+            if (transaction.getBaseQuantity() != null) {
+                validateBaseSnapshot(transaction);
+                continue;
+            }
+            if (transaction.getItemId() == null || transaction.getUnitBase() == null
+                    || transaction.getUnitBase().isBlank()) {
+                throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
+            }
+            BigDecimal baseQuantity = sameText(transaction.getUnit(), transaction.getUnitBase())
+                    ? transaction.getQuantity()
+                    : itemExchangeService.convertQuantity(
+                            context,
+                            transaction.getItemId(),
+                            transaction.getUnit(),
+                            transaction.getUnitBase(),
+                            transaction.getQuantity());
+            transaction.setBaseQuantity(baseQuantity);
+            validateBaseSnapshot(transaction);
+            log.warn("Giao dich legacy thieu snapshot quy doi; da tinh lai khi huy: "
+                            + "companyId={}, transactionId={}, itemId={}, quantity={}, unit={}, "
+                            + "baseQuantity={}, baseUnit={}",
+                    context.getCompanyId(), transaction.getId(), transaction.getItemId(),
+                    transaction.getQuantity(), transaction.getUnit(), baseQuantity,
+                    transaction.getUnitBase());
+        }
+    }
+
+    private void validateBaseSnapshot(InvTransactionDTO transaction) {
+        if (transaction.getBaseQuantity() == null
+                || transaction.getBaseQuantity().compareTo(BigDecimal.ZERO) <= 0
+                || transaction.getUnitBase() == null
+                || transaction.getUnitBase().isBlank()) {
+            throw new BusinessException(ValidationCode.transaction_validate_not_blank_base_quantity);
+        }
+        List<LotTransactionDTO> movements = Optional.ofNullable(
+                transaction.getLotTransactions()).orElse(List.of());
+        if (movements.isEmpty()) {
+            return;
+        }
+        BigDecimal movementQuantity = movements.stream()
+                .map(LotTransactionDTO::getQuantity)
+                .filter(Objects::nonNull)
+                .map(BigDecimal::abs)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (movementQuantity.compareTo(BigDecimal.ZERO) > 0
+                && movementQuantity.compareTo(transaction.getBaseQuantity().abs()) != 0) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_cancel_snapshot_mismatch,
+                    transaction.getId(), transaction.getRefId());
+        }
     }
 }

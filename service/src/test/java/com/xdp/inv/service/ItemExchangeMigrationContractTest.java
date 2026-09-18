@@ -1,0 +1,36 @@
+package com.xdp.inv.service;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ItemExchangeMigrationContractTest {
+
+    private static final Path PHASE_ONE = Path.of(
+            "src/main/resources/db/migration/"
+                    + "V20260918_01__harden_item_exchange_quantity_and_history.sql");
+    private static final Path BACKFILL = Path.of(
+            "src/main/resources/db/migration/"
+                    + "V20260918_02__backfill_item_exchange_base_and_history.sql");
+
+    @Test
+    void backfillUsesForwardMigrationWithoutChangingPhaseOneResponsibility()
+            throws IOException {
+        String phaseOne = Files.readString(PHASE_ONE);
+        String backfill = Files.readString(BACKFILL);
+
+        assertThat(phaseOne)
+                .contains("CREATE TABLE scm_inv_service.item_exchange_history")
+                .doesNotContain("missing_base")
+                .doesNotContain("INSERT INTO scm_inv_service.item_exchange_history");
+        assertThat(backfill)
+                .contains("WITH missing_base AS")
+                .contains("NOT EXISTS")
+                .contains("'DATA_MIGRATION'")
+                .contains("WITH missing_history AS");
+    }
+}

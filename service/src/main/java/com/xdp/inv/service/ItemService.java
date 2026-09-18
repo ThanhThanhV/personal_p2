@@ -652,7 +652,7 @@ public class ItemService {
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
             validateCategories(context, itemSyncRequest);
-            validateSyncCreate(itemSyncRequest);
+            validateSyncCreate(context, itemSyncRequest);
             if (itemSyncRequest.getId() == null) {
                 itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
             }
@@ -742,7 +742,7 @@ public class ItemService {
                 lockKeys.stream().distinct().sorted().toList());
     }
 
-    private void validateSyncCreate(ItemSyncRequest request) {
+    private void validateSyncCreate(RequestContext context, ItemSyncRequest request) {
         if (StringUtils.isBlank(request.getCode())) {
             throw new BusinessException(ValidationCode.item_code_required);
         }
@@ -753,6 +753,7 @@ public class ItemService {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
         request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
+        validateKnownUnit(context, request.getUnit());
         request.setPricingMethod(
                 CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
         );
@@ -1495,6 +1496,58 @@ public class ItemService {
         if (!unitMap.containsKey(normalizedUnit)) {
             error.put("unit", getMessage(ValidationCode.item_validate_not_found_unit));
         }
+        if (item.getExchanges() != null) {
+            item.getExchanges().stream()
+                    .flatMap(exchange -> Stream.of(exchange.getFromUnit(), exchange.getToUnit()))
+                    .map(CodeValidator::validateAndNormalizeUnit)
+                    .filter(exchangeUnit -> !unitMap.containsKey(exchangeUnit))
+                    .findFirst()
+                    .ifPresent(exchangeUnit -> error.put(
+                            "exchanges",
+                            getMessage(ValidationCode.item_validate_not_found_unit, exchangeUnit)));
+        }
+    }
+
+    private void validateKnownUnits(RequestContext context, ItemRequest request) {
+        Map<String, UnitInfo> unitMap = Optional.ofNullable(
+                unitSharedService.getUnitByCompany(context.getCompanyId()))
+                .orElseGet(Map::of);
+        Set<String> knownUnits = unitMap
+                .keySet()
+                .stream()
+                .map(CodeValidator::normalizeUnit)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(request.getUnit());
+        if (!knownUnits.contains(baseUnit)) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit, baseUnit);
+        }
+        if (request.getExchanges() == null) {
+            return;
+        }
+        request.getExchanges().stream()
+                .flatMap(exchange -> Stream.of(exchange.getFromUnit(), exchange.getToUnit()))
+                .map(CodeValidator::validateAndNormalizeUnit)
+                .filter(unit -> !knownUnits.contains(unit))
+                .findFirst()
+                .ifPresent(unit -> {
+                    throw new BusinessException(ValidationCode.item_validate_not_found_unit, unit);
+                });
+    }
+
+    private void validateKnownUnit(RequestContext context, String unit) {
+        String normalized = CodeValidator.validateAndNormalizeUnit(unit);
+        Map<String, UnitInfo> unitMap = Optional.ofNullable(
+                unitSharedService.getUnitByCompany(context.getCompanyId()))
+                .orElseGet(Map::of);
+        boolean exists = unitMap
+                .keySet()
+                .stream()
+                .map(CodeValidator::normalizeUnit)
+                .anyMatch(normalized::equals);
+        if (!exists) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit, normalized);
+        }
     }
 
     private void validateRequiredCategory(
@@ -1701,6 +1754,7 @@ public class ItemService {
 
         validateCategories(context, request);
         validateBase(request);
+        validateKnownUnits(context, request);
         validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
         validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
 

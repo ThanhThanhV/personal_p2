@@ -1,3 +1,7 @@
+/**
+ * MA NGUON CU DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG KHONG CON KHOI TAO HOAC SU DUNG LUONG NAY.
+ *
 package com.xdp.inv.observer.disruptor;
 
 import com.xdp.inv.observer.event.Event;
@@ -55,7 +59,7 @@ public class DisruptorConfig {
 
     /**
      * Tạo Disruptor cho một event handler
-     */
+     * /
     private void createDisruptor(EventHandler eventHandler) {
         String ringBufferName = eventHandler.getName();
         String eventType = eventHandler.getEventType();
@@ -71,7 +75,7 @@ public class DisruptorConfig {
 
     /**
      * Helper method để tạo Disruptor với generic type casting
-     */
+     * /
     @SuppressWarnings("unchecked")
     private <T extends Event> void createDisruptorWithHandler(String ringBufferName, String eventType,
                                                               Class<?> eventClass, int bufferSize,
@@ -95,7 +99,7 @@ public class DisruptorConfig {
 
     /**
      * Lấy buffer size cho event type
-     */
+     * /
     private int getBufferSizeForEventType(String eventType) {
         switch (eventType.toUpperCase()) {
             case "METRIC_SUMMARY":
@@ -111,7 +115,7 @@ public class DisruptorConfig {
 
     /**
      * Lấy thread pool size cho event type
-     */
+     * /
     private int getThreadPoolSizeForEventType(String eventType) {
         switch (eventType.toUpperCase()) {
             case "METRIC_SUMMARY":
@@ -127,3 +131,4 @@ public class DisruptorConfig {
 
 
 }
+ */

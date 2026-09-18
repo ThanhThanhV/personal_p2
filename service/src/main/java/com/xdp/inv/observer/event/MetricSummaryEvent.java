@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.observer.event;
 
 import lombok.*;
@@ -39,4 +40,4 @@ public class MetricSummaryEvent extends AbstractEvent {
     }
 
 
-} 
+} */

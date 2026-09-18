@@ -12,6 +12,8 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
+import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.md.sdk.dto.UnitInfo;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.transaction.annotation.Propagation;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -33,8 +36,19 @@ class ItemExchangeServiceTest {
     private final ItemExchangeRepo exchangeRepo = mock(ItemExchangeRepo.class);
     private final ItemExchangeHistoryRepo historyRepo = mock(ItemExchangeHistoryRepo.class);
     private final ItemClient itemClient = mock(ItemClient.class);
+    private final UnitSharedService unitSharedService = mock(UnitSharedService.class);
     private final ItemExchangeService service = new ItemExchangeService(
-            exchangeRepo, historyRepo, itemClient);
+            exchangeRepo, historyRepo, itemClient, unitSharedService);
+
+    @BeforeEach
+    void setUpUnits() {
+        when(unitSharedService.getUnitByCompany(anyLong())).thenReturn(java.util.Map.of(
+                "EA", mock(UnitInfo.class),
+                "BOX", mock(UnitInfo.class),
+                "PACK", mock(UnitInfo.class),
+                "PACK_A", mock(UnitInfo.class),
+                "PACK_B", mock(UnitInfo.class)));
+    }
 
     @Test
     void internalExchangeWritersRequireItemTransaction() throws Exception {
@@ -121,7 +135,7 @@ class ItemExchangeServiceTest {
     }
 
     @Test
-    void movingExchangeToAnotherItemWritesHistory() {
+    void movingExchangeToAnotherItemIsRejected() {
         RequestContext context = RequestContext.of(7L, "api-user");
         ItemExchange existing = ItemExchange.builder()
                 .id(100L).companyId(7L).itemId(10L)
@@ -137,13 +151,10 @@ class ItemExchangeServiceTest {
         when(itemClient.getById(context, 20L)).thenReturn(java.util.Optional.of(
                 ItemDTO.builder().id(20L).code("ITEM-20").unit("EA")
                         .serialRequired(false).build()));
-        when(exchangeRepo.save(existing)).thenReturn(existing);
-
-        service.update(context, 100L, request);
-
-        verify(historyRepo).save(argThat(history ->
-                history.getItemExchangeId().equals(100L)
-                        && history.getItemId().equals(20L)));
+        assertThatThrownBy(() -> service.update(context, 100L, request))
+                .isInstanceOf(BusinessException.class);
+        verify(exchangeRepo, never()).save(any(ItemExchange.class));
+        verifyNoInteractions(historyRepo);
     }
 
     @Test
@@ -262,6 +273,44 @@ class ItemExchangeServiceTest {
         assertThatThrownBy(() -> service.convertQuantity(
                 10L, "EA", "EA", new BigDecimal("1.5"), serial))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsZeroAndNegativeConversionQuantities() {
+        ItemDTO item = item(false, exchange("EA", "EA", "1", "0.001"));
+
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "EA", "EA", BigDecimal.ZERO, item))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "EA", "EA", new BigDecimal("-1"), item))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.convertQuantities(item, new BigDecimal("-1")))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsNegativeRateOnExchangeUpdate() {
+        RequestContext context = RequestContext.of(7L, "api-user");
+        ItemExchange existing = ItemExchange.builder()
+                .id(100L).companyId(7L).itemId(10L)
+                .fromUnit("BOX").toUnit("EA")
+                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .lock(false).status(1).build();
+        ItemExchangeRequest request = ItemExchangeRequest.builder()
+                .itemId(10L).fromUnit("BOX").toUnit("EA")
+                .rate(new BigDecimal("-10")).quantityStep(BigDecimal.ONE)
+                .build();
+        when(exchangeRepo.findByCompanyIdAndIdForUpdate(7L, 100L))
+                .thenReturn(java.util.Optional.of(existing));
+        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
+                ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
+                        .serialRequired(false).build()));
+
+        assertThatThrownBy(() -> service.update(context, 100L, request))
+                .isInstanceOf(BusinessException.class);
+        verify(exchangeRepo, never()).save(any(ItemExchange.class));
+        verifyNoInteractions(historyRepo);
     }
 
     @Test

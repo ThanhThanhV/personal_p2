@@ -10,6 +10,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -86,83 +87,111 @@ import java.util.*;
 )
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "LotHistory", description = "Lịch sử biến động số lượng và giá trị của lô")
 public class LotHistory extends PersistableEntity<Long> {
 
     @Id
     // @IdSnowflake
+    @Schema(description = "Định danh lịch sử lô", example = "1000000000001", accessMode = Schema.AccessMode.READ_ONLY)
     Long id;
 
+    @Schema(description = "Định danh chứng từ kho", example = "1000000000101")
     Long invHeaderId;
 
+    @Schema(description = "Định danh dòng giao dịch kho", example = "1000000000201")
     Long invTransactionId;
 
+    @Schema(description = "Định danh lô", example = "1000000000301")
     Long lotId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh hàng hóa", example = "1000000000401", requiredMode = Schema.RequiredMode.REQUIRED)
     Long itemId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh nhà máy", example = "1000000000501", requiredMode = Schema.RequiredMode.REQUIRED)
     Long siteId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh kho", example = "1000000000601", requiredMode = Schema.RequiredMode.REQUIRED)
     Long warehouseId;
 
+    @Schema(description = "Định danh vị trí kho", example = "1000000000701", nullable = true)
     Long locationId;
 
+    @Schema(description = "Loại vị trí kho", example = "STORAGE", nullable = true)
     String locationType;
 
     // Ngày giao dịch
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
+    @Schema(description = "Thời điểm giao dịch", example = "2026-09-18T08:30:00Z")
     Instant transDate;
 
+    @Schema(description = "Mã chứng từ", example = "GR-20260918-001")
     String transCode;
 
+    @Schema(description = "Loại giao dịch", example = "GR")
     String transType;
 
+    @Schema(description = "Hành động trên lô", example = "CREATE")
     String action;
 
+    @Schema(description = "Chiều biến động", example = "INCREASE")
     String command;
 
+    @Schema(description = "Loại lịch sử", example = "TRANSACTION")
     String type;
 
     @Column(columnDefinition = "text")
+    @Schema(description = "Mô tả biến động", example = "Nhập kho tạo lô")
     String description;
 
     // So luong
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Số lượng biến động", example = "10.000000")
     BigDecimal quantity;
 
     // Kha dung
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Số lượng khả dụng sau biến động", example = "90.000000")
     BigDecimal available;
 
+    @Schema(description = "Tham chiếu giao dịch", example = "PO-20260918-001", nullable = true)
     String transactionRef;
 
     // Đơn vị tính
+    @Schema(description = "Đơn vị tính", example = "CAI")
     String unit;
 
     // Giá
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Đơn giá tại thời điểm biến động", example = "125000.000000")
     BigDecimal unitCost;
 
     // Total amount = unitCost * quantity
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Tổng giá trị biến động", example = "1250000.000000")
     BigDecimal totalAmount;
 
     // Quản lý lô gốc
+    @Schema(description = "Loại đối tượng cha", example = "LotMaster", nullable = true)
     String parentType;
 
+    @Schema(description = "Định danh đối tượng cha", example = "1000000000301", nullable = true)
     Long parentId;
 
+    @Schema(description = "Tuần kế toán", example = "2026-W38", nullable = true)
     String week;
 
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
+    @Schema(description = "Dữ liệu lô trước khi thay đổi", accessMode = Schema.AccessMode.READ_ONLY, nullable = true)
     Map<String, Object> oldData;
 
     @Type(ListArrayType.class)
     @Convert(disableConversion = true)
     @Column(name = "source_his_ids", columnDefinition = "bigint[]")
+    @Schema(description = "Danh sách lịch sử nguồn liên quan", accessMode = Schema.AccessMode.READ_ONLY, nullable = true)
     List<Long> sourceHisIds;
 
     /**

@@ -39,7 +39,7 @@ public final class ItemExchangeConversionEngine {
             BigDecimal quantity,
             ItemDTO item
     ) {
-        if (quantity == null || quantity.compareTo(BigDecimal.ZERO) == 0) {
+        if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.transaction_validate_quantity_not_positive);
         }
@@ -81,64 +81,78 @@ public final class ItemExchangeConversionEngine {
             BigDecimal quantity,
             String requestedSourceUnit
     ) {
-        String baseUnit = item.getUnit();
-        String sourceUnit = requestedSourceUnit == null || requestedSourceUnit.isBlank()
-                ? baseUnit : requestedSourceUnit;
-        List<ItemExchangeDTO> exchanges = item.getExchanges() == null
-                ? List.of() : item.getExchanges();
-
+        if (item == null || item.getExchanges() == null) {
+            throw missingExchange();
+        }
         if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0) {
-            Map<String, BigDecimal> result = new HashMap<>();
-            result.put(sourceUnit, BigDecimal.ZERO);
-            if (baseUnit != null && !baseUnit.equals(sourceUnit)) {
-                result.put(baseUnit, BigDecimal.ZERO);
-            }
-            for (ItemExchangeDTO exchange : exchanges) {
-                if (exchange.getFromUnit() != null) {
-                    result.put(exchange.getFromUnit(), BigDecimal.ZERO);
-                }
-                if (exchange.getToUnit() != null) {
-                    result.put(exchange.getToUnit(), BigDecimal.ZERO);
-                }
-            }
-            return result;
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.transaction_validate_quantity_not_positive);
+        }
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
+        String sourceUnit = requestedSourceUnit == null || requestedSourceUnit.isBlank()
+                ? baseUnit : CodeValidator.validateAndNormalizeUnit(requestedSourceUnit);
+        List<ItemExchangeDTO> exchanges = item.getExchanges().stream()
+                .filter(ItemExchangeConversionEngine::isUsable)
+                .sorted(Comparator.comparing((ItemExchangeDTO exchange) -> normalizeUnit(exchange.getFromUnit()))
+                        .thenComparing(exchange -> normalizeUnit(exchange.getToUnit()))
+                        .thenComparing(ItemExchangeDTO::getId, Comparator.nullsLast(Long::compareTo)))
+                .toList();
+        List<ItemExchangeDTO> sourceEdges = exchanges.stream()
+                .filter(exchange -> sourceUnit.equals(normalizeUnit(exchange.getFromUnit())))
+                .toList();
+        if (sourceEdges.isEmpty()) {
+            throw missingExchange();
+        }
+        if (Boolean.TRUE.equals(item.getSerialRequired()) && hasFraction(quantity)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.serial_validate_invalid_quantity_integer);
+        }
+        ItemExchangeDTO identity = sourceEdges.stream()
+                .filter(edge -> sourceUnit.equals(normalizeUnit(edge.getToUnit())))
+                .findFirst()
+                .orElse(null);
+        if (identity != null) {
+            validateQuantityStep(
+                    quantity,
+                    Boolean.TRUE.equals(item.getSerialRequired())
+                            ? BigDecimal.ONE : identity.getQuantityStep());
         }
 
-        Map<String, Map<String, BigDecimal>> graph = new HashMap<>();
-        if (baseUnit != null) {
-            graph.put(baseUnit, new HashMap<>());
-        }
-        for (ItemExchangeDTO exchange : exchanges) {
-            if (!isUsable(exchange)) {
+        Set<String> targets = exchanges.stream()
+                .flatMap(exchange -> java.util.stream.Stream.of(
+                        normalizeUnit(exchange.getFromUnit()),
+                        normalizeUnit(exchange.getToUnit())))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(java.util.TreeSet::new));
+        targets.add(baseUnit);
+
+        Map<String, BigDecimal> result = new LinkedHashMap<>();
+        result.put(sourceUnit, quantity);
+        for (String target : targets) {
+            if (sourceUnit.equals(target)) {
                 continue;
             }
-            graph.computeIfAbsent(exchange.getFromUnit(), ignored -> new HashMap<>())
-                    .put(exchange.getToUnit(), exchange.getRate());
-            graph.computeIfAbsent(exchange.getToUnit(), ignored -> new HashMap<>());
-        }
-        if (!graph.containsKey(sourceUnit)) {
-            return Map.of(sourceUnit, quantity);
-        }
-
-        Map<String, BigDecimal> unitFactor = new HashMap<>();
-        Deque<String> queue = new ArrayDeque<>();
-        unitFactor.put(sourceUnit, BigDecimal.ONE);
-        queue.add(sourceUnit);
-        while (!queue.isEmpty()) {
-            String unit = queue.removeFirst();
-            for (Map.Entry<String, BigDecimal> edge
-                    : graph.getOrDefault(unit, Map.of()).entrySet()) {
-                if (unitFactor.containsKey(edge.getKey())) {
+            try {
+                ConversionPath path = findShortestDirectedPath(
+                        item.getId() != null ? item.getId() : item.getCode(),
+                        sourceUnit,
+                        target,
+                        exchanges);
+                validateQuantityStep(
+                        quantity,
+                        Boolean.TRUE.equals(item.getSerialRequired())
+                                ? BigDecimal.ONE : path.firstEdge().getQuantityStep());
+                result.put(target, quantity.multiply(path.factor()));
+            } catch (BusinessException exception) {
+                if (Objects.equals(
+                        exception.getCode(),
+                        ApplicationConstants.ValidationCode
+                                .transaction_validate_not_found_quantity_exchange.getCode())) {
                     continue;
                 }
-                unitFactor.put(edge.getKey(), unitFactor.get(unit).multiply(edge.getValue()));
-                queue.addLast(edge.getKey());
+                throw exception;
             }
         }
-
-        Map<String, BigDecimal> result = new HashMap<>();
-        unitFactor.forEach((unit, factor) -> result.put(unit, factor.multiply(quantity)));
-        result.putIfAbsent(sourceUnit, quantity);
         return result;
     }
 
@@ -146,18 +160,7 @@ public final class ItemExchangeConversionEngine {
             ItemDTO item,
             BigDecimal quantity
     ) {
-        Map<String, BigDecimal> result = new LinkedHashMap<>();
-        BigDecimal value = quantity == null ? BigDecimal.ZERO : quantity;
-        result.put(item.getUnit(), value);
-        if (item.getExchanges() == null) {
-            return result;
-        }
-        item.getExchanges().stream()
-                .filter(ItemExchangeConversionEngine::isUsable)
-                .filter(exchange -> item.getUnit().equalsIgnoreCase(exchange.getFromUnit()))
-                .forEach(exchange -> result.put(
-                        exchange.getToUnit(), value.multiply(exchange.getRate())));
-        return result;
+        return convertToAll(item, quantity, item.getUnit());
     }
 
     private static ConversionPath findShortestDirectedPath(
@@ -234,8 +237,7 @@ public final class ItemExchangeConversionEngine {
                 && exchange.getToUnit() != null
                 && exchange.getRate() != null
                 && exchange.getRate().compareTo(BigDecimal.ZERO) > 0
-                && (exchange.getStatus() == null
-                || Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE));
+                && Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE);
     }
 
     private static void validateQuantityStep(BigDecimal quantity, BigDecimal configuredStep) {

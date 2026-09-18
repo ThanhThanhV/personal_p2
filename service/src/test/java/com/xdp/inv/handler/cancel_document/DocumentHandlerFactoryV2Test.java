@@ -25,4 +25,16 @@ class DocumentHandlerFactoryV2Test {
         assertThat(factory.get("gr")).isSameAs(gr);
         assertThat(factory.get("GI")).isSameAs(gi);
     }
+
+    @Test
+    void ignoresLegacyV1HandlersEvenWhenTransactionTypeMatches() {
+        DocumentHandler legacyGr = mock(DocumentHandler.class);
+        GRDocumentHandlerV2 gr = mock(GRDocumentHandlerV2.class);
+        when(legacyGr.getType()).thenReturn(ApplicationConstants.TransactionType.GR.name());
+        when(gr.getType()).thenReturn(ApplicationConstants.TransactionType.GR.name());
+
+        DocumentHandlerFactory factory = new DocumentHandlerFactory(List.of(legacyGr, gr));
+
+        assertThat(factory.get("GR")).isSameAs(gr);
+    }
 }

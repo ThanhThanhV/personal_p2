@@ -84,6 +84,9 @@ class ItemServiceTransactionTest {
     @BeforeEach
     void setUp() {
         TransactionSynchronizationManager.initSynchronization();
+        when(unitSharedService.getUnitByCompany(anyLong())).thenReturn(Map.of(
+                "EA", mock(UnitInfo.class),
+                "BOX", mock(UnitInfo.class)));
     }
 
     @AfterEach
