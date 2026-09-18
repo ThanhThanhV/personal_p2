@@ -268,6 +268,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     continue;
                 }
 
+                validateQuantityPolicy(context, transaction, response, errors);
+                if (errors.getTransactions().containsKey(transaction.getCheckId())) {
+                    hasTransactionError = true;
+                    continue;
+                }
+
                 // Xu ly nghiep vu Giao dich
                 processImportRecord(context, header, transaction, response, errors);
                 if (errors.getTransactions().containsKey(transaction.getCheckId())) {
@@ -409,6 +415,28 @@ public abstract class AbstractImportHandler implements ImportHandler {
             RefTransactionResponse response, ImportErrors errors
     ) {
         processBusinessTransaction(context, header, (InvTransactionDTO) record, response, errors);
+    }
+
+    private void validateQuantityPolicy(
+            RequestContext context,
+            BaseTransactionDTO record,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        if (record.getQuantity() == null || record.getQuantity().compareTo(BigDecimal.ZERO) == 0
+                || record.getUnit() == null) {
+            return;
+        }
+        ItemDTO item = response.getItemDTOMap().get(record.getItemCode());
+        if (item == null || item.getUnit() == null) {
+            return;
+        }
+        try {
+            record.setBaseQuantity(itemExchangeService.convertQuantity(
+                    item.getId(), record.getUnit(), item.getUnit(), record.getQuantity(), item));
+        } catch (BusinessException exception) {
+            errors.addTransactionText(record.getCheckId(), "quantity", exception.getMessage());
+        }
     }
 
     protected void storeImportRecord(RefTransactionResponse response, BaseTransactionDTO record) {

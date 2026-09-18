@@ -2,11 +2,13 @@ package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
@@ -19,12 +21,16 @@ import java.util.List;
 import java.util.Collections;
 import java.util.Map;
 import java.util.function.Consumer;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessageText;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Slf4j
 public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> implements BusinessHandler<H> {
+
+    @Autowired(required = false)
+    private ItemExchangeService quantityPolicyService;
 
     @Override
     public void processBusiness(
@@ -54,11 +60,31 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             }
             try {
                 if (validateCommon(header, record, showError, infoMessages)) {
+                    validateQuantityPolicy(context, record, refResponse);
                     processRecord(context, header, record, refResponse, showError, infoMessages);
                 }
             } catch (BusinessException e) {
-                throw new BusinessException(e.getMessage());
+                throw e;
             }
+        }
+    }
+
+    private void validateQuantityPolicy(
+            RequestContext context,
+            H record,
+            RefTransactionResponse refResponse
+    ) {
+        if (record.getQuantity() == null || record.getQuantity().compareTo(BigDecimal.ZERO) == 0
+                || record.getUnit() == null) {
+            return;
+        }
+        ItemDTO item = refResponse.getItemDTOMap().get(record.getItemCode());
+        if (item == null || item.getUnit() == null) {
+            return;
+        }
+        if (quantityPolicyService != null) {
+            record.setBaseQuantity(quantityPolicyService.convertQuantity(
+                    item.getId(), record.getUnit(), item.getUnit(), record.getQuantity(), item));
         }
     }
 

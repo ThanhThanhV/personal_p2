@@ -307,6 +307,9 @@ public class GRCalculationHandler
                 tranDTO.setUnit(unitBase);
                 tranDTO.setQuantity(baseQuantity);
                 tranDTO.setUnitCost(amount);
+            } else if (itemExchangeService != null) {
+                itemExchangeService.convertQuantity(
+                        context, tranDTO.getItemId(), unitBase, unitBase, tranDTO.getQuantity());
             }
 
             lotMasterDTO.setInvHeaderId(header.getId());

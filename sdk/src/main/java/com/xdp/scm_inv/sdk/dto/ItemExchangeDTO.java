@@ -29,6 +29,9 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     @Schema(description = "Tỷ lệ/tỷ giá")
     BigDecimal rate;
 
+    @Schema(description = "Bước số lượng được phép nhập")
+    BigDecimal quantityStep;
+
     @Schema(description = "From unit")
     String fromUnit;
 
@@ -39,13 +42,14 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     @Schema(description = "Lock")
     Boolean lock = false;
 
-    public ItemExchangeDTO(Long id, Long itemId, String itemCode, BigDecimal rate, String fromUnit, String toUnit, Boolean lock,
+    public ItemExchangeDTO(Long id, Long itemId, String itemCode, BigDecimal rate, BigDecimal quantityStep, String fromUnit, String toUnit, Boolean lock,
                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                            String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemId = itemId;
         this.itemCode = itemCode;
         this.rate = rate;
+        this.quantityStep = quantityStep;
         this.fromUnit = fromUnit;
         this.toUnit = toUnit;
         this.lock = lock;

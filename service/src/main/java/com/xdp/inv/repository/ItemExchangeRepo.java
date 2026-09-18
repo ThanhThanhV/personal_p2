@@ -27,7 +27,9 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
     Stream<ItemExchange> findByCompanyIdAndItemIdIn(Long companyId, Set<Long> itemIds);
 
-    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId AND e.fromUnit = :fromUnit AND e.toUnit = :toUnit")
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId "
+            + "AND UPPER(TRIM(e.fromUnit)) = UPPER(TRIM(:fromUnit)) "
+            + "AND UPPER(TRIM(e.toUnit)) = UPPER(TRIM(:toUnit))")
     Optional<ItemExchange> findByUnique(@Param("companyId") Long companyId,
                                         @Param("itemId") Long itemId,
                                         @Param("fromUnit") String fromUnit,
@@ -47,7 +49,7 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
-                    ite.id, ite.itemId, it.code, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.id, ite.itemId, it.code, ite.rate, ite.quantityStep, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status
                 )
@@ -65,7 +67,7 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
-                    ite.id, ite.itemId, it.code, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.id, ite.itemId, it.code, ite.rate, ite.quantityStep, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status
                 )

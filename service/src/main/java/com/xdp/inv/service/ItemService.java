@@ -154,8 +154,8 @@ public class ItemService {
     }
 
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
-        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getId());
-        return exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
+        return itemExchangeService.replaceForItem(
+                context, item, exchanges, ItemExchangeHistory.Source.UI_API);
     }
 
     private void setItemExchange(ItemRequest request) {
@@ -172,8 +172,20 @@ public class ItemService {
             request.setExchanges(exchanges);
         }
 
-        String unit = request.getUnit().trim();
+        String unit = CodeValidator.validateAndNormalizeUnit(request.getUnit());
+        request.setUnit(unit);
         String itemCode = request.getCode() != null ? request.getCode().trim() : null;
+        boolean serialRequired = Boolean.TRUE.equals(request.getSerialRequired());
+
+        exchanges.forEach(exchange -> {
+            exchange.setFromUnit(CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()));
+            exchange.setToUnit(CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()));
+            if (serialRequired) {
+                exchange.setQuantityStep(BigDecimal.ONE);
+            } else if (exchange.getQuantityStep() == null) {
+                exchange.setQuantityStep(ItemExchangeService.DEFAULT_DECIMAL_STEP);
+            }
+        });
 
         // Check xem đã tồn tại conversion unit -> unit chưa
         boolean exists = exchanges.stream().anyMatch(ex ->
@@ -185,8 +197,21 @@ public class ItemService {
                     .fromUnit(unit)
                     .toUnit(unit)
                     .rate(BigDecimal.ONE)
+                    .quantityStep(serialRequired
+                            ? BigDecimal.ONE : ItemExchangeService.DEFAULT_DECIMAL_STEP)
                     .lock(true)
                     .build());
+        } else {
+            exchanges.stream()
+                    .filter(ex -> unit.equalsIgnoreCase(ex.getFromUnit())
+                            && unit.equalsIgnoreCase(ex.getToUnit()))
+                    .forEach(ex -> {
+                        ex.setRate(BigDecimal.ONE);
+                        ex.setQuantityStep(serialRequired
+                                ? BigDecimal.ONE : Optional.ofNullable(ex.getQuantityStep())
+                                .orElse(ItemExchangeService.DEFAULT_DECIMAL_STEP));
+                        ex.setLock(true);
+                    });
         }
     }
 
@@ -208,7 +233,11 @@ public class ItemService {
 
         List<ItemExchange> itemExchanges = null;
         if (request.getExchanges() != null) {
+            setItemExchange(request);
             itemExchanges = createExchange(context, existingItem, request.getExchanges());
+        } else {
+            itemExchangeService.ensureBaseExchange(
+                    context, existingItem, ItemExchangeHistory.Source.UI_API);
         }
 
         ItemDTO itemDTO;
@@ -248,6 +277,8 @@ public class ItemService {
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
+        itemExchangeService.ensureBaseExchange(
+                context, updatedItem, ItemExchangeHistory.Source.UI_API);
         log.info("Changed status for item: {} to status: {}", id, status);
         ItemDTO itemDTO = getExchange(context, updatedItem);
         if (itemDTO == null) {
@@ -586,6 +617,15 @@ public class ItemService {
         boolean existing = item.isPresent();
         BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
         if (item.isPresent()) {
+            if (syncFields.contains("unit")) {
+                itemSyncRequest.setUnit(
+                        CodeValidator.validateAndNormalizeUnit(itemSyncRequest.getUnit()));
+                if (!Objects.equals(
+                        CodeValidator.normalizeUnit(item.get().getUnit()),
+                        itemSyncRequest.getUnit())) {
+                    throw new BusinessException(ValidationCode.item_validate_not_change_unit);
+                }
+            }
             if (syncFields.contains("pricingMethod")) {
                 itemSyncRequest.setPricingMethod(
                         CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
@@ -620,10 +660,18 @@ public class ItemService {
             changed = true;
         }
         if (!changed) {
+            Item currentItem = item.get();
+            itemExchangeService.ensureBaseExchange(
+                    context, currentItem, ItemExchangeHistory.Source.MD_SYNC);
+            ItemDTO cacheItem = Optional.ofNullable(getExchange(context, currentItem))
+                    .orElseGet(currentItem::toItemDto);
+            afterCommit(() -> cacheSyncedItem(context, cacheItem));
             return;
         }
 
         Item savedItem = itemRepo.save(item.get());
+        itemExchangeService.ensureBaseExchange(
+                context, savedItem, ItemExchangeHistory.Source.MD_SYNC);
         saveStandardCostHistory(
                 context,
                 savedItem,
@@ -631,7 +679,8 @@ public class ItemService {
                 existing
                         ? ItemStandardCostHistory.Source.MD_SYNC_UPDATE
                         : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
-        ItemDTO cacheItem = savedItem.toItemDto();
+        ItemDTO cacheItem = Optional.ofNullable(getExchange(context, savedItem))
+                .orElseGet(savedItem::toItemDto);
         afterCommit(() -> cacheSyncedItem(context, cacheItem));
     }
 
@@ -700,6 +749,7 @@ public class ItemService {
         if (StringUtils.isBlank(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
+        request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
         request.setPricingMethod(
                 CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
         );
@@ -1187,8 +1237,14 @@ public class ItemService {
 
         // Insert/Update ItemExchange
         if (ObjectUtils.isNotEmpty(exchangeList)) {
-            exchangeRepo.saveAll(exchangeList);
+            List<ItemExchange> savedExchanges = exchangeRepo.saveAll(exchangeList);
+            itemExchangeService.recordCreatedHistory(
+                    context, savedExchanges, ItemExchangeHistory.Source.ITEM_IMPORT);
         }
+        itemExchangeService.ensureBaseExchanges(
+                context,
+                Stream.concat(insertList.stream(), updateList.stream()).toList(),
+                ItemExchangeHistory.Source.ITEM_IMPORT);
         // Insert/Update ItemAttribute
         if (ObjectUtils.isNotEmpty(attributeList)) {
             itemAttributeRepo.saveAll(attributeList);
@@ -1373,7 +1429,16 @@ public class ItemService {
 
         if (unit == null) {
             error.put("unit", getMessage(ValidationCode.item_validate_required_unit));
-        } else if (!unitMap.containsKey(unit)) {
+            return;
+        }
+        String formatError = CodeValidator.checkValidateUnit(unit);
+        if (formatError != null) {
+            error.put("unit", formatError);
+            return;
+        }
+        String normalizedUnit = CodeValidator.normalizeUnit(unit);
+        item.setUnit(normalizedUnit);
+        if (!unitMap.containsKey(normalizedUnit)) {
             error.put("unit", getMessage(ValidationCode.item_validate_not_found_unit));
         }
     }
@@ -1624,6 +1689,7 @@ public class ItemService {
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
+        request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
         /*if (ObjectUtils.isEmpty(request.getAccountId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
         }*/

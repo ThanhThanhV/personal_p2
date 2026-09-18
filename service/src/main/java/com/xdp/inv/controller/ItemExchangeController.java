@@ -19,7 +19,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-@Deprecated
 @RestController
 @RequestMapping("/exchange")
 @RequiredArgsConstructor
@@ -93,6 +92,21 @@ public class ItemExchangeController {
             @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findById(RequestContext.of(companyId, requester), id));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/{id}/history")
+    @Operation(summary = "Get item exchange configuration history")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findHistory(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long id) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    itemExchangeService.findHistory(RequestContext.of(companyId, requester), id));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

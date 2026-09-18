@@ -1,0 +1,182 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.model.ItemExchangeHistory;
+import com.xdp.inv.repository.ItemExchangeHistoryRepo;
+import com.xdp.inv.repository.ItemExchangeRepo;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class ItemExchangeServiceTest {
+
+    private final ItemExchangeRepo exchangeRepo = mock(ItemExchangeRepo.class);
+    private final ItemExchangeHistoryRepo historyRepo = mock(ItemExchangeHistoryRepo.class);
+    private final ItemExchangeService service = new ItemExchangeService(
+            exchangeRepo, historyRepo, mock(ItemClient.class));
+
+    @Test
+    void convertsUsingShortestDirectedPathWithoutCreatingReverseEdges() {
+        ItemDTO item = item(false,
+                exchange("BOX", "PACK", "5", "1"),
+                exchange("PACK", "EA", "2", "1"),
+                exchange("BOX", "EA", "12", "1"),
+                exchange("EA", "EA", "1", "0.000000000001"));
+
+        assertThat(service.convertQuantity(
+                10L, "BOX", "EA", new BigDecimal("2"), item))
+                .isEqualByComparingTo("24");
+
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "EA", "BOX", new BigDecimal("24"), item))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void normalizesUnitCodesAndRejectsInvalidCharacters() {
+        ItemDTO item = item(false,
+                exchange("BOX", "EA", "12", "1"),
+                exchange("EA", "EA", "1", "0.000000000001"));
+
+        assertThat(service.convertQuantity(
+                10L, " box ", " ea ", BigDecimal.ONE, item))
+                .isEqualByComparingTo("12");
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "B OX", "EA", BigDecimal.ONE, item))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "B@X", "EA", BigDecimal.ONE, item))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsConflictingShortestPaths() {
+        ItemDTO item = item(false,
+                exchange("BOX", "PACK_A", "5", "1"),
+                exchange("PACK_A", "EA", "2", "1"),
+                exchange("BOX", "PACK_B", "4", "1"),
+                exchange("PACK_B", "EA", "3", "1"));
+
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "BOX", "EA", BigDecimal.ONE, item))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void enforcesConfiguredStepAndSerialIntegerPolicy() {
+        ItemDTO measured = item(false,
+                exchange("KG", "KG", "1", "0.001"));
+        assertThat(service.convertQuantity(
+                10L, "KG", "KG", new BigDecimal("1.235"), measured))
+                .isEqualByComparingTo("1.235");
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "KG", "KG", new BigDecimal("1.2355"), measured))
+                .isInstanceOf(BusinessException.class);
+
+        ItemDTO serial = item(true, exchange("EA", "EA", "1", "1"));
+        assertThatThrownBy(() -> service.convertQuantity(
+                10L, "EA", "EA", new BigDecimal("1.5"), serial))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void createsMissingSerialBaseExchangeWithStepOneAndHistory() {
+        RequestContext context = RequestContext.of(7L, "tester");
+        Item item = Item.builder()
+                .id(10L).companyId(7L).code("PHONE").unit("EA")
+                .serialRequired(true).build();
+        when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of());
+        when(exchangeRepo.save(any(ItemExchange.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ItemExchange created = service.ensureBaseExchange(
+                context, item, ItemExchangeHistory.Source.MD_SYNC);
+
+        assertThat(created.getFromUnit()).isEqualTo("EA");
+        assertThat(created.getToUnit()).isEqualTo("EA");
+        assertThat(created.getRate()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(created.getQuantityStep()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(created.getLock()).isTrue();
+        verify(historyRepo).save(any(ItemExchangeHistory.class));
+    }
+
+    @Test
+    void batchEnsureReusesPersistedBaseWithoutCreatingDuplicate() {
+        RequestContext context = RequestContext.of(7L, "tester");
+        Item item = Item.builder()
+                .id(10L).companyId(7L).code("PHONE").unit("EA")
+                .serialRequired(true).build();
+        ItemExchange base = ItemExchange.builder()
+                .id(100L).companyId(7L).itemId(10L)
+                .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                .quantityStep(BigDecimal.ONE).lock(true).status(1).build();
+        when(exchangeRepo.findByCompanyIdAndItemIdIn(7L, java.util.Set.of(10L)))
+                .thenReturn(Stream.of(base));
+
+        service.ensureBaseExchanges(
+                context, List.of(item), ItemExchangeHistory.Source.ITEM_IMPORT);
+
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verify(historyRepo, never()).saveAll(anyCollection());
+    }
+
+    @Test
+    void batchEnsureCreatesMissingSerialBaseOnce() {
+        RequestContext context = RequestContext.of(7L, "tester");
+        Item item = Item.builder()
+                .id(10L).companyId(7L).code("PHONE").unit("EA")
+                .serialRequired(true).build();
+        when(exchangeRepo.findByCompanyIdAndItemIdIn(7L, java.util.Set.of(10L)))
+                .thenReturn(Stream.empty());
+        when(exchangeRepo.saveAll(anyCollection()))
+                .thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
+
+        service.ensureBaseExchanges(
+                context, List.of(item), ItemExchangeHistory.Source.ITEM_IMPORT);
+
+        verify(exchangeRepo, times(1)).saveAll(argThat(exchanges -> {
+            var iterator = exchanges.iterator();
+            if (!iterator.hasNext()) {
+                return false;
+            }
+            ItemExchange exchange = iterator.next();
+            return !iterator.hasNext()
+                    && exchange.getQuantityStep().compareTo(BigDecimal.ONE) == 0;
+        }));
+        verify(historyRepo, times(1)).saveAll(anyCollection());
+    }
+
+    private static ItemDTO item(boolean serial, ItemExchangeDTO... exchanges) {
+        return ItemDTO.builder()
+                .id(10L)
+                .code("ITEM-10")
+                .unit("EA")
+                .serialRequired(serial)
+                .exchanges(List.of(exchanges))
+                .build();
+    }
+
+    private static ItemExchangeDTO exchange(String from, String to, String rate, String step) {
+        return ItemExchangeDTO.builder()
+                .id((long) (from + to).hashCode())
+                .fromUnit(from)
+                .toUnit(to)
+                .rate(new BigDecimal(rate))
+                .quantityStep(new BigDecimal(step))
+                .status(1)
+                .build();
+    }
+}

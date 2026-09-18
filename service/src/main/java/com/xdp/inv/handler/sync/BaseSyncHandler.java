@@ -79,6 +79,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
     @Autowired
     protected ItemWarehouseService itemWarehouseService;
 
+    @Autowired
+    protected ItemExchangeService itemExchangeService;
+
     // @Autowired
     // protected LogSyncDataService logSyncDataService;
 
@@ -189,6 +192,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected void validateTransactionIds(RequestContext context, List<InvTransactionDTO> transactions) {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
         for (InvTransactionDTO transaction : transactions) {
             validateAndNormalizeUnit(transaction);
             if (transaction.getItemId() == null) {
@@ -200,14 +204,22 @@ public abstract class BaseSyncHandler implements SyncHandler {
             if (transaction.getWarehouseId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_warehouse_id);
             }
+            itemIds.add(transaction.getItemId());
             siteIds.add(transaction.getSiteId());
             warehouseIds.add(transaction.getWarehouseId());
         }
 
         Map<Long, SiteDTO> sites = siteService.getMapByIds(context, siteIds);
         Map<Long, WarehouseDTO> warehouses = warehouseService.getMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> items = itemExchangeService.getItemMapWithExchanges(context, itemIds);
 
         for (InvTransactionDTO transaction : transactions) {
+            ItemDTO item = items.get(transaction.getItemId());
+            if (item == null || item.getUnit() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+            itemExchangeService.convertQuantity(
+                    item.getId(), transaction.getUnit(), item.getUnit(), transaction.getQuantity(), item);
             SiteDTO site = sites.get(transaction.getSiteId());
             if (site == null || !Objects.equals(site.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.site_validate_not_found_id);

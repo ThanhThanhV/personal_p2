@@ -190,6 +190,10 @@ public class AdjustCalculationHandler
                         tranDTO.getUnitBase(), tranDTO.getQuantity());
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);
+            } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
+                itemExchangeService.convertQuantity(
+                        context, tranDTO.getItemId(), tranDTO.getUnit(),
+                        tranDTO.getUnitBase(), tranDTO.getQuantity());
             }
 
             // Group by unit + itemId + siteId
