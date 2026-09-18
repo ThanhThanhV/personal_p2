@@ -61,7 +61,13 @@ public class CancellationSourceLoader {
         if (transactions.isEmpty()) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
         }
-        resolveBaseQuantities(context, transactions);
+        Set<Long> cancellationHeaderIds = headers.stream()
+                .filter(this::isCancellation)
+                .map(InvHeaderDTO::getId)
+                .collect(Collectors.toSet());
+        resolveBaseQuantities(context, transactions.stream()
+                .filter(transaction -> !cancellationHeaderIds.contains(transaction.getInvHeaderId()))
+                .toList());
         Map<Long, List<InvTransactionDTO>> transactionsByHeader = transactions.stream()
                 .collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId, LinkedHashMap::new,
                         Collectors.toList()));
@@ -205,13 +211,24 @@ public class CancellationSourceLoader {
             if (source == null
                     || !Objects.equals(cancel.getItemId(), source.getItemId())
                     || !sameDecimal(cancel.getQuantity(), source.getQuantity())
-                    || !sameText(cancel.getUnit(), source.getUnit())
-                    || !sameNullableDecimal(cancel.getBaseQuantity(), source.getBaseQuantity())
+                    || !sameText(cancel.getUnit(), source.getUnit())) {
+                throw new BusinessException(
+                        ValidationCode.inv_transaction_cancel_snapshot_mismatch,
+                        cancel.getId(), cancel.getRefId());
+            }
+            if (cancel.getBaseQuantity() == null
+                    || cancel.getUnitBase() == null
+                    || cancel.getUnitBase().isBlank()) {
+                cancel.setBaseQuantity(source.getBaseQuantity());
+                cancel.setUnitBase(source.getUnitBase());
+            }
+            if (!sameNullableDecimal(cancel.getBaseQuantity(), source.getBaseQuantity())
                     || !sameText(cancel.getUnitBase(), source.getUnitBase())) {
                 throw new BusinessException(
                         ValidationCode.inv_transaction_cancel_snapshot_mismatch,
                         cancel.getId(), cancel.getRefId());
             }
+            validateBaseSnapshot(cancel);
         }
     }
 
@@ -237,27 +254,49 @@ public class CancellationSourceLoader {
             RequestContext context,
             Collection<InvTransactionDTO> transactions
     ) {
+        Set<Long> itemIdsMissingBaseUnit = transactions.stream()
+                .filter(Objects::nonNull)
+                .filter(transaction -> transaction.getUnitBase() == null
+                        || transaction.getUnitBase().isBlank())
+                .map(InvTransactionDTO::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ItemDTO> itemsById = itemIdsMissingBaseUnit.isEmpty()
+                ? Map.of()
+                : itemExchangeService.getItemMapWithExchanges(context, itemIdsMissingBaseUnit);
+
         for (InvTransactionDTO transaction : transactions) {
             if (transaction.getQuantity() == null
                     || transaction.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
                 throw new BusinessException(ValidationCode.transaction_validate_quantity_not_positive);
             }
-            if (transaction.getBaseQuantity() != null) {
+            boolean hasBaseUnit = transaction.getUnitBase() != null
+                    && !transaction.getUnitBase().isBlank();
+            if (transaction.getBaseQuantity() != null && hasBaseUnit) {
                 validateBaseSnapshot(transaction);
                 continue;
             }
-            if (transaction.getItemId() == null || transaction.getUnitBase() == null
-                    || transaction.getUnitBase().isBlank()) {
+
+            ItemDTO item = hasBaseUnit ? null : itemsById.get(transaction.getItemId());
+            if (!hasBaseUnit && (item == null || item.getUnit() == null || item.getUnit().isBlank())) {
                 throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
             }
-            BigDecimal baseQuantity = sameText(transaction.getUnit(), transaction.getUnitBase())
+            String baseUnit = hasBaseUnit ? transaction.getUnitBase() : item.getUnit();
+            BigDecimal baseQuantity = sameText(transaction.getUnit(), baseUnit)
                     ? transaction.getQuantity()
-                    : itemExchangeService.convertQuantity(
+                    : item == null ? itemExchangeService.convertQuantity(
                             context,
                             transaction.getItemId(),
                             transaction.getUnit(),
-                            transaction.getUnitBase(),
-                            transaction.getQuantity());
+                            baseUnit,
+                            transaction.getQuantity())
+                    : itemExchangeService.convertQuantity(
+                            transaction.getItemId(),
+                            transaction.getUnit(),
+                            baseUnit,
+                            transaction.getQuantity(),
+                            item);
+            transaction.setUnitBase(baseUnit);
             transaction.setBaseQuantity(baseQuantity);
             validateBaseSnapshot(transaction);
             log.warn("Giao dich legacy thieu snapshot quy doi; da tinh lai khi huy: "

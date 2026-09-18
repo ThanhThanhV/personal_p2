@@ -122,7 +122,6 @@ public class GrSyncHandler extends BaseSyncHandler {
             }
             transaction.setItemCode(itemDTO.getCode());
             transaction.setShelfLife(itemDTO.getShelfLife());
-            transaction.setUnitBase(itemDTO.getUnit());
             transaction.setPricingMethod(itemDTO.getPricingMethod());
             transaction.setStandardCost(itemDTO.getStandardCost());
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);

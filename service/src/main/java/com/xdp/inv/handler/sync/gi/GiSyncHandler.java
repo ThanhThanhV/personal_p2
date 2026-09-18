@@ -3,7 +3,6 @@ package com.xdp.inv.handler.sync.gi;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.service.CoElementService;
-import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.serial.orchestration.SerialFacade;
@@ -31,7 +30,6 @@ import java.util.*;
 public class GiSyncHandler extends BaseSyncHandler {
 
     private final ItemSiteService itemSiteService;
-    private final ItemExchangeService itemExchangeService;
     private final LotService lotService;
     private final CoElementService coElementService;
     private final SerialFacade serialFacade;
@@ -168,21 +166,8 @@ public class GiSyncHandler extends BaseSyncHandler {
             transaction.setPricingMethod(pricingMethod);
             transaction.setStandardCost(itemDTO.getStandardCost());
 
-            BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
-            String baseUnit = transaction.getUnit();
-            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit())
-                    && baseQuantity.compareTo(BigDecimal.ZERO) > 0) {
-                baseQuantity = itemExchangeService.convertQuantity(
-                        context,
-                        transaction.getItemId(),
-                        transaction.getUnit(),
-                        itemDTO.getUnit(),
-                        transaction.getQuantity()
-                );
-                baseUnit = itemDTO.getUnit();
-                log.debug("---> [B3-GI] [B3e] unit convert: itemId={} from={} to={} qty={} → baseQty={}",
-                        transaction.getItemId(), transaction.getUnit(), baseUnit, transaction.getQuantity(), baseQuantity);
-            }
+            String baseUnit = transaction.getUnitBase();
+            BigDecimal baseQuantity = transaction.getBaseQuantity();
 
             log.debug("---> [B3-GI] [B3e] processUpdateLot: itemId={} lotId={} pricingMethod={} baseUnit={} baseQty={}",
                     transaction.getItemId(), transaction.getLotId(), pricingMethod, baseUnit, baseQuantity);

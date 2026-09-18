@@ -15,6 +15,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_invoice.sdk.api.SharedInvoiceAPI;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,31 @@ class CancellationSourceLoaderSnapshotTest {
     }
 
     @Test
+    void legacyTransactionUsesCurrentItemBaseUnitWhenFullSnapshotIsMissing() {
+        RequestContext context = RequestContext.of(10L, "test");
+        InvHeaderDTO header = header(1L, "ADJ", null);
+        InvTransactionDTO transaction = transaction(2L, 1L, "2", "BOX", null, null);
+        ItemDTO item = new ItemDTO();
+        item.setId(3L);
+        item.setCode("PHONE-A");
+        item.setUnit("EA");
+        when(transactionService.getListDTOByHeaderIds(context, Set.of(1L)))
+                .thenReturn(List.of(transaction));
+        when(exchangeService.getItemMapWithExchanges(context, Set.of(3L)))
+                .thenReturn(Map.of(3L, item));
+        when(exchangeService.convertQuantity(
+                3L, "BOX", "EA", new BigDecimal("2"), item))
+                .thenReturn(new BigDecimal("20"));
+        mockInventory(context);
+
+        CancellationSourceData source = loader.load(context, List.of(header), false);
+
+        InvTransactionDTO resolved = source.transactionsByHeader().get(1L).getFirst();
+        assertThat(resolved.getUnitBase()).isEqualTo("EA");
+        assertThat(resolved.getBaseQuantity()).isEqualByComparingTo("20");
+    }
+
+    @Test
     void storedSnapshotDoesNotUseExchangeThatMayHaveChangedLater() {
         RequestContext context = RequestContext.of(10L, "test");
         InvHeaderDTO header = header(1L, "ADJ", null);
@@ -93,6 +119,43 @@ class CancellationSourceLoaderSnapshotTest {
 
         assertThatThrownBy(() -> loader.load(context, List.of(cancelHeader), false))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void cancelQuantityGreaterThanSourceTransactionIsRejected() {
+        RequestContext context = RequestContext.of(10L, "test");
+        InvHeaderDTO cancelHeader = header(9L, "GR", "DOCUMENT-CANCEL");
+        InvTransactionDTO cancel = transaction(90L, 9L, "3", "BOX", "30", "EA");
+        cancel.setRefId(2L);
+        InvTransactionDTO source = transaction(2L, 1L, "2", "BOX", "20", "EA");
+        when(transactionService.getListDTOByHeaderIds(context, Set.of(9L)))
+                .thenReturn(List.of(cancel));
+        when(transactionService.getMapDTOByIds(context, Set.of(2L), Set.of(-1L)))
+                .thenReturn(Map.of(2L, source));
+
+        assertThatThrownBy(() -> loader.load(context, List.of(cancelHeader), false))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void cancelMissingSnapshotUsesStoredSourceSnapshotWithoutCurrentExchange() {
+        RequestContext context = RequestContext.of(10L, "test");
+        InvHeaderDTO cancelHeader = header(9L, "GR", "DOCUMENT-CANCEL");
+        InvTransactionDTO cancel = transaction(90L, 9L, "2", "BOX", null, null);
+        cancel.setRefId(2L);
+        InvTransactionDTO source = transaction(2L, 1L, "2", "BOX", "20", "EA");
+        when(transactionService.getListDTOByHeaderIds(context, Set.of(9L)))
+                .thenReturn(List.of(cancel));
+        when(transactionService.getMapDTOByIds(context, Set.of(2L), Set.of(-1L)))
+                .thenReturn(Map.of(2L, source));
+        mockInventory(context);
+
+        CancellationSourceData data = loader.load(context, List.of(cancelHeader), false);
+
+        InvTransactionDTO resolved = data.transactionsByHeader().get(9L).getFirst();
+        assertThat(resolved.getUnitBase()).isEqualTo("EA");
+        assertThat(resolved.getBaseQuantity()).isEqualByComparingTo("20");
+        verifyNoInteractions(exchangeService);
     }
 
     @Test

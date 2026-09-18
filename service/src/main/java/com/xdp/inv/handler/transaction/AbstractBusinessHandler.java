@@ -29,7 +29,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 @Slf4j
 public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> implements BusinessHandler<H> {
 
-    @Autowired(required = false)
+    @Autowired
     private ItemExchangeService quantityPolicyService;
 
     @Override
@@ -82,6 +82,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         if (item == null || item.getUnit() == null) {
             return;
         }
+        record.setUnitBase(item.getUnit());
         if (quantityPolicyService != null) {
             record.setBaseQuantity(quantityPolicyService.convertQuantity(
                     item.getId(), record.getUnit(), item.getUnit(), record.getQuantity(), item));

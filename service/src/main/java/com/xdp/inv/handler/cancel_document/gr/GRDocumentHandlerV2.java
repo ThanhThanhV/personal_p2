@@ -130,8 +130,11 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                 LotHistoryDTO lotHistory = LotHistoryDTO.buildHistory(
                         lot, oldLot, header, tx, quantity, ApplicationConstants.Command.DECREASE.name());
                 // Đây là giá của movement GR bị rút, không phải toàn bộ số dư lô dùng chung.
-                lotHistory.setUnitCost(safe(tx.getUnitCost()));
-                lotHistory.setTotalAmount(quantity.multiply(safe(tx.getUnitCost())));
+                BigDecimal movementUnitCost = tx.getTotalAmount() == null
+                        ? safe(tx.getUnitCost())
+                        : tx.getTotalAmount().divide(quantity, java.math.MathContext.DECIMAL128);
+                lotHistory.setUnitCost(movementUnitCost);
+                lotHistory.setTotalAmount(quantity.multiply(movementUnitCost));
                 result.getLotHistories().add(lotHistory);
                 ItemWarehouseDTO warehouse = warehouses.get(CancellationSourceData.warehouseKey(tx));
                 ItemWarehouseDTO oldWarehouse = MapperUtils.copy(warehouse, new ItemWarehouseDTO());
