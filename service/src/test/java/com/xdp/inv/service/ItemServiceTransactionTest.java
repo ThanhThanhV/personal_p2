@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
@@ -757,8 +758,8 @@ class ItemServiceTransactionTest {
                 .build();
     }
 
-    private static ItemRepo.ItemLockIdentity lockIdentity(Long id, String code) {
-        return new ItemRepo.ItemLockIdentity() {
+    private static ItemLockIdentity lockIdentity(Long id, String code) {
+        return new ItemLockIdentity() {
             @Override
             public Long getId() {
                 return id;

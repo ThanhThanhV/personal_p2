@@ -9,7 +9,7 @@ import jakarta.validation.constraints.AssertTrue;
 import java.math.BigDecimal;
 
 @Schema(name = "ItemExchangeConvertRequest",
-        description = "Yêu cầu quy đổi số lượng theo đúng chiều cấu hình. Cần truyền itemId hoặc itemCode.")
+        description = "Yêu cầu quy đổi số lượng theo chế độ triển khai. Cần truyền itemId hoặc itemCode.")
 public record ItemExchangeConvertRequest(
         @Schema(description = "ID hàng hóa; được ưu tiên khi truyền đồng thời itemCode", example = "101")
         Long itemId,

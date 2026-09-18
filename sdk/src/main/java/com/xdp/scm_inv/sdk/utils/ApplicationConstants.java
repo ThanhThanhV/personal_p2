@@ -1383,6 +1383,11 @@ public class ApplicationConstants extends Constants {
         item_exchange_path_ambiguous("6519", "item_exchange.validate.path.ambiguous", "item_exchange.validate.path.ambiguous"),
         // Quy doi don vi hang hoa - Cap nhat cau hinh
         item_exchange_item_immutable("6520", "item_exchange.validate.item.immutable", "item_exchange.validate.item.immutable"),
+        item_exchange_quantity_step_mismatch("6522", "item_exchange.validate.quantity_step.mismatch", "item_exchange.validate.quantity_step.mismatch"),
+        item_exchange_result_non_terminating("6523", "item_exchange.validate.result.non_terminating", "item_exchange.validate.result.non_terminating"),
+        item_exchange_precision_exceeded("6524", "item_exchange.validate.precision.exceeded", "item_exchange.validate.precision.exceeded"),
+        item_exchange_paging_invalid("6525", "item_exchange.validate.paging.invalid", "item_exchange.validate.paging.invalid"),
+        item_exchange_sort_invalid("6526", "item_exchange.validate.sort.invalid", "item_exchange.validate.sort.invalid"),
 
         // Item Material
         item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),

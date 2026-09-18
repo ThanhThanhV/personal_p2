@@ -21,8 +21,8 @@ public interface LotWarehouseStatistic {
     @Schema(description = "Loại lô", example = "AUTO")
     String getType();
 
-    @Schema(description = "Giá trị mã hàng hóa từ projection", example = "10001")
-    Long getItemCode();
+    @Schema(description = "Mã hàng hóa", example = "ITEM-01")
+    String getItemCode();
 
     @Schema(description = "Định danh nhà máy", example = "1000000000101")
     Long getSiteId();

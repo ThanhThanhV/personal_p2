@@ -56,7 +56,7 @@ public class StatisticService {
         // Xử lý từng item-unit combination
         lotGroupedByItemAndUnit.forEach((itemUnitKey, lots) -> {
             try {
-                Long itemId = lots.get(0).getItemCode();
+                Long itemId = lots.get(0).getItemId();
                 String unit = lots.get(0).getUnit();
 
                 String itemCode = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemId)
