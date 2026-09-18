@@ -17,7 +17,6 @@ import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MessageContext;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
@@ -348,6 +347,15 @@ public class ApplicationConstants extends Constants {
 
     public enum LogSyncDataStatus {
         APPROVED, ERROR, INIT, SUCCESS
+    }
+
+    @Schema(description = "Nguon phat sinh thay doi cau hinh quy doi")
+    public enum ItemExchangeHistorySource {
+        UI_API,
+        ITEM_IMPORT,
+        MD_SYNC,
+        DATA_MIGRATION,
+        SYSTEM_REPAIR
     }
 
     public enum CategoryType {
@@ -1352,6 +1360,19 @@ public class ApplicationConstants extends Constants {
         item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
         item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
         item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
+        item_exchange_request_required("6507", "item_exchange.validate.request.required", "item_exchange.validate.request.required"),
+        item_exchange_rate_positive("6508", "item_exchange.validate.rate.positive", "item_exchange.validate.rate.positive"),
+        item_exchange_identity_rate_invalid("6509", "item_exchange.validate.identity_rate.invalid", "item_exchange.validate.identity_rate.invalid"),
+        item_exchange_step_positive("6510", "item_exchange.validate.step.positive", "item_exchange.validate.step.positive"),
+        item_exchange_locked_immutable("6511", "item_exchange.validate.locked.immutable", "item_exchange.validate.locked.immutable"),
+        item_exchange_locked_disable("6512", "item_exchange.validate.locked.disable", "item_exchange.validate.locked.disable"),
+        item_exchange_duplicate("6513", "item_exchange.validate.duplicate", "item_exchange.validate.duplicate"),
+        item_exchange_persisted_duplicate("6514", "item_exchange.validate.persisted_duplicate", "item_exchange.validate.persisted_duplicate"),
+        item_exchange_multiple_base("6515", "item_exchange.validate.multiple_base", "item_exchange.validate.multiple_base"),
+        item_exchange_base_rate_invalid("6516", "item_exchange.validate.base_rate.invalid", "item_exchange.validate.base_rate.invalid"),
+        item_exchange_item_config_missing("6517", "item_exchange.validate.item_config.missing", "item_exchange.validate.item_config.missing"),
+        item_exchange_base_unit_missing("6518", "item_exchange.validate.base_unit.missing", "item_exchange.validate.base_unit.missing"),
+        item_exchange_path_ambiguous("6519", "item_exchange.validate.path.ambiguous", "item_exchange.validate.path.ambiguous"),
         item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Item Material

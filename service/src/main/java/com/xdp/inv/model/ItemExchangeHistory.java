@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import jakarta.persistence.*;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -24,37 +26,51 @@ import java.math.BigDecimal;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "ItemExchangeHistory", description = "Entity snapshot lịch sử cấu hình quy đổi; chỉ đọc qua API lịch sử")
 public class ItemExchangeHistory extends PersistableEntity<Long> {
 
     @Id
+    @Schema(description = "ID snapshot", example = "99001", accessMode = Schema.AccessMode.READ_ONLY)
     Long id;
 
     @Column(nullable = false)
+    @Schema(description = "ID cấu hình quy đổi", example = "9001")
     Long itemExchangeId;
 
     @Column(nullable = false)
+    @Schema(description = "ID hàng hóa", example = "101")
     Long itemId;
 
     @Column(nullable = false, precision = 38, scale = 12)
+    @Schema(description = "Tỷ lệ tại thời điểm snapshot", example = "10")
     BigDecimal rate;
 
     @Column(nullable = false, precision = 38, scale = 12)
+    @Schema(description = "Bước số lượng tại thời điểm snapshot", example = "1")
     BigDecimal quantityStep;
 
     @Column(nullable = false)
+    @Schema(description = "Đơn vị nguồn", example = "BOX")
     String fromUnit;
 
     @Column(nullable = false)
+    @Schema(description = "Đơn vị đích", example = "EA")
     String toUnit;
 
     @Column(nullable = false)
+    @Schema(description = "Trạng thái khóa", example = "false")
     Boolean lock;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
-    Source changeSource;
+    @Schema(description = "Nguồn phát sinh snapshot", example = "UI_API")
+    ItemExchangeHistorySource changeSource;
 
-    public static ItemExchangeHistory snapshot(RequestContext context, ItemExchange exchange, Source source) {
+    public static ItemExchangeHistory snapshot(
+            RequestContext context,
+            ItemExchange exchange,
+            ItemExchangeHistorySource source
+    ) {
         return ItemExchangeHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -75,11 +91,4 @@ public class ItemExchangeHistory extends PersistableEntity<Long> {
                 .build();
     }
 
-    public enum Source {
-        UI_API,
-        ITEM_IMPORT,
-        MD_SYNC,
-        DATA_MIGRATION,
-        SYSTEM_REPAIR
-    }
 }

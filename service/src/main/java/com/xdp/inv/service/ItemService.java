@@ -17,7 +17,6 @@ import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -39,6 +38,7 @@ import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.TextSanitizer;
@@ -155,7 +155,7 @@ public class ItemService {
 
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
         return itemExchangeService.replaceForItem(
-                context, item, exchanges, ItemExchangeHistory.Source.UI_API);
+                context, item, exchanges, ItemExchangeHistorySource.UI_API);
     }
 
     private void setItemExchange(ItemRequest request) {
@@ -237,7 +237,7 @@ public class ItemService {
             itemExchanges = createExchange(context, existingItem, request.getExchanges());
         } else {
             itemExchangeService.ensureBaseExchange(
-                    context, existingItem, ItemExchangeHistory.Source.UI_API);
+                    context, existingItem, ItemExchangeHistorySource.UI_API);
         }
 
         ItemDTO itemDTO;
@@ -278,7 +278,7 @@ public class ItemService {
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
         itemExchangeService.ensureBaseExchange(
-                context, updatedItem, ItemExchangeHistory.Source.UI_API);
+                context, updatedItem, ItemExchangeHistorySource.UI_API);
         log.info("Changed status for item: {} to status: {}", id, status);
         ItemDTO itemDTO = getExchange(context, updatedItem);
         if (itemDTO == null) {
@@ -661,8 +661,6 @@ public class ItemService {
         }
         if (!changed) {
             Item currentItem = item.get();
-            itemExchangeService.ensureBaseExchange(
-                    context, currentItem, ItemExchangeHistory.Source.MD_SYNC);
             ItemDTO cacheItem = Optional.ofNullable(getExchange(context, currentItem))
                     .orElseGet(currentItem::toItemDto);
             afterCommit(() -> cacheSyncedItem(context, cacheItem));
@@ -670,8 +668,13 @@ public class ItemService {
         }
 
         Item savedItem = itemRepo.save(item.get());
-        itemExchangeService.ensureBaseExchange(
-                context, savedItem, ItemExchangeHistory.Source.MD_SYNC);
+        // MD chi quan ly du lieu Item va khong co hop dong item_exchange.
+        // SCM chi tao quy doi goc khi MD tao Item moi; cap nhat hoac xu ly lai
+        // su kien cua Item da co khong duoc thay doi bat ky quy doi nao.
+        if (!existing) {
+            itemExchangeService.ensureBaseExchange(
+                    context, savedItem, ItemExchangeHistorySource.MD_SYNC);
+        }
         saveStandardCostHistory(
                 context,
                 savedItem,
@@ -1172,6 +1175,8 @@ public class ItemService {
             }
 
             setItemExchange(req);
+            itemExchangeService.normalizeAndValidateRequests(
+                    req.getExchanges(), Boolean.TRUE.equals(req.getSerialRequired()));
 
             Item item = existItems.get(code);
 
@@ -1207,15 +1212,7 @@ public class ItemService {
             // Xu ly ItemExchange cho item
             if (ObjectUtils.isNotEmpty(req.getExchanges())) {
                 List<ItemExchange> currentExchanges = existExchangesMap.getOrDefault(code, Collections.emptyList());
-                for (ItemExchangeRequest exReq : req.getExchanges()) {
-                    boolean alreadyExists = currentExchanges.stream().anyMatch(ex ->
-                            Objects.equals(ex.getFromUnit(), exReq.getFromUnit()) &&
-                                    Objects.equals(ex.getToUnit(), exReq.getToUnit()));
-                    if (!alreadyExists) {
-                        ItemExchange newExchange = ItemExchange.of(context, item, exReq);
-                        exchangeList.add(newExchange);
-                    }
-                }
+                mergeImportedExchanges(context, item, req.getExchanges(), currentExchanges, exchangeList);
             }
         }
 
@@ -1238,13 +1235,13 @@ public class ItemService {
         // Insert/Update ItemExchange
         if (ObjectUtils.isNotEmpty(exchangeList)) {
             List<ItemExchange> savedExchanges = exchangeRepo.saveAll(exchangeList);
-            itemExchangeService.recordCreatedHistory(
-                    context, savedExchanges, ItemExchangeHistory.Source.ITEM_IMPORT);
+            itemExchangeService.recordHistory(
+                    context, savedExchanges, ItemExchangeHistorySource.ITEM_IMPORT);
         }
         itemExchangeService.ensureBaseExchanges(
                 context,
                 Stream.concat(insertList.stream(), updateList.stream()).toList(),
-                ItemExchangeHistory.Source.ITEM_IMPORT);
+                ItemExchangeHistorySource.ITEM_IMPORT);
         // Insert/Update ItemAttribute
         if (ObjectUtils.isNotEmpty(attributeList)) {
             itemAttributeRepo.saveAll(attributeList);
@@ -1253,6 +1250,63 @@ public class ItemService {
         registerAfterCommit(context, insertList, updateList, updatedIds);
 
         return Map.of();
+    }
+
+    /**
+     * Doi chieu quy doi cua mot dong import voi du lieu da nap san cua Item.
+     * Khong truy van repository tai day de tranh truy van theo tung dong.
+     */
+    void mergeImportedExchanges(
+            RequestContext context,
+            Item item,
+            List<ItemExchangeRequest> requests,
+            List<ItemExchange> currentExchanges,
+            List<ItemExchange> changes
+    ) {
+        Map<String, ItemExchange> currentByKey = new HashMap<>();
+        for (ItemExchange exchange : currentExchanges) {
+            String key = importedExchangeKey(exchange.getFromUnit(), exchange.getToUnit());
+            if (currentByKey.putIfAbsent(key, exchange) != null) {
+                throw new BusinessException(
+                        ValidationCode.item_exchange_persisted_duplicate, key);
+            }
+        }
+
+        Set<String> requestKeys = new HashSet<>();
+        for (ItemExchangeRequest request : requests) {
+            String key = importedExchangeKey(request.getFromUnit(), request.getToUnit());
+            if (!requestKeys.add(key)) {
+                throw new BusinessException(ValidationCode.item_exchange_duplicate, key);
+            }
+
+            ItemExchange exchange = currentByKey.get(key);
+            if (exchange == null) {
+                changes.add(ItemExchange.of(context, item, request));
+                continue;
+            }
+
+            boolean changed = exchange.getRate() == null
+                    || exchange.getRate().compareTo(request.getRate()) != 0
+                    || exchange.getQuantityStep() == null
+                    || exchange.getQuantityStep().compareTo(request.getQuantityStep()) != 0
+                    || !Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
+                    || (Boolean.TRUE.equals(request.getLock()) && !Boolean.TRUE.equals(exchange.getLock()));
+            if (!changed) {
+                continue;
+            }
+
+            exchange.updateFrom(context, request);
+            exchange.setStatus(ApplicationConstants.ENTITY_ACTIVE);
+            if (Boolean.TRUE.equals(request.getLock())) {
+                exchange.setLock(true);
+            }
+            changes.add(exchange);
+        }
+    }
+
+    private String importedExchangeKey(String fromUnit, String toUnit) {
+        return CodeValidator.validateAndNormalizeUnit(fromUnit)
+                + "->" + CodeValidator.validateAndNormalizeUnit(toUnit);
     }
 
     private void registerAfterCommit(

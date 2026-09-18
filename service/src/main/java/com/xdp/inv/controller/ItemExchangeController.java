@@ -1,13 +1,28 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.ItemExchangeConvertAllRequest;
+import com.xdp.inv.dto.request.ItemExchangeConvertRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
+import com.xdp.inv.dto.response.ItemExchangeAvailableUnitsResponse;
+import com.xdp.inv.dto.response.ItemExchangeConvertResponse;
+import com.xdp.inv.dto.response.ItemExchangeHistoryResponse;
+import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,16 +37,28 @@ import java.util.Set;
 @RestController
 @RequestMapping("/exchange")
 @RequiredArgsConstructor
+@Tag(name = "Item Exchange",
+        description = "Cấu hình và thực thi quy đổi đơn vị có hướng của Item. "
+                + "Unit được trim, uppercase và chỉ chấp nhận A-Z/0-9.")
+@ApiResponses({
+        @ApiResponse(responseCode = "400", description = "Payload hoặc cấu hình quy đổi không hợp lệ"),
+        @ApiResponse(responseCode = "404", description = "Không tìm thấy Item hoặc cấu hình quy đổi"),
+        @ApiResponse(responseCode = "500", description = "Lỗi xử lý nội bộ")
+})
 public class ItemExchangeController {
 
     private final ItemExchangeService itemExchangeService;
 
     @PostMapping
-    @Operation(summary = "Create item exchange rate")
+    @Operation(summary = "Tạo cấu hình quy đổi đơn vị",
+            description = "Tạo cạnh fromUnit → toUnit. Item serial luôn dùng quantityStep=1; "
+                    + "rule đơn vị gốc do hệ thống tự tạo và khóa.",
+            responses = @ApiResponse(responseCode = "200", description = "Cấu hình vừa tạo",
+                    content = @Content(schema = @Schema(implementation = ItemExchange.class))))
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người thực hiện", required = true) @RequestHeader("uid") String requester,
             @Valid @RequestBody ItemExchangeRequest request) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.create(RequestContext.of(companyId, requester), request));
@@ -41,12 +68,15 @@ public class ItemExchangeController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update item exchange rate")
+    @Operation(summary = "Cập nhật cấu hình quy đổi đơn vị",
+            description = "Ghi thêm một snapshot lịch sử khi cấu hình thay đổi. Không được đổi hoặc mở khóa base identity rule.",
+            responses = @ApiResponse(responseCode = "200", description = "Cấu hình sau cập nhật",
+                    content = @Content(schema = @Schema(implementation = ItemExchange.class))))
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id,
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người thực hiện", required = true) @RequestHeader("uid") String requester,
+            @Parameter(description = "ID cấu hình quy đổi", required = true) @PathVariable Long id,
             @Valid @RequestBody ItemExchangeRequest request) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.update(RequestContext.of(companyId, requester), id, request));
@@ -56,12 +86,14 @@ public class ItemExchangeController {
     }
 
     @PutMapping("/{id}/enable")
-    @Operation(summary = "Enable item exchange rate")
+    @Operation(summary = "Bật cấu hình quy đổi",
+            responses = @ApiResponse(responseCode = "200", description = "Cấu hình đã bật",
+                    content = @Content(schema = @Schema(implementation = ItemExchange.class))))
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người thực hiện", required = true) @RequestHeader("uid") String requester,
+            @Parameter(description = "ID cấu hình quy đổi", required = true) @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.changeStatus(RequestContext.of(companyId, requester), id, 1));
         } catch (Exception ex) {
@@ -70,12 +102,15 @@ public class ItemExchangeController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Disable item exchange rate")
+    @Operation(summary = "Tắt cấu hình quy đổi",
+            description = "Không xóa vật lý. Base identity rule đang khóa không được phép tắt.",
+            responses = @ApiResponse(responseCode = "200", description = "Cấu hình đã tắt",
+                    content = @Content(schema = @Schema(implementation = ItemExchange.class))))
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người thực hiện", required = true) @RequestHeader("uid") String requester,
+            @Parameter(description = "ID cấu hình quy đổi", required = true) @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.changeStatus(RequestContext.of(companyId, requester), id, 0));
         } catch (Exception ex) {
@@ -84,12 +119,14 @@ public class ItemExchangeController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get item exchange rate by ID")
+    @Operation(summary = "Xem chi tiết cấu hình quy đổi",
+            responses = @ApiResponse(responseCode = "200", description = "Chi tiết cấu hình",
+                    content = @Content(schema = @Schema(implementation = ItemExchange.class))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem", required = true) @RequestHeader("uid") String requester,
+            @Parameter(description = "ID cấu hình quy đổi", required = true) @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findById(RequestContext.of(companyId, requester), id));
         } catch (Exception ex) {
@@ -98,12 +135,16 @@ public class ItemExchangeController {
     }
 
     @GetMapping("/{id}/history")
-    @Operation(summary = "Get item exchange configuration history")
+    @Operation(summary = "Xem lịch sử cấu hình quy đổi",
+            description = "Trả snapshot mới nhất trước; actor, thời gian và version lấy từ audit chung.",
+            responses = @ApiResponse(responseCode = "200", description = "Danh sách snapshot lịch sử",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = ItemExchangeHistoryResponse.class)))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findHistory(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem", required = true) @RequestHeader("uid") String requester,
+            @Parameter(description = "ID cấu hình quy đổi", required = true) @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(
                     itemExchangeService.findHistory(RequestContext.of(companyId, requester), id));
@@ -113,42 +154,49 @@ public class ItemExchangeController {
     }
 
     @PostMapping("/convert")
-    @Operation(summary = "Convert quantity between units")
+    @Operation(summary = "Quy đổi số lượng giữa hai đơn vị",
+            description = "Tìm đường đi ngắn nhất theo đúng chiều cấu hình. Không tự suy ra chiều ngược và không fallback rate=1.",
+            responses = @ApiResponse(responseCode = "200", description = "Kết quả quy đổi",
+                    content = @Content(schema = @Schema(implementation = ItemExchangeConvertResponse.class))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> convertQuantity(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Map<String, Object> request) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người thực hiện") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Valid @RequestBody ItemExchangeConvertRequest request) {
         try {
-            String itemCode = request.get("itemCode") != null ? request.get("itemCode").toString() : (request.get("itemId") != null ? request.get("itemId").toString() : null);
-            String fromUnit = request.get("fromUnit") != null ? request.get("fromUnit").toString() : null;
-            String toUnit = request.get("toUnit") != null ? request.get("toUnit").toString() : null;
-            BigDecimal quantity = request.get("quantity") != null ? new BigDecimal(request.get("quantity").toString()) : BigDecimal.ZERO;
-            BigDecimal convertedQuantity = itemExchangeService.convertQuantity(RequestContext.of(companyId, requester), itemCode, fromUnit, toUnit, quantity);
-            return ResponseUtils.handlerSuccess(Map.of(
-                    "originalQuantity", quantity,
-                    "convertedQuantity", convertedQuantity,
-                    "fromUnit", fromUnit != null ? fromUnit : "",
-                    "toUnit", toUnit != null ? toUnit : "",
-                    "itemCode", itemCode != null ? itemCode : ""
-            ));
+            RequestContext context = RequestContext.of(companyId, requester);
+            BigDecimal convertedQuantity = request.itemId() != null
+                    ? itemExchangeService.convertQuantity(context, request.itemId(), request.fromUnit(), request.toUnit(), request.quantity())
+                    : itemExchangeService.convertQuantity(context, request.itemCode(), request.fromUnit(), request.toUnit(), request.quantity());
+            return ResponseUtils.handlerSuccess(new ItemExchangeConvertResponse(
+                    request.itemId(), request.itemCode(), request.fromUnit(), request.toUnit(),
+                    request.quantity(), convertedQuantity));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
 
     @PostMapping("/convert-to-all")
-    @Operation(summary = "Convert quantity to all available units")
+    @Operation(summary = "Quy đổi tới tất cả đơn vị có thể đi tới",
+            description = "Trả map UNIT → quantity theo graph một chiều, bắt đầu từ fromUnit hoặc đơn vị gốc.",
+            responses = @ApiResponse(responseCode = "200", description = "Map kết quả theo mã đơn vị",
+                    content = @Content(schema = @Schema(type = "object", additionalProperties = Schema.AdditionalPropertiesValue.TRUE))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> convertToAllUnits(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Map<String, Object> request) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người thực hiện") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Valid @RequestBody ItemExchangeConvertAllRequest request) {
         try {
-            String itemCode = request.get("itemCode") != null ? request.get("itemCode").toString() : (request.get("itemId") != null ? request.get("itemId").toString() : null);
-            String fromUnit = request.get("fromUnit") != null ? request.get("fromUnit").toString() : null;
-            BigDecimal quantity = request.get("quantity") != null ? new BigDecimal(request.get("quantity").toString()) : BigDecimal.ZERO;
-            Map<String, BigDecimal> result = itemExchangeService.convertToAllUnits(RequestContext.of(companyId, requester), itemCode, quantity, fromUnit);
+            RequestContext context = RequestContext.of(companyId, requester);
+            String itemCode = request.itemCode();
+            if (request.itemId() != null) {
+                itemCode = itemExchangeService.getItemWithExchanges(context, request.itemId())
+                        .map(ItemDTO::getCode)
+                        .orElseThrow(() -> new com.xdp.lib.exceptions.BusinessException(
+                                ApplicationConstants.ValidationCode.item_not_found_or_inactive));
+            }
+            Map<String, BigDecimal> result = itemExchangeService.convertToAllUnits(
+                    context, itemCode, request.quantity(), request.fromUnit());
             return ResponseUtils.handlerSuccess(result);
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
@@ -156,12 +204,14 @@ public class ItemExchangeController {
     }
 
     @PostMapping("/find-by-item-ids")
-    @Operation(summary = "Find item exchanges by item IDs")
+    @Operation(summary = "Lấy danh sách quy đổi theo Item IDs",
+            responses = @ApiResponse(responseCode = "200", description = "Danh sách cấu hình active",
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = ItemExchangeDTO.class)))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByItemIds(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Set<Long> itemIds
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "Tập ID Item", required = true, example = "[101,102]") @RequestBody Set<Long> itemIds
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findByItemIds(RequestContext.of(companyId, requester), itemIds));
@@ -171,12 +221,15 @@ public class ItemExchangeController {
     }
 
     @PostMapping("/find-map-by-item-ids")
-    @Operation(summary = "Find map item exchanges by item IDs")
+    @Operation(summary = "Lấy map quy đổi theo Item IDs",
+            description = "Key là itemId, value là danh sách ItemExchangeDTO active.",
+            responses = @ApiResponse(responseCode = "200", description = "Map itemId → danh sách quy đổi",
+                    content = @Content(schema = @Schema(type = "object", additionalProperties = Schema.AdditionalPropertiesValue.TRUE))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findMapByItemIds(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Set<Long> itemIds
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "Tập ID Item", required = true, example = "[101,102]") @RequestBody Set<Long> itemIds
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findMapByItemIds(RequestContext.of(companyId, requester), itemIds));
@@ -186,12 +239,15 @@ public class ItemExchangeController {
     }
 
     @PostMapping("/get-by-item-ids")
-    @Operation(summary = "Get item exchanges by item IDs")
+    @Operation(summary = "Lấy danh sách quy đổi theo Item IDs (alias)",
+            description = "Alias tương thích của /find-by-item-ids.",
+            responses = @ApiResponse(responseCode = "200", description = "Danh sách cấu hình active",
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = ItemExchangeDTO.class)))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByItemIds(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Set<Long> itemIds
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "Tập ID Item", required = true, example = "[101,102]") @RequestBody Set<Long> itemIds
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findByItemIds(RequestContext.of(companyId, requester), itemIds));
@@ -201,12 +257,14 @@ public class ItemExchangeController {
     }
 
     @PostMapping("/find-by-item-codes")
-    @Operation(summary = "Find item exchanges by item Codes")
+    @Operation(summary = "Lấy danh sách quy đổi theo mã Item",
+            responses = @ApiResponse(responseCode = "200", description = "Danh sách cấu hình active",
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = ItemExchangeDTO.class)))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByItemCodes(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Set<String> itemCodes
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "Tập mã Item", required = true, example = "[\"PHONE-A\",\"RICE-01\"]") @RequestBody Set<String> itemCodes
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findByItemCodes(RequestContext.of(companyId, requester), itemCodes));
@@ -216,12 +274,15 @@ public class ItemExchangeController {
     }
 
     @PostMapping("/find-map-by-item-codes")
-    @Operation(summary = "Find map item exchanges by item Codes")
+    @Operation(summary = "Lấy map quy đổi theo mã Item",
+            description = "Key là itemCode, value là danh sách ItemExchangeDTO active.",
+            responses = @ApiResponse(responseCode = "200", description = "Map itemCode → danh sách quy đổi",
+                    content = @Content(schema = @Schema(type = "object", additionalProperties = Schema.AdditionalPropertiesValue.TRUE))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findMapByItemCodes(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Set<String> itemCodes
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "Tập mã Item", required = true, example = "[\"PHONE-A\",\"RICE-01\"]") @RequestBody Set<String> itemCodes
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findMapByItemCodes(RequestContext.of(companyId, requester), itemCodes));
@@ -231,12 +292,15 @@ public class ItemExchangeController {
     }
 
     @PostMapping("/get-by-item-codes")
-    @Operation(summary = "Get item exchanges by item Codes")
+    @Operation(summary = "Lấy danh sách quy đổi theo mã Item (alias)",
+            description = "Alias tương thích của /find-by-item-codes.",
+            responses = @ApiResponse(responseCode = "200", description = "Danh sách cấu hình active",
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = ItemExchangeDTO.class)))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByItemCodes(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody Set<String> itemCodes
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem") @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "Tập mã Item", required = true, example = "[\"PHONE-A\",\"RICE-01\"]") @RequestBody Set<String> itemCodes
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemExchangeService.findByItemCodes(RequestContext.of(companyId, requester), itemCodes));
@@ -246,27 +310,33 @@ public class ItemExchangeController {
     }
 
     @GetMapping("/units/{itemId}")
-    @Operation(summary = "Get available units for an item")
+    @Operation(summary = "Lấy các đơn vị dùng được của Item",
+            description = "Bao gồm đơn vị gốc và các đơn vị xuất hiện trong cấu hình quy đổi active.",
+            responses = @ApiResponse(responseCode = "200", description = "Danh sách đơn vị",
+                    content = @Content(schema = @Schema(implementation = ItemExchangeAvailableUnitsResponse.class))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAvailableUnits(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long itemId) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem", required = true) @RequestHeader("uid") String requester,
+            @Parameter(description = "ID Item", required = true) @PathVariable Long itemId) {
         try {
             List<String> units = itemExchangeService.getAvailableUnits(RequestContext.of(companyId, requester), itemId);
-            return ResponseUtils.handlerSuccess(Map.of("units", units, "itemId", itemId));
+            return ResponseUtils.handlerSuccess(new ItemExchangeAvailableUnitsResponse(itemId, units));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
 
     @GetMapping("/item/{itemId}")
-    @Operation(summary = "Get item with exchanges using cache")
+    @Operation(summary = "Lấy Item kèm cấu hình quy đổi",
+            description = "Đọc Item và exchanges từ cache dùng chung.",
+            responses = @ApiResponse(responseCode = "200", description = "Item kèm danh sách quy đổi",
+                    content = @Content(schema = @Schema(implementation = ItemDTO.class))))
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getItemWithExchanges(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long itemId) {
+            @Parameter(description = "ID company/tenant", required = true) @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @Parameter(description = "ID người xem", required = true) @RequestHeader("uid") String requester,
+            @Parameter(description = "ID Item", required = true) @PathVariable Long itemId) {
         try {
             Optional<ItemDTO> response = itemExchangeService.getItemWithExchanges(RequestContext.of(companyId, requester), itemId);
             if (response.isPresent()) {

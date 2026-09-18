@@ -3,6 +3,8 @@ package com.xdp.inv.repository;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -23,9 +25,26 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     Optional<ItemExchange> findByCompanyIdAndId(@Param("companyId") Long companyId,
                                                 @Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.id = :id")
+    Optional<ItemExchange> findByCompanyIdAndIdForUpdate(@Param("companyId") Long companyId,
+                                                         @Param("id") Long id);
+
     List<ItemExchange> findByCompanyIdAndItemId(Long companyId, Long itemId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId "
+            + "AND e.itemId = :itemId ORDER BY e.id")
+    List<ItemExchange> findByCompanyIdAndItemIdForUpdate(@Param("companyId") Long companyId,
+                                                         @Param("itemId") Long itemId);
+
     Stream<ItemExchange> findByCompanyIdAndItemIdIn(Long companyId, Set<Long> itemIds);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId "
+            + "AND e.itemId IN :itemIds ORDER BY e.itemId, e.id")
+    List<ItemExchange> findByCompanyIdAndItemIdInForUpdate(@Param("companyId") Long companyId,
+                                                           @Param("itemIds") Set<Long> itemIds);
 
     @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId "
             + "AND UPPER(TRIM(e.fromUnit)) = UPPER(TRIM(:fromUnit)) "

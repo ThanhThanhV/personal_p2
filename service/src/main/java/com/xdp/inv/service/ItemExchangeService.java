@@ -8,6 +8,7 @@ import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.model.ItemExchangeHistory;
 import com.xdp.inv.repository.ItemExchangeHistoryRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
+import com.xdp.inv.service.support.ItemExchangeConversionEngine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -15,11 +16,13 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -34,11 +37,14 @@ import java.util.stream.Stream;
 @Slf4j
 public class ItemExchangeService {
 
-    public static final BigDecimal DEFAULT_DECIMAL_STEP = new BigDecimal("0.000000000001");
+    public static final BigDecimal DEFAULT_DECIMAL_STEP =
+            ItemExchangeConversionEngine.DEFAULT_DECIMAL_STEP;
 
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemExchangeHistoryRepo itemExchangeHistoryRepo;
     private final ItemClient itemClient;
+
+    // =============== Lenh cap nhat ===============
 
     @Transactional
     public ItemExchange create(RequestContext context, ItemExchangeRequest request) {
@@ -51,15 +57,15 @@ public class ItemExchangeService {
         ItemExchange entity = ItemExchange.of(context, tempItem, request);
 
         ItemExchange saved = itemExchangeRepo.save(entity);
-        saveHistory(context, saved, ItemExchangeHistory.Source.UI_API);
+        saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
         evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
     }
 
     @Transactional
     public ItemExchange update(RequestContext context, Long id, ItemExchangeRequest request) {
-        ItemExchange existing = findById(context, id);
-        // If changing unique tuple, ensure uniqueness
+        ItemExchange existing = findByIdForUpdate(context, id);
+        // Neu thay doi bo khoa duy nhat thi phai kiem tra trung lap
         ItemDTO itemDTO = resolveItem(context, request)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         normalizeAndValidateRequest(request, Boolean.TRUE.equals(itemDTO.getSerialRequired()));
@@ -69,37 +75,51 @@ public class ItemExchangeService {
                 !existing.getToUnit().equals(request.getToUnit())) {
             validateUnique(context, itemDTO.getId(), request);
         }
-        boolean changed = !sameConfiguration(existing, request);
+        Long previousItemId = existing.getItemId();
+        boolean changed = !Objects.equals(previousItemId, itemDTO.getId())
+                || !sameConfiguration(existing, request);
+        if (!changed) {
+            return existing;
+        }
         existing.setItemId(itemDTO.getId());
         existing.updateFrom(context, request);
+        existing.setLock(Boolean.TRUE.equals(request.getLock()));
         ItemExchange saved = itemExchangeRepo.save(existing);
-        if (changed) {
-            saveHistory(context, saved, ItemExchangeHistory.Source.UI_API);
-            evictItemCacheAfterCommit(context, saved.getItemId());
+        saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
+        if (!Objects.equals(previousItemId, saved.getItemId())) {
+            evictItemCacheAfterCommit(context, previousItemId);
         }
+        evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
     }
 
     @Transactional
     public ItemExchange changeStatus(RequestContext context, Long id, Integer status) {
-        ItemExchange existing = findById(context, id);
+        ItemExchange existing = findByIdForUpdate(context, id);
         if (Boolean.TRUE.equals(existing.getLock())
                 && !Objects.equals(status, ApplicationConstants.ENTITY_ACTIVE)) {
-            throw invalidExchange("The locked base exchange cannot be disabled");
+            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_locked_disable);
         }
         if (Objects.equals(existing.getStatus(), status)) {
             return existing;
         }
         existing.changeStatus(context, status);
         ItemExchange saved = itemExchangeRepo.save(existing);
-        saveHistory(context, saved, ItemExchangeHistory.Source.UI_API);
+        saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
         evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
     }
 
+    // =============== Truy van va tai du lieu theo lo ===============
+
     @Transactional(readOnly = true)
     public ItemExchange findById(RequestContext context, Long id) {
         return itemExchangeRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(ItemExchange.class, id));
+    }
+
+    private ItemExchange findByIdForUpdate(RequestContext context, Long id) {
+        return itemExchangeRepo.findByCompanyIdAndIdForUpdate(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(ItemExchange.class, id));
     }
 
@@ -131,8 +151,8 @@ public class ItemExchangeService {
     }
 
     /**
-     * Tải batch hàng hóa kèm cấu hình quy đổi để các nghiệp vụ nhiều dòng không
-     * phải gọi master-data theo từng dòng.
+     * Tai theo lo Item kem cau hinh quy doi de cac nghiep vu nhieu dong khong
+     * phai goi master-data theo tung dong.
      */
     @Transactional(readOnly = true)
     public Map<Long, ItemDTO> getItemMapWithExchanges(
@@ -185,7 +205,7 @@ public class ItemExchangeService {
     }
 
     /**
-     * Get Item with exchanges using cache
+     * Lay Item kem cau hinh quy doi tu bo nho dem.
      */
     @Transactional(readOnly = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, Long itemId) {
@@ -211,14 +231,26 @@ public class ItemExchangeService {
         return list.isEmpty() ? Optional.empty() : Optional.of(list.getFirst());
     }
 
+    @Transactional(readOnly = true)
+    public List<ItemExchangeHistoryResponse> findHistory(RequestContext context, Long itemExchangeId) {
+        return itemExchangeHistoryRepo
+                .findAllByCompanyIdAndItemExchangeIdOrderByCreateDateDescIdDesc(
+                        context.getCompanyId(), itemExchangeId)
+                .stream()
+                .map(ItemExchangeHistoryResponse::of)
+                .toList();
+    }
+
+    // =============== Dieu phoi quy doi ===============
+
 
     /**
-     * Tính toán số lượng theo đơn vị cơ sở của item
+     * Tinh toan so luong theo don vi goc cua Item.
      */
     @Transactional(readOnly = true)
     public BigDecimal calculateBaseQuantity(RequestContext context, InvTransaction invTransaction) {
         try {
-            // Lấy thông tin item để xác định đơn vị cơ sở
+            // Lay thong tin Item de xac dinh don vi goc
             Optional<ItemDTO> itemOpt = getItemWithExchanges(context, invTransaction.getItemId());
             if (itemOpt.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
@@ -228,7 +260,7 @@ public class ItemExchangeService {
             String baseUnit = itemDTO.getUnit();
             String transactionUnit = invTransaction.getUnit();
 
-            // Nếu đơn vị giao dịch khác đơn vị cơ sở, cần chuyển đổi
+            // Neu don vi giao dich khac don vi goc thi can quy doi
             if (!Objects.equals(transactionUnit, baseUnit)) {
                 BigDecimal convertedQuantity = convertQuantity(
                         context,
@@ -239,8 +271,8 @@ public class ItemExchangeService {
                 );
 
                 if (convertedQuantity == null || convertedQuantity.compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
-                            "Failed to convert quantity from " + transactionUnit + " to base unit " + baseUnit);
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange);
                 }
 
                 log.debug("Converted quantity: {} {} -> {} {}",
@@ -250,10 +282,11 @@ public class ItemExchangeService {
 
             return invTransaction.getQuantity();
 
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error calculating base quantity for itemId {}: {}", invTransaction.getItemId(), e.getMessage(), e);
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
-                    "Failed to calculate base quantity: " + e.getMessage());
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
     }
 
@@ -271,13 +304,15 @@ public class ItemExchangeService {
     @Transactional(readOnly = true)
     public BigDecimal convertQuantity(RequestContext context, String itemCode, String fromUnit, BigDecimal quantity, ItemDTO itemDTO) {
         if (itemDTO == null) {
-            throw invalidExchange("Missing item configuration for item " + itemCode);
+            throw exchangeError(
+                    ApplicationConstants.ValidationCode.item_exchange_item_config_missing, itemCode);
         }
 
         String baseUnit = itemDTO.getUnit();
 
         if (baseUnit == null || baseUnit.isEmpty()) {
-            throw invalidExchange("Missing base unit for item " + itemCode);
+            throw exchangeError(
+                    ApplicationConstants.ValidationCode.item_exchange_base_unit_missing, itemCode);
         }
 
         return convertQuantity(context, itemCode, fromUnit, baseUnit, quantity, itemDTO);
@@ -327,160 +362,16 @@ public class ItemExchangeService {
             String toUnit,
             BigDecimal quantity,
             ItemDTO itemDTO) {
-        if (quantity == null || quantity.compareTo(BigDecimal.ZERO) == 0) {
-            throw invalidExchange("Quantity must be different from zero");
-        }
-        if (itemDTO == null || itemDTO.getExchanges() == null) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange);
-        }
-
-        String source = CodeValidator.validateAndNormalizeUnit(fromUnit);
-        String target = CodeValidator.validateAndNormalizeUnit(toUnit);
-
-        List<ItemExchangeDTO> exchanges = itemDTO.getExchanges().stream()
-                .filter(this::isUsableExchange)
-                .sorted(Comparator.comparing((ItemExchangeDTO ex) -> normalizeUnit(ex.getFromUnit()))
-                        .thenComparing(ex -> normalizeUnit(ex.getToUnit()))
-                        .thenComparing(ItemExchangeDTO::getId, Comparator.nullsLast(Long::compareTo)))
-                .toList();
-
-        if (Boolean.TRUE.equals(itemDTO.getSerialRequired())
-                && quantity.stripTrailingZeros().scale() > 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.serial_validate_invalid_quantity_integer);
-        }
-
-        ConversionPath path = findShortestDirectedPath(itemReference, source, target, exchanges);
-        BigDecimal step = Boolean.TRUE.equals(itemDTO.getSerialRequired())
-                ? BigDecimal.ONE
-                : path.firstEdge().getQuantityStep();
-        validateQuantityStep(quantity, step, source);
-
-        BigDecimal converted = quantity.multiply(path.factor());
-        if (Boolean.TRUE.equals(itemDTO.getSerialRequired())
-                && converted.stripTrailingZeros().scale() > 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.serial_validate_invalid_quantity_integer);
-        }
-        return converted;
-    }
-
-    @Transactional(readOnly = true)
-    public List<ItemExchangeHistoryResponse> findHistory(RequestContext context, Long itemExchangeId) {
-        return itemExchangeHistoryRepo
-                .findAllByCompanyIdAndItemExchangeIdOrderByCreateDateDescIdDesc(
-                        context.getCompanyId(), itemExchangeId)
-                .stream()
-                .map(ItemExchangeHistoryResponse::of)
-                .toList();
-    }
-
-    private ConversionPath findShortestDirectedPath(
-            Object itemReference,
-            String source,
-            String target,
-            List<ItemExchangeDTO> exchanges
-    ) {
-        Map<String, List<ItemExchangeDTO>> graph = exchanges.stream()
-                .collect(Collectors.groupingBy(ex -> normalizeUnit(ex.getFromUnit()), LinkedHashMap::new, Collectors.toList()));
-
-        if (source.equals(target)) {
-            ItemExchangeDTO identity = graph.getOrDefault(source, List.of()).stream()
-                    .filter(ex -> target.equals(normalizeUnit(ex.getToUnit())))
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(
-                            ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange));
-            return new ConversionPath(BigDecimal.ONE, List.of(identity));
-        }
-
-        Deque<PathState> queue = new ArrayDeque<>();
-        queue.add(new PathState(source, BigDecimal.ONE, List.of(), Set.of(source)));
-        Map<String, Integer> bestDepth = new HashMap<>();
-        bestDepth.put(source, 0);
-        int targetDepth = Integer.MAX_VALUE;
-        List<ConversionPath> candidates = new ArrayList<>();
-
-        while (!queue.isEmpty()) {
-            PathState state = queue.removeFirst();
-            if (state.edges().size() >= targetDepth) {
-                continue;
-            }
-            for (ItemExchangeDTO edge : graph.getOrDefault(state.unit(), List.of())) {
-                String next = normalizeUnit(edge.getToUnit());
-                if (state.visited().contains(next)) {
-                    continue;
-                }
-                int nextDepth = state.edges().size() + 1;
-                if (nextDepth > bestDepth.getOrDefault(next, Integer.MAX_VALUE)) {
-                    continue;
-                }
-                BigDecimal factor = state.factor().multiply(edge.getRate());
-                List<ItemExchangeDTO> pathEdges = new ArrayList<>(state.edges());
-                pathEdges.add(edge);
-                if (next.equals(target)) {
-                    targetDepth = nextDepth;
-                    candidates.add(new ConversionPath(factor, List.copyOf(pathEdges)));
-                    continue;
-                }
-                bestDepth.put(next, nextDepth);
-                Set<String> visited = new HashSet<>(state.visited());
-                visited.add(next);
-                queue.addLast(new PathState(next, factor, List.copyOf(pathEdges), Set.copyOf(visited)));
-            }
-        }
-
-        if (candidates.isEmpty()) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange);
-        }
-
-        BigDecimal expectedFactor = candidates.getFirst().factor();
-        boolean ambiguous = candidates.stream()
-                .anyMatch(path -> path.factor().compareTo(expectedFactor) != 0);
-        if (ambiguous) {
-            throw invalidExchange("Ambiguous shortest conversion paths for item " + itemReference
-                    + " from " + source + " to " + target);
-        }
-        return candidates.getFirst();
-    }
-
-    private boolean isUsableExchange(ItemExchangeDTO exchange) {
-        return exchange != null
-                && exchange.getFromUnit() != null
-                && exchange.getToUnit() != null
-                && exchange.getRate() != null
-                && exchange.getRate().compareTo(BigDecimal.ZERO) > 0
-                && (exchange.getStatus() == null
-                || Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE));
-    }
-
-    private void validateQuantityStep(BigDecimal quantity, BigDecimal configuredStep, String unit) {
-        BigDecimal step = configuredStep == null ? DEFAULT_DECIMAL_STEP : configuredStep;
-        if (step.compareTo(BigDecimal.ZERO) <= 0 || quantity.remainder(step).compareTo(BigDecimal.ZERO) != 0) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.transaction_validate_invalid_decimal);
-        }
-    }
-
-    private record PathState(
-            String unit,
-            BigDecimal factor,
-            List<ItemExchangeDTO> edges,
-            Set<String> visited
-    ) {
-    }
-
-    private record ConversionPath(BigDecimal factor, List<ItemExchangeDTO> edges) {
-        ItemExchangeDTO firstEdge() {
-            return edges.getFirst();
-        }
+        return ItemExchangeConversionEngine.convert(
+                itemReference, fromUnit, toUnit, quantity, itemDTO);
     }
 
     /**
-     * Get all possible units for an item (including base unit and exchange units) using cache
+     * Lay cac don vi co the su dung cua Item, bao gom don vi goc va don vi quy doi.
      *
-     * @param context Request context
-     * @param itemId  Item ID
-     * @return List of available units
+     * @param context ngu canh yeu cau
+     * @param itemId  ID Item
+     * @return danh sach don vi co the su dung
      */
     @Transactional(readOnly = true)
     public List<String> getAvailableUnits(RequestContext context, Long itemId) {
@@ -511,14 +402,16 @@ public class ItemExchangeService {
         itemExchangeRepo.findByUnique(context.getCompanyId(), itemId,
                         request.getFromUnit(), request.getToUnit())
                 .ifPresent(e -> {
-                    throw new RuntimeException("Item exchange already exists for item, fromUnit and toUnit");
+                    throw exchangeError(
+                            ApplicationConstants.ValidationCode.item_exchange_duplicate,
+                            exchangeKey(request.getFromUnit(), request.getToUnit()));
                 });
     }
 
     /**
-     * Convert a given quantity for an item into ALL available units using cached exchanges.
-     * If fromUnit is null, defaults to the item's base unit.
-     * Returns a map of unit -> convertedQuantity (including the source unit itself).
+     * Quy doi mot so luong sang tat ca don vi co the di toi tu cau hinh hien co.
+     * Neu fromUnit rong thi dung don vi goc cua Item.
+     * Ket qua gom don vi nguon va cac don vi dich co the di toi.
      */
     @Transactional(readOnly = true)
     public Map<String, BigDecimal> convertToAllUnits(
@@ -531,106 +424,8 @@ public class ItemExchangeService {
         if (ObjectUtils.isEmpty(itemDTOs)) {
             return Map.of();
         }
-
-        ItemDTO itemDTO = itemDTOs.getFirst();
-
-        String baseUnit = itemDTO.getUnit();
-        String sourceUnit = (fromUnit == null || fromUnit.isBlank()) ? baseUnit : fromUnit;
-
-        List<ItemExchangeDTO> exchanges = Optional.ofNullable(itemDTO.getExchanges())
-                .orElse(Collections.emptyList());
-
-        if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0) {
-            Map<String, BigDecimal> result = new HashMap<>();
-            result.put(sourceUnit, BigDecimal.ZERO);
-
-            if (baseUnit != null && !baseUnit.equals(sourceUnit)) {
-                result.put(baseUnit, BigDecimal.ZERO);
-            }
-
-            for (ItemExchangeDTO exchange : exchanges) {
-                if (exchange.getFromUnit() != null) {
-                    result.put(exchange.getFromUnit(), BigDecimal.ZERO);
-                }
-                if (exchange.getToUnit() != null) {
-                    result.put(exchange.getToUnit(), BigDecimal.ZERO);
-                }
-            }
-
-            return result;
-        }
-
-        Map<String, Map<String, BigDecimal>> graph = new HashMap<>();
-
-        if (baseUnit != null) {
-            graph.putIfAbsent(baseUnit, new HashMap<>());
-        }
-
-        for (ItemExchangeDTO exchange : exchanges) {
-            BigDecimal rate = exchange.getRate();
-
-            if (exchange.getFromUnit() == null
-                    || exchange.getToUnit() == null
-                    || rate == null
-                    || rate.compareTo(BigDecimal.ZERO) <= 0) {
-                continue;
-            }
-
-            graph.putIfAbsent(exchange.getFromUnit(), new HashMap<>());
-            graph.putIfAbsent(exchange.getToUnit(), new HashMap<>());
-
-            graph.get(exchange.getFromUnit())
-                    .put(exchange.getToUnit(), rate);
-        }
-
-        if (!graph.containsKey(sourceUnit)) {
-            return Map.of(sourceUnit, quantity);
-        }
-
-        Map<String, BigDecimal> unitFactor = new HashMap<>();
-        Set<String> visited = new HashSet<>();
-        Deque<String> queue = new ArrayDeque<>();
-
-        unitFactor.put(sourceUnit, BigDecimal.ONE);
-        visited.add(sourceUnit);
-        queue.add(sourceUnit);
-
-        while (!queue.isEmpty()) {
-            String u = queue.poll();
-            BigDecimal factorU = unitFactor.get(u);
-
-            Map<String, BigDecimal> neighbors = graph.getOrDefault(u, Map.of());
-
-            for (Map.Entry<String, BigDecimal> entry : neighbors.entrySet()) {
-                String v = entry.getKey();
-                BigDecimal w = entry.getValue();
-
-                if (!visited.contains(v)) {
-                    unitFactor.put(v, factorU.multiply(w));
-                    visited.add(v);
-                    queue.add(v);
-                }
-            }
-        }
-
-        Map<String, BigDecimal> result = new HashMap<>();
-
-        for (Map.Entry<String, BigDecimal> entry : unitFactor.entrySet()) {
-            result.put(
-                    entry.getKey(),
-                    entry.getValue().multiply(quantity)
-            );
-        }
-
-        if (baseUnit != null && !result.containsKey(baseUnit) && sourceUnit.equals(baseUnit)) {
-            result.put(baseUnit, quantity);
-        }
-
-        if (!result.containsKey(sourceUnit)) {
-            result.put(sourceUnit, quantity);
-        }
-
-        return result;
+        return ItemExchangeConversionEngine.convertToAll(
+                itemDTOs.getFirst(), quantity, fromUnit);
     }
 
     @Transactional(readOnly = true)
@@ -638,46 +433,18 @@ public class ItemExchangeService {
         return convertToAllUnits(context, itemCode, quantity, null);
     }
 
-    private boolean isSameUnit(String u1, String u2) {
-        if (u1 == null || u2 == null) {
-            return false;
-        }
-        return u1.strip().equalsIgnoreCase(u2.strip());
-    }
-
     public Map<String, BigDecimal> convertQuantities(ItemDTO dto, BigDecimal quantity) {
-        Map<String, BigDecimal> result = new LinkedHashMap<>();
-
-        BigDecimal qty = quantity != null ? quantity : BigDecimal.ZERO;
-        result.put(dto.getUnit(), qty);
-
-        if (ObjectUtils.isEmpty(dto.getExchanges())) {
-            return result;
-        }
-
-        for (ItemExchangeDTO exchange : dto.getExchanges()) {
-            if (exchange.getFromUnit() == null
-                    || exchange.getToUnit() == null
-                    || exchange.getRate() == null
-                    || exchange.getRate().compareTo(BigDecimal.ZERO) <= 0) {
-                continue;
-            }
-
-            if (dto.getUnit().equalsIgnoreCase(exchange.getFromUnit())) {
-                BigDecimal converted = qty.multiply(exchange.getRate());
-                result.put(exchange.getToUnit(), converted);
-            }
-        }
-
-        return result;
+        return ItemExchangeConversionEngine.convertDirectFromBase(dto, quantity);
     }
 
-    @Transactional
+    // =============== Bat bien Item va xu ly theo lo ===============
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public List<ItemExchange> replaceForItem(
             RequestContext context,
             Item item,
             List<ItemExchangeRequest> requests,
-            ItemExchangeHistory.Source source
+            ItemExchangeHistorySource source
     ) {
         List<ItemExchangeRequest> normalizedRequests = Optional.ofNullable(requests)
                 .orElseGet(ArrayList::new)
@@ -692,17 +459,18 @@ public class ItemExchangeService {
         for (ItemExchangeRequest request : normalizedRequests) {
             String key = exchangeKey(request.getFromUnit(), request.getToUnit());
             if (requestByKey.putIfAbsent(key, request) != null) {
-                throw invalidExchange("Duplicate item exchange " + key);
+                throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_duplicate, key);
             }
         }
 
-        List<ItemExchange> existing = itemExchangeRepo.findByCompanyIdAndItemId(
+        List<ItemExchange> existing = itemExchangeRepo.findByCompanyIdAndItemIdForUpdate(
                 context.getCompanyId(), item.getId());
         Map<String, ItemExchange> existingByKey = new LinkedHashMap<>();
         for (ItemExchange exchange : existing) {
             String key = exchangeKey(exchange.getFromUnit(), exchange.getToUnit());
             if (existingByKey.putIfAbsent(key, exchange) != null) {
-                throw invalidExchange("Duplicate persisted item exchange " + key);
+                throw exchangeError(
+                        ApplicationConstants.ValidationCode.item_exchange_persisted_duplicate, key);
             }
         }
 
@@ -717,11 +485,11 @@ public class ItemExchangeService {
             } else {
                 boolean changed = !sameConfiguration(exchange, request)
                         || !Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE);
-                exchange.updateFrom(context, request);
-                exchange.setLock(Boolean.TRUE.equals(request.getLock()));
-                exchange.setStatus(ApplicationConstants.ENTITY_ACTIVE);
-                exchange = itemExchangeRepo.save(exchange);
                 if (changed) {
+                    exchange.updateFrom(context, request);
+                    exchange.setLock(Boolean.TRUE.equals(request.getLock()));
+                    exchange.setStatus(ApplicationConstants.ENTITY_ACTIVE);
+                    exchange = itemExchangeRepo.save(exchange);
                     saveHistory(context, exchange, source);
                 }
             }
@@ -746,21 +514,22 @@ public class ItemExchangeService {
         return result;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public ItemExchange ensureBaseExchange(
             RequestContext context,
             Item item,
-            ItemExchangeHistory.Source source
+            ItemExchangeHistorySource source
     ) {
         String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
-        List<ItemExchange> exchanges = itemExchangeRepo.findByCompanyIdAndItemId(
+        List<ItemExchange> exchanges = itemExchangeRepo.findByCompanyIdAndItemIdForUpdate(
                 context.getCompanyId(), item.getId());
         List<ItemExchange> baseRows = exchanges.stream()
                 .filter(exchange -> baseUnit.equals(normalizeUnit(exchange.getFromUnit()))
                         && baseUnit.equals(normalizeUnit(exchange.getToUnit())))
                 .toList();
         if (baseRows.size() > 1) {
-            throw invalidExchange("Multiple base exchanges exist for item " + item.getCode());
+            throw exchangeError(
+                    ApplicationConstants.ValidationCode.item_exchange_multiple_base, item.getCode());
         }
 
         BigDecimal requiredStep = Boolean.TRUE.equals(item.getSerialRequired())
@@ -781,7 +550,8 @@ public class ItemExchangeService {
         } else {
             base = baseRows.getFirst();
             if (base.getRate() == null || base.getRate().compareTo(BigDecimal.ONE) != 0) {
-                throw invalidExchange("Base exchange rate must be 1 for item " + item.getCode());
+                throw exchangeError(
+                        ApplicationConstants.ValidationCode.item_exchange_base_rate_invalid, item.getCode());
             }
             boolean changed = !Boolean.TRUE.equals(base.getLock())
                     || !Objects.equals(base.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
@@ -816,11 +586,11 @@ public class ItemExchangeService {
         return base;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public void ensureBaseExchanges(
             RequestContext context,
             Collection<Item> items,
-            ItemExchangeHistory.Source source
+            ItemExchangeHistorySource source
     ) {
         if (items == null || items.isEmpty()) {
             return;
@@ -834,11 +604,10 @@ public class ItemExchangeService {
             return;
         }
 
-        Map<Long, List<ItemExchange>> exchangesByItem;
-        try (Stream<ItemExchange> stream = itemExchangeRepo.findByCompanyIdAndItemIdIn(
-                context.getCompanyId(), itemById.keySet())) {
-            exchangesByItem = stream.collect(Collectors.groupingBy(ItemExchange::getItemId));
-        }
+        Map<Long, List<ItemExchange>> exchangesByItem = itemExchangeRepo
+                .findByCompanyIdAndItemIdInForUpdate(context.getCompanyId(), itemById.keySet())
+                .stream()
+                .collect(Collectors.groupingBy(ItemExchange::getItemId));
 
         Map<Long, ItemExchange> changedById = new LinkedHashMap<>();
         for (Item item : itemById.values()) {
@@ -850,7 +619,8 @@ public class ItemExchangeService {
                             && baseUnit.equals(normalizeUnit(exchange.getToUnit())))
                     .toList();
             if (baseRows.size() > 1) {
-                throw invalidExchange("Multiple base exchanges exist for item " + item.getCode());
+                throw exchangeError(
+                        ApplicationConstants.ValidationCode.item_exchange_multiple_base, item.getCode());
             }
 
             BigDecimal requiredStep = Boolean.TRUE.equals(item.getSerialRequired())
@@ -870,7 +640,8 @@ public class ItemExchangeService {
             } else {
                 ItemExchange base = baseRows.getFirst();
                 if (base.getRate() == null || base.getRate().compareTo(BigDecimal.ONE) != 0) {
-                    throw invalidExchange("Base exchange rate must be 1 for item " + item.getCode());
+                    throw exchangeError(
+                            ApplicationConstants.ValidationCode.item_exchange_base_rate_invalid, item.getCode());
                 }
                 if (!Boolean.TRUE.equals(base.getLock())
                         || !Objects.equals(base.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
@@ -910,23 +681,39 @@ public class ItemExchangeService {
                 .toList());
     }
 
+    /**
+     * Dau kiem tra dung chung cho import va cac luong ghi theo lo da nap san
+     * toan bo cau hinh quy doi vao bo nho.
+     */
+    public void normalizeAndValidateRequests(
+            Collection<ItemExchangeRequest> requests,
+            boolean serialRequired
+    ) {
+        if (requests == null) {
+            return;
+        }
+        requests.forEach(request -> normalizeAndValidateRequest(request, serialRequired));
+    }
+
+    // =============== Kiem tra noi bo, lich su va bo nho dem ===============
+
     private void normalizeAndValidateRequest(ItemExchangeRequest request, boolean serialRequired) {
         if (request == null) {
-            throw invalidExchange("Item exchange request is required");
+            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_request_required);
         }
         request.setFromUnit(CodeValidator.validateAndNormalizeUnit(request.getFromUnit()));
         request.setToUnit(CodeValidator.validateAndNormalizeUnit(request.getToUnit()));
         if (request.getRate() == null || request.getRate().compareTo(BigDecimal.ZERO) <= 0) {
-            throw invalidExchange("Exchange rate must be greater than zero");
+            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_rate_positive);
         }
         if (request.getFromUnit().equals(request.getToUnit())
                 && request.getRate().compareTo(BigDecimal.ONE) != 0) {
-            throw invalidExchange("Same-unit exchange rate must be 1");
+            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_identity_rate_invalid);
         }
         BigDecimal step = serialRequired ? BigDecimal.ONE
                 : Optional.ofNullable(request.getQuantityStep()).orElse(DEFAULT_DECIMAL_STEP);
         if (step.compareTo(BigDecimal.ZERO) <= 0) {
-            throw invalidExchange("Quantity step must be greater than zero");
+            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_step_positive);
         }
         request.setQuantityStep(step);
     }
@@ -939,7 +726,7 @@ public class ItemExchangeService {
                 || !exchangeKey(existing.getFromUnit(), existing.getToUnit())
                 .equals(exchangeKey(request.getFromUnit(), request.getToUnit()))
                 || request.getRate().compareTo(BigDecimal.ONE) != 0) {
-            throw invalidExchange("The locked base exchange cannot be reassigned or changed");
+            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_locked_immutable);
         }
         request.setLock(true);
     }
@@ -954,15 +741,15 @@ public class ItemExchangeService {
                 && Objects.equals(Boolean.TRUE.equals(exchange.getLock()), Boolean.TRUE.equals(request.getLock()));
     }
 
-    private void saveHistory(RequestContext context, ItemExchange exchange, ItemExchangeHistory.Source source) {
+    private void saveHistory(RequestContext context, ItemExchange exchange, ItemExchangeHistorySource source) {
         itemExchangeHistoryRepo.save(ItemExchangeHistory.snapshot(context, exchange, source));
     }
 
-    @Transactional
-    public void recordCreatedHistory(
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordHistory(
             RequestContext context,
             Collection<ItemExchange> exchanges,
-            ItemExchangeHistory.Source source
+            ItemExchangeHistorySource source
     ) {
         if (exchanges == null || exchanges.isEmpty()) {
             return;
@@ -983,9 +770,12 @@ public class ItemExchangeService {
         return unit.trim().toUpperCase(Locale.ROOT);
     }
 
-    private BusinessException invalidExchange(String detail) {
-        log.warn("Invalid item exchange configuration: {}", detail);
-        return new BusinessException(ApplicationConstants.ValidationCode.request_invalid, detail);
+    private BusinessException exchangeError(
+            ApplicationConstants.ValidationCode code,
+            Object... args
+    ) {
+        log.warn("Item exchange validation failed: code={}, args={}", code, args);
+        return new BusinessException(code, args);
     }
 
     private void evictItemCacheAfterCommit(RequestContext context, Long itemId) {
