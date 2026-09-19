@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -148,15 +149,17 @@ public class ItemRequest implements Serializable {
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
-    Boolean supplierSerialRequired;
-
     @Builder.Default
-    @Schema(description = "Serial number required")
+    @Schema(description = "Bật quản lý từng đơn vị hàng hóa bằng serial. "
+            + "Khi false, serialSupplierRequired bắt buộc phải false.", defaultValue = "false")
     Boolean serialRequired = false;
 
     @Builder.Default
-    @Schema(description = "Serial auto")
-    Boolean systemSerial = true;
+    @JsonAlias("supplierSerialRequired")
+    @Schema(description = "Bắt buộc nhập serial vật lý của nhà cung cấp/người dùng. "
+            + "Chỉ được bật khi serialRequired=true; false nghĩa là hệ thống tự sinh serial vật lý.",
+            defaultValue = "false")
+    Boolean serialSupplierRequired = false;
 
     List<ItemAttributeRequest> attributes;
 

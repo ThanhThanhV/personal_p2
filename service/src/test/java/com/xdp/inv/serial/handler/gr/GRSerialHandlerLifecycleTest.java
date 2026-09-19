@@ -275,7 +275,7 @@ class GRSerialHandlerLifecycleTest {
                 history(601L, TRANSACTION_ID, 501L, "DRAFT"),
                 history(602L, TRANSACTION_ID, 502L, "DRAFT"));
         Item newItem = Item.builder().id(newItemId).companyId(COMPANY_ID)
-                .code("PHONE-02").serialRequired(true).systemSerial(true).build();
+                .code("PHONE-02").serialRequired(true).serialSupplierRequired(false).build();
         when(transactionRepository.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(current));
         when(serialTransactionRepository.findByCompanyIdAndHeaderId(COMPANY_ID, HEADER_ID))
@@ -523,11 +523,15 @@ class GRSerialHandlerLifecycleTest {
         when(itemRepository.findAllByCompanyIdAndIdIn(COMPANY_ID, Set.of(ITEM_ID)))
                 .thenReturn(List.of(item(false)));
 
-        assertCode(ValidationCode.serial_validate_import_not_found_item,
-                () -> importService.importData(CONTEXT, importRequest(List.of(
-                        SerialDTO.builder().itemCode("ITEM-KHONG-CO")
-                                .supplierSerialCode("SUP-OUTSIDE-001").build()))));
+        ImportResult result = importService.importData(CONTEXT, importRequest(List.of(
+                SerialDTO.builder().checkId(7001L).itemCode("ITEM-KHONG-CO")
+                        .supplierSerialCode("SUP-OUTSIDE-001").build())));
 
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getSuccessCount()).isZero();
+        assertThat(result.getErrors().getRows()).containsOnlyKeys(7001L);
+        assertThat(result.getErrors().getRows().get(7001L)).singleElement()
+                .satisfies(message -> assertThat(message.getField()).isEqualTo("itemCode"));
         verify(customRepository, never()).insertSerials(eq(CONTEXT), anyList());
         verify(customRepository, never()).claimSupplierSerials(eq(CONTEXT), anyList());
     }
@@ -763,8 +767,8 @@ class GRSerialHandlerLifecycleTest {
 
     private Item item(boolean systemSerial) {
         return Item.builder().id(ITEM_ID).companyId(COMPANY_ID).code("PHONE-01")
-                .serialRequired(true).supplierSerialRequired(!systemSerial)
-                .systemSerial(systemSerial).build();
+                .serialRequired(true).serialSupplierRequired(!systemSerial)
+                .build();
     }
 
     private SerialTransaction history(Long id, Long transactionId, Long serialId, String state) {

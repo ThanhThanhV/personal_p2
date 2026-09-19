@@ -16,6 +16,11 @@ import lombok.experimental.SuperBuilder;
 @Schema(name = "SerialDTO", description = "Một mã serial cần import cho vật tư")
 public class SerialDTO {
 
+    @Schema(
+            description = "ID đối chiếu do UI cấp cho dòng import. Backend giữ nguyên giá trị này làm key trong errors.rows; nếu để trống sẽ dùng id hoặc số thứ tự dòng bắt đầu từ 1",
+            example = "1001")
+    Long checkId;
+
     @Schema(description = "ID dòng dữ liệu nếu caller cần đối chiếu; có thể để trống khi tạo mới", example = "1")
     Long id;
 

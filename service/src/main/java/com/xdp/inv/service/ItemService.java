@@ -534,8 +534,7 @@ public class ItemService {
                 dto.setLotManaged(Boolean.TRUE.equals(entity.getLotManaged()));
                 dto.setUseManualLot(Boolean.TRUE.equals(entity.getUseManualLot()));
                 dto.setSerialRequired(Boolean.TRUE.equals(entity.getSerialRequired()));
-                dto.setSupplierSerialRequired(Boolean.TRUE.equals(entity.getSupplierSerialRequired()));
-                dto.setSystemSerial(!Boolean.FALSE.equals(entity.getSystemSerial()));
+                dto.setSerialSupplierRequired(Boolean.TRUE.equals(entity.getSerialSupplierRequired()));
             }
         });
     }
@@ -565,6 +564,11 @@ public class ItemService {
             Set<String> providedFields
     ) {
         Set<String> syncFields = new HashSet<>(providedFields);
+        // Tương thích sự kiện MD cũ trong thời gian rollout. Entity, database và
+        // response chỉ dùng tên chuẩn serialSupplierRequired.
+        if (syncFields.remove("supplierSerialRequired")) {
+            syncFields.add("serialSupplierRequired");
+        }
         normalizeSyncCode(itemSyncRequest);
         acquireItemMutationLocks(context, itemSyncRequest.getId(), itemSyncRequest.getCode());
 
@@ -604,6 +608,7 @@ public class ItemService {
                     ? itemSyncRequest.getStandardCost()
                     : item.get().getStandardCost();
             validateRequiredStandardCost(resolvedPricingMethod, resolvedStandardCost);
+            normalizeAndValidateSyncSerialPolicy(item.get(), itemSyncRequest, syncFields);
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
             validateCategories(context, itemSyncRequest);
@@ -699,6 +704,34 @@ public class ItemService {
                 CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
         );
         validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
+        validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
+    }
+
+    /**
+     * MD gửi patch theo field. Khi chỉ tắt serialRequired, supplier flag được hạ
+     * cùng để giữ invariant. Nếu MD chủ động gửi serialSupplierRequired=true trong
+     * khi trạng thái sau merge không quản lý serial, payload bị từ chối rõ ràng.
+     */
+    private void normalizeAndValidateSyncSerialPolicy(
+            Item current,
+            ItemSyncRequest request,
+            Set<String> syncFields
+    ) {
+        boolean serialProvided = syncFields.contains("serialRequired");
+        boolean supplierProvided = syncFields.contains("serialSupplierRequired");
+        boolean serialRequired = serialProvided
+                ? Boolean.TRUE.equals(request.getSerialRequired())
+                : Boolean.TRUE.equals(current.getSerialRequired());
+        boolean serialSupplierRequired = supplierProvided
+                ? Boolean.TRUE.equals(request.getSerialSupplierRequired())
+                : Boolean.TRUE.equals(current.getSerialSupplierRequired());
+
+        if (!serialRequired && serialSupplierRequired && serialProvided && !supplierProvided) {
+            request.setSerialSupplierRequired(false);
+            syncFields.add("serialSupplierRequired");
+            serialSupplierRequired = false;
+        }
+        validateSerialPolicy(serialRequired, serialSupplierRequired);
     }
 
     private void cacheSyncedItem(RequestContext context, ItemDTO item) {
@@ -1370,6 +1403,12 @@ public class ItemService {
                 && item.getMinOnHand() > item.getMaxOnHand()) {
             error.put("minOnHand", getMessage(ValidationCode.item_validate_equals_min_max_on_hand));
         }
+
+        if (!Boolean.TRUE.equals(item.getSerialRequired())
+                && Boolean.TRUE.equals(item.getSerialSupplierRequired())) {
+            error.put("serialSupplierRequired",
+                    getMessage(ValidationCode.item_validate_serial_supplier_requires_serial));
+        }
     }
 
     private void validateUnit(
@@ -1591,6 +1630,7 @@ public class ItemService {
         validateCategories(context, request);
         validateBase(request);
         validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
+        validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
 
         if (ObjectUtils.isNotEmpty(entity)) {
             if (!Objects.equals(entity.getCode(), request.getCode())) {
@@ -1608,6 +1648,12 @@ public class ItemService {
         if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
                 && (standardCost == null || standardCost.compareTo(BigDecimal.ZERO) <= 0)) {
             throw new BusinessException(ValidationCode.item_validate_required_standard_cost);
+        }
+    }
+
+    private void validateSerialPolicy(Boolean serialRequired, Boolean serialSupplierRequired) {
+        if (!Boolean.TRUE.equals(serialRequired) && Boolean.TRUE.equals(serialSupplierRequired)) {
+            throw new BusinessException(ValidationCode.item_validate_serial_supplier_requires_serial);
         }
     }
 

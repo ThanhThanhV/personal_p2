@@ -175,7 +175,7 @@ class AdjustSerialHandlerLifecycleTest {
 
     private Item item() {
         return Item.builder().id(300L).companyId(137L).code("PHONE-01")
-                .serialRequired(true).supplierSerialRequired(false).systemSerial(true)
+                .serialRequired(true).serialSupplierRequired(false)
                 .build();
     }
 

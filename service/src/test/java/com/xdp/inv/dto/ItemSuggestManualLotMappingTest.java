@@ -16,29 +16,25 @@ class ItemSuggestManualLotMappingTest {
         when(response.getUseManualLot()).thenReturn(true);
         when(response.getLotManaged()).thenReturn(true);
         when(response.getSerialRequired()).thenReturn(true);
-        when(response.getSupplierSerialRequired()).thenReturn(true);
-        when(response.getSystemSerial()).thenReturn(false);
+        when(response.getSerialSupplierRequired()).thenReturn(true);
 
         ItemDTO result = ItemDTO.toDTO(response);
 
         assertThat(result.getUseManualLot()).isTrue();
         assertThat(result.getLotManaged()).isTrue();
         assertThat(result.getSerialRequired()).isTrue();
-        assertThat(result.getSupplierSerialRequired()).isTrue();
-        assertThat(result.getSystemSerial()).isFalse();
+        assertThat(result.getSerialSupplierRequired()).isTrue();
     }
 
     @Test
     void mapsMissingManualLotFlagToFalseForBackwardCompatibility() {
         ItemSuggestResponse response = mock(ItemSuggestResponse.class);
-        when(response.getSystemSerial()).thenReturn(null);
 
         ItemDTO result = ItemDTO.toDTO(response);
 
         assertThat(result.getUseManualLot()).isFalse();
         assertThat(result.getLotManaged()).isFalse();
         assertThat(result.getSerialRequired()).isFalse();
-        assertThat(result.getSupplierSerialRequired()).isFalse();
-        assertThat(result.getSystemSerial()).isTrue();
+        assertThat(result.getSerialSupplierRequired()).isFalse();
     }
 }

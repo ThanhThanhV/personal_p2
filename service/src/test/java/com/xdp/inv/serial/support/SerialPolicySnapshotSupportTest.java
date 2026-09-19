@@ -33,7 +33,7 @@ class SerialPolicySnapshotSupportTest {
                 .thenReturn(List.of(transaction));
         when(fixture.transactionSupport.loadItems(137L, List.of(transaction)))
                 .thenReturn(Map.of(21L, Item.builder().id(21L).serialRequired(true)
-                        .supplierSerialRequired(false).build()));
+                        .serialSupplierRequired(false).build()));
         when(fixture.transactionSupport.requireItem(
                 org.mockito.ArgumentMatchers.eq(transaction), anyMap()))
                 .thenAnswer(invocation -> ((Map<Long, Item>) invocation.getArgument(1)).get(21L));
@@ -47,7 +47,7 @@ class SerialPolicySnapshotSupportTest {
         Fixture fixture = fixture();
         InvTransaction transaction = InvTransaction.builder().id(11L).itemId(21L).build();
         Item item = Item.builder().id(21L).serialRequired(true)
-                .supplierSerialRequired(true).build();
+                .serialSupplierRequired(true).build();
         when(fixture.transactionSupport.loadTransactions(137L, 1L))
                 .thenReturn(List.of(transaction));
         when(fixture.transactionSupport.loadItems(137L, List.of(transaction)))

@@ -1,6 +1,7 @@
 package com.xdp.inv.serial.handler.import_data;
 
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -66,51 +67,52 @@ public class SerialImportHandler {
      * Import danh muc supplier truoc khi co GR; khong tao history hay inventory.
      */
     private ImportResult registerSupplierMasters(RequestContext context, List<SerialDTO> imports) {
-        Set<String> itemCodes = new HashSet<>();
-        Set<String> supplierSerialCodes = new HashSet<>();
-        for (SerialDTO dto : imports) {
-            if (dto == null) {
-                throw new BusinessException(ValidationCode.invalid_request);
-            }
-            String itemCode = CodeValidator.normalizeCode(dto.getItemCode());
-            String supplierSerialCode = normalizeSupplierSerialCode(dto);
-            validateCodes(itemCode, supplierSerialCode);
-            dto.setItemCode(itemCode);
-            dto.setSupplierSerialCode(supplierSerialCode);
-            if (!supplierSerialCodes.add(supplierSerialCode)) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_duplicate_serial_code,
-                        supplierSerialCode);
-            }
-            itemCodes.add(itemCode);
-        }
-        Map<String, Item> itemByCode = itemRepository
-                .findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes).stream()
+        List<ImportRow> rows = prepareRows(imports);
+        ImportErrors errors = new ImportErrors();
+        normalizeAndValidateBasicRows(rows, errors);
+        Set<String> itemCodes = rows.stream()
+                .filter(row -> !hasRowError(errors, row))
+                .map(row -> row.data().getItemCode())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<String, Item> itemByCode = (itemCodes.isEmpty()
+                ? List.<Item>of()
+                : itemRepository.findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)).stream()
                 .collect(Collectors.toMap(Item::getCode, Function.identity()));
-        List<Serial> existing = serialRepository
-                .findByCompanyIdAndNormalizedAnySerialCodeIn(
+        // Validate the complete Item policy before checking namespaces or reserving
+        // internal codes. An invalid import must not consume an MD code range.
+        validateRowItems(rows, itemByCode, null, errors);
+        Set<String> supplierSerialCodes = rows.stream()
+                .filter(row -> !hasRowError(errors, row))
+                .map(row -> row.data().getSupplierSerialCode())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        List<Serial> existing = supplierSerialCodes.isEmpty()
+                ? List.of()
+                : serialRepository.findByCompanyIdAndNormalizedAnySerialCodeIn(
                         context.getCompanyId(), supplierSerialCodes);
-        if (!existing.isEmpty()) {
-            throw new BusinessException(ValidationCode.serial_validate_namespace_ambiguous,
-                    supplierSerialCodes.stream().filter(code -> existing.stream().anyMatch(serial ->
-                            code.equals(CodeValidator.normalizeCode(serial.getSerialCode()))
-                                    || code.equals(CodeValidator.normalizeCode(
-                                    serial.getSupplierSerialCode())))).findFirst().orElse(""));
+        Set<String> existingCodes = existing.stream()
+                .flatMap(serial -> java.util.stream.Stream.of(
+                        CodeValidator.normalizeCode(serial.getSerialCode()),
+                        CodeValidator.normalizeCode(serial.getSupplierSerialCode())))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (ImportRow row : rows) {
+            if (!hasRowError(errors, row)
+                    && existingCodes.contains(row.data().getSupplierSerialCode())) {
+                errors.addRow(row.checkId(), "supplierSerialCode",
+                        ValidationCode.serial_validate_namespace_ambiguous,
+                        row.data().getSupplierSerialCode());
+            }
+        }
+        if (errors.hasError()) {
+            return ImportResult.errors(0, errors);
         }
         // Cap mot dai ma noi bo cho ca file import; khong goi MD theo tung dong.
         java.util.Iterator<String> internalCodes = codeGenerationSupport
                 .generate(context, imports.size()).iterator();
         List<Serial> masters = new ArrayList<>(imports.size());
-        for (SerialDTO dto : imports) {
+        for (ImportRow row : rows) {
+            SerialDTO dto = row.data();
             Item item = itemByCode.get(dto.getItemCode());
-            if (item == null) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_not_found_item, dto.getItemCode());
-            }
-            if (!SerialItemPolicy.usesSupplierSerial(item)) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_system_item, dto.getItemCode());
-            }
             masters.add(Serial.supplier(
                     context, item, internalCodes.next(), dto.getSupplierSerialCode()));
         }
@@ -148,25 +150,36 @@ public class SerialImportHandler {
         serialById.values().forEach(entityManager::detach);
 
         List<SerialDTO> imports = Optional.ofNullable(request.getSerials()).orElseGet(List::of);
+        List<ImportRow> rows = prepareRows(imports);
         // Chuan hoa ma truoc moi truy van kiem tra trung de so sanh cung mot dang.
         Set<Long> transactionItemIds = transactions.stream()
                 .map(InvTransaction::getItemId).collect(Collectors.toSet());
-        validateAndNormalize(imports, itemByCode, transactionItemIds);
+        ImportErrors errors = new ImportErrors();
+        normalizeAndValidateBasicRows(rows, errors);
+        validateRowItems(rows, itemByCode, transactionItemIds, errors);
+        if (errors.hasError()) {
+            return ImportResult.errors(0, errors);
+        }
         validateQuantity(imports, itemByCode, itemById, transactions);
-        replaceSupplierClaims(context, headerId, transactions, itemByCode, imports,
+        errors = replaceSupplierClaims(context, headerId, transactions, itemByCode, rows,
                 allDrafts, serialById);
+        if (errors.hasError()) {
+            return ImportResult.errors(0, errors);
+        }
         return ImportResult.success(imports.size());
     }
 
-    private void replaceSupplierClaims(
+    private ImportErrors replaceSupplierClaims(
             RequestContext context,
             Long headerId,
             List<InvTransaction> transactions,
             Map<String, Item> itemByCode,
-            List<SerialDTO> imports,
+            List<ImportRow> rows,
             List<SerialTransaction> allDrafts,
             Map<Long, Serial> currentById
     ) {
+        ImportErrors errors = new ImportErrors();
+        List<SerialDTO> imports = rows.stream().map(ImportRow::data).toList();
         Set<String> requestedCodes = imports.stream().map(SerialDTO::getSupplierSerialCode)
                 .collect(Collectors.toSet());
         List<Serial> existingMatches = serialRepository
@@ -174,11 +187,7 @@ public class SerialImportHandler {
                         context.getCompanyId(), requestedCodes);
         existingMatches.forEach(entityManager::detach);
         Map<String, Serial> requestedByCode = resolveExistingSupplierSerials(
-                requestedCodes, existingMatches);
-        List<SerialDTO> newImports = imports.stream()
-                .filter(dto -> !requestedByCode.containsKey(dto.getSupplierSerialCode()))
-                .toList();
-        createMissingSupplierSerials(context, newImports, itemByCode, requestedByCode);
+                requestedCodes, existingMatches, rows, errors);
         List<Serial> currentSupplier = currentById.values().stream()
                 .filter(serial -> ApplicationConstants.SerialSourceType.SUPPLIER
                         .getValue().equals(serial.getSourceType()))
@@ -191,19 +200,33 @@ public class SerialImportHandler {
         Map<Long, java.util.Queue<Serial>> requestedByTransaction = new LinkedHashMap<>();
         Map<Long, Item> itemById = itemByCode.values().stream()
                 .collect(Collectors.toMap(Item::getId, Function.identity()));
-        for (SerialDTO dto : imports) {
+        for (ImportRow row : rows) {
+            SerialDTO dto = row.data();
             Item item = itemByCode.get(dto.getItemCode());
             Serial serial = requestedByCode.get(dto.getSupplierSerialCode());
-            if (serial == null || !Objects.equals(serial.getItemId(), item.getId())
+            if (serial != null && (!Objects.equals(serial.getItemId(), item.getId())
                     || !ApplicationConstants.SerialSourceType.SUPPLIER
                     .getValue().equals(serial.getSourceType())
                     || !SerialState.DRAFT.getValue().equals(serial.getState())
                     || (serial.getSourceTransactionId() != null
-                    && !currentTransactionIds.contains(serial.getSourceTransactionId()))) {
-                throw new BusinessException(
+                    && !currentTransactionIds.contains(serial.getSourceTransactionId())))) {
+                errors.addRow(row.checkId(), "supplierSerialCode",
                         ValidationCode.serial_validate_import_not_found_master,
                         dto.getSupplierSerialCode());
             }
+        }
+        if (errors.hasError()) {
+            return errors;
+        }
+
+        List<SerialDTO> newImports = imports.stream()
+                .filter(dto -> !requestedByCode.containsKey(dto.getSupplierSerialCode()))
+                .toList();
+        createMissingSupplierSerials(context, newImports, itemByCode, requestedByCode);
+
+        for (SerialDTO dto : imports) {
+            Item item = itemByCode.get(dto.getItemCode());
+            Serial serial = requestedByCode.get(dto.getSupplierSerialCode());
             if (dto.getTransactionCheckId() != null) {
                 requestedByTransaction.computeIfAbsent(
                         dto.getTransactionCheckId(), ignored -> new java.util.ArrayDeque<>()).add(serial);
@@ -259,6 +282,7 @@ public class SerialImportHandler {
             throw new BusinessException(ValidationCode.serial_validate_import_concurrent_changed, headerId);
         }
         serialInventoryCustomRepository.insertSerialTransactions(context, histories);
+        return errors;
     }
 
     /**
@@ -267,7 +291,9 @@ public class SerialImportHandler {
      */
     private Map<String, Serial> resolveExistingSupplierSerials(
             Set<String> requestedCodes,
-            List<Serial> existingMatches
+            List<Serial> existingMatches,
+            List<ImportRow> rows,
+            ImportErrors errors
     ) {
         Map<String, List<Serial>> matchesByCode = new HashMap<>();
         for (Serial serial : existingMatches) {
@@ -295,10 +321,12 @@ public class SerialImportHandler {
                     .anyMatch(serial -> !Objects.equals(
                             serial.getId(), supplierMatches.getFirst().getId())));
             if (ambiguous || (supplierMatches.isEmpty() && !matches.isEmpty())) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_namespace_ambiguous, code);
+                rows.stream()
+                        .filter(row -> code.equals(row.data().getSupplierSerialCode()))
+                        .forEach(row -> errors.addRow(row.checkId(), "supplierSerialCode",
+                                ValidationCode.serial_validate_namespace_ambiguous, code));
             }
-            if (!supplierMatches.isEmpty()) {
+            if (!ambiguous && !supplierMatches.isEmpty()) {
                 result.put(code, supplierMatches.getFirst());
             }
         }
@@ -338,20 +366,6 @@ public class SerialImportHandler {
         }
     }
 
-    private void validateCodes(String itemCode, String serialCode) {
-        if (itemCode == null || itemCode.isBlank()) {
-            throw new BusinessException(ValidationCode.serial_validate_import_required_item_code);
-        }
-        if (serialCode == null || serialCode.isBlank()) {
-            throw new BusinessException(
-                    ValidationCode.serial_validate_import_required_serial_code, itemCode);
-        }
-        if (!CodeValidator.isValidCode(itemCode) || !CodeValidator.isValidCode(serialCode)) {
-            throw new BusinessException(
-                    ValidationCode.serial_validate_import_invalid_serial_code, serialCode);
-        }
-    }
-
     private void validateReceiptHeader(Long companyId, Long headerId) {
         InvHeader header = headerRepository.findByCompanyIdAndId(companyId, headerId)
                 .orElseThrow(() -> new BusinessException(
@@ -366,60 +380,103 @@ public class SerialImportHandler {
         }
     }
 
-    private void validateAndNormalize(
-            List<SerialDTO> imports,
-            Map<String, Item> itemByCode,
-            Set<Long> transactionItemIds
+    private void normalizeAndValidateBasicRows(
+            List<ImportRow> rows,
+            ImportErrors errors
     ) {
-        Set<String> importedCodes = new HashSet<>();
-        for (SerialDTO dto : imports) {
+        Map<String, Long> codeCounts = new HashMap<>();
+        for (ImportRow row : rows) {
+            SerialDTO dto = row.data();
             if (dto == null) {
-                throw new BusinessException(ValidationCode.invalid_request);
+                errors.addRow(row.checkId(), "row", ValidationCode.invalid_request);
+                continue;
             }
             String itemCode = CodeValidator.normalizeCode(dto.getItemCode());
             String serialCode = normalizeSupplierSerialCode(dto);
-            if (itemCode == null || itemCode.isBlank()) {
-                throw new BusinessException(ValidationCode.serial_validate_import_required_item_code);
-            }
-            if (serialCode == null || serialCode.isBlank()) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_required_serial_code,
-                        itemCode);
-            }
-            if (!CodeValidator.isValidCode(serialCode)) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_invalid_serial_code,
-                        serialCode);
-            }
             dto.setItemCode(itemCode);
             dto.setSupplierSerialCode(serialCode);
-            if (!importedCodes.add(serialCode)) {
-                throw new BusinessException(
-                        ValidationCode.serial_validate_import_duplicate_serial_code,
-                        serialCode);
+            if (itemCode == null || itemCode.isBlank()) {
+                errors.addRow(row.checkId(), "itemCode",
+                        ValidationCode.serial_validate_import_required_item_code);
+            } else if (!CodeValidator.isValidCode(itemCode)) {
+                errors.addRow(row.checkId(), "itemCode",
+                        ValidationCode.serial_validate_import_invalid_item_code, itemCode);
             }
+            if (serialCode == null || serialCode.isBlank()) {
+                errors.addRow(row.checkId(), "supplierSerialCode",
+                        ValidationCode.serial_validate_import_required_serial_code, itemCode);
+            } else if (!CodeValidator.isValidCode(serialCode)) {
+                errors.addRow(row.checkId(), "supplierSerialCode",
+                        ValidationCode.serial_validate_import_invalid_serial_code, serialCode);
+            } else {
+                codeCounts.merge(serialCode, 1L, Long::sum);
+            }
+        }
+        rows.stream()
+                .filter(row -> row.data() != null)
+                .filter(row -> codeCounts.getOrDefault(
+                        row.data().getSupplierSerialCode(), 0L) > 1)
+                .forEach(row -> errors.addRow(row.checkId(), "supplierSerialCode",
+                        ValidationCode.serial_validate_import_duplicate_serial_code,
+                        row.data().getSupplierSerialCode()));
+    }
+
+    private void validateRowItems(
+            List<ImportRow> rows,
+            Map<String, Item> itemByCode,
+            Set<Long> transactionItemIds,
+            ImportErrors errors
+    ) {
+        for (ImportRow row : rows) {
+            if (row.data() == null || hasRowError(errors, row)) {
+                continue;
+            }
+            String itemCode = row.data().getItemCode();
             Item item = itemByCode.get(itemCode);
             if (item == null) {
-                throw new BusinessException(
+                errors.addRow(row.checkId(), "itemCode",
                         ValidationCode.serial_validate_import_not_found_item,
                         itemCode);
-            }
-            if (!SerialItemPolicy.requiresSerial(item)) {
-                throw new BusinessException(
+            } else if (!SerialItemPolicy.requiresSerial(item)) {
+                errors.addRow(row.checkId(), "itemCode",
                         ValidationCode.serial_validate_import_item_not_required,
                         itemCode);
-            }
-            if (!SerialItemPolicy.usesSupplierSerial(item)) {
-                throw new BusinessException(
+            } else if (!SerialItemPolicy.usesSupplierSerial(item)) {
+                errors.addRow(row.checkId(), "itemCode",
                         ValidationCode.serial_validate_import_system_item,
                         itemCode);
-            }
-            if (!transactionItemIds.contains(item.getId())) {
-                throw new BusinessException(
+            } else if (transactionItemIds != null && !transactionItemIds.contains(item.getId())) {
+                errors.addRow(row.checkId(), "itemCode",
                         ValidationCode.serial_validate_import_not_found_item_draft,
                         itemCode);
             }
         }
+    }
+
+    private List<ImportRow> prepareRows(List<SerialDTO> imports) {
+        List<ImportRow> rows = new ArrayList<>(imports.size());
+        Set<Long> usedCheckIds = new HashSet<>();
+        for (int index = 0; index < imports.size(); index++) {
+            SerialDTO dto = imports.get(index);
+            Long checkId = dto != null && dto.getCheckId() != null
+                    ? dto.getCheckId()
+                    : (dto != null && dto.getId() != null ? dto.getId() : (long) index + 1);
+            if (!usedCheckIds.add(checkId)) {
+                throw new BusinessException(ValidationCode.invalid_request);
+            }
+            if (dto != null && dto.getCheckId() == null) {
+                dto.setCheckId(checkId);
+            }
+            rows.add(new ImportRow(checkId, dto));
+        }
+        return rows;
+    }
+
+    private boolean hasRowError(ImportErrors errors, ImportRow row) {
+        return errors.getRows().containsKey(row.checkId());
+    }
+
+    private record ImportRow(Long checkId, SerialDTO data) {
     }
 
     /**

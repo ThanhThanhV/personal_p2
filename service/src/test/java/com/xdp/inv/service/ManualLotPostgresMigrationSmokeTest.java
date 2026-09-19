@@ -45,8 +45,7 @@ class ManualLotPostgresMigrationSmokeTest {
                             + "code TEXT, unit TEXT, pricing_method TEXT, status INTEGER, "
                             + "lot_managed BOOLEAN NOT NULL DEFAULT FALSE, "
                             + "serial_required BOOLEAN NOT NULL DEFAULT FALSE, "
-                            + "supplier_serial_required BOOLEAN NOT NULL DEFAULT FALSE, "
-                            + "system_serial BOOLEAN DEFAULT TRUE, "
+                            + "serial_supplier_required BOOLEAN NOT NULL DEFAULT FALSE, "
                             + "goods_group_id BIGINT, goods_type_id BIGINT, "
                             + "PRIMARY KEY (company_id, id))");
                     statement.execute("CREATE TABLE " + schema + ".inv_transaction ("
@@ -95,9 +94,9 @@ class ManualLotPostgresMigrationSmokeTest {
             statement.executeUpdate("INSERT INTO " + schema
                     + ".item (company_id, id, name, code, unit, pricing_method, status, "
                     + "goods_group_id, goods_type_id, use_manual_lot, lot_managed, "
-                    + "serial_required, supplier_serial_required, system_serial) VALUES "
+                    + "serial_required, serial_supplier_required) VALUES "
                     + "(137, 10, 'Item 10', 'ITEM-10', 'EA', 'LOT', 1, 11, 12, "
-                    + "TRUE, TRUE, TRUE, TRUE, FALSE)");
+                    + "TRUE, TRUE, TRUE, TRUE)");
         }
 
         Query query = Arrays.stream(ItemRepo.class.getDeclaredMethods())
@@ -118,8 +117,7 @@ class ManualLotPostgresMigrationSmokeTest {
             assertThat(result.getBoolean("useManualLot")).isTrue();
             assertThat(result.getBoolean("lotManaged")).isTrue();
             assertThat(result.getBoolean("serialRequired")).isTrue();
-            assertThat(result.getBoolean("supplierSerialRequired")).isTrue();
-            assertThat(result.getBoolean("systemSerial")).isFalse();
+            assertThat(result.getBoolean("serialSupplierRequired")).isTrue();
             assertThat(result.next()).isFalse();
         }
     }
