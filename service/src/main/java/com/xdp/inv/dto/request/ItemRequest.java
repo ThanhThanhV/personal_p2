@@ -139,6 +139,12 @@ public class ItemRequest implements Serializable {
     @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
     String vendorItemCode;
 
+    @Schema(name = "itemCodeXML", description = "Mã hàng hoá theo XML (không bắt buộc, không đồng bộ MDM)", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    String itemCodeXML;
+
+    @Schema(name = "itemNameXML", description = "Tên hàng hoá theo XML (không bắt buộc, không đồng bộ MDM)", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    String itemNameXML;
+
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
