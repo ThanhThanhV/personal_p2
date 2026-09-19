@@ -158,6 +158,12 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
     String vendorItemCode;
 
+    @Schema(name = "itemCodeXML", description = "Mã hàng hoá theo XML")
+    String itemCodeXML;
+
+    @Schema(name = "itemNameXML", description = "Tên hàng hoá theo XML")
+    String itemNameXML;
+
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
@@ -195,6 +201,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                 .code(response.getCode())
                 .name(response.getName())
                 .unit(response.getUnit())
+                .itemCodeXML(response.getItemCodeXML())
+                .itemNameXML(response.getItemNameXML())
                 .lotManaged(Boolean.TRUE.equals(response.getLotManaged()))
                 .useManualLot(Boolean.TRUE.equals(response.getUseManualLot()))
                 .serialRequired(Boolean.TRUE.equals(response.getSerialRequired()))

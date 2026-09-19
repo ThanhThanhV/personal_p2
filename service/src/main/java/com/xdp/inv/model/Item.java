@@ -46,6 +46,7 @@ import java.util.Set;
         @Index(name = "item_unit_idx", columnList = "companyId, unit"),
         @Index(name = "item_account_idx", columnList = "companyId, accountId"),
         @Index(name = "item_name_idx", columnList = "companyId, name"),
+        @Index(name = "item_code_xml_idx", columnList = "companyId, itemCodeXML"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -161,6 +162,12 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     String vendorItemCode;
 
+    @Column(name = "item_code_xml")
+    String itemCodeXML;
+
+    @Column(name = "item_name_xml")
+    String itemNameXML;
+
     Long orgId;
 
     /**
@@ -259,6 +266,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .netWeight(dto.getNetWeight())
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
+                .vendorItemCode(dto.getVendorItemCode())
+                .itemCodeXML(dto.getItemCodeXML())
+                .itemNameXML(dto.getItemNameXML())
                 .orgId(dto.getOrgId())
                 .serialSupplierRequired(Boolean.TRUE.equals(dto.getSerialSupplierRequired()))
                 .tagType(dto.getTagType())
@@ -410,6 +420,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setOldMaterialNumber(request.getOldMaterialNumber());
         this.setVendorId(request.getVendorId());
         this.setVendorItemCode(request.getVendorItemCode());
+        this.setItemCodeXML(request.getItemCodeXML());
+        this.setItemNameXML(request.getItemNameXML());
         this.setOrgId(request.getOrgId());
         this.setSerialSupplierRequired(Boolean.TRUE.equals(request.getSerialSupplierRequired()));
         this.setTagType(request.getTagType());
@@ -465,6 +477,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .oldMaterialNumber(getOldMaterialNumber())
                 .vendorId(getVendorId())
                 .vendorItemCode(getVendorItemCode())
+                .itemCodeXML(getItemCodeXML())
+                .itemNameXML(getItemNameXML())
                 .orgId(getOrgId())
                 .serialSupplierRequired(getSerialSupplierRequired())
                 .tagType(getTagType())
