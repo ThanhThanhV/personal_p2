@@ -98,4 +98,8 @@ public interface ItemSuggestResponse extends CouchDbEntity {
 
     Long getVersion();
 
+    String getItemCodeXML();
+
+    String getItemNameXML();
+
 }
