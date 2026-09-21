@@ -905,17 +905,23 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setItemCode(itemDTO.getCode());
         transaction.setPricingMethod(itemDTO.getPricingMethod());
         transaction.setStandardCost(itemDTO.getStandardCost());
-        transaction.setUnitBase(itemDTO.getUnit());
-
         if (ObjectUtils.isEmpty(itemDTO.getUnit())) {
             errors.addTransaction(checkId, "unit",
                     ValidationCode.item_validate_not_found_unit_base);
             return;
         }
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(itemDTO.getUnit());
+        transaction.setUnitBase(baseUnit);
+        // Import la luong nhap noi bo nen unit null duoc mac dinh theo don vi
+        // goc cua Item. Khong ap dung fallback nay cho sync lien service vi sync
+        // phai bat loi khi he thong nguon khong gui don vi giao dich.
+        if (transaction.getUnit() == null) {
+            transaction.setUnit(baseUnit);
+        }
 
         // Don vi tinh
         Set<String> units = new HashSet<>();
-        units.add(CodeValidator.normalizeUnit(itemDTO.getUnit()));
+        units.add(baseUnit);
 
         List<ItemExchangeDTO> exchanges = itemDTO.getExchanges();
         if (ObjectUtils.isNotEmpty(exchanges)) {

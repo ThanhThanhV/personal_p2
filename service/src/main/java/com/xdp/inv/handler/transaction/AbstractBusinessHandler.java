@@ -3,6 +3,7 @@ package com.xdp.inv.handler.transaction;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
@@ -74,18 +75,26 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             H record,
             RefTransactionResponse refResponse
     ) {
-        if (record.getQuantity() == null || record.getQuantity().compareTo(BigDecimal.ZERO) == 0
-                || record.getUnit() == null) {
+        if (record.getQuantity() == null || record.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
             return;
         }
-        ItemDTO item = refResponse.getItemDTOMap().get(record.getItemCode());
+        ItemDTO item = ValidateUtils.resolveByCodeThenId(
+                record.getItemCode(), record.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
         if (item == null || item.getUnit() == null) {
             return;
         }
-        record.setUnitBase(item.getUnit());
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
+        // Giao dich tao truc tiep trong Inventory duoc phep bo unit. Khi do BE
+        // phai dung don vi goc cua Item; rieng luong sync ben ngoai van bat buoc
+        // truyen unit de phat hien du lieu hai he thong bi lech.
+        if (record.getUnit() == null) {
+            record.setUnit(baseUnit);
+        }
+        record.setUnitBase(baseUnit);
         if (quantityPolicyService != null) {
             record.setBaseQuantity(quantityPolicyService.convertQuantity(
-                    item.getId(), record.getUnit(), item.getUnit(), record.getQuantity(), item));
+                    item.getId(), record.getUnit(), baseUnit, record.getQuantity(), item));
         }
     }
 
@@ -100,8 +109,8 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
     /**
      * Validate va chuan hoa unit tuy chon cua mot dong transaction.
-     * Null duoc giu nguyen de cac handler co co che fallback hien tai xu ly;
-     * chuoi rong hoac chi co khoang trang van la loi.
+     * Null duoc giu nguyen de validateQuantityPolicy lay don vi goc cua Item cho
+     * giao dich noi bo; chuoi rong hoac chi co khoang trang van la loi.
      */
     protected boolean validateAndNormalizeUnit(
             String unit,
