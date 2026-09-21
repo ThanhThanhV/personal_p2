@@ -11,6 +11,7 @@ import com.xdp.inv.repository.ItemExchangeHistoryRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.service.support.ItemExchangeBidirectionalGraph;
 import com.xdp.inv.service.support.ItemExchangeConversionEngine;
+import com.xdp.inv.service.support.ItemExchangeGraphValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -88,7 +89,7 @@ public class ItemExchangeService {
         ItemExchange entity = ItemExchange.of(context, tempItem, request);
 
         ItemExchange saved = itemExchangeRepo.save(entity);
-        validatePersistedGraph(context, saved.getItemId());
+        validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
         evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
@@ -122,7 +123,7 @@ public class ItemExchangeService {
         existing.updateFrom(context, request);
         existing.setLock(Boolean.TRUE.equals(request.getLock()));
         ItemExchange saved = itemExchangeRepo.save(existing);
-        validatePersistedGraph(context, saved.getItemId());
+        validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
         evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
@@ -134,6 +135,9 @@ public class ItemExchangeService {
                 .orElseThrow(() -> new EntityNotFoundException(ItemExchange.class, id));
         lockConfiguration(context, itemId);
         ItemExchange existing = findByIdAfterRedisLock(context, id);
+        ItemDTO itemDTO = getItemWithExchanges(context, itemId)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         if (Boolean.TRUE.equals(existing.getLock())
                 && !Objects.equals(status, ApplicationConstants.ENTITY_ACTIVE)) {
             throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_locked_disable);
@@ -143,7 +147,7 @@ public class ItemExchangeService {
         }
         existing.changeStatus(context, status);
         ItemExchange saved = itemExchangeRepo.save(existing);
-        validatePersistedGraph(context, saved.getItemId());
+        validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
         evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
@@ -649,6 +653,7 @@ public class ItemExchangeService {
         String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
         List<ItemExchange> exchanges = itemExchangeRepo.findByCompanyIdAndItemId(
                 context.getCompanyId(), item.getId());
+        List<ItemExchange> graphRows = new ArrayList<>(exchanges);
         List<ItemExchange> baseRows = exchanges.stream()
                 .filter(exchange -> baseUnit.equals(normalizeUnit(exchange.getFromUnit()))
                         && baseUnit.equals(normalizeUnit(exchange.getToUnit())))
@@ -672,6 +677,7 @@ public class ItemExchangeService {
                     .lock(true)
                     .build();
             base = itemExchangeRepo.save(ItemExchange.of(context, item, request));
+            graphRows.add(base);
             saveHistory(context, base, source);
         } else {
             base = baseRows.getFirst();
@@ -709,7 +715,9 @@ public class ItemExchangeService {
                 }
             }
         }
-        validatePersistedGraph(context, item.getId());
+        validateConfigurationGraph(context, ItemDTO.builder()
+                .id(item.getId()).code(item.getCode()).unit(item.getUnit())
+                .serialRequired(item.getSerialRequired()).build(), graphRows);
         return base;
     }
 
@@ -801,17 +809,13 @@ public class ItemExchangeService {
             }
         }
 
-        // Ke ca khong can sua base rule, graph cu van phai duoc kiem tra khi bat hai chieu.
+        // Ke ca khong can sua base rule, cau hinh cu van phai noi duoc ve don vi goc.
         if (changedById.isEmpty()) {
-            if (isBidirectionalEnabled(context.getCompanyId())) {
-                validatePreloadedGraphs(itemById, exchangesByItem, List.of());
-            }
+            validatePreloadedGraphs(context.getCompanyId(), itemById, exchangesByItem, List.of());
             return;
         }
         List<ItemExchange> saved = itemExchangeRepo.saveAll(changedById.values());
-        if (isBidirectionalEnabled(context.getCompanyId())) {
-            validatePreloadedGraphs(itemById, exchangesByItem, saved);
-        }
+        validatePreloadedGraphs(context.getCompanyId(), itemById, exchangesByItem, saved);
         itemExchangeHistoryRepo.saveAll(saved.stream()
                 .map(exchange -> ItemExchangeHistory.snapshot(context, exchange, source))
                 .toList());
@@ -892,10 +896,9 @@ public class ItemExchangeService {
         // Redisson watchdog giữ khóa đến callback afterCompletion của transaction.
     }
 
-    /**
-     * Merge saved base rows into the locked batch snapshot; no repository call per Item.
-     */
+    /** Gop cac dong vua luu vao snapshot da khoa, khong doc repository theo tung Item. */
     private void validatePreloadedGraphs(
+            Long companyId,
             Map<Long, Item> items,
             Map<Long, List<ItemExchange>> exchangesByItem,
             Collection<ItemExchange> saved
@@ -912,16 +915,28 @@ public class ItemExchangeService {
         for (Item item : items.values()) {
             List<ItemExchangeDTO> rules = rowsByItem.getOrDefault(item.getId(), Map.of()).values()
                     .stream().map(ItemExchange::toItemExchangeDTO).toList();
-            ItemExchangeBidirectionalGraph.compile(ItemDTO.builder().id(item.getId()).code(item.getCode())
-                    .unit(item.getUnit()).serialRequired(item.getSerialRequired()).exchanges(rules).build());
+            ItemExchangeGraphValidator.validate(ItemDTO.builder().id(item.getId()).code(item.getCode())
+                            .unit(item.getUnit()).serialRequired(item.getSerialRequired()).exchanges(rules).build(),
+                    isBidirectionalEnabled(companyId));
         }
     }
 
-    private void validatePersistedGraph(RequestContext context, Long itemId) {
-        if (!isBidirectionalEnabled(context.getCompanyId())) return;
-        List<ItemExchangeDTO> exchanges = itemExchangeRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId)
-                .stream().map(ItemExchange::toItemExchangeDTO).toList();
-        ItemExchangeBidirectionalGraph.compile(ItemDTO.builder().id(itemId).exchanges(exchanges).build());
+    private void validatePersistedGraph(RequestContext context, ItemDTO item) {
+        validateConfigurationGraph(context, item, itemExchangeRepo.findByCompanyIdAndItemId(
+                context.getCompanyId(), item.getId()));
+    }
+
+    private void validateConfigurationGraph(
+            RequestContext context,
+            ItemDTO item,
+            Collection<ItemExchange> rows
+    ) {
+        List<ItemExchangeDTO> exchanges = rows.stream()
+                .map(ItemExchange::toItemExchangeDTO).toList();
+        ItemExchangeGraphValidator.validate(ItemDTO.builder()
+                        .id(item.getId()).code(item.getCode()).unit(item.getUnit())
+                        .serialRequired(item.getSerialRequired()).exchanges(exchanges).build(),
+                isBidirectionalEnabled(context.getCompanyId()));
     }
 
     private void normalizeAndValidateRequest(ItemExchangeRequest request, boolean serialRequired) {

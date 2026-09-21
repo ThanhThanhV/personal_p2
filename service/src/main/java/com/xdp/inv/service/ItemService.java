@@ -181,7 +181,7 @@ public class ItemService {
         exchanges.forEach(exchange -> {
             exchange.setFromUnit(CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()));
             exchange.setToUnit(CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()));
-            if (serialRequired) {
+            if (serialRequired && exchange.getQuantityStep() == null) {
                 exchange.setQuantityStep(BigDecimal.ONE);
             } else if (exchange.getQuantityStep() == null) {
                 exchange.setQuantityStep(ItemExchangeService.DEFAULT_DECIMAL_STEP);
@@ -208,9 +208,9 @@ public class ItemService {
                             && unit.equalsIgnoreCase(ex.getToUnit()))
                     .forEach(ex -> {
                         ex.setRate(BigDecimal.ONE);
-                        ex.setQuantityStep(serialRequired
-                                ? BigDecimal.ONE : Optional.ofNullable(ex.getQuantityStep())
-                                .orElse(ItemExchangeService.DEFAULT_DECIMAL_STEP));
+                        ex.setQuantityStep(Optional.ofNullable(ex.getQuantityStep())
+                                .orElse(serialRequired
+                                        ? BigDecimal.ONE : ItemExchangeService.DEFAULT_DECIMAL_STEP));
                         ex.setLock(true);
                     });
         }

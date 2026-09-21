@@ -82,7 +82,10 @@ class ItemExchangeRedisLockJpaTest {
             }
             return lock;
         });
-        when(units.getUnitByCompany(anyLong())).thenReturn(Map.of("EA", mock(UnitInfo.class), "BOX", mock(UnitInfo.class), "PACK", mock(UnitInfo.class)));
+        when(units.getUnitByCompany(anyLong())).thenReturn(Map.of(
+                "EA", mock(UnitInfo.class), "BOX", mock(UnitInfo.class),
+                "PACK", mock(UnitInfo.class), "KG", mock(UnitInfo.class),
+                "CAI", mock(UnitInfo.class), "KH", mock(UnitInfo.class)));
     }
     @Test void batchIdentityReadReturnsSortedTenantScopedIdsWithoutDatabaseLock() {
         em.persist(item(20L, 7L));
@@ -98,7 +101,13 @@ class ItemExchangeRedisLockJpaTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void inconsistentReverseRollsBackPersistedExchangeAndHistory() {
         var transaction = new TransactionTemplate(transactionManager);
-        transaction.executeWithoutResult(status -> em.persist(item(40L, 7L)));
+        transaction.executeWithoutResult(status -> {
+            em.persist(item(40L, 7L));
+            em.persist(com.xdp.inv.model.ItemExchange.builder()
+                    .id(4000L).companyId(7L).itemId(40L)
+                    .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                    .quantityStep(BigDecimal.ONE).lock(true).status(1).build());
+        });
         var context = RequestContext.of(7L, "test");
         when(itemClient.getById(context, 40L)).thenReturn(java.util.Optional.of(
                 ItemDTO.builder().id(40L).code("ITEM40").unit("EA").serialRequired(false).build()));
@@ -114,9 +123,44 @@ class ItemExchangeRedisLockJpaTest {
         // Lan hai rollback: cung tap Redis key phai duoc nha, row/history sai khong ton tai.
         locks.values().forEach(lock -> verify(lock, times(2)).unlock());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.item_exchange WHERE company_id=7 AND item_id=40", Long.class))
-                .isEqualTo(1L);
+                .isEqualTo(2L);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.item_exchange_history WHERE company_id=7 AND item_id=40", Long.class))
                 .isEqualTo(1L);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void disconnectedCreateRollsBackExchangeAndHistory() {
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.executeWithoutResult(status -> {
+            Item entity = item(45L, 7L);
+            entity.setUnit("KG");
+            em.persist(entity);
+            em.persist(com.xdp.inv.model.ItemExchange.builder()
+                    .id(4500L).companyId(7L).itemId(45L)
+                    .fromUnit("KG").toUnit("KG").rate(BigDecimal.ONE)
+                    .quantityStep(BigDecimal.ONE).lock(true).status(1).build());
+        });
+        var context = RequestContext.of(7L, "test");
+        when(itemClient.getById(context, 45L)).thenReturn(java.util.Optional.of(
+                ItemDTO.builder().id(45L).code("ITEM45").unit("KG")
+                        .serialRequired(false).build()));
+
+        ItemExchangeRequest request = ItemExchangeRequest.builder()
+                .itemId(45L).fromUnit("CAI").toUnit("KH")
+                .rate(new BigDecimal("2")).quantityStep(BigDecimal.ONE).build();
+        assertThatThrownBy(() -> service.create(context, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(error -> assertThat(((BusinessException) error).getCode())
+                        .isEqualTo("6528"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM scm_inv_service.item_exchange WHERE company_id=7 AND item_id=45",
+                Long.class)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM scm_inv_service.item_exchange_history WHERE company_id=7 AND item_id=45",
+                Long.class)).isZero();
+        locks.values().forEach(lock -> verify(lock, times(1)).unlock());
     }
     @Test void configurationAndHistoryPagesIncludeDisabledRulesAndIsolateTenants() {
         var now = java.time.Instant.parse("2026-09-18T00:00:00Z");
