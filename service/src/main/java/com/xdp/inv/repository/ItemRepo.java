@@ -291,6 +291,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code      AS code,
                 i.name      AS name,
                 i.unit      AS unit,
+                i.item_code_xml AS itemCodeXML,
+                i.item_name_xml AS itemNameXML,
                 COALESCE(i.use_manual_lot, FALSE) AS useManualLot,
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
@@ -339,7 +341,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 AND (-1 IN (:itemIds) OR i.id IN (:itemIds))
             
             GROUP BY
-                i.id, i.code, i.name, i.unit, i.use_manual_lot, i.lot_managed,
+                i.id, i.code, i.name, i.unit, i.item_code_xml, i.item_name_xml, i.use_manual_lot, i.lot_managed,
                 i.serial_required, i.serial_supplier_required
             
             ORDER BY i.code DESC;
