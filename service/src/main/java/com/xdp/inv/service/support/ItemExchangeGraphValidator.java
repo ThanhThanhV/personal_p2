@@ -51,10 +51,22 @@ public final class ItemExchangeGraphValidator {
         }
 
         Map<String, List<String>> reverseEdges = new HashMap<>();
+        Map<String, Boolean> wholeQuantityPolicies = new HashMap<>();
         Set<String> units = new TreeSet<>();
         for (ItemExchangeDTO rule : activeRules) {
             String from = CodeValidator.validateAndNormalizeUnit(rule.getFromUnit());
             String to = CodeValidator.validateAndNormalizeUnit(rule.getToUnit());
+            boolean wholeQuantityOnly = Boolean.TRUE.equals(rule.getWholeQuantityOnly());
+            Boolean previousPolicy = wholeQuantityPolicies.putIfAbsent(from, wholeQuantityOnly);
+            if (previousPolicy != null && previousPolicy != wholeQuantityOnly) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_exchange_whole_quantity_conflict,
+                        itemReference, from);
+            }
+            if (Boolean.TRUE.equals(item.getSerialRequired()) && !wholeQuantityOnly) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_exchange_serial_decimal_invalid);
+            }
             units.add(from);
             units.add(to);
             reverseEdges.computeIfAbsent(to, ignored -> new ArrayList<>()).add(from);

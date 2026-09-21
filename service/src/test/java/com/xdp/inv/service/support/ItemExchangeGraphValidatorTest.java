@@ -74,6 +74,6 @@ class ItemExchangeGraphValidatorTest {
         return ItemExchangeDTO.builder()
                 .id((long) (from + to).hashCode())
                 .fromUnit(from).toUnit(to).rate(new BigDecimal(rate))
-                .quantityStep(BigDecimal.ONE).status(1).build();
+                .wholeQuantityOnly(true).status(1).build();
     }
 }

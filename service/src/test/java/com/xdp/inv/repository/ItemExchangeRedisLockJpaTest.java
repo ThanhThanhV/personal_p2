@@ -106,7 +106,7 @@ class ItemExchangeRedisLockJpaTest {
             em.persist(com.xdp.inv.model.ItemExchange.builder()
                     .id(4000L).companyId(7L).itemId(40L)
                     .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
-                    .quantityStep(BigDecimal.ONE).lock(true).status(1).build());
+                    .wholeQuantityOnly(true).lock(true).status(1).build());
         });
         var context = RequestContext.of(7L, "test");
         when(itemClient.getById(context, 40L)).thenReturn(java.util.Optional.of(
@@ -139,7 +139,7 @@ class ItemExchangeRedisLockJpaTest {
             em.persist(com.xdp.inv.model.ItemExchange.builder()
                     .id(4500L).companyId(7L).itemId(45L)
                     .fromUnit("KG").toUnit("KG").rate(BigDecimal.ONE)
-                    .quantityStep(BigDecimal.ONE).lock(true).status(1).build());
+                    .wholeQuantityOnly(true).lock(true).status(1).build());
         });
         var context = RequestContext.of(7L, "test");
         when(itemClient.getById(context, 45L)).thenReturn(java.util.Optional.of(
@@ -148,7 +148,7 @@ class ItemExchangeRedisLockJpaTest {
 
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(45L).fromUnit("CAI").toUnit("KH")
-                .rate(new BigDecimal("2")).quantityStep(BigDecimal.ONE).build();
+                .rate(new BigDecimal("2")).wholeQuantityOnly(true).build();
         assertThatThrownBy(() -> service.create(context, request))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(error -> assertThat(((BusinessException) error).getCode())
@@ -167,10 +167,10 @@ class ItemExchangeRedisLockJpaTest {
         for (long id : new long[]{201L, 202L, 203L}) {
             em.persist(com.xdp.inv.model.ItemExchange.builder().id(id).companyId(id == 203L ? 8L : 7L)
                     .itemId(50L).fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN)
-                    .quantityStep(BigDecimal.ONE).lock(false).status(id == 202L ? 0 : 1).build());
+                    .wholeQuantityOnly(true).lock(false).status(id == 202L ? 0 : 1).build());
             em.persist(com.xdp.inv.model.ItemExchangeHistory.builder().id(id + 1000).companyId(id == 203L ? 8L : 7L)
                     .itemExchangeId(201L).itemId(50L).fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN)
-                    .quantityStep(BigDecimal.ONE).lock(false).status(1).createDate(now).createBy("tester")
+                    .wholeQuantityOnly(true).lock(false).status(1).createDate(now).createBy("tester")
                     .changeSource(com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource.UI_API).build());
         }
         em.flush();
@@ -202,7 +202,7 @@ class ItemExchangeRedisLockJpaTest {
         var directId = initial.stream().filter(e -> "BOX".equals(e.getFromUnit()) && "EA".equals(e.getToUnit()))
                 .findFirst().orElseThrow().getId();
         var single = ItemExchangeRequest.builder().itemId(60L).fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("30")).quantityStep(BigDecimal.ONE).build();
+                .rate(new BigDecimal("30")).wholeQuantityOnly(true).build();
         assertThatThrownBy(() -> service.update(context, directId, single)).isInstanceOf(BusinessException.class);
         // BOX->PACK và BOX->EA đổi cùng lúc: trạng thái cuối 5*6=30 hợp lệ.
         service.replaceConfiguration(context, 60L, graphRules("5", "6", "30"));
@@ -253,13 +253,13 @@ class ItemExchangeRedisLockJpaTest {
     }
     private static ItemExchangeRequest edge(String from, String to, String rate) {
         return ItemExchangeRequest.builder().fromUnit(from).toUnit(to).rate(new BigDecimal(rate))
-                .quantityStep(BigDecimal.ONE).lock(false).build();
+                .wholeQuantityOnly(true).lock(false).build();
     }
     private static Item item(long id, long companyId) {
         return Item.builder().id(id).companyId(companyId).code("ITEM" + id).unit("EA").status(1).build();
     }
     private static ItemExchangeRequest rule(String from, String to, String rate) {
         return ItemExchangeRequest.builder().itemId(40L).fromUnit(from).toUnit(to)
-                .rate(new BigDecimal(rate)).quantityStep(BigDecimal.ONE).build();
+                .rate(new BigDecimal(rate)).wholeQuantityOnly(true).build();
     }
 }

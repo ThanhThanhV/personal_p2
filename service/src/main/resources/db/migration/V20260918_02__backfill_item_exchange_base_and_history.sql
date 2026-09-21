@@ -19,17 +19,14 @@ WITH missing_base AS (
     FROM scm_inv_service.item_exchange
 )
 INSERT INTO scm_inv_service.item_exchange (
-    id, company_id, item_id, rate, quantity_step, from_unit, to_unit, lock,
+    id, company_id, item_id, rate, whole_quantity_only, from_unit, to_unit, lock,
     version, status, create_by, create_date, update_by, modified_date
 )
 SELECT seed.first_id - missing.row_number + 1,
        missing.company_id,
        missing.id,
        1::NUMERIC(38,12),
-       CASE WHEN COALESCE(missing.serial_required, FALSE)
-            THEN 1::NUMERIC(38,12)
-            ELSE 0.000000000001::NUMERIC(38,12)
-       END,
+       COALESCE(missing.serial_required, FALSE),
        UPPER(BTRIM(missing.unit)),
        UPPER(BTRIM(missing.unit)),
        TRUE,
@@ -58,7 +55,7 @@ WITH missing_history AS (
     FROM scm_inv_service.item_exchange_history
 )
 INSERT INTO scm_inv_service.item_exchange_history (
-    id, company_id, item_exchange_id, item_id, rate, quantity_step,
+    id, company_id, item_exchange_id, item_id, rate, whole_quantity_only,
     from_unit, to_unit, lock, change_source, version, status,
     create_by, create_date, update_by, modified_date
 )
@@ -67,7 +64,7 @@ SELECT seed.first_id - missing.row_number + 1,
        missing.id,
        missing.item_id,
        missing.rate,
-       missing.quantity_step,
+       missing.whole_quantity_only,
        missing.from_unit,
        missing.to_unit,
        COALESCE(missing.lock, FALSE),

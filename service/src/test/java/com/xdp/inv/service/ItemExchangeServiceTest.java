@@ -104,11 +104,11 @@ class ItemExchangeServiceTest {
         ItemExchange existing = ItemExchange.builder()
                 .id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                 .lock(false).status(1).build();
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(10L).fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("12")).quantityStep(new BigDecimal("0.5"))
+                .rate(new BigDecimal("12")).wholeQuantityOnly(false)
                 .build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
@@ -124,7 +124,7 @@ class ItemExchangeServiceTest {
         verify(historyRepo).save(argThat(history ->
                 history.getItemExchangeId().equals(100L)
                         && history.getRate().compareTo(new BigDecimal("12")) == 0
-                        && history.getQuantityStep().compareTo(new BigDecimal("0.5")) == 0
+                        && Boolean.FALSE.equals(history.getWholeQuantityOnly())
                         && history.getChangeSource() == ItemExchangeHistorySource.UI_API
                         && history.getCreateBy().equals("api-user")));
     }
@@ -135,11 +135,11 @@ class ItemExchangeServiceTest {
         ItemExchange existing = ItemExchange.builder()
                 .id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                 .lock(false).status(1).build();
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(10L).fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                 .lock(false).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
@@ -160,11 +160,11 @@ class ItemExchangeServiceTest {
         ItemExchange existing = ItemExchange.builder()
                 .id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                 .lock(false).status(1).build();
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(20L).fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                 .lock(false).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
@@ -185,11 +185,11 @@ class ItemExchangeServiceTest {
             ItemExchange existing = ItemExchange.builder()
                     .id(100L).companyId(7L).itemId(10L)
                     .fromUnit("BOX").toUnit("EA")
-                    .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                    .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                     .lock(false).status(1).build();
             ItemExchangeRequest request = ItemExchangeRequest.builder()
                     .itemId(10L).fromUnit("BOX").toUnit("EA")
-                    .rate(new BigDecimal("12")).quantityStep(BigDecimal.ONE)
+                    .rate(new BigDecimal("12")).wholeQuantityOnly(true)
                     .lock(false).build();
             when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                     .thenReturn(java.util.Optional.of(existing));
@@ -219,7 +219,7 @@ class ItemExchangeServiceTest {
         ItemExchange existing = ItemExchange.builder()
                 .id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                 .lock(false).status(1).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
@@ -286,15 +286,15 @@ class ItemExchangeServiceTest {
     }
 
     @Test
-    void enforcesConfiguredStepAndSerialIntegerPolicy() {
+    void allowsDecimalWhenConfiguredAndRejectsFractionalSerialQuantity() {
         ItemDTO measured = item(false,
                 exchange("KG", "KG", "1", "0.001"));
         assertThat(service.convertQuantity(
                 10L, "KG", "KG", new BigDecimal("1.235"), measured))
                 .isEqualByComparingTo("1.235");
-        assertThatThrownBy(() -> service.convertQuantity(
+        assertThat(service.convertQuantity(
                 10L, "KG", "KG", new BigDecimal("1.2355"), measured))
-                .isInstanceOf(BusinessException.class);
+                .isEqualByComparingTo("1.2355");
 
         ItemDTO serial = item(true, exchange("EA", "EA", "1", "1"));
         assertThatThrownBy(() -> service.convertQuantity(
@@ -322,11 +322,11 @@ class ItemExchangeServiceTest {
         ItemExchange existing = ItemExchange.builder()
                 .id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("10")).wholeQuantityOnly(true)
                 .lock(false).status(1).build();
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(10L).fromUnit("BOX").toUnit("EA")
-                .rate(new BigDecimal("-10")).quantityStep(BigDecimal.ONE)
+                .rate(new BigDecimal("-10")).wholeQuantityOnly(true)
                 .build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
@@ -341,7 +341,7 @@ class ItemExchangeServiceTest {
     }
 
     @Test
-    void createsMissingSerialBaseExchangeWithStepOneAndHistory() {
+    void createsMissingSerialBaseExchangeWithWholeQuantityPolicyAndHistory() {
         RequestContext context = RequestContext.of(7L, "tester");
         Item item = Item.builder()
                 .id(10L).companyId(7L).code("PHONE").unit("EA")
@@ -356,7 +356,7 @@ class ItemExchangeServiceTest {
         assertThat(created.getFromUnit()).isEqualTo("EA");
         assertThat(created.getToUnit()).isEqualTo("EA");
         assertThat(created.getRate()).isEqualByComparingTo(BigDecimal.ONE);
-        assertThat(created.getQuantityStep()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(created.getWholeQuantityOnly()).isTrue();
         assertThat(created.getLock()).isTrue();
         verify(historyRepo).save(any(ItemExchangeHistory.class));
     }
@@ -374,7 +374,7 @@ class ItemExchangeServiceTest {
 
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(10L).fromUnit("CAI").toUnit("KH")
-                .rate(new BigDecimal("2")).quantityStep(BigDecimal.ONE).build();
+                .rate(new BigDecimal("2")).wholeQuantityOnly(true).build();
 
         assertThatThrownBy(() -> service.create(context, request))
                 .isInstanceOf(BusinessException.class)
@@ -398,7 +398,7 @@ class ItemExchangeServiceTest {
 
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(10L).fromUnit("CAI").toUnit("KH")
-                .rate(new BigDecimal("2")).quantityStep(BigDecimal.ONE).build();
+                .rate(new BigDecimal("2")).wholeQuantityOnly(true).build();
 
         assertThat(service.create(context, request)).isSameAs(created);
         verify(historyRepo).save(any(ItemExchangeHistory.class));
@@ -427,10 +427,10 @@ class ItemExchangeServiceTest {
     }
 
     @Test
-    void rejectsDecimalQuantityStepForSerialItemConfiguration() {
+    void rejectsDecimalWholeQuantityOnlyForSerialItemConfiguration() {
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(10L).fromUnit("BOX").toUnit("EA")
-                .rate(BigDecimal.TEN).quantityStep(new BigDecimal("0.5"))
+                .rate(BigDecimal.TEN).wholeQuantityOnly(false)
                 .build();
 
         assertThatThrownBy(() -> service.normalizeAndValidateRequests(
@@ -438,11 +438,11 @@ class ItemExchangeServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(error -> assertThat(((BusinessException) error).getCode())
                         .isEqualTo("6527"));
-        assertThat(request.getQuantityStep()).isEqualByComparingTo("0.5");
+        assertThat(request.getWholeQuantityOnly()).isFalse();
     }
 
     @Test
-    void defaultsMissingQuantityStepToOneForSerialItemConfiguration() {
+    void defaultsMissingWholeQuantityOnlyToTrueForSerialItemConfiguration() {
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(10L).fromUnit("BOX").toUnit("EA")
                 .rate(BigDecimal.TEN)
@@ -450,7 +450,7 @@ class ItemExchangeServiceTest {
 
         service.normalizeAndValidateRequests(List.of(request), true);
 
-        assertThat(request.getQuantityStep()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(request.getWholeQuantityOnly()).isTrue();
     }
 
     @Test
@@ -462,7 +462,7 @@ class ItemExchangeServiceTest {
         ItemExchange base = ItemExchange.builder()
                 .id(100L).companyId(7L).itemId(10L)
                 .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
-                .quantityStep(BigDecimal.ONE).lock(true).status(1).build();
+                .wholeQuantityOnly(true).lock(true).status(1).build();
         when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L)))
                 .thenReturn(List.of(base));
 
@@ -494,7 +494,7 @@ class ItemExchangeServiceTest {
             }
             ItemExchange exchange = iterator.next();
             return !iterator.hasNext()
-                    && exchange.getQuantityStep().compareTo(BigDecimal.ONE) == 0;
+                    && Boolean.TRUE.equals(exchange.getWholeQuantityOnly());
         }));
         verify(historyRepo, times(1)).saveAll(anyCollection());
     }
@@ -515,14 +515,14 @@ class ItemExchangeServiceTest {
         service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService, redisLockService, conversionProperties(true, 7L));
         RequestContext context = RequestContext.of(7L, "tester");
         ItemExchange forward = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
-                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).quantityStep(BigDecimal.ONE).status(1).build();
+                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true).status(1).build();
         ItemExchange reverse = ItemExchange.builder().id(101L).companyId(7L).itemId(10L)
-                .fromUnit("EA").toUnit("BOX").rate(new BigDecimal("0.2")).quantityStep(BigDecimal.ONE).status(1).build();
+                .fromUnit("EA").toUnit("BOX").rate(new BigDecimal("0.2")).wholeQuantityOnly(true).status(1).build();
         when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(item(false)));
         when(exchangeRepo.save(any(ItemExchange.class))).thenReturn(reverse);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(forward, reverse));
         var request = ItemExchangeRequest.builder().itemId(10L).fromUnit("EA").toUnit("BOX")
-                .rate(new BigDecimal("0.2")).quantityStep(BigDecimal.ONE).build();
+                .rate(new BigDecimal("0.2")).wholeQuantityOnly(true).build();
         assertThatThrownBy(() -> service.create(context, request)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(historyRepo);
         verify(itemClient, never()).removeCache(any(), anySet());
@@ -537,7 +537,7 @@ class ItemExchangeServiceTest {
         Item first = Item.builder().id(10L).companyId(7L).code("FIRST").unit("EA").serialRequired(false).build();
         Item second = Item.builder().id(20L).companyId(7L).code("SECOND").unit("EA").serialRequired(true).build();
         ItemExchange base = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
-                .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).quantityStep(BigDecimal.ONE)
+                .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).wholeQuantityOnly(true)
                 .lock(true).status(1).build();
         var ids = java.util.Set.of(10L, 20L);
         when(exchangeRepo.findConfigurationBatch(7L, ids)).thenReturn(List.of(base));
@@ -561,12 +561,12 @@ class ItemExchangeServiceTest {
         RequestContext context = RequestContext.of(7L, "tester");
         Item item = Item.builder().id(10L).companyId(7L).unit("EA").serialRequired(false).build();
         ItemExchange base = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
-                .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).quantityStep(BigDecimal.ONE)
+                .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).wholeQuantityOnly(true)
                 .lock(true).status(1).build();
         ItemExchange forward = ItemExchange.builder().id(101L).companyId(7L).itemId(10L)
-                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).quantityStep(BigDecimal.ONE).status(1).build();
+                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true).status(1).build();
         ItemExchange reverse = ItemExchange.builder().id(102L).companyId(7L).itemId(10L)
-                .fromUnit("EA").toUnit("BOX").rate(new BigDecimal("0.2")).quantityStep(BigDecimal.ONE).status(1).build();
+                .fromUnit("EA").toUnit("BOX").rate(new BigDecimal("0.2")).wholeQuantityOnly(true).status(1).build();
         when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L)))
                 .thenReturn(List.of(base, forward, reverse));
         assertThatThrownBy(() -> service.ensureBaseExchanges(context, List.of(item), ItemExchangeHistorySource.ITEM_IMPORT))
@@ -592,7 +592,7 @@ class ItemExchangeServiceTest {
     void redisProtectsExchangeWritesEvenWhileBidirectionalFlagIsDisabled() {
         RequestContext context = RequestContext.of(7L, "tester");
         ItemExchange existing = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
-                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).quantityStep(BigDecimal.ONE).status(1).build();
+                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true).status(1).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L)).thenReturn(java.util.Optional.of(existing));
         when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
                 ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
@@ -691,13 +691,13 @@ class ItemExchangeServiceTest {
                 .propagation();
     }
 
-    private static ItemExchangeDTO exchange(String from, String to, String rate, String step) {
+    private static ItemExchangeDTO exchange(String from, String to, String rate, String policy) {
         return ItemExchangeDTO.builder()
                 .id((long) (from + to).hashCode())
                 .fromUnit(from)
                 .toUnit(to)
                 .rate(new BigDecimal(rate))
-                .quantityStep(new BigDecimal(step))
+                .wholeQuantityOnly("1".equals(policy))
                 .status(1)
                 .build();
     }
@@ -708,6 +708,6 @@ class ItemExchangeServiceTest {
         return ItemExchange.builder()
                 .id(id).companyId(7L).itemId(10L)
                 .fromUnit(from).toUnit(to).rate(new BigDecimal(rate))
-                .quantityStep(BigDecimal.ONE).lock(locked).status(1).build();
+                .wholeQuantityOnly(true).lock(locked).status(1).build();
     }
 }

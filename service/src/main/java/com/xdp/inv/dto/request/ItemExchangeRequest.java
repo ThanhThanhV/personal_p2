@@ -39,9 +39,8 @@ public class ItemExchangeRequest {
     @DecimalMin(value = "0", inclusive = false)
     BigDecimal rate;
 
-    @DecimalMin(value = "0", inclusive = false)
-    @Schema(description = "Bước số lượng được phép nhập: 1 là số nguyên, 0.5 là nửa đơn vị, 0.001 là ba chữ số thập phân", example = "1")
-    BigDecimal quantityStep;
+    @Schema(description = "Chỉ cho phép nhập số lượng nguyên theo đơn vị nguồn. Item quản lý serial luôn bắt buộc true", example = "false")
+    Boolean wholeQuantityOnly;
 
     @Schema(description = "Khóa cấu hình. Rule đơn vị gốc được hệ thống khóa tự động", example = "false")
     Boolean lock;
@@ -53,7 +52,7 @@ public class ItemExchangeRequest {
                 .fromUnit(item.getFromUnit())
                 .toUnit(item.getToUnit())
                 .rate(item.getRate())
-                .quantityStep(item.getQuantityStep())
+                .wholeQuantityOnly(item.getWholeQuantityOnly())
                 .lock(item.getLock())
                 .build();
     }

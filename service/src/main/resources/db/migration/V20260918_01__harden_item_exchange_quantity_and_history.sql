@@ -1,24 +1,31 @@
--- Giai doan 1: quy doi mot chieu, chinh sach so luong va lich su cau hinh.
+-- Giai doan 1: quy doi mot chieu, chinh sach so luong nguyen va lich su cau hinh.
 ALTER TABLE scm_inv_service.item_exchange
     ALTER COLUMN rate TYPE NUMERIC(38,12),
-    ADD COLUMN IF NOT EXISTS quantity_step NUMERIC(38,12);
+    ADD COLUMN IF NOT EXISTS whole_quantity_only BOOLEAN;
 
--- Item serial bat buoc nhap nguyen. Item khong serial giu kha nang nhap le
--- tuong thich voi scale toi da cua schema moi.
+-- Item serial bat buoc nhap nguyen. Neu cot quantity_step cua ban cu con ton tai,
+-- buoc duong va la so nguyen duoc quy ve chinh sach chi nhap so nguyen.
+-- Dung to_jsonb de migration van chay duoc khi schema cu khong co cot nay.
 UPDATE scm_inv_service.item_exchange ie
-SET quantity_step = CASE
-    WHEN COALESCE(i.serial_required, FALSE) THEN 1::NUMERIC(38,12)
-    ELSE 0.000000000001::NUMERIC(38,12)
-END
+SET whole_quantity_only = COALESCE(i.serial_required, FALSE)
+    OR COALESCE(
+        (to_jsonb(ie) ->> 'quantity_step')::NUMERIC > 0
+        AND MOD((to_jsonb(ie) ->> 'quantity_step')::NUMERIC, 1) = 0,
+        FALSE
+    )
 FROM scm_inv_service.item i
 WHERE i.company_id = ie.company_id
   AND i.id = ie.item_id
-  AND ie.quantity_step IS NULL;
+  AND ie.whole_quantity_only IS NULL;
 
 -- Du lieu orphan phai duoc bao cao rieng, nhung khong duoc de migration tao NULL.
 UPDATE scm_inv_service.item_exchange
-SET quantity_step = 0.000000000001::NUMERIC(38,12)
-WHERE quantity_step IS NULL;
+SET whole_quantity_only = FALSE
+WHERE whole_quantity_only IS NULL;
+
+-- Cot cu khong con duoc entity su dung; chi xoa sau khi da chuyen doi du lieu.
+ALTER TABLE scm_inv_service.item_exchange
+    DROP COLUMN IF EXISTS quantity_step;
 
 -- Chuan hoa ma don vi truoc khi ap unique/check constraint. Du lieu co khoang
 -- trang noi bo, ky tu co dau hoac ky tu dac biet se bi preflight phat hien va
@@ -31,8 +38,8 @@ ALTER TABLE scm_inv_service.item_exchange
     ALTER COLUMN rate SET NOT NULL,
     ALTER COLUMN from_unit SET NOT NULL,
     ALTER COLUMN to_unit SET NOT NULL,
-    ALTER COLUMN quantity_step SET NOT NULL,
-    ALTER COLUMN quantity_step SET DEFAULT 0.000000000001;
+    ALTER COLUMN whole_quantity_only SET NOT NULL,
+    ALTER COLUMN whole_quantity_only SET DEFAULT FALSE;
 
 CREATE UNIQUE INDEX item_exchange_uq_company_item_units
     ON scm_inv_service.item_exchange (
@@ -48,7 +55,7 @@ CREATE TABLE scm_inv_service.item_exchange_history (
     item_exchange_id    BIGINT NOT NULL,
     item_id             BIGINT NOT NULL,
     rate                NUMERIC(38,12) NOT NULL,
-    quantity_step       NUMERIC(38,12) NOT NULL,
+    whole_quantity_only  BOOLEAN NOT NULL,
     from_unit           VARCHAR(255) NOT NULL,
     to_unit             VARCHAR(255) NOT NULL,
     lock                BOOLEAN NOT NULL DEFAULT FALSE,
@@ -64,9 +71,12 @@ CREATE TABLE scm_inv_service.item_exchange_history (
             'UI_API', 'ITEM_IMPORT', 'MD_SYNC', 'DATA_MIGRATION', 'SYSTEM_REPAIR'
         )
     ),
-    CONSTRAINT item_exchange_history_rate_positive_chk CHECK (rate > 0),
-    CONSTRAINT item_exchange_history_step_positive_chk CHECK (quantity_step > 0)
+    CONSTRAINT item_exchange_history_rate_positive_chk CHECK (rate > 0)
 );
+
+-- Don dep cot cu neu schema lich su da duoc chuan bi thu cong truoc khi chay Flyway.
+ALTER TABLE scm_inv_service.item_exchange_history
+    DROP COLUMN IF EXISTS quantity_step;
 
 CREATE INDEX item_exchange_history_item_idx
     ON scm_inv_service.item_exchange_history (company_id, item_id, create_date);

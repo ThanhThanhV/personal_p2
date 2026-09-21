@@ -6,7 +6,7 @@ import java.sql.DriverManager;
 import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.*;
 
-/** Executes real PostgreSQL migration SQL only on session-local temp fixtures; persistent tables are untouched. */
+/** Chay SQL migration PostgreSQL tren bang tam cua phien, khong tac dong bang nghiep vu. */
 @EnabledIfEnvironmentVariable(named = "ITEM_EXCHANGE_DB_MIGRATION_TEST", matches = "true")
 class ItemExchangePostgresMigrationSmokeTest {
     @Test void completeMigrationChainUpgradesLegacySchemaWithoutMissingColumns() throws Exception {
@@ -16,10 +16,10 @@ class ItemExchangePostgresMigrationSmokeTest {
                 try (var sql = connection.createStatement()) {
                     sql.execute("SET LOCAL statement_timeout='30s'");
                     sql.execute("CREATE TEMP TABLE item(id bigint,company_id bigint,code text,unit text,serial_required boolean)");
-                    sql.execute("CREATE TEMP TABLE item_exchange(id bigint PRIMARY KEY,company_id bigint,item_id bigint,rate numeric(38,6),from_unit text,to_unit text,lock boolean,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
+                    sql.execute("CREATE TEMP TABLE item_exchange(id bigint PRIMARY KEY,company_id bigint,item_id bigint,rate numeric(38,6),quantity_step numeric(38,12),from_unit text,to_unit text,lock boolean,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
                     sql.execute("CREATE TEMP TABLE inv_transaction(id bigint PRIMARY KEY,quantity numeric(38,6),unit text)");
                     sql.execute("INSERT INTO pg_temp.item VALUES(1,137,'SERIAL-EA','EA',true),(2,137,'WEIGHT-KG','KG',false)");
-                    sql.execute("INSERT INTO pg_temp.item_exchange(id,company_id,item_id,rate,from_unit,to_unit,lock,version,status) VALUES(10,137,1,10,'BOX','EA',false,0,1)");
+                    sql.execute("INSERT INTO pg_temp.item_exchange(id,company_id,item_id,rate,quantity_step,from_unit,to_unit,lock,version,status) VALUES(10,137,1,10,0.5,'BOX','EA',false,0,1),(11,137,2,10,2,'BAG','KG',false,0,1)");
                     sql.execute("INSERT INTO pg_temp.inv_transaction VALUES(100,2,'BOX')");
 
                     for (String migration : java.util.List.of(
@@ -30,17 +30,21 @@ class ItemExchangePostgresMigrationSmokeTest {
                         sql.execute(migration(migration));
                     }
 
-                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE quantity_step IS NOT NULL")).isEqualTo(3);
+                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE whole_quantity_only IS NOT NULL")).isEqualTo(4);
                     assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE from_unit=to_unit AND rate=1 AND lock=true AND status=1")).isEqualTo(2);
-                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE item_id=1 AND quantity_step=1")).isEqualTo(2);
-                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange_history")).isEqualTo(3);
+                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE item_id=1 AND whole_quantity_only IS TRUE")).isEqualTo(2);
+                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE item_id=2 AND from_unit='BAG' AND whole_quantity_only IS TRUE")).isEqualTo(1);
+                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE item_id=2 AND from_unit='KG' AND whole_quantity_only IS FALSE")).isEqualTo(1);
+                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange_history")).isEqualTo(4);
                     assertThat(count(sql, "SELECT count(*) FROM pg_temp.inv_transaction WHERE base_quantity IS NULL AND base_unit IS NULL")).isEqualTo(1);
-                    assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='item_exchange' AND column_name='quantity_step' AND numeric_precision=38 AND numeric_scale=12")).isEqualTo(1);
-                    assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='item_exchange_history' AND column_name IN ('rate','quantity_step') AND numeric_precision=38 AND numeric_scale=12")).isEqualTo(2);
+                    assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='item_exchange' AND column_name='whole_quantity_only' AND data_type='boolean'")).isEqualTo(1);
+                    assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='item_exchange_history' AND column_name='whole_quantity_only' AND data_type='boolean'")).isEqualTo(1);
+                    assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='item_exchange_history' AND column_name='rate' AND numeric_precision=38 AND numeric_scale=12")).isEqualTo(1);
+                    assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name IN ('item_exchange','item_exchange_history') AND column_name='quantity_step'")).isZero();
                     assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='inv_transaction' AND column_name IN ('base_quantity','base_unit')")).isEqualTo(2);
 
                     var savepoint = connection.setSavepoint();
-                    assertThatThrownBy(() -> sql.execute("INSERT INTO pg_temp.item_exchange(id,company_id,item_id,rate,quantity_step,from_unit,to_unit) VALUES(99,137,1,0,1,'PALLET','EA')"))
+                    assertThatThrownBy(() -> sql.execute("INSERT INTO pg_temp.item_exchange(id,company_id,item_id,rate,whole_quantity_only,from_unit,to_unit) VALUES(99,137,1,0,true,'PALLET','EA')"))
                             .isInstanceOf(java.sql.SQLException.class);
                     connection.rollback(savepoint);
                 }
@@ -56,10 +60,10 @@ class ItemExchangePostgresMigrationSmokeTest {
                 try (var sql = connection.createStatement()) {
                     sql.execute("SET LOCAL statement_timeout='15s'");
                     sql.execute("CREATE TEMP TABLE item(id bigint,company_id bigint,unit text,serial_required boolean)");
-                    sql.execute("CREATE TEMP TABLE item_exchange(id bigint PRIMARY KEY,company_id bigint,item_id bigint,rate numeric(38,12),quantity_step numeric(38,12),from_unit text,to_unit text,lock boolean,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
-                    sql.execute("CREATE TEMP TABLE item_exchange_history(id bigint PRIMARY KEY,company_id bigint,item_exchange_id bigint,item_id bigint,rate numeric(38,12),quantity_step numeric(38,12),from_unit text,to_unit text,lock boolean,change_source text,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
+                    sql.execute("CREATE TEMP TABLE item_exchange(id bigint PRIMARY KEY,company_id bigint,item_id bigint,rate numeric(38,12),whole_quantity_only boolean,from_unit text,to_unit text,lock boolean,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
+                    sql.execute("CREATE TEMP TABLE item_exchange_history(id bigint PRIMARY KEY,company_id bigint,item_exchange_id bigint,item_id bigint,rate numeric(38,12),whole_quantity_only boolean,from_unit text,to_unit text,lock boolean,change_source text,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
                     sql.execute("INSERT INTO pg_temp.item VALUES(1,137,'EA',true),(2,137,'KG',false),(1,138,'EA',false)");
-                    sql.execute("INSERT INTO pg_temp.item_exchange(id,company_id,item_id,rate,quantity_step,from_unit,to_unit,lock,version,status) VALUES(10,137,1,1,0.5,'EA','EA',false,0,0),(11,137,1,10,0.5,'BOX','EA',false,0,1),(12,137,2,1,0.001,'KG','KG',true,0,1),(13,138,1,10,0.5,'BOX','EA',false,0,1)");
+                    sql.execute("INSERT INTO pg_temp.item_exchange(id,company_id,item_id,rate,whole_quantity_only,from_unit,to_unit,lock,version,status) VALUES(10,137,1,1,false,'EA','EA',false,0,0),(11,137,1,10,false,'BOX','EA',false,0,1),(12,137,2,1,false,'KG','KG',true,0,1),(13,138,1,10,false,'BOX','EA',false,0,1)");
                     String migration;
                     try (var stream = getClass().getResourceAsStream("/db/migration/V20260918_03__repair_item_exchange_base_and_serial_policy.sql")) {
                         assertThat(stream).isNotNull();
@@ -67,12 +71,12 @@ class ItemExchangePostgresMigrationSmokeTest {
                     }
                     sql.execute(migration);
                     assertThat(count(sql,"SELECT count(*) FROM pg_temp.item_exchange_history")).isEqualTo(2);
-                    assertThat(count(sql,"SELECT count(*) FROM pg_temp.item_exchange WHERE id=10 AND lock=true AND status=1 AND quantity_step=1 AND version=1")).isEqualTo(1);
-                    assertThat(count(sql,"SELECT count(*) FROM pg_temp.item_exchange WHERE id=11 AND rate=10 AND quantity_step=1 AND version=1")).isEqualTo(1);
+                    assertThat(count(sql,"SELECT count(*) FROM pg_temp.item_exchange WHERE id=10 AND lock=true AND status=1 AND whole_quantity_only IS TRUE AND version=1")).isEqualTo(1);
+                    assertThat(count(sql,"SELECT count(*) FROM pg_temp.item_exchange WHERE id=11 AND rate=10 AND whole_quantity_only IS TRUE AND version=1")).isEqualTo(1);
                     assertThat(count(sql,"SELECT count(*) FROM pg_temp.item_exchange WHERE id IN (12,13) AND version=0")).isEqualTo(2);
                     sql.execute(migration);
                     assertThat(count(sql,"SELECT count(*) FROM pg_temp.item_exchange_history")).isEqualTo(2);
-                    // Legacy transaction columns are added without guessing historical snapshots.
+                    // Chi them cot snapshot lich su, khong tu suy dien lai du lieu giao dich cu.
                     sql.execute("CREATE TEMP TABLE inv_transaction(id bigint PRIMARY KEY,quantity numeric(38,6),unit text)");
                     sql.execute("INSERT INTO pg_temp.inv_transaction VALUES(1,2,'BOX')");
                     String snapshotMigration;

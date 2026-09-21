@@ -10,7 +10,7 @@ import java.sql.DriverManager;
 import java.util.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Opt-in audit. PostgreSQL enforces READ ONLY; neither Spring nor Flyway is bootstrapped. */
+/** Audit tuy chon o che do READ ONLY, khong khoi dong Spring hoac Flyway. */
 @EnabledIfEnvironmentVariable(named = "ITEM_EXCHANGE_DB_AUDIT", matches = "true")
 class ItemExchangePostgresReadOnlySmokeTest {
     @Test void auditsMigrationAndConversionReleaseGates() throws Exception {
@@ -25,7 +25,7 @@ class ItemExchangePostgresReadOnlySmokeTest {
                     assertThat(result.next()).isTrue();
                     assertThat(result.getString(1)).isEqualTo("on");
                 }
-                try (var result = statement.executeQuery("SELECT count(*) FROM information_schema.columns WHERE table_schema='scm_inv_service' AND ((table_name='item_exchange' AND column_name='quantity_step' AND numeric_precision=38 AND numeric_scale=12) OR (table_name='item_exchange_history' AND column_name IN ('rate','quantity_step') AND numeric_precision=38 AND numeric_scale=12) OR (table_name='inv_transaction' AND column_name IN ('base_quantity','base_unit')))")) {
+                try (var result = statement.executeQuery("SELECT count(*) FROM information_schema.columns WHERE table_schema='scm_inv_service' AND ((table_name='item_exchange' AND column_name='whole_quantity_only' AND data_type='boolean') OR (table_name='item_exchange_history' AND column_name='whole_quantity_only' AND data_type='boolean') OR (table_name='item_exchange_history' AND column_name='rate' AND numeric_precision=38 AND numeric_scale=12) OR (table_name='inv_transaction' AND column_name IN ('base_quantity','base_unit')))")) {
                     result.next();
                     assertThat(result.getInt(1)).as("phase 1 schema columns").isEqualTo(5);
                 }
@@ -35,7 +35,7 @@ class ItemExchangePostgresReadOnlySmokeTest {
                 }
             }
             for (String table : List.of("lot_master", "item_location", "item_warehouse", "lot_transaction")) {
-                // Table names are constants; tenant values remain JDBC bind parameters.
+                // Ten bang la hang so, gia tri tenant van duoc bind qua JDBC.
                 try (var query = connection.prepareStatement("SELECT id FROM scm_inv_service." + table + " WHERE company_id=? ORDER BY id LIMIT 5")) {
                     query.setLong(1, companyId);
                     try (var rows = query.executeQuery()) { while (rows.next()) assertThat(rows.getObject(1)).isNotNull(); }
@@ -52,13 +52,13 @@ class ItemExchangePostgresReadOnlySmokeTest {
                     while (result.next()) items.put(result.getLong(1), ItemDTO.builder().id(result.getLong(1)).code(result.getString(2)).unit(result.getString(3)).serialRequired(result.getBoolean(4)).exchanges(new ArrayList<>()).build());
                 }
             }
-            try (var statement = connection.prepareStatement("SELECT item_id,from_unit,to_unit,rate,quantity_step,status FROM scm_inv_service.item_exchange WHERE company_id=? ORDER BY item_id,id")) {
+            try (var statement = connection.prepareStatement("SELECT item_id,from_unit,to_unit,rate,whole_quantity_only,status FROM scm_inv_service.item_exchange WHERE company_id=? ORDER BY item_id,id")) {
                 statement.setLong(1, companyId);
                 try (var result = statement.executeQuery()) {
                     while (result.next()) {
                         var item = items.get(result.getLong(1));
                         assertThat(item).as("exchange must have a tenant-scoped item").isNotNull();
-                        item.getExchanges().add(ItemExchangeDTO.builder().fromUnit(result.getString(2)).toUnit(result.getString(3)).rate(result.getBigDecimal(4)).quantityStep(result.getBigDecimal(5)).status(result.getInt(6)).build());
+                        item.getExchanges().add(ItemExchangeDTO.builder().fromUnit(result.getString(2)).toUnit(result.getString(3)).rate(result.getBigDecimal(4)).wholeQuantityOnly(result.getBoolean(5)).status(result.getInt(6)).build());
                     }
                 }
             }

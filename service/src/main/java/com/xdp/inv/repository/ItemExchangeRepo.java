@@ -108,7 +108,7 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
-                    ite.id, ite.itemId, it.code, ite.rate, ite.quantityStep, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.id, ite.itemId, it.code, ite.rate, ite.wholeQuantityOnly, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status
                 )
@@ -126,7 +126,7 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
-                    ite.id, ite.itemId, it.code, ite.rate, ite.quantityStep, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.id, ite.itemId, it.code, ite.rate, ite.wholeQuantityOnly, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status
                 )

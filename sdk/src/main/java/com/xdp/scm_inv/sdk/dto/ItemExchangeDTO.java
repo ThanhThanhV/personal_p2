@@ -29,8 +29,9 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     @Schema(description = "Số lượng đơn vị đích trên 1 đơn vị nguồn", example = "10")
     BigDecimal rate;
 
-    @Schema(description = "Bước số lượng được phép nhập", example = "1")
-    BigDecimal quantityStep;
+    @Builder.Default
+    @Schema(description = "Chỉ cho phép nhập số lượng nguyên theo đơn vị nguồn", example = "false")
+    Boolean wholeQuantityOnly = false;
 
     @Schema(description = "Đơn vị nguồn", example = "BOX")
     String fromUnit;
@@ -42,14 +43,14 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     @Schema(description = "Cấu hình bị khóa, không được xóa hoặc đổi invariant", example = "false")
     Boolean lock = false;
 
-    public ItemExchangeDTO(Long id, Long itemId, String itemCode, BigDecimal rate, BigDecimal quantityStep, String fromUnit, String toUnit, Boolean lock,
+    public ItemExchangeDTO(Long id, Long itemId, String itemCode, BigDecimal rate, Boolean wholeQuantityOnly, String fromUnit, String toUnit, Boolean lock,
                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                            String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemId = itemId;
         this.itemCode = itemCode;
         this.rate = rate;
-        this.quantityStep = quantityStep;
+        this.wholeQuantityOnly = wholeQuantityOnly;
         this.fromUnit = fromUnit;
         this.toUnit = toUnit;
         this.lock = lock;

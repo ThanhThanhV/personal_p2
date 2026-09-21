@@ -45,9 +45,9 @@ public class ItemExchangeHistory extends PersistableEntity<Long> {
     @Schema(description = "Tỷ lệ tại thời điểm snapshot", example = "10")
     BigDecimal rate;
 
-    @Column(nullable = false, precision = 38, scale = 12)
-    @Schema(description = "Bước số lượng tại thời điểm snapshot", example = "1")
-    BigDecimal quantityStep;
+    @Column(nullable = false)
+    @Schema(description = "Cờ chỉ cho phép số lượng nguyên tại thời điểm snapshot", example = "false")
+    Boolean wholeQuantityOnly;
 
     @Column(nullable = false)
     @Schema(description = "Đơn vị nguồn", example = "BOX")
@@ -77,7 +77,7 @@ public class ItemExchangeHistory extends PersistableEntity<Long> {
                 .itemExchangeId(exchange.getId())
                 .itemId(exchange.getItemId())
                 .rate(exchange.getRate())
-                .quantityStep(exchange.getQuantityStep())
+                .wholeQuantityOnly(exchange.getWholeQuantityOnly())
                 .fromUnit(exchange.getFromUnit())
                 .toUnit(exchange.getToUnit())
                 .lock(Boolean.TRUE.equals(exchange.getLock()))

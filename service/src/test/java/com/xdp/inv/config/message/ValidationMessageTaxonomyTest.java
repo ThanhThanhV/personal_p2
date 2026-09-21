@@ -21,7 +21,7 @@ class ValidationMessageTaxonomyTest {
             ValidationCode.item_exchange_request_required,
             ValidationCode.item_exchange_rate_positive,
             ValidationCode.item_exchange_identity_rate_invalid,
-            ValidationCode.item_exchange_step_positive,
+            ValidationCode.item_exchange_whole_quantity_conflict,
             ValidationCode.item_exchange_locked_immutable,
             ValidationCode.item_exchange_locked_disable,
             ValidationCode.item_exchange_duplicate,

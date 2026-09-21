@@ -58,23 +58,23 @@ class ItemExchangeBidirectionalGraphTest {
         assertThat(graph.convert("EA", "BOX", BigDecimal.TEN)).isEqualByComparingTo("1");
         assertThatThrownBy(() -> graph.convert("EA", "KG", BigDecimal.ONE)).isInstanceOf(BusinessException.class);
     }
-    @Test void usesSourceStepAndRejectsFractionalSerialInBothDirections() {
+    @Test void usesSourceWholeQuantityPolicyAndRejectsFractionalSerialInBothDirections() {
         var measured = rule("KG", "KG", "1");
-        measured.setQuantityStep(new BigDecimal("0.001"));
+        measured.setWholeQuantityOnly(false);
         var graph = ItemExchangeBidirectionalGraph.compile(item(false, measured));
         assertThat(graph.convert("KG", "KG", new BigDecimal("1.235"))).isEqualByComparingTo("1.235");
-        assertThatThrownBy(() -> graph.convert("KG", "KG", new BigDecimal("1.2355"))).isInstanceOf(BusinessException.class);
+        assertThat(graph.convert("KG", "KG", new BigDecimal("1.2355"))).isEqualByComparingTo("1.2355");
         var serial = ItemExchangeBidirectionalGraph.compile(item(true, rule("BOX", "EA", "10")));
         assertThatThrownBy(() -> serial.convert("BOX", "EA", new BigDecimal("0.5"))).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> serial.convert("EA", "BOX", new BigDecimal("5"))).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> serial.convertToAll("EA", new BigDecimal("5"))).isInstanceOf(BusinessException.class);
     }
-    @Test void validatesEverySourceStepRegardlessOfChosenPath() {
+    @Test void rejectsConflictingWholeQuantityPolicyForSameSourceUnit() {
         var first = rule("BOX", "EA", "10");
         var second = rule("BOX", "PACK", "2");
-        second.setQuantityStep(new BigDecimal("2"));
-        var graph = ItemExchangeBidirectionalGraph.compile(item(false, first, second));
-        assertThatThrownBy(() -> graph.convert("BOX", "EA", BigDecimal.ONE)).isInstanceOf(BusinessException.class);
+        second.setWholeQuantityOnly(false);
+        assertThatThrownBy(() -> ItemExchangeBidirectionalGraph.compile(item(false, first, second)))
+                .isInstanceOf(BusinessException.class);
     }
     @Test void denseLayeredGraphDoesNotEnumerateExponentialPaths() {
         List<ItemExchangeDTO> rules = new ArrayList<>();
@@ -110,6 +110,6 @@ class ItemExchangeBidirectionalGraphTest {
     }
     private static ItemExchangeDTO rule(String from, String to, String rate) {
         return ItemExchangeDTO.builder().fromUnit(from).toUnit(to).rate(new BigDecimal(rate))
-                .quantityStep(BigDecimal.ONE).status(1).build();
+                .wholeQuantityOnly(true).status(1).build();
     }
 }
