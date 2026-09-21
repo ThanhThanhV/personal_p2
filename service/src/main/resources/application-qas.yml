@@ -138,6 +138,9 @@ cache:
   expireAfter: write
 
 nspace:
+  item-exchange:
+    bidirectional-enabled: false
+    use-companies: []
   gateway-prefix: /xdp/scm-inv
 
   jobs:

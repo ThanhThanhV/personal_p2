@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.md.ItemSyncRequest;
@@ -217,7 +218,7 @@ public class ItemService {
 
     @Transactional
     public ItemDTO update(RequestContext context, Long id, ItemRequest request) {
-        ItemRepo.ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
+        ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
                         context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         acquireItemMutationLocks(context, identity.getId(), identity.getCode());
@@ -269,7 +270,7 @@ public class ItemService {
 
     @Transactional
     public Item changeStatus(RequestContext context, Long id, Integer status) {
-        ItemRepo.ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
+        ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
                         context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         acquireItemMutationLocks(context, identity.getId(), identity.getCode());
@@ -711,18 +712,18 @@ public class ItemService {
 
     private void acquireItemMutationLocks(
             RequestContext context,
-            Collection<ItemRepo.ItemLockIdentity> items
+            Collection<ItemLockIdentity> items
     ) {
         acquireItemMutationLocks(context, items, List.of());
     }
 
     private void acquireItemMutationLocks(
             RequestContext context,
-            Collection<ItemRepo.ItemLockIdentity> items,
+            Collection<ItemLockIdentity> items,
             Collection<String> itemCodes
     ) {
         List<String> lockKeys = new ArrayList<>();
-        for (ItemRepo.ItemLockIdentity item : items) {
+        for (ItemLockIdentity item : items) {
             if (item.getId() != null) {
                 lockKeys.add(RedisLockService.LockKeyBuilder.itemId(
                         context.getCompanyId(), item.getId()));
@@ -1120,7 +1121,7 @@ public class ItemService {
         if (itemCodes.isEmpty()) {
             existItems = new HashMap<>();
         } else {
-            List<ItemRepo.ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
+            List<ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
                     context.getCompanyId(), itemCodes);
             acquireItemMutationLocks(context, identities, itemCodes);
             existItems = itemRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)
@@ -1941,7 +1942,7 @@ public class ItemService {
         // Khong phai item → luon false
         boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
 
-        List<ItemRepo.ItemLockIdentity> identities =
+        List<ItemLockIdentity> identities =
                 itemRepo.findLockIdentityByCompanyIdAndGoodsTypeId(
                         context.getCompanyId(), category.getId());
         if (ObjectUtils.isEmpty(identities)) return;
@@ -2133,7 +2134,7 @@ public class ItemService {
             requestedCostByCode.put(itemCode, request.getStandardCost());
         }
 
-        List<ItemRepo.ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
+        List<ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
                 context.getCompanyId(), requestedCostByCode.keySet());
         acquireItemMutationLocks(context, identities, requestedCostByCode.keySet());
         List<Item> items = itemRepo.findByCompanyIdAndCodeIn(

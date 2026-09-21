@@ -33,4 +33,10 @@ class ItemExchangeMigrationContractTest {
                 .contains("'DATA_MIGRATION'")
                 .contains("WITH missing_history AS");
     }
+    @Test void forwardRepairAuditsChangesWithoutRecomputingHistoricalQuantities() throws IOException {
+        var sql = Files.readString(Path.of("src/main/resources/db/migration/V20260918_03__repair_item_exchange_base_and_serial_policy.sql"));
+        assertThat(sql).contains("WITH changed AS", "RETURNING e.*", "IS DISTINCT FROM 1", "'DATA_MIGRATION'")
+                .contains("INSERT INTO scm_inv_service.item_exchange_history")
+                .doesNotContain("inv_transaction", "SET rate");
+    }
 }

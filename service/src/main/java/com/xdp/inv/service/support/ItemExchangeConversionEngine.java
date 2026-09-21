@@ -245,7 +245,7 @@ public final class ItemExchangeConversionEngine {
         if (step.compareTo(BigDecimal.ZERO) <= 0
                 || quantity.remainder(step).compareTo(BigDecimal.ZERO) != 0) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.transaction_validate_invalid_decimal);
+                    ApplicationConstants.ValidationCode.item_exchange_quantity_step_mismatch, quantity.toPlainString(), step.toPlainString());
         }
     }
 
