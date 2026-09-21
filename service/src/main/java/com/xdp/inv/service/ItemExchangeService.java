@@ -937,8 +937,15 @@ public class ItemExchangeService {
                 && request.getRate().compareTo(BigDecimal.ONE) != 0) {
             throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_identity_rate_invalid);
         }
+        BigDecimal requestedStep = request.getQuantityStep();
+        if (serialRequired && requestedStep != null
+                && requestedStep.compareTo(BigDecimal.ONE) != 0) {
+            throw exchangeError(
+                    ApplicationConstants.ValidationCode.item_exchange_serial_step_invalid,
+                    requestedStep.toPlainString());
+        }
         BigDecimal step = serialRequired ? BigDecimal.ONE
-                : Optional.ofNullable(request.getQuantityStep()).orElse(DEFAULT_DECIMAL_STEP);
+                : Optional.ofNullable(requestedStep).orElse(DEFAULT_DECIMAL_STEP);
         if (step.compareTo(BigDecimal.ZERO) <= 0) {
             throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_step_positive);
         }

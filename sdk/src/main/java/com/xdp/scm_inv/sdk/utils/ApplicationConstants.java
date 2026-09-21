@@ -1388,6 +1388,7 @@ public class ApplicationConstants extends Constants {
         item_exchange_precision_exceeded("6524", "item_exchange.validate.precision.exceeded", "item_exchange.validate.precision.exceeded"),
         item_exchange_paging_invalid("6525", "item_exchange.validate.paging.invalid", "item_exchange.validate.paging.invalid"),
         item_exchange_sort_invalid("6526", "item_exchange.validate.sort.invalid", "item_exchange.validate.sort.invalid"),
+        item_exchange_serial_step_invalid("6527", "item_exchange.validate.serial_step.invalid", "item_exchange.validate.serial_step.invalid"),
 
         // Item Material
         item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),

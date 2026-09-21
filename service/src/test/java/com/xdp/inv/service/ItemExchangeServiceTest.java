@@ -350,6 +350,33 @@ class ItemExchangeServiceTest {
     }
 
     @Test
+    void rejectsDecimalQuantityStepForSerialItemConfiguration() {
+        ItemExchangeRequest request = ItemExchangeRequest.builder()
+                .itemId(10L).fromUnit("BOX").toUnit("EA")
+                .rate(BigDecimal.TEN).quantityStep(new BigDecimal("0.5"))
+                .build();
+
+        assertThatThrownBy(() -> service.normalizeAndValidateRequests(
+                List.of(request), true))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(error -> assertThat(((BusinessException) error).getCode())
+                        .isEqualTo("6527"));
+        assertThat(request.getQuantityStep()).isEqualByComparingTo("0.5");
+    }
+
+    @Test
+    void defaultsMissingQuantityStepToOneForSerialItemConfiguration() {
+        ItemExchangeRequest request = ItemExchangeRequest.builder()
+                .itemId(10L).fromUnit("BOX").toUnit("EA")
+                .rate(BigDecimal.TEN)
+                .build();
+
+        service.normalizeAndValidateRequests(List.of(request), true);
+
+        assertThat(request.getQuantityStep()).isEqualByComparingTo(BigDecimal.ONE);
+    }
+
+    @Test
     void batchEnsureReusesPersistedBaseWithoutCreatingDuplicate() {
         RequestContext context = RequestContext.of(7L, "tester");
         Item item = Item.builder()
