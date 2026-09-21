@@ -9,10 +9,10 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.*;
 
-/** Request-scoped graph; reciprocal factors stay exact until the final quantity. */
+/** Do thi theo tung request; ty le nghich dao giu chinh xac den phep tinh cuoi. */
 public final class ItemExchangeBidirectionalGraph {
     private final Map<String, List<Edge>> edges = new TreeMap<>();
-    private final Map<String, List<BigDecimal>> steps = new HashMap<>();
+    private final Map<String, Boolean> wholeQuantityPolicies = new HashMap<>();
     private final Map<String, Fraction> factors = new HashMap<>();
     private final Map<String, String> components = new HashMap<>();
     private final boolean serial;
@@ -32,19 +32,24 @@ public final class ItemExchangeBidirectionalGraph {
             if (rule.getRate() == null || rule.getRate().signum() <= 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_exchange_rate_positive);
             }
-            if (rule.getQuantityStep() == null || rule.getQuantityStep().signum() <= 0) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.item_exchange_step_positive);
-            }
             validatePrecision(rule.getRate());
-            validatePrecision(rule.getQuantityStep());
-            if (serial && rule.getQuantityStep().compareTo(BigDecimal.ONE) != 0) throw serialError();
+            boolean wholeQuantityOnly = Boolean.TRUE.equals(rule.getWholeQuantityOnly());
+            if (serial && !wholeQuantityOnly) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_exchange_serial_decimal_invalid);
+            }
             // Chi suy ra canh nguoc trong bo nho, khong sinh them row DB/history.
             // Giu phan so chinh xac: rate=3 thi nghich dao la 1/3, khong lam tron som.
             Fraction rate = Fraction.of(rule.getRate());
             edges.computeIfAbsent(from, ignored -> new ArrayList<>()).add(new Edge(to, rate));
             edges.computeIfAbsent(to, ignored -> new ArrayList<>()).add(new Edge(from, rate.inverse()));
-            // Steps govern the entered unit; never copy a step to an inferred reverse edge.
-            steps.computeIfAbsent(from, ignored -> new ArrayList<>()).add(rule.getQuantityStep());
+            // Chinh sach thuoc don vi nhap; khong sao chep sang canh nguoc tu suy ra.
+            Boolean previousPolicy = wholeQuantityPolicies.putIfAbsent(from, wholeQuantityOnly);
+            if (previousPolicy != null && previousPolicy != wholeQuantityOnly) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_exchange_whole_quantity_conflict,
+                        itemReference, from);
+            }
         }
         validateConsistency();
     }
@@ -82,7 +87,7 @@ public final class ItemExchangeBidirectionalGraph {
         }
     }
 
-    /** Shortest hop path for explaining a conversion; factors do not need per-call traversal. */
+    /** Tim duong it canh nhat de giai thich quy doi, khong duyet lai khi tinh ty le. */
     public List<String> shortestPath(String fromUnit, String toUnit) {
         String source = CodeValidator.validateAndNormalizeUnit(fromUnit);
         String target = CodeValidator.validateAndNormalizeUnit(toUnit);
@@ -139,13 +144,11 @@ public final class ItemExchangeBidirectionalGraph {
         }
         if (!components.containsKey(source)) throw missing();
         if (serial && quantity.stripTrailingZeros().scale() > 0) throw serialError();
-        // Buoc so luong thuoc don vi NHAP, khong sao chep step sang canh nguoc tu suy ra.
-        // Kiem tra moi step nguon de ket qua khong phu thuoc canh/duong duoc chon.
-        for (BigDecimal step : steps.getOrDefault(source, List.of(ItemExchangeConversionEngine.DEFAULT_DECIMAL_STEP))) {
-            if (quantity.remainder(step).signum() != 0) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.item_exchange_quantity_step_mismatch,
-                        quantity.toPlainString(), step.toPlainString());
-            }
+        if (Boolean.TRUE.equals(wholeQuantityPolicies.get(source))
+                && quantity.stripTrailingZeros().scale() > 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_exchange_whole_quantity_required,
+                    quantity.toPlainString());
         }
     }
 
@@ -157,7 +160,7 @@ public final class ItemExchangeBidirectionalGraph {
         try {
             result = quantity.multiply(new BigDecimal(factor.numerator())).divide(new BigDecimal(factor.denominator()));
         } catch (ArithmeticException exception) {
-            // Never round an infinitely repeating quantity into a historical inventory snapshot.
+            // Khong lam tron so vo han tuan hoan khi tao snapshot ton kho lich su.
             throw new BusinessException(ApplicationConstants.ValidationCode.item_exchange_result_non_terminating, quantity.toPlainString(), source, target);
         }
         if (serial && result.stripTrailingZeros().scale() > 0) throw serialError();

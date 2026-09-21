@@ -47,22 +47,22 @@ class ItemExchangeUiContractTest {
 
     @Test void detailUsesDtoAndRetainsExistingConfigurationFields() {
         var entity = ItemExchange.builder().id(9001L).itemId(101L).companyId(7L)
-                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).quantityStep(BigDecimal.ONE)
+                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true)
                 .status(1).lock(false).build();
         when(service.findById(any(), eq(9001L))).thenReturn(entity);
         var response = controller.findById(7L, "ui", 9001L);
         assertThat(response.getStatusCode().value()).isEqualTo(200);
-        // Verify transport serialization preserves the fields used by the existing UI.
+        // Dam bao du lieu tra ve giu du cac truong UI dang su dung.
         var json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(response.getBody());
         assertThat(json.findValue("fromUnit").asText()).isEqualTo("BOX");
-        assertThat(json.findValue("quantityStep").decimalValue()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(json.findValue("wholeQuantityOnly").asBoolean()).isTrue();
     }
     @Test void atomicReplaceAcceptsOneArrayForTheSelectedCompany() throws Exception {
         when(service.replaceConfiguration(any(), eq(101L), anyList())).thenReturn(List.of());
         MockMvcBuilders.standaloneSetup(controller).build()
                 .perform(post("/exchange/item/101/replace").header("cid", "137").header("uid", "ui")
                         .contentType("application/json")
-                        .content("[{\"fromUnit\":\"BOX\",\"toUnit\":\"PACK\",\"rate\":5,\"quantityStep\":1},{\"fromUnit\":\"BOX\",\"toUnit\":\"EA\",\"rate\":30,\"quantityStep\":1}]"))
+                        .content("[{\"fromUnit\":\"BOX\",\"toUnit\":\"PACK\",\"rate\":5,\"wholeQuantityOnly\":true},{\"fromUnit\":\"BOX\",\"toUnit\":\"EA\",\"rate\":30,\"wholeQuantityOnly\":true}]"))
                 .andExpect(status().isOk());
         verify(service).replaceConfiguration(argThat(c -> c.getCompanyId().equals(137L)), eq(101L), argThat(r ->
                 r.size() == 2 && r.get(0).getRate().compareTo(new BigDecimal("5")) == 0));

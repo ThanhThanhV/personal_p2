@@ -45,8 +45,7 @@ import java.util.stream.Stream;
 @Slf4j
 public class ItemExchangeService {
 
-    public static final BigDecimal DEFAULT_DECIMAL_STEP =
-            ItemExchangeConversionEngine.DEFAULT_DECIMAL_STEP;
+    public static final boolean DEFAULT_WHOLE_QUANTITY_ONLY = false;
 
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemExchangeHistoryRepo itemExchangeHistoryRepo;
@@ -663,8 +662,7 @@ public class ItemExchangeService {
                     ApplicationConstants.ValidationCode.item_exchange_multiple_base, item.getCode());
         }
 
-        BigDecimal requiredStep = Boolean.TRUE.equals(item.getSerialRequired())
-                ? BigDecimal.ONE : DEFAULT_DECIMAL_STEP;
+        boolean requiredWholeQuantity = Boolean.TRUE.equals(item.getSerialRequired());
         ItemExchange base;
         if (baseRows.isEmpty()) {
             ItemExchangeRequest request = ItemExchangeRequest.builder()
@@ -673,7 +671,7 @@ public class ItemExchangeService {
                     .fromUnit(baseUnit)
                     .toUnit(baseUnit)
                     .rate(BigDecimal.ONE)
-                    .quantityStep(requiredStep)
+                    .wholeQuantityOnly(requiredWholeQuantity)
                     .lock(true)
                     .build();
             base = itemExchangeRepo.save(ItemExchange.of(context, item, request));
@@ -687,14 +685,13 @@ public class ItemExchangeService {
             }
             boolean changed = !Boolean.TRUE.equals(base.getLock())
                     || !Objects.equals(base.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
-                    || base.getQuantityStep() == null
-                    || (Boolean.TRUE.equals(item.getSerialRequired())
-                    && base.getQuantityStep().compareTo(BigDecimal.ONE) != 0);
+                    || base.getWholeQuantityOnly() == null
+                    || (requiredWholeQuantity && !Boolean.TRUE.equals(base.getWholeQuantityOnly()));
             if (changed) {
                 base.setLock(true);
                 base.setStatus(ApplicationConstants.ENTITY_ACTIVE);
-                if (base.getQuantityStep() == null || Boolean.TRUE.equals(item.getSerialRequired())) {
-                    base.setQuantityStep(requiredStep);
+                if (base.getWholeQuantityOnly() == null || Boolean.TRUE.equals(item.getSerialRequired())) {
+                    base.setWholeQuantityOnly(requiredWholeQuantity);
                 }
                 base.setUpdateBy(context.getRequester());
                 base.setModifiedDate(context.getRequestTime());
@@ -705,9 +702,8 @@ public class ItemExchangeService {
 
         if (Boolean.TRUE.equals(item.getSerialRequired())) {
             for (ItemExchange exchange : exchanges) {
-                if (exchange.getQuantityStep() == null
-                        || exchange.getQuantityStep().compareTo(BigDecimal.ONE) != 0) {
-                    exchange.setQuantityStep(BigDecimal.ONE);
+                if (!Boolean.TRUE.equals(exchange.getWholeQuantityOnly())) {
+                    exchange.setWholeQuantityOnly(true);
                     exchange.setUpdateBy(context.getRequester());
                     exchange.setModifiedDate(context.getRequestTime());
                     ItemExchange saved = itemExchangeRepo.save(exchange);
@@ -760,8 +756,7 @@ public class ItemExchangeService {
                         ApplicationConstants.ValidationCode.item_exchange_multiple_base, item.getCode());
             }
 
-            BigDecimal requiredStep = Boolean.TRUE.equals(item.getSerialRequired())
-                    ? BigDecimal.ONE : DEFAULT_DECIMAL_STEP;
+            boolean requiredWholeQuantity = Boolean.TRUE.equals(item.getSerialRequired());
             if (baseRows.isEmpty()) {
                 ItemExchangeRequest request = ItemExchangeRequest.builder()
                         .itemId(item.getId())
@@ -769,7 +764,7 @@ public class ItemExchangeService {
                         .fromUnit(baseUnit)
                         .toUnit(baseUnit)
                         .rate(BigDecimal.ONE)
-                        .quantityStep(requiredStep)
+                        .wholeQuantityOnly(requiredWholeQuantity)
                         .lock(true)
                         .build();
                 ItemExchange created = ItemExchange.of(context, item, request);
@@ -782,13 +777,12 @@ public class ItemExchangeService {
                 }
                 if (!Boolean.TRUE.equals(base.getLock())
                         || !Objects.equals(base.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
-                        || base.getQuantityStep() == null
-                        || (Boolean.TRUE.equals(item.getSerialRequired())
-                        && base.getQuantityStep().compareTo(BigDecimal.ONE) != 0)) {
+                        || base.getWholeQuantityOnly() == null
+                        || (requiredWholeQuantity && !Boolean.TRUE.equals(base.getWholeQuantityOnly()))) {
                     base.setLock(true);
                     base.setStatus(ApplicationConstants.ENTITY_ACTIVE);
-                    if (base.getQuantityStep() == null || Boolean.TRUE.equals(item.getSerialRequired())) {
-                        base.setQuantityStep(requiredStep);
+                    if (base.getWholeQuantityOnly() == null || Boolean.TRUE.equals(item.getSerialRequired())) {
+                        base.setWholeQuantityOnly(requiredWholeQuantity);
                     }
                     base.setUpdateBy(context.getRequester());
                     base.setModifiedDate(context.getRequestTime());
@@ -798,9 +792,8 @@ public class ItemExchangeService {
 
             if (Boolean.TRUE.equals(item.getSerialRequired())) {
                 for (ItemExchange exchange : exchanges) {
-                    if (exchange.getQuantityStep() == null
-                            || exchange.getQuantityStep().compareTo(BigDecimal.ONE) != 0) {
-                        exchange.setQuantityStep(BigDecimal.ONE);
+                    if (!Boolean.TRUE.equals(exchange.getWholeQuantityOnly())) {
+                        exchange.setWholeQuantityOnly(true);
                         exchange.setUpdateBy(context.getRequester());
                         exchange.setModifiedDate(context.getRequestTime());
                         changedById.put(exchange.getId(), exchange);
@@ -952,19 +945,12 @@ public class ItemExchangeService {
                 && request.getRate().compareTo(BigDecimal.ONE) != 0) {
             throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_identity_rate_invalid);
         }
-        BigDecimal requestedStep = request.getQuantityStep();
-        if (serialRequired && requestedStep != null
-                && requestedStep.compareTo(BigDecimal.ONE) != 0) {
+        if (serialRequired && Boolean.FALSE.equals(request.getWholeQuantityOnly())) {
             throw exchangeError(
-                    ApplicationConstants.ValidationCode.item_exchange_serial_step_invalid,
-                    requestedStep.toPlainString());
+                    ApplicationConstants.ValidationCode.item_exchange_serial_decimal_invalid);
         }
-        BigDecimal step = serialRequired ? BigDecimal.ONE
-                : Optional.ofNullable(requestedStep).orElse(DEFAULT_DECIMAL_STEP);
-        if (step.compareTo(BigDecimal.ZERO) <= 0) {
-            throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_step_positive);
-        }
-        request.setQuantityStep(step);
+        request.setWholeQuantityOnly(serialRequired
+                || Boolean.TRUE.equals(request.getWholeQuantityOnly()));
     }
 
     private void protectLockedExchange(ItemExchange existing, Long requestedItemId, ItemExchangeRequest request) {
@@ -985,8 +971,8 @@ public class ItemExchangeService {
                 .equals(exchangeKey(request.getFromUnit(), request.getToUnit()))
                 && exchange.getRate() != null
                 && exchange.getRate().compareTo(request.getRate()) == 0
-                && exchange.getQuantityStep() != null
-                && exchange.getQuantityStep().compareTo(request.getQuantityStep()) == 0
+                && Objects.equals(Boolean.TRUE.equals(exchange.getWholeQuantityOnly()),
+                Boolean.TRUE.equals(request.getWholeQuantityOnly()))
                 && Objects.equals(Boolean.TRUE.equals(exchange.getLock()), Boolean.TRUE.equals(request.getLock()));
     }
 

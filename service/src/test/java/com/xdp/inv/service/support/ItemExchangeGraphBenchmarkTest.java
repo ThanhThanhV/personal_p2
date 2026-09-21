@@ -15,7 +15,7 @@ class ItemExchangeGraphBenchmarkTest {
         var rules = new ArrayList<ItemExchangeDTO>();
         for (int node = 0; node < 300; node++) {
             rules.add(ItemExchangeDTO.builder().fromUnit("U" + node).toUnit("U" + (node + 1))
-                    .rate(BigDecimal.ONE).quantityStep(BigDecimal.ONE).status(1).build());
+                    .rate(BigDecimal.ONE).wholeQuantityOnly(true).status(1).build());
         }
         var item = ItemDTO.builder().id(10L).unit("U0").exchanges(rules).build();
         for (int warmup = 0; warmup < 100; warmup++) ItemExchangeBidirectionalGraph.compile(item);

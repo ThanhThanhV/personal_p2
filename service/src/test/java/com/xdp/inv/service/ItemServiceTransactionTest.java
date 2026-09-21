@@ -158,8 +158,7 @@ class ItemServiceTransactionTest {
             assertThat(exchange.getFromUnit()).isEqualTo("EA");
             assertThat(exchange.getToUnit()).isEqualTo("EA");
             assertThat(exchange.getRate()).isEqualByComparingTo(BigDecimal.ONE);
-            assertThat(exchange.getQuantityStep())
-                    .isEqualByComparingTo(ItemExchangeService.DEFAULT_DECIMAL_STEP);
+            assertThat(exchange.getWholeQuantityOnly()).isFalse();
             assertThat(exchange.getLock()).isTrue();
         });
         verify(itemExchangeService).replaceForItem(
@@ -168,12 +167,12 @@ class ItemServiceTransactionTest {
     }
 
     @Test
-    void apiCreateForSerialDoesNotSilentlyCorrectExplicitInvalidStep() {
+    void apiCreateForSerialDoesNotSilentlyCorrectExplicitDecimalPolicy() {
         ItemExchangeRequest box = ItemExchangeRequest.builder()
                 .fromUnit(" box ")
                 .toUnit(" ea ")
                 .rate(new BigDecimal("10"))
-                .quantityStep(new BigDecimal("0.5"))
+                .wholeQuantityOnly(false)
                 .build();
         ItemRequest request = ItemRequest.builder()
                 .code("PHONE")
@@ -188,7 +187,7 @@ class ItemServiceTransactionTest {
         when(itemRepo.save(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new BusinessException(
                 com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode
-                        .item_exchange_serial_step_invalid, "0.5"))
+                        .item_exchange_serial_decimal_invalid))
                 .when(itemExchangeService).replaceForItem(
                         any(), any(Item.class), anyList(),
                         eq(ItemExchangeHistorySource.UI_API));
@@ -201,11 +200,11 @@ class ItemServiceTransactionTest {
         assertThat(request.getExchanges()).filteredOn(exchange ->
                         "BOX".equals(exchange.getFromUnit()))
                 .singleElement().satisfies(exchange ->
-                        assertThat(exchange.getQuantityStep()).isEqualByComparingTo("0.5"));
+                        assertThat(exchange.getWholeQuantityOnly()).isFalse());
         assertThat(request.getExchanges()).filteredOn(exchange ->
                         "EA".equals(exchange.getFromUnit()))
                 .singleElement().satisfies(exchange ->
-                        assertThat(exchange.getQuantityStep()).isEqualByComparingTo(BigDecimal.ONE));
+                        assertThat(exchange.getWholeQuantityOnly()).isTrue());
     }
 
     @Test
@@ -479,7 +478,7 @@ class ItemServiceTransactionTest {
         ItemExchangeRequest box = ItemExchangeRequest.builder()
                 .fromUnit("box").toUnit("ea")
                 .rate(new BigDecimal("10"))
-                .quantityStep(BigDecimal.ONE)
+                .wholeQuantityOnly(true)
                 .build();
         ItemRequest request = ItemRequest.builder()
                 .code("ITEM-01").name("Item").unit("EA")
@@ -492,7 +491,7 @@ class ItemServiceTransactionTest {
         when(itemExchangeService.replaceForItem(any(), eq(existing), anyList(), any()))
                 .thenReturn(List.of(ItemExchange.builder()
                         .id(501L).itemId(100L).fromUnit("BOX").toUnit("EA")
-                        .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE).build()));
+                        .rate(new BigDecimal("10")).wholeQuantityOnly(true).build()));
 
         service.update(RequestContext.of(10L, "api-user"), 100L, request);
 
@@ -518,12 +517,12 @@ class ItemServiceTransactionTest {
                 .id(501L).companyId(10L).itemId(100L)
                 .fromUnit("BOX").toUnit("EA")
                 .rate(new BigDecimal("10"))
-                .quantityStep(BigDecimal.ONE)
+                .wholeQuantityOnly(true)
                 .status(0).lock(false).build();
         ItemExchangeRequest imported = ItemExchangeRequest.builder()
                 .fromUnit("BOX").toUnit("EA")
                 .rate(new BigDecimal("12"))
-                .quantityStep(new BigDecimal("0.5"))
+                .wholeQuantityOnly(false)
                 .build();
         List<ItemExchange> changes = new ArrayList<>();
 
@@ -532,7 +531,7 @@ class ItemServiceTransactionTest {
 
         assertThat(changes).containsExactly(existing);
         assertThat(existing.getRate()).isEqualByComparingTo("12");
-        assertThat(existing.getQuantityStep()).isEqualByComparingTo("0.5");
+        assertThat(existing.getWholeQuantityOnly()).isFalse();
         assertThat(existing.getStatus()).isEqualTo(1);
         verifyNoInteractions(exchangeRepo);
     }
@@ -584,7 +583,7 @@ class ItemServiceTransactionTest {
                     && "EA".equals(base.getFromUnit())
                     && "EA".equals(base.getToUnit())
                     && base.getRate().compareTo(BigDecimal.ONE) == 0
-                    && base.getQuantityStep().compareTo(BigDecimal.ONE) == 0
+                    && Boolean.TRUE.equals(base.getWholeQuantityOnly())
                     && Boolean.TRUE.equals(base.getLock());
         }));
         verify(itemExchangeService).ensureBaseExchanges(

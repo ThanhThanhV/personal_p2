@@ -181,10 +181,8 @@ public class ItemService {
         exchanges.forEach(exchange -> {
             exchange.setFromUnit(CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()));
             exchange.setToUnit(CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()));
-            if (serialRequired && exchange.getQuantityStep() == null) {
-                exchange.setQuantityStep(BigDecimal.ONE);
-            } else if (exchange.getQuantityStep() == null) {
-                exchange.setQuantityStep(ItemExchangeService.DEFAULT_DECIMAL_STEP);
+            if (exchange.getWholeQuantityOnly() == null) {
+                exchange.setWholeQuantityOnly(serialRequired);
             }
         });
 
@@ -198,8 +196,7 @@ public class ItemService {
                     .fromUnit(unit)
                     .toUnit(unit)
                     .rate(BigDecimal.ONE)
-                    .quantityStep(serialRequired
-                            ? BigDecimal.ONE : ItemExchangeService.DEFAULT_DECIMAL_STEP)
+                    .wholeQuantityOnly(serialRequired)
                     .lock(true)
                     .build());
         } else {
@@ -208,9 +205,8 @@ public class ItemService {
                             && unit.equalsIgnoreCase(ex.getToUnit()))
                     .forEach(ex -> {
                         ex.setRate(BigDecimal.ONE);
-                        ex.setQuantityStep(Optional.ofNullable(ex.getQuantityStep())
-                                .orElse(serialRequired
-                                        ? BigDecimal.ONE : ItemExchangeService.DEFAULT_DECIMAL_STEP));
+                        ex.setWholeQuantityOnly(Optional.ofNullable(ex.getWholeQuantityOnly())
+                                .orElse(serialRequired));
                         ex.setLock(true);
                     });
         }
@@ -1336,8 +1332,8 @@ public class ItemService {
 
             boolean changed = exchange.getRate() == null
                     || exchange.getRate().compareTo(request.getRate()) != 0
-                    || exchange.getQuantityStep() == null
-                    || exchange.getQuantityStep().compareTo(request.getQuantityStep()) != 0
+                    || !Objects.equals(Boolean.TRUE.equals(exchange.getWholeQuantityOnly()),
+                    Boolean.TRUE.equals(request.getWholeQuantityOnly()))
                     || !Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
                     || (Boolean.TRUE.equals(request.getLock()) && !Boolean.TRUE.equals(exchange.getLock()));
             if (!changed) {

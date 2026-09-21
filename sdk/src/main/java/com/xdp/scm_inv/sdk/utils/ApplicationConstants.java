@@ -1368,7 +1368,7 @@ public class ApplicationConstants extends Constants {
         item_exchange_request_required("6507", "item_exchange.validate.request.required", "item_exchange.validate.request.required"),
         item_exchange_rate_positive("6508", "item_exchange.validate.rate.positive", "item_exchange.validate.rate.positive"),
         item_exchange_identity_rate_invalid("6509", "item_exchange.validate.identity_rate.invalid", "item_exchange.validate.identity_rate.invalid"),
-        item_exchange_step_positive("6510", "item_exchange.validate.step.positive", "item_exchange.validate.step.positive"),
+        item_exchange_whole_quantity_conflict("6510", "item_exchange.validate.whole_quantity.conflict", "item_exchange.validate.whole_quantity.conflict"),
         // Quy doi don vi hang hoa - Quy doi goc
         item_exchange_locked_immutable("6511", "item_exchange.validate.locked.immutable", "item_exchange.validate.locked.immutable"),
         item_exchange_locked_disable("6512", "item_exchange.validate.locked.disable", "item_exchange.validate.locked.disable"),
@@ -1383,12 +1383,12 @@ public class ApplicationConstants extends Constants {
         item_exchange_path_ambiguous("6519", "item_exchange.validate.path.ambiguous", "item_exchange.validate.path.ambiguous"),
         // Quy doi don vi hang hoa - Cap nhat cau hinh
         item_exchange_item_immutable("6520", "item_exchange.validate.item.immutable", "item_exchange.validate.item.immutable"),
-        item_exchange_quantity_step_mismatch("6522", "item_exchange.validate.quantity_step.mismatch", "item_exchange.validate.quantity_step.mismatch"),
+        item_exchange_whole_quantity_required("6522", "item_exchange.validate.whole_quantity.required", "item_exchange.validate.whole_quantity.required"),
         item_exchange_result_non_terminating("6523", "item_exchange.validate.result.non_terminating", "item_exchange.validate.result.non_terminating"),
         item_exchange_precision_exceeded("6524", "item_exchange.validate.precision.exceeded", "item_exchange.validate.precision.exceeded"),
         item_exchange_paging_invalid("6525", "item_exchange.validate.paging.invalid", "item_exchange.validate.paging.invalid"),
         item_exchange_sort_invalid("6526", "item_exchange.validate.sort.invalid", "item_exchange.validate.sort.invalid"),
-        item_exchange_serial_step_invalid("6527", "item_exchange.validate.serial_step.invalid", "item_exchange.validate.serial_step.invalid"),
+        item_exchange_serial_decimal_invalid("6527", "item_exchange.validate.serial_decimal.invalid", "item_exchange.validate.serial_decimal.invalid"),
         item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.missing", "item_exchange.validate.base_path.missing"),
 
         // Item Material

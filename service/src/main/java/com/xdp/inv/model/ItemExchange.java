@@ -55,9 +55,10 @@ public class ItemExchange extends PersistableEntity<Long> {
     @Schema(description = "Đơn vị đích đã chuẩn hóa", example = "EA")
     String toUnit;
 
-    @Column(nullable = false, precision = 38, scale = 12)
-    @Schema(description = "Bước số lượng được phép nhập", example = "1")
-    BigDecimal quantityStep;
+    @Builder.Default
+    @Column(nullable = false)
+    @Schema(description = "Chỉ cho phép nhập số lượng nguyên theo đơn vị nguồn", example = "false")
+    Boolean wholeQuantityOnly = false;
 
     @Builder.Default
     @Schema(description = "Rule bị khóa; base identity luôn được khóa", example = "false")
@@ -78,7 +79,7 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .status(Constants.ENTITY_ACTIVE)
                 .itemId(item.getId())
                 .rate(request.getRate())
-                .quantityStep(request.getQuantityStep())
+                .wholeQuantityOnly(request.getWholeQuantityOnly())
                 .fromUnit(CodeValidator.validateAndNormalizeUnit(request.getFromUnit()))
                 .toUnit(CodeValidator.validateAndNormalizeUnit(request.getToUnit()))
                 .lock(request.getLock() != null ? request.getLock() : false)
@@ -89,7 +90,7 @@ public class ItemExchange extends PersistableEntity<Long> {
         this.setFromUnit(CodeValidator.validateAndNormalizeUnit(request.getFromUnit()));
         this.setToUnit(CodeValidator.validateAndNormalizeUnit(request.getToUnit()));
         this.setRate(request.getRate());
-        this.setQuantityStep(request.getQuantityStep());
+        this.setWholeQuantityOnly(request.getWholeQuantityOnly());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }
@@ -106,7 +107,7 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .companyId(companyId)
                 .itemId(itemId)
                 .rate(rate)
-                .quantityStep(quantityStep)
+                .wholeQuantityOnly(wholeQuantityOnly)
                 .fromUnit(fromUnit)
                 .toUnit(toUnit)
                 .lock(lock)

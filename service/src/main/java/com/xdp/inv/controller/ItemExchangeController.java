@@ -56,7 +56,7 @@ public class ItemExchangeController {
 
     @PostMapping
     @Operation(summary = "Tạo cấu hình quy đổi đơn vị",
-            description = "Tạo cạnh fromUnit → toUnit. Item serial luôn dùng quantityStep=1; "
+            description = "Tạo cạnh fromUnit → toUnit. Item serial luôn bắt buộc wholeQuantityOnly=true; "
                     + "rule đơn vị gốc do hệ thống tự tạo và khóa.",
             responses = @ApiResponse(responseCode = "200", description = "Cấu hình vừa tạo",
                     content = @Content(schema = @Schema(implementation = ItemExchangeDTO.class))))

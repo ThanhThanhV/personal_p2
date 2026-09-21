@@ -27,8 +27,6 @@ import java.util.stream.Collectors;
  */
 public final class ItemExchangeConversionEngine {
 
-    public static final BigDecimal DEFAULT_DECIMAL_STEP = new BigDecimal("0.000000000001");
-
     private ItemExchangeConversionEngine() {
     }
 
@@ -63,10 +61,10 @@ public final class ItemExchangeConversionEngine {
         }
 
         ConversionPath path = findShortestDirectedPath(itemReference, source, target, exchanges);
-        BigDecimal step = Boolean.TRUE.equals(item.getSerialRequired())
-                ? BigDecimal.ONE
-                : path.firstEdge().getQuantityStep();
-        validateQuantityStep(quantity, step);
+        validateWholeQuantity(
+                quantity,
+                Boolean.TRUE.equals(path.firstEdge().getWholeQuantityOnly()),
+                Boolean.TRUE.equals(item.getSerialRequired()));
 
         BigDecimal converted = quantity.multiply(path.factor());
         if (Boolean.TRUE.equals(item.getSerialRequired()) && hasFraction(converted)) {
@@ -112,10 +110,10 @@ public final class ItemExchangeConversionEngine {
                 .findFirst()
                 .orElse(null);
         if (identity != null) {
-            validateQuantityStep(
+            validateWholeQuantity(
                     quantity,
-                    Boolean.TRUE.equals(item.getSerialRequired())
-                            ? BigDecimal.ONE : identity.getQuantityStep());
+                    Boolean.TRUE.equals(identity.getWholeQuantityOnly()),
+                    Boolean.TRUE.equals(item.getSerialRequired()));
         }
 
         Set<String> targets = exchanges.stream()
@@ -138,10 +136,10 @@ public final class ItemExchangeConversionEngine {
                         sourceUnit,
                         target,
                         exchanges);
-                validateQuantityStep(
+                validateWholeQuantity(
                         quantity,
-                        Boolean.TRUE.equals(item.getSerialRequired())
-                                ? BigDecimal.ONE : path.firstEdge().getQuantityStep());
+                        Boolean.TRUE.equals(path.firstEdge().getWholeQuantityOnly()),
+                        Boolean.TRUE.equals(item.getSerialRequired()));
                 result.put(target, quantity.multiply(path.factor()));
             } catch (BusinessException exception) {
                 if (Objects.equals(
@@ -240,12 +238,22 @@ public final class ItemExchangeConversionEngine {
                 && Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE);
     }
 
-    private static void validateQuantityStep(BigDecimal quantity, BigDecimal configuredStep) {
-        BigDecimal step = configuredStep == null ? DEFAULT_DECIMAL_STEP : configuredStep;
-        if (step.compareTo(BigDecimal.ZERO) <= 0
-                || quantity.remainder(step).compareTo(BigDecimal.ZERO) != 0) {
+    private static void validateWholeQuantity(
+            BigDecimal quantity,
+            boolean wholeQuantityOnly,
+            boolean serialRequired
+    ) {
+        if (!hasFraction(quantity)) {
+            return;
+        }
+        if (serialRequired) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.item_exchange_quantity_step_mismatch, quantity.toPlainString(), step.toPlainString());
+                    ApplicationConstants.ValidationCode.serial_validate_invalid_quantity_integer);
+        }
+        if (wholeQuantityOnly) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_exchange_whole_quantity_required,
+                    quantity.toPlainString());
         }
     }
 

@@ -18,18 +18,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class ItemExchangeMessageContractTest {
     @Test void conversionErrorsHaveSpecificCodesAndResolvableMessagesInAllSupportedLocales() throws Exception {
         var graph = ItemExchangeBidirectionalGraph.compile(item("3"));
-        var step = assertThrows(BusinessException.class, () -> graph.convert("BOX", "EA", new BigDecimal("0.5")));
+        var wholeQuantity = assertThrows(BusinessException.class, () -> graph.convert("BOX", "EA", new BigDecimal("0.5")));
         var repeating = assertThrows(BusinessException.class, () -> graph.convert("EA", "BOX", BigDecimal.ONE));
         var precision = assertThrows(BusinessException.class, () -> ItemExchangeBidirectionalGraph.compile(item("0.0000000000001")));
-        assertThat(step.getCode()).isEqualTo("6522");
-        assertThat(step.getArgs()).containsExactly("0.5", "1");
+        assertThat(wholeQuantity.getCode()).isEqualTo("6522");
+        assertThat(wholeQuantity.getArgs()).containsExactly("0.5");
         assertThat(repeating.getCode()).isEqualTo("6523");
         assertThat(repeating.getArgs()).containsExactly("1", "EA", "BOX");
         assertThat(precision.getCode()).isEqualTo("6524");
         assertThat(precision.getArgs()).containsExactly("0.0000000000001");
         for (String language : List.of("message.properties", "message_vi.properties", "message_lo.properties")) {
             var messages = messages(language);
-            assertResolved(messages, "item_exchange.validate.quantity_step.mismatch", step);
+            assertResolved(messages, "item_exchange.validate.whole_quantity.required", wholeQuantity);
             assertResolved(messages, "item_exchange.validate.result.non_terminating", repeating);
             assertResolved(messages, "item_exchange.validate.precision.exceeded", precision);
             assertThat(new MessageFormat(messages.getProperty("item_exchange.validate.precision.exceeded"), Locale.ROOT)
@@ -40,7 +40,7 @@ class ItemExchangeMessageContractTest {
         var directed = assertThrows(BusinessException.class, () -> ItemExchangeConversionEngine.convert(
                 10L, "BOX", "EA", new BigDecimal("0.5"), item("3")));
         assertThat(directed.getCode()).isEqualTo("6522");
-        assertThat(directed.getArgs()).containsExactly("0.5", "1");
+        assertThat(directed.getArgs()).containsExactly("0.5");
     }
 
     @Test void everyExchangeMessageIsCompleteInEnglishVietnameseAndLao() throws Exception {
@@ -145,6 +145,6 @@ class ItemExchangeMessageContractTest {
     private static ItemDTO item(String rate) {
         return ItemDTO.builder().id(10L).unit("EA").serialRequired(false).exchanges(List.of(
                 ItemExchangeDTO.builder().fromUnit("BOX").toUnit("EA").rate(new BigDecimal(rate))
-                        .quantityStep(BigDecimal.ONE).status(1).build())).build();
+                        .wholeQuantityOnly(true).status(1).build())).build();
     }
 }
