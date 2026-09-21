@@ -168,7 +168,7 @@ class ItemServiceTransactionTest {
     }
 
     @Test
-    void apiCreateForSerialForcesEveryExchangeToIntegerStep() {
+    void apiCreateForSerialDoesNotSilentlyCorrectExplicitInvalidStep() {
         ItemExchangeRequest box = ItemExchangeRequest.builder()
                 .fromUnit(" box ")
                 .toUnit(" ea ")
@@ -186,14 +186,26 @@ class ItemServiceTransactionTest {
                 .build();
         when(itemRepo.findByCompanyIdAndCode(10L, "PHONE")).thenReturn(Optional.empty());
         when(itemRepo.save(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(new BusinessException(
+                com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode
+                        .item_exchange_serial_step_invalid, "0.5"))
+                .when(itemExchangeService).replaceForItem(
+                        any(), any(Item.class), anyList(),
+                        eq(ItemExchangeHistorySource.UI_API));
 
-        service.create(RequestContext.of(10L, "api-user"), request);
+        assertThatThrownBy(() -> service.create(
+                RequestContext.of(10L, "api-user"), request))
+                .isInstanceOf(BusinessException.class);
 
-        assertThat(request.getExchanges()).hasSize(2)
-                .allSatisfy(exchange -> assertThat(exchange.getQuantityStep())
-                        .isEqualByComparingTo(BigDecimal.ONE));
-        assertThat(request.getExchanges()).extracting(ItemExchangeRequest::getFromUnit)
-                .containsExactlyInAnyOrder("BOX", "EA");
+        assertThat(request.getExchanges()).hasSize(2);
+        assertThat(request.getExchanges()).filteredOn(exchange ->
+                        "BOX".equals(exchange.getFromUnit()))
+                .singleElement().satisfies(exchange ->
+                        assertThat(exchange.getQuantityStep()).isEqualByComparingTo("0.5"));
+        assertThat(request.getExchanges()).filteredOn(exchange ->
+                        "EA".equals(exchange.getFromUnit()))
+                .singleElement().satisfies(exchange ->
+                        assertThat(exchange.getQuantityStep()).isEqualByComparingTo(BigDecimal.ONE));
     }
 
     @Test
