@@ -125,6 +125,32 @@ class AbstractBusinessHandlerUnitValidationTest {
         assertThat(handler.processed).isTrue();
     }
 
+    @Test
+    void shouldUseItemBaseUnitWhenDirectTransactionOmitsUnit() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+        ReflectionTestUtils.setField(handler, "quantityPolicyService", exchangeService);
+        InvTransactionDTO row = validRow(null);
+        ItemDTO item = ItemDTO.builder().id(20L).code("ITEM01").unit(" ea ").build();
+        RefTransactionResponse response = new RefTransactionResponse();
+        response.setItemDTOMap(Map.of("ITEM01", item));
+        when(exchangeService.convertQuantity(
+                20L, "EA", "EA", BigDecimal.ONE, item))
+                .thenReturn(BigDecimal.ONE);
+
+        InvHeader header = new InvHeader();
+        header.setTransaction("GR");
+        TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()
+                .transactions(List.of(row))
+                .build();
+        handler.processBusiness(null, header, request, response, new HashMap<>());
+
+        assertThat(row.getUnit()).isEqualTo("EA");
+        assertThat(row.getUnitBase()).isEqualTo("EA");
+        assertThat(row.getBaseQuantity()).isEqualByComparingTo("1");
+        assertThat(handler.processed).isTrue();
+    }
+
     private Map<Long, List<InfoMessageDTO>> process(
             TestBusinessHandler handler,
             InvTransactionDTO row,

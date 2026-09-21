@@ -49,6 +49,19 @@ class AbstractImportHandlerUnitValidationTest {
     }
 
     @Test
+    void shouldUseItemBaseUnitWhenImportOmitsUnit() {
+        ExposedImportHandler handler = new ExposedImportHandler();
+        InvTransactionDTO row = validRow(null);
+        ImportErrors errors = new ImportErrors();
+
+        handler.validate(row, references(), errors);
+
+        assertThat(row.getUnit()).isEqualTo("KG");
+        assertThat(row.getUnitBase()).isEqualTo("KG");
+        assertThat(unitErrors(errors, row.getCheckId())).isEmpty();
+    }
+
+    @Test
     void importRoutesSerialLifecycleForReceiptIssueAndTransfer() {
         ExposedImportHandler handler = new ExposedImportHandler();
         SerialFacade facade = mock(SerialFacade.class);
