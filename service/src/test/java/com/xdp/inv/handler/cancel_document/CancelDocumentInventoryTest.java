@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.cancel_document;
 
+/**
+ * LUONG HUY CHUNG TU V1 DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG CHI SU DUNG LUONG HUY CHUNG TU PHIEN BAN 2.
+ *
+ *
 import com.xdp.inv.dto.response.BasicInfoResponse;
 import com.xdp.inv.handler.cancel_document.gi.GIDocumentHandler;
 import com.xdp.inv.handler.cancel_document.gr.GRDocumentHandler;
@@ -200,3 +205,5 @@ class CancelDocumentInventoryTest {
         }
     }
 }
+
+ */

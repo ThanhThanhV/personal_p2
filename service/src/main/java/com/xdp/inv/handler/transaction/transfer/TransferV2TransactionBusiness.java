@@ -462,9 +462,6 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             String toUnit = CodeValidator.normalizeUnit(exchange.getToUnit());
             graph.computeIfAbsent(fromUnit, ignored -> new ArrayList<>())
                     .add(new UnitEdge(toUnit, exchange.getRate()));
-            graph.computeIfAbsent(toUnit, ignored -> new ArrayList<>())
-                    .add(new UnitEdge(fromUnit,
-                            BigDecimal.ONE.divide(exchange.getRate(), MathContext.DECIMAL128)));
         }
 
         Map<String, BigDecimal> converted = new HashMap<>();

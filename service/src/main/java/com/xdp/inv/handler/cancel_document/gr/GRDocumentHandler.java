@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.cancel_document.gr;
 
+/**
+ * LUONG HUY CHUNG TU V1 DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG CHI SU DUNG LUONG HUY CHUNG TU PHIEN BAN 2.
+ *
+ *
 import com.xdp.inv.dto.response.BasicInfoResponse;
 import com.xdp.inv.handler.cancel_document.AbstractDocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentResult;
@@ -31,7 +36,7 @@ import java.util.stream.Collectors;
 
 /**
  * @deprecated Luồng hủy GR cũ tính theo snapshot/code. Dùng {@link GRDocumentHandlerV2}.
- */
+ * /
 @Slf4j
 @Deprecated
 public class GRDocumentHandler extends AbstractDocumentHandler {
@@ -104,13 +109,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             );
         }
 
-        BigDecimal baseQty = Objects.equals(itemDTO.getUnit(), invTransactionDTO.getUnit())
-                ? invTransactionDTO.getQuantity()
-                : getItemExchangeService()
-                .convertQuantity(
-                        context, invTransactionDTO.getItemCode(), invTransactionDTO.getUnit(),
-                        itemDTO.getUnit(), invTransactionDTO.getQuantity()
-                );
+        BigDecimal baseQty = resolveHistoricalBaseQuantity(
+                context, invTransactionDTO, itemDTO.getUnit());
 
         if (MapUtils.safe(lot.getAvailable()).compareTo(baseQty) < 0) {
             throw new BusinessException(
@@ -196,7 +196,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     /**
      * Hủy GR ở Layer 2 chỉ hợp lệ khi chưa cất hàng. Task chưa thực hiện được đóng
      * trước, sau đó hoàn tồn tại vị trí nhận bằng đúng các dòng của phiếu hủy.
-     */
+     * /
     private void prepareWarehouseLogisticsCancellation(
             RequestContext context,
             List<InvHeaderDTO> headers,
@@ -269,20 +269,20 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         .flatMap(List::stream)
                         .map(ItemSiteHistoryDTO::getInvHeaderId)
                         .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());*/
+                        .collect(Collectors.toSet());* /
 
         // Chi query khi thuc su co du lieu
         /*List<InvTransactionDTO> refTransactions = ObjectUtils.isNotEmpty(historyHeaderIds)
                 ? invTransactionRepo
                 .findByHeaderIds(context.getCompanyId(), historyHeaderIds)
                 .toList()
-                : Collections.emptyList();*/
+                : Collections.emptyList();* /
 
         /*Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap =
                 lotTransactionRepo.findTransactionByLotIds(context.getCompanyId(), resp.getLotIds())
                         .collect(Collectors.groupingBy(
                                 LotTransactionDTO::getInvTransactionId
-                        ));*/
+                        ));* /
 
 
         // resp.setRefTransactions(refTransactions);
@@ -507,7 +507,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 result.getItemSiteHistories().add(history);
             }
         }
-    }*/
+    }* /
 
     protected void recalculateItemSite(
             RequestContext context,
@@ -616,3 +616,5 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     }
 
 }
+
+ */

@@ -36,7 +36,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "id", "code", "inv_header_id", "lot_id", "use_manual_lot", "selected_lot_catalog_id",
             "item_id", "pricing_method", "site_id", "warehouse_id",
             "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
-            "ref_id", "ref_code", "ref_header_code", "quantity", "unit", "item_packaging_id",
+            "ref_id", "ref_code", "ref_header_code", "quantity", "unit", "base_quantity", "base_unit", "item_packaging_id",
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
             "adjust_diff_amount", "state", "description"
     );
@@ -66,7 +66,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 pricing_method = COALESCE(?, pricing_method), \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, \s
                 location_id = ?, to_site_id = ?, to_warehouse_id = ?, to_location_id = ?, location_path = ?, location_type = ?, \s
-                ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?,
+                ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?, base_quantity = ?, base_unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
                 standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -227,6 +227,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getRefHeaderCode()),
                 dto.getQuantity(),
                 DbSanitizer.clean(dto.getUnit()),
+                dto.getBaseQuantity(),
+                DbSanitizer.clean(dto.getUnitBase()),
                 dto.getItemPackagingId(),
                 DbSanitizer.clean(dto.getPackagingCode()),
                 DbSanitizer.clean(dto.getPackagingBarcode()),
@@ -269,6 +271,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getRefHeaderCode()),
                 dto.getQuantity(),
                 DbSanitizer.clean(dto.getUnit()),
+                dto.getBaseQuantity(),
+                DbSanitizer.clean(dto.getUnitBase()),
                 dto.getItemPackagingId(),
                 DbSanitizer.clean(dto.getPackagingCode()),
                 DbSanitizer.clean(dto.getPackagingBarcode()),

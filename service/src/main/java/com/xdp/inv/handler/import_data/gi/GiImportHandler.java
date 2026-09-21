@@ -44,13 +44,10 @@ public class GiImportHandler extends AbstractImportHandler {
                 transaction.getPricingMethod());
 
         // Quy doi sang don vi co ban
-        BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal baseQuantity = Optional.ofNullable(transaction.getBaseQuantity())
+                .orElseGet(() -> Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO));
         String baseUnit = transaction.getUnitBase();
-        String unit = transaction.getUnit();
         BigDecimal quantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
-        if (!Objects.equals(transaction.getUnit(), transaction.getUnitBase()) && ObjectUtils.isNotEmpty(baseQuantity)) {
-            baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemCode(), unit, baseUnit, quantity);
-        }
         transaction.setUnitBase(baseUnit);
 
         if (ObjectUtils.isNotEmpty(quantity)

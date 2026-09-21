@@ -1,9 +1,13 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.md.ItemSyncRequest;
+import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.model.ItemExchangeHistory;
 import com.xdp.inv.model.ItemStandardCostHistory;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
@@ -12,8 +16,11 @@ import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +57,8 @@ class ItemServiceTransactionTest {
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final RedisLockService redisLockService = mock(RedisLockService.class);
     private final CommonSyncErrorLogRepo commonSyncErrorLogRepo = mock(CommonSyncErrorLogRepo.class);
+    private final ItemExchangeService itemExchangeService = mock(ItemExchangeService.class);
+    private final UnitSharedService unitSharedService = mock(UnitSharedService.class);
     private final ItemService service = new ItemService(
             itemRepo,
             itemStandardCostHistoryRepo,
@@ -60,10 +70,10 @@ class ItemServiceTransactionTest {
             mock(ItemAttributeService.class),
             itemExchangeRepo,
             mock(ItemWarehouseRepo.class),
-            mock(ItemExchangeService.class),
+            itemExchangeService,
             mock(SupportService.class),
             mock(EntityReferenceResolver.class),
-            mock(UnitSharedService.class),
+            unitSharedService,
             itemClient,
             mock(ItemCustomRepo.class),
             mock(ItemSiteCustomRepo.class),
@@ -75,6 +85,9 @@ class ItemServiceTransactionTest {
     @BeforeEach
     void setUp() {
         TransactionSynchronizationManager.initSynchronization();
+        when(unitSharedService.getUnitByCompany(anyLong())).thenReturn(Map.of(
+                "EA", mock(UnitInfo.class),
+                "BOX", mock(UnitInfo.class)));
     }
 
     @AfterEach
@@ -104,6 +117,8 @@ class ItemServiceTransactionTest {
         ordered.verify(itemRepo).findByCompanyIdAndCode(10L, "ITEM-01");
         ordered.verify(itemRepo).findByCompanyIdAndId(10L, 100L);
         ordered.verify(itemRepo).save(any(Item.class));
+        verify(itemExchangeService).ensureBaseExchange(
+                any(), any(Item.class), eq(ItemExchangeHistorySource.MD_SYNC));
         verifyNoInteractions(itemClient);
     }
 
@@ -123,6 +138,62 @@ class ItemServiceTransactionTest {
         verifyNoInteractions(itemClient);
         commitRegisteredSynchronizations();
         verify(itemClient).putCache(any(), any(List.class));
+    }
+
+    @Test
+    void apiCreateAlwaysAddsLockedBaseExchange() {
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01")
+                .name("Item")
+                .unit(" ea ")
+                .itemType("item")
+                .pricingMethod("FIFO")
+                .build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.empty());
+        when(itemRepo.save(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.create(RequestContext.of(10L, "api-user"), request);
+
+        assertThat(request.getExchanges()).singleElement().satisfies(exchange -> {
+            assertThat(exchange.getFromUnit()).isEqualTo("EA");
+            assertThat(exchange.getToUnit()).isEqualTo("EA");
+            assertThat(exchange.getRate()).isEqualByComparingTo(BigDecimal.ONE);
+            assertThat(exchange.getQuantityStep())
+                    .isEqualByComparingTo(ItemExchangeService.DEFAULT_DECIMAL_STEP);
+            assertThat(exchange.getLock()).isTrue();
+        });
+        verify(itemExchangeService).replaceForItem(
+                any(), any(Item.class), eq(request.getExchanges()),
+                eq(ItemExchangeHistorySource.UI_API));
+    }
+
+    @Test
+    void apiCreateForSerialForcesEveryExchangeToIntegerStep() {
+        ItemExchangeRequest box = ItemExchangeRequest.builder()
+                .fromUnit(" box ")
+                .toUnit(" ea ")
+                .rate(new BigDecimal("10"))
+                .quantityStep(new BigDecimal("0.5"))
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("PHONE")
+                .name("Phone")
+                .unit("EA")
+                .itemType("item")
+                .pricingMethod("FIFO")
+                .serialRequired(true)
+                .exchanges(List.of(box))
+                .build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "PHONE")).thenReturn(Optional.empty());
+        when(itemRepo.save(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.create(RequestContext.of(10L, "api-user"), request);
+
+        assertThat(request.getExchanges()).hasSize(2)
+                .allSatisfy(exchange -> assertThat(exchange.getQuantityStep())
+                        .isEqualByComparingTo(BigDecimal.ONE));
+        assertThat(request.getExchanges()).extracting(ItemExchangeRequest::getFromUnit)
+                .containsExactlyInAnyOrder("BOX", "EA");
     }
 
     @Test
@@ -211,6 +282,28 @@ class ItemServiceTransactionTest {
         assertThat(existing.getSerialRequired()).isFalse();
         assertThat(existing.getSerialSupplierRequired()).isFalse();
         verify(itemRepo).save(existing);
+        verifyNoInteractions(itemExchangeService);
+    }
+
+    @Test
+    void mdReplayOfExistingItemNeverCreatesOrUpdatesExchange() {
+        Item existing = Item.builder()
+                .id(100L).companyId(10L).code("ITEM-01").name("Item")
+                .unit("EA").status(1).build();
+        ItemSyncRequest request = newItemRequest();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L)))
+                .thenReturn(Stream.empty());
+        when(itemAttributeRepo.findByCompanyIdAndItemId(10L, 100L))
+                .thenReturn(Stream.empty());
+
+        service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request,
+                Set.of("id", "code", "name", "unit", "status"));
+
+        verify(itemRepo, never()).save(any(Item.class));
+        verifyNoInteractions(itemExchangeService);
     }
 
     @Test
@@ -361,7 +454,131 @@ class ItemServiceTransactionTest {
                 history.getOldStandardCost().compareTo(new BigDecimal("80")) == 0
                         && history.getNewStandardCost().compareTo(new BigDecimal("90")) == 0
                         && history.getSource() == ItemStandardCostHistory.Source.API_UPDATE));
+        verify(itemExchangeService).ensureBaseExchange(
+                any(), eq(existing), eq(ItemExchangeHistorySource.UI_API));
         verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void apiUpdateWithExchangesAddsBaseAndReplacesConfiguration() {
+        Item existing = Item.builder()
+                .id(100L).companyId(10L).code("ITEM-01").name("Item")
+                .unit("EA").pricingMethod("FIFO").build();
+        ItemExchangeRequest box = ItemExchangeRequest.builder()
+                .fromUnit("box").toUnit("ea")
+                .rate(new BigDecimal("10"))
+                .quantityStep(BigDecimal.ONE)
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01").name("Item").unit("EA")
+                .itemType("item").pricingMethod("FIFO")
+                .exchanges(List.of(box)).build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeService.replaceForItem(any(), eq(existing), anyList(), any()))
+                .thenReturn(List.of(ItemExchange.builder()
+                        .id(501L).itemId(100L).fromUnit("BOX").toUnit("EA")
+                        .rate(new BigDecimal("10")).quantityStep(BigDecimal.ONE).build()));
+
+        service.update(RequestContext.of(10L, "api-user"), 100L, request);
+
+        assertThat(request.getExchanges()).hasSize(2);
+        assertThat(request.getExchanges()).anySatisfy(base -> {
+            assertThat(base.getFromUnit()).isEqualTo("EA");
+            assertThat(base.getToUnit()).isEqualTo("EA");
+            assertThat(base.getRate()).isEqualByComparingTo(BigDecimal.ONE);
+            assertThat(base.getLock()).isTrue();
+        });
+        verify(itemExchangeService).replaceForItem(
+                any(), eq(existing), eq(request.getExchanges()),
+                eq(ItemExchangeHistorySource.UI_API));
+        verify(itemExchangeService, never()).ensureBaseExchange(any(), any(), any());
+    }
+
+    @Test
+    void itemImportMergeUpdatesExistingExchangeWithoutRepositoryLookupPerRow() {
+        RequestContext context = RequestContext.of(10L, "import-user");
+        Item item = Item.builder()
+                .id(100L).companyId(10L).code("ITEM-01").unit("EA").build();
+        ItemExchange existing = ItemExchange.builder()
+                .id(501L).companyId(10L).itemId(100L)
+                .fromUnit("BOX").toUnit("EA")
+                .rate(new BigDecimal("10"))
+                .quantityStep(BigDecimal.ONE)
+                .status(0).lock(false).build();
+        ItemExchangeRequest imported = ItemExchangeRequest.builder()
+                .fromUnit("BOX").toUnit("EA")
+                .rate(new BigDecimal("12"))
+                .quantityStep(new BigDecimal("0.5"))
+                .build();
+        List<ItemExchange> changes = new ArrayList<>();
+
+        service.mergeImportedExchanges(
+                context, item, List.of(imported), List.of(existing), changes);
+
+        assertThat(changes).containsExactly(existing);
+        assertThat(existing.getRate()).isEqualByComparingTo("12");
+        assertThat(existing.getQuantityStep()).isEqualByComparingTo("0.5");
+        assertThat(existing.getStatus()).isEqualTo(1);
+        verifyNoInteractions(exchangeRepo);
+    }
+
+    @Test
+    void itemImportAlwaysPersistsDefaultSerialBaseExchange() {
+        CategoryDTO goodsType = CategoryDTO.builder()
+                .id(1L).code("PHONE").name("Phone").itemType("item").build();
+        CategoryDTO goodsGroup = CategoryDTO.builder()
+                .id(2L).code("DEVICE").name("Device").itemType("item").build();
+        ItemRequest request = ItemRequest.builder()
+                .id(1L)
+                .code("PHONE-01")
+                .name("Phone")
+                .goodsTypeId(1L)
+                .goodsGroupId(2L)
+                .unit(" ea ")
+                .pricingMethod("FIFO")
+                .serialRequired(true)
+                .build();
+        when(categoryService.getByIds(any(RequestContext.class), anySet()))
+                .thenReturn(List.of(goodsType, goodsGroup));
+        when(categoryService.getTypeAndCodesByMap(any(), anyString(), anySet()))
+                .thenReturn(Map.of());
+        when(unitSharedService.getUnitByCompany(10L))
+                .thenReturn(Map.of("EA", mock(UnitInfo.class)));
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(10L, Set.of("PHONE-01")))
+                .thenReturn(List.of());
+        when(itemRepo.findByCompanyIdAndCodeIn(10L, Set.of("PHONE-01")))
+                .thenReturn(List.of());
+        when(exchangeRepo.findByCompanyIdAndItemIdIn(10L, Set.of()))
+                .thenReturn(Stream.empty());
+        when(itemRepo.saveAll(anyCollection()))
+                .thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
+        when(exchangeRepo.saveAll(anyCollection()))
+                .thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
+
+        Map<String, Object> result = service.importItems(
+                RequestContext.of(10L, "import-user"), false, false, List.of(request));
+
+        assertThat(result).isEmpty();
+        verify(exchangeRepo).saveAll(argThat(exchanges -> {
+            var iterator = exchanges.iterator();
+            if (!iterator.hasNext()) {
+                return false;
+            }
+            ItemExchange base = iterator.next();
+            return !iterator.hasNext()
+                    && "EA".equals(base.getFromUnit())
+                    && "EA".equals(base.getToUnit())
+                    && base.getRate().compareTo(BigDecimal.ONE) == 0
+                    && base.getQuantityStep().compareTo(BigDecimal.ONE) == 0
+                    && Boolean.TRUE.equals(base.getLock());
+        }));
+        verify(itemExchangeService).ensureBaseExchanges(
+                any(), anyCollection(), eq(ItemExchangeHistorySource.ITEM_IMPORT));
+        verify(itemExchangeService).recordHistory(
+                any(), anyCollection(), eq(ItemExchangeHistorySource.ITEM_IMPORT));
     }
 
     @Test
@@ -541,8 +758,8 @@ class ItemServiceTransactionTest {
                 .build();
     }
 
-    private static ItemRepo.ItemLockIdentity lockIdentity(Long id, String code) {
-        return new ItemRepo.ItemLockIdentity() {
+    private static ItemLockIdentity lockIdentity(Long id, String code) {
+        return new ItemLockIdentity() {
             @Override
             public Long getId() {
                 return id;

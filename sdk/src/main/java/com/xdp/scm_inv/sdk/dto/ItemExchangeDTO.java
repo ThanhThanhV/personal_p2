@@ -14,38 +14,42 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-// Ty le quy doi
+@Schema(name = "ItemExchangeDTO", description = "Thông tin cấu hình quy đổi đơn vị của một Item")
 public class ItemExchangeDTO extends XDPBaseDTO {
 
-    @Schema(description = "Mã định danh (ID)")
+    @Schema(description = "ID cấu hình quy đổi", example = "9001")
     Long id;
 
-    @Schema(description = "Mã vật tư / hàng hóa")
+    @Schema(description = "Mã hàng hóa", example = "PHONE-A")
     String itemCode;
 
-    @Schema(description = "Internal item ID whose units are converted by this exchange rule; preferred over itemCode")
+    @Schema(description = "ID hàng hóa", example = "101")
     Long itemId;
 
-    @Schema(description = "Tỷ lệ/tỷ giá")
+    @Schema(description = "Số lượng đơn vị đích trên 1 đơn vị nguồn", example = "10")
     BigDecimal rate;
 
-    @Schema(description = "From unit")
+    @Schema(description = "Bước số lượng được phép nhập", example = "1")
+    BigDecimal quantityStep;
+
+    @Schema(description = "Đơn vị nguồn", example = "BOX")
     String fromUnit;
 
-    @Schema(description = "To unit")
+    @Schema(description = "Đơn vị đích", example = "EA")
     String toUnit;
 
     @Builder.Default
-    @Schema(description = "Lock")
+    @Schema(description = "Cấu hình bị khóa, không được xóa hoặc đổi invariant", example = "false")
     Boolean lock = false;
 
-    public ItemExchangeDTO(Long id, Long itemId, String itemCode, BigDecimal rate, String fromUnit, String toUnit, Boolean lock,
+    public ItemExchangeDTO(Long id, Long itemId, String itemCode, BigDecimal rate, BigDecimal quantityStep, String fromUnit, String toUnit, Boolean lock,
                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                            String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemId = itemId;
         this.itemCode = itemCode;
         this.rate = rate;
+        this.quantityStep = quantityStep;
         this.fromUnit = fromUnit;
         this.toUnit = toUnit;
         this.lock = lock;

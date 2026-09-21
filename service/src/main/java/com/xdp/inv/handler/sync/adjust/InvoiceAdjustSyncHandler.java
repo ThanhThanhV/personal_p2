@@ -7,7 +7,6 @@ import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.CoElementService;
-import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -37,7 +36,6 @@ import java.util.*;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
-    final ItemExchangeService itemExchangeService;
     final LotService lotService;
     final CoElementService coElementService;
     final SerialFacade serialFacade;
@@ -124,24 +122,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             transaction.setPricingMethod(itemDTO.getPricingMethod());
             transaction.setStandardCost(itemDTO.getStandardCost());
 
-            BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
-                    .orElse(BigDecimal.ZERO);
-
-            String baseUnit = transaction.getUnit();
-
-            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit())
-                    && baseQuantity.compareTo(BigDecimal.ZERO) > 0) {
-
-                baseQuantity = itemExchangeService.convertQuantity(
-                        context,
-                        transaction.getItemId(),
-                        transaction.getUnit(),
-                        itemDTO.getUnit(),
-                        baseQuantity
-                );
-
-                baseUnit = itemDTO.getUnit();
-            }
+            String baseUnit = transaction.getUnitBase();
+            BigDecimal baseQuantity = transaction.getBaseQuantity();
 
             lotService.processUpdateLotForInvoice(
                     context, transaction, baseUnit, baseQuantity, headerDTO,
