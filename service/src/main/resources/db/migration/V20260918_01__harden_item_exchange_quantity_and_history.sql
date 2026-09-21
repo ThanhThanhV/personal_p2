@@ -34,15 +34,6 @@ ALTER TABLE scm_inv_service.item_exchange
     ALTER COLUMN quantity_step SET NOT NULL,
     ALTER COLUMN quantity_step SET DEFAULT 0.000000000001;
 
-ALTER TABLE scm_inv_service.item_exchange
-    ADD CONSTRAINT item_exchange_rate_positive_chk CHECK (rate > 0),
-    ADD CONSTRAINT item_exchange_quantity_step_positive_chk CHECK (quantity_step > 0),
-    ADD CONSTRAINT item_exchange_from_unit_format_chk CHECK (from_unit ~ '^[A-Z0-9]+$'),
-    ADD CONSTRAINT item_exchange_to_unit_format_chk CHECK (to_unit ~ '^[A-Z0-9]+$'),
-    ADD CONSTRAINT item_exchange_identity_rate_chk CHECK (
-        UPPER(BTRIM(from_unit)) <> UPPER(BTRIM(to_unit)) OR rate = 1
-    );
-
 CREATE UNIQUE INDEX item_exchange_uq_company_item_units
     ON scm_inv_service.item_exchange (
         company_id,
