@@ -11,9 +11,11 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(description = "Thông tin xác thực dùng riêng cho các API migration có khả năng thay đổi dữ liệu")
 public abstract class MigrationKeyRequest {
 
-    @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED,
-            example = "vip.hieuboy")
+    @Schema(description = "Khóa bảo mật migration. Có thể truyền tại body hoặc query parameter key; "
+            + "nếu có cả hai thì giá trị trong body được ưu tiên",
+            example = "<migration-key>")
     private String key;
 }
