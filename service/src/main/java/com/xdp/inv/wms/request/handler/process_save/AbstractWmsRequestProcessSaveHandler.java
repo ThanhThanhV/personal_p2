@@ -2,14 +2,14 @@ package com.xdp.inv.wms.request.handler.process_save;
 
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.SiteService;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.request.dto.WmsReference;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
@@ -50,13 +50,13 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
     protected LotMasterRepo lotMasterRepo;
 
     @Autowired
-    protected ItemClient itemClient;
+    protected ItemService itemService;
 
     @Autowired
-    protected WarehouseClient warehouseClient;
+    protected WarehouseService warehouseService;
 
     @Autowired
-    protected SiteClient siteClient;
+    protected SiteService siteService;
 
     // --- TEMPLATE METHOD VALIDATION FLAGS (OVERRIDABLE BY SUBCLASSES) ---
     protected boolean isValidateItem() {
@@ -187,14 +187,21 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
 
             // 2. Validate Item & Unit
-            ItemDTO itemDTO = null;
-            if (lineDTO.getItemId() != null) itemDTO = reference.getItemMap().get(lineDTO.getItemId());
-            else if (StringUtils.isNotBlank(lineDTO.getItemCode()))
-                itemDTO = reference.getItemCodeMap().get(lineDTO.getItemCode());
+            // Use the business code when supplied, consistently with line enrichment.
+            ItemDTO itemDTO = StringUtils.isNotBlank(lineDTO.getItemCode())
+                    ? reference.getItemCodeMap().get(lineDTO.getItemCode())
+                    : reference.getItemMap().get(lineDTO.getItemId());
 
             if (isValidateItem() && itemDTO == null) {
                 handleInfoMessages(true, infoMessagesMap, lineId, "itemCode",
-                        ApplicationConstants.ValidationCode.wms_request_line_validate_not_found_item_code);
+                        ApplicationConstants.ValidationCode.wms_request_line_validate_not_found_item_code,
+                        lineDTO.getLineNo() != null ? lineDTO.getLineNo() : i + 1,
+                        StringUtils.isNotBlank(lineDTO.getItemCode()) ? lineDTO.getItemCode() : "-");
+            }
+
+            if (itemDTO != null) {
+                lineDTO.setItemId(itemDTO.getId());
+                lineDTO.setItemCode(itemDTO.getCode());
             }
 
             if (isValidateUnit() && itemDTO != null) {
@@ -336,16 +343,17 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
         WmsReference reference = new WmsReference();
 
         if (!itemIds.isEmpty()) {
-            Map<Long, ItemDTO> items = itemClient.getCacheByIds(context, itemIds);
+            // Validation must use this Inventory database, not cache presence or a remote environment.
+            Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
             if (items != null) {
-                reference.setItemMap(items);
+                reference.getItemMap().putAll(items);
                 items.values().forEach(i -> {
                     if (StringUtils.isNotBlank(i.getCode())) reference.getItemCodeMap().put(i.getCode(), i);
                 });
             }
         }
         if (!itemCodes.isEmpty()) {
-            Map<String, ItemDTO> itemsByCode = itemClient.getMapByCodes(context, itemCodes);
+            Map<String, ItemDTO> itemsByCode = itemService.findMapByCodes(context, itemCodes);
             if (itemsByCode != null) {
                 reference.getItemCodeMap().putAll(itemsByCode);
                 itemsByCode.values().forEach(i -> {
@@ -354,9 +362,9 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!warehouseIds.isEmpty()) {
-            Map<Long, WarehouseDTO> warehouses = warehouseClient.getCacheByIds(context, warehouseIds);
+            Map<Long, WarehouseDTO> warehouses = warehouseService.findMapByIds(context, warehouseIds);
             if (warehouses != null) {
-                reference.setWarehouseMap(warehouses);
+                reference.getWarehouseMap().putAll(warehouses);
                 warehouses.values().forEach(w -> {
                     if (StringUtils.isNotBlank(w.getCode())) reference.getWarehouseCodeMap().put(w.getCode(), w);
                     if (w.getSiteId() != null) siteIds.add(w.getSiteId());
@@ -364,7 +372,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!warehouseCodes.isEmpty()) {
-            Map<String, WarehouseDTO> whsByCode = warehouseClient.getMapByCodes(context, warehouseCodes);
+            Map<String, WarehouseDTO> whsByCode = warehouseService.findMapByCodes(context, warehouseCodes);
             if (whsByCode != null) {
                 reference.getWarehouseCodeMap().putAll(whsByCode);
                 whsByCode.values().forEach(w -> {
@@ -374,9 +382,9 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!siteIds.isEmpty()) {
-            Map<Long, SiteDTO> sites = siteClient.getCacheByIds(context, siteIds);
+            Map<Long, SiteDTO> sites = siteService.findMapByIds(context, siteIds);
             if (sites != null) {
-                reference.setSiteMap(sites);
+                reference.getSiteMap().putAll(sites);
                 sites.values().forEach(s -> {
                     if (StringUtils.isNotBlank(s.getCode())) reference.getSiteCodeMap().put(s.getCode(), s);
                 });
@@ -413,7 +421,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!siteCodes.isEmpty()) {
-            Map<String, SiteDTO> sitesByCode = siteClient.getMapByCodes(context, siteCodes);
+            Map<String, SiteDTO> sitesByCode = siteService.findMapByCodes(context, siteCodes);
             if (sitesByCode != null) {
                 reference.getSiteCodeMap().putAll(sitesByCode);
                 sitesByCode.values().forEach(site -> {
