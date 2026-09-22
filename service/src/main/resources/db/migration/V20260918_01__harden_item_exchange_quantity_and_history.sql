@@ -49,13 +49,13 @@ CREATE UNIQUE INDEX item_exchange_uq_company_item_units
         UPPER(BTRIM(to_unit))
     );
 
-CREATE TABLE scm_inv_service.item_exchange_history (
+CREATE TABLE IF NOT EXISTS scm_inv_service.item_exchange_history (
     id                  BIGINT PRIMARY KEY,
     company_id          BIGINT NOT NULL,
     item_exchange_id    BIGINT NOT NULL,
     item_id             BIGINT NOT NULL,
     rate                NUMERIC(38,12) NOT NULL,
-    whole_quantity_only  BOOLEAN NOT NULL,
+    whole_quantity_only  BOOLEAN,
     from_unit           VARCHAR(255) NOT NULL,
     to_unit             VARCHAR(255) NOT NULL,
     lock                BOOLEAN NOT NULL DEFAULT FALSE,
@@ -74,12 +74,25 @@ CREATE TABLE scm_inv_service.item_exchange_history (
     CONSTRAINT item_exchange_history_rate_positive_chk CHECK (rate > 0)
 );
 
--- Don dep cot cu neu schema lich su da duoc chuan bi thu cong truoc khi chay Flyway.
+-- Bang history co the da ton tai theo schema cu. Bo sung cot moi va chuyen du lieu
+-- quantity_step truoc khi xoa de khong lam mat chinh sach cua snapshot lich su.
 ALTER TABLE scm_inv_service.item_exchange_history
+    ADD COLUMN IF NOT EXISTS whole_quantity_only BOOLEAN;
+
+UPDATE scm_inv_service.item_exchange_history history
+SET whole_quantity_only = COALESCE(
+    (to_jsonb(history) ->> 'quantity_step')::NUMERIC > 0
+    AND MOD((to_jsonb(history) ->> 'quantity_step')::NUMERIC, 1) = 0,
+    FALSE
+)
+WHERE whole_quantity_only IS NULL;
+
+ALTER TABLE scm_inv_service.item_exchange_history
+    ALTER COLUMN whole_quantity_only SET NOT NULL,
     DROP COLUMN IF EXISTS quantity_step;
 
-CREATE INDEX item_exchange_history_item_idx
+CREATE INDEX IF NOT EXISTS item_exchange_history_item_idx
     ON scm_inv_service.item_exchange_history (company_id, item_id, create_date);
 
-CREATE INDEX item_exchange_history_exchange_idx
+CREATE INDEX IF NOT EXISTS item_exchange_history_exchange_idx
     ON scm_inv_service.item_exchange_history (company_id, item_exchange_id, create_date);

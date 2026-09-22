@@ -17,9 +17,11 @@ class ItemExchangePostgresMigrationSmokeTest {
                     sql.execute("SET LOCAL statement_timeout='30s'");
                     sql.execute("CREATE TEMP TABLE item(id bigint,company_id bigint,code text,unit text,serial_required boolean)");
                     sql.execute("CREATE TEMP TABLE item_exchange(id bigint PRIMARY KEY,company_id bigint,item_id bigint,rate numeric(38,6),quantity_step numeric(38,12),from_unit text,to_unit text,lock boolean,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
+                    sql.execute("CREATE TEMP TABLE item_exchange_history(id bigint PRIMARY KEY,company_id bigint,item_exchange_id bigint,item_id bigint,rate numeric(38,12),quantity_step numeric(38,12),from_unit text,to_unit text,lock boolean,change_source text,version bigint,status integer,create_by text,create_date timestamptz,update_by text,modified_date timestamptz)");
                     sql.execute("CREATE TEMP TABLE inv_transaction(id bigint PRIMARY KEY,quantity numeric(38,6),unit text)");
                     sql.execute("INSERT INTO pg_temp.item VALUES(1,137,'SERIAL-EA','EA',true),(2,137,'WEIGHT-KG','KG',false)");
                     sql.execute("INSERT INTO pg_temp.item_exchange(id,company_id,item_id,rate,quantity_step,from_unit,to_unit,lock,version,status) VALUES(10,137,1,10,0.5,'BOX','EA',false,0,1),(11,137,2,10,2,'BAG','KG',false,0,1)");
+                    sql.execute("INSERT INTO pg_temp.item_exchange_history(id,company_id,item_exchange_id,item_id,rate,quantity_step,from_unit,to_unit,lock,change_source,version,status) VALUES(1000,137,10,1,10,0.5,'BOX','EA',false,'UI_API',0,1)");
                     sql.execute("INSERT INTO pg_temp.inv_transaction VALUES(100,2,'BOX')");
 
                     for (String migration : java.util.List.of(
@@ -36,6 +38,7 @@ class ItemExchangePostgresMigrationSmokeTest {
                     assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE item_id=2 AND from_unit='BAG' AND whole_quantity_only IS TRUE")).isEqualTo(1);
                     assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange WHERE item_id=2 AND from_unit='KG' AND whole_quantity_only IS FALSE")).isEqualTo(1);
                     assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange_history")).isEqualTo(4);
+                    assertThat(count(sql, "SELECT count(*) FROM pg_temp.item_exchange_history WHERE id=1000 AND whole_quantity_only IS FALSE")).isEqualTo(1);
                     assertThat(count(sql, "SELECT count(*) FROM pg_temp.inv_transaction WHERE base_quantity IS NULL AND base_unit IS NULL")).isEqualTo(1);
                     assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='item_exchange' AND column_name='whole_quantity_only' AND data_type='boolean'")).isEqualTo(1);
                     assertThat(count(sql, "SELECT count(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%' AND table_name='item_exchange_history' AND column_name='whole_quantity_only' AND data_type='boolean'")).isEqualTo(1);

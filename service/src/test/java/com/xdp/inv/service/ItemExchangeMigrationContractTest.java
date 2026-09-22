@@ -24,7 +24,10 @@ class ItemExchangeMigrationContractTest {
         String backfill = Files.readString(BACKFILL);
 
         assertThat(phaseOne)
-                .contains("CREATE TABLE scm_inv_service.item_exchange_history")
+                .contains("CREATE TABLE IF NOT EXISTS scm_inv_service.item_exchange_history")
+                .contains("ADD COLUMN IF NOT EXISTS whole_quantity_only BOOLEAN")
+                .contains("ALTER COLUMN whole_quantity_only SET NOT NULL")
+                .contains("DROP COLUMN IF EXISTS quantity_step")
                 .doesNotContain("missing_base")
                 .doesNotContain("INSERT INTO scm_inv_service.item_exchange_history");
         assertThat(backfill)
