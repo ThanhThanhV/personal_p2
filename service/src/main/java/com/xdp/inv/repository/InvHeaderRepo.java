@@ -209,7 +209,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO(
                 ih.id, ih.code, ih.transType, ih.status, ih.transDate, ih.documentDate,
                 ih.productionOrderId,
-                it.itemId, i.code, i.name, it.quantity, it.unit, it.siteId, it.warehouseId
+                it.itemId, i.code, i.name, it.quantity, it.unit, it.siteId, it.warehouseId,
+                it.unitCost
             )
             FROM InvHeader ih
             JOIN InvTransaction it ON it.invHeaderId = ih.id AND it.companyId = ih.companyId
