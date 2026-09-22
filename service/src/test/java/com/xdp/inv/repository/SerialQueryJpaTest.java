@@ -46,7 +46,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        // H2 in-memory starts empty; create only, never issue DROP at startup/shutdown.
+        "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.flyway.enabled=false",
         "TZ=Asia/Ho_Chi_Minh"
 })

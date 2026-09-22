@@ -9,15 +9,17 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,19 +33,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /** Chạy SQL thật trên DB local in-memory cho đúng ví dụ company 137 / item / name. */
 class TextSanitizationMigrationDatabaseTest {
 
-    private DriverManagerDataSource dataSource;
+    private SingleConnectionDataSource dataSource;
     private NamedParameterJdbcTemplate jdbcTemplate;
     private ItemClient itemClient;
     private TextSanitizationMigrationService service;
 
     @BeforeEach
     void setUp() {
-        dataSource = new DriverManagerDataSource();
+        dataSource = new SingleConnectionDataSource();
+        dataSource.setSuppressClose(true);
         dataSource.setDriverClassName("org.h2.Driver");
-        dataSource.setUrl("jdbc:h2:mem:text_sanitization;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
+        // A fresh RAM database per test avoids destructive SQL to reset shared tables.
+        dataSource.setUrl("jdbc:h2:mem:text_sanitization_" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE");
         dataSource.setUsername("sa");
         jdbcTemplate = new NamedParameterJdbcTemplate(dataSource);
-        jdbcTemplate.getJdbcTemplate().execute("DROP ALL OBJECTS");
         jdbcTemplate.getJdbcTemplate().execute("CREATE SCHEMA scm_inv_service");
         jdbcTemplate.getJdbcTemplate().execute("""
                 CREATE TABLE scm_inv_service.item (
@@ -69,6 +73,13 @@ class TextSanitizationMigrationDatabaseTest {
                 mock(WarehouseClient.class),
                 mock(CategoryClient.class),
                 "scm_inv_service");
+    }
+
+    @AfterEach
+    void closeDatabase() {
+        if (dataSource != null) {
+            dataSource.destroy();
+        }
     }
 
     @Test
