@@ -21,6 +21,8 @@ class TextSanitizationEntityCatalogTest {
     void catalogCoversAllInventoryEntitiesAndPreservesLegacyValues() throws ClassNotFoundException {
         Set<String> tables = Arrays.stream(EntityType.values()).map(EntityType::getTableName)
                 .collect(Collectors.toSet());
+        // These entities are merged from the item-exchange/material branches in CI.
+        assertThat(tables).contains("item_exchange_history", "item_material");
         var scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
         var entities = scanner.findCandidateComponents("com.xdp.inv");

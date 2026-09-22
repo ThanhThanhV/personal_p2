@@ -694,7 +694,9 @@ public class ApplicationConstants extends Constants {
         wms_request_line("wms_request_line"),
         wms_task_line("wms_task_line"),
         wms_transfer_execution("wms_transfer_execution"),
-        workflow_config("workflow_config");
+        workflow_config("workflow_config"),
+        item_exchange_history("item_exchange_history"),
+        item_material("item_material");
 
         private final String value;
 
