@@ -7,6 +7,11 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.SiteService;
+import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.wms.request.dto.WmsOutboundSummaryDTO;
 import com.xdp.lib.dto.RequestContext;
@@ -32,6 +37,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class WmsEnrichmentServiceTest {
@@ -39,6 +45,9 @@ class WmsEnrichmentServiceTest {
     @Mock WarehouseLocationService warehouseLocationService;
 
     @Mock LotService lotService;
+    @Mock ItemService itemService;
+    @Mock SiteService siteService;
+    @Mock WarehouseService warehouseService;
 
     @Mock SiteClient siteClient;
 
@@ -61,6 +70,29 @@ class WmsEnrichmentServiceTest {
     @Mock CategoryRepo categoryRepo;
 
     @InjectMocks WmsEnrichmentService service;
+
+    @Test
+    void requestSaveUsesLocalMasterDataInsteadOfRemoteCache() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        WmsRequestLineDTO source = WmsRequestLineDTO.builder()
+                .itemId(999L).itemCode("ITEM-001").siteCode("SITE-HCM")
+                .warehouseCode("WH-HCM").build();
+        WmsRequestLine target = WmsRequestLine.builder().itemId(999L).build();
+        when(itemService.findMapByCodes(context, Set.of("ITEM-001"))).thenReturn(Map.of(
+                "ITEM-001", ItemDTO.builder().id(10L).code("ITEM-001").itemType("GOODS").build()));
+        when(siteService.findMapByCodes(context, Set.of("SITE-HCM"))).thenReturn(Map.of(
+                "SITE-HCM", SiteDTO.builder().id(20L).code("SITE-HCM").build()));
+        when(warehouseService.findMapByCodes(context, Set.of("WH-HCM"))).thenReturn(Map.of(
+                "WH-HCM", WarehouseDTO.builder().id(30L).code("WH-HCM").siteId(20L).build()));
+
+        service.enrichRequestLinesFromLineDTOs(context, List.of(target), List.of(source));
+
+        assertEquals(10L, target.getItemId());
+        assertEquals(20L, target.getSiteId());
+        assertEquals(30L, target.getWarehouseId());
+        assertEquals("GOODS", target.getItemType());
+        verifyNoInteractions(itemClient, siteClient, warehouseClient, categoryClient);
+    }
 
     @Test
     void enrichesAllMasterCodesFromIdsInBatch() {

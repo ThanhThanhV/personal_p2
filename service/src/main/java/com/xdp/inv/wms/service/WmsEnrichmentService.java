@@ -4,6 +4,9 @@ import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.SiteService;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.wms.request.dto.WmsMasterDataLineDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
@@ -33,6 +36,9 @@ public class WmsEnrichmentService {
 
     private final WarehouseLocationService warehouseLocationService;
     private final LotService lotService;
+    private final ItemService itemService;
+    private final SiteService siteService;
+    private final WarehouseService warehouseService;
 
     private final SiteClient siteClient;
     private final WarehouseClient warehouseClient;
@@ -262,9 +268,10 @@ public class WmsEnrichmentService {
             if (StringUtils.isNotEmpty(source.getLotCode())) lotCodes.add(source.getLotCode());
         }
 
-        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemClient.getMapByCodes(context, itemCodes);
-        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : siteClient.getMapByCodes(context, siteCodes);
-        Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty() ? Map.of() : warehouseClient.getMapByCodes(context, warehouseCodes);
+        // Resolve against the same local master data used by request validation.
+        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemService.findMapByCodes(context, itemCodes);
+        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : siteService.findMapByCodes(context, siteCodes);
+        Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty() ? Map.of() : warehouseService.findMapByCodes(context, warehouseCodes);
         Map<String, WarehouseResponse> locationMap = locationCodes.isEmpty() ? Map.of() :
                 warehouseLocationService.findWarehouseByCodes(context, locationCodes)
                         .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()));
@@ -340,14 +347,14 @@ public class WmsEnrichmentService {
             }
         }
 
-        // Fallback for any lines where itemType is still missing: query ItemDTO and CategoryDTO cache clients
+        // ID-only input must also be enriched from the local Inventory database.
         Set<Long> missingTypeItemIds = targets.stream()
                 .filter(t -> StringUtils.isBlank(t.getItemType()) && t.getItemId() != null)
                 .map(WmsRequestLine::getItemId)
                 .collect(Collectors.toSet());
 
         if (!missingTypeItemIds.isEmpty()) {
-            Map<Long, ItemDTO> itemsMap = itemClient.getMapByID(context, missingTypeItemIds);
+            Map<Long, ItemDTO> itemsMap = itemService.findMapByIds(context, missingTypeItemIds);
 
             Set<Long> goodsTypeIds = itemsMap.values().stream()
                     .map(ItemDTO::getGoodsTypeId)
