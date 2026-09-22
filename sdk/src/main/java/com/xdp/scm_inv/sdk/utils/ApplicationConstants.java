@@ -631,12 +631,82 @@ public class ApplicationConstants extends Constants {
         serial("serial"), // Serial
         wms_request_header("wms_request_header"),
         inv_request_header("wms_request_header"), // Phieu yeu cau nhap kho
-        wms_task("wms_task"); // Logistical Task WMS
+        wms_task("wms_task"), // Logistical Task WMS
+        attribute_define("attribute_define"),
+        average_update_history("average_update_history"),
+        category("category"),
+        co_element("co_element"),
+        code_generator("code_generator"),
+        common_sync_error_log("common_sync_error_log"),
+        config("config"),
+        do_details("do_details"),
+        do_header("do_header"),
+        do_header_log("do_header_log"),
+        do_payment("do_payment"),
+        inv_accounting("inv_accounting"),
+        inv_audit_detail("inv_audit_detail"),
+        inv_ref_usage("inv_ref_usage"),
+        involve("involve"),
+        item_attribute("item_attribute"),
+        item_exchange("item_exchange"),
+        item_location("item_location"),
+        item_location_history("item_location_history"),
+        item_packaging("item_packaging"),
+        item_site("item_site"),
+        item_site_history("item_site_history"),
+        item_standard_cost_history("item_standard_cost_history"),
+        item_warehouse("item_warehouse"),
+        item_warehouse_allocation("item_warehouse_allocation"),
+        item_warehouse_history("item_warehouse_history"),
+        job_execution_log("job_execution_log"),
+        log_sync_data("log_sync_data"),
+        lot_binding("lot_binding"),
+        lot_catalog("lot_catalog"),
+        lot_history("lot_history"),
+        lot_master("lot_master"),
+        lot_transaction("lot_transaction"),
+        period_stats("period_stats"),
+        po_receiving_balance("po_receiving_balance"),
+        pricing_config("pricing_config"),
+        pricing_config_method("pricing_config_method"),
+        pricing_period_balance("pricing_period_balance"),
+        pricing_run("pricing_run"),
+        pricing_run_error("pricing_run_error"),
+        scan_event("scan_event"),
+        serial_inventory("serial_inventory"),
+        serial_transaction("serial_transaction"),
+        site("site"),
+        system_sequence("system_sequence"),
+        transaction_type_mapping("transaction_type_mapping"),
+        warehouse("warehouse"),
+        warehouse_location("warehouse_location"),
+        warehouse_metrics("warehouse_metrics"),
+        warehouse_monthly_summary("warehouse_monthly_summary"),
+        warehouse_stats("warehouse_stats"),
+        warehouse_summary("warehouse_summary"),
+        wms_outbound_amendment("wms_outbound_amendment"),
+        wms_outbound_amendment_line("wms_outbound_amendment_line"),
+        wms_outbound_variance("wms_outbound_variance"),
+        wms_picking_execution("wms_picking_execution"),
+        wms_picking_execution_code("wms_picking_execution_code"),
+        wms_picking_issue_link("wms_picking_issue_link"),
+        wms_request_fulfillment("wms_request_fulfillment"),
+        wms_request_line("wms_request_line"),
+        wms_task_line("wms_task_line"),
+        wms_transfer_execution("wms_transfer_execution"),
+        workflow_config("workflow_config"),
+        item_exchange_history("item_exchange_history"),
+        item_material("item_material");
 
         private final String value;
 
         EntityType(String value) {
             this.value = value;
+        }
+
+        /** Physical table name; preserve legacy business values such as "lot". */
+        public String getTableName() {
+            return this == lot ? lot_master.value : value;
         }
 
         public static EntityType fromValue(String value) {

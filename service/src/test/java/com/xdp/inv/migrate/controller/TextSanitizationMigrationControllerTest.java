@@ -8,6 +8,8 @@ import com.xdp.inv.migrate.dto.text.TextSanitizationRequest;
 import com.xdp.inv.migrate.dto.text.TextSanitizationScanResponse;
 import com.xdp.inv.migrate.service.text.TextSanitizationMigrationService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.inv.migrate.dto.text.TextSanitizationTableColumns;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -23,10 +25,37 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TextSanitizationMigrationControllerTest {
+
+    @Test
+    void metadataRequiresMigrationKeyAndPassesTenantAndTableSelection() {
+        TextSanitizationMigrationService service = mock(TextSanitizationMigrationService.class);
+        TextSanitizationMigrationController controller = new TextSanitizationMigrationController(service);
+        List<String> selected = List.of("item", "site");
+        try (var responses = mockStatic(ResponseUtils.class)) {
+            responses.when(() -> ResponseUtils.handlerException(org.mockito.ArgumentMatchers.any(Exception.class)))
+                    .thenAnswer(invocation -> {
+                        assertThat(invocation.<Exception>getArgument(0))
+                                .isInstanceOf(IllegalArgumentException.class)
+                                .hasMessageContaining("Unauthorized");
+                        return org.springframework.http.ResponseEntity.badRequest().build();
+                    });
+            assertThat(controller.tables(137L, "tester", null).getStatusCode().value()).isEqualTo(400);
+            assertThat(controller.columns(137L, "tester", "invalid", selected).getStatusCode().value()).isEqualTo(400);
+        }
+        verifyNoInteractions(service);
+
+        controller.tables(137L, "tester", "zimji");
+        controller.columns(137L, "tester", "zimji", selected);
+
+        verify(service).tables(argThat(context -> expectedContext(context, 137L, "tester")));
+        verify(service).columns(argThat(context -> expectedContext(context, 137L, "tester")), same(selected));
+    }
 
     @Test
     void scanPropagatesQueryKeyAndTenantContext() {
@@ -59,6 +88,7 @@ class TextSanitizationMigrationControllerTest {
         List.of(
                         MigrationKeyRequest.class,
                         TextSanitizationRequest.class,
+                        TextSanitizationTableColumns.class,
                         TextSanitizationScanResponse.class,
                         TextSanitizationCleanResponse.class,
                         TextSanitizationIssue.class,

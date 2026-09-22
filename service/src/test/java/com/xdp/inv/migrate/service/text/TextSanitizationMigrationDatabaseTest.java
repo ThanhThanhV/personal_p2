@@ -9,18 +9,21 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -30,19 +33,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /** Chạy SQL thật trên DB local in-memory cho đúng ví dụ company 137 / item / name. */
 class TextSanitizationMigrationDatabaseTest {
 
-    private DriverManagerDataSource dataSource;
+    private SingleConnectionDataSource dataSource;
     private NamedParameterJdbcTemplate jdbcTemplate;
     private ItemClient itemClient;
     private TextSanitizationMigrationService service;
 
     @BeforeEach
     void setUp() {
-        dataSource = new DriverManagerDataSource();
+        dataSource = new SingleConnectionDataSource();
+        dataSource.setSuppressClose(true);
         dataSource.setDriverClassName("org.h2.Driver");
-        dataSource.setUrl("jdbc:h2:mem:text_sanitization;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
+        // A fresh RAM database per test avoids destructive SQL to reset shared tables.
+        dataSource.setUrl("jdbc:h2:mem:text_sanitization_" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE");
         dataSource.setUsername("sa");
         jdbcTemplate = new NamedParameterJdbcTemplate(dataSource);
-        jdbcTemplate.getJdbcTemplate().execute("DROP ALL OBJECTS");
         jdbcTemplate.getJdbcTemplate().execute("CREATE SCHEMA scm_inv_service");
         jdbcTemplate.getJdbcTemplate().execute("""
                 CREATE TABLE scm_inv_service.item (
@@ -68,6 +73,47 @@ class TextSanitizationMigrationDatabaseTest {
                 mock(WarehouseClient.class),
                 mock(CategoryClient.class),
                 "scm_inv_service");
+    }
+
+    @AfterEach
+    void closeDatabase() {
+        if (dataSource != null) {
+            dataSource.destroy();
+        }
+    }
+
+    @Test
+    void listsOnlyDeployedRegisteredTenantTablesAndExcludesAuditColumns() {
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD create_by VARCHAR(255)");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD update_by VARCHAR(255)");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD create_date TIMESTAMP");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD modified_date TIMESTAMP");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD quantity NUMERIC");
+        jdbcTemplate.getJdbcTemplate().execute("CREATE TABLE scm_inv_service.site (id BIGINT, name VARCHAR(255))");
+        jdbcTemplate.getJdbcTemplate().execute("CREATE VIEW scm_inv_service.warehouse AS SELECT * FROM scm_inv_service.item");
+        RequestContext context = RequestContext.of(137L, "metadata-test");
+
+        assertThat(service.tables(context)).containsExactly("item");
+        var result = service.columns(context, List.of(" ITEM ", "custom_note", "item"));
+
+        assertThat(result).extracting("tableName").containsExactly("item", "custom_note");
+        assertThat(result.getFirst().getColumns()).containsExactly("name", "description");
+        assertThat(result.getLast().getColumns()).containsExactly("title", "body");
+        verifyNoInteractions(itemClient);
+        assertThatThrownBy(() -> service.columns(context, List.of("site")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("company_id");
+        assertThatThrownBy(() -> service.columns(context, List.of("warehouse")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Bảng không tồn tại");
+        assertThatThrownBy(() -> service.columns(context, List.of("missing")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.columns(context, List.of("item; drop table item")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.columns(RequestContext.of(0L, "test"), List.of("item")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.columns(context, List.of()))
+                .isInstanceOf(com.xdp.lib.exceptions.BusinessException.class);
+        assertThatThrownBy(() -> service.columns(context, java.util.Collections.nCopies(101, "item")))
+                .isInstanceOf(com.xdp.lib.exceptions.BusinessException.class);
     }
 
     @Test
