@@ -5,6 +5,9 @@ import com.xdp.inv.migrate.dto.text.TextSanitizationCleanResponse;
 import com.xdp.inv.migrate.dto.text.TextSanitizationIssue;
 import com.xdp.inv.migrate.dto.text.TextSanitizationRequest;
 import com.xdp.inv.migrate.dto.text.TextSanitizationScanResponse;
+import com.xdp.inv.migrate.dto.text.TextSanitizationTableColumns;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.client.CategoryClient;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -22,6 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -52,6 +56,11 @@ public class TextSanitizationMigrationService {
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Set<String> TEXT_TYPES = Set.of("text", "character varying", "character");
     private static final Set<String> RESERVED_COLUMNS = Set.of("id", "company_id");
+    private static final Set<String> AUDIT_COLUMNS = Set.of(
+            "create_by", "create_date", "update_by", "modified_date", "version",
+            "created_by", "created_date", "updated_by", "updated_date", "modified_by",
+            "created_at", "updated_at", "last_modified_by", "last_modified_date");
+    private static final int MAX_METADATA_TABLES = 100;
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ItemClient itemClient;
@@ -74,6 +83,54 @@ public class TextSanitizationMigrationService {
         this.warehouseClient = warehouseClient;
         this.categoryClient = categoryClient;
         this.schema = normalizeIdentifier(schema, "schema");
+    }
+
+    /** Only advertise registered tables actually deployed with the required tenant scope. */
+    @Transactional(readOnly = true, timeout = TRANSACTION_TIMEOUT_SECONDS)
+    public List<String> tables(RequestContext context) {
+        validateContext(context);
+        List<String> registered = Arrays.stream(ApplicationConstants.EntityType.values())
+                .map(ApplicationConstants.EntityType::getTableName).distinct().toList();
+        String sql = """
+                SELECT t.table_name
+                FROM information_schema.tables t
+                WHERE t.table_schema = :schema AND t.table_type = 'BASE TABLE'
+                  AND t.table_name IN (:tableNames)
+                  AND EXISTS (SELECT 1 FROM information_schema.columns c
+                              WHERE c.table_schema = t.table_schema AND c.table_name = t.table_name
+                                AND c.column_name = 'id')
+                  AND EXISTS (SELECT 1 FROM information_schema.columns c
+                              WHERE c.table_schema = t.table_schema AND c.table_name = t.table_name
+                                AND c.column_name = 'company_id')
+                ORDER BY t.table_name
+                """;
+        return jdbcTemplate.queryForList(sql, new MapSqlParameterSource()
+                .addValue("schema", schema).addValue("tableNames", registered), String.class);
+    }
+
+    /** Metadata only: supports selected tables or manually supplied physical table names. */
+    @Transactional(readOnly = true, timeout = TRANSACTION_TIMEOUT_SECONDS)
+    public List<TextSanitizationTableColumns> columns(RequestContext context, List<String> tableNames) {
+        validateContext(context);
+        if (tableNames == null || tableNames.isEmpty() || tableNames.size() > MAX_METADATA_TABLES) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        List<String> normalized = tableNames.stream()
+                .map(name -> normalizeIdentifier(name, "tableName")).distinct().toList();
+        Map<String, List<Map<String, Object>>> metadata = new LinkedHashMap<>();
+        queryMetadata(normalized).forEach(row -> metadata
+                .computeIfAbsent(Objects.toString(row.get("table_name")), ignored -> new ArrayList<>()).add(row));
+        List<TextSanitizationTableColumns> result = new ArrayList<>();
+        for (String tableName : normalized) {
+            List<String> selectable = validateMetadata(tableName, metadata.getOrDefault(tableName, List.of()))
+                    .values().stream()
+                    .filter(this::isTextColumn)
+                    .map(ColumnMetadata::name)
+                    .filter(name -> !RESERVED_COLUMNS.contains(name) && !AUDIT_COLUMNS.contains(name))
+                    .toList();
+            result.add(new TextSanitizationTableColumns(tableName, selectable));
+        }
+        return List.copyOf(result);
     }
 
     /**
@@ -253,17 +310,40 @@ public class TextSanitizationMigrationService {
         String tableName = normalizeIdentifier(request.getTableName(), "tableName");
         List<String> requestedColumns = normalizeColumns(request.getColumns());
 
+        Map<String, ColumnMetadata> metadataByName = loadMetadata(tableName);
+        for (String column : requestedColumns) {
+            ColumnMetadata columnMetadata = metadataByName.get(column);
+            if (columnMetadata == null) {
+                throw new IllegalArgumentException("Cột không tồn tại trong bảng " + tableName + ": " + column);
+            }
+            if (!isTextColumn(columnMetadata)) {
+                throw new IllegalArgumentException("Chỉ hỗ trợ cột text/varchar/char: " + column);
+            }
+        }
+        return new ValidatedTarget(tableName, List.copyOf(requestedColumns));
+    }
+
+    private Map<String, ColumnMetadata> loadMetadata(String tableName) {
+        return validateMetadata(tableName, queryMetadata(List.of(tableName)));
+    }
+
+    private List<Map<String, Object>> queryMetadata(List<String> tableNames) {
         String metadataSql = """
-                SELECT c.column_name, c.data_type, t.table_type
+                SELECT c.table_name, c.column_name, c.data_type, t.table_type
                 FROM information_schema.columns c
                 JOIN information_schema.tables t
                   ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-                WHERE c.table_schema = :schema AND c.table_name = :tableName
+                WHERE c.table_schema = :schema AND c.table_name IN (:tableNames)
+                ORDER BY c.table_name, c.ordinal_position
                 """;
         MapSqlParameterSource parameters = new MapSqlParameterSource()
                 .addValue("schema", schema)
-                .addValue("tableName", tableName);
-        List<ColumnMetadata> metadata = jdbcTemplate.queryForList(metadataSql, parameters).stream()
+                .addValue("tableNames", tableNames);
+        return jdbcTemplate.queryForList(metadataSql, parameters);
+    }
+
+    private Map<String, ColumnMetadata> validateMetadata(String tableName, List<Map<String, Object>> rows) {
+        List<ColumnMetadata> metadata = rows.stream()
                 .map(row -> new ColumnMetadata(
                         Objects.toString(row.get("column_name"), null),
                         Objects.toString(row.get("data_type"), null),
@@ -277,16 +357,7 @@ public class TextSanitizationMigrationService {
         metadata.forEach(column -> metadataByName.put(column.name(), column));
         requireColumn(metadataByName, "id");
         requireColumn(metadataByName, "company_id");
-        for (String column : requestedColumns) {
-            ColumnMetadata columnMetadata = metadataByName.get(column);
-            if (columnMetadata == null) {
-                throw new IllegalArgumentException("Cột không tồn tại trong bảng " + tableName + ": " + column);
-            }
-            if (!isTextColumn(columnMetadata)) {
-                throw new IllegalArgumentException("Chỉ hỗ trợ cột text/varchar/char: " + column);
-            }
-        }
-        return new ValidatedTarget(tableName, List.copyOf(requestedColumns));
+        return metadataByName;
     }
 
     /**

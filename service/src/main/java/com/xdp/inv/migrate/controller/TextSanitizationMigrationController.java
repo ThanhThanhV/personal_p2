@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.controller;
 import com.xdp.inv.migrate.dto.text.TextSanitizationCleanResponse;
 import com.xdp.inv.migrate.dto.text.TextSanitizationRequest;
 import com.xdp.inv.migrate.dto.text.TextSanitizationScanResponse;
+import com.xdp.inv.migrate.dto.text.TextSanitizationTableColumns;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.text.TextSanitizationMigrationService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -22,13 +23,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
+@org.springframework.aot.hint.annotation.RegisterReflectionForBinding(TextSanitizationTableColumns.class)
 @RequestMapping("/migrate-data/text-sanitizer")
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
@@ -38,6 +43,56 @@ import org.springframework.web.bind.annotation.RestController;
 public class TextSanitizationMigrationController {
 
     TextSanitizationMigrationService service;
+
+    @GetMapping("/tables")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    @Operation(operationId = "listTextSanitizationTables", summary = "Danh sách bảng để chọn trên UI",
+            description = "Lấy bảng từ ApplicationConstants.EntityType, loại alias trùng và chỉ trả base table "
+                    + "đã tồn tại trong DB_SCHEMA, có id/company_id. Không đọc dữ liệu nghiệp vụ.")
+    public ResponseEntity<?> tables(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String key
+    ) {
+        try {
+            authorizeMetadata(key);
+            return ResponseUtils.handlerSuccess(service.tables(RequestContext.of(cid, uid)));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
+
+    @GetMapping("/columns")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    @Operation(operationId = "listTextSanitizationColumns", summary = "Lấy cột text theo một hoặc nhiều bảng",
+            description = "Truyền tableName=item hoặc tableName=item,site (tối đa 100 bảng). "
+                    + "Trả danh sách theo từng bảng, chỉ gồm text/varchar/char và bỏ audit/id/company_id. "
+                    + "Có thể truyền tên bảng ngoài danh mục nếu là base table hợp lệ trong DB_SCHEMA có id/company_id. "
+                    + "UI dùng columns trả về để chọn, sau đó gửi tối đa 20 cột mỗi request scan/clean.")
+    @ApiResponse(responseCode = "200", description = "Danh sách bảng và các cột có thể chọn",
+            content = @Content(array = @io.swagger.v3.oas.annotations.media.ArraySchema(
+                    schema = @Schema(implementation = TextSanitizationTableColumns.class))))
+    public ResponseEntity<?> columns(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String key,
+            @Parameter(description = "Tên bảng vật lý; phân cách bằng dấu phẩy hoặc lặp lại query parameter",
+                    example = "item,site", required = true)
+            @RequestParam("tableName") List<String> tableNames
+    ) {
+        try {
+            authorizeMetadata(key);
+            return ResponseUtils.handlerSuccess(service.columns(RequestContext.of(cid, uid), tableNames));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
+
+    private void authorizeMetadata(String key) {
+        if (!MigrationKeyPolicy.isAllowed(key)) {
+            throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+        }
+    }
 
     @PostMapping("/scan")
     @ActionMapping(action = ApplicationPermission.UPDATE)
@@ -135,8 +190,6 @@ public class TextSanitizationMigrationController {
         if (request.getKey() == null && queryKey != null) {
             request.setKey(queryKey);
         }
-        if (!MigrationKeyPolicy.isAllowed(request.getKey())) {
-            throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
-        }
+        authorizeMetadata(request.getKey());
     }
 }
