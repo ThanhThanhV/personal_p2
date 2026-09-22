@@ -130,8 +130,8 @@ class InboundRequestMasterDataTest {
     }
 
     @Test
-    void missingItemMessagesIncludeLineAndCodeInEnglishAndVietnamese() {
-        for (Locale locale : List.of(Locale.ENGLISH, Locale.forLanguageTag("vi"))) {
+    void missingItemMessagesIncludeLineAndCodeInAllLanguages() {
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.forLanguageTag("vi"), Locale.forLanguageTag("lo"))) {
             String template = ResourceBundle.getBundle("language/message", locale)
                     .getString("wms_request_line.validate.not_found.item_code");
             String message = new MessageFormat(template, locale).format(new Object[]{7, "IP_ZIMJI_001"});
