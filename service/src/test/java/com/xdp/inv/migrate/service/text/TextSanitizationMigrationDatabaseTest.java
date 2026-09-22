@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -68,6 +69,40 @@ class TextSanitizationMigrationDatabaseTest {
                 mock(WarehouseClient.class),
                 mock(CategoryClient.class),
                 "scm_inv_service");
+    }
+
+    @Test
+    void listsOnlyDeployedRegisteredTenantTablesAndExcludesAuditColumns() {
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD create_by VARCHAR(255)");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD update_by VARCHAR(255)");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD create_date TIMESTAMP");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD modified_date TIMESTAMP");
+        jdbcTemplate.getJdbcTemplate().execute("ALTER TABLE scm_inv_service.item ADD quantity NUMERIC");
+        jdbcTemplate.getJdbcTemplate().execute("CREATE TABLE scm_inv_service.site (id BIGINT, name VARCHAR(255))");
+        jdbcTemplate.getJdbcTemplate().execute("CREATE VIEW scm_inv_service.warehouse AS SELECT * FROM scm_inv_service.item");
+        RequestContext context = RequestContext.of(137L, "metadata-test");
+
+        assertThat(service.tables(context)).containsExactly("item");
+        var result = service.columns(context, List.of(" ITEM ", "custom_note", "item"));
+
+        assertThat(result).extracting("tableName").containsExactly("item", "custom_note");
+        assertThat(result.getFirst().getColumns()).containsExactly("name", "description");
+        assertThat(result.getLast().getColumns()).containsExactly("title", "body");
+        verifyNoInteractions(itemClient);
+        assertThatThrownBy(() -> service.columns(context, List.of("site")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("company_id");
+        assertThatThrownBy(() -> service.columns(context, List.of("warehouse")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Bảng không tồn tại");
+        assertThatThrownBy(() -> service.columns(context, List.of("missing")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.columns(context, List.of("item; drop table item")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.columns(RequestContext.of(0L, "test"), List.of("item")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.columns(context, List.of()))
+                .isInstanceOf(com.xdp.lib.exceptions.BusinessException.class);
+        assertThatThrownBy(() -> service.columns(context, java.util.Collections.nCopies(101, "item")))
+                .isInstanceOf(com.xdp.lib.exceptions.BusinessException.class);
     }
 
     @Test
