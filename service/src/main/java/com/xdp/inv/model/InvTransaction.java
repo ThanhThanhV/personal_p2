@@ -42,6 +42,7 @@ import java.util.Optional;
         @Index(name = "inv_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "inv_transaction_idx_selected_lot_catalog",
                 columnList = "companyId, selectedLotCatalogId"),
+        @Index(name = "idx_inv_transaction_prd_ord", columnList = "companyId, prdOrdId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -113,6 +114,12 @@ public class InvTransaction extends PersistableEntity<Long> {
     String refCode;
 
     String refHeaderCode;
+
+    @Column(name = "prd_ord_id")
+    Long prdOrdId;
+
+    @Column(name = "prd_ord_code", length = 50)
+    String prdOrdCode;
 
     @Column(precision = 38, scale = 6)
     BigDecimal quantity;
@@ -289,6 +296,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .refHeaderCode(oldHeader.getCode())
                 .refCode(transactionDTO.getCode())
                 .refId(transactionDTO.getId())
+                .prdOrdId(transactionDTO.getPrdOrdId())
+                .prdOrdCode(transactionDTO.getPrdOrdCode())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())
                 .itemPackagingId(transactionDTO.getItemPackagingId())
@@ -352,6 +361,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.lotId = dto.getLotId();
         this.useManualLot = Boolean.TRUE.equals(dto.getUseManualLot());
         this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
+        this.prdOrdId = dto.getPrdOrdId();
+        this.prdOrdCode = dto.getPrdOrdCode();
 
         // Audit
         this.setUpdateBy(context.getRequester());

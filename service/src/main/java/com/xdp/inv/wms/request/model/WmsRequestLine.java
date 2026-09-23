@@ -39,7 +39,8 @@ import java.time.Instant;
 @EqualsAndHashCode(callSuper = false)
 @Table(name = "wms_request_line", indexes = {
         @Index(name = "idx_wms_req_line_code", columnList = "companyId, headerCode"),
-        @Index(name = "idx_wms_req_line_item", columnList = "companyId, itemId")
+        @Index(name = "idx_wms_req_line_item", columnList = "companyId, itemId"),
+        @Index(name = "idx_wms_req_line_prd_ord", columnList = "companyId, prdOrdId")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -104,6 +105,12 @@ public class WmsRequestLine extends PersistableEntity<Long> {
 
     Long refId;
 
+    @Column(name = "prd_ord_id")
+    Long prdOrdId;
+
+    @Column(name = "prd_ord_code", length = 50)
+    String prdOrdCode;
+
     @Column(columnDefinition = "TEXT")
     String description;
 
@@ -134,6 +141,8 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .refType(tx.getRefType())
                 .refHeaderCode(tx.getRefHeaderCode())
                 .refId(tx.getRefId())
+                .prdOrdId(tx.getPrdOrdId())
+                .prdOrdCode(tx.getPrdOrdCode())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
                 .updateBy(creator)
@@ -225,6 +234,8 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .refType(dto.getRefType())
                 .refHeaderCode(dto.getRefHeaderCode())
                 .refId(dto.getRefId())
+                .prdOrdId(dto.getPrdOrdId())
+                .prdOrdCode(dto.getPrdOrdCode())
                 .description(dto.getDescription())
                 .status(dto.getStatus() != null ? dto.getStatus() : ApplicationConstants.STATUS_NEW)
                 .createBy(isNew ? creator : dto.getCreateBy())
@@ -260,6 +271,13 @@ public class WmsRequestLine extends PersistableEntity<Long> {
         if (dto.getRefType() != null) this.refType = dto.getRefType();
         if (dto.getRefHeaderCode() != null) this.refHeaderCode = dto.getRefHeaderCode();
         if (dto.getRefId() != null) this.refId = dto.getRefId();
+        if (dto.getPrdOrdId() != null || dto.getPrdOrdCode() != null) {
+            this.prdOrdId = dto.getPrdOrdId();
+            this.prdOrdCode = dto.getPrdOrdCode() == null
+                    || dto.getPrdOrdCode().isBlank()
+                    ? null
+                    : dto.getPrdOrdCode();
+        }
         if (dto.getDescription() != null) this.description = dto.getDescription();
         if (dto.getStatus() != null) this.setStatus(dto.getStatus());
         this.setUpdateBy(updater);
@@ -303,6 +321,8 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .refType(this.getRefType())
                 .refHeaderCode(this.getRefHeaderCode())
                 .refId(this.getRefId())
+                .prdOrdId(this.getPrdOrdId())
+                .prdOrdCode(this.getPrdOrdCode())
                 .description(this.getDescription())
                 .status(this.getStatus())
                 .createBy(this.getCreateBy())

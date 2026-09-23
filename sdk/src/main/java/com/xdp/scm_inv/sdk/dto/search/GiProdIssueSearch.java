@@ -11,6 +11,7 @@ import java.time.Instant;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
+@Deprecated(since = "2026-09", forRemoval = true)
 public class GiProdIssueSearch {
     private Instant fromDate;
     private Instant toDate;

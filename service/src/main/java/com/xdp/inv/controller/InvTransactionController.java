@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.PrdMatIssueQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -9,6 +10,7 @@ import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatIssueSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,6 +32,30 @@ import org.springframework.web.bind.annotation.*;
 public class InvTransactionController {
 
     final InvTransactionService invTransactionService;
+    final PrdMatIssueQueryService prdMatIssueQueryService;
+
+    @PostMapping("/production-material-issues")
+    @Operation(
+            summary = "Tra cứu dòng xuất nguyên vật liệu theo lệnh sản xuất",
+            description = "Đọc liên kết prdOrdId/prdOrdCode trực tiếp từ từng dòng inv_transaction; "
+                    + "phục vụ MRP đối soát và tính giá thành, không sử dụng liên kết legacy ở inv_header."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getProductionMaterialIssues(
+            @Parameter(description = "ID công ty")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người gọi")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Khoảng thời gian và nguyên vật liệu cần tra cứu")
+            @Valid @RequestBody PrdMatIssueSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    prdMatIssueQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PutMapping("/process-save/{invHeaderId}")
     @ActionMapping(action = ApplicationPermission.UPDATE)

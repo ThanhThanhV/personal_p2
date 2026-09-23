@@ -26,6 +26,37 @@ import java.util.stream.Stream;
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO(
+                transaction.id, header.id, header.code, header.transType, header.status,
+                header.transDate, header.documentDate,
+                transaction.prdOrdId, transaction.prdOrdCode,
+                transaction.itemId, item.code, item.name, transaction.quantity, transaction.unit,
+                transaction.siteId, transaction.warehouseId, transaction.unitCost, transaction.totalAmount
+            )
+            FROM InvTransaction transaction
+            JOIN InvHeader header
+              ON header.id = transaction.invHeaderId
+             AND header.companyId = transaction.companyId
+            LEFT JOIN Item item
+              ON item.id = transaction.itemId
+             AND item.companyId = transaction.companyId
+            WHERE transaction.companyId = :companyId
+              AND header.transType = 'GI-PROD'
+              AND transaction.prdOrdId IS NOT NULL
+              AND header.transDate >= :fromDate
+              AND header.transDate <= :toDate
+              AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+              AND (:itemId IS NULL OR transaction.itemId = :itemId)
+            ORDER BY header.transDate ASC, header.code ASC, transaction.id ASC
+            """)
+    List<com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO> findProductionMaterialIssueLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemId") Long itemId
+    );
+
+    @Query("""
             SELECT transaction.refId AS refId,
                    SUM(transaction.quantity) AS quantity
             FROM InvTransaction transaction
@@ -832,6 +863,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.prdOrdId, trans.prdOrdCode,
                 trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
                 trans.selectedLotCatalogId,
                 trans.itemId, it.code, it.unit, it.shelfLife,
@@ -866,6 +898,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.prdOrdId, trans.prdOrdCode,
                 trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
                 trans.selectedLotCatalogId,
                 trans.itemId, it.code, it.unit, it.shelfLife,
@@ -953,6 +986,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.prdOrdId, trans.prdOrdCode,
                 trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
                 trans.selectedLotCatalogId,
                 trans.itemId, it.code, it.unit, it.shelfLife,
@@ -988,6 +1022,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.prdOrdId, trans.prdOrdCode,
                 trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
                 trans.selectedLotCatalogId,
                 trans.itemId, it.code, it.unit, it.shelfLife,

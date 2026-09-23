@@ -24,7 +24,7 @@ public class WmsRequestLineCustomRepo extends AbstractSqlProvider {
 
     @Override
     public StringBuilder getInsertSql() {
-        String values = StringUtils.generateSymbolByQuantity(30, "?");
+        String values = StringUtils.generateSymbolByQuantity(32, "?");
         return sql(("""
                 INSERT INTO {db_schema}.wms_request_line (
                     company_id, create_by, create_date, modified_date,
@@ -34,7 +34,8 @@ public class WmsRequestLineCustomRepo extends AbstractSqlProvider {
                     secondary_unit, secondary_quantity, unit_price, amount,
                     site_id, warehouse_id, location_id,
                     to_site_id, to_warehouse_id, to_location_id, lot_id,
-                    ref_type, ref_header_code, ref_id, description
+                    ref_type, ref_header_code, ref_id,
+                    prd_ord_id, prd_ord_code, description
                 ) VALUES (%s)
                 """).formatted(values));
     }
@@ -49,7 +50,8 @@ public class WmsRequestLineCustomRepo extends AbstractSqlProvider {
                     secondary_unit = ?, secondary_quantity = ?, unit_price = ?, amount = ?,
                     site_id = ?, warehouse_id = ?, location_id = ?,
                     to_site_id = ?, to_warehouse_id = ?, to_location_id = ?, lot_id = ?,
-                    ref_type = ?, ref_header_code = ?, ref_id = ?, description = ?
+                    ref_type = ?, ref_header_code = ?, ref_id = ?,
+                    prd_ord_id = ?, prd_ord_code = ?, description = ?
                 WHERE company_id = ? AND id = ?
                 """);
     }
@@ -123,6 +125,8 @@ public class WmsRequestLineCustomRepo extends AbstractSqlProvider {
         ps.setObject(index++, row.getRefType());
         ps.setObject(index++, row.getRefHeaderCode());
         ps.setObject(index++, row.getRefId());
+        ps.setObject(index++, row.getPrdOrdId());
+        ps.setObject(index++, row.getPrdOrdCode());
         ps.setObject(index++, row.getDescription());
         return index;
     }

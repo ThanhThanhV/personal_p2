@@ -222,6 +222,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
               AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
             ORDER BY ih.transDate ASC, ih.code ASC
             """)
+    @Deprecated(since = "2026-09", forRemoval = true)
     List<com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO> findGrProdReceiptLines(
             @Param("companyId") Long companyId,
             @Param("fromDate") Instant fromDate,
@@ -260,6 +261,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
               AND (:itemId IS NULL OR it.itemId = :itemId)
             ORDER BY ih.transDate ASC, ih.code ASC
             """)
+    @Deprecated(since = "2026-09", forRemoval = true)
     List<com.xdp.scm_inv.sdk.dto.GiProdIssueLineDTO> findGiProdIssueLines(
             @Param("companyId") Long companyId,
             @Param("fromDate") Instant fromDate,
