@@ -9,7 +9,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -138,7 +138,11 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            // Chi luu trong transaction cua processSave/create/update de loi serial rollback ca phieu.
+            if (!DataSourceUtils.isConnectionTransactional(connection, dataSource)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_transaction_required);
+            }
 
             if (ObjectUtils.isNotEmpty(deleteIds)) {
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
@@ -182,13 +186,14 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
-            connection.commit();
+            // Tinh tong tien cung transaction; khong ghi them khi buoc luu chi tiet da loi.
+            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
+        } catch (RuntimeException e) {
+            throw e;
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
+            throw new BusinessException("1997", e.getMessage(), e);
         } finally {
-            // Luu InvHeader
-            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
