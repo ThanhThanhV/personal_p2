@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -9,6 +10,10 @@ import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -196,6 +201,29 @@ public class CategoryController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(categoryService.getByType(RequestContext.of(cid, uid), type, status));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/tree/{type}")
+    @Operation(summary = "Lấy danh sách phẳng danh mục theo loại để dựng cây, không phân trang",
+            description = "Trả đầy đủ trường Category, gồm parentId, dưới dạng danh sách phẳng. Không có keyword: lấy toàn bộ type. Có keyword: tìm theo mã hoặc tên, không phân biệt hoa thường; lấy nút khớp và toàn bộ tổ tiên. status mặc định -1 (mọi trạng thái); tổ tiên vẫn được giữ dù khác status.")
+    @ApiResponse(responseCode = "200", description = "Danh sách phẳng các danh mục trong trường data của phản hồi",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = Category.class))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTreeByType(
+            @Parameter(description = "ID công ty") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người dùng") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Loại danh mục cần dựng cây, ví dụ goods-group") @PathVariable String type,
+            @Parameter(description = "Từ khóa tìm trong mã hoặc tên; để trống để lấy toàn bộ danh sách")
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @Parameter(description = "Trạng thái nút cần tìm; -1 là mọi trạng thái")
+            @RequestParam(name = "status", defaultValue = "-1") Integer status
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    categoryService.getTreeByType(RequestContext.of(cid, uid), type, keyword, status));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

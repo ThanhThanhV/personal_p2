@@ -391,6 +391,16 @@ public class CategoryService {
         return repo.getByType(context.getCompanyId(), type, status);
     }
 
+    @Transactional(readOnly = true)
+    public List<Category> getTreeByType(RequestContext context, String type, String keyword, Integer status) {
+        if (StringUtils.isBlank(type)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
+        }
+        String term = StringUtils.trimToEmpty(keyword);
+        return repo.findTreeRowsByType(context.getCompanyId(), type.trim(),
+                term.isEmpty() ? "#" : term, status == null ? -1 : status);
+    }
+
     private void enrichAttributes(Long companyId, List<Category> categories) {
         if (ObjectUtils.isEmpty(categories)) {
             return;
