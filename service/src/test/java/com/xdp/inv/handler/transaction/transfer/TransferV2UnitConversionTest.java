@@ -75,7 +75,7 @@ class TransferV2UnitConversionTest {
     }
 
     @Test
-    void convertsReverseAndMultiStepExchangeUnitsAfterNormalizingCodes() {
+    void rejectsReverseAndConvertsMultiStepExchangeUnitsAfterNormalizingCodes() {
         ItemDTO reverseItem = item("BOX", List.of(ItemExchangeDTO.builder()
                 .fromUnit("BOX").toUnit("EA").rate(new BigDecimal("12")).build()));
         ItemDTO multiStepItem = item("EA", List.of(
@@ -89,8 +89,7 @@ class TransferV2UnitConversionTest {
         var multiStep = TransferV2TransactionBusiness.convertToBase(
                 multiStepItem, "pallet", new BigDecimal("2"));
 
-        assertThat(reverse).isNotNull();
-        assertThat(reverse.baseQuantity()).isEqualByComparingTo("2");
+        assertThat(reverse).isNull();
         assertThat(multiStep).isNotNull();
         assertThat(multiStep.baseQuantity()).isEqualByComparingTo("480");
         assertThat(multiStep.rate()).isEqualByComparingTo("240");

@@ -31,6 +31,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
@@ -165,6 +166,52 @@ public abstract class AbstractCalculationHandler {
         }
 
         return validate;
+    }
+
+    /**
+     * Lay so luong co so cho luc ghi so. Snapshot chi duoc dung khi co du ca
+     * baseQuantity va unitBase; du lieu cu thieu mot trong hai truong se quy doi
+     * lai theo don vi goc hien tai cua Item.
+     */
+    protected BigDecimal resolveBaseQuantity(
+            RequestContext context,
+            BaseTransactionDTO transaction,
+            String itemBaseUnit,
+            boolean preferStoredSnapshot
+    ) {
+        boolean hasCompleteSnapshot = preferStoredSnapshot
+                && transaction.getBaseQuantity() != null
+                && ObjectUtils.isNotEmpty(transaction.getUnitBase());
+
+        if (hasCompleteSnapshot) {
+            if (transaction.getBaseQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+            }
+            return transaction.getBaseQuantity();
+        }
+
+        if (ObjectUtils.isEmpty(itemBaseUnit)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_validate_not_found_unit_base);
+        }
+
+        String normalizedBaseUnit = CodeValidator.validateAndNormalizeUnit(itemBaseUnit);
+        BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                context,
+                transaction.getItemId(),
+                transaction.getUnit(),
+                normalizedBaseUnit,
+                transaction.getQuantity()
+        );
+        if (baseQuantity == null || baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+        }
+
+        transaction.setUnitBase(normalizedBaseUnit);
+        transaction.setBaseQuantity(baseQuantity);
+        return baseQuantity;
     }
 
     private ApplicationConstants.ValidationCode unitValidationCode(String unit) {

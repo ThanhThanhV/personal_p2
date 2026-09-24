@@ -32,11 +32,15 @@ public class GrProdReceiptLineDTO {
     private Long siteId;
     private Long warehouseId;
 
+    /** Gia von hien hanh cua dong nhap kho (tu InvTransaction.unitCost) - dung lam "unitPrice cu"
+     *  o mrp-service (B11, SCR-GT-17) truoc khi bi B11 ghi de bang gia thanh z. */
+    private BigDecimal unitCost;
+
     public GrProdReceiptLineDTO(
             Long headerId, String grCode, String transType, Integer status,
             Instant transDate, Instant documentDate, Long productionOrderId,
             Long itemId, String itemCode, String itemName, BigDecimal quantity, String unit,
-            Long siteId, Long warehouseId
+            Long siteId, Long warehouseId, BigDecimal unitCost
     ) {
         this.headerId = headerId;
         this.grCode = grCode;
@@ -53,5 +57,6 @@ public class GrProdReceiptLineDTO {
         this.unit = unit;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
+        this.unitCost = unitCost;
     }
 }

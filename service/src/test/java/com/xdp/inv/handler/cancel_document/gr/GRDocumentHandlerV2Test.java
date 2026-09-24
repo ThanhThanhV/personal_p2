@@ -83,6 +83,28 @@ class GRDocumentHandlerV2Test {
                 assertThat(history.getCommand()).isEqualTo("DECREASE"));
     }
 
+    @Test void cancellationUsesBaseUnitCostWithoutChangingSourceUnitSnapshot() {
+        TestHandler handler = handler(Set.of());
+        CancellationSourceData source = source(false, false);
+        InvTransactionDTO transaction = source.transactionsByHeader().get(1L).getFirst();
+        transaction.setUnit("BOX");
+        transaction.setQuantity(new BigDecimal("2"));
+        transaction.setUnitBase("EA");
+        transaction.setBaseQuantity(new BigDecimal("10"));
+        transaction.setUnitCost(new BigDecimal("100"));
+        transaction.setTotalAmount(new BigDecimal("200"));
+
+        var result = handler.calculateSource(source);
+
+        assertThat(result.getLotHistories()).singleElement().satisfies(history -> {
+            assertThat(history.getQuantity()).isEqualByComparingTo("10");
+            assertThat(history.getUnitCost()).isEqualByComparingTo("20");
+            assertThat(history.getTotalAmount()).isEqualByComparingTo("200");
+        });
+        assertThat(transaction.getUnit()).isEqualTo("BOX");
+        assertThat(transaction.getQuantity()).isEqualByComparingTo("2");
+    }
+
     private TestHandler handler(Set<Long> used) {
         TestHandler handler = new TestHandler();
         LotTransactionRepo repo = mock(LotTransactionRepo.class);

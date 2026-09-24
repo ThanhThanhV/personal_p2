@@ -153,9 +153,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
                 transaction.getPricingMethod());
 
-        if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity.compareTo(BigDecimal.ZERO) < 0) {
+        if (baseQuantity == null || baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+            return;
         }
 
         // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
