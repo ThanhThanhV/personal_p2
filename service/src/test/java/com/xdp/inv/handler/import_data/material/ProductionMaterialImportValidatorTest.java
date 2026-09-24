@@ -5,6 +5,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.mrp.sdk.api.SharedPrdMatIssueAPI;
 import com.xdp.mrp.sdk.dto.inventory.PrdOrdMatReqDTO;
 import com.xdp.mrp.sdk.dto.inventory.PrdOrdMatReqLineDTO;
+import com.xdp.mrp.sdk.dto.inventory.PrdOrdIssueDTO;
+import com.xdp.mrp.sdk.dto.inventory.SharedPageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import org.junit.jupiter.api.BeforeEach;
@@ -146,6 +148,35 @@ class ProductionMaterialImportValidatorTest {
         );
 
         assertThat(errors.getTransactions()).containsKey(1L);
+    }
+
+    @Test
+    void resolvesProductionOrderIdFromCodeForImport() {
+        InvTransactionDTO transaction = line(1L, "1");
+        transaction.setPrdOrdId(null);
+        when(prdMatIssueAPI.searchPrdOrders(any(), any(), any()))
+                .thenReturn(SharedPageDTO.<PrdOrdIssueDTO>builder()
+                        .content(List.of(PrdOrdIssueDTO.builder()
+                                .productionOrderId(ORDER_ID)
+                                .productionOrderCode("LSX-001")
+                                .build()))
+                        .page(0)
+                        .pageSize(100)
+                        .total(1L)
+                        .build());
+        when(prdMatIssueAPI.calculateMatReqs(any(), any()))
+                .thenReturn(List.of(requirement("10", "2")));
+        ImportErrors errors = new ImportErrors();
+
+        validator.validate(
+                RequestContext.of(137L, "tester"),
+                List.of(header(transaction)),
+                errors,
+                false
+        );
+
+        assertThat(errors.hasError()).isFalse();
+        assertThat(transaction.getPrdOrdId()).isEqualTo(ORDER_ID);
     }
 
     @Test

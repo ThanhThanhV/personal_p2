@@ -3,15 +3,19 @@ package com.xdp.inv.handler.import_data.material;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.mrp.sdk.api.SharedPrdMatIssueAPI;
+import com.xdp.mrp.sdk.dto.inventory.PrdOrdIssueDTO;
+import com.xdp.mrp.sdk.dto.inventory.PrdOrdIssueSearch;
 import com.xdp.mrp.sdk.dto.inventory.PrdOrdMatReq;
 import com.xdp.mrp.sdk.dto.inventory.PrdOrdMatReqDTO;
 import com.xdp.mrp.sdk.dto.inventory.PrdOrdMatReqLineDTO;
+import com.xdp.mrp.sdk.dto.inventory.SharedPageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -44,6 +48,10 @@ public class ProductionMaterialImportValidator {
             ImportErrors errors,
             boolean goodsReturn
     ) {
+        resolveProductionOrderIds(context, headers, errors);
+        if (errors.hasError()) {
+            return;
+        }
         List<Line> lines = collectLines(headers);
         if (lines.isEmpty()) {
             return;
@@ -76,6 +84,74 @@ public class ProductionMaterialImportValidator {
 
         validateOrderAndBom(lines, byOrder, errors);
         validateQuantities(lines, requested, byOrder, errors, goodsReturn);
+    }
+
+    /**
+     * Import lay ma LSX lam du lieu chinh va resolve ID theo dung chu du lieu MRP.
+     * Neu file co gui san ID thi van doi chieu ID-code o buoc validateOrderAndBom.
+     */
+    private void resolveProductionOrderIds(
+            RequestContext context,
+            List<InvHeaderDTO> headers,
+            ImportErrors errors
+    ) {
+        List<InvTransactionDTO> transactions = collectTransactions(headers);
+        Map<String, PrdOrdIssueDTO> resolvedByCode = new LinkedHashMap<>();
+
+        transactions.stream()
+                .filter(transaction -> transaction.getPrdOrdId() == null)
+                .map(InvTransactionDTO::getPrdOrdCode)
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .forEach(code -> resolvedByCode.put(code, findProductionOrderByCode(context, code)));
+
+        for (InvTransactionDTO transaction : transactions) {
+            if (transaction.getPrdOrdId() != null || !StringUtils.hasText(transaction.getPrdOrdCode())) {
+                continue;
+            }
+            String code = transaction.getPrdOrdCode().trim();
+            PrdOrdIssueDTO order = resolvedByCode.get(code);
+            if (order == null) {
+                errors.addTransaction(
+                        transaction.getCheckId(),
+                        "prdOrdCode",
+                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order,
+                        "-", code
+                );
+                continue;
+            }
+            transaction.setPrdOrdId(order.getProductionOrderId());
+            transaction.setPrdOrdCode(order.getProductionOrderCode());
+        }
+    }
+
+    // Tim dung ma LSX tren cac trang ket qua, khong lay ket qua fuzzy dau tien.
+    private PrdOrdIssueDTO findProductionOrderByCode(RequestContext context, String code) {
+        final int pageSize = 100;
+        int pageNumber = 0;
+        while (true) {
+            SharedPageDTO<PrdOrdIssueDTO> page = prdMatIssueAPI.searchPrdOrders(
+                    context,
+                    PrdOrdIssueSearch.builder().keyword(code).build(),
+                    PageRequest.of(pageNumber, pageSize)
+            );
+            List<PrdOrdIssueDTO> content = page == null || page.getContent() == null
+                    ? List.of() : page.getContent();
+            PrdOrdIssueDTO exact = content.stream()
+                    .filter(Objects::nonNull)
+                    .filter(order -> code.equalsIgnoreCase(order.getProductionOrderCode()))
+                    .findFirst()
+                    .orElse(null);
+            if (exact != null) {
+                return exact;
+            }
+            long total = page == null || page.getTotal() == null ? content.size() : page.getTotal();
+            if ((long) (pageNumber + 1) * pageSize >= total || content.isEmpty()) {
+                return null;
+            }
+            pageNumber++;
+        }
     }
 
     /**
@@ -205,13 +281,18 @@ public class ProductionMaterialImportValidator {
     }
 
     private List<Line> collectLines(List<InvHeaderDTO> headers) {
+        return collectTransactions(headers).stream()
+                .map(Line::from)
+                .toList();
+    }
+
+    private List<InvTransactionDTO> collectTransactions(List<InvHeaderDTO> headers) {
         return Optional.ofNullable(headers).orElse(List.of()).stream()
                 .filter(Objects::nonNull)
                 .map(InvHeaderDTO::getTransactions)
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
                 .filter(Objects::nonNull)
-                .map(Line::from)
                 .toList();
     }
 

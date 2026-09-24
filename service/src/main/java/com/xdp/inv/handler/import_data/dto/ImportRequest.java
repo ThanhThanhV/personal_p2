@@ -26,7 +26,8 @@ import java.util.List;
 @Schema(
         name = "InventoryImportRequest",
         description = "Payload import phiếu kho. GI-MATERIAL và GR-MATERIAL yêu cầu mỗi dòng có "
-                + "prdOrdId, prdOrdCode, itemCode, quantity và thông tin kho hoặc vị trí.")
+                + "prdOrdCode, itemCode, quantity và thông tin kho hoặc vị trí; prdOrdId được tự động "
+                + "resolve từ MRP và được đối chiếu nếu payload có truyền vào.")
 public class ImportRequest {
 
     @Schema(
