@@ -87,6 +87,9 @@ public class InvTransactionService {
     @Autowired
     private WarehouseLocationService warehouseLocationService;
 
+    @Autowired
+    private RedisLockService redisLockService;
+
     private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
     }
@@ -103,6 +106,42 @@ public class InvTransactionService {
                                     TransactionRequest<InvTransactionDTO> request
     ) {
         InvHeader invHeader = getInvHeaderService().findById(context, invHeaderId);
+
+        if (isProductionMaterial(invHeader)) {
+            List<String> lockKeys = productionOrderLockKeys(
+                    context,
+                    invHeaderId,
+                    request
+            );
+            if (!lockKeys.isEmpty()) {
+                return redisLockService.executeMultiLock(
+                        lockKeys,
+                        () -> processSaveLocked(context, invHeaderId, request),
+                        2,
+                        100
+                );
+            }
+        }
+
+        return processSaveInternal(context, invHeader, request);
+    }
+
+    // Doc lai header sau khi da lay lock de khong dung snapshot trang thai cu.
+    private InfoResponse processSaveLocked(
+            RequestContext context,
+            Long invHeaderId,
+            TransactionRequest<InvTransactionDTO> request
+    ) {
+        InvHeader lockedHeader = getInvHeaderService().findById(context, invHeaderId);
+        return processSaveInternal(context, lockedHeader, request);
+    }
+
+    // Luu du lieu sau khi da lay du cac khoa nghiep vu can thiet.
+    private InfoResponse processSaveInternal(
+            RequestContext context,
+            InvHeader invHeader,
+            TransactionRequest<InvTransactionDTO> request
+    ) {
 
         // Chi xoa duoc khi Header o trang thai MOI
         if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
@@ -132,6 +171,42 @@ public class InvTransactionService {
         }
 
         return response;
+    }
+
+    private boolean isProductionMaterial(InvHeader header) {
+        if (header == null || header.getTransType() == null) {
+            return false;
+        }
+        return ApplicationConstants.TransactionType.GI_MATERIAL.getValue()
+                .equalsIgnoreCase(header.getTransType())
+                || ApplicationConstants.TransactionType.GR_MATERIAL.getValue()
+                .equalsIgnoreCase(header.getTransType());
+    }
+
+    // Khoa ca order cu va order moi de thao tac doi tham chieu van an toan.
+    private List<String> productionOrderLockKeys(
+            RequestContext context,
+            Long invHeaderId,
+            TransactionRequest<InvTransactionDTO> request
+    ) {
+        Set<Long> orderIds = new TreeSet<>();
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
+                context.getCompanyId(), invHeaderId)) {
+            stream.map(InvTransaction::getPrdOrdId)
+                    .filter(Objects::nonNull)
+                    .forEach(orderIds::add);
+        }
+        if (request != null && request.getTransactions() != null) {
+            request.getTransactions().stream()
+                    .filter(Objects::nonNull)
+                    .map(InvTransactionDTO::getPrdOrdId)
+                    .filter(Objects::nonNull)
+                    .forEach(orderIds::add);
+        }
+        return orderIds.stream()
+                .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                        context.getCompanyId(), orderId))
+                .toList();
     }
 
     @Transactional
