@@ -73,7 +73,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                      AND header.refType = 'DOCUMENT-CANCEL'
                     THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
                     WHEN header.transType = 'GI-MATERIAL'
-                     AND (header.status = 1 OR header.canceled = TRUE)
+                     AND header.status = 1
                      AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
                     THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
                     ELSE 0
@@ -89,7 +89,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                      AND header.refType = 'DOCUMENT-CANCEL'
                     THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
                     WHEN header.transType = 'GR-MATERIAL'
-                     AND (header.status = 1 OR header.canceled = TRUE)
+                     AND header.status = 1
                      AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
                     THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
                     ELSE 0
