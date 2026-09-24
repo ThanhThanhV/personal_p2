@@ -68,8 +68,10 @@ public class SharedInvTransactionAPI extends XDPAbstractApiClient {
                 .path("/inv-transaction/production-material-commitments")
                 .toUriString();
 
+        // Commitment la rang buoc so luong cua MRP. Neu Inventory loi thi phai fail-closed,
+        // khong duoc tra danh sach rong va tinh nham toan bo nhu cau la con kha dung.
         return exchangeList(url, HttpMethod.POST, search, createHeader(context),
-                new ParameterizedTypeReference<>() {}, false);
+                new ParameterizedTypeReference<>() {}, true);
     }
 
 }

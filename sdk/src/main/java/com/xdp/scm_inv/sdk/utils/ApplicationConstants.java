@@ -1359,6 +1359,8 @@ public class ApplicationConstants extends Constants {
         gi_material_validate_invalid_production_order("3311", "gi_material.validate.invalid.production_order", "gi_material.validate.invalid.production_order"),
         gi_material_validate_item_not_in_bom("3312", "gi_material.validate.item.not_in_bom", "gi_material.validate.item.not_in_bom"),
         gi_material_validate_exceed_available("3313", "gi_material.validate.exceed.available", "gi_material.validate.exceed.available"),
+        gi_material_validate_production_site_required("3314", "gi_material.validate.production_site.required", "gi_material.validate.production_site.required"),
+        gi_material_validate_production_site_mismatch("3315", "gi_material.validate.production_site.mismatch", "gi_material.validate.production_site.mismatch"),
         transaction_validate_sync_base_unit_mismatch("3314", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
         transaction_validate_sync_base_quantity_mismatch("3315", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
 
@@ -1663,6 +1665,7 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_type_no_children("11116", "warehouse_location.validate.invalid.type.no_children", "warehouse_location.validate.invalid.type.no_children"),
         warehouse_location_validate_invalid_type_exceeding_level("11117", "warehouse_location.validate.invalid.type.exceeding_level", "warehouse_location.validate.invalid.type.exceeding_level"),
         warehouse_location_validate_not_belong_warehouse("11118", "warehouse_location.validate.not_belong_warehouse", "warehouse_location.validate.not_belong_warehouse"),
+        warehouse_location_validate_not_equals_site_id("11119", "warehouse_location.validate.not_equals.site_id", "warehouse_location.validate.not_equals.site_id"),
 
         // Item Location
         item_location_validate_not_enough_on_hand("11119", "item_location.validate.not_enough.on_hand", "item_location.validate.not_enough.on_hand"),

@@ -113,15 +113,18 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
                     .orElse(null);
             if (order == null || !Objects.equals(order.getProductionOrderCode(), orderCode)) {
                 throw new BusinessException(
-                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order);
+                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order,
+                        key.orderId(), orderCode);
             }
+            validateProductionSites(lines.values(), order);
             PrdOrdMatReqLineDTO material = Optional.ofNullable(order.getMaterials())
                     .orElse(List.of())
                     .stream()
                     .filter(item -> Objects.equals(item.getMaterialId(), key.itemId()))
                     .findFirst()
                     .orElseThrow(() -> new BusinessException(
-                            ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom));
+                            ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom,
+                            order.getProductionOrderCode(), key.itemId()));
             PrdMatCommitmentDTO commitment = byKey.get(key);
             BigDecimal issued = nonNegative(commitment == null ? null : commitment.getIssuedQuantity());
             BigDecimal returned = nonNegative(commitment == null ? null : commitment.getReturnedQuantity());
@@ -133,6 +136,26 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
                         order.getProductionOrderCode(), material.getMaterialCode(), available);
             }
         }
+    }
+
+    // Doi chieu nha may cua dong nhap tra voi nha may san xuat tren MRP.
+    private void validateProductionSites(Collection<Line> lines, PrdOrdMatReqDTO order) {
+        if (order.getProductionSiteId() == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.gi_material_validate_production_site_required,
+                    order.getProductionOrderCode(), order.getBomId(), order.getBomVersionId());
+        }
+        lines.stream()
+                .filter(line -> Objects.equals(line.orderId(), order.getProductionOrderId()))
+                .filter(line -> !Objects.equals(line.siteId(), order.getProductionSiteId()))
+                .findFirst()
+                .ifPresent(line -> {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.gi_material_validate_production_site_mismatch,
+                            order.getProductionOrderCode(), order.getProductionSiteId(),
+                            line.itemCode() == null ? line.itemId() : line.itemCode(),
+                            line.siteCode() == null ? line.siteId() : line.siteCode());
+                });
     }
 
     // Doi soat lai phieu da luu khi gui duyet va ngay truoc khi ghi so.
@@ -178,10 +201,19 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
 
     private record Key(Long orderId, Long itemId) {
     }
-    private record Line(Long orderId, String orderCode, Long itemId, BigDecimal quantity) {
+    private record Line(
+            Long orderId,
+            String orderCode,
+            Long itemId,
+            String itemCode,
+            Long siteId,
+            String siteCode,
+            BigDecimal quantity
+    ) {
         static Line from(InvTransaction transaction) {
             return new Line(
                     transaction.getPrdOrdId(), transaction.getPrdOrdCode(), transaction.getItemId(),
+                    null, transaction.getSiteId(), null,
                     transaction.getBaseQuantity() == null
                             ? transaction.getQuantity() : transaction.getBaseQuantity());
         }
@@ -189,6 +221,7 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
         static Line from(InvTransactionDTO transaction) {
             return new Line(
                     transaction.getPrdOrdId(), transaction.getPrdOrdCode(), transaction.getItemId(),
+                    transaction.getItemCode(), transaction.getSiteId(), transaction.getSiteCode(),
                     transaction.getBaseQuantity() == null
                             ? transaction.getQuantity() : transaction.getBaseQuantity());
         }

@@ -28,6 +28,7 @@ class ProductionMaterialImportValidatorTest {
 
     private static final Long ORDER_ID = 100L;
     private static final Long ITEM_ID = 200L;
+    private static final Long SITE_ID = 300L;
 
     @Mock
     private SharedPrdMatIssueAPI prdMatIssueAPI;
@@ -72,9 +73,67 @@ class ProductionMaterialImportValidatorTest {
     }
 
     @Test
+    void validatesProductionAvailabilityWithConvertedBaseQuantity() {
+        when(prdMatIssueAPI.calculateMatReqs(any(), any()))
+                .thenReturn(List.of(requirement("20", "20")));
+        InvTransactionDTO transaction = line(1L, "24");
+        transaction.setQuantity(new BigDecimal("2"));
+        transaction.setUnit("BOX");
+        transaction.setUnitBase("EA");
+        ImportErrors errors = new ImportErrors();
+
+        validator.validate(
+                RequestContext.of(137L, "tester"),
+                List.of(header(transaction)),
+                errors,
+                false
+        );
+
+        assertThat(errors.getTransactions()).containsKey(1L);
+    }
+
+    @Test
+    void validatesReturnAvailabilityWithConvertedBaseQuantity() {
+        when(prdMatIssueAPI.calculateMatReqs(any(), any()))
+                .thenReturn(List.of(requirement("20", "3")));
+        InvTransactionDTO transaction = line(1L, "4");
+        transaction.setQuantity(BigDecimal.ONE);
+        transaction.setUnit("BOX");
+        transaction.setUnitBase("EA");
+        ImportErrors errors = new ImportErrors();
+
+        validator.validate(
+                RequestContext.of(137L, "tester"),
+                List.of(header(transaction)),
+                errors,
+                true
+        );
+
+        assertThat(errors.getTransactions()).containsKey(1L);
+    }
+
+    @Test
     void rejectsMismatchedProductionOrderCode() {
         PrdOrdMatReqDTO requirement = requirement("10", "2");
         requirement.setProductionOrderCode("LSX-KHAC");
+        when(prdMatIssueAPI.calculateMatReqs(any(), any()))
+                .thenReturn(List.of(requirement));
+        ImportErrors errors = new ImportErrors();
+
+        validator.validate(
+                RequestContext.of(137L, "tester"),
+                List.of(header(line(1L, "1"))),
+                errors,
+                false
+        );
+
+        assertThat(errors.getTransactions()).containsKey(1L);
+    }
+
+    @Test
+    void rejectsInventorySiteDifferentFromProductionSite() {
+        PrdOrdMatReqDTO requirement = requirement("10", "2");
+        requirement.setProductionSiteId(SITE_ID + 1);
         when(prdMatIssueAPI.calculateMatReqs(any(), any()))
                 .thenReturn(List.of(requirement));
         ImportErrors errors = new ImportErrors();
@@ -99,6 +158,7 @@ class ProductionMaterialImportValidatorTest {
                     .prdOrdId(index)
                     .prdOrdCode("LSX-" + index)
                     .itemId(ITEM_ID)
+                    .siteId(SITE_ID)
                     .baseQuantity(BigDecimal.ONE)
                     .build());
         }
@@ -124,6 +184,8 @@ class ProductionMaterialImportValidatorTest {
                 .prdOrdCode("LSX-001")
                 .itemId(ITEM_ID)
                 .itemCode("NVL-001")
+                .siteId(SITE_ID)
+                .siteCode("NM-001")
                 .baseQuantity(new BigDecimal(quantity))
                 .build();
     }
@@ -132,6 +194,7 @@ class ProductionMaterialImportValidatorTest {
         return PrdOrdMatReqDTO.builder()
                 .productionOrderId(ORDER_ID)
                 .productionOrderCode("LSX-001")
+                .productionSiteId(SITE_ID)
                 .materials(List.of(PrdOrdMatReqLineDTO.builder()
                         .materialId(ITEM_ID)
                         .materialCode("NVL-001")

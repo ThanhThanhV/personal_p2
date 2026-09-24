@@ -67,6 +67,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -114,8 +115,8 @@ public class InvHeaderService {
     final TransactionTemplate transactionTemplate;
     final SerialFacade serialFacade;
     final AccountUsageValidator accountUsageValidator;
-    final GIMaterialTransactionHandler giMaterialTransactionHandler;
-    final GRMaterialTransactionHandler grMaterialTransactionHandler;
+    final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
+    final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -1280,10 +1281,10 @@ public class InvHeaderService {
         // GI-MATERIAL là nhánh sản xuất riêng: khóa và đối soát lại BOM ngay
         // trước khi chuyển phiếu sang PENDING, tránh phiếu nháp cũ vượt số còn lại.
         if (isGiMaterial(invHeader)) {
-            giMaterialTransactionHandler.validatePersisted(context, invHeader);
+            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
         }
         if (isGrMaterial(invHeader)) {
-            grMaterialTransactionHandler.validatePersisted(context, invHeader);
+            grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
         }
 
         // Doc cau hinh Item moi nhat, can chinh serial draft va dong bang snapshot
@@ -1848,12 +1849,12 @@ public class InvHeaderService {
                 && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
             // Tái kiểm tra lần cuối khi duyệt. excludeHeaderId trong MRP loại
             // chính phiếu này khỏi commitment để chỉ so với các phiếu khác.
-            giMaterialTransactionHandler.validatePersisted(context, findByIdInternal(context, id));
+            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, findByIdInternal(context, id));
         }
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && isGrMaterial(headerDTO)
                 && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
-            grMaterialTransactionHandler.validatePersisted(context, findByIdInternal(context, id));
+            grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, findByIdInternal(context, id));
         }
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
@@ -2075,7 +2076,7 @@ public class InvHeaderService {
 
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
         if (isGiMaterial(header)) {
-            giMaterialTransactionHandler.validatePersisted(context, header);
+            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, header);
         }
         headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
         processSync(

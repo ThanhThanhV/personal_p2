@@ -113,7 +113,28 @@ public class ProductionMaterialImportValidator {
                 errors.addTransaction(
                         line.checkId(),
                         "prdOrdId",
-                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order
+                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order,
+                        line.orderId(), line.orderCode()
+                );
+                continue;
+            }
+            if (order.getProductionSiteId() == null) {
+                errors.addTransaction(
+                        line.checkId(),
+                        "siteCode",
+                        ApplicationConstants.ValidationCode.gi_material_validate_production_site_required,
+                        order.getProductionOrderCode(), order.getBomId(), order.getBomVersionId()
+                );
+                continue;
+            }
+            if (!Objects.equals(order.getProductionSiteId(), line.siteId())) {
+                errors.addTransaction(
+                        line.checkId(),
+                        "siteCode",
+                        ApplicationConstants.ValidationCode.gi_material_validate_production_site_mismatch,
+                        order.getProductionOrderCode(), order.getProductionSiteId(),
+                        line.itemCode() == null ? line.itemId() : line.itemCode(),
+                        line.siteCode() == null ? line.siteId() : line.siteCode()
                 );
                 continue;
             }
@@ -125,7 +146,9 @@ public class ProductionMaterialImportValidator {
                 errors.addTransaction(
                         line.checkId(),
                         "itemCode",
-                        ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom
+                        ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom,
+                        order.getProductionOrderCode(),
+                        line.itemCode() == null ? line.itemId() : line.itemCode()
                 );
             }
         }
@@ -204,6 +227,9 @@ public class ProductionMaterialImportValidator {
             Long orderId,
             String orderCode,
             Long itemId,
+            String itemCode,
+            Long siteId,
+            String siteCode,
             BigDecimal quantity
     ) {
         static Line from(InvTransactionDTO transaction) {
@@ -212,6 +238,9 @@ public class ProductionMaterialImportValidator {
                     transaction.getPrdOrdId(),
                     transaction.getPrdOrdCode(),
                     transaction.getItemId(),
+                    transaction.getItemCode(),
+                    transaction.getSiteId(),
+                    transaction.getSiteCode(),
                     transaction.getBaseQuantity() == null
                             ? transaction.getQuantity()
                             : transaction.getBaseQuantity()
