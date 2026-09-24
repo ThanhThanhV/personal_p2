@@ -2512,9 +2512,55 @@ public class InvHeaderService {
         }
     }
 
-    @Transactional
     public ImportResult importData(RequestContext context, ImportRequest request) {
-        return getImportHandlerFactory().importData(context, request);
+        if (!isProductionMaterialImport(request)) {
+            return transactionTemplate.execute(
+                    status -> getImportHandlerFactory().importData(context, request));
+        }
+
+        List<String> lockKeys = productionOrderImportLockKeys(context, request);
+        if (lockKeys.isEmpty()) {
+            return transactionTemplate.execute(
+                    status -> getImportHandlerFactory().importData(context, request));
+        }
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(
+                        status -> getImportHandlerFactory().importData(context, request)),
+                2,
+                100
+        );
+    }
+
+    private boolean isProductionMaterialImport(ImportRequest request) {
+        if (request == null || request.getType() == null) {
+            return false;
+        }
+        return TransactionType.GI_MATERIAL.getValue().equalsIgnoreCase(request.getType())
+                || TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(request.getType());
+    }
+
+    // Redis lock bao tron transaction import cua tat ca production order trong batch.
+    private List<String> productionOrderImportLockKeys(
+            RequestContext context,
+            ImportRequest request
+    ) {
+        if (request == null || request.getHeaders() == null) {
+            return List.of();
+        }
+        return request.getHeaders().stream()
+                .filter(Objects::nonNull)
+                .map(InvHeaderDTO::getTransactions)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .map(InvTransactionDTO::getPrdOrdId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                        context.getCompanyId(), orderId))
+                .toList();
     }
 
     public InvHeader build(RequestContext context, InvHeaderDTO dto) {
