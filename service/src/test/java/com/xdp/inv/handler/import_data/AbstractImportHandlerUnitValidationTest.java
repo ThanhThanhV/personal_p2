@@ -3,10 +3,12 @@ package com.xdp.inv.handler.import_data;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class AbstractImportHandlerUnitValidationTest {
 
@@ -62,6 +65,32 @@ class AbstractImportHandlerUnitValidationTest {
     }
 
     @Test
+    void shouldConvertPayloadQuantityToItemBaseUnitBeforeBatchValidation() {
+        ExposedImportHandler handler = new ExposedImportHandler();
+        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+        handler.itemExchangeService = exchangeService;
+        InvTransactionDTO row = validRow("BOX");
+        row.setQuantity(new BigDecimal("2"));
+        RefTransactionResponse references = references("EA");
+        ItemDTO item = references.getItemDTOMap().get("ITEM01");
+        when(exchangeService.convertQuantity(
+                100L, "BOX", "EA", new BigDecimal("2"), item))
+                .thenReturn(new BigDecimal("24"));
+        ImportErrors errors = new ImportErrors();
+
+        handler.validate(row, references, errors);
+        handler.convert(RequestContext.of(137L, "tester"), row, references, errors);
+
+        assertThat(errors.getTransactions().getOrDefault(row.getCheckId(), List.of()))
+                .noneMatch(message -> "unit".equals(message.getField())
+                        || "quantity".equals(message.getField()));
+        assertThat(row.getQuantity()).isEqualByComparingTo("2");
+        assertThat(row.getUnit()).isEqualTo("BOX");
+        assertThat(row.getBaseQuantity()).isEqualByComparingTo("24");
+        assertThat(row.getUnitBase()).isEqualTo("EA");
+    }
+
+    @Test
     void importRoutesSerialLifecycleForReceiptIssueAndTransfer() {
         ExposedImportHandler handler = new ExposedImportHandler();
         SerialFacade facade = mock(SerialFacade.class);
@@ -94,12 +123,23 @@ class AbstractImportHandlerUnitValidationTest {
     }
 
     private RefTransactionResponse references() {
+        return references("KG");
+    }
+
+    private RefTransactionResponse references(String baseUnit) {
+        ItemExchangeDTO exchange = ItemExchangeDTO.builder()
+                .fromUnit("BOX")
+                .toUnit(baseUnit)
+                .rate(new BigDecimal("12"))
+                .build();
+        exchange.setStatus(ApplicationConstants.STATUS_ACTIVE);
         ItemDTO item = ItemDTO.builder()
                 .id(100L)
                 .code("ITEM01")
-                .unit("KG")
+                .unit(baseUnit)
                 .pricingMethod("FIFO")
                 .stock(true)
+                .exchanges(List.of(exchange))
                 .build();
         RefTransactionResponse response = new RefTransactionResponse();
         response.setItemDTOMap(Map.of(item.getCode(), item));
@@ -129,6 +169,22 @@ class AbstractImportHandlerUnitValidationTest {
             InvHeaderDTO header = new InvHeaderDTO();
             header.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
             validateImportRecord(header, row, references, errors);
+        }
+
+        void convert(
+                RequestContext context,
+                InvTransactionDTO row,
+                RefTransactionResponse references,
+                ImportErrors errors
+        ) {
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    this,
+                    "validateQuantityPolicy",
+                    context,
+                    row,
+                    references,
+                    errors
+            );
         }
 
         void routeSerialDrafts(

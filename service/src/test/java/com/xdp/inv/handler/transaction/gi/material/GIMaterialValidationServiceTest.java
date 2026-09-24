@@ -2,6 +2,7 @@ package com.xdp.inv.handler.transaction.gi.material;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -40,6 +41,7 @@ class GIMaterialValidationServiceTest {
     private static final Long HEADER_ID = 1_001L;
     private static final Long ORDER_ID = 2_001L;
     private static final Long ITEM_ID = 3_001L;
+    private static final Long SITE_ID = 4_001L;
 
     @Mock
     private InvTransactionRepo transactionRepo;
@@ -100,12 +102,59 @@ class GIMaterialValidationServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void rejectsInventorySiteDifferentFromProductionSite() {
+        PrdOrdMatReqDTO requirement = requirement(new BigDecimal("10"));
+        requirement.setProductionSiteId(SITE_ID + 1);
+        when(prdMatIssueAPI.calculateMatReqs(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(requirement));
+
+        assertThatThrownBy(() -> handler.validateBeforeCommit(
+                RequestContext.of(COMPANY_ID, "tester"),
+                connection,
+                InvHeader.builder().id(HEADER_ID).companyId(COMPANY_ID).build(),
+                response(BigDecimal.ONE),
+                Set.of()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("gi_material.validate.production_site.mismatch");
+    }
+
+    @Test
+    void validatesFullDocumentWhenUserSavesAdditionalLinesLater() {
+        InvTransaction persisted = InvTransaction.builder()
+                .id(4_000L)
+                .prdOrdId(ORDER_ID)
+                .prdOrdCode("LSX-001")
+                .itemId(ITEM_ID)
+                .siteId(SITE_ID)
+                .quantity(new BigDecimal("4"))
+                .baseQuantity(new BigDecimal("4"))
+                .build();
+        when(transactionRepo.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(persisted));
+        when(prdMatIssueAPI.calculateMatReqs(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(requirement(new BigDecimal("6"))));
+
+        assertThatThrownBy(() -> handler.validateBeforeCommit(
+                RequestContext.of(COMPANY_ID, "tester"),
+                connection,
+                InvHeader.builder().id(HEADER_ID).companyId(COMPANY_ID).build(),
+                response(new BigDecimal("3")),
+                Set.of()))
+                .isInstanceOf(BusinessException.class);
+    }
+
     private RefTransactionResponse response(BigDecimal quantity) {
         InvTransactionDTO line = InvTransactionDTO.builder()
                 .id(4_001L)
                 .prdOrdId(ORDER_ID)
                 .prdOrdCode("LSX-001")
                 .itemId(ITEM_ID)
+                .itemCode("NVL-001")
+                .siteId(SITE_ID)
+                .siteCode("NM-001")
                 .quantity(quantity)
                 .baseQuantity(quantity)
                 .build();
@@ -118,6 +167,7 @@ class GIMaterialValidationServiceTest {
         return PrdOrdMatReqDTO.builder()
                 .productionOrderId(ORDER_ID)
                 .productionOrderCode("LSX-001")
+                .productionSiteId(SITE_ID)
                 .materials(List.of(PrdOrdMatReqLineDTO.builder()
                         .materialId(ITEM_ID)
                         .requiredQuantity(new BigDecimal("10"))

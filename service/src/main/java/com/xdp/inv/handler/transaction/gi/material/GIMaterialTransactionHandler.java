@@ -119,9 +119,15 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
                         LinkedHashMap::new
                 ));
         if (!requirementByOrder.keySet().containsAll(orderIds)) {
+            Set<Long> missingOrderIds = orderIds.stream()
+                    .filter(orderId -> !requirementByOrder.containsKey(orderId))
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order);
+                    ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order,
+                    missingOrderIds, "-");
         }
+
+        validateProductionSites(finalLines, requirementByOrder);
 
         Map<MaterialKey, BigDecimal> requestedByMaterial = finalLines.stream()
                 .collect(Collectors.groupingBy(
@@ -139,19 +145,49 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
                             order.getProductionOrderCode(), line.prdOrdCode()));
             if (!codeMatches) {
                 throw new BusinessException(
-                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order);
+                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order,
+                        key.prdOrdId(), finalLines.stream()
+                                .filter(line -> Objects.equals(line.prdOrdId(), key.prdOrdId()))
+                                .map(MaterialLine::prdOrdCode)
+                                .findFirst().orElse("-"));
             }
 
             PrdOrdMatReqLineDTO material = safe(order.getMaterials()).stream()
                     .filter(line -> Objects.equals(line.getMaterialId(), key.itemId()))
                     .findFirst()
                     .orElseThrow(() -> new BusinessException(
-                            ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom));
+                            ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom,
+                            order.getProductionOrderCode(), key.itemId()));
             BigDecimal available = available(material);
             if (entry.getValue().compareTo(available.add(ApplicationConstants.EPSILON)) > 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.gi_material_validate_exceed_available,
                         order.getProductionOrderCode(), key.itemId(), available);
+            }
+        }
+    }
+
+    /** Doi chieu nha may tren dong kho voi nha may cua BOM da dong bang tren MRP. */
+    private void validateProductionSites(
+            List<MaterialLine> lines,
+            Map<Long, PrdOrdMatReqDTO> requirementByOrder
+    ) {
+        for (MaterialLine line : lines) {
+            PrdOrdMatReqDTO order = requirementByOrder.get(line.prdOrdId());
+            if (order == null) {
+                continue;
+            }
+            if (order.getProductionSiteId() == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.gi_material_validate_production_site_required,
+                        order.getProductionOrderCode(), order.getBomId(), order.getBomVersionId());
+            }
+            if (!Objects.equals(order.getProductionSiteId(), line.siteId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.gi_material_validate_production_site_mismatch,
+                        order.getProductionOrderCode(), order.getProductionSiteId(),
+                        line.itemCode() == null ? line.itemId() : line.itemCode(),
+                        line.siteCode() == null ? line.siteId() : line.siteCode());
             }
         }
     }
@@ -243,11 +279,15 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
             Long prdOrdId,
             String prdOrdCode,
             Long itemId,
+            String itemCode,
+            Long siteId,
+            String siteCode,
             BigDecimal baseQuantity
     ) {
         static MaterialLine from(InvTransaction entity) {
             return new MaterialLine(
                     entity.getPrdOrdId(), entity.getPrdOrdCode(), entity.getItemId(),
+                    null, entity.getSiteId(), null,
                     entity.getBaseQuantity() == null
                             ? entity.getQuantity() : entity.getBaseQuantity());
         }
@@ -255,6 +295,7 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
         static MaterialLine from(InvTransactionDTO dto) {
             return new MaterialLine(
                     dto.getPrdOrdId(), dto.getPrdOrdCode(), dto.getItemId(),
+                    dto.getItemCode(), dto.getSiteId(), dto.getSiteCode(),
                     dto.getBaseQuantity() == null ? dto.getQuantity() : dto.getBaseQuantity());
         }
     }
