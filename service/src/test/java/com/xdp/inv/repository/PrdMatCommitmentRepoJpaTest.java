@@ -93,11 +93,66 @@ class PrdMatCommitmentRepoJpaTest {
         assertThat(result.getReservedQuantity()).isEqualByComparingTo("3");
     }
 
+    @Test
+    void rejectedAndCancelledDocumentsReleaseIssueAndReturnQuantities() {
+        persistMaterialDocument(301L, "GI-MATERIAL", 3, "4", true);
+        persistMaterialDocument(302L, "GI-MATERIAL", 4, "5", true);
+        persistMaterialDocument(303L, "GR-MATERIAL", 3, "2", true);
+        persistMaterialDocument(304L, "GR-MATERIAL", 4, "3", true);
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
+                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+
+        assertThat(result.getReservedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getIssuedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getReturnReservedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getReturnedQuantity()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void approvedDocumentCancelReversesPostedIssueAndReturnQuantities() {
+        persistMaterialDocument(401L, "GI-MATERIAL", 1, "10", true, null);
+        persistMaterialDocument(402L, "GI-MATERIAL", 1, "10", false, "DOCUMENT-CANCEL");
+        persistMaterialDocument(403L, "GR-MATERIAL", 1, "3", true, null);
+        persistMaterialDocument(404L, "GR-MATERIAL", 1, "3", false, "DOCUMENT-CANCEL");
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
+                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+
+        assertThat(result.getIssuedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getReturnedQuantity()).isEqualByComparingTo("0");
+    }
+
     private void persistMaterialDocument(
             Long headerId,
             String transType,
             Integer status,
             String baseQuantity
+    ) {
+        persistMaterialDocument(headerId, transType, status, baseQuantity, false);
+    }
+
+    private void persistMaterialDocument(
+            Long headerId,
+            String transType,
+            Integer status,
+            String baseQuantity,
+            boolean canceled
+    ) {
+        persistMaterialDocument(headerId, transType, status, baseQuantity, canceled, null);
+    }
+
+    private void persistMaterialDocument(
+            Long headerId,
+            String transType,
+            Integer status,
+            String baseQuantity,
+            boolean canceled,
+            String refType
     ) {
         Instant date = Instant.parse("2026-09-24T00:00:00Z");
         entityManager.persist(InvHeader.builder()
@@ -112,8 +167,9 @@ class PrdMatCommitmentRepoJpaTest {
                 .documentDate(date)
                 .currency("VND")
                 .exchangeRate(BigDecimal.ONE)
+                .refType(refType)
                 .status(status)
-                .canceled(false)
+                .canceled(canceled)
                 .build());
         entityManager.persist(InvTransaction.builder()
                 .id(headerId + 10_000L)
