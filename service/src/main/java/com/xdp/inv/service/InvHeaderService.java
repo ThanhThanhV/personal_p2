@@ -20,6 +20,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.gi.material.GIMaterialTransactionHandler;
+import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
@@ -114,6 +115,7 @@ public class InvHeaderService {
     final SerialFacade serialFacade;
     final AccountUsageValidator accountUsageValidator;
     final GIMaterialTransactionHandler giMaterialTransactionHandler;
+    final GRMaterialTransactionHandler grMaterialTransactionHandler;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -1275,6 +1277,9 @@ public class InvHeaderService {
         if (isGiMaterial(invHeader)) {
             giMaterialTransactionHandler.validatePersisted(context, invHeader);
         }
+        if (isGrMaterial(invHeader)) {
+            grMaterialTransactionHandler.validatePersisted(context, invHeader);
+        }
 
         // Doc cau hinh Item moi nhat, can chinh serial draft va dong bang snapshot
         // truoc khi workflow chuyen phieu sang PENDING.
@@ -1831,6 +1836,11 @@ public class InvHeaderService {
             // chính phiếu này khỏi commitment để chỉ so với các phiếu khác.
             giMaterialTransactionHandler.validatePersisted(context, findByIdInternal(context, id));
         }
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && isGrMaterial(headerDTO)
+                && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
+            grMaterialTransactionHandler.validatePersisted(context, findByIdInternal(context, id));
+        }
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
             InvHeader transfer = findByIdInternal(context, id);
@@ -2208,6 +2218,18 @@ public class InvHeaderService {
     private boolean isGiMaterial(String transType) {
         return ApplicationConstants.TransactionType.GI_MATERIAL.getValue()
                 .equalsIgnoreCase(transType);
+    }
+
+    private boolean isGrMaterial(InvHeader header) {
+        return header != null && isGrMaterial(header.getTransType());
+    }
+
+    private boolean isGrMaterial(InvHeaderDTO header) {
+        return header != null && isGrMaterial(header.getTransType());
+    }
+
+    private boolean isGrMaterial(String transType) {
+        return ApplicationConstants.TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(transType);
     }
 
     /**

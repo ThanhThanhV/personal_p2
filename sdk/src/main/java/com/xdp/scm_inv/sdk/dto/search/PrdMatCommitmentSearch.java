@@ -12,11 +12,20 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * Dieu kien doc commitment vat tu cua mot hoac nhieu lenh san xuat.
+ *
+ * <p>excludeHeaderId duoc dung khi sua, gui duyet hoac phe duyet mot phieu kho.
+ * Gia tri nay ngan phieu dang xu ly tu tru lap chinh so luong cua no.</p>
+ */
 @Data
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Schema(description = "Điều kiện tổng hợp lượng nguyên vật liệu đã giữ/đã xuất theo lệnh sản xuất")
+@Schema(
+        name = "PrdMatCommitmentSearch",
+        description = "Điều kiện tổng hợp lượng nguyên vật liệu đã giữ, đã xuất, đang chờ nhập trả "
+                + "và đã nhập trả theo danh sách lệnh sản xuất.")
 public class PrdMatCommitmentSearch {
 
     @NotEmpty

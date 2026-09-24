@@ -387,6 +387,7 @@ public class ApplicationConstants extends Constants {
         SR("SR"), // Nhap hang ban tra lai
         // bán hàng POS có dùng thêm cá loại sau
         GI_MATERIAL("GI-MATERIAL"), //Xuất NVL theo BOM
+        GR_MATERIAL("GR-MATERIAL"), // Nhap tra NVL san xuat
         GI_SEMI("GI-SEMI"), //Xuất thành phẩm sau sản xuất
         GR_PROD("GR-PROD"); // nhập kho TP/BTP san xuat
 
@@ -407,7 +408,7 @@ public class ApplicationConstants extends Constants {
 
         // Nhập kho thực sự (tăng tồn site): GR thuần, GR từ PO, trả hàng GI, hàng bán trả lại, điều chỉnh tăng, nhập TP/BTP sản xuất
         public static final List<String> INBOUND_TYPES = List.of(
-                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue(), GR_PROD.getValue()
+                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue(), GR_PROD.getValue(), GR_MATERIAL.getValue()
         );
 
         // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm, xuất NVL BOM, xuất TP sau sản xuất

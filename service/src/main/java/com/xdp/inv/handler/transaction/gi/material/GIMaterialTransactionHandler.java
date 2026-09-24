@@ -193,6 +193,15 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
         }
     }
 
+    /**
+     * Tao cung khoa BIGINT ma GR-MATERIAL su dung cho mot lenh san xuat.
+     *
+     * <p>companyId tach mien du lieu giua cac cong ty. Hang so nhan va cac buoc
+     * xor/shift giup phan tan cac ID gan nhau tren mien long. Day khong phai ma
+     * hoa; muc dich la tao mot khoa on dinh, co xac suat va cham rat thap.</p>
+     *
+     * <p>pg_advisory_xact_lock tu dong nha khoa khi transaction ket thuc.</p>
+     */
     static long advisoryKey(Long companyId, Long orderId) {
         long value = (companyId == null ? 0L : companyId) * 0x9E3779B97F4A7C15L
                 + (orderId == null ? 0L : orderId);

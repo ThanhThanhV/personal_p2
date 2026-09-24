@@ -15,6 +15,11 @@ import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
 import com.xdp.scm_inv.sdk.dto.search.PrdMatIssueSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
@@ -39,16 +44,29 @@ public class InvTransactionController {
 
     @PostMapping("/production-material-commitments")
     @Operation(
-            summary = "Tổng hợp lượng NVL đã giữ/đã xuất theo lệnh sản xuất",
-            description = "REQ dùng cho MRP tính lượng còn khả dụng. Phiếu GI-MATERIAL NEW/PENDING "
-                    + "được tính là đã giữ; APPROVED là đã xuất; DOCUMENT-CANCEL đã duyệt được trừ khỏi đã xuất."
+            operationId = "getProductionMaterialCommitments",
+            summary = "Tổng hợp cam kết xuất và nhập trả NVL sản xuất",
+            description = "MRP dùng kết quả để tính availableQuantity cho GI-MATERIAL và "
+                    + "returnableQuantity cho GR-MATERIAL. NEW/PENDING được tính là đang giữ; "
+                    + "APPROVED được tính là đã ghi sổ; DOCUMENT-CANCEL đã duyệt được tính âm."
     )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Tổng hợp cam kết thành công"),
+            @ApiResponse(responseCode = "400", description = "Danh sách lệnh sản xuất không hợp lệ"),
+            @ApiResponse(responseCode = "500", description = "Lỗi hệ thống hoặc cơ sở dữ liệu")
+    })
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getProductionMaterialCommitments(
-            @Parameter(description = "ID công ty")
+            @Parameter(name = "cid", in = ParameterIn.HEADER, required = true,
+                    description = "ID công ty", example = "137")
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "ID người gọi")
+            @Parameter(name = "uid", in = ParameterIn.HEADER,
+                    description = "ID người gọi", example = "system")
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "Danh sách lệnh sản xuất và phiếu kho cần loại khỏi phép tổng hợp",
+                    required = true,
+                    content = @Content(schema = @Schema(implementation = PrdMatCommitmentSearch.class)))
             @Valid @RequestBody PrdMatCommitmentSearch search
     ) {
         try {
