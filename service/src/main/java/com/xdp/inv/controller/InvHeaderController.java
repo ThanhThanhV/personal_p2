@@ -350,6 +350,7 @@ public class InvHeaderController {
     @PostMapping("/gr-prod-receipts")
     @Operation(summary = "Danh sach dong phieu nhap kho thanh pham/BTP tu san xuat (GR-PROD) trong ky - dung cho cum Gia thanh mrp-service")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(since = "2026-09", forRemoval = true)
     public ResponseEntity<?> getGrProdReceipts(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -365,6 +366,7 @@ public class InvHeaderController {
     @PostMapping("/gi-prod-issues")
     @Operation(summary = "Danh sach dong xuat kho NVL cho san xuat (GI-PROD) trong ky - dung cho cum Gia thanh mrp-service (RPT-04)")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(since = "2026-09", forRemoval = true)
     public ResponseEntity<?> getGiProdIssues(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,

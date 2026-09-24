@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Deprecated(since = "2026-09", forRemoval = true)
 public class GrProdReceiptQueryService {
 
     private final InvHeaderRepo invHeaderRepo;

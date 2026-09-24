@@ -1,8 +1,12 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO;
+import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
 import com.xdp.scm_inv.sdk.dto.QuantitySummaryDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatIssueSearch;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -39,6 +43,33 @@ public class SharedInvTransactionAPI extends XDPAbstractApiClient {
         return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
+    }
+
+    public List<PrdMatIssueLineDTO> getProductionMaterialIssues(
+            RequestContext context,
+            PrdMatIssueSearch search
+    ) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/inv-transaction/production-material-issues")
+                .toUriString();
+
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public List<PrdMatCommitmentDTO> getProductionMaterialCommitments(
+            RequestContext context,
+            PrdMatCommitmentSearch search
+    ) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/inv-transaction/production-material-commitments")
+                .toUriString();
+
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context),
+                new ParameterizedTypeReference<>() {}, false);
     }
 
 }

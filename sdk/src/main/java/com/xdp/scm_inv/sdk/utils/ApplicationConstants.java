@@ -387,6 +387,7 @@ public class ApplicationConstants extends Constants {
         SR("SR"), // Nhap hang ban tra lai
         // bán hàng POS có dùng thêm cá loại sau
         GI_MATERIAL("GI-MATERIAL"), //Xuất NVL theo BOM
+        GR_MATERIAL("GR-MATERIAL"), // Nhap tra NVL san xuat
         GI_SEMI("GI-SEMI"), //Xuất thành phẩm sau sản xuất
         GR_PROD("GR-PROD"); // nhập kho TP/BTP san xuat
 
@@ -407,7 +408,7 @@ public class ApplicationConstants extends Constants {
 
         // Nhập kho thực sự (tăng tồn site): GR thuần, GR từ PO, trả hàng GI, hàng bán trả lại, điều chỉnh tăng, nhập TP/BTP sản xuất
         public static final List<String> INBOUND_TYPES = List.of(
-                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue(), GR_PROD.getValue()
+                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue(), GR_PROD.getValue(), GR_MATERIAL.getValue()
         );
 
         // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm, xuất NVL BOM, xuất TP sau sản xuất
@@ -1354,8 +1355,12 @@ public class ApplicationConstants extends Constants {
         transaction_validate_quantity_not_positive("3307", "transaction.validate.quantity.not_positive", "transaction.validate.quantity.not_positive"),
         transaction_validate_total_amount_mismatch("3308", "transaction.validate.total_amount.mismatch", "transaction.validate.total_amount.mismatch"),
         transaction_validate_invalid_decimal("3309", "transaction.validate.invalid.decimal", "transaction.validate.invalid.decimal"),
-        transaction_validate_sync_base_unit_mismatch("3310", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
-        transaction_validate_sync_base_quantity_mismatch("3311", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
+        gi_material_validate_required_production_order("3310", "gi_material.validate.required.production_order", "gi_material.validate.required.production_order"),
+        gi_material_validate_invalid_production_order("3311", "gi_material.validate.invalid.production_order", "gi_material.validate.invalid.production_order"),
+        gi_material_validate_item_not_in_bom("3312", "gi_material.validate.item.not_in_bom", "gi_material.validate.item.not_in_bom"),
+        gi_material_validate_exceed_available("3313", "gi_material.validate.exceed.available", "gi_material.validate.exceed.available"),
+        transaction_validate_sync_base_unit_mismatch("3314", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
+        transaction_validate_sync_base_quantity_mismatch("3315", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
 
         // Lot Transaction
         lot_transaction_not_blank_item_code("4000", "lot_transaction.validate.not_blank.item_code", "lot_transaction.validate.not_blank.item_code"),

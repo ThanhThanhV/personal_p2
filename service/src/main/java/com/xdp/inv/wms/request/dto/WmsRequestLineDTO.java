@@ -49,6 +49,8 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .warehouseCode(warehouse != null ? warehouse.getCode() : null)
                 .locationCode(location != null ? location.getCode() : null)
                 .lotCode(lot != null ? lot.getCode() : null)
+                .prdOrdId(line.getPrdOrdId())
+                .prdOrdCode(line.getPrdOrdCode())
                 .status(line.getStatus())
                 .createBy(line.getCreateBy())
                 .updateBy(line.getUpdateBy())
@@ -109,6 +111,8 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .refHeaderCode(line.getRefHeaderCode())
                 .refType(line.getRefType())
                 .refId(line.getRefId())
+                .prdOrdId(line.getPrdOrdId())
+                .prdOrdCode(line.getPrdOrdCode())
                 .description(line.getDescription())
                 .status(line.getStatus())
                 .createBy(line.getCreateBy())
@@ -252,6 +256,12 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
 
     @Schema(description = "ID dòng chứng từ gốc (PO line / SO line)")
     Long refId;
+
+    @Schema(description = "ID lệnh sản xuất MRP sở hữu dòng nguyên vật liệu này", example = "677118891727616")
+    Long prdOrdId;
+
+    @Schema(description = "Mã lệnh sản xuất snapshot để hiển thị và tra cứu tại Kho", example = "PRO-2026-08-000060")
+    String prdOrdCode;
 
     @Schema(description = "Ghi chú dòng")
     String description;

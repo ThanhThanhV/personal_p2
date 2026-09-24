@@ -1,6 +1,8 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.PrdMatIssueQueryService;
+import com.xdp.inv.service.PrdMatCommitmentQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -9,8 +11,15 @@ import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatIssueSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
@@ -30,6 +39,66 @@ import org.springframework.web.bind.annotation.*;
 public class InvTransactionController {
 
     final InvTransactionService invTransactionService;
+    final PrdMatIssueQueryService prdMatIssueQueryService;
+    final PrdMatCommitmentQueryService prdMatCommitmentQueryService;
+
+    @PostMapping("/production-material-commitments")
+    @Operation(
+            operationId = "getProductionMaterialCommitments",
+            summary = "Tổng hợp cam kết xuất và nhập trả NVL sản xuất",
+            description = "MRP dùng kết quả để tính availableQuantity cho GI-MATERIAL và "
+                    + "returnableQuantity cho GR-MATERIAL. NEW/PENDING được tính là đang giữ; "
+                    + "APPROVED được tính là đã ghi sổ; DOCUMENT-CANCEL đã duyệt được tính âm."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Tổng hợp cam kết thành công"),
+            @ApiResponse(responseCode = "400", description = "Danh sách lệnh sản xuất không hợp lệ"),
+            @ApiResponse(responseCode = "500", description = "Lỗi hệ thống hoặc cơ sở dữ liệu")
+    })
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getProductionMaterialCommitments(
+            @Parameter(name = "cid", in = ParameterIn.HEADER, required = true,
+                    description = "ID công ty", example = "137")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(name = "uid", in = ParameterIn.HEADER,
+                    description = "ID người gọi", example = "system")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "Danh sách lệnh sản xuất và phiếu kho cần loại khỏi phép tổng hợp",
+                    required = true,
+                    content = @Content(schema = @Schema(implementation = PrdMatCommitmentSearch.class)))
+            @Valid @RequestBody PrdMatCommitmentSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    prdMatCommitmentQueryService.summarize(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/production-material-issues")
+    @Operation(
+            summary = "Tra cứu dòng xuất nguyên vật liệu theo lệnh sản xuất",
+            description = "Đọc liên kết prdOrdId/prdOrdCode trực tiếp từ từng dòng inv_transaction; "
+                    + "phục vụ MRP đối soát và tính giá thành, không sử dụng liên kết legacy ở inv_header."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getProductionMaterialIssues(
+            @Parameter(description = "ID công ty")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người gọi")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Khoảng thời gian và nguyên vật liệu cần tra cứu")
+            @Valid @RequestBody PrdMatIssueSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    prdMatIssueQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PutMapping("/process-save/{invHeaderId}")
     @ActionMapping(action = ApplicationPermission.UPDATE)

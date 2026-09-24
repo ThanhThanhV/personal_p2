@@ -140,6 +140,8 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
             }
 
+            validateBeforeCommit(context, connection, invHeader, refResponse, deleteIds);
+
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
@@ -167,6 +169,12 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
      * Cho subclass override neu can xu ly them sau khi batch xong.
      */
     protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
+        // Default: Khong lam gi
+    }
+
+    protected void validateBeforeCommit(RequestContext context, Connection connection,
+                                        InvHeader invHeader, RefTransactionResponse refResponse,
+                                        Set<Long> deleteIds) throws Exception {
         // Default: Khong lam gi
     }
 

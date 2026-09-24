@@ -65,8 +65,10 @@ public class InvHeader extends PersistableEntity<Long> {
 
     String refCode;
 
+    @Deprecated(since = "2026-09", forRemoval = true)
     Long productionOrderId;
 
+    @Deprecated(since = "2026-09", forRemoval = true)
     String productionOrderCode;
 
     // Ma giao dich

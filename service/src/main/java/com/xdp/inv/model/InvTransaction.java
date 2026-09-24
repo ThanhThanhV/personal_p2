@@ -43,6 +43,7 @@ import java.util.Optional;
         @Index(name = "inv_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "inv_transaction_idx_selected_lot_catalog",
                 columnList = "companyId, selectedLotCatalogId"),
+        @Index(name = "idx_inv_transaction_prd_ord", columnList = "companyId, prdOrdId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -115,6 +116,12 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String refHeaderCode;
 
+    @Column(name = "prd_ord_id")
+    Long prdOrdId;
+
+    @Column(name = "prd_ord_code", length = 50)
+    String prdOrdCode;
+
     @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
@@ -124,7 +131,12 @@ public class InvTransaction extends PersistableEntity<Long> {
     BigDecimal baseQuantity;
 
     @Column(name = "base_unit")
-    String baseUnit;
+    String unitBase;
+
+    /** Compatibility accessor for callers using the database-oriented name. */
+    public String getBaseUnit() {
+        return unitBase;
+    }
 
     Long itemPackagingId;
 
@@ -230,7 +242,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .quantity(quantity)
                 .unit(unit)
                 .baseQuantity(quantity)
-                .baseUnit(unit)
+                .unitBase(unit)
                 .lotId(lotId)
                 .createBy(creator)
                 .updateBy(creator)
@@ -270,7 +282,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
                 .baseQuantity(quantity)
-                .baseUnit(lotMaster.getUnit())
+                .unitBase(lotMaster.getUnit())
                 .unitCost(unitCost)
                 .standardCost(null)
                 .totalAmount(quantity.multiply(unitCost))
@@ -308,10 +320,12 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .refHeaderCode(oldHeader.getCode())
                 .refCode(transactionDTO.getCode())
                 .refId(transactionDTO.getId())
+                .prdOrdId(transactionDTO.getPrdOrdId())
+                .prdOrdCode(transactionDTO.getPrdOrdCode())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())
                 .baseQuantity(transactionDTO.getBaseQuantity())
-                .baseUnit(transactionDTO.getUnitBase())
+                .unitBase(transactionDTO.getUnitBase())
                 .itemPackagingId(transactionDTO.getItemPackagingId())
                 .packagingCode(transactionDTO.getPackagingCode())
                 .packagingBarcode(transactionDTO.getPackagingBarcode())
@@ -359,7 +373,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.quantity = dto.getQuantity();
         this.unit = dto.getUnit();
         this.baseQuantity = dto.getBaseQuantity();
-        this.baseUnit = dto.getUnitBase();
+        this.unitBase = dto.getUnitBase();
         this.itemPackagingId = dto.getItemPackagingId();
         this.packagingCode = dto.getPackagingCode();
         this.packagingBarcode = dto.getPackagingBarcode();
@@ -375,6 +389,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.lotId = dto.getLotId();
         this.useManualLot = Boolean.TRUE.equals(dto.getUseManualLot());
         this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
+        this.prdOrdId = dto.getPrdOrdId();
+        this.prdOrdCode = dto.getPrdOrdCode();
 
         // Audit
         this.setUpdateBy(context.getRequester());
