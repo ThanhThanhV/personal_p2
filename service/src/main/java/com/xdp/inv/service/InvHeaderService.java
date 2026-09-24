@@ -1005,12 +1005,17 @@ public class InvHeaderService {
                 TransactionType.GI.getValue()
         )
                 && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+        boolean productionMaterial = isProductionMaterial(snapshot);
 
-        if (!wmsRequestGoodsIssue && !localWmsGoodsIssue && !transfer) {
+        if (!wmsRequestGoodsIssue && !localWmsGoodsIssue && !transfer && !productionMaterial) {
             return transactionTemplate.execute(status -> startRequestInTransaction(context, id));
         }
 
         Set<String> lockKeys = new LinkedHashSet<>();
+
+        if (productionMaterial) {
+            addProductionOrderLockKeys(context, id, lockKeys);
+        }
 
         if (wmsRequestGoodsIssue) {
             findInvTransactions(context, id).stream()
@@ -1625,8 +1630,9 @@ public class InvHeaderService {
                 snapshot.getTransaction(),
                 TransactionType.GI.getValue()
         ) && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+        boolean productionMaterial = isProductionMaterial(snapshot);
 
-        if (!goodsReceipt && !localWmsGoodsIssue && !transfer) {
+        if (!goodsReceipt && !localWmsGoodsIssue && !transfer && !productionMaterial) {
             transactionTemplate.execute(transactionStatus -> {
                 finishRequestInTransaction(context, status, id);
                 return null;
@@ -1637,6 +1643,14 @@ public class InvHeaderService {
         List<InvTransaction> transactions = findInvTransactions(context, id);
 
         Set<String> lockKeySet = new LinkedHashSet<>();
+        if (productionMaterial) {
+            transactions.stream()
+                    .map(InvTransaction::getPrdOrdId)
+                    .filter(Objects::nonNull)
+                    .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                            context.getCompanyId(), orderId))
+                    .forEach(lockKeySet::add);
+        }
         if (isWmsRequestGR(snapshot)) {
             transactions.stream()
                     .map(InvTransaction::getRefHeaderCode)
@@ -2232,6 +2246,26 @@ public class InvHeaderService {
         return ApplicationConstants.TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(transType);
     }
 
+    private boolean isProductionMaterial(InvHeader header) {
+        return isGiMaterial(header) || isGrMaterial(header);
+    }
+
+    // Lay tat ca production order cua phieu va tao Redis key theo thu tu on dinh.
+    private void addProductionOrderLockKeys(
+            RequestContext context,
+            Long headerId,
+            Set<String> lockKeys
+    ) {
+        findInvTransactions(context, headerId).stream()
+                .map(InvTransaction::getPrdOrdId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                        context.getCompanyId(), orderId))
+                .forEach(lockKeys::add);
+    }
+
     /**
      * Expose processSync cho luồng POS (bypass workflow nhưng dùng ĐÚNG logic approve).
      * Bao gồm đầy đủ:
@@ -2478,9 +2512,55 @@ public class InvHeaderService {
         }
     }
 
-    @Transactional
     public ImportResult importData(RequestContext context, ImportRequest request) {
-        return getImportHandlerFactory().importData(context, request);
+        if (!isProductionMaterialImport(request)) {
+            return transactionTemplate.execute(
+                    status -> getImportHandlerFactory().importData(context, request));
+        }
+
+        List<String> lockKeys = productionOrderImportLockKeys(context, request);
+        if (lockKeys.isEmpty()) {
+            return transactionTemplate.execute(
+                    status -> getImportHandlerFactory().importData(context, request));
+        }
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(
+                        status -> getImportHandlerFactory().importData(context, request)),
+                2,
+                100
+        );
+    }
+
+    private boolean isProductionMaterialImport(ImportRequest request) {
+        if (request == null || request.getType() == null) {
+            return false;
+        }
+        return TransactionType.GI_MATERIAL.getValue().equalsIgnoreCase(request.getType())
+                || TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(request.getType());
+    }
+
+    // Redis lock bao tron transaction import cua tat ca production order trong batch.
+    private List<String> productionOrderImportLockKeys(
+            RequestContext context,
+            ImportRequest request
+    ) {
+        if (request == null || request.getHeaders() == null) {
+            return List.of();
+        }
+        return request.getHeaders().stream()
+                .filter(Objects::nonNull)
+                .map(InvHeaderDTO::getTransactions)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .map(InvTransactionDTO::getPrdOrdId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                        context.getCompanyId(), orderId))
+                .toList();
     }
 
     public InvHeader build(RequestContext context, InvHeaderDTO dto) {
