@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.policy;
 
 import io.vertx.core.json.JsonObject;
@@ -9,3 +10,4 @@ public interface TaskPolicy {
     public boolean isValid(JsonObject config) throws Exception;
 
 }
+*/

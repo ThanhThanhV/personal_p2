@@ -270,6 +270,10 @@ public class GICalculationHandler
 
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQty);
+            } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
+                itemExchangeService.convertQuantity(
+                        context, tranDTO.getItemId(), tranDTO.getUnit(),
+                        tranDTO.getUnitBase(), tranDTO.getQuantity());
             }
 
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(tranDTO);

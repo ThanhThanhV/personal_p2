@@ -155,8 +155,8 @@ public class SoTransactionService {
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(itemDTO.getUnit(), dto.getUnit())) {
                 BigDecimal baseQuantity = itemExchangeService.convertQuantity(
-                        context, dto.getItemCode(), itemDTO.getUnit(),
-                        dto.getUnit(), dto.getQuantity()
+                        context, dto.getItemCode(), dto.getUnit(),
+                        itemDTO.getUnit(), dto.getQuantity()
                 );
                 // dto.setUnitBase(item.getUnit());
                 dto.setQuantity(baseQuantity);

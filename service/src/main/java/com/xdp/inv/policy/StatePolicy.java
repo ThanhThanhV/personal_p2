@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.policy;
 
 import io.vertx.core.json.JsonObject;
@@ -19,3 +20,4 @@ public class StatePolicy extends AbstractPolicy{
         return false;
     }
 }
+*/

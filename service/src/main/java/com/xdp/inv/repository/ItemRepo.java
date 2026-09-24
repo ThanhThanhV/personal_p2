@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
@@ -57,11 +58,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Optional<ItemLockIdentity> findLockIdentityByCompanyIdAndId(
             @Param("companyId") Long companyId,
             @Param("id") Long id);
-
-    interface ItemLockIdentity {
-        Long getId();
-        String getCode();
-    }
 
     List<Item> findByCompanyIdAndCodeIn(Long cid, Set<String> codes);
 

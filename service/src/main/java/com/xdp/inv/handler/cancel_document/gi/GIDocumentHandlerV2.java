@@ -79,7 +79,8 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                 }
                 if (!hasPositiveMovement)
                     throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
-                BigDecimal sourceQuantity = tx.getQuantity() == null ? BigDecimal.ZERO : tx.getQuantity();
+                BigDecimal sourceQuantity = tx.getBaseQuantity() == null
+                        ? BigDecimal.ZERO : tx.getBaseQuantity();
                 if (sourceQuantity.subtract(lotQuantity).abs().compareTo(new BigDecimal("0.000001")) > 0) {
                     throw new BusinessException("9003", String.format(
                             "Không thể hủy GI vì số lượng phiếu gốc không khớp tổng lot | "

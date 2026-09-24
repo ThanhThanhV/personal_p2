@@ -90,4 +90,19 @@ class InvTransactionCustomRepoPricingMethodTest {
                 .contains("pricing_method = COALESCE(?, pricing_method)")
                 .contains("standard_cost = COALESCE(?, standard_cost)");
     }
+
+    @Test
+    void insertAndUpdatePersistHistoricalBaseSnapshot() {
+        InvTransactionCustomRepo repository = new InvTransactionCustomRepo() {
+            @Override
+            public String getDBSchema() {
+                return "scm_inv_service";
+            }
+        };
+
+        assertThat(repository.getInsertSql().toString())
+                .contains("quantity, unit, base_quantity, base_unit, item_packaging_id");
+        assertThat(repository.getUpdateSql().toString())
+                .contains("quantity = ?, unit = ?, base_quantity = ?, base_unit = ?");
+    }
 }

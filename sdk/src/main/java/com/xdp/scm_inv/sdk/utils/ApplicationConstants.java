@@ -17,7 +17,6 @@ import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MessageContext;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
@@ -348,6 +347,15 @@ public class ApplicationConstants extends Constants {
 
     public enum LogSyncDataStatus {
         APPROVED, ERROR, INIT, SUCCESS
+    }
+
+    @Schema(description = "Nguon phat sinh thay doi cau hinh quy doi")
+    public enum ItemExchangeHistorySource {
+        UI_API,
+        ITEM_IMPORT,
+        MD_SYNC,
+        DATA_MIGRATION,
+        SYSTEM_REPAIR
     }
 
     public enum CategoryType {
@@ -1346,6 +1354,8 @@ public class ApplicationConstants extends Constants {
         transaction_validate_quantity_not_positive("3307", "transaction.validate.quantity.not_positive", "transaction.validate.quantity.not_positive"),
         transaction_validate_total_amount_mismatch("3308", "transaction.validate.total_amount.mismatch", "transaction.validate.total_amount.mismatch"),
         transaction_validate_invalid_decimal("3309", "transaction.validate.invalid.decimal", "transaction.validate.invalid.decimal"),
+        transaction_validate_sync_base_unit_mismatch("3310", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
+        transaction_validate_sync_base_quantity_mismatch("3311", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
 
         // Lot Transaction
         lot_transaction_not_blank_item_code("4000", "lot_transaction.validate.not_blank.item_code", "lot_transaction.validate.not_blank.item_code"),
@@ -1424,6 +1434,33 @@ public class ApplicationConstants extends Constants {
         item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
         item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
+        // Quy doi don vi hang hoa - Du lieu dau vao
+        item_exchange_request_required("6507", "item_exchange.validate.request.required", "item_exchange.validate.request.required"),
+        item_exchange_rate_positive("6508", "item_exchange.validate.rate.positive", "item_exchange.validate.rate.positive"),
+        item_exchange_identity_rate_invalid("6509", "item_exchange.validate.identity_rate.invalid", "item_exchange.validate.identity_rate.invalid"),
+        item_exchange_whole_quantity_conflict("6510", "item_exchange.validate.whole_quantity.conflict", "item_exchange.validate.whole_quantity.conflict"),
+        // Quy doi don vi hang hoa - Quy doi goc
+        item_exchange_locked_immutable("6511", "item_exchange.validate.locked.immutable", "item_exchange.validate.locked.immutable"),
+        item_exchange_locked_disable("6512", "item_exchange.validate.locked.disable", "item_exchange.validate.locked.disable"),
+        item_exchange_multiple_base("6515", "item_exchange.validate.multiple_base", "item_exchange.validate.multiple_base"),
+        item_exchange_base_rate_invalid("6516", "item_exchange.validate.base_rate.invalid", "item_exchange.validate.base_rate.invalid"),
+        // Quy doi don vi hang hoa - Trung lap du lieu
+        item_exchange_duplicate("6513", "item_exchange.validate.duplicate", "item_exchange.validate.duplicate"),
+        item_exchange_persisted_duplicate("6514", "item_exchange.validate.persisted_duplicate", "item_exchange.validate.persisted_duplicate"),
+        // Quy doi don vi hang hoa - Do thi quy doi
+        item_exchange_item_config_missing("6517", "item_exchange.validate.item_config.missing", "item_exchange.validate.item_config.missing"),
+        item_exchange_base_unit_missing("6518", "item_exchange.validate.base_unit.missing", "item_exchange.validate.base_unit.missing"),
+        item_exchange_path_ambiguous("6519", "item_exchange.validate.path.ambiguous", "item_exchange.validate.path.ambiguous"),
+        // Quy doi don vi hang hoa - Cap nhat cau hinh
+        item_exchange_item_immutable("6520", "item_exchange.validate.item.immutable", "item_exchange.validate.item.immutable"),
+        item_exchange_whole_quantity_required("6522", "item_exchange.validate.whole_quantity.required", "item_exchange.validate.whole_quantity.required"),
+        item_exchange_result_non_terminating("6523", "item_exchange.validate.result.non_terminating", "item_exchange.validate.result.non_terminating"),
+        item_exchange_precision_exceeded("6524", "item_exchange.validate.precision.exceeded", "item_exchange.validate.precision.exceeded"),
+        item_exchange_paging_invalid("6525", "item_exchange.validate.paging.invalid", "item_exchange.validate.paging.invalid"),
+        item_exchange_sort_invalid("6526", "item_exchange.validate.sort.invalid", "item_exchange.validate.sort.invalid"),
+        item_exchange_serial_decimal_invalid("6527", "item_exchange.validate.serial_decimal.invalid", "item_exchange.validate.serial_decimal.invalid"),
+        item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.missing", "item_exchange.validate.base_path.missing"),
+
         // Item Material
         item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),
         item_material_self_reference("4201", "item_material.validate.self_reference", "item_material.validate.self_reference"),
@@ -1436,7 +1473,7 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_required_data_lot("7001", "lot_master.validate.required.data.lot", "lot_master.validate.required.data.lot"),
         lot_master_validate_required_data_transfer("7002", "lot_master.validate.required.data.transfer", "lot_master.validate.required.data.transfer"),
         lot_master_validate_required_data_split("7003", "lot_master.validate.required.data.split", "lot_master.validate.required.data.split"),
-        lot_master_validate_required_minimum_merge("7004", "lot_master.validate.required.minimum.merge", "lot_master.validate.required.minimum_merge"),
+        lot_master_validate_required_minimum_merge("7004", "lot_master.validate.required.minimum_merge", "lot_master.validate.required.minimum_merge"),
         lot_master_validate_not_found("7102", "lot_master.validate.not_found", "lot_master.validate.not_found"),
         lot_master_validate_not_found_header_id("7103", "lot_master.validate.not_found.header_id", "lot_master.validate.not_found.header_id"),
         lot_master_validate_not_enough_quantity("7200", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
@@ -1452,6 +1489,22 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_source_mismatch("7307", "lot_master.validate.source_mismatch", "lot_master.validate.source_mismatch"),
         lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
         lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
+        // Vong doi lo
+        lot_master_protected_date_immutable("14510", "lot_master.validate.protected_date.immutable", "lot_master.validate.protected_date.immutable"),
+        lot_master_expired_not_allowed("14511", "lot_master.validate.expired.not_allowed", "lot_master.validate.expired.not_allowed"),
+
+        // Chinh sach lo thu cong
+        lot_policy_manual_catalog_required("14501", "lot_policy.validate.manual.catalog.required", "lot_policy.validate.manual.catalog.required"),
+        lot_policy_catalog_not_eligible("14502", "lot_policy.validate.catalog.not_eligible", "lot_policy.validate.catalog.not_eligible"),
+
+        // Danh muc lo thu cong
+        lot_catalog_invalid_period("14503", "lot_catalog.validate.period.invalid", "lot_catalog.validate.period.invalid"),
+        lot_catalog_duplicate_code("14504", "lot_catalog.validate.code.duplicate", "lot_catalog.validate.code.duplicate"),
+        lot_catalog_invalid_state_transition("14505", "lot_catalog.validate.state_transition.invalid", "lot_catalog.validate.state_transition.invalid"),
+        lot_catalog_used_identity_immutable("14506", "lot_catalog.validate.used_identity.immutable", "lot_catalog.validate.used_identity.immutable"),
+        lot_catalog_invalid_status_filter("14507", "lot_catalog.validate.status_filter.invalid", "lot_catalog.validate.status_filter.invalid"),
+        lot_catalog_expiry_amendment_requires_used_lot("14508", "lot_catalog.validate.expiry_amendment.used_lot.required", "lot_catalog.validate.expiry_amendment.used_lot.required"),
+        lot_catalog_invalid_expiry_amendment("14509", "lot_catalog.validate.expiry_amendment.invalid", "lot_catalog.validate.expiry_amendment.invalid"),
 
         // Inv Header
         inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),
@@ -1518,6 +1571,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
 
         // Inv Transaction
+        inv_transaction_cancel_snapshot_mismatch("6521", "inv_transaction.validate.cancel.snapshot_mismatch", "inv_transaction.validate.cancel.snapshot_mismatch"),
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         inv_transaction_validate_not_found_check_row_item_unit_base("9001", "inv_transaction.validate.not_found.check_row.item.unit_base", "inv_transaction.validate.not_found.check_row.item.unit_base"),
         inv_transaction_validate_not_found_check_row_lot("9002", "inv_transaction.validate.not_found.check_row.lot", "inv_transaction.validate.not_found.check_row.lot"),
@@ -1971,18 +2025,6 @@ public class ApplicationConstants extends Constants {
         stock_card_report_from_date_required("14024", "stock_card_report.from_date.required", "stock_card_report.from_date.required"),
         stock_card_report_to_date_required("14025", "stock_card_report.to_date.required", "stock_card_report.to_date.required"),
 
-        // Manual Lot Catalog
-        lot_policy_manual_catalog_required("14501", "lot.policy.manual.catalog.required", "lot.policy.manual.catalog.required"),
-        lot_policy_catalog_not_eligible("14502", "lot.policy.catalog.not_eligible", "lot.policy.catalog.not_eligible"),
-        lot_catalog_invalid_period("14503", "lot.catalog.invalid_period", "lot.catalog.invalid_period"),
-        lot_catalog_duplicate_code("14504", "lot.catalog.duplicate_code", "lot.catalog.duplicate_code"),
-        lot_catalog_invalid_state_transition("14505", "lot.catalog.invalid_state_transition", "lot.catalog.invalid_state_transition"),
-        lot_catalog_used_identity_immutable("14506", "lot.catalog.used_identity_immutable", "lot.catalog.used_identity_immutable"),
-        lot_catalog_invalid_status_filter("14507", "lot.catalog.invalid_status_filter", "lot.catalog.invalid_status_filter"),
-        lot_catalog_expiry_amendment_requires_used_lot("14508", "lot.catalog.expiry_amendment.requires_used_lot", "lot.catalog.expiry_amendment.requires_used_lot"),
-        lot_catalog_invalid_expiry_amendment("14509", "lot.catalog.invalid_expiry_amendment", "lot.catalog.invalid_expiry_amendment"),
-        lot_master_protected_date_immutable("14510", "lot.master.protected_date_immutable", "lot.master.protected_date_immutable"),
-        lot_master_expired_not_allowed("14511", "lot.master.expired_not_allowed", "lot.master.expired_not_allowed"),
         ;
 
 

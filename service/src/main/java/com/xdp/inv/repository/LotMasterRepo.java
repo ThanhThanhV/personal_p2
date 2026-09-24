@@ -149,21 +149,26 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT
                 item.pricingMethod AS pricingMethod,
+                lot.itemId AS itemId,
                 item.code AS itemCode,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.locationId AS locationId,
+                location.pathCode AS locationPath,
                 lot.available AS available,
                 warehouse.code AS warehouseCode,
                 lot.unit AS unit,
                 site.code AS siteCode,
-                lot.transCode AS transCode,
+                lot.transType AS transType,
                 location.code AS locationCode,
                 lot.locationType AS locationType,
                 lot.type AS type,
                 lot.unitCost AS unitCost
             FROM LotMaster lot
-                INNER JOIN Item item ON lot.itemId = item.id
-                INNER JOIN Site site ON lot.siteId = site.id
-                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id
-                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id
+                INNER JOIN Item item ON lot.itemId = item.id AND item.companyId = lot.companyId
+                INNER JOIN Site site ON lot.siteId = site.id AND site.companyId = lot.companyId
+                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id AND warehouse.companyId = lot.companyId
+                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id AND location.companyId = lot.companyId
             WHERE lot.companyId = :companyId
               AND site.code = :siteCode
               AND warehouse.code = :warehouseCode
@@ -178,22 +183,27 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("""
             SELECT
+                lot.itemId AS itemId,
                 item.code AS itemCode,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.locationId AS locationId,
+                location.pathCode AS locationPath,
                 item.pricingMethod AS pricingMethod,
                 lot.available AS available,
                 warehouse.code AS warehouseCode,
                 lot.unit AS unit,
                 site.code AS siteCode,
-                lot.transCode AS transCode,
+                lot.transType AS transType,
                 location.code AS locationCode,
                 lot.locationType AS locationType,
                 lot.type AS type,
                 lot.unitCost AS unitCost
             FROM LotMaster lot
-                INNER JOIN Item item ON lot.itemId = item.id
-                INNER JOIN Site site ON lot.siteId = site.id
-                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id
-                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id
+                INNER JOIN Item item ON lot.itemId = item.id AND item.companyId = lot.companyId
+                INNER JOIN Site site ON lot.siteId = site.id AND site.companyId = lot.companyId
+                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id AND warehouse.companyId = lot.companyId
+                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id AND location.companyId = lot.companyId
             WHERE lot.companyId = :companyId
               AND site.code = :siteCode
               AND warehouse.code = :warehouseCode

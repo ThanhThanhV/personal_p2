@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.md.ItemSyncRequest;
@@ -17,7 +18,6 @@ import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -39,6 +39,7 @@ import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.TextSanitizer;
@@ -154,8 +155,8 @@ public class ItemService {
     }
 
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
-        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getId());
-        return exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
+        return itemExchangeService.replaceForItem(
+                context, item, exchanges, ItemExchangeHistorySource.UI_API);
     }
 
     private void setItemExchange(ItemRequest request) {
@@ -172,8 +173,18 @@ public class ItemService {
             request.setExchanges(exchanges);
         }
 
-        String unit = request.getUnit().trim();
+        String unit = CodeValidator.validateAndNormalizeUnit(request.getUnit());
+        request.setUnit(unit);
         String itemCode = request.getCode() != null ? request.getCode().trim() : null;
+        boolean serialRequired = Boolean.TRUE.equals(request.getSerialRequired());
+
+        exchanges.forEach(exchange -> {
+            exchange.setFromUnit(CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()));
+            exchange.setToUnit(CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()));
+            if (exchange.getWholeQuantityOnly() == null) {
+                exchange.setWholeQuantityOnly(serialRequired);
+            }
+        });
 
         // Check xem đã tồn tại conversion unit -> unit chưa
         boolean exists = exchanges.stream().anyMatch(ex ->
@@ -185,14 +196,25 @@ public class ItemService {
                     .fromUnit(unit)
                     .toUnit(unit)
                     .rate(BigDecimal.ONE)
+                    .wholeQuantityOnly(serialRequired)
                     .lock(true)
                     .build());
+        } else {
+            exchanges.stream()
+                    .filter(ex -> unit.equalsIgnoreCase(ex.getFromUnit())
+                            && unit.equalsIgnoreCase(ex.getToUnit()))
+                    .forEach(ex -> {
+                        ex.setRate(BigDecimal.ONE);
+                        ex.setWholeQuantityOnly(Optional.ofNullable(ex.getWholeQuantityOnly())
+                                .orElse(serialRequired));
+                        ex.setLock(true);
+                    });
         }
     }
 
     @Transactional
     public ItemDTO update(RequestContext context, Long id, ItemRequest request) {
-        ItemRepo.ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
+        ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
                         context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         acquireItemMutationLocks(context, identity.getId(), identity.getCode());
@@ -208,7 +230,11 @@ public class ItemService {
 
         List<ItemExchange> itemExchanges = null;
         if (request.getExchanges() != null) {
+            setItemExchange(request);
             itemExchanges = createExchange(context, existingItem, request.getExchanges());
+        } else {
+            itemExchangeService.ensureBaseExchange(
+                    context, existingItem, ItemExchangeHistorySource.UI_API);
         }
 
         ItemDTO itemDTO;
@@ -240,7 +266,7 @@ public class ItemService {
 
     @Transactional
     public Item changeStatus(RequestContext context, Long id, Integer status) {
-        ItemRepo.ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
+        ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
                         context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         acquireItemMutationLocks(context, identity.getId(), identity.getCode());
@@ -248,6 +274,8 @@ public class ItemService {
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
+        itemExchangeService.ensureBaseExchange(
+                context, updatedItem, ItemExchangeHistorySource.UI_API);
         log.info("Changed status for item: {} to status: {}", id, status);
         ItemDTO itemDTO = getExchange(context, updatedItem);
         if (itemDTO == null) {
@@ -586,6 +614,15 @@ public class ItemService {
         boolean existing = item.isPresent();
         BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
         if (item.isPresent()) {
+            if (syncFields.contains("unit")) {
+                itemSyncRequest.setUnit(
+                        CodeValidator.validateAndNormalizeUnit(itemSyncRequest.getUnit()));
+                if (!Objects.equals(
+                        CodeValidator.normalizeUnit(item.get().getUnit()),
+                        itemSyncRequest.getUnit())) {
+                    throw new BusinessException(ValidationCode.item_validate_not_change_unit);
+                }
+            }
             if (syncFields.contains("pricingMethod")) {
                 itemSyncRequest.setPricingMethod(
                         CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
@@ -612,7 +649,7 @@ public class ItemService {
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
             validateCategories(context, itemSyncRequest);
-            validateSyncCreate(itemSyncRequest);
+            validateSyncCreate(context, itemSyncRequest);
             if (itemSyncRequest.getId() == null) {
                 itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
             }
@@ -620,10 +657,21 @@ public class ItemService {
             changed = true;
         }
         if (!changed) {
+            Item currentItem = item.get();
+            ItemDTO cacheItem = Optional.ofNullable(getExchange(context, currentItem))
+                    .orElseGet(currentItem::toItemDto);
+            afterCommit(() -> cacheSyncedItem(context, cacheItem));
             return;
         }
 
         Item savedItem = itemRepo.save(item.get());
+        // MD chi quan ly du lieu Item va khong co hop dong item_exchange.
+        // SCM chi tao quy doi goc khi MD tao Item moi; cap nhat hoac xu ly lai
+        // su kien cua Item da co khong duoc thay doi bat ky quy doi nao.
+        if (!existing) {
+            itemExchangeService.ensureBaseExchange(
+                    context, savedItem, ItemExchangeHistorySource.MD_SYNC);
+        }
         saveStandardCostHistory(
                 context,
                 savedItem,
@@ -631,7 +679,8 @@ public class ItemService {
                 existing
                         ? ItemStandardCostHistory.Source.MD_SYNC_UPDATE
                         : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
-        ItemDTO cacheItem = savedItem.toItemDto();
+        ItemDTO cacheItem = Optional.ofNullable(getExchange(context, savedItem))
+                .orElseGet(savedItem::toItemDto);
         afterCommit(() -> cacheSyncedItem(context, cacheItem));
     }
 
@@ -659,18 +708,18 @@ public class ItemService {
 
     private void acquireItemMutationLocks(
             RequestContext context,
-            Collection<ItemRepo.ItemLockIdentity> items
+            Collection<ItemLockIdentity> items
     ) {
         acquireItemMutationLocks(context, items, List.of());
     }
 
     private void acquireItemMutationLocks(
             RequestContext context,
-            Collection<ItemRepo.ItemLockIdentity> items,
+            Collection<ItemLockIdentity> items,
             Collection<String> itemCodes
     ) {
         List<String> lockKeys = new ArrayList<>();
-        for (ItemRepo.ItemLockIdentity item : items) {
+        for (ItemLockIdentity item : items) {
             if (item.getId() != null) {
                 lockKeys.add(RedisLockService.LockKeyBuilder.itemId(
                         context.getCompanyId(), item.getId()));
@@ -690,7 +739,7 @@ public class ItemService {
                 lockKeys.stream().distinct().sorted().toList());
     }
 
-    private void validateSyncCreate(ItemSyncRequest request) {
+    private void validateSyncCreate(RequestContext context, ItemSyncRequest request) {
         if (StringUtils.isBlank(request.getCode())) {
             throw new BusinessException(ValidationCode.item_code_required);
         }
@@ -700,6 +749,8 @@ public class ItemService {
         if (StringUtils.isBlank(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
+        request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
+        validateKnownUnit(context, request.getUnit());
         request.setPricingMethod(
                 CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
         );
@@ -1066,7 +1117,7 @@ public class ItemService {
         if (itemCodes.isEmpty()) {
             existItems = new HashMap<>();
         } else {
-            List<ItemRepo.ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
+            List<ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
                     context.getCompanyId(), itemCodes);
             acquireItemMutationLocks(context, identities, itemCodes);
             existItems = itemRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)
@@ -1122,6 +1173,8 @@ public class ItemService {
             }
 
             setItemExchange(req);
+            itemExchangeService.normalizeAndValidateRequests(
+                    req.getExchanges(), Boolean.TRUE.equals(req.getSerialRequired()));
 
             Item item = existItems.get(code);
 
@@ -1157,15 +1210,7 @@ public class ItemService {
             // Xu ly ItemExchange cho item
             if (ObjectUtils.isNotEmpty(req.getExchanges())) {
                 List<ItemExchange> currentExchanges = existExchangesMap.getOrDefault(code, Collections.emptyList());
-                for (ItemExchangeRequest exReq : req.getExchanges()) {
-                    boolean alreadyExists = currentExchanges.stream().anyMatch(ex ->
-                            Objects.equals(ex.getFromUnit(), exReq.getFromUnit()) &&
-                                    Objects.equals(ex.getToUnit(), exReq.getToUnit()));
-                    if (!alreadyExists) {
-                        ItemExchange newExchange = ItemExchange.of(context, item, exReq);
-                        exchangeList.add(newExchange);
-                    }
-                }
+                mergeImportedExchanges(context, item, req.getExchanges(), currentExchanges, exchangeList);
             }
         }
 
@@ -1187,8 +1232,14 @@ public class ItemService {
 
         // Insert/Update ItemExchange
         if (ObjectUtils.isNotEmpty(exchangeList)) {
-            exchangeRepo.saveAll(exchangeList);
+            List<ItemExchange> savedExchanges = exchangeRepo.saveAll(exchangeList);
+            itemExchangeService.recordHistory(
+                    context, savedExchanges, ItemExchangeHistorySource.ITEM_IMPORT);
         }
+        itemExchangeService.ensureBaseExchanges(
+                context,
+                Stream.concat(insertList.stream(), updateList.stream()).toList(),
+                ItemExchangeHistorySource.ITEM_IMPORT);
         // Insert/Update ItemAttribute
         if (ObjectUtils.isNotEmpty(attributeList)) {
             itemAttributeRepo.saveAll(attributeList);
@@ -1197,6 +1248,63 @@ public class ItemService {
         registerAfterCommit(context, insertList, updateList, updatedIds);
 
         return Map.of();
+    }
+
+    /**
+     * Doi chieu quy doi cua mot dong import voi du lieu da nap san cua Item.
+     * Khong truy van repository tai day de tranh truy van theo tung dong.
+     */
+    void mergeImportedExchanges(
+            RequestContext context,
+            Item item,
+            List<ItemExchangeRequest> requests,
+            List<ItemExchange> currentExchanges,
+            List<ItemExchange> changes
+    ) {
+        Map<String, ItemExchange> currentByKey = new HashMap<>();
+        for (ItemExchange exchange : currentExchanges) {
+            String key = importedExchangeKey(exchange.getFromUnit(), exchange.getToUnit());
+            if (currentByKey.putIfAbsent(key, exchange) != null) {
+                throw new BusinessException(
+                        ValidationCode.item_exchange_persisted_duplicate, key);
+            }
+        }
+
+        Set<String> requestKeys = new HashSet<>();
+        for (ItemExchangeRequest request : requests) {
+            String key = importedExchangeKey(request.getFromUnit(), request.getToUnit());
+            if (!requestKeys.add(key)) {
+                throw new BusinessException(ValidationCode.item_exchange_duplicate, key);
+            }
+
+            ItemExchange exchange = currentByKey.get(key);
+            if (exchange == null) {
+                changes.add(ItemExchange.of(context, item, request));
+                continue;
+            }
+
+            boolean changed = exchange.getRate() == null
+                    || exchange.getRate().compareTo(request.getRate()) != 0
+                    || !Objects.equals(Boolean.TRUE.equals(exchange.getWholeQuantityOnly()),
+                    Boolean.TRUE.equals(request.getWholeQuantityOnly()))
+                    || !Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
+                    || (Boolean.TRUE.equals(request.getLock()) && !Boolean.TRUE.equals(exchange.getLock()));
+            if (!changed) {
+                continue;
+            }
+
+            exchange.updateFrom(context, request);
+            exchange.setStatus(ApplicationConstants.ENTITY_ACTIVE);
+            if (Boolean.TRUE.equals(request.getLock())) {
+                exchange.setLock(true);
+            }
+            changes.add(exchange);
+        }
+    }
+
+    private String importedExchangeKey(String fromUnit, String toUnit) {
+        return CodeValidator.validateAndNormalizeUnit(fromUnit)
+                + "->" + CodeValidator.validateAndNormalizeUnit(toUnit);
     }
 
     private void registerAfterCommit(
@@ -1373,8 +1481,69 @@ public class ItemService {
 
         if (unit == null) {
             error.put("unit", getMessage(ValidationCode.item_validate_required_unit));
-        } else if (!unitMap.containsKey(unit)) {
+            return;
+        }
+        String formatError = CodeValidator.checkValidateUnit(unit);
+        if (formatError != null) {
+            error.put("unit", formatError);
+            return;
+        }
+        String normalizedUnit = CodeValidator.normalizeUnit(unit);
+        item.setUnit(normalizedUnit);
+        if (!unitMap.containsKey(normalizedUnit)) {
             error.put("unit", getMessage(ValidationCode.item_validate_not_found_unit));
+        }
+        if (item.getExchanges() != null) {
+            item.getExchanges().stream()
+                    .flatMap(exchange -> Stream.of(exchange.getFromUnit(), exchange.getToUnit()))
+                    .map(CodeValidator::validateAndNormalizeUnit)
+                    .filter(exchangeUnit -> !unitMap.containsKey(exchangeUnit))
+                    .findFirst()
+                    .ifPresent(exchangeUnit -> error.put(
+                            "exchanges",
+                            getMessage(ValidationCode.item_validate_not_found_unit, exchangeUnit)));
+        }
+    }
+
+    private void validateKnownUnits(RequestContext context, ItemRequest request) {
+        Map<String, UnitInfo> unitMap = Optional.ofNullable(
+                unitSharedService.getUnitByCompany(context.getCompanyId()))
+                .orElseGet(Map::of);
+        Set<String> knownUnits = unitMap
+                .keySet()
+                .stream()
+                .map(CodeValidator::normalizeUnit)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(request.getUnit());
+        if (!knownUnits.contains(baseUnit)) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit, baseUnit);
+        }
+        if (request.getExchanges() == null) {
+            return;
+        }
+        request.getExchanges().stream()
+                .flatMap(exchange -> Stream.of(exchange.getFromUnit(), exchange.getToUnit()))
+                .map(CodeValidator::validateAndNormalizeUnit)
+                .filter(unit -> !knownUnits.contains(unit))
+                .findFirst()
+                .ifPresent(unit -> {
+                    throw new BusinessException(ValidationCode.item_validate_not_found_unit, unit);
+                });
+    }
+
+    private void validateKnownUnit(RequestContext context, String unit) {
+        String normalized = CodeValidator.validateAndNormalizeUnit(unit);
+        Map<String, UnitInfo> unitMap = Optional.ofNullable(
+                unitSharedService.getUnitByCompany(context.getCompanyId()))
+                .orElseGet(Map::of);
+        boolean exists = unitMap
+                .keySet()
+                .stream()
+                .map(CodeValidator::normalizeUnit)
+                .anyMatch(normalized::equals);
+        if (!exists) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit, normalized);
         }
     }
 
@@ -1582,6 +1751,7 @@ public class ItemService {
 
         validateCategories(context, request);
         validateBase(request);
+        validateKnownUnits(context, request);
         validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
         validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
 
@@ -1624,6 +1794,7 @@ public class ItemService {
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
+        request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
         /*if (ObjectUtils.isEmpty(request.getAccountId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
         }*/
@@ -1767,7 +1938,7 @@ public class ItemService {
         // Khong phai item → luon false
         boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
 
-        List<ItemRepo.ItemLockIdentity> identities =
+        List<ItemLockIdentity> identities =
                 itemRepo.findLockIdentityByCompanyIdAndGoodsTypeId(
                         context.getCompanyId(), category.getId());
         if (ObjectUtils.isEmpty(identities)) return;
@@ -1959,7 +2130,7 @@ public class ItemService {
             requestedCostByCode.put(itemCode, request.getStandardCost());
         }
 
-        List<ItemRepo.ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
+        List<ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
                 context.getCompanyId(), requestedCostByCode.keySet());
         acquireItemMutationLocks(context, identities, requestedCostByCode.keySet());
         List<Item> items = itemRepo.findByCompanyIdAndCodeIn(

@@ -421,6 +421,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
+                .baseQuantity(dto.getBaseQuantity())
+                .unitBase(dto.getUnitBase())
                 .itemPackagingId(dto.getItemPackagingId())
                 .packagingCode(dto.getPackagingCode())
                 .packagingBarcode(dto.getPackagingBarcode())
@@ -465,6 +467,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
+        this.baseQuantity = dto.getBaseQuantity();
+        this.unitBase = dto.getUnitBase();
         this.debit = dto.getDebit();
         this.credit = dto.getCredit();
         this.coaId = dto.getCoaId();
