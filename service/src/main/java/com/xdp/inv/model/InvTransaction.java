@@ -126,6 +126,12 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String unit;
 
+    @Column(name = "base_quantity", precision = 38, scale = 6)
+    BigDecimal baseQuantity;
+
+    @Column(name = "base_unit")
+    String unitBase;
+
     Long itemPackagingId;
 
     String packagingCode;
@@ -300,6 +306,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .prdOrdCode(transactionDTO.getPrdOrdCode())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())
+                .baseQuantity(transactionDTO.getBaseQuantity())
+                .unitBase(transactionDTO.getUnitBase())
                 .itemPackagingId(transactionDTO.getItemPackagingId())
                 .packagingCode(transactionDTO.getPackagingCode())
                 .packagingBarcode(transactionDTO.getPackagingBarcode())
@@ -346,6 +354,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
         this.unit = dto.getUnit();
+        this.baseQuantity = dto.getBaseQuantity();
+        this.unitBase = dto.getUnitBase();
         this.itemPackagingId = dto.getItemPackagingId();
         this.packagingCode = dto.getPackagingCode();
         this.packagingBarcode = dto.getPackagingBarcode();

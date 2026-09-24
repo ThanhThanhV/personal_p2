@@ -2,6 +2,7 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.PrdMatIssueQueryService;
+import com.xdp.inv.service.PrdMatCommitmentQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -10,6 +11,7 @@ import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
 import com.xdp.scm_inv.sdk.dto.search.PrdMatIssueSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -33,6 +35,29 @@ public class InvTransactionController {
 
     final InvTransactionService invTransactionService;
     final PrdMatIssueQueryService prdMatIssueQueryService;
+    final PrdMatCommitmentQueryService prdMatCommitmentQueryService;
+
+    @PostMapping("/production-material-commitments")
+    @Operation(
+            summary = "Tổng hợp lượng NVL đã giữ/đã xuất theo lệnh sản xuất",
+            description = "REQ dùng cho MRP tính lượng còn khả dụng. Phiếu GI-MATERIAL NEW/PENDING "
+                    + "được tính là đã giữ; APPROVED là đã xuất; DOCUMENT-CANCEL đã duyệt được trừ khỏi đã xuất."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getProductionMaterialCommitments(
+            @Parameter(description = "ID công ty")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người gọi")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody PrdMatCommitmentSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    prdMatCommitmentQueryService.summarize(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PostMapping("/production-material-issues")
     @Operation(

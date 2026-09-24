@@ -1346,6 +1346,10 @@ public class ApplicationConstants extends Constants {
         transaction_validate_quantity_not_positive("3307", "transaction.validate.quantity.not_positive", "transaction.validate.quantity.not_positive"),
         transaction_validate_total_amount_mismatch("3308", "transaction.validate.total_amount.mismatch", "transaction.validate.total_amount.mismatch"),
         transaction_validate_invalid_decimal("3309", "transaction.validate.invalid.decimal", "transaction.validate.invalid.decimal"),
+        gi_material_validate_required_production_order("3310", "gi_material.validate.required.production_order", "gi_material.validate.required.production_order"),
+        gi_material_validate_invalid_production_order("3311", "gi_material.validate.invalid.production_order", "gi_material.validate.invalid.production_order"),
+        gi_material_validate_item_not_in_bom("3312", "gi_material.validate.item.not_in_bom", "gi_material.validate.item.not_in_bom"),
+        gi_material_validate_exceed_available("3313", "gi_material.validate.exceed.available", "gi_material.validate.exceed.available"),
 
         // Lot Transaction
         lot_transaction_not_blank_item_code("4000", "lot_transaction.validate.not_blank.item_code", "lot_transaction.validate.not_blank.item_code"),
