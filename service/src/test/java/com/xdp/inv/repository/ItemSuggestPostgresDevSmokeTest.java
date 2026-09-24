@@ -70,7 +70,7 @@ class ItemSuggestPostgresDevSmokeTest {
     @Test
     void everyItemSuggestRepositoryQueryExecutesAgainstDevPostgres() {
         assertThatCode(() -> itemRepo.getItemSiteSuggest(
-                COMPANY_ID, -1L, -1L, -1L, Set.of(-1L), "#",
+                COMPANY_ID, -1L, -1L, -1L, Set.of(-1L), "#", "#",
                 PageRequest.of(0, 1)).getTotalElements()).doesNotThrowAnyException();
 
         assertThatCode(() -> itemRepo.getByWarehouseSuggest(
