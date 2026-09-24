@@ -58,13 +58,15 @@ public class TransactionProcessor {
             );
         }
         BaseTransactionHandler<H> handler = (BaseTransactionHandler<H>) handlers.stream()
-                .filter(h -> h.getTypes().stream().anyMatch(t -> {
-                    if (t.endsWith("*")) {
-                        return upperType.startsWith(t.replace("*", ""));
-                    }
-                    return upperType.equals(t);
-                }))
+                .filter(h -> h.getTypes().stream().anyMatch(upperType::equals))
                 .findFirst()
+                .or(() -> handlers.stream()
+                        .filter(h -> h.getTypes().stream()
+                                .filter(t -> t.endsWith("*"))
+                                .anyMatch(t -> upperType.startsWith(
+                                        t.substring(0, t.length() - 1))))
+                        .map(h -> (BaseTransactionHandler<H>) h)
+                        .findFirst())
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.unsupported_type,
                         type));

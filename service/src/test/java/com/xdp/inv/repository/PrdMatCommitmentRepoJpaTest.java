@@ -1,0 +1,190 @@
+package com.xdp.inv.repository;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.TestPropertySource;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:prd_mat_commitment;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;INIT=CREATE SCHEMA IF NOT EXISTS scm_inv_service",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-only",
+        "spring.flyway.enabled=false",
+        "TZ=Asia/Ho_Chi_Minh"
+})
+class PrdMatCommitmentRepoJpaTest {
+
+    private static final Long COMPANY_ID = 137L;
+    private static final Long ORDER_ID = 9001L;
+    private static final Long ITEM_ID = 8001L;
+
+    @Configuration(proxyBeanMethods = false)
+    @SpringBootConfiguration
+    @EnableAutoConfiguration
+    @EntityScan(basePackages = "com.xdp.inv")
+    @EnableJpaRepositories(
+            basePackages = "com.xdp.inv.repository",
+            includeFilters = @ComponentScan.Filter(
+                    type = FilterType.ASSIGNABLE_TYPE,
+                    classes = InvTransactionRepo.class),
+            excludeFilters = @ComponentScan.Filter(
+                    type = FilterType.REGEX,
+                    pattern = "com\\.xdp\\.inv\\.repository\\.(?!InvTransactionRepo).*"))
+    static class TestApplication {
+    }
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Autowired
+    private InvTransactionRepo repository;
+
+    @Test
+    void separatesIssueAndReturnCommitmentsWhenCalculatingRemainingQuantity() {
+        persistMaterialDocument(101L, "GI-MATERIAL", 1, "10");
+        persistMaterialDocument(102L, "GR-MATERIAL", 1, "3");
+        persistMaterialDocument(103L, "GI-MATERIAL", 5, "2");
+        persistMaterialDocument(104L, "GR-MATERIAL", 2, "1");
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
+                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+
+        assertThat(result.getIssuedQuantity()).isEqualByComparingTo("10");
+        assertThat(result.getReturnedQuantity()).isEqualByComparingTo("3");
+        assertThat(result.getReservedQuantity()).isEqualByComparingTo("2");
+        assertThat(result.getReturnReservedQuantity()).isEqualByComparingTo("1");
+    }
+
+    @Test
+    void excludesCurrentHeaderWhenDocumentIsSavedAgain() {
+        persistMaterialDocument(201L, "GI-MATERIAL", 5, "4");
+        persistMaterialDocument(202L, "GI-MATERIAL", 5, "3");
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
+                COMPANY_ID, List.of(ORDER_ID), 201L).getFirst();
+
+        assertThat(result.getReservedQuantity()).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void rejectedAndCancelledDocumentsReleaseIssueAndReturnQuantities() {
+        persistMaterialDocument(301L, "GI-MATERIAL", 3, "4", true);
+        persistMaterialDocument(302L, "GI-MATERIAL", 4, "5", true);
+        persistMaterialDocument(303L, "GR-MATERIAL", 3, "2", true);
+        persistMaterialDocument(304L, "GR-MATERIAL", 4, "3", true);
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
+                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+
+        assertThat(result.getReservedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getIssuedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getReturnReservedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getReturnedQuantity()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void approvedDocumentCancelReversesPostedIssueAndReturnQuantities() {
+        persistMaterialDocument(401L, "GI-MATERIAL", 1, "10", true, null);
+        persistMaterialDocument(402L, "GI-MATERIAL", 1, "10", false, "DOCUMENT-CANCEL");
+        persistMaterialDocument(403L, "GR-MATERIAL", 1, "3", true, null);
+        persistMaterialDocument(404L, "GR-MATERIAL", 1, "3", false, "DOCUMENT-CANCEL");
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
+                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+
+        assertThat(result.getIssuedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getReturnedQuantity()).isEqualByComparingTo("0");
+    }
+
+    private void persistMaterialDocument(
+            Long headerId,
+            String transType,
+            Integer status,
+            String baseQuantity
+    ) {
+        persistMaterialDocument(headerId, transType, status, baseQuantity, false);
+    }
+
+    private void persistMaterialDocument(
+            Long headerId,
+            String transType,
+            Integer status,
+            String baseQuantity,
+            boolean canceled
+    ) {
+        persistMaterialDocument(headerId, transType, status, baseQuantity, canceled, null);
+    }
+
+    private void persistMaterialDocument(
+            Long headerId,
+            String transType,
+            Integer status,
+            String baseQuantity,
+            boolean canceled,
+            String refType
+    ) {
+        Instant date = Instant.parse("2026-09-24T00:00:00Z");
+        entityManager.persist(InvHeader.builder()
+                .id(headerId)
+                .companyId(COMPANY_ID)
+                .code(transType + "-" + headerId)
+                .transCode(transType)
+                .transType(transType)
+                .transaction(transType.startsWith("GI") ? "GI" : "GR")
+                .type(transType.startsWith("GI") ? "OUT" : "IN")
+                .transDate(date)
+                .documentDate(date)
+                .currency("VND")
+                .exchangeRate(BigDecimal.ONE)
+                .refType(refType)
+                .status(status)
+                .canceled(canceled)
+                .build());
+        entityManager.persist(InvTransaction.builder()
+                .id(headerId + 10_000L)
+                .companyId(COMPANY_ID)
+                .invHeaderId(headerId)
+                .itemId(ITEM_ID)
+                .siteId(1L)
+                .warehouseId(2L)
+                .prdOrdId(ORDER_ID)
+                .prdOrdCode("LSX-9001")
+                .quantity(new BigDecimal(baseQuantity))
+                .unit("EA")
+                .baseQuantity(new BigDecimal(baseQuantity))
+                .unitBase("EA")
+                .status(1)
+                .build());
+    }
+}

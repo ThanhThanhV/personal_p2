@@ -19,6 +19,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -126,6 +127,17 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String unit;
 
+    @Column(name = "base_quantity", precision = 38, scale = 12)
+    BigDecimal baseQuantity;
+
+    @Column(name = "base_unit")
+    String unitBase;
+
+    /** Compatibility accessor for callers using the database-oriented name. */
+    public String getBaseUnit() {
+        return unitBase;
+    }
+
     Long itemPackagingId;
 
     String packagingCode;
@@ -182,6 +194,14 @@ public class InvTransaction extends PersistableEntity<Long> {
             RequestContext context,
             BigDecimal adjustedQuantity
     ) {
+        BigDecimal previousQuantity = this.quantity;
+        if (this.baseQuantity != null
+                && previousQuantity != null
+                && previousQuantity.compareTo(BigDecimal.ZERO) != 0) {
+            this.baseQuantity = adjustedQuantity
+                    .multiply(this.baseQuantity)
+                    .divide(previousQuantity, MathContext.DECIMAL128);
+        }
         this.quantity = adjustedQuantity;
         this.totalAmount = adjustedQuantity.multiply(
                 Optional.ofNullable(this.unitCost).orElse(BigDecimal.ZERO)
@@ -221,6 +241,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .locationId(sourceLocationId)
                 .quantity(quantity)
                 .unit(unit)
+                .baseQuantity(quantity)
+                .unitBase(unit)
                 .lotId(lotId)
                 .createBy(creator)
                 .updateBy(creator)
@@ -259,6 +281,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .locationType(lotMaster.getLocationType())
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
+                .baseQuantity(quantity)
+                .unitBase(lotMaster.getUnit())
                 .unitCost(unitCost)
                 .standardCost(null)
                 .totalAmount(quantity.multiply(unitCost))
@@ -300,6 +324,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .prdOrdCode(transactionDTO.getPrdOrdCode())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())
+                .baseQuantity(transactionDTO.getBaseQuantity())
+                .unitBase(transactionDTO.getUnitBase())
                 .itemPackagingId(transactionDTO.getItemPackagingId())
                 .packagingCode(transactionDTO.getPackagingCode())
                 .packagingBarcode(transactionDTO.getPackagingBarcode())
@@ -346,6 +372,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
         this.unit = dto.getUnit();
+        this.baseQuantity = dto.getBaseQuantity();
+        this.unitBase = dto.getUnitBase();
         this.itemPackagingId = dto.getItemPackagingId();
         this.packagingCode = dto.getPackagingCode();
         this.packagingBarcode = dto.getPackagingBarcode();

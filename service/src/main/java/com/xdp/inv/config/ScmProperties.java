@@ -17,6 +17,8 @@ public class ScmProperties {
 
     String gatewayPrefix;
 
+    ItemExchangeProperties itemExchange = new ItemExchangeProperties();
+
     JobsConfig jobs = new JobsConfig();
 
     @Getter

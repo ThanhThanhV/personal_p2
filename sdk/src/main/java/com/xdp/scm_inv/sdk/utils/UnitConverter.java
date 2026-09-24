@@ -41,20 +41,23 @@ public class UnitConverter {
         if (unitBase == null || itemDTO == null || itemDTO.getExchanges() == null) {
             return result;
         }
+        String normalizedBaseUnit = CodeValidator.validateAndNormalizeUnit(unitBase);
 
         List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getExchanges();
         if (ObjectUtils.isEmpty(itemExchangeDTOs)) {
-            result.put(unitBase, baseQuantity);
+            result.put(normalizedBaseUnit, baseQuantity);
             return result;
         }
 
-        // Do thi 2 chieu giua cac don vi
+        // Giai doan 1 chi di theo chieu cau hinh fromUnit -> toUnit.
         Map<String, List<ConversionEdge>> graph = buildGraph(itemExchangeDTOs);
 
         // Tim tat ca cac quy doi tu unitBase
-        result.put(unitBase, baseQuantity);
-        Queue<String> queue = new LinkedList<>();
-        queue.add(unitBase);
+        result.put(normalizedBaseUnit, baseQuantity);
+        Map<String, Integer> depth = new HashMap<>();
+        depth.put(normalizedBaseUnit, 0);
+        Queue<String> queue = new ArrayDeque<>();
+        queue.add(normalizedBaseUnit);
 
         while (!queue.isEmpty()) {
             String current = queue.poll();
@@ -64,7 +67,12 @@ public class UnitConverter {
                 BigDecimal converted = qty.multiply(edge.rate);
                 if (!result.containsKey(edge.to)) {
                     result.put(edge.to, converted);
+                    depth.put(edge.to, depth.get(current) + 1);
                     queue.add(edge.to);
+                } else if (Objects.equals(depth.get(edge.to), depth.get(current) + 1)
+                        && result.get(edge.to).compareTo(converted) != 0) {
+                    throw new IllegalArgumentException(
+                            "Ambiguous shortest conversion paths from " + normalizedBaseUnit + " to " + edge.to);
                 }
             }
         }
@@ -80,9 +88,11 @@ public class UnitConverter {
                 exchange.getRate() == null || exchange.getRate().compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }
-            addEdge(graph, exchange.getFromUnit(), exchange.getToUnit(), exchange.getRate());
-            addEdge(graph, exchange.getToUnit(), exchange.getFromUnit(),
-                    BigDecimal.ONE.divide(exchange.getRate(), 12, java.math.RoundingMode.HALF_UP));
+            addEdge(
+                    graph,
+                    CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()),
+                    CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()),
+                    exchange.getRate());
         }
 
         return graph;

@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.cancel_document;
 
+/**
+ * LUONG HUY CHUNG TU V1 DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG CHI SU DUNG LUONG HUY CHUNG TU PHIEN BAN 2.
+ *
+ *
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.dto.response.BasicInfoResponse;
 import com.xdp.inv.integration.IntegrationService;
@@ -44,7 +49,7 @@ import java.util.stream.Stream;
 /**
  * @deprecated Luồng hủy cũ tổng hợp dữ liệu theo code qua {@code BasicInfoResponse}
  * và tự ghi/cập nhật snapshot. Dùng {@link com.xdp.inv.handler.cancel_document.process.AbstractDocumentHandlerV2}.
- */
+ * /
 @Slf4j
 @Deprecated
 public abstract class AbstractDocumentHandler implements DocumentHandler {
@@ -688,7 +693,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
      * Log the complete inventory identity only on a failed lookup. This is kept in
      * one place so GR and GI cancellation failures can be compared consistently
      * in production without logging the whole inventory map.
-     */
+     * /
     protected <T extends BaseTransactionDTO> void logMissingItemWarehouse(
             RequestContext context,
             T transaction,
@@ -737,20 +742,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             InvTransactionDTO transaction,
             ItemDTO itemDTO
     ) {
-        String unitBase = itemDTO.getUnit();
-        transaction.setUnitBase(unitBase);
-
-        if (ObjectUtils.isEmpty(unitBase)) {
+        String currentBaseUnit = itemDTO.getUnit();
+        if (ObjectUtils.isEmpty(currentBaseUnit)) {
             throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
         }
-
-        if (Objects.equals(unitBase, transaction.getUnit())) {
-            return transaction.getQuantity();
-        }
-
-        return getItemExchangeService().convertQuantity(
-                context, transaction.getItemCode(), transaction.getUnit(), unitBase, transaction.getQuantity()
-        );
+        return resolveHistoricalBaseQuantity(context, transaction, currentBaseUnit);
     }
 
     protected BigDecimal getBaseQuantity(
@@ -764,15 +760,78 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.item_validate_not_found);
         }
 
-        String unitBase = itemDTO.getUnit();
-        if (ObjectUtils.isEmpty(unitBase)) {
+        String currentBaseUnit = itemDTO.getUnit();
+        if (ObjectUtils.isEmpty(currentBaseUnit)) {
             throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
         }
+        return resolveHistoricalBaseQuantity(context, tx, currentBaseUnit);
+    }
 
-        return Objects.equals(unitBase, tx.getUnit())
-                ? tx.getQuantity()
-                : getItemExchangeService().convertQuantity(context, tx.getItemCode(), tx.getUnit(), unitBase, tx.getQuantity()
-        );
+    /**
+     * Uu tien snapshot cua giao dich goc. Chi du lieu legacy thieu snapshot moi
+     * duoc phep quy doi lai theo cau hinh hien tai.
+     * /
+    protected BigDecimal resolveHistoricalBaseQuantity(
+            RequestContext context,
+            InvTransactionDTO transaction,
+            String currentBaseUnit
+    ) {
+        if (transaction.getQuantity() == null
+                || transaction.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ValidationCode.transaction_validate_quantity_not_positive);
+        }
+        if (transaction.getBaseQuantity() != null) {
+            if (transaction.getBaseQuantity().compareTo(BigDecimal.ZERO) <= 0
+                    || ObjectUtils.isEmpty(transaction.getUnitBase())) {
+                throw new BusinessException(ValidationCode.transaction_validate_not_blank_base_quantity);
+            }
+            validateLotMovementSnapshot(transaction, transaction.getBaseQuantity());
+            return transaction.getBaseQuantity();
+        }
+
+        String storedBaseUnit = ObjectUtils.isNotEmpty(transaction.getUnitBase())
+                ? transaction.getUnitBase() : currentBaseUnit;
+        transaction.setUnitBase(storedBaseUnit);
+        if (Objects.equals(storedBaseUnit, transaction.getUnit())) {
+            transaction.setBaseQuantity(transaction.getQuantity());
+            return transaction.getQuantity();
+        }
+
+        BigDecimal converted = getItemExchangeService().convertQuantity(
+                context,
+                transaction.getItemCode(),
+                transaction.getUnit(),
+                storedBaseUnit,
+                transaction.getQuantity());
+        validateLotMovementSnapshot(transaction, converted);
+        transaction.setBaseQuantity(converted);
+        log.warn("Cancel legacy transaction missing base snapshot; recalculated with current exchange: "
+                        + "companyId={}, transactionId={}, itemCode={}, quantity={}, unit={}, baseQuantity={}, baseUnit={}",
+                context.getCompanyId(), transaction.getId(), transaction.getItemCode(),
+                transaction.getQuantity(), transaction.getUnit(), converted, storedBaseUnit);
+        return converted;
+    }
+
+    private void validateLotMovementSnapshot(
+            InvTransactionDTO transaction,
+            BigDecimal baseQuantity
+    ) {
+        List<LotTransactionDTO> movements = Optional.ofNullable(
+                transaction.getLotTransactions()).orElse(List.of());
+        if (movements.isEmpty()) {
+            return;
+        }
+        BigDecimal movementQuantity = movements.stream()
+                .map(LotTransactionDTO::getQuantity)
+                .filter(Objects::nonNull)
+                .map(BigDecimal::abs)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (movementQuantity.compareTo(BigDecimal.ZERO) > 0
+                && movementQuantity.compareTo(baseQuantity.abs()) != 0) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_cancel_snapshot_mismatch,
+                    transaction.getId(), transaction.getRefId());
+        }
     }
 
     protected Map<String, TransactionTypeDTO> getTransactionTypeMap(
@@ -934,7 +993,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
      * Validate giao dịch không được có hóa đơn AP đã liên kết.
      * Dùng chung cho GRDocumentHandler (hủy phiếu nhập) và GIDocumentHandler (hủy phiếu GI_RET).
      * Key tra cứu: refHeaderCode + refId (ID giao dịch gốc bên GR).
-     */
+     * /
     protected void validateTransactionInvoice(
             int count,
             InvTransactionDTO invTransactionDTO,
@@ -955,3 +1014,5 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     }
 
 }
+
+ */

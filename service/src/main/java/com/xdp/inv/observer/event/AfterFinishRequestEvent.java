@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.observer.event;
 
 import lombok.Getter;
@@ -18,3 +19,4 @@ public class AfterFinishRequestEvent extends ApplicationEvent {
         this.requestOrderId = requestOrderId;
     }
 }
+*/

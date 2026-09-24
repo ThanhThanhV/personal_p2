@@ -56,7 +56,7 @@ class GiSyncHandlerSerialTest {
     }
 
     private GiSyncHandler handler(SerialFacade facade) {
-        return new GiSyncHandler(null, null, null, null, facade);
+        return new GiSyncHandler(null, null, null, facade);
     }
 
     private InvHeaderDTO giRetHeader() {

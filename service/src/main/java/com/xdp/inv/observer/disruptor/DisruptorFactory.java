@@ -1,3 +1,7 @@
+/**
+ * MA NGUON CU DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG KHONG CON KHOI TAO HOAC SU DUNG LUONG NAY.
+ *
 package com.xdp.inv.observer.disruptor;
 
 import com.lmax.disruptor.EventHandler;
@@ -14,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Factory để tạo và quản lý Disruptors
- */
+ * /
 @Component
 @Slf4j
 public class DisruptorFactory {
@@ -29,7 +33,7 @@ public class DisruptorFactory {
 
     /**
      * Tạo Disruptor với cấu hình cơ bản
-     */
+     * /
     public <T extends Event> Disruptor<T> createDisruptor(
             String ringBufferName,
             String eventType,
@@ -77,7 +81,7 @@ public class DisruptorFactory {
 
     /**
      * Tạo Disruptor với cấu hình mặc định
-     */
+     * /
     public <T extends Event> Disruptor<T> createDisruptor(
             String ringBufferName,
             String eventType,
@@ -89,7 +93,7 @@ public class DisruptorFactory {
 
     /**
      * Lấy Disruptor theo tên
-     */
+     * /
     @SuppressWarnings("unchecked")
     public <T extends Event> Disruptor<T> getDisruptor(String ringBufferName) {
         Disruptor<? extends Event> disruptor = disruptors.get(ringBufferName);
@@ -101,35 +105,35 @@ public class DisruptorFactory {
 
     /**
      * Lấy RingBuffer theo tên
-     */
+     * /
     public <T extends Event> RingBuffer<T> getRingBuffer(String ringBufferName) {
         return registry.getRingBuffer(ringBufferName);
     }
 
     /**
      * Lấy RingBuffer theo event type
-     */
+     * /
     public <T extends Event> RingBuffer<T> getRingBufferByEventType(String eventType) {
         return registry.getRingBufferByEventType(eventType);
     }
 
     /**
      * Kiểm tra Disruptor có tồn tại không
-     */
+     * /
     public boolean hasDisruptor(String ringBufferName) {
         return disruptors.containsKey(ringBufferName);
     }
 
     /**
      * Lấy tất cả tên Disruptor
-     */
+     * /
     public java.util.Set<String> getAllDisruptorNames() {
         return disruptors.keySet();
     }
 
     /**
      * Shutdown Disruptor
-     */
+     * /
     public void shutdownDisruptor(String ringBufferName) {
         Disruptor<? extends Event> disruptor = disruptors.get(ringBufferName);
         if (disruptor != null) {
@@ -142,7 +146,7 @@ public class DisruptorFactory {
 
     /**
      * Shutdown tất cả Disruptors
-     */
+     * /
     public void shutdownAll() {
         for (String name : disruptors.keySet()) {
             shutdownDisruptor(name);
@@ -152,7 +156,7 @@ public class DisruptorFactory {
 
     /**
      * Lấy thông tin tất cả Disruptors
-     */
+     * /
     public String getAllDisruptorInfo() {
         StringBuilder info = new StringBuilder();
         info.append("=== Disruptor Factory Info ===\n");
@@ -172,8 +176,9 @@ public class DisruptorFactory {
 
     /**
      * Lấy Registry
-     */
+     * /
     public RingBufferRegistry getRegistry() {
         return registry;
     }
-} 
+}
+ */

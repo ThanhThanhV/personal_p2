@@ -2,12 +2,15 @@ package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -16,6 +19,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class AbstractBusinessHandlerUnitValidationTest {
 
@@ -93,6 +98,57 @@ class AbstractBusinessHandlerUnitValidationTest {
         assertThatThrownBy(() -> process(handler, row, false))
                 .isInstanceOf(BusinessException.class);
         assertThat(handler.processed).isFalse();
+    }
+
+    @Test
+    void shouldStoreBaseUnitAndBaseQuantityTogether() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+        ReflectionTestUtils.setField(handler, "quantityPolicyService", exchangeService);
+        InvTransactionDTO row = validRow("BOX");
+        ItemDTO item = ItemDTO.builder().id(20L).code("ITEM01").unit("EA").build();
+        RefTransactionResponse response = new RefTransactionResponse();
+        response.setItemDTOMap(Map.of("ITEM01", item));
+        when(exchangeService.convertQuantity(
+                20L, "BOX", "EA", BigDecimal.ONE, item))
+                .thenReturn(new BigDecimal("10"));
+
+        InvHeader header = new InvHeader();
+        header.setTransaction("GR");
+        TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()
+                .transactions(List.of(row))
+                .build();
+        handler.processBusiness(null, header, request, response, new HashMap<>());
+
+        assertThat(row.getUnitBase()).isEqualTo("EA");
+        assertThat(row.getBaseQuantity()).isEqualByComparingTo("10");
+        assertThat(handler.processed).isTrue();
+    }
+
+    @Test
+    void shouldUseItemBaseUnitWhenDirectTransactionOmitsUnit() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+        ReflectionTestUtils.setField(handler, "quantityPolicyService", exchangeService);
+        InvTransactionDTO row = validRow(null);
+        ItemDTO item = ItemDTO.builder().id(20L).code("ITEM01").unit(" ea ").build();
+        RefTransactionResponse response = new RefTransactionResponse();
+        response.setItemDTOMap(Map.of("ITEM01", item));
+        when(exchangeService.convertQuantity(
+                20L, "EA", "EA", BigDecimal.ONE, item))
+                .thenReturn(BigDecimal.ONE);
+
+        InvHeader header = new InvHeader();
+        header.setTransaction("GR");
+        TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()
+                .transactions(List.of(row))
+                .build();
+        handler.processBusiness(null, header, request, response, new HashMap<>());
+
+        assertThat(row.getUnit()).isEqualTo("EA");
+        assertThat(row.getUnitBase()).isEqualTo("EA");
+        assertThat(row.getBaseQuantity()).isEqualByComparingTo("1");
+        assertThat(handler.processed).isTrue();
     }
 
     private Map<Long, List<InfoMessageDTO>> process(

@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
@@ -41,7 +42,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
               ON item.id = transaction.itemId
              AND item.companyId = transaction.companyId
             WHERE transaction.companyId = :companyId
-              AND header.transType = 'GI-PROD'
+              AND header.transType IN ('GI-PROD', 'GI-MATERIAL')
+              AND (header.status = 1 OR header.canceled = TRUE)
               AND transaction.prdOrdId IS NOT NULL
               AND header.transDate >= :fromDate
               AND header.transDate <= :toDate
@@ -54,6 +56,61 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
             @Param("itemId") Long itemId
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO(
+                transaction.prdOrdId,
+                transaction.itemId,
+                SUM(CASE
+                    WHEN header.transType = 'GI-MATERIAL' AND header.status IN (5, 2)
+                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    ELSE 0
+                END),
+                SUM(CASE
+                    WHEN header.transType = 'GI-MATERIAL' AND header.status = 1
+                     AND header.refType = 'DOCUMENT-CANCEL'
+                    THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    WHEN header.transType = 'GI-MATERIAL'
+                     AND header.status = 1
+                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    ELSE 0
+                END),
+                SUM(CASE
+                    WHEN header.transType = 'GR-MATERIAL' AND header.status IN (5, 2)
+                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    ELSE 0
+                END),
+                SUM(CASE
+                    WHEN header.transType = 'GR-MATERIAL' AND header.status = 1
+                     AND header.refType = 'DOCUMENT-CANCEL'
+                    THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    WHEN header.transType = 'GR-MATERIAL'
+                     AND header.status = 1
+                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    ELSE 0
+                END)
+            )
+            FROM InvTransaction transaction
+            JOIN InvHeader header
+              ON header.id = transaction.invHeaderId
+             AND header.companyId = transaction.companyId
+            WHERE transaction.companyId = :companyId
+              AND header.transType IN ('GI-MATERIAL', 'GR-MATERIAL')
+              AND transaction.prdOrdId IN :prdOrdIds
+              AND transaction.prdOrdId IS NOT NULL
+              AND transaction.itemId IS NOT NULL
+              AND (:excludeHeaderId IS NULL OR header.id <> :excludeHeaderId)
+            GROUP BY transaction.prdOrdId, transaction.itemId
+            """)
+    List<PrdMatCommitmentDTO> sumProductionMaterialCommitments(
+            @Param("companyId") Long companyId,
+            @Param("prdOrdIds") Collection<Long> prdOrdIds,
+            @Param("excludeHeaderId") Long excludeHeaderId
     );
 
     @Query("""

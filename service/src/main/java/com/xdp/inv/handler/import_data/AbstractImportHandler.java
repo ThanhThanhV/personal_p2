@@ -268,6 +268,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     continue;
                 }
 
+                validateQuantityPolicy(context, transaction, response, errors);
+                if (errors.getTransactions().containsKey(transaction.getCheckId())) {
+                    hasTransactionError = true;
+                    continue;
+                }
+
                 // Xu ly nghiep vu Giao dich
                 processImportRecord(context, header, transaction, response, errors);
                 if (errors.getTransactions().containsKey(transaction.getCheckId())) {
@@ -287,6 +293,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
             response.getHeaderIds().add(header.getId());
         }
 
+        if (errors.hasError()) {
+            return ImportResult.errors(successCount, errors);
+        }
+
+        // Hook doi soat nghiep vu toan batch sau khi da resolve ID va base quantity.
+        validatePreparedBatch(context, headers, response, errors);
         if (errors.hasError()) {
             return ImportResult.errors(successCount, errors);
         }
@@ -391,6 +403,17 @@ public abstract class AbstractImportHandler implements ImportHandler {
         return getType().name().equalsIgnoreCase(transactionType);
     }
 
+    /**
+     * Kiem tra loai nghiep vu day du tu Master Data truoc khi route import.
+     *
+     * <p>Mac dinh giu tuong thich voi cac handler cu theo nhom GR/GI. Handler
+     * chuyen biet co the override de yeu cau dung chinh xac subtype, vi du
+     * GI-MATERIAL khong duoc nhan nham transCode cua GI-SO.</p>
+     */
+    protected boolean supportsImportTransType(String transType, String transactionType) {
+        return supportsImportTransaction(transactionType);
+    }
+
     protected void initImportRecord(
             RequestContext context, InvHeaderDTO header, BaseTransactionDTO record
     ) {
@@ -411,6 +434,28 @@ public abstract class AbstractImportHandler implements ImportHandler {
         processBusinessTransaction(context, header, (InvTransactionDTO) record, response, errors);
     }
 
+    private void validateQuantityPolicy(
+            RequestContext context,
+            BaseTransactionDTO record,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        if (record.getQuantity() == null || record.getQuantity().compareTo(BigDecimal.ZERO) == 0
+                || record.getUnit() == null) {
+            return;
+        }
+        ItemDTO item = response.getItemDTOMap().get(record.getItemCode());
+        if (item == null || item.getUnit() == null) {
+            return;
+        }
+        try {
+            record.setBaseQuantity(itemExchangeService.convertQuantity(
+                    item.getId(), record.getUnit(), item.getUnit(), record.getQuantity(), item));
+        } catch (BusinessException exception) {
+            errors.addTransactionText(record.getCheckId(), "quantity", exception.getMessage());
+        }
+    }
+
     protected void storeImportRecord(RefTransactionResponse response, BaseTransactionDTO record) {
         InvTransactionDTO transaction = (InvTransactionDTO) record;
         response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
@@ -424,6 +469,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
             ImportErrors errors
     ) {
         throw new UnsupportedOperationException("Import record processor is not configured");
+    }
+
+    protected void validatePreparedBatch(
+            RequestContext context,
+            List<InvHeaderDTO> headers,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        // Mac dinh khong co doi soat toan batch.
     }
 
     /**
@@ -741,7 +795,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                   ? transType
                                   : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
 
-        if (!supportsImportTransaction(transactionType)) {
+        if (!supportsImportTransType(transType, transactionType)) {
             errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_equals_transaction);
             return;
         }
@@ -877,17 +931,23 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setItemCode(itemDTO.getCode());
         transaction.setPricingMethod(itemDTO.getPricingMethod());
         transaction.setStandardCost(itemDTO.getStandardCost());
-        transaction.setUnitBase(itemDTO.getUnit());
-
         if (ObjectUtils.isEmpty(itemDTO.getUnit())) {
             errors.addTransaction(checkId, "unit",
                     ValidationCode.item_validate_not_found_unit_base);
             return;
         }
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(itemDTO.getUnit());
+        transaction.setUnitBase(baseUnit);
+        // Import la luong nhap noi bo nen unit null duoc mac dinh theo don vi
+        // goc cua Item. Khong ap dung fallback nay cho sync lien service vi sync
+        // phai bat loi khi he thong nguon khong gui don vi giao dich.
+        if (transaction.getUnit() == null) {
+            transaction.setUnit(baseUnit);
+        }
 
         // Don vi tinh
         Set<String> units = new HashSet<>();
-        units.add(CodeValidator.normalizeUnit(itemDTO.getUnit()));
+        units.add(baseUnit);
 
         List<ItemExchangeDTO> exchanges = itemDTO.getExchanges();
         if (ObjectUtils.isNotEmpty(exchanges)) {

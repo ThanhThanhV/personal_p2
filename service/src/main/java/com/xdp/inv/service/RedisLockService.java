@@ -88,6 +88,18 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:inv_header_id:%d", cid, headerId);
         }
 
+        /**
+         * Khoa nghiep vu dung chung cho GI-MATERIAL va GR-MATERIAL.
+         * Hai luong phai dung cung key de khong cung cap nhat mot lenh san xuat.
+         */
+        public static String productionOrder(Long cid, Long productionOrderId) {
+            return String.format(
+                    "lock:company_id:%d:production_order:%d",
+                    cid,
+                    productionOrderId
+            );
+        }
+
         /** Khóa tuần tự toàn bộ thao tác sync/resync/rollback GR-PO của một tenant. */
         public static String grPoMigration(Long cid) {
             return String.format("lock:migration:gr-po:company:%d", cid);

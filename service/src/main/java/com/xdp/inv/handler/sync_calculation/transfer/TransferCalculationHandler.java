@@ -193,6 +193,10 @@ public abstract class TransferCalculationHandler
                         sourceDTO.getUnitBase(), sourceDTO.getQuantity());
                 sourceDTO.setUnit(sourceDTO.getUnitBase());
                 sourceDTO.setQuantity(baseQuantity);
+            } else if (sourceDTO.getUnitBase() != null && itemExchangeService != null) {
+                itemExchangeService.convertQuantity(
+                        context, sourceDTO.getItemId(), sourceDTO.getUnit(),
+                        sourceDTO.getUnitBase(), sourceDTO.getQuantity());
             }
 
             LotTransactionDTO targetDTO = resolveTargetTransaction(sourceDTO, targetTransactionByRefCode);

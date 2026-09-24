@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.cancel_document;
 
+import com.xdp.inv.handler.cancel_document.process.AbstractDocumentHandlerV2;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.springframework.stereotype.Component;
@@ -16,9 +17,15 @@ public class DocumentHandlerFactory {
 
     public DocumentHandlerFactory(List<DocumentHandler> handlers) {
         this.handlerMap = handlers.stream()
+                // Chi handler V2 duoc phep tham gia runtime cancel document.
+                .filter(AbstractDocumentHandlerV2.class::isInstance)
                 .collect(Collectors.toMap(
                         h -> h.getType().toUpperCase(),
-                        Function.identity()
+                        Function.identity(),
+                        (first, duplicate) -> {
+                            throw new IllegalStateException(
+                                    "Trung handler cancel document V2: " + first.getType());
+                        }
                 ));
     }
 

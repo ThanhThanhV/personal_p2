@@ -7,6 +7,8 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -26,25 +28,40 @@ import java.util.List;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "ItemExchange", description = "Entity cấu hình một cạnh quy đổi đơn vị có hướng của Item")
 public class ItemExchange extends PersistableEntity<Long> {
 
     @Id
     // @IdSnowflake
+    @Schema(description = "ID cấu hình", example = "9001", accessMode = Schema.AccessMode.READ_ONLY)
     Long id;
 
     @Column(nullable = false)
+    @Schema(description = "ID hàng hóa", example = "101")
     Long itemId;
 
+    @Schema(description = "ID company/tenant", example = "1", accessMode = Schema.AccessMode.READ_ONLY)
     Long companyId;
 
-    @Column(precision = 38, scale = 6)
+    @Column(nullable = false, precision = 38, scale = 12)
+    @Schema(description = "Số lượng đơn vị đích trên 1 đơn vị nguồn", example = "10")
     BigDecimal rate;
 
+    @Column(nullable = false)
+    @Schema(description = "Đơn vị nguồn đã chuẩn hóa", example = "BOX")
     String fromUnit;
 
+    @Column(nullable = false)
+    @Schema(description = "Đơn vị đích đã chuẩn hóa", example = "EA")
     String toUnit;
 
     @Builder.Default
+    @Column(nullable = false)
+    @Schema(description = "Chỉ cho phép nhập số lượng nguyên theo đơn vị nguồn", example = "false")
+    Boolean wholeQuantityOnly = false;
+
+    @Builder.Default
+    @Schema(description = "Rule bị khóa; base identity luôn được khóa", example = "false")
     Boolean lock = false;
 
     public static List<ItemExchange> of(RequestContext context, Item item, List<ItemExchangeRequest> requests) {
@@ -62,16 +79,18 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .status(Constants.ENTITY_ACTIVE)
                 .itemId(item.getId())
                 .rate(request.getRate())
-                .fromUnit(request.getFromUnit())
-                .toUnit(request.getToUnit())
+                .wholeQuantityOnly(request.getWholeQuantityOnly())
+                .fromUnit(CodeValidator.validateAndNormalizeUnit(request.getFromUnit()))
+                .toUnit(CodeValidator.validateAndNormalizeUnit(request.getToUnit()))
                 .lock(request.getLock() != null ? request.getLock() : false)
                 .build();
     }
 
     public void updateFrom(RequestContext context, ItemExchangeRequest request) {
-        this.setFromUnit(request.getFromUnit());
-        this.setToUnit(request.getToUnit());
+        this.setFromUnit(CodeValidator.validateAndNormalizeUnit(request.getFromUnit()));
+        this.setToUnit(CodeValidator.validateAndNormalizeUnit(request.getToUnit()));
         this.setRate(request.getRate());
+        this.setWholeQuantityOnly(request.getWholeQuantityOnly());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }
@@ -88,9 +107,16 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .companyId(companyId)
                 .itemId(itemId)
                 .rate(rate)
+                .wholeQuantityOnly(wholeQuantityOnly)
                 .fromUnit(fromUnit)
                 .toUnit(toUnit)
                 .lock(lock)
+                .createDate(getCreateDate())
+                .createBy(getCreateBy())
+                .modifiedDate(getModifiedDate())
+                .updateBy(getUpdateBy())
+                .version(getVersion())
+                .status(getStatus())
                 .build();
     }
 
