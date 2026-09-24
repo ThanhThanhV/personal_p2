@@ -1666,6 +1666,9 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_type_exceeding_level("11117", "warehouse_location.validate.invalid.type.exceeding_level", "warehouse_location.validate.invalid.type.exceeding_level"),
         warehouse_location_validate_not_belong_warehouse("11118", "warehouse_location.validate.not_belong_warehouse", "warehouse_location.validate.not_belong_warehouse"),
         warehouse_location_validate_not_equals_site_id("11119", "warehouse_location.validate.not_equals.site_id", "warehouse_location.validate.not_equals.site_id"),
+        warehouse_reference_sites_required("11120", "warehouse.reference.sites_required", "warehouse.reference.sites_required"),
+        warehouse_reference_locations_required("11121", "warehouse.reference.locations_required", "warehouse.reference.locations_required"),
+        warehouse_reference_limit_exceeded("11122", "warehouse.reference.limit_exceeded", "warehouse.reference.limit_exceeded"),
 
         // Item Location
         item_location_validate_not_enough_on_hand("11119", "item_location.validate.not_enough.on_hand", "item_location.validate.not_enough.on_hand"),

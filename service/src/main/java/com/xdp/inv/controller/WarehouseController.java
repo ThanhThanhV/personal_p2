@@ -8,9 +8,15 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.WarehouseReferenceSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.vertx.core.json.JsonObject;
 import jakarta.validation.Valid;
@@ -32,7 +38,7 @@ import java.util.Set;
 @RequestMapping("/warehouse")
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Tag(name = "WarehouseController", description = "Warehouse Controller")
+@Tag(name = "Kho", description = "Quản lý và tra cứu kho")
 public class WarehouseController {
 
     final WarehouseService warehouseService;
@@ -366,6 +372,46 @@ public class WarehouseController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(warehouseService.getWarehouseBySiteCodesWithRole(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/list-by-sites-and-locations")
+    @Operation(summary = "Danh sách kho theo site và ID hoặc mã vị trí",
+            description = "Yêu cầu siteIds và ít nhất một trong locationIds hoặc locationCodes. Trả về danh sách gồm ID, mã, tên của site, kho và vị trí. isPermission mặc định false; khi true áp dụng quyền site của người dùng.")
+    @ApiResponse(responseCode = "200", description = "Danh sách kho kèm ID, mã, tên site và vị trí trong trường data của phản hồi",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = WarehouseReferenceDTO.class))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> listBySitesAndLocations(
+            @Parameter(description = "ID công ty") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người dùng") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Bộ lọc danh sách kho")
+            @Valid @RequestBody WarehouseReferenceSearch request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    warehouseService.listBySitesAndLocations(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/list-by-locations")
+    @Operation(summary = "Danh sách kho theo ID hoặc mã vị trí",
+            description = "Yêu cầu ít nhất một trong locationIds hoặc locationCodes. Trả về danh sách gồm ID, mã, tên của site, kho và vị trí. isPermission mặc định false; khi true áp dụng quyền site của người dùng.")
+    @ApiResponse(responseCode = "200", description = "Danh sách kho kèm ID, mã, tên site và vị trí trong trường data của phản hồi",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = WarehouseReferenceDTO.class))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> listByLocations(
+            @Parameter(description = "ID công ty") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người dùng") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Bộ lọc danh sách kho")
+            @Valid @RequestBody WarehouseReferenceSearch request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    warehouseService.listByLocations(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

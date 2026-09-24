@@ -153,6 +153,32 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     );
 
 
+    @Query(value = """
+            WITH RECURSIVE selected_category(id, parent_id) AS (
+                SELECT c.id, c.parent_id
+                FROM {h-schema}category c
+                WHERE c.company_id = :companyId
+                  AND c.type = :type
+                  AND (:status = -1 OR c.status = :status)
+                  AND (:keyword = '#' OR LOWER(COALESCE(c.code, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(COALESCE(c.name, '')) LIKE CONCAT('%', LOWER(:keyword), '%'))
+                UNION
+                SELECT parent.id, parent.parent_id
+                FROM {h-schema}category parent
+                JOIN selected_category child ON child.parent_id = parent.id
+                WHERE parent.company_id = :companyId AND parent.type = :type
+            )
+            SELECT c.*
+            FROM {h-schema}category c
+            WHERE c.id IN (SELECT id FROM selected_category)
+              AND c.company_id = :companyId AND c.type = :type
+            ORDER BY c.code, c.id
+            """, nativeQuery = true)
+    List<Category> findTreeRowsByType(@Param("companyId") Long companyId,
+                                      @Param("type") String type,
+                                      @Param("keyword") String keyword,
+                                      @Param("status") Integer status);
+
     @Query("SELECT c FROM Category c" +
             "    WHERE c.companyId = :companyId " +
             "       AND (LOWER(CONCAT( " +

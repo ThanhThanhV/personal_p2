@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -18,6 +19,103 @@ import java.util.stream.Stream;
 
 @Repository
 public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
+
+    String WAREHOUSE_SITE_ROLE_PREDICATE = """
+                      EXISTS (
+                          SELECT 1 FROM Involve i
+                          WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                            AND i.involveId = :uid AND i.role = 'admin'
+                      )
+                      OR (
+                          EXISTS (
+                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
+                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                                AND i.involveId = :uid AND i.role = 'member'
+                                AND s.permission = 'READ_GROUP'
+                          )
+                          AND EXISTS (
+                              SELECT 1 FROM Involve i2
+                              WHERE i2.entity = 'Site' AND i2.entityId = w.siteId
+                                AND i2.role IN ('admin', 'member') AND i2.involveId = w.createBy
+                          )
+                      )
+                      OR (
+                          EXISTS (
+                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
+                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                                AND i.involveId = :uid AND i.role = 'member'
+                                AND s.permission = 'READ_ONLY'
+                          )
+                          AND w.createBy = :uid
+                      )
+            """;
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO(
+                s.id, s.code, s.name,
+                w.id, w.code, w.name,
+                location.id, location.code, location.name
+            )
+            FROM Warehouse w
+            JOIN WarehouseLocation location ON location.warehouseId = w.id
+            JOIN Site s ON s.id = w.siteId
+            WHERE location.companyId = :cid
+              AND w.companyId = :cid
+              AND s.companyId = :cid
+              AND (-1 IN :siteIds OR s.id IN :siteIds)
+              AND (location.id IN :locationIds OR (location.code <> '#' AND location.code IN :locationCodes))
+              AND (:isPermission = false OR (
+              """ + WAREHOUSE_SITE_ROLE_PREDICATE + """
+              ))
+            ORDER BY s.code, w.code, location.code
+            """)
+    List<WarehouseReferenceDTO> findWarehouseSiteLocations(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("locationCodes") Set<String> locationCodes,
+            @Param("isPermission") boolean isPermission,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO(
+                s.id, s.code, s.name,
+                w.id, w.code, w.name,
+                w.id, w.code, w.name
+            )
+            FROM Warehouse w
+            JOIN Site s ON s.id = w.siteId
+            WHERE w.companyId = :cid
+              AND s.companyId = :cid
+              AND (-1 IN :siteIds OR s.id IN :siteIds)
+              AND ((w.id IN :locationIds
+                    AND NOT EXISTS (
+                        SELECT 1 FROM WarehouseLocation actualById
+                        WHERE actualById.companyId = :cid
+                          AND actualById.id = w.id
+                    ))
+                   OR (w.code <> '#' AND w.code IN :locationCodes
+                       AND NOT EXISTS (
+                           SELECT 1 FROM WarehouseLocation actualByCode
+                           WHERE actualByCode.companyId = :cid
+                             AND actualByCode.code = w.code
+                       )))
+              AND (:isPermission = false OR (
+              """ + WAREHOUSE_SITE_ROLE_PREDICATE + """
+              ))
+            ORDER BY s.code, w.code
+            """)
+    List<WarehouseReferenceDTO> findWarehouseReferences(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("locationCodes") Set<String> locationCodes,
+            @Param("isPermission") boolean isPermission,
+            Pageable pageable
+    );
 
     Optional<Warehouse> findByCompanyIdAndCode(Long cid, String code);
 
@@ -278,33 +376,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                       OR s.code IN :siteCodes
                   )
                   AND (
-                      EXISTS (
-                          SELECT 1 FROM Involve i
-                          WHERE i.entity = 'Site' AND i.entityId = w.siteId
-                            AND i.involveId = :uid AND i.role = 'admin'
-                      )
-                      OR (
-                          EXISTS (
-                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
-                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
-                                AND i.involveId = :uid AND i.role = 'member'
-                                AND s.permission = 'READ_GROUP'
-                          )
-                          AND EXISTS (
-                              SELECT 1 FROM Involve i2
-                              WHERE i2.entity = 'Site' AND i2.entityId = w.siteId
-                                AND i2.role IN ('admin', 'member') AND i2.involveId = w.createBy
-                          )
-                      )
-                      OR (
-                          EXISTS (
-                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
-                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
-                                AND i.involveId = :uid AND i.role = 'member'
-                                AND s.permission = 'READ_ONLY'
-                          )
-                          AND w.createBy = :uid
-                      )
+                  """ + WAREHOUSE_SITE_ROLE_PREDICATE + """
                   )
                   AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(w.code,''), COALESCE(w.name,'')))
                         LIKE CONCAT('%', LOWER(:keyword), '%'))

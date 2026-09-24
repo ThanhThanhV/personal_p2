@@ -48,7 +48,12 @@ public interface ItemWarehouseSuggestResponse {
 
     BigDecimal getMaxOnHand();
 
-    BigDecimal getSite();
+    @JsonRawValue
+    @Schema(description = "Thong tin site va ton kha dung cua item")
+    String getSite();
+
+    @Schema(description = "ID nhà máy/site đang được dùng để lọc tồn kho; -1 nếu không truyền site")
+    Long getSiteId();
 
     BigDecimal getAvailable();
 
