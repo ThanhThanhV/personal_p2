@@ -22,8 +22,11 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.WarehouseReferenceSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -31,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +65,76 @@ public class WarehouseService {
 
     final WarehouseLocationRepo warehouseLocationRepo;
     final EntityReferenceResolver entityReferenceResolver;
+
+    @Transactional(readOnly = true)
+    public List<WarehouseReferenceDTO> listBySitesAndLocations(
+            RequestContext context, WarehouseReferenceSearch request
+    ) {
+        return findWarehouseSiteLocations(context, request, true);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseReferenceDTO> listByLocations(
+            RequestContext context, WarehouseReferenceSearch request
+    ) {
+        return findWarehouseSiteLocations(context, request, false);
+    }
+
+    private List<WarehouseReferenceDTO> findWarehouseSiteLocations(
+            RequestContext context, WarehouseReferenceSearch request, boolean requireSites
+    ) {
+        if (request == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_locations_required);
+        }
+
+        Set<Long> siteIds = requireSites ? CommonUtils.normalizePositiveIds(request.getSiteIds()) : Set.of();
+        Set<Long> locationIds = CommonUtils.normalizePositiveIds(request.getLocationIds());
+        Set<String> locationCodes = CommonUtils.normalizeReferenceCodes(request.getLocationCodes());
+
+        if (siteIds.size() > 200 || locationIds.size() > 200 || locationCodes.size() > 200) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_limit_exceeded);
+        }
+        if (requireSites && siteIds.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_sites_required);
+        }
+        if (locationIds.isEmpty() && locationCodes.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_locations_required);
+        }
+
+        Set<Long> querySiteIds = siteIds.isEmpty() ? Set.of(-1L) : siteIds;
+        Set<Long> queryLocationIds = locationIds.isEmpty() ? Set.of(-1L) : locationIds;
+        Set<String> queryLocationCodes = locationCodes.isEmpty() ? Set.of("#") : locationCodes;
+        PageRequest limit = PageRequest.of(0, 401);
+
+        List<WarehouseReferenceDTO> results = new ArrayList<>(repo.findWarehouseSiteLocations(
+                context.getCompanyId(), context.getRequester(),
+                querySiteIds,
+                queryLocationIds,
+                queryLocationCodes,
+                request.isPermission(), limit
+        ));
+        if (results.size() > 400) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_limit_exceeded);
+        }
+
+        // The existing location reference also treats a warehouse as its own location.
+        results.addAll(repo.findWarehouseReferences(
+                context.getCompanyId(), context.getRequester(),
+                querySiteIds,
+                queryLocationIds,
+                queryLocationCodes,
+                request.isPermission(), limit
+        ));
+        if (results.size() > 400) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_limit_exceeded);
+        }
+        return results.stream().distinct()
+                .sorted(Comparator.comparing((WarehouseReferenceDTO row) ->
+                                StringUtils.defaultString(row.siteCode()))
+                        .thenComparing(row -> StringUtils.defaultString(row.warehouseCode()))
+                        .thenComparing(row -> StringUtils.defaultString(row.locationCode())))
+                .toList();
+    }
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
