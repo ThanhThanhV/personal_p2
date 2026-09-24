@@ -11,6 +11,7 @@ import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -38,69 +39,94 @@ import java.util.Optional;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "LotTransaction", description = "Giao dịch phân bổ, xuất hoặc điều chuyển theo lô")
 public class LotTransaction extends PersistableEntity<Long> {
 
     @Id
     // @IdSnowflake
+    @Schema(description = "Định danh giao dịch lô", example = "1000000000001", accessMode = Schema.AccessMode.READ_ONLY)
     Long id;
 
+    @Schema(description = "Định danh chứng từ kho", example = "1000000000101")
     Long invHeaderId;
 
+    @Schema(description = "Định danh dòng giao dịch kho", example = "1000000000201")
     Long invTransactionId;
 
+    @Schema(description = "Định danh lô", example = "1000000000301")
     Long lotId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh hàng hóa", example = "1000000000401", requiredMode = Schema.RequiredMode.REQUIRED)
     Long itemId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh nhà máy", example = "1000000000501", requiredMode = Schema.RequiredMode.REQUIRED)
     Long siteId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh kho", example = "1000000000601", requiredMode = Schema.RequiredMode.REQUIRED)
     Long warehouseId;
 
+    @Schema(description = "Định danh vị trí kho", example = "1000000000701", nullable = true)
     Long locationId;
 
     // Loai cua Vi tri trong Kho
+    @Schema(description = "Loại vị trí kho", example = "STORAGE", nullable = true)
     String locationType;
 
     @Column(name = "ref_header_code", length = 50)
+    @Schema(description = "Mã chứng từ tham chiếu", example = "SO-20260918-001", nullable = true)
     String refHeaderCode;
 
+    @Schema(description = "Định danh dòng tham chiếu", example = "1000000000801", nullable = true)
     Long refId;
 
+    @Schema(description = "Mã dòng tham chiếu", example = "SO-LINE-001", nullable = true)
     String refCode;
 
+    @Schema(description = "Loại tham chiếu", example = "SOURCE", nullable = true)
     String refType;
 
+    @Schema(description = "Đơn vị tính", example = "CAI")
     String unit;
 
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Số lượng giao dịch lô", example = "10.000000")
     BigDecimal quantity;
 
     /** Giá xuất của lớp lô; với MANUAL_SPECIFIC_COST đây là giá người dùng nhập. */
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Đơn giá xuất của lớp lô", example = "125000.000000")
     BigDecimal unitCost;
 
     /** Giá tiêu chuẩn của lớp giá nhập; không thay đổi khi Item đổi giá chuẩn. */
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Giá tiêu chuẩn được chụp tại thời điểm giao dịch", example = "120000.000000")
     BigDecimal standardCost;
 
     /** Giá gốc của lô tại thời điểm xuất, dùng giảm giá trị tồn kho. */
     @Column(precision = 38, scale = 6)
+    @Schema(description = "Đơn giá gốc của lô tại thời điểm giao dịch", example = "123000.000000")
     BigDecimal unitCostAtTime;
 
+    @Schema(description = "Mã chứng từ kho", example = "GI-20260918-001")
     String transCode;
 
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
+    @Schema(description = "Thời điểm hết hạn của lô", example = "2027-09-18T08:30:00Z", nullable = true)
     Instant expiredDate;
 
+    @Schema(description = "Lý do giao dịch", example = "Xuất bán hàng", nullable = true)
     String reason;
 
+    @Schema(description = "Hành động giao dịch", example = "GI")
     String action;
 
+    @Schema(description = "Tài khoản ghi có", example = "156", nullable = true)
     String credit;
 
+    @Schema(description = "Tài khoản ghi nợ", example = "632", nullable = true)
     String debit;
 
     /**

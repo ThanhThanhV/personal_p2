@@ -13,6 +13,7 @@ import com.xdp.inv.model.pos.DoHeader;
 import com.xdp.inv.model.pos.DoHeaderLog;
 import com.xdp.inv.model.pos.DoPayment;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
@@ -23,6 +24,7 @@ import com.xdp.md.sdk.dto.erp.PaymentMethodDTO;
 import com.xdp.md.sdk.dto.erp.SegmentValueDTO;
 import com.xdp.md.sdk.dto.erp.TaxDTO;
 import com.xdp.scm_inv.sdk.dto.pos.*;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -55,6 +57,7 @@ public class PosService {
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
     private final ItemExchangeRepo itemExchangeRepo;
+    private final ItemExchangeService itemExchangeService;
     private final DoHeaderLogRepo doHeaderLogRepo;
     private final ObjectMapper objectMapper;
     private final CategoryRepo categoryRepo;
@@ -582,11 +585,15 @@ public class PosService {
                 errorMessage.append("Không tìm thấy đơn vị chuyển đổi của item: ").append(doDetailsDTO.getItemCode()).append("; ");
                 doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy đơn vị chuyển đổi: " + doDetailsDTO.getConvertUnitCode());
             } else {
-                ItemExchange convertUnitDTO = convertUnitDTOS.stream().filter(x -> x.getFromUnit().equals(doDetailsDTO.getConvertUnitCode())).findFirst().orElse(null);
-
-                if (convertUnitDTO != null) {
-                    doDetailsDTO.setItemConvertUnitQuantity(Optional.ofNullable(convertUnitDTO.getRate()).orElse(BigDecimal.ONE));
-                } else {
+                try {
+                    ItemDTO conversionItem = item.toItemDto(convertUnitDTOS);
+                    BigDecimal quantity = doDetailsDTO.getQuantity();
+                    BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                            item.getId(), doDetailsDTO.getConvertUnitCode(), item.getUnit(),
+                            quantity, conversionItem);
+                    doDetailsDTO.setItemConvertUnitQuantity(baseQuantity.divide(
+                            quantity, java.math.MathContext.DECIMAL128));
+                } catch (BusinessException exception) {
                     errorMessage.append("Không tìm thấy đơn vị chuyển đổi convertUnitCode: ").append(doDetailsDTO.getConvertUnitCode()).append(" của item (").append(doDetailsDTO.getItemCode()).append(") ").append("; ");
                     doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy đơn vị chuyển đổi convertUnitCode: " + doDetailsDTO.getConvertUnitCode());
                 }

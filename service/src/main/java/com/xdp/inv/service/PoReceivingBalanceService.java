@@ -344,8 +344,8 @@ public class PoReceivingBalanceService {
         BigDecimal converted = itemExchangeService.convertQuantity(
                 context,
                 item.getCode(),
-                item.getUnit(),
                 dto.getPoUnit(),
+                item.getUnit(),
                 quantity
         );
 

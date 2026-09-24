@@ -765,15 +765,8 @@ public class LotService {
 
                 adjustedQuantity = itemExchangeService.convertQuantity(
                         context, request.getItemCode(), requestUnit, baseUnit, quantity);
-
-                if (adjustedQuantity == null || adjustedQuantity.compareTo(BigDecimal.ZERO) <= 0) {
-                    log.warn("Failed to convert quantity for warehouse allocation. Using original quantity.");
-                    adjustedQuantity = quantity;
-                    warehouseUnit = requestUnit;
-                } else {
-                    log.debug("Converted quantity: {} {} = {} {}",
-                            quantity, requestUnit, adjustedQuantity, baseUnit);
-                }
+                log.debug("Converted quantity: {} {} = {} {}",
+                        quantity, requestUnit, adjustedQuantity, baseUnit);
             }
 
             // Find ItemWarehouse record with the appropriate unit

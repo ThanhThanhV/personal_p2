@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.cancel_document.gi;
 
+/**
+ * LUONG HUY CHUNG TU V1 DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG CHI SU DUNG LUONG HUY CHUNG TU PHIEN BAN 2.
+ *
+ *
 import com.xdp.inv.dto.response.BasicInfoResponse;
 import com.xdp.inv.handler.cancel_document.AbstractDocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentResult;
@@ -24,7 +29,7 @@ import java.util.stream.Collectors;
 
 /**
  * @deprecated Luồng hủy GI cũ tính theo snapshot/code. Dùng {@link GIDocumentHandlerV2}.
- */
+ * /
 @Slf4j
 @Deprecated
 public class GIDocumentHandler extends AbstractDocumentHandler {
@@ -42,7 +47,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     /**
      * Load thêm dữ liệu AP Invoice cho GI_RET để validate không được hủy nếu đã có credit note.
      * refHeaderCodes ở đây là mã phiếu GR gốc (GI_RET tham chiếu tới GR).
-     */
+     * /
     @Override
     protected void buildBasicInfoResponse(RequestContext context, BasicInfoResponse resp) {
         Set<String> refHeaderCodes = resp.getRefHeaderCodes();
@@ -76,7 +81,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     /**
      * Khi hủy phiếu GI_RET (xuất trả NCC):
      * - Sync lại po_receiving_balance để PO service biết hàng trả đã bị hủy
-     */
+     * /
     @Override
     public void saveBatchOtherAll(RequestContext context, Set<Long> headerIds, List<InvHeaderDTO> headers, DocumentResult result) {
         Set<String> grHeaderCodes = headers.stream()
@@ -341,3 +346,5 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     }
 
 }
+
+ */
