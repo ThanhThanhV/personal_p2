@@ -87,6 +87,21 @@ public class ProductionMaterialImportValidator {
     }
 
     /**
+     * Resolve ma LSX truoc khi lay khoa import.
+     *
+     * <p>Excel lay prdOrdCode lam du lieu chinh nen prdOrdId co the chua co tai
+     * thoi diem InvHeaderService tao Redis lock. Method nay tra cuu chinh xac
+     * theo batch va gan ID vao payload, de import tay va import Excel cung khoa
+     * tren mot productionOrder key.</p>
+     */
+    public void resolveProductionOrderIdsForLocking(
+            RequestContext context,
+            List<InvHeaderDTO> headers
+    ) {
+        resolveProductionOrderIdsByCode(context, collectTransactions(headers));
+    }
+
+    /**
      * Import lay ma LSX lam du lieu chinh va resolve ID theo dung chu du lieu MRP.
      * Neu file co gui san ID thi van doi chieu ID-code o buoc validateOrderAndBom.
      */
@@ -96,37 +111,59 @@ public class ProductionMaterialImportValidator {
             ImportErrors errors
     ) {
         List<InvTransactionDTO> transactions = collectTransactions(headers);
-        Map<String, PrdOrdIssueDTO> resolvedByCode = new LinkedHashMap<>();
+        resolveProductionOrderIdsByCode(context, transactions);
 
-        transactions.stream()
+        for (InvTransactionDTO transaction : transactions) {
+            if (transaction.getPrdOrdId() != null
+                    || !StringUtils.hasText(transaction.getPrdOrdCode())) {
+                continue;
+            }
+            String code = transaction.getPrdOrdCode().trim();
+            errors.addTransaction(
+                    transaction.getCheckId(),
+                    "prdOrdCode",
+                    ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order,
+                    "-", code
+            );
+        }
+    }
+
+    /** Tra cuu chinh xac nhieu ma LSX, khong dung fuzzy search phan trang. */
+    private void resolveProductionOrderIdsByCode(
+            RequestContext context,
+            List<InvTransactionDTO> transactions
+    ) {
+        List<String> codes = transactions.stream()
                 .filter(transaction -> transaction.getPrdOrdId() == null)
                 .map(InvTransactionDTO::getPrdOrdCode)
                 .filter(StringUtils::hasText)
                 .map(String::trim)
+                .map(String::toUpperCase)
                 .distinct()
-                .forEach(code -> resolvedByCode.put(code, findProductionOrderByCode(context, code)));
+                .toList();
+        if (codes.isEmpty()) {
+            return;
+        }
+
+        Map<String, PrdOrdIssueDTO> resolvedByCode = new LinkedHashMap<>();
+        codes.forEach(code -> resolvedByCode.put(
+                code, findProductionOrderByCode(context, code)));
 
         for (InvTransactionDTO transaction : transactions) {
-            if (transaction.getPrdOrdId() != null || !StringUtils.hasText(transaction.getPrdOrdCode())) {
+            if (transaction.getPrdOrdId() != null
+                    || !StringUtils.hasText(transaction.getPrdOrdCode())) {
                 continue;
             }
-            String code = transaction.getPrdOrdCode().trim();
-            PrdOrdIssueDTO order = resolvedByCode.get(code);
-            if (order == null) {
-                errors.addTransaction(
-                        transaction.getCheckId(),
-                        "prdOrdCode",
-                        ApplicationConstants.ValidationCode.gi_material_validate_invalid_production_order,
-                        "-", code
-                );
-                continue;
+            PrdOrdIssueDTO order = resolvedByCode.get(
+                    transaction.getPrdOrdCode().trim().toUpperCase());
+            if (order != null) {
+                transaction.setPrdOrdId(order.getProductionOrderId());
+                transaction.setPrdOrdCode(order.getProductionOrderCode());
             }
-            transaction.setPrdOrdId(order.getProductionOrderId());
-            transaction.setPrdOrdCode(order.getProductionOrderCode());
         }
     }
 
-    // Tim dung ma LSX tren cac trang ket qua, khong lay ket qua fuzzy dau tien.
+    // SDK hien tai cua Kho chua publish API by-codes, nen tim dung ma tren cac trang ket qua.
     private PrdOrdIssueDTO findProductionOrderByCode(RequestContext context, String code) {
         final int pageSize = 100;
         int pageNumber = 0;
@@ -146,7 +183,8 @@ public class ProductionMaterialImportValidator {
             if (exact != null) {
                 return exact;
             }
-            long total = page == null || page.getTotal() == null ? content.size() : page.getTotal();
+            long total = page == null || page.getTotal() == null
+                    ? content.size() : page.getTotal();
             if ((long) (pageNumber + 1) * pageSize >= total || content.isEmpty()) {
                 return null;
             }

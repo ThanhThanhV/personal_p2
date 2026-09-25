@@ -15,6 +15,7 @@ import com.xdp.inv.handler.cancel_document.process.CancellationExecutionContext;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.handler.import_data.material.ProductionMaterialImportValidator;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
@@ -115,6 +116,7 @@ public class InvHeaderService {
     final TransactionTemplate transactionTemplate;
     final SerialFacade serialFacade;
     final AccountUsageValidator accountUsageValidator;
+    final ProductionMaterialImportValidator productionMaterialImportValidator;
     final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
     final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
 
@@ -2519,6 +2521,10 @@ public class InvHeaderService {
                     status -> getImportHandlerFactory().importData(context, request));
         }
 
+        // Import Excel chi bat buoc ma LSX. Resolve ID truoc khi tao khoa de
+        // request import cung dung production-order lock voi luong nhap tay.
+        productionMaterialImportValidator.resolveProductionOrderIdsForLocking(
+                context, request.getHeaders());
         List<String> lockKeys = productionOrderImportLockKeys(context, request);
         if (lockKeys.isEmpty()) {
             return transactionTemplate.execute(
