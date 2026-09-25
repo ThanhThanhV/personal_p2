@@ -6,6 +6,8 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdCommitmentDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
@@ -111,6 +113,77 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("prdOrdIds") Collection<Long> prdOrdIds,
             @Param("excludeHeaderId") Long excludeHeaderId
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdCommitmentDTO(
+                transaction.prdOrdId,
+                transaction.itemId,
+                SUM(CASE
+                    WHEN header.transType = 'GR-PROD' AND header.status IN (5, 2)
+                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    ELSE 0
+                END),
+                SUM(CASE
+                    WHEN header.transType = 'GR-PROD' AND header.status = 1
+                     AND header.refType = 'DOCUMENT-CANCEL'
+                    THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    WHEN header.transType = 'GR-PROD' AND header.status = 1
+                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
+                    ELSE 0
+                END)
+            )
+            FROM InvTransaction transaction
+            JOIN InvHeader header
+              ON header.id = transaction.invHeaderId
+             AND header.companyId = transaction.companyId
+            WHERE transaction.companyId = :companyId
+              AND header.transType = 'GR-PROD'
+              AND transaction.prdOrdId IN :prdOrdIds
+              AND transaction.prdOrdId IS NOT NULL
+              AND transaction.itemId IS NOT NULL
+              AND (:excludeHeaderId IS NULL OR header.id <> :excludeHeaderId)
+            GROUP BY transaction.prdOrdId, transaction.itemId
+            """)
+    List<PrdProdCommitmentDTO> sumProductionProductCommitments(
+            @Param("companyId") Long companyId,
+            @Param("prdOrdIds") Collection<Long> prdOrdIds,
+            @Param("excludeHeaderId") Long excludeHeaderId
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
+                transaction.id, header.id, header.code, header.transType, header.status,
+                header.transDate, header.documentDate,
+                transaction.prdOrdId, transaction.prdOrdCode,
+                transaction.itemId, item.code, item.name,
+                COALESCE(transaction.baseQuantity, transaction.quantity),
+                COALESCE(transaction.unitBase, transaction.unit),
+                transaction.siteId, transaction.warehouseId, transaction.unitCost
+            )
+            FROM InvTransaction transaction
+            JOIN InvHeader header
+              ON header.id = transaction.invHeaderId
+             AND header.companyId = transaction.companyId
+            LEFT JOIN Item item
+              ON item.id = transaction.itemId
+             AND item.companyId = transaction.companyId
+            WHERE transaction.companyId = :companyId
+              AND header.transType = 'GR-PROD'
+              AND transaction.prdOrdId IS NOT NULL
+              AND header.transDate >= :fromDate
+              AND header.transDate <= :toDate
+              AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+              AND (:itemId IS NULL OR transaction.itemId = :itemId)
+            ORDER BY header.transDate ASC, header.code ASC, transaction.id ASC
+            """)
+    List<PrdProdReceiptLineDTO> findProductionProductReceiptLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemId") Long itemId
     );
 
     @Query("""

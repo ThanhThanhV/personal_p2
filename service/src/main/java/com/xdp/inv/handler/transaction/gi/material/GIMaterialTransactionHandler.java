@@ -6,6 +6,7 @@ import com.xdp.inv.handler.transaction.gi.BaseGITransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.utils.ProductionInventoryUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.mrp.sdk.api.SharedPrdMatIssueAPI;
@@ -152,13 +153,25 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
                                 .findFirst().orElse("-"));
             }
 
-            PrdOrdMatReqLineDTO material = safe(order.getMaterials()).stream()
+            List<PrdOrdMatReqLineDTO> materials = safe(order.getMaterials()).stream()
                     .filter(line -> Objects.equals(line.getMaterialId(), key.itemId()))
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(
-                            ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom,
-                            order.getProductionOrderCode(), key.itemId()));
-            BigDecimal available = available(material);
+                    .toList();
+            if (materials.isEmpty()) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom,
+                        order.getProductionOrderCode(), key.itemId());
+            }
+            // Neu cung item xuat o nhieu cong doan/nhom, cong theo tung group,
+            // khong cong lap lai cung mot group thay the.
+            BigDecimal available = materials.stream()
+                    .collect(Collectors.toMap(
+                            line -> line.getMaterialGroupId() == null
+                                    ? line.getBomMaterialId() : line.getMaterialGroupId(),
+                            this::available,
+                            BigDecimal::add,
+                            LinkedHashMap::new))
+                    .values().stream()
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             if (entry.getValue().compareTo(available.add(ApplicationConstants.EPSILON)) > 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.gi_material_validate_exceed_available,
@@ -223,7 +236,7 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT pg_advisory_xact_lock(?)")) {
             for (Long orderId : sortedIds) {
-                statement.setLong(1, advisoryKey(companyId, orderId));
+                statement.setLong(1, ProductionInventoryUtils.productionOrderLockKey(companyId, orderId));
                 statement.execute();
             }
         }
@@ -238,15 +251,6 @@ public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
      *
      * <p>pg_advisory_xact_lock tu dong nha khoa khi transaction ket thuc.</p>
      */
-    static long advisoryKey(Long companyId, Long orderId) {
-        long value = (companyId == null ? 0L : companyId) * 0x9E3779B97F4A7C15L
-                + (orderId == null ? 0L : orderId);
-        value ^= value >>> 33;
-        value *= 0xff51afd7ed558ccdL;
-        value ^= value >>> 33;
-        return value;
-    }
-
     private BigDecimal available(PrdOrdMatReqLineDTO material) {
         if (material.getAvailableQuantity() != null) {
             return material.getAvailableQuantity().max(BigDecimal.ZERO);

@@ -89,8 +89,8 @@ public class RedisLockService {
         }
 
         /**
-         * Khoa nghiep vu dung chung cho GI-MATERIAL va GR-MATERIAL.
-         * Hai luong phai dung cung key de khong cung cap nhat mot lenh san xuat.
+         * Khoa nghiep vu dung chung cho GI-MATERIAL, GR-MATERIAL va GR-PROD.
+         * Cac luong phai dung cung key de khong cung cap nhat mot lenh san xuat.
          */
         public static String productionOrder(Long cid, Long productionOrderId) {
             return String.format(

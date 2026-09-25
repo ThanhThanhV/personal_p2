@@ -3,6 +3,8 @@ package com.xdp.inv.controller;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.PrdMatIssueQueryService;
 import com.xdp.inv.service.PrdMatCommitmentQueryService;
+import com.xdp.inv.service.PrdProdCommitmentQueryService;
+import com.xdp.inv.service.PrdProdReceiptQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -13,6 +15,8 @@ import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
 import com.xdp.scm_inv.sdk.dto.search.PrdMatIssueSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdProdCommitmentSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdProdReceiptSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -41,6 +45,62 @@ public class InvTransactionController {
     final InvTransactionService invTransactionService;
     final PrdMatIssueQueryService prdMatIssueQueryService;
     final PrdMatCommitmentQueryService prdMatCommitmentQueryService;
+    final PrdProdCommitmentQueryService prdProdCommitmentQueryService;
+    final PrdProdReceiptQueryService prdProdReceiptQueryService;
+
+    @PostMapping("/production-product-receipts")
+    @Operation(
+            operationId = "getProductionProductReceipts",
+            summary = "Tra cứu dòng nhập thành phẩm theo lệnh sản xuất",
+            description = "Đọc prdOrdId/prdOrdCode trực tiếp từ inv_transaction, trả số lượng theo "
+                    + "đơn vị cơ sở để MRP đối soát và tính giá thành; không dùng liên kết legacy ở InvHeader.")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getProductionProductReceipts(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody PrdProdReceiptSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    prdProdReceiptQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/production-product-commitments")
+    @Operation(
+            operationId = "getProductionProductCommitments",
+            summary = "Tổng hợp cam kết nhập thành phẩm sản xuất",
+            description = "MRP dùng kết quả để tính số lượng còn được nhập của GR-PROD. "
+                    + "NEW/PENDING được tính là đang giữ; APPROVED là đã nhập; "
+                    + "DOCUMENT-CANCEL đã duyệt được tính âm.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Tổng hợp cam kết thành công"),
+            @ApiResponse(responseCode = "400", description = "Danh sách lệnh sản xuất không hợp lệ"),
+            @ApiResponse(responseCode = "500", description = "Lỗi hệ thống hoặc cơ sở dữ liệu")
+    })
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getProductionProductCommitments(
+            @Parameter(name = "cid", in = ParameterIn.HEADER, required = true,
+                    description = "ID công ty", example = "137")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(name = "uid", in = ParameterIn.HEADER,
+                    description = "ID người gọi", example = "system")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "Danh sách lệnh sản xuất và phiếu kho cần loại khỏi phép tổng hợp",
+                    required = true,
+                    content = @Content(schema = @Schema(implementation = PrdProdCommitmentSearch.class)))
+            @Valid @RequestBody PrdProdCommitmentSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    prdProdCommitmentQueryService.summarize(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PostMapping("/production-material-commitments")
     @Operation(

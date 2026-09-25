@@ -3,6 +3,8 @@ package com.xdp.inv.repository;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdCommitmentDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
@@ -125,6 +127,58 @@ class PrdMatCommitmentRepoJpaTest {
 
         assertThat(result.getIssuedQuantity()).isEqualByComparingTo("0");
         assertThat(result.getReturnedQuantity()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void summarizesGrProdReservationsReceiptsAndApprovedCancellation() {
+        persistMaterialDocument(501L, "GR-PROD", 5, "2");
+        persistMaterialDocument(502L, "GR-PROD", 2, "3");
+        persistMaterialDocument(503L, "GR-PROD", 1, "7", true, null);
+        persistMaterialDocument(504L, "GR-PROD", 1, "2", false, "DOCUMENT-CANCEL");
+        persistMaterialDocument(505L, "GR-PROD", 3, "9");
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdProdCommitmentDTO result = repository.sumProductionProductCommitments(
+                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+
+        assertThat(result.getReservedQuantity()).isEqualByComparingTo("5");
+        assertThat(result.getReceivedQuantity()).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void excludesCurrentGrProdHeaderWhenRevalidating() {
+        persistMaterialDocument(601L, "GR-PROD", 5, "4");
+        persistMaterialDocument(602L, "GR-PROD", 1, "3");
+        entityManager.flush();
+        entityManager.clear();
+
+        PrdProdCommitmentDTO result = repository.sumProductionProductCommitments(
+                COMPANY_ID, List.of(ORDER_ID), 601L).getFirst();
+
+        assertThat(result.getReservedQuantity()).isEqualByComparingTo("0");
+        assertThat(result.getReceivedQuantity()).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void readsGrProdAtTransactionLevelUsingBaseQuantityAndProductionOrderSnapshot() {
+        persistMaterialDocument(701L, "GR-PROD", 1, "2.5");
+        entityManager.flush();
+        entityManager.clear();
+
+        List<PrdProdReceiptLineDTO> results = repository.findProductionProductReceiptLines(
+                COMPANY_ID,
+                Instant.parse("2026-09-23T00:00:00Z"),
+                Instant.parse("2026-09-25T00:00:00Z"),
+                ITEM_ID);
+
+        assertThat(results).singleElement().satisfies(result -> {
+            assertThat(result.getGrCode()).isEqualTo("GR-PROD-701");
+            assertThat(result.getPrdOrdId()).isEqualTo(ORDER_ID);
+            assertThat(result.getPrdOrdCode()).isEqualTo("LSX-9001");
+            assertThat(result.getQuantity()).isEqualByComparingTo("2.5");
+            assertThat(result.getUnit()).isEqualTo("EA");
+        });
     }
 
     private void persistMaterialDocument(

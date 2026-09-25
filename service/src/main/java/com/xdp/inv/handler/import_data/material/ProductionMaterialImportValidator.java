@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.import_data.material;
 
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.utils.ProductionInventoryUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.mrp.sdk.api.SharedPrdMatIssueAPI;
 import com.xdp.mrp.sdk.dto.inventory.PrdOrdIssueDTO;
@@ -137,8 +138,7 @@ public class ProductionMaterialImportValidator {
                 .filter(transaction -> transaction.getPrdOrdId() == null)
                 .map(InvTransactionDTO::getPrdOrdCode)
                 .filter(StringUtils::hasText)
-                .map(String::trim)
-                .map(String::toUpperCase)
+                .map(ProductionInventoryUtils::normalizeCode)
                 .distinct()
                 .toList();
         if (codes.isEmpty()) {
@@ -155,7 +155,7 @@ public class ProductionMaterialImportValidator {
                 continue;
             }
             PrdOrdIssueDTO order = resolvedByCode.get(
-                    transaction.getPrdOrdCode().trim().toUpperCase());
+                    ProductionInventoryUtils.normalizeCode(transaction.getPrdOrdCode()));
             if (order != null) {
                 transaction.setPrdOrdId(order.getProductionOrderId());
                 transaction.setPrdOrdCode(order.getProductionOrderCode());
@@ -291,8 +291,8 @@ public class ProductionMaterialImportValidator {
                 continue;
             }
             BigDecimal available = goodsReturn
-                    ? nonNegative(material.getReturnableQuantity())
-                    : nonNegative(material.getAvailableQuantity());
+                    ? ProductionInventoryUtils.nonNegative(material.getReturnableQuantity())
+                    : ProductionInventoryUtils.nonNegative(material.getAvailableQuantity());
             if (entry.getValue().compareTo(available.add(ApplicationConstants.EPSILON)) <= 0) {
                 continue;
             }
@@ -332,10 +332,6 @@ public class ProductionMaterialImportValidator {
                 .flatMap(List::stream)
                 .filter(Objects::nonNull)
                 .toList();
-    }
-
-    private BigDecimal nonNegative(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value.max(BigDecimal.ZERO);
     }
 
     private record Key(Long orderId, Long itemId) {

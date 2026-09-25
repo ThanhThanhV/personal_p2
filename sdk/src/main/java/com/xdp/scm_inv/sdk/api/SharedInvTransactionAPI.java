@@ -3,10 +3,14 @@ package com.xdp.scm_inv.sdk.api;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO;
 import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdCommitmentDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO;
 import com.xdp.scm_inv.sdk.dto.QuantitySummaryDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
 import com.xdp.scm_inv.sdk.dto.search.PrdMatIssueSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdProdCommitmentSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdProdReceiptSearch;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -70,6 +74,32 @@ public class SharedInvTransactionAPI extends XDPAbstractApiClient {
 
         // Commitment la rang buoc so luong cua MRP. Neu Inventory loi thi phai fail-closed,
         // khong duoc tra danh sach rong va tinh nham toan bo nhu cau la con kha dung.
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context),
+                new ParameterizedTypeReference<>() {}, true);
+    }
+
+    public List<PrdProdCommitmentDTO> getProductionProductCommitments(
+            RequestContext context,
+            PrdProdCommitmentSearch search
+    ) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/inv-transaction/production-product-commitments")
+                .toUriString();
+
+        // Day la rang buoc so luong cua GR-PROD, callback loi phai fail-closed.
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context),
+                new ParameterizedTypeReference<>() {}, true);
+    }
+
+    public List<PrdProdReceiptLineDTO> getProductionProductReceipts(
+            RequestContext context,
+            PrdProdReceiptSearch search
+    ) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/inv-transaction/production-product-receipts")
+                .toUriString();
         return exchangeList(url, HttpMethod.POST, search, createHeader(context),
                 new ParameterizedTypeReference<>() {}, true);
     }
