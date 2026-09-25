@@ -25,14 +25,14 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(
         name = "InventoryImportRequest",
-        description = "Payload import phiếu kho. GI-MATERIAL và GR-MATERIAL yêu cầu mỗi dòng có "
+        description = "Payload import phiếu kho. GI-MATERIAL, GR-MATERIAL và GR-PROD yêu cầu mỗi dòng có "
                 + "prdOrdCode, itemCode, quantity và thông tin kho hoặc vị trí; prdOrdId được tự động "
                 + "resolve từ MRP và được đối chiếu nếu payload có truyền vào.")
 public class ImportRequest {
 
     @Schema(
             description = "Loại nghiệp vụ import",
-            allowableValues = {"GR", "GI", "ADJ-IN", "ADJ-OUT", "TRANSFER", "GI-MATERIAL", "GR-MATERIAL"},
+            allowableValues = {"GR", "GI", "ADJ-IN", "ADJ-OUT", "TRANSFER", "GI-MATERIAL", "GR-MATERIAL", "GR-PROD"},
             example = "GI-MATERIAL",
             requiredMode = Schema.RequiredMode.REQUIRED)
     String type;

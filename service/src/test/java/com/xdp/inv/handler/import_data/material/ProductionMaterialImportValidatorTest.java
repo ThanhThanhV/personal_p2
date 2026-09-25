@@ -154,16 +154,7 @@ class ProductionMaterialImportValidatorTest {
     void resolvesProductionOrderIdFromCodeForImport() {
         InvTransactionDTO transaction = line(1L, "1");
         transaction.setPrdOrdId(null);
-        when(prdMatIssueAPI.searchPrdOrders(any(), any(), any()))
-                .thenReturn(SharedPageDTO.<PrdOrdIssueDTO>builder()
-                        .content(List.of(PrdOrdIssueDTO.builder()
-                                .productionOrderId(ORDER_ID)
-                                .productionOrderCode("LSX-001")
-                                .build()))
-                        .page(0)
-                        .pageSize(100)
-                        .total(1L)
-                        .build());
+        mockProductionOrderSearch();
         when(prdMatIssueAPI.calculateMatReqs(any(), any()))
                 .thenReturn(List.of(requirement("10", "2")));
         ImportErrors errors = new ImportErrors();
@@ -177,6 +168,34 @@ class ProductionMaterialImportValidatorTest {
 
         assertThat(errors.hasError()).isFalse();
         assertThat(transaction.getPrdOrdId()).isEqualTo(ORDER_ID);
+    }
+
+    @Test
+    void resolvesProductionOrderIdBeforeImportLocking() {
+        InvTransactionDTO transaction = line(1L, "1");
+        transaction.setPrdOrdId(null);
+        mockProductionOrderSearch();
+
+        validator.resolveProductionOrderIdsForLocking(
+                RequestContext.of(137L, "tester"),
+                List.of(header(transaction))
+        );
+
+        assertThat(transaction.getPrdOrdId()).isEqualTo(ORDER_ID);
+        assertThat(transaction.getPrdOrdCode()).isEqualTo("LSX-001");
+    }
+
+    private void mockProductionOrderSearch() {
+        when(prdMatIssueAPI.searchPrdOrders(any(), any(), any()))
+                .thenReturn(SharedPageDTO.<PrdOrdIssueDTO>builder()
+                        .content(List.of(PrdOrdIssueDTO.builder()
+                                .productionOrderId(ORDER_ID)
+                                .productionOrderCode("LSX-001")
+                                .build()))
+                        .page(0)
+                        .pageSize(100)
+                        .total(1L)
+                        .build());
     }
 
     @Test

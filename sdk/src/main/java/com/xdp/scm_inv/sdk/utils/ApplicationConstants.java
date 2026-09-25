@@ -1361,6 +1361,13 @@ public class ApplicationConstants extends Constants {
         gi_material_validate_exceed_available("3313", "gi_material.validate.exceed.available", "gi_material.validate.exceed.available"),
         gi_material_validate_production_site_required("3314", "gi_material.validate.production_site.required", "gi_material.validate.production_site.required"),
         gi_material_validate_production_site_mismatch("3315", "gi_material.validate.production_site.mismatch", "gi_material.validate.production_site.mismatch"),
+        gr_prod_validate_required_production_order("3316", "gr_prod.validate.required.production_order", "gr_prod.validate.required.production_order"),
+        gr_prod_validate_invalid_production_order("3317", "gr_prod.validate.invalid.production_order", "gr_prod.validate.invalid.production_order"),
+        gr_prod_validate_item_mismatch("3318", "gr_prod.validate.item.mismatch", "gr_prod.validate.item.mismatch"),
+        gr_prod_validate_exceed_available("3319", "gr_prod.validate.exceed.available", "gr_prod.validate.exceed.available"),
+        gr_prod_validate_production_site_required("3320", "gr_prod.validate.production_site.required", "gr_prod.validate.production_site.required"),
+        gr_prod_validate_production_site_mismatch("3321", "gr_prod.validate.production_site.mismatch", "gr_prod.validate.production_site.mismatch"),
+        gr_prod_validate_unit_mismatch("3322", "gr_prod.validate.unit.mismatch", "gr_prod.validate.unit.mismatch"),
         transaction_validate_sync_base_unit_mismatch("3314", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
         transaction_validate_sync_base_quantity_mismatch("3315", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
 

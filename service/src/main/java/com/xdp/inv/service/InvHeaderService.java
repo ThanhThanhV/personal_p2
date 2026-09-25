@@ -15,12 +15,15 @@ import com.xdp.inv.handler.cancel_document.process.CancellationExecutionContext;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.handler.import_data.material.ProductionMaterialImportValidator;
+import com.xdp.inv.handler.import_data.product.ProductionProductImportValidator;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.gi.material.GIMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
+import com.xdp.inv.handler.transaction.gr.product.GRProdTransactionHandler;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
@@ -115,8 +118,11 @@ public class InvHeaderService {
     final TransactionTemplate transactionTemplate;
     final SerialFacade serialFacade;
     final AccountUsageValidator accountUsageValidator;
+    final ProductionMaterialImportValidator productionMaterialImportValidator;
+    final ProductionProductImportValidator productionProductImportValidator;
     final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
     final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
+    final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -1006,15 +1012,15 @@ public class InvHeaderService {
                 TransactionType.GI.getValue()
         )
                 && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
-        boolean productionMaterial = isProductionMaterial(snapshot);
+        boolean productionLinked = isProductionLinked(snapshot);
 
-        if (!wmsRequestGoodsIssue && !localWmsGoodsIssue && !transfer && !productionMaterial) {
+        if (!wmsRequestGoodsIssue && !localWmsGoodsIssue && !transfer && !productionLinked) {
             return transactionTemplate.execute(status -> startRequestInTransaction(context, id));
         }
 
         Set<String> lockKeys = new LinkedHashSet<>();
 
-        if (productionMaterial) {
+        if (productionLinked) {
             addProductionOrderLockKeys(context, id, lockKeys);
         }
 
@@ -1285,6 +1291,9 @@ public class InvHeaderService {
         }
         if (isGrMaterial(invHeader)) {
             grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+        }
+        if (isGrProd(invHeader)) {
+            grProdTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
         }
 
         // Doc cau hinh Item moi nhat, can chinh serial draft va dong bang snapshot
@@ -1631,9 +1640,9 @@ public class InvHeaderService {
                 snapshot.getTransaction(),
                 TransactionType.GI.getValue()
         ) && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
-        boolean productionMaterial = isProductionMaterial(snapshot);
+        boolean productionLinked = isProductionLinked(snapshot);
 
-        if (!goodsReceipt && !localWmsGoodsIssue && !transfer && !productionMaterial) {
+        if (!goodsReceipt && !localWmsGoodsIssue && !transfer && !productionLinked) {
             transactionTemplate.execute(transactionStatus -> {
                 finishRequestInTransaction(context, status, id);
                 return null;
@@ -1644,7 +1653,7 @@ public class InvHeaderService {
         List<InvTransaction> transactions = findInvTransactions(context, id);
 
         Set<String> lockKeySet = new LinkedHashSet<>();
-        if (productionMaterial) {
+        if (productionLinked) {
             transactions.stream()
                     .map(InvTransaction::getPrdOrdId)
                     .filter(Objects::nonNull)
@@ -1855,6 +1864,12 @@ public class InvHeaderService {
                 && isGrMaterial(headerDTO)
                 && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
             grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, findByIdInternal(context, id));
+        }
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && isGrProd(headerDTO)
+                && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
+            grProdTransactionHandlerProvider.getObject().validatePersisted(
+                    context, findByIdInternal(context, id));
         }
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
@@ -2251,6 +2266,22 @@ public class InvHeaderService {
         return isGiMaterial(header) || isGrMaterial(header);
     }
 
+    private boolean isGrProd(InvHeader header) {
+        return header != null && isGrProd(header.getTransType());
+    }
+
+    private boolean isGrProd(InvHeaderDTO header) {
+        return header != null && isGrProd(header.getTransType());
+    }
+
+    private boolean isGrProd(String transType) {
+        return ApplicationConstants.TransactionType.GR_PROD.getValue().equalsIgnoreCase(transType);
+    }
+
+    private boolean isProductionLinked(InvHeader header) {
+        return isProductionMaterial(header) || isGrProd(header);
+    }
+
     // Lay tat ca production order cua phieu va tao Redis key theo thu tu on dinh.
     private void addProductionOrderLockKeys(
             RequestContext context,
@@ -2514,11 +2545,20 @@ public class InvHeaderService {
     }
 
     public ImportResult importData(RequestContext context, ImportRequest request) {
-        if (!isProductionMaterialImport(request)) {
+        if (!isProductionImport(request)) {
             return transactionTemplate.execute(
                     status -> getImportHandlerFactory().importData(context, request));
         }
 
+        // Import Excel chi bat buoc ma LSX. Resolve ID truoc khi tao khoa de
+        // request import cung dung production-order lock voi luong nhap tay.
+        if (TransactionType.GR_PROD.getValue().equalsIgnoreCase(request.getType())) {
+            productionProductImportValidator.resolveProductionOrderIdsForLocking(
+                    context, request.getHeaders());
+        } else {
+            productionMaterialImportValidator.resolveProductionOrderIdsForLocking(
+                    context, request.getHeaders());
+        }
         List<String> lockKeys = productionOrderImportLockKeys(context, request);
         if (lockKeys.isEmpty()) {
             return transactionTemplate.execute(
@@ -2533,12 +2573,13 @@ public class InvHeaderService {
         );
     }
 
-    private boolean isProductionMaterialImport(ImportRequest request) {
+    private boolean isProductionImport(ImportRequest request) {
         if (request == null || request.getType() == null) {
             return false;
         }
         return TransactionType.GI_MATERIAL.getValue().equalsIgnoreCase(request.getType())
-                || TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(request.getType());
+                || TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(request.getType())
+                || TransactionType.GR_PROD.getValue().equalsIgnoreCase(request.getType());
     }
 
     // Redis lock bao tron transaction import cua tat ca production order trong batch.

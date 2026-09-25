@@ -477,9 +477,9 @@ public class InvHeaderController {
     @Operation(
             operationId = "importInventoryDocuments",
             summary = "Import phiếu kho",
-            description = "Hỗ trợ GR, GI, điều chỉnh, điều chuyển, GI-MATERIAL và GR-MATERIAL. "
-                    + "Import NVL sản xuất được khóa theo lệnh sản xuất và đối soát BOM, "
-                    + "số lượng khả dụng trên MRP trước khi ghi dữ liệu."
+            description = "Hỗ trợ GR, GI, điều chỉnh, điều chuyển, GI-MATERIAL, GR-MATERIAL và GR-PROD. "
+                    + "Các luồng sản xuất được khóa theo lệnh sản xuất, đối soát MRP và kiểm tra "
+                    + "số lượng khả dụng trước khi ghi dữ liệu."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Đã xử lý import; xem success và errors trong payload"),

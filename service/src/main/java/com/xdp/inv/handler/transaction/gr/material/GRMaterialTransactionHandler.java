@@ -6,6 +6,7 @@ import com.xdp.inv.handler.transaction.gr.BaseGRTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.utils.ProductionInventoryUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.mrp.sdk.api.SharedPrdMatIssueAPI;
@@ -117,18 +118,24 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
                         key.orderId(), orderCode);
             }
             validateProductionSites(lines.values(), order);
-            PrdOrdMatReqLineDTO material = Optional.ofNullable(order.getMaterials())
+            List<PrdOrdMatReqLineDTO> materials = Optional.ofNullable(order.getMaterials())
                     .orElse(List.of())
                     .stream()
                     .filter(item -> Objects.equals(item.getMaterialId(), key.itemId()))
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(
-                            ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom,
-                            order.getProductionOrderCode(), key.itemId()));
+                    .toList();
+            if (materials.isEmpty()) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.gi_material_validate_item_not_in_bom,
+                        order.getProductionOrderCode(), key.itemId());
+            }
+            PrdOrdMatReqLineDTO material = materials.getFirst();
             PrdMatCommitmentDTO commitment = byKey.get(key);
-            BigDecimal issued = nonNegative(commitment == null ? null : commitment.getIssuedQuantity());
-            BigDecimal returned = nonNegative(commitment == null ? null : commitment.getReturnedQuantity());
-            BigDecimal reserved = nonNegative(commitment == null ? null : commitment.getReturnReservedQuantity());
+            BigDecimal issued = ProductionInventoryUtils.nonNegative(
+                    commitment == null ? null : commitment.getIssuedQuantity());
+            BigDecimal returned = ProductionInventoryUtils.nonNegative(
+                    commitment == null ? null : commitment.getReturnedQuantity());
+            BigDecimal reserved = ProductionInventoryUtils.nonNegative(
+                    commitment == null ? null : commitment.getReturnReservedQuantity());
             BigDecimal available = issued.subtract(returned).subtract(reserved).max(BigDecimal.ZERO);
             if (entry.getValue().compareTo(available.add(ApplicationConstants.EPSILON)) > 0) {
                 throw new BusinessException(
@@ -184,16 +191,12 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
         }
     }
 
-    private BigDecimal nonNegative(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value.max(BigDecimal.ZERO);
-    }
-
     // Khoa theo order de tranh hai phieu cung vuot so luong dong thoi.
     private void lock(Connection connection, Long companyId, Set<Long> orderIds) throws Exception {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT pg_advisory_xact_lock(?)")) {
             for (Long orderId : orderIds) {
-                statement.setLong(1, ProductionOrderLockKey.create(companyId, orderId));
+                statement.setLong(1, ProductionInventoryUtils.productionOrderLockKey(companyId, orderId));
                 statement.execute();
             }
         }
@@ -224,34 +227,6 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
                     transaction.getItemCode(), transaction.getSiteId(), transaction.getSiteCode(),
                     transaction.getBaseQuantity() == null
                             ? transaction.getQuantity() : transaction.getBaseQuantity());
-        }
-    }
-    /**
-     * Tao khoa BIGINT on dinh cho PostgreSQL advisory transaction lock.
-     *
-     * <p>Khoa duoc tao tu companyId va productionOrderId de hai cong ty co cung
-     * ID lenh san xuat khong khoa lan nhau. Cung mot cap dau vao luon tao cung
-     * mot gia tri khoa, nhung cac cap khac nhau duoc phan tan tren mien long.</p>
-     *
-     * <p>Cong thuc nay phai giong GI-MATERIAL. Nho vay thao tac xuat va nhap tra
-     * tren cung lenh san xuat se xep hang tren cung mot khoa, tranh ca hai phieu
-     * doc cung mot so du va cung commit vuot gioi han.</p>
-     *
-     * <p>pg_advisory_xact_lock giu khoa den khi transaction commit hoac rollback;
-     * ung dung khong can va khong duoc tu mo khoa thu cong.</p>
-     */
-    static final class ProductionOrderLockKey {
-
-        private ProductionOrderLockKey() {
-        }
-
-        static long create(Long companyId, Long productionOrderId) {
-            long value = (companyId == null ? 0L : companyId) * 0x9E3779B97F4A7C15L
-                    + (productionOrderId == null ? 0L : productionOrderId);
-            value ^= value >>> 33;
-            value *= 0xff51afd7ed558ccdL;
-            value ^= value >>> 33;
-            return value;
         }
     }
 }
