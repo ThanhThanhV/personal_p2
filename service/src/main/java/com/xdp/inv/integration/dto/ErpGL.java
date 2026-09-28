@@ -178,6 +178,10 @@ public class ErpGL extends GlTransHeaderDTO {
                     .findFirst()
                     .orElse(null);
         }
+        if (accountResponse.getItemId() == null) {
+            log.warn("[ErpGL] AccountResponse has NULL itemId! accountResponseId={}, accounting={}, invTransId={}, lotTransId={}",
+                    accountResponse.getId(), accountResponse.getAccounting(), accountResponse.getInvTransactionId(), accountResponse.getLotTransactionId());
+        }
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
                 localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getItemId()).segments(segments).
                 transactionAmount(accountResponse.getAmount()).secondaryCostElementId(secondaryCostElementId).build();
