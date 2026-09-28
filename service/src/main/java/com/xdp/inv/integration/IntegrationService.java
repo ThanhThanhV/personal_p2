@@ -153,6 +153,7 @@ public class IntegrationService {
         }
     }
 
+    @Transactional(readOnly = true)
     public void syncErpGLBatch(RequestContext context, List<Long> headerIds) {
         if (headerIds == null || headerIds.isEmpty()) return;
         log.info("[syncErpGLBatch] Start batch sync {} headers, cid={}", headerIds.size(), context.getCompanyId());
@@ -372,6 +373,7 @@ public class IntegrationService {
      * Chỉ đẩy GL khi cả site nguồn và site đích của một dòng đều quản lý giá,
      * tương đương quy tắc "toàn bộ cặp" của TRN legacy.
      */
+    @Transactional(readOnly = true)
     List<AccountResponse> loadTransferV2AccountsForHeader(
             RequestContext context,
             Long headerId
