@@ -61,6 +61,28 @@ public class ImportErrors {
                 .add(InfoMessageDTO.builder().field(field).message(message).build());
     }
 
+    /** Them loi da resolve vao cap header de FE hien thi va van giu rollback import. */
+    public void addHeaderText(Long headerId, String field, String message) {
+        if (headerId == null || ObjectUtils.isEmpty(message)) {
+            return;
+        }
+        headers.computeIfAbsent(headerId, key -> new ArrayList<>())
+                .add(InfoMessageDTO.builder().field(field).message(message).build());
+    }
+
+    /** Gop loi serial vao ket qua import chung theo dung cap header/dong/serial. */
+    public void merge(ImportErrors other) {
+        if (other == null) {
+            return;
+        }
+        other.headers.forEach((key, value) -> headers
+                .computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(value));
+        other.transactions.forEach((key, value) -> transactions
+                .computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(value));
+        other.rows.forEach((key, value) -> rows
+                .computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(value));
+    }
+
     private InfoMessageDTO buildMessage(String field, ApplicationConstants.ValidationCode code) {
         return InfoMessageDTO.builder()
                 .field(field)
