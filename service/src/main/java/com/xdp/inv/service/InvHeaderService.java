@@ -2302,11 +2302,8 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
-                // TRANSFER V2 đã được post đầy đủ bởi strategy TRANSFER ở trên và
-                // không đi qua lifecycle WMS/TRN cũ. Không calculate lại tại đây.
-                if (TransactionType.TRANSFER.getValue().equals(transaction)) {
-                    return;
-                }
+                // TRANSFER cũng phải đi qua calculation bên dưới: callback mới
+                // đổi status trên DTO, chưa ghi tồn kho hay trạng thái xuống DB.
                 if (TransactionType.TRN.getValue().equals(transaction)) {
                     InvHeader transferHeader = findByIdInternal(context, id);
                     if (requiresTransferTask(context, transferHeader)
