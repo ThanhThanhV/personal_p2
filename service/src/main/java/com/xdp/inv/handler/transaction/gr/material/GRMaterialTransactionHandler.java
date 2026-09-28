@@ -6,6 +6,7 @@ import com.xdp.inv.handler.transaction.gr.BaseGRTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.service.PrdMatCommitmentQueryService;
 import com.xdp.inv.utils.ProductionInventoryUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -15,6 +16,7 @@ import com.xdp.mrp.sdk.dto.inventory.PrdOrdMatReqDTO;
 import com.xdp.mrp.sdk.dto.inventory.PrdOrdMatReqLineDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -41,6 +43,7 @@ import java.util.stream.Stream;
 public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
 
     private final InvTransactionRepo invTransactionRepo;
+    private final PrdMatCommitmentQueryService prdMatCommitmentQueryService;
     private final SharedPrdMatIssueAPI prdMatIssueAPI;
     private final DataSource dataSource;
 
@@ -91,8 +94,12 @@ public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
                 .collect(Collectors.toMap(
                         PrdOrdMatReqDTO::getProductionOrderId,
                         Function.identity()));
-        List<PrdMatCommitmentDTO> commitments = invTransactionRepo.sumProductionMaterialCommitments(
-                context.getCompanyId(), orderIds, header.getId());
+        List<PrdMatCommitmentDTO> commitments = prdMatCommitmentQueryService.summarize(
+                context,
+                PrdMatCommitmentSearch.builder()
+                        .prdOrdIds(new ArrayList<>(orderIds))
+                        .excludeHeaderId(header.getId())
+                        .build());
         Map<Key, PrdMatCommitmentDTO> byKey = Optional.ofNullable(commitments)
                 .orElse(List.of())
                 .stream()

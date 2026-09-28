@@ -120,6 +120,7 @@ public class InvHeaderService {
     final AccountUsageValidator accountUsageValidator;
     final ProductionMaterialImportValidator productionMaterialImportValidator;
     final ProductionProductImportValidator productionProductImportValidator;
+    final PrdInvRefService prdInvRefService;
     final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
     final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
     final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
@@ -2363,6 +2364,8 @@ public class InvHeaderService {
             } else {
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
             }
+            // Chi ghi so tham chieu sau khi xu ly ton kho thanh cong.
+            prdInvRefService.recordApproved(context, headerDTO);
             // flush() đẩy pending JPA SQL xuống DB connection (vẫn trong TX, chưa commit).
             // clear() xóa JPA L1 cache để bước BOM tiếp theo (B2→B3) đọc lại fresh từ DB,
             // tránh trường hợp raw JDBC trong saveBatchAll() cập nhật item_warehouse nhưng
@@ -2493,6 +2496,8 @@ public class InvHeaderService {
                     transferRequestExecutionService.complete(context, id);
                 }
             }
+            // Ghi cung transaction voi ton kho; neu loi thi toan bo phe duyet rollback.
+            prdInvRefService.recordApproved(context, headerDTO);
         } catch (RuntimeException e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);

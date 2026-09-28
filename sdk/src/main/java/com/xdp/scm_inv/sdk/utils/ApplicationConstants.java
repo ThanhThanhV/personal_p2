@@ -422,6 +422,33 @@ public class ApplicationConstants extends Constants {
         );
     }
 
+    /** Loai dong tham chieu giua giao dich kho da ghi so va lenh san xuat. */
+    @Getter
+    public enum PrdInvRefFlowType {
+        MATERIAL_ISSUE("MATERIAL_ISSUE"),
+        MATERIAL_RETURN("MATERIAL_RETURN"),
+        PRODUCT_RECEIPT("PRODUCT_RECEIPT");
+
+        private final String value;
+
+        PrdInvRefFlowType(String value) {
+            this.value = value;
+        }
+    }
+
+    /** Dau vao ledger: dong goc hoac dong dao khi huy chung tu. */
+    @Getter
+    public enum PrdInvRefEntryType {
+        NORMAL("NORMAL"),
+        REVERSAL("REVERSAL");
+
+        private final String value;
+
+        PrdInvRefEntryType(String value) {
+            this.value = value;
+        }
+    }
+
     @Getter
     public enum RefType {
         DOCUMENT_CANCEL("DOCUMENT-CANCEL");
@@ -1368,6 +1395,10 @@ public class ApplicationConstants extends Constants {
         gr_prod_validate_production_site_required("3320", "gr_prod.validate.production_site.required", "gr_prod.validate.production_site.required"),
         gr_prod_validate_production_site_mismatch("3321", "gr_prod.validate.production_site.mismatch", "gr_prod.validate.production_site.mismatch"),
         gr_prod_validate_unit_mismatch("3322", "gr_prod.validate.unit.mismatch", "gr_prod.validate.unit.mismatch"),
+
+        // Production Inventory Reference
+        prd_inv_ref_header_not_found("3323", "prd_inv_ref.validate.header.not_found", "prd_inv_ref.validate.header.not_found"),
+        prd_inv_ref_original_not_found("3324", "prd_inv_ref.validate.original.not_found", "prd_inv_ref.validate.original.not_found"),
         transaction_validate_sync_base_unit_mismatch("3314", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
         transaction_validate_sync_base_quantity_mismatch("3315", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
 
