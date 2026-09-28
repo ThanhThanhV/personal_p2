@@ -37,6 +37,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -300,7 +301,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // Luu du lieu
         saveBatchAll(context, headers, response);
 
-        createSerialDrafts(context, headers);
+        ImportErrors serialErrors = createSerialDrafts(context, headers);
+        if (serialErrors.hasError()) {
+            // Serial loi phai rollback cung header/transaction/lot nhung van tra message cho FE.
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            errors.merge(serialErrors);
+            return ImportResult.errors(successCount, errors);
+        }
 
         return ImportResult.success(successCount);
     }
@@ -309,8 +316,21 @@ public abstract class AbstractImportHandler implements ImportHandler {
      * Header, transaction, lot va serial cung nam trong transaction cua InvHeaderService#importData.
      * SerialFacade tu dinh tuyen GR/GI/TRANSFER; loai khong ho tro duoc bo qua an toan.
      */
-    protected void createSerialDrafts(RequestContext context, List<InvHeaderDTO> headers) {
-        headers.forEach(header -> serialFacade.create(context, header));
+    protected ImportErrors createSerialDrafts(RequestContext context, List<InvHeaderDTO> headers) {
+        ImportErrors errors = new ImportErrors();
+        headers.forEach(header -> {
+            try {
+                ImportResult result = serialFacade.createForImport(context, header);
+                if (result != null && !result.isSuccess() && result.getErrors() != null) {
+                    errors.merge(result.getErrors());
+                }
+            } catch (RuntimeException exception) {
+                Long headerId = header == null ? null
+                        : (header.getCheckId() != null ? header.getCheckId() : header.getId());
+                errors.addHeaderText(headerId, "serial", exception.getMessage());
+            }
+        });
+        return errors;
     }
 
     public void initHeader(RequestContext context, InvHeaderDTO header) {
