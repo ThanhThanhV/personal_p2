@@ -238,6 +238,7 @@ public class IntegrationService {
                         invHeaderDTO.getId(), REASON_NO_ELIGIBLE_ACCOUNTING);
             }
 
+            enrichItemIdsFromTransactions(context, invHeaderDTO.getId(), filteredAccountings);
             GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, filteredAccountings, elements);
             validateGlTransDetails(invHeaderDTO.getId(), glHeader);
             publishEvent(context, glHeader);
@@ -295,6 +296,30 @@ public class IntegrationService {
     }
 
     // ==================== HELPER METHODS ====================
+
+    private void enrichItemIdsFromTransactions(RequestContext context, Long headerId, List<InvAccountingDTO> accountingDTOs) {
+        if (ObjectUtils.isEmpty(accountingDTOs) || headerId == null) {
+            return;
+        }
+        List<InvTransaction> transactions;
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            transactions = stream.toList();
+        }
+        if (ObjectUtils.isEmpty(transactions)) {
+            return;
+        }
+        Map<Long, Long> txIdToItemIdMap = transactions.stream()
+                .filter(tx -> tx.getId() != null && tx.getItemId() != null)
+                .collect(Collectors.toMap(InvTransaction::getId, InvTransaction::getItemId, (existing, replacement) -> existing));
+        for (InvAccountingDTO dto : accountingDTOs) {
+            if (dto.getInvTransactionId() != null) {
+                Long fetchedItemId = txIdToItemIdMap.get(dto.getInvTransactionId());
+                if (fetchedItemId != null) {
+                    dto.setItemId(fetchedItemId);
+                }
+            }
+        }
+    }
 
     private void validateGlTransDetails(Long headerId, GlTransHeaderDTO glHeader) {
         if (glHeader == null || ObjectUtils.isEmpty(glHeader.getItems())) {
