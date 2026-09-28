@@ -140,6 +140,7 @@ public class IntegrationService {
             List<CoElement> elements = coElementService.getByInvAccountIds(context, invAccountIds);
 
             GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements, invAccountings);
+            validateGlTransDetails(headerId, glHeader);
             publishEvent(context, glHeader);
             return GlSyncResult.success(headerId);
         } catch (BusinessException ex) {
@@ -238,6 +239,7 @@ public class IntegrationService {
             }
 
             GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, filteredAccountings, elements);
+            validateGlTransDetails(invHeaderDTO.getId(), glHeader);
             publishEvent(context, glHeader);
             return GlSyncResult.success(invHeaderDTO.getId());
         } catch (BusinessException e) {
@@ -294,6 +296,33 @@ public class IntegrationService {
 
     // ==================== HELPER METHODS ====================
 
+    private void validateGlTransDetails(Long headerId, GlTransHeaderDTO glHeader) {
+        if (glHeader == null || ObjectUtils.isEmpty(glHeader.getItems())) {
+            return;
+        }
+        List<String> errors = new ArrayList<>();
+        for (int i = 0; i < glHeader.getItems().size(); i++) {
+            var item = glHeader.getItems().get(i);
+            List<String> missingFields = new ArrayList<>();
+            if (item.getAccountId() == null) {
+                missingFields.add("accountId");
+            }
+            if (item.getReferenceItemId() == null) {
+                missingFields.add("referenceItemId");
+            }
+            if (!missingFields.isEmpty()) {
+                String errStr = String.format("Dòng %d (description=%s) thiếu %s", i + 1, item.getDescription(), String.join(", ", missingFields));
+                errors.add(errStr);
+                log.error("[SYNC_ERP_GL_ERROR] HeaderId={} dòng thứ {} (description={}) thiếu trường bắt buộc: {}",
+                        headerId, i + 1, item.getDescription(), String.join(", ", missingFields));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new BusinessException(String.format(
+                    "Đồng bộ ERP-GL thất bại cho phiếu headerId=%s do thông tin dòng hạch toán không hợp lệ: %s",
+                    headerId, String.join("; ", errors)));
+        }
+    }
     boolean isTransferV2Header(String transaction) {
         return ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(transaction);
