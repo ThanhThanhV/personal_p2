@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.dto.request.CategoryTreeRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -28,7 +29,6 @@ import java.util.Set;
 @RestController
 @RequestMapping("/category")
 @RequiredArgsConstructor
-
 public class CategoryController {
 
     @Autowired
@@ -206,7 +206,7 @@ public class CategoryController {
         }
     }
 
-    @GetMapping("/tree/{type}")
+    @PostMapping("/tree/{type}")
     @Operation(summary = "Lấy danh sách phẳng danh mục theo loại để dựng cây, không phân trang",
             description = "Trả đầy đủ trường Category, gồm parentId, dưới dạng danh sách phẳng. Không có keyword: lấy toàn bộ type. Có keyword: tìm theo mã hoặc tên, không phân biệt hoa thường; lấy nút khớp và toàn bộ tổ tiên. status mặc định -1 (mọi trạng thái); tổ tiên vẫn được giữ dù khác status.")
     @ApiResponse(responseCode = "200", description = "Danh sách phẳng các danh mục trong trường data của phản hồi",
@@ -216,14 +216,14 @@ public class CategoryController {
             @Parameter(description = "ID công ty") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "ID người dùng") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Loại danh mục cần dựng cây, ví dụ goods-group") @PathVariable String type,
-            @Parameter(description = "Từ khóa tìm trong mã hoặc tên; để trống để lấy toàn bộ danh sách")
-            @RequestParam(name = "keyword", required = false) String keyword,
-            @Parameter(description = "Trạng thái nút cần tìm; -1 là mọi trạng thái")
-            @RequestParam(name = "status", defaultValue = "-1") Integer status
+            @Parameter(description = "Bộ lọc cây; bỏ body hoặc gửi {} để lấy toàn bộ danh mục của loại này")
+            @Valid @RequestBody(required = false) CategoryTreeRequest request
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    categoryService.getTreeByType(RequestContext.of(cid, uid), type, keyword, status));
+                    categoryService.getTreeByType(RequestContext.of(cid, uid), type,
+                            request == null ? null : request.getKeyword(),
+                            request == null ? null : request.getStatus()));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
