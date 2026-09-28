@@ -75,6 +75,14 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         request.setPricingMethod(ApplicationConstants.PricingMethod.canonicalValue(item.getPricingMethod()));
         request.setStandardCost(item.getStandardCost());
 
+        // TRANSFER không sử dụng cơ chế cấp lô thủ công của GR. Cờ này chỉ là
+        // snapshot dành cho lot catalog của nhập kho; nếu giữ nguyên giá trị từ
+        // payload FE, useManualLot=true nhưng thiếu selectedLotCatalogId sẽ vi
+        // phạm CHECK constraint của inv_transaction trước khi Transfer được xử
+        // lý theo lotManaged/pricingMethod.
+        request.setUseManualLot(false);
+        request.setSelectedLotCatalogId(null);
+
         String baseUnit;
         try {
             baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
