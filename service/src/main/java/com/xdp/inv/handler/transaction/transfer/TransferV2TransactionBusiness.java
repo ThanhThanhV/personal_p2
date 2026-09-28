@@ -167,8 +167,8 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         Item localItem = itemRepo.findByCompanyIdAndId(context.getCompanyId(), item.getId())
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.item_not_found_or_inactive));
-        // Cờ quản lý lot là cổng quyết định đầu tiên. Pricing method chỉ được xét
-        // khi item có quản lý lot, tránh bắt người dùng chọn lot cho item thường.
+        // Item quản lý lô luôn phải chọn lô nguồn. Phương pháp giá chỉ quyết định
+        // thứ tự phân bổ tự động khi item không quản lý lô.
         boolean specific = requiresSpecificLot(
                 Boolean.TRUE.equals(localItem.getLotManaged()),
                 request.getPricingMethod()
@@ -394,9 +394,8 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         return lots.stream().sorted(comparator).toList();
     }
 
-    static boolean requiresSpecificLot(boolean lotManaged, String pricingMethod) {
-        return lotManaged
-                && ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod);
+    static boolean requiresSpecificLot(boolean lotManaged, String ignoredPricingMethod) {
+        return lotManaged;
     }
 
     private LotTransactionDTO lotRow(

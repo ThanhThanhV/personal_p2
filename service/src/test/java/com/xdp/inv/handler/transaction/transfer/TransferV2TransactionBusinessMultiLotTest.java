@@ -20,6 +20,8 @@ import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -37,8 +39,10 @@ class TransferV2TransactionBusinessMultiLotTest {
 
     private static final RequestContext CONTEXT = RequestContext.of(1L, "test");
 
-    @Test
-    void specificLotCreatesExactlyOneSourceTargetPair() {
+    @ParameterizedTest
+    @CsvSource({"LOT,ID", "MANUAL_SPECIFIC_COST,CODE", "FIFO,ID", "FEFO,CODE", "LIFO,ID",
+            "FIFO,NONE", "FEFO,NONE", "LIFO,NONE", "LOT,NONE", "MANUAL_SPECIFIC_COST,NONE"})
+    void managedItemRequiresSelectedLotRegardlessOfPricingMethod(String pricingMethod, String selection) {
         ItemRepo itemRepo = mock(ItemRepo.class);
         LotMasterRepo lotRepo = mock(LotMasterRepo.class);
         PackagingResolverService packaging = mock(PackagingResolverService.class);
@@ -48,10 +52,10 @@ class TransferV2TransactionBusinessMultiLotTest {
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")
-                .stock(true).lotManaged(true).pricingMethod("LOT").build();
+                .stock(true).lotManaged(true).pricingMethod(pricingMethod).build();
         Item localItem = Item.builder()
                 .id(100L).code("ITEM-1").unit("EA").stock(true)
-                .lotManaged(true).pricingMethod("LOT").companyId(1L).status(1).build();
+                .lotManaged(true).pricingMethod(pricingMethod).companyId(1L).status(1).build();
         LotMaster selectedLot = lot(
                 101L, "LOT-1", "30", "125", "2026-01-01T00:00:00Z");
         SiteDTO site = SiteDTO.builder().id(10L).code("SITE-1").isLocation(false).build();
@@ -70,14 +74,17 @@ class TransferV2TransactionBusinessMultiLotTest {
 
         when(itemRepo.findByCompanyIdAndId(1L, 100L)).thenReturn(Optional.of(localItem));
         when(lotRepo.getById(1L, 101L)).thenReturn(Optional.of(selectedLot));
+        when(lotRepo.findByCompanyIdAndCode(1L, "LOT-1")).thenReturn(Optional.of(selectedLot));
         when(packaging.resolve(any(), any(), any())).thenReturn(null);
         when(warehouseService.buildItemWarehouseKey("EA", 100L, 10L, 110L, null))
                 .thenReturn("SOURCE");
 
         InvTransactionDTO request = requestRow();
         request.setQuantity(new BigDecimal("12"));
-        request.setLotId(101L);
-        request.setLotCode("LOT-1");
+        request.setUseManualLot(true);
+        request.setSelectedLotCatalogId(999L);
+        if ("ID".equals(selection)) request.setLotId(101L);
+        if ("CODE".equals(selection)) request.setLotCode("LOT-1");
         TransactionRequest<InvTransactionDTO> command = TransactionRequest.<InvTransactionDTO>builder()
                 .type("TRANSFER").transactions(List.of(request)).showError(true).build();
         Map<Long, List<InfoMessageDTO>> errors = new java.util.HashMap<>();
@@ -86,8 +93,19 @@ class TransferV2TransactionBusinessMultiLotTest {
                 InvHeader.builder().id(501L).transaction("TRANSFER").transCode("INV-21").build(),
                 command, refs, errors);
 
+        if ("NONE".equals(selection)) {
+            assertThat(errors).containsKey(-1L);
+            assertThat(errors.get(-1L)).extracting(InfoMessageDTO::getField).contains("lot");
+            assertThat(refs.getInvTransactionDTOMap()).isEmpty();
+            assertThat(refs.getLotTransactionDTOMap()).isEmpty();
+            org.mockito.Mockito.verify(lotRepo, org.mockito.Mockito.never())
+                    .findAvailableLotsForTransferV2(any(), any(), any(), any(), any(), any(), any());
+            return;
+        }
         assertThat(errors).isEmpty();
         InvTransactionDTO transaction = refs.getInvTransactionDTOMap().values().iterator().next();
+        assertThat(transaction.getUseManualLot()).isFalse();
+        assertThat(transaction.getSelectedLotCatalogId()).isNull();
         assertThat(transaction.getLotId()).isEqualTo(101L);
         assertThat(transaction.getQuantity()).isEqualByComparingTo("12");
         assertThat(transaction.getUnitCost()).isEqualByComparingTo("125");
@@ -109,8 +127,9 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .orElseThrow().getLotId()).isZero();
     }
 
-    @Test
-    void autoAllocationOfFiftyCreatesThreeAtomicSourceTargetPairs() {
+    @ParameterizedTest
+    @CsvSource({"FIFO,false", "FIFO,true", "LOT,false", "MANUAL_SPECIFIC_COST,false"})
+    void autoAllocationOfFiftyCreatesThreeAtomicSourceTargetPairs(String pricingMethod, boolean update) {
         ItemRepo itemRepo = mock(ItemRepo.class);
         LotMasterRepo lotRepo = mock(LotMasterRepo.class);
         PackagingResolverService packaging = mock(PackagingResolverService.class);
@@ -120,10 +139,10 @@ class TransferV2TransactionBusinessMultiLotTest {
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")
-                .stock(true).lotManaged(false).pricingMethod("FIFO").build();
+                .stock(true).lotManaged(false).pricingMethod(pricingMethod).build();
         Item localItem = Item.builder()
                 .id(100L).code("ITEM-1").unit("EA").stock(true)
-                .lotManaged(false).pricingMethod("FIFO").companyId(1L).status(1).build();
+                .lotManaged(false).pricingMethod(pricingMethod).companyId(1L).status(1).build();
         List<LotMaster> lots = List.of(
                 lot(101L, "LOT-1", "10", "100", "2026-01-01T00:00:00Z"),
                 lot(102L, "LOT-2", "15", "200", "2026-02-01T00:00:00Z"),
@@ -151,6 +170,14 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .thenReturn("SOURCE");
 
         InvTransactionDTO request = requestRow();
+        request.setUseManualLot(true);
+        if (update) {
+            request.setId(700L);
+            request.setSelectedLotCatalogId(999L);
+            refs.getInvTransactionDTOMap().put(700L, InvTransactionDTO.builder()
+                    .id(700L).itemId(100L).pricingMethod(pricingMethod)
+                    .useManualLot(true).selectedLotCatalogId(999L).build());
+        }
         TransactionRequest<InvTransactionDTO> command = TransactionRequest.<InvTransactionDTO>builder()
                 .type("TRANSFER").transactions(List.of(request)).showError(true).build();
         Map<Long, List<InfoMessageDTO>> errors = new java.util.HashMap<>();
@@ -166,6 +193,8 @@ class TransferV2TransactionBusinessMultiLotTest {
         assertThat(transaction.getTotalAmount()).isEqualByComparingTo("11500");
         assertThat(transaction.getUnitCost()).isEqualByComparingTo("230");
         assertThat(transaction.getLotId()).isNull();
+        assertThat(transaction.getUseManualLot()).isFalse();
+        assertThat(transaction.getSelectedLotCatalogId()).isNull();
         assertThat(transaction.getDebit()).isNull();
         assertThat(transaction.getCredit()).isNull();
         assertThat(refs.getInvAccountingDTOs()).isEmpty();
