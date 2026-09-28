@@ -52,8 +52,9 @@ public class InvTransactionController {
     @Operation(
             operationId = "getProductionProductReceipts",
             summary = "Tra cứu dòng nhập thành phẩm theo lệnh sản xuất",
-            description = "Đọc prdOrdId/prdOrdCode trực tiếp từ inv_transaction, trả số lượng theo "
-                    + "đơn vị cơ sở để MRP đối soát và tính giá thành; không dùng liên kết legacy ở InvHeader.")
+            description = "Đọc các dòng GR-PROD đã ghi sổ từ prd_inv_ref, trả số lượng theo "
+                    + "đơn vị cơ sở để MRP đối soát và tính giá thành; dòng đảo DOCUMENT-CANCEL "
+                    + "được dùng để xác định chứng từ đã hủy.")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getProductionProductReceipts(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -73,8 +74,8 @@ public class InvTransactionController {
             operationId = "getProductionProductCommitments",
             summary = "Tổng hợp cam kết nhập thành phẩm sản xuất",
             description = "MRP dùng kết quả để tính số lượng còn được nhập của GR-PROD. "
-                    + "NEW/PENDING được tính là đang giữ; APPROVED là đã nhập; "
-                    + "DOCUMENT-CANCEL đã duyệt được tính âm.")
+                    + "NEW/PENDING được tổng hợp từ inv_transaction; APPROVED và dòng đảo "
+                    + "DOCUMENT-CANCEL được tổng hợp từ prd_inv_ref.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Tổng hợp cam kết thành công"),
             @ApiResponse(responseCode = "400", description = "Danh sách lệnh sản xuất không hợp lệ"),
@@ -107,8 +108,9 @@ public class InvTransactionController {
             operationId = "getProductionMaterialCommitments",
             summary = "Tổng hợp cam kết xuất và nhập trả NVL sản xuất",
             description = "MRP dùng kết quả để tính availableQuantity cho GI-MATERIAL và "
-                    + "returnableQuantity cho GR-MATERIAL. NEW/PENDING được tính là đang giữ; "
-                    + "APPROVED được tính là đã ghi sổ; DOCUMENT-CANCEL đã duyệt được tính âm."
+                    + "returnableQuantity cho GR-MATERIAL. NEW/PENDING được tổng hợp từ "
+                    + "inv_transaction; APPROVED và dòng đảo DOCUMENT-CANCEL được tổng hợp "
+                    + "từ prd_inv_ref."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Tổng hợp cam kết thành công"),
@@ -140,8 +142,9 @@ public class InvTransactionController {
     @PostMapping("/production-material-issues")
     @Operation(
             summary = "Tra cứu dòng xuất nguyên vật liệu theo lệnh sản xuất",
-            description = "Đọc liên kết prdOrdId/prdOrdCode trực tiếp từ từng dòng inv_transaction; "
-                    + "phục vụ MRP đối soát và tính giá thành, không sử dụng liên kết legacy ở inv_header."
+            description = "Đọc các dòng GI-MATERIAL đã ghi sổ từ prd_inv_ref; phục vụ MRP "
+                    + "đối soát và tính giá thành. Dòng đảo DOCUMENT-CANCEL được dùng để xác định "
+                    + "chứng từ đã hủy, không sử dụng liên kết legacy ở inv_header."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getProductionMaterialIssues(

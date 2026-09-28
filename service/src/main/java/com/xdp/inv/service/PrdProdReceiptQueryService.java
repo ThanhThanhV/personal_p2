@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.PrdInvRefRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO;
@@ -10,8 +9,6 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
-
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -21,8 +18,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PrdProdReceiptQueryService {
 
-    private final InvTransactionRepo invTransactionRepo;
-    private final InvHeaderRepo invHeaderRepo;
+    private final PrdInvRefRepo prdInvRefRepo;
 
     @Transactional(readOnly = true)
     public List<PrdProdReceiptLineDTO> search(
@@ -35,21 +31,19 @@ public class PrdProdReceiptQueryService {
                 || search.getFromDate().isAfter(search.getToDate())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
-        List<PrdProdReceiptLineDTO> lines = invTransactionRepo
-                .findProductionProductReceiptLines(
+        List<PrdProdReceiptLineDTO> lines = prdInvRefRepo
+                .findProductReceiptLines(
                         context.getCompanyId(), search.getFromDate(),
                         search.getToDate(), search.getItemId());
         if (lines.isEmpty()) {
             return lines;
         }
-        Set<String> codes = lines.stream()
-                .map(PrdProdReceiptLineDTO::getGrCode)
+        Set<Long> transactionIds = lines.stream()
+                .map(PrdProdReceiptLineDTO::getTransactionId)
                 .collect(Collectors.toSet());
-        Set<String> canceledCodes = invHeaderRepo.findCanceledDocumentCodes(
-                context.getCompanyId(), codes);
-        if (!CollectionUtils.isEmpty(canceledCodes)) {
-            lines.forEach(line -> line.setCanceled(canceledCodes.contains(line.getGrCode())));
-        }
+        Set<Long> reversedIds = prdInvRefRepo.findReversedOriginalIds(
+                context.getCompanyId(), transactionIds);
+        lines.forEach(line -> line.setCanceled(reversedIds.contains(line.getTransactionId())));
         return lines;
     }
 }

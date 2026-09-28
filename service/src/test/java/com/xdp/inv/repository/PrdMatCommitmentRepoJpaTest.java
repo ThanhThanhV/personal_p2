@@ -2,9 +2,15 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.PrdInvRef;
+import com.xdp.inv.service.PrdMatCommitmentQueryService;
+import com.xdp.inv.service.PrdProdCommitmentQueryService;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.PrdMatCommitmentDTO;
 import com.xdp.scm_inv.sdk.dto.PrdProdCommitmentDTO;
 import com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO;
+import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
+import com.xdp.scm_inv.sdk.dto.search.PrdProdCommitmentSearch;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
@@ -51,10 +57,10 @@ class PrdMatCommitmentRepoJpaTest {
             basePackages = "com.xdp.inv.repository",
             includeFilters = @ComponentScan.Filter(
                     type = FilterType.ASSIGNABLE_TYPE,
-                    classes = InvTransactionRepo.class),
+                    classes = {InvTransactionRepo.class, PrdInvRefRepo.class}),
             excludeFilters = @ComponentScan.Filter(
                     type = FilterType.REGEX,
-                    pattern = "com\\.xdp\\.inv\\.repository\\.(?!InvTransactionRepo).*"))
+                    pattern = "com\\.xdp\\.inv\\.repository\\.(?!InvTransactionRepo|PrdInvRefRepo).*"))
     static class TestApplication {
     }
 
@@ -63,6 +69,27 @@ class PrdMatCommitmentRepoJpaTest {
 
     @Autowired
     private InvTransactionRepo repository;
+
+    @Autowired
+    private PrdInvRefRepo prdInvRefRepo;
+
+    private PrdMatCommitmentDTO materialCommitment(Long excludeHeaderId) {
+        return new PrdMatCommitmentQueryService(repository, prdInvRefRepo).summarize(
+                RequestContext.of(COMPANY_ID, "tester"),
+                PrdMatCommitmentSearch.builder()
+                        .prdOrdIds(List.of(ORDER_ID))
+                        .excludeHeaderId(excludeHeaderId)
+                        .build()).getFirst();
+    }
+
+    private PrdProdCommitmentDTO productCommitment(Long excludeHeaderId) {
+        return new PrdProdCommitmentQueryService(repository, prdInvRefRepo).summarize(
+                RequestContext.of(COMPANY_ID, "tester"),
+                PrdProdCommitmentSearch.builder()
+                        .prdOrdIds(List.of(ORDER_ID))
+                        .excludeHeaderId(excludeHeaderId)
+                        .build()).getFirst();
+    }
 
     @Test
     void separatesIssueAndReturnCommitmentsWhenCalculatingRemainingQuantity() {
@@ -73,8 +100,7 @@ class PrdMatCommitmentRepoJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
-                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+        PrdMatCommitmentDTO result = materialCommitment(null);
 
         assertThat(result.getIssuedQuantity()).isEqualByComparingTo("10");
         assertThat(result.getReturnedQuantity()).isEqualByComparingTo("3");
@@ -89,8 +115,7 @@ class PrdMatCommitmentRepoJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
-                COMPANY_ID, List.of(ORDER_ID), 201L).getFirst();
+        PrdMatCommitmentDTO result = materialCommitment(201L);
 
         assertThat(result.getReservedQuantity()).isEqualByComparingTo("3");
     }
@@ -104,13 +129,11 @@ class PrdMatCommitmentRepoJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
-                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+        List<PrdMatCommitmentDTO> results = new PrdMatCommitmentQueryService(repository, prdInvRefRepo)
+                .summarize(RequestContext.of(COMPANY_ID, "tester"),
+                        PrdMatCommitmentSearch.builder().prdOrdIds(List.of(ORDER_ID)).build());
 
-        assertThat(result.getReservedQuantity()).isEqualByComparingTo("0");
-        assertThat(result.getIssuedQuantity()).isEqualByComparingTo("0");
-        assertThat(result.getReturnReservedQuantity()).isEqualByComparingTo("0");
-        assertThat(result.getReturnedQuantity()).isEqualByComparingTo("0");
+        assertThat(results).isEmpty();
     }
 
     @Test
@@ -122,8 +145,7 @@ class PrdMatCommitmentRepoJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        PrdMatCommitmentDTO result = repository.sumProductionMaterialCommitments(
-                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+        PrdMatCommitmentDTO result = materialCommitment(null);
 
         assertThat(result.getIssuedQuantity()).isEqualByComparingTo("0");
         assertThat(result.getReturnedQuantity()).isEqualByComparingTo("0");
@@ -139,8 +161,7 @@ class PrdMatCommitmentRepoJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        PrdProdCommitmentDTO result = repository.sumProductionProductCommitments(
-                COMPANY_ID, List.of(ORDER_ID), null).getFirst();
+        PrdProdCommitmentDTO result = productCommitment(null);
 
         assertThat(result.getReservedQuantity()).isEqualByComparingTo("5");
         assertThat(result.getReceivedQuantity()).isEqualByComparingTo("5");
@@ -153,8 +174,7 @@ class PrdMatCommitmentRepoJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        PrdProdCommitmentDTO result = repository.sumProductionProductCommitments(
-                COMPANY_ID, List.of(ORDER_ID), 601L).getFirst();
+        PrdProdCommitmentDTO result = productCommitment(601L);
 
         assertThat(result.getReservedQuantity()).isEqualByComparingTo("0");
         assertThat(result.getReceivedQuantity()).isEqualByComparingTo("3");
@@ -166,7 +186,7 @@ class PrdMatCommitmentRepoJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        List<PrdProdReceiptLineDTO> results = repository.findProductionProductReceiptLines(
+        List<PrdProdReceiptLineDTO> results = prdInvRefRepo.findProductReceiptLines(
                 COMPANY_ID,
                 Instant.parse("2026-09-23T00:00:00Z"),
                 Instant.parse("2026-09-25T00:00:00Z"),
@@ -240,5 +260,38 @@ class PrdMatCommitmentRepoJpaTest {
                 .unitBase("EA")
                 .status(1)
                 .build());
+        if (status == 1) {
+            boolean reversal = "DOCUMENT-CANCEL".equals(refType);
+            entityManager.persist(PrdInvRef.builder()
+                    .id(headerId + 10_000L)
+                    .companyId(COMPANY_ID)
+                    .prdOrdId(ORDER_ID)
+                    .prdOrdCode("LSX-9001")
+                    .invHeaderId(headerId)
+                    .invHeaderCode(transType + "-" + headerId)
+                    .invTransactionId(headerId + 10_000L)
+                    .transType(transType)
+                    .flowType(transType.equals("GI-MATERIAL")
+                            ? PrdInvRef.MATERIAL_ISSUE
+                            : transType.equals("GR-MATERIAL")
+                            ? PrdInvRef.MATERIAL_RETURN : PrdInvRef.PRODUCT_RECEIPT)
+                    .refType(refType)
+                    .itemId(ITEM_ID)
+                    .quantity(new BigDecimal(baseQuantity))
+                    .unit("EA")
+                    .baseQuantity(new BigDecimal(baseQuantity))
+                    .baseUnit("EA")
+                    .siteId(1L)
+                    .warehouseId(2L)
+                    .entryType(reversal ? PrdInvRef.REVERSAL : PrdInvRef.NORMAL)
+                    .entrySign((short) (reversal ? -1 : 1))
+                    .originalRefId(reversal ? headerId + 9_999L : null)
+                    .transactionDate(date)
+                    .documentDate(date)
+                    .approvedDate(date)
+                    .createDate(date)
+                    .modifiedDate(date)
+                    .build());
+        }
     }
 }

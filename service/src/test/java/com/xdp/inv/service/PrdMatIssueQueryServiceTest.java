@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.PrdInvRefRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO;
@@ -24,16 +23,13 @@ import static org.mockito.Mockito.when;
 class PrdMatIssueQueryServiceTest {
 
     @Mock
-    private InvTransactionRepo invTransactionRepo;
-
-    @Mock
-    private InvHeaderRepo invHeaderRepo;
+    private PrdInvRefRepo prdInvRefRepo;
 
     private PrdMatIssueQueryService service;
 
     @BeforeEach
     void setUp() {
-        service = new PrdMatIssueQueryService(invTransactionRepo, invHeaderRepo);
+        service = new PrdMatIssueQueryService(prdInvRefRepo);
     }
 
     @Test
@@ -45,10 +41,10 @@ class PrdMatIssueQueryServiceTest {
                 .giCode("GI-001")
                 .prdOrdId(21L)
                 .build();
-        when(invTransactionRepo.findProductionMaterialIssueLines(137L, fromDate, toDate, null))
+        when(prdInvRefRepo.findMaterialIssueLines(137L, fromDate, toDate, null))
                 .thenReturn(List.of(line));
-        when(invHeaderRepo.findCanceledDocumentCodes(137L, Set.of("GI-001")))
-                .thenReturn(Set.of("GI-001"));
+        when(prdInvRefRepo.findReversedOriginalIds(137L, Set.of(11L)))
+                .thenReturn(Set.of(11L));
 
         List<PrdMatIssueLineDTO> result = service.search(
                 RequestContext.of(137L, "tester"),

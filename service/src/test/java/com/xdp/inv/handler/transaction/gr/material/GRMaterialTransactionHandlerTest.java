@@ -4,6 +4,7 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.service.PrdMatCommitmentQueryService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.mrp.sdk.api.SharedPrdMatIssueAPI;
@@ -47,6 +48,8 @@ class GRMaterialTransactionHandlerTest {
     @Mock
     private InvTransactionRepo transactionRepo;
     @Mock
+    private PrdMatCommitmentQueryService commitmentQueryService;
+    @Mock
     private SharedPrdMatIssueAPI prdMatIssueAPI;
     @Mock
     private DataSource dataSource;
@@ -60,7 +63,7 @@ class GRMaterialTransactionHandlerTest {
     @BeforeEach
     void setUp() throws Exception {
         handler = new GRMaterialTransactionHandler(
-                transactionRepo, prdMatIssueAPI, dataSource);
+                transactionRepo, commitmentQueryService, prdMatIssueAPI, dataSource);
         when(transactionRepo.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.empty());
         when(connection.prepareStatement(anyString())).thenReturn(statement);
@@ -72,8 +75,8 @@ class GRMaterialTransactionHandlerTest {
 
     @Test
     void acceptsReturnWithinNetIssuedQuantityAndExcludesCurrentHeader() throws Exception {
-        when(transactionRepo.sumProductionMaterialCommitments(
-                COMPANY_ID, Set.of(ORDER_ID), HEADER_ID))
+        when(commitmentQueryService.summarize(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(commitment("10", "3", "2")));
 
         assertThatCode(() -> handler.validateBeforeCommit(
@@ -93,8 +96,8 @@ class GRMaterialTransactionHandlerTest {
 
     @Test
     void rejectsReturnWhenMaterialWasNeverIssued() {
-        when(transactionRepo.sumProductionMaterialCommitments(
-                COMPANY_ID, Set.of(ORDER_ID), HEADER_ID))
+        when(commitmentQueryService.summarize(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(commitment("0", "0", "0")));
 
         assertThatThrownBy(() -> handler.validateBeforeCommit(
@@ -108,8 +111,8 @@ class GRMaterialTransactionHandlerTest {
 
     @Test
     void rejectsReturnAboveIssuedMinusReturnedAndReserved() {
-        when(transactionRepo.sumProductionMaterialCommitments(
-                COMPANY_ID, Set.of(ORDER_ID), HEADER_ID))
+        when(commitmentQueryService.summarize(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(commitment("10", "3", "2")));
 
         assertThatThrownBy(() -> handler.validateBeforeCommit(
@@ -133,8 +136,8 @@ class GRMaterialTransactionHandlerTest {
                 .build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
                 .thenReturn(Stream.of(persisted));
-        when(transactionRepo.sumProductionMaterialCommitments(
-                COMPANY_ID, Set.of(ORDER_ID), HEADER_ID))
+        when(commitmentQueryService.summarize(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(commitment("10", "3", "2")));
 
         assertThatThrownBy(() -> handler.validateBeforeCommit(
@@ -154,8 +157,8 @@ class GRMaterialTransactionHandlerTest {
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(requirement));
-        when(transactionRepo.sumProductionMaterialCommitments(
-                COMPANY_ID, Set.of(ORDER_ID), HEADER_ID))
+        when(commitmentQueryService.summarize(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(commitment("10", "0", "0")));
 
         assertThatThrownBy(() -> handler.validateBeforeCommit(

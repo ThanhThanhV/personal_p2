@@ -70,32 +70,14 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
                     ELSE 0
                 END),
-                SUM(CASE
-                    WHEN header.transType = 'GI-MATERIAL' AND header.status = 1
-                     AND header.refType = 'DOCUMENT-CANCEL'
-                    THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
-                    WHEN header.transType = 'GI-MATERIAL'
-                     AND header.status = 1
-                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
-                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
-                    ELSE 0
-                END),
+                SUM(COALESCE(transaction.baseQuantity, transaction.quantity, 0) * 0),
                 SUM(CASE
                     WHEN header.transType = 'GR-MATERIAL' AND header.status IN (5, 2)
                      AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
                     THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
                     ELSE 0
                 END),
-                SUM(CASE
-                    WHEN header.transType = 'GR-MATERIAL' AND header.status = 1
-                     AND header.refType = 'DOCUMENT-CANCEL'
-                    THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
-                    WHEN header.transType = 'GR-MATERIAL'
-                     AND header.status = 1
-                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
-                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
-                    ELSE 0
-                END)
+                SUM(COALESCE(transaction.baseQuantity, transaction.quantity, 0) * 0)
             )
             FROM InvTransaction transaction
             JOIN InvHeader header
@@ -103,13 +85,15 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
              AND header.companyId = transaction.companyId
             WHERE transaction.companyId = :companyId
               AND header.transType IN ('GI-MATERIAL', 'GR-MATERIAL')
+              AND header.status IN (5, 2)
+              AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
               AND transaction.prdOrdId IN :prdOrdIds
               AND transaction.prdOrdId IS NOT NULL
               AND transaction.itemId IS NOT NULL
               AND (:excludeHeaderId IS NULL OR header.id <> :excludeHeaderId)
             GROUP BY transaction.prdOrdId, transaction.itemId
             """)
-    List<PrdMatCommitmentDTO> sumProductionMaterialCommitments(
+    List<PrdMatCommitmentDTO> sumProductionMaterialReservations(
             @Param("companyId") Long companyId,
             @Param("prdOrdIds") Collection<Long> prdOrdIds,
             @Param("excludeHeaderId") Long excludeHeaderId
@@ -125,15 +109,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
                     ELSE 0
                 END),
-                SUM(CASE
-                    WHEN header.transType = 'GR-PROD' AND header.status = 1
-                     AND header.refType = 'DOCUMENT-CANCEL'
-                    THEN -COALESCE(transaction.baseQuantity, transaction.quantity, 0)
-                    WHEN header.transType = 'GR-PROD' AND header.status = 1
-                     AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
-                    THEN COALESCE(transaction.baseQuantity, transaction.quantity, 0)
-                    ELSE 0
-                END)
+                SUM(COALESCE(transaction.baseQuantity, transaction.quantity, 0) * 0)
             )
             FROM InvTransaction transaction
             JOIN InvHeader header
@@ -141,13 +117,15 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
              AND header.companyId = transaction.companyId
             WHERE transaction.companyId = :companyId
               AND header.transType = 'GR-PROD'
+              AND header.status IN (5, 2)
+              AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
               AND transaction.prdOrdId IN :prdOrdIds
               AND transaction.prdOrdId IS NOT NULL
               AND transaction.itemId IS NOT NULL
               AND (:excludeHeaderId IS NULL OR header.id <> :excludeHeaderId)
             GROUP BY transaction.prdOrdId, transaction.itemId
             """)
-    List<PrdProdCommitmentDTO> sumProductionProductCommitments(
+    List<PrdProdCommitmentDTO> sumProductionProductReservations(
             @Param("companyId") Long companyId,
             @Param("prdOrdIds") Collection<Long> prdOrdIds,
             @Param("excludeHeaderId") Long excludeHeaderId
