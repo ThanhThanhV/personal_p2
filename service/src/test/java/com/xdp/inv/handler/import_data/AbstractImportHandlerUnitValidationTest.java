@@ -20,6 +20,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -98,12 +99,18 @@ class AbstractImportHandlerUnitValidationTest {
         InvHeaderDTO gr = InvHeaderDTO.builder().id(1L).transaction("GR").build();
         InvHeaderDTO gi = InvHeaderDTO.builder().id(2L).transaction("GI").build();
         InvHeaderDTO transfer = InvHeaderDTO.builder().id(3L).transaction("TRANSFER").build();
+        when(facade.createForImport(context, gr)).thenReturn(
+                com.xdp.inv.handler.import_data.dto.ImportResult.success(1));
+        when(facade.createForImport(context, gi)).thenReturn(
+                com.xdp.inv.handler.import_data.dto.ImportResult.success(1));
+        when(facade.createForImport(context, transfer)).thenReturn(
+                com.xdp.inv.handler.import_data.dto.ImportResult.success(1));
 
         handler.routeSerialDrafts(facade, context, List.of(gr, gi, transfer));
 
-        verify(facade).create(context, gr);
-        verify(facade).create(context, gi);
-        verify(facade).create(context, transfer);
+        verify(facade).createForImport(context, gr);
+        verify(facade).createForImport(context, gi);
+        verify(facade).createForImport(context, transfer);
     }
 
     private List<InfoMessageDTO> unitErrors(ImportErrors errors, Long checkId) {

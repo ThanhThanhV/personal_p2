@@ -4,6 +4,7 @@ import com.xdp.inv.dto.request.SerialMergeRequest;
 import com.xdp.inv.dto.request.SerialReplacementRequest;
 import com.xdp.inv.dto.request.SerialSplitRequest;
 import com.xdp.inv.dto.response.SerialTransformationResponse;
+import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.model.InvHeader;
@@ -18,6 +19,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -25,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -74,6 +77,28 @@ public class SerialFacade {
         dispatch(context, header, SerialAction.CREATE);
         importInboundSerialsWhenProvided(context, header);
         stabilizeCurrentPolicy(context, header, false);
+    }
+
+    /**
+     * Tao serial trong luong import chung.
+     *
+     * <p>Luong import can tra loi theo ImportResult de FE hien thi theo dong,
+     * vi vay khong nem BusinessException khi serial khong hop le. API tao/sua
+     * thong thuong van dung create(...) va giu contract nem loi hien tai.</p>
+     */
+    @Transactional
+    public ImportResult createForImport(RequestContext context, InvHeaderDTO header) {
+        if (header == null || isCancelDocument(header)) {
+            return ImportResult.success(0);
+        }
+        resolveTransactionReferencesWhenProvided(header);
+        dispatch(context, header, SerialAction.CREATE);
+        ImportResult serialImportResult = importInboundSerials(context, header);
+        if (serialImportResult != null && !serialImportResult.isSuccess()) {
+            return serialImportResult;
+        }
+        stabilizeCurrentPolicy(context, header, true);
+        return ImportResult.success(1);
     }
 
     /** Can chinh du lieu DRAFT theo transaction va quantity moi nhat cua chung tu. */
@@ -210,19 +235,58 @@ public class SerialFacade {
     }
 
     private void importInboundSerialsWhenProvided(RequestContext context, InvHeaderDTO header) {
+        ImportResult result = importInboundSerials(context, header);
+        throwIfImportFailed(result, header == null ? null : header.getId());
+    }
+
+    private ImportResult importInboundSerials(RequestContext context, InvHeaderDTO header) {
         if (header == null || header.getSerials() == null || header.getSerials().isEmpty()) {
-            return;
+            return ImportResult.success(0);
         }
         SerialOperation operation = SerialOperation.fromDocumentTypes(
                 header.getTransaction(), header.getTransType()).orElse(null);
         if (operation != SerialOperation.GR && operation != SerialOperation.ADJ_IN) {
             // GI/ADJ-OUT/TRANSFER doc danh sach trong handler de giu dung serial vat ly.
-            return;
+            return ImportResult.success(0);
         }
         ImportSerials request = new ImportSerials();
         request.setHeaderId(header.getId());
         request.setSerials(header.getSerials());
-        serialImportHandler.importData(context, request);
+        return serialImportHandler.importData(context, request);
+    }
+
+    /**
+     * Import chung phai rollback cung Header/Transaction/Lot neu serial loi.
+     * Khong duoc coi ImportResult loi dong nhu ket qua thanh cong roi de den
+     * buoc approve moi phat hien thieu serial.
+     */
+    private void throwIfImportFailed(ImportResult result, Long headerId) {
+        if (result != null && result.isSuccess()) {
+            return;
+        }
+        String message = firstImportErrorMessage(result == null ? null : result.getErrors());
+        if (message == null || message.isBlank()) {
+            throw new BusinessException(
+                    ValidationCode.serial_validate_import_not_found_draft,
+                    headerId);
+        }
+        throw new BusinessException(message);
+    }
+
+    private String firstImportErrorMessage(ImportErrors errors) {
+        if (errors == null) {
+            return null;
+        }
+        return java.util.stream.Stream.of(
+                        errors.getHeaders().values(),
+                        errors.getTransactions().values(),
+                        errors.getRows().values())
+                .flatMap(Collection::stream)
+                .flatMap(Collection::stream)
+                .map(InfoMessageDTO::getMessage)
+                .filter(java.util.Objects::nonNull)
+                .findFirst()
+                .orElse(null);
     }
 
     private void resolveTransactionReferencesWhenProvided(InvHeaderDTO header) {
