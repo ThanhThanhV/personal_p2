@@ -83,8 +83,41 @@ class InventoryDashboardSqlTest {
         assertThat(number(query("total").getFirst(), "Số lượng tồn kho")).isEqualByComparingTo("101");
     }
 
+    @Test
+    void warehouseValueUsesExactDemoColumnsAndCurrentTenantStock() throws Exception {
+        jdbc.execute("INSERT INTO scm_inv_service_h2.warehouse VALUES (1, 7, 'Kho A'), (2, 7, 'Kho B'), (1, 8, 'Other tenant')");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.item VALUES (1, 7, 'WAC', 'EA', 'MOVING_AVERAGE', 99, 0), (1, 8, 'Other tenant', 'EA', 'MOVING_AVERAGE', 999, 0)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.item_warehouse VALUES (7, 10, 1, 1, 'EA', 3, 1), (7, 10, 1, 1, 'EA', 7, 1), (7, 10, 2, 1, 'EA', 4, 1), (7, 10, 2, 1, 'EA', 900, 0), (8, 10, 1, 1, 'EA', 900, 1)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.item_site VALUES (7, 10, 1, 'EA', 5, 1), (8, 10, 1, 'EA', 999, 1)");
+
+        var warehouses = queryWarehouseValues();
+        assertThat(warehouses).hasSize(2);
+        assertThat(warehouses.getFirst().keySet()).containsExactlyInAnyOrder(
+                "warehouse", "SUM(inventory_value)");
+        assertThat(warehouses.getFirst().get("warehouse")).isEqualTo("Kho A");
+        assertThat(number(warehouses.getFirst(), "SUM(inventory_value)"))
+                .isEqualByComparingTo("50");
+        assertThat(warehouses.get(1).get("warehouse")).isEqualTo("Kho B");
+        assertThat(number(warehouses.get(1), "SUM(inventory_value)"))
+                .isEqualByComparingTo("20");
+        assertThat(number(query("total").getFirst(), "Giá trị tồn kho"))
+                .isEqualByComparingTo("70");
+    }
+
+    @Test
+    void warehouseValueHasNoRowsForEmptyTenant() throws Exception {
+        assertThat(queryWarehouseValues()).isEmpty();
+    }
+
     private List<Map<String, Object>> query(String suffix) throws Exception {
         String sql = new ClassPathResource("report/dashboard/inventory/inventory_dashboard_" + suffix + ".sql")
+                .getContentAsString(StandardCharsets.UTF_8)
+                .replace("scm_inv_service.", "scm_inv_service_h2.");
+        return namedJdbc.queryForList(sql, Map.of("companyId", 7L));
+    }
+
+    private List<Map<String, Object>> queryWarehouseValues() throws Exception {
+        String sql = new ClassPathResource("report/dashboard/inventory/inventory_warehouse_value.sql")
                 .getContentAsString(StandardCharsets.UTF_8)
                 .replace("scm_inv_service.", "scm_inv_service_h2.");
         return namedJdbc.queryForList(sql, Map.of("companyId", 7L));
