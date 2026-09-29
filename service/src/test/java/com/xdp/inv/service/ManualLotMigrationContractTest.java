@@ -21,6 +21,19 @@ class ManualLotMigrationContractTest {
     private static final Path FOUNDATION = Path.of(
             "src/main/resources/db/migration/"
                     + "V20260915_01__add_manual_lot_catalog_foundation.sql");
+    private static final Path ADJUSTMENT_FIX = Path.of(
+            "src/main/resources/db/migration/"
+                    + "V20260929_01__remove_global_manual_lot_selection_check.sql");
+
+    @Test
+    void adjustmentMigrationRemovesOnlyGlobalManualLotCheck() throws IOException {
+        String sql = Files.readString(ADJUSTMENT_FIX);
+
+        assertThat(sql)
+                .contains("DROP CONSTRAINT IF EXISTS inv_transaction_manual_lot_selection_chk")
+                .doesNotContain("inv_transaction_selected_lot_catalog_fk")
+                .doesNotContain("DROP COLUMN");
+    }
 
     @Test
     void lotBindingReferencesItemByTenantScopedKey() throws IOException {
