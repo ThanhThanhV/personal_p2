@@ -162,6 +162,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, String refHeaderCode, boolean keepRef) {
+        if (ApplicationConstants.AdjustmentType.fromCode(header.getTransaction()).isPresent()) {
+            // ADJ su dung LotMaster thuc te, khong mang snapshot catalog cua GR.
+            transaction.setUseManualLot(false);
+            transaction.setSelectedLotCatalogId(null);
+            transaction.setSelectedLotCatalogCode(null);
+        }
         if (!keepRef) {
             transaction.setRefId(transaction.getId());
             transaction.setRefCode(transaction.getCode());
