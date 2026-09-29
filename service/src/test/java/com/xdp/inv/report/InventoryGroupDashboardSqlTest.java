@@ -64,6 +64,16 @@ class InventoryGroupDashboardSqlTest {
         assertThat(number(ratios.get(1), "% Dự phòng hàng  tồn kho")).isEqualByComparingTo("0.25");
         assertThat(ratios.get(2).get("% Dự phòng hàng  tồn kho")).isNull();
         assertThat(ratios.get(3).get("% Dự phòng hàng  tồn kho")).isNull();
+
+        List<Map<String, Object>> stockValues = query(named, "inventory_group_stock_value.sql");
+        assertThat(stockValues).hasSize(4);
+        assertThat(stockValues.getFirst().keySet()).containsExactlyInAnyOrder("group", "Giá trị tồn kho");
+        for (int index = 0; index < stockValues.size(); index++) {
+            assertThat(stockValues.get(index).get("group"))
+                    .isEqualTo(amounts.get(index).get("Nhóm sản phẩm"));
+            assertThat(number(stockValues.get(index), "Giá trị tồn kho"))
+                    .isEqualByComparingTo(number(amounts.get(index), "Hàng tồn kho"));
+        }
     }
 
     private List<Map<String, Object>> query(NamedParameterJdbcTemplate jdbc, String filename) throws Exception {
