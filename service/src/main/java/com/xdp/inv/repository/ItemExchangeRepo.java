@@ -23,7 +23,7 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     // Doc ID/code theo batch de tao cung Redis namespace voi cac writer Item.
     @Query(value = """
             SELECT id AS id, code AS code
-            FROM scm_inv_service.item
+            FROM {h-schema}item
             WHERE company_id = :companyId
             AND id IN (:itemIds)
             ORDER BY id
