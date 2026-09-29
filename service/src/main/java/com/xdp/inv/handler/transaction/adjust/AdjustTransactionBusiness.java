@@ -72,6 +72,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        // Catalog lô thủ công chỉ dành cho GR; ADJ vẫn chọn LotMaster qua lotCode/lotMasterDTOs.
+        // Không để cờ Item do FE gửi kèm làm hỏng cả tạo mới lẫn cập nhật điều chỉnh.
+        record.setUseManualLot(false);
+        record.setSelectedLotCatalogId(null);
+        record.setSelectedLotCatalogCode(null);
+
         // co the lay configWarehouse tu record neu can
         String configWarehouse = "";
         Long id = record.getId();
