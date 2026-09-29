@@ -157,6 +157,11 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 }
             }
             log.error("---> {}.persistAll() ---> Catch: {}", BaseGRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
+            // Giu nguyen ma loi, message key va tham so cua validation nghiep vu.
+            // Neu boc lai bang ma 1997, cac placeholder {0}, {1}... se mat gia tri khi i18n.
+            if (e instanceof BusinessException businessException) {
+                throw businessException;
+            }
             throw new BusinessException("1997", e.getMessage());
         } finally {
             // Luu InvHeader
