@@ -1139,7 +1139,7 @@ public class InvHeaderService {
     }
 
     /**
-     * Khóa toàn bộ khóa tồn mà TRN có thể thay đổi. Danh sách được gom trước rồi
+     * Khóa toàn bộ khóa tồn mà TRANSFER có thể thay đổi. Danh sách được gom trước rồi
      * RedisLockService sắp xếp để nhiều phiếu khóa cùng thứ tự, tránh deadlock.
      */
     private void addTransferStockLockKeys(
@@ -1181,7 +1181,7 @@ public class InvHeaderService {
     }
 
     /**
-     * Dòng TRN được đọc trước khi lấy Redis lock. Sau khi đã giữ cả khóa header,
+     * Dòng TRANSFER được đọc trước khi lấy Redis lock. Sau khi đã giữ cả khóa header,
      * đọc lại một lần để chắc chắn không có lần sửa vừa hoàn tất làm đổi khóa tồn.
      * Nếu snapshot đổi, dừng an toàn và client gửi lại thao tác với snapshot mới.
      */
@@ -1433,7 +1433,7 @@ public class InvHeaderService {
                 .forEach(lockKeys::add);
 
         // Chỉ GI tham chiếu REQ-GI mới lấy khóa nguồn REQ-GI.
-        // TRN WMS đã có nhánh khóa REQ-TRN riêng phía trên.
+        // TRANSFER từ WMS đã có nhánh khóa REQ-TRN riêng phía trên.
         if (isWmsRequestGI(snapshot)) {
             transactions.stream()
                     .map(InvTransaction::getRefId)
@@ -2018,7 +2018,7 @@ public class InvHeaderService {
                     exception
             );
             log.error(
-                    "Cannot auto-create Transfer task for released TRN {}",
+                    "Cannot auto-create Transfer task for released TRANSFER {}",
                     released.getCode(),
                     exception
             );
@@ -2425,23 +2425,8 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
-                // TRANSFER V2 đã được post đầy đủ bởi strategy TRANSFER ở trên và
-                // không đi qua lifecycle WMS/TRN cũ. Không calculate lại tại đây.
-                if (TransactionType.TRANSFER.getValue().equals(transaction)) {
-                    return;
-                }
-                if (TransactionType.TRN.getValue().equals(transaction)) {
-                    InvHeader transferHeader = findByIdInternal(context, id);
-                    if (requiresTransferTask(context, transferHeader)
-                            && !getWmsTaskService().isTransferCompletedForTrn(
-                            context,
-                            code
-                    )) {
-                        throw new BusinessException(
-                                ValidationCode.inv_header_not_pending
-                        );
-                    }
-                }
+                // TRANSFER cũng phải đi qua calculation bên dưới: callback mới
+                // đổi status trên DTO, chưa ghi tồn kho hay trạng thái xuống DB.
                 boolean requestPickingGoodsIssue = TransactionType.GI.getValue().equals(transaction)
                         && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                         .equals(headerDTO.getRequestSourceType())
@@ -2488,12 +2473,6 @@ public class InvHeaderService {
                         && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                         .equals(headerDTO.getRequestSourceType())) {
                     getItemWarehouseAllocationService().completeRequestGI(context, id);
-                }
-
-                if (TransactionType.TRN.getValue().equals(transaction)
-                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
-                        .equals(headerDTO.getRequestSourceType())) {
-                    transferRequestExecutionService.complete(context, id);
                 }
             }
             // Ghi cung transaction voi ton kho; neu loi thi toan bo phe duyet rollback.
