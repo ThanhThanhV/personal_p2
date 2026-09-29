@@ -47,7 +47,7 @@ class ManualLotPostgresMigrationSmokeTest {
                             + "serial_required BOOLEAN NOT NULL DEFAULT FALSE, "
                             + "serial_supplier_required BOOLEAN NOT NULL DEFAULT FALSE, "
                             + "goods_group_id BIGINT, goods_type_id BIGINT, "
-                            + "PRIMARY KEY (company_id, id))");
+                            + "PRIMARY KEY (id))");
                     statement.execute("CREATE TABLE " + schema + ".inv_transaction ("
                             + "company_id BIGINT NOT NULL, id BIGINT, ref_id BIGINT, ref_code TEXT, "
                             + "ref_header_code TEXT, inv_header_id BIGINT, item_id BIGINT, "
@@ -72,11 +72,31 @@ class ManualLotPostgresMigrationSmokeTest {
 
                 verifyCatalogCrudAndSearch(connection, schema);
                 verifyItemSuggestReturnsManualLotFlag(connection, schema);
+                verifyBindingRequiresItemInSameCompany(connection, schema);
                 verifyInvTransactionHeaderList(connection, schema);
             } finally {
                 connection.rollback();
             }
         }
+    }
+
+    private static void verifyBindingRequiresItemInSameCompany(Connection connection, String schema)
+            throws SQLException {
+        try (var statement = connection.createStatement()) {
+            assertThat(statement.executeUpdate("INSERT INTO " + schema + ".lot_binding ("
+                    + "id, company_id, lot_catalog_id, item_id, site_id, warehouse_id, binding_level) "
+                    + "VALUES (701, 137, 502, 10, 20, 30, 'WAREHOUSE')")).isEqualTo(1);
+        }
+        Savepoint wrongCompany = connection.setSavepoint();
+        assertThatThrownBy(() -> {
+            try (var statement = connection.createStatement()) {
+                statement.executeUpdate("INSERT INTO " + schema + ".lot_binding ("
+                        + "id, company_id, lot_catalog_id, item_id, site_id, warehouse_id, binding_level) "
+                        + "VALUES (702, 138, 502, 10, 20, 30, 'WAREHOUSE')");
+            }
+        }).isInstanceOfSatisfying(SQLException.class,
+                error -> assertThat(error.getSQLState()).isEqualTo("23503"));
+        connection.rollback(wrongCompany);
     }
 
     private static void verifyItemSuggestReturnsManualLotFlag(Connection connection, String schema)
