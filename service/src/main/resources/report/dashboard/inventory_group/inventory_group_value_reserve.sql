@@ -1,4 +1,6 @@
 -- PostgreSQL. Dashboard tồn kho tại thời điểm chạy query; bind :companyId.
+-- Bind text tùy chọn :type, :warehouse, :site; NULL/rỗng nghĩa là không lọc.
+-- Chỉ item_warehouse.location_id IS NULL; lô định giá cũng location_id IS NULL.
 -- Không phải báo cáo chốt ngày/tháng hoặc lịch sử: đọc số dư on_hand hiện tại.
 -- "Nhóm sản phẩm" = item.goods_group_id -> category.name (type='goods-group').
 -- "Hàng tồn kho" = SUM(giá trị on_hand), là số tiền theo đơn vị giá đang lưu,
@@ -9,11 +11,11 @@
 -- allocated gồm SO + GI + transfer và vẫn nằm trong on_hand; không cộng lại tồn.
 -- Giá trị giữ chỗ theo lô là giá phân bổ bình quân của bucket vì SO/GI có thể
 -- chưa chỉ định lô. Dữ liệu allocated âm/vượt on_hand làm chỉ tiêu nhóm trả NULL.
--- Không có lọc ngày/tháng hoặc type='Sản xuất bưởi' của demo.
+-- Hiện đọc số dư lúc chạy, chưa có lọc ngày; :type tìm loại hoặc nhóm hàng.
 -- Các nhóm trùng tên nhưng khác ID là dòng riêng; chưa gán nhóm trả tên NULL.
 -- Trả đúng 3 cột theo demo; sắp xếp giá trị tồn giảm dần, tối đa 10000 nhóm.
 WITH stock AS (
-    -- Gộp vị trí trước khi join lô để không nhân đôi số lượng.
+    -- Chỉ bucket cấp kho; không cộng bucket vị trí vào kho.
     -- on_hand bao gồm lượng đã allocated; available không phải tồn vật lý.
     SELECT iw.company_id, iw.site_id, iw.warehouse_id, iw.item_id,
            COALESCE(iw.unit, i.unit) AS unit,
@@ -28,8 +30,23 @@ WITH stock AS (
       ON w.company_id = iw.company_id AND w.id = iw.warehouse_id
     JOIN scm_inv_service.item i
       ON i.company_id = iw.company_id AND i.id = iw.item_id
+    JOIN scm_inv_service.site st
+      ON st.company_id = iw.company_id AND st.id = iw.site_id
+    LEFT JOIN scm_inv_service.category gt
+      ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
+    LEFT JOIN scm_inv_service.category gfilter
+      ON gfilter.company_id = i.company_id AND gfilter.id = i.goods_group_id
+     AND gfilter.type = 'goods-group'
     WHERE iw.company_id = :companyId
       AND iw.status = 1
+      AND iw.location_id IS NULL
+      AND (NULLIF(BTRIM(CAST(:type AS text)), '') IS NULL
+           OR gt.code ILIKE '%' || :type || '%' OR gt.name ILIKE '%' || :type || '%'
+           OR gfilter.code ILIKE '%' || :type || '%' OR gfilter.name ILIKE '%' || :type || '%')
+      AND (NULLIF(BTRIM(CAST(:warehouse AS text)), '') IS NULL
+           OR w.code ILIKE '%' || :warehouse || '%' OR w.name ILIKE '%' || :warehouse || '%')
+      AND (NULLIF(BTRIM(CAST(:site AS text)), '') IS NULL
+           OR st.code ILIKE '%' || :site || '%' OR st.name ILIKE '%' || :site || '%')
       AND i.name IS NOT NULL
     GROUP BY iw.company_id, iw.site_id, iw.warehouse_id, iw.item_id,
              COALESCE(iw.unit, i.unit), i.goods_group_id, w.name, i.name,
@@ -59,7 +76,7 @@ lot_valuation AS (
      AND COALESCE(l.unit, s.unit) IS NOT DISTINCT FROM s.unit
     LEFT JOIN scm_inv_service.inv_transaction tx
       ON tx.company_id = l.company_id AND tx.id = l.inv_transaction_id
-    WHERE l.status = 1 AND l.available > 0
+    WHERE l.status = 1 AND l.location_id IS NULL AND l.available > 0
       AND s.pricing_method NOT IN ('NO_COST', 'MOVING_AVERAGE', 'AVERAGE_PERIOD')
     GROUP BY s.company_id, s.site_id, s.warehouse_id, s.item_id, s.unit
 ),

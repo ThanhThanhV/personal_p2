@@ -1,4 +1,8 @@
 -- PostgreSQL. Tỷ lệ số lượng tồn hiện tại / số lượng thực xuất bán ròng lũy kế.
+-- Bind text tùy chọn :type (loại hoặc nhóm hàng), :warehouse, :site; NULL/rỗng bỏ lọc.
+-- Chỉ doanh số làm biến động item_warehouse cấp kho (history.location_id IS NULL).
+-- Bind text tùy chọn :type, :warehouse, :site; NULL/rỗng nghĩa là không lọc.
+-- Chỉ item_warehouse.location_id IS NULL; lô định giá cũng location_id IS NULL.
 -- Bind :companyId. Trả đúng "Nhóm sản phẩm", "Tỷ lệ tồn kho" theo demo.
 -- Tử số: SUM(item_warehouse.on_hand) status=1 tại lúc chạy query.
 -- Mẫu số: GI-SO + GI-POS + SI đã duyệt trừ SR đã duyệt, mọi thời gian.
@@ -8,7 +12,7 @@
 -- Mẫu số âm do lượng trả lớn hơn lượng bán được giữ nguyên để lộ dữ liệu;
 -- không ép âm về 0. Legacy thiếu đơn vị cơ sở rõ ràng => tỷ lệ NULL.
 -- Nhóm là goods_group_id hiện tại của Item; nhóm trùng tên khác ID vẫn tách.
--- Không áp type='Sản xuất bưởi' của bảng demo; giới hạn 10000 nhóm.
+-- :type tìm code/tên loại hoặc nhóm hàng; giới hạn 10000 nhóm.
 -- Xếp tỷ lệ giảm dần, NULL cuối. Không làm tròn trong SQL.
 -- Cộng số lượng nhiều Item khác đơn vị cơ sở chỉ là tổng số học;
 -- tỷ lệ nhóm chỉ có nghĩa nghiệp vụ khi các Item cùng đơn vị hoặc đã chuẩn hóa.
@@ -20,8 +24,23 @@ WITH stock AS (
       ON w.company_id = iw.company_id AND w.id = iw.warehouse_id
     JOIN scm_inv_service.item i
       ON i.company_id = iw.company_id AND i.id = iw.item_id
+    JOIN scm_inv_service.site st
+      ON st.company_id = iw.company_id AND st.id = iw.site_id
+    LEFT JOIN scm_inv_service.category gt
+      ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
+    LEFT JOIN scm_inv_service.category gfilter
+      ON gfilter.company_id = i.company_id AND gfilter.id = i.goods_group_id
+     AND gfilter.type = 'goods-group'
     WHERE iw.company_id = :companyId
       AND iw.status = 1
+      AND iw.location_id IS NULL
+      AND (NULLIF(BTRIM(CAST(:type AS text)), '') IS NULL
+           OR gt.code ILIKE '%' || :type || '%' OR gt.name ILIKE '%' || :type || '%'
+           OR gfilter.code ILIKE '%' || :type || '%' OR gfilter.name ILIKE '%' || :type || '%')
+      AND (NULLIF(BTRIM(CAST(:warehouse AS text)), '') IS NULL
+           OR w.code ILIKE '%' || :warehouse || '%' OR w.name ILIKE '%' || :warehouse || '%')
+      AND (NULLIF(BTRIM(CAST(:site AS text)), '') IS NULL
+           OR st.code ILIKE '%' || :site || '%' OR st.name ILIKE '%' || :site || '%')
       AND i.name IS NOT NULL
     GROUP BY i.goods_group_id
 ),
@@ -41,8 +60,30 @@ sale_lines AS (
      AND it.status = 1
     JOIN scm_inv_service.item i
       ON i.company_id = it.company_id AND i.id = it.item_id
+    JOIN scm_inv_service.warehouse w
+      ON w.company_id = h.company_id AND w.id = it.warehouse_id
+    JOIN scm_inv_service.site st
+      ON st.company_id = h.company_id AND st.id = it.site_id
+    LEFT JOIN scm_inv_service.category gt
+      ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
+    LEFT JOIN scm_inv_service.category gfilter
+      ON gfilter.company_id = i.company_id AND gfilter.id = i.goods_group_id
+     AND gfilter.type = 'goods-group'
     WHERE h.company_id = :companyId
       AND h.status = 1
+      AND EXISTS (
+          SELECT 1 FROM scm_inv_service.item_warehouse_history wh
+          WHERE wh.company_id = h.company_id AND wh.inv_transaction_id = it.id
+            AND wh.status = 1 AND wh.location_id IS NULL
+            AND wh.site_id = it.site_id AND wh.warehouse_id = it.warehouse_id
+      )
+      AND (NULLIF(BTRIM(CAST(:type AS text)), '') IS NULL
+           OR gt.code ILIKE '%' || :type || '%' OR gt.name ILIKE '%' || :type || '%'
+           OR gfilter.code ILIKE '%' || :type || '%' OR gfilter.name ILIKE '%' || :type || '%')
+      AND (NULLIF(BTRIM(CAST(:warehouse AS text)), '') IS NULL
+           OR w.code ILIKE '%' || :warehouse || '%' OR w.name ILIKE '%' || :warehouse || '%')
+      AND (NULLIF(BTRIM(CAST(:site AS text)), '') IS NULL
+           OR st.code ILIKE '%' || :site || '%' OR st.name ILIKE '%' || :site || '%')
       AND COALESCE(h.canceled, FALSE) = FALSE
       AND h.ref_type IS DISTINCT FROM 'DOCUMENT-CANCEL'
       AND ((h.transaction = 'GI' AND h.trans_type IN ('GI-SO', 'GI-POS', 'SI'))

@@ -12,12 +12,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class InventoryDashboardSqlTest {
     private JdbcTemplate jdbc;
     private NamedParameterJdbcTemplate namedJdbc;
+    private boolean searchSchemaReady;
 
     @BeforeEach
     void setUp() {
@@ -121,25 +123,89 @@ class InventoryDashboardSqlTest {
         assertThat(queryWarehouseValues()).isEmpty();
     }
 
+    @Test
+    void textFiltersMatchTypeGroupWarehouseAndSiteWithoutLocationStock() throws Exception {
+        prepareSearchSchema();
+        jdbc.execute("INSERT INTO scm_inv_service_h2.warehouse (id, company_id, name, code, site_id) VALUES (1, 7, 'Kho A', 'WH-A', 10), (2, 7, 'Kho B', 'WH-B', 10)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.category VALUES (100, 7, 'TYPE-A', 'Loại A', 'goods-type'), (200, 7, 'GROUP-A', 'Nhóm A', 'goods-group')");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.item (id, company_id, name, unit, pricing_method, last_cost, standard_cost, goods_type_id, goods_group_id) VALUES (1, 7, 'A', 'EA', 'NO_COST', 0, 0, 100, 200), (2, 7, 'B', 'EA', 'NO_COST', 0, 0, NULL, NULL)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.item_warehouse (company_id, site_id, warehouse_id, item_id, unit, on_hand, status, location_id) VALUES (7, 10, 1, 1, 'EA', 5, 1, NULL), (7, 10, 1, 1, 'EA', 900, 1, 99), (7, 10, 2, 1, 'EA', 7, 1, NULL), (7, 10, 1, 2, 'EA', 11, 1, NULL)");
+
+        String sql = new ClassPathResource("report/dashboard/inventory/inventory_quantity_kpi.sql")
+                .getContentAsString(StandardCharsets.UTF_8)
+                .replace("scm_inv_service.", "scm_inv_service_h2.");
+        for (String type : List.of("Loại A", "Nhóm A", "TYPE-A", "GROUP-A")) {
+            Map<String, Object> filters = new HashMap<>();
+            filters.put("companyId", 7L);
+            filters.put("type", type);
+            filters.put("warehouse", "Kho A");
+            filters.put("site", "Site");
+            assertThat(number(namedJdbc.queryForList(sql, filters).getFirst(), "SỐ LƯỢNG HÀNG TỒN KHO"))
+                    .isEqualByComparingTo("5");
+        }
+    }
+
+    @Test
+    void locationLotDoesNotInflateWarehouseValue() throws Exception {
+        prepareSearchSchema();
+        jdbc.execute("INSERT INTO scm_inv_service_h2.warehouse (id, company_id, name, code, site_id) VALUES (1, 7, 'Kho A', 'WH-A', 10)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.item (id, company_id, name, unit, pricing_method, last_cost, standard_cost) VALUES (1, 7, 'Lot item', 'EA', 'FIFO', 0, 0)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.item_warehouse (company_id, site_id, warehouse_id, item_id, unit, on_hand, status, location_id) VALUES (7, 10, 1, 1, 'EA', 5, 1, NULL), (7, 10, 1, 1, 'EA', 100, 1, 99)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.lot_master (id, company_id, site_id, warehouse_id, item_id, unit, available, unit_cost, inv_transaction_id, status, location_id) VALUES (1, 7, 10, 1, 1, 'EA', 5, 7, NULL, 1, NULL), (2, 7, 10, 1, 1, 'EA', 100, 7, NULL, 1, 99)");
+
+        var detail = query("detail");
+        assertThat(detail).hasSize(1);
+        assertThat(number(detail.getFirst(), "Số lượng tồn kho")).isEqualByComparingTo("5");
+        assertThat(number(detail.getFirst(), "Giá trị tồn kho")).isEqualByComparingTo("35");
+    }
+
     private List<Map<String, Object>> query(String suffix) throws Exception {
+        prepareSearchSchema();
         String sql = new ClassPathResource("report/dashboard/inventory/inventory_dashboard_" + suffix + ".sql")
                 .getContentAsString(StandardCharsets.UTF_8)
                 .replace("scm_inv_service.", "scm_inv_service_h2.");
-        return namedJdbc.queryForList(sql, Map.of("companyId", 7L));
+        return namedJdbc.queryForList(sql, parameters());
     }
 
     private List<Map<String, Object>> queryWarehouseValues() throws Exception {
+        prepareSearchSchema();
         String sql = new ClassPathResource("report/dashboard/inventory/inventory_warehouse_value.sql")
                 .getContentAsString(StandardCharsets.UTF_8)
                 .replace("scm_inv_service.", "scm_inv_service_h2.");
-        return namedJdbc.queryForList(sql, Map.of("companyId", 7L));
+        return namedJdbc.queryForList(sql, parameters());
     }
 
     private List<Map<String, Object>> queryKpi(String filename) throws Exception {
+        prepareSearchSchema();
         String sql = new ClassPathResource("report/dashboard/inventory/" + filename)
                 .getContentAsString(StandardCharsets.UTF_8)
                 .replace("scm_inv_service.", "scm_inv_service_h2.");
-        return namedJdbc.queryForList(sql, Map.of("companyId", 7L));
+        return namedJdbc.queryForList(sql, parameters());
+    }
+
+    private Map<String, Object> parameters() {
+        Map<String, Object> values = new HashMap<>();
+        values.put("companyId", 7L);
+        values.put("type", null);
+        values.put("warehouse", null);
+        values.put("site", null);
+        return values;
+    }
+
+    private void prepareSearchSchema() {
+        if (searchSchemaReady) {
+            return;
+        }
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.warehouse ADD COLUMN code VARCHAR DEFAULT 'W'");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.warehouse ADD COLUMN site_id BIGINT DEFAULT 10");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.item ADD COLUMN goods_type_id BIGINT");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.item ADD COLUMN goods_group_id BIGINT");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.item_warehouse ADD COLUMN location_id BIGINT");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.lot_master ADD COLUMN location_id BIGINT");
+        jdbc.execute("CREATE TABLE scm_inv_service_h2.site (id BIGINT, company_id BIGINT, code VARCHAR, name VARCHAR)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.site VALUES (10, 7, 'S', 'Site'), (10, 8, 'S8', 'Site 8')");
+        jdbc.execute("CREATE TABLE scm_inv_service_h2.category (id BIGINT, company_id BIGINT, code VARCHAR, name VARCHAR, type VARCHAR)");
+        searchSchemaReady = true;
     }
 
     private BigDecimal number(Map<String, Object> row, String column) {

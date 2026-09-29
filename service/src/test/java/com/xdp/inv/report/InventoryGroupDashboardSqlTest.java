@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,6 +44,15 @@ class InventoryGroupDashboardSqlTest {
         jdbc.execute("INSERT INTO scm_inv_service_h2.lot_master VALUES (21, 7, 10, 1, 2, 'EA', 2, 7, NULL, 1), (22, 7, 10, 1, 2, 'EA', 3, 9, NULL, 1), (31, 7, 10, 1, 3, 'EA', 1, 100, NULL, 1), (32, 7, 10, 1, 3, 'EA', 3, 200, NULL, 1)");
         jdbc.execute("INSERT INTO scm_inv_service_h2.inv_header VALUES (1, 7, 1)");
         jdbc.execute("INSERT INTO scm_inv_service_h2.lot_transaction VALUES (1, 7, 31, 1, 10, TIMESTAMP '2026-01-01 00:00:00'), (2, 7, 32, 1, 20, TIMESTAMP '2026-01-01 00:00:00')");
+
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.warehouse ADD COLUMN code VARCHAR DEFAULT 'W'");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.warehouse ADD COLUMN site_id BIGINT DEFAULT 10");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.category ADD COLUMN code VARCHAR");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.item ADD COLUMN goods_type_id BIGINT");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.item_warehouse ADD COLUMN location_id BIGINT");
+        jdbc.execute("ALTER TABLE scm_inv_service_h2.lot_master ADD COLUMN location_id BIGINT");
+        jdbc.execute("CREATE TABLE scm_inv_service_h2.site (id BIGINT, company_id BIGINT, code VARCHAR, name VARCHAR)");
+        jdbc.execute("INSERT INTO scm_inv_service_h2.site VALUES (10, 7, 'S', 'Site'), (10, 8, 'S8', 'Site 8')");
 
         List<Map<String, Object>> amounts = query(named, "inventory_group_value_reserve.sql");
         assertThat(amounts).hasSize(4);
@@ -80,7 +90,12 @@ class InventoryGroupDashboardSqlTest {
         String sql = new ClassPathResource("report/dashboard/inventory_group/" + filename)
                 .getContentAsString(StandardCharsets.UTF_8)
                 .replace("scm_inv_service.", "scm_inv_service_h2.");
-        return jdbc.queryForList(sql, Map.of("companyId", 7L));
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("companyId", 7L);
+        parameters.put("type", null);
+        parameters.put("warehouse", null);
+        parameters.put("site", null);
+        return jdbc.queryForList(sql, parameters);
     }
 
     private BigDecimal number(Map<String, Object> row, String column) {
