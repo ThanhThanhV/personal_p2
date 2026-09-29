@@ -22,8 +22,11 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,14 +42,32 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @DataJpaTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:exchange_batch_lock;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS scm_inv_service",
+        "spring.datasource.url=jdbc:h2:mem:exchange_batch_lock;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS scm_inv_service_h2",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop", "spring.flyway.enabled=false",
-        "spring.data.jpa.repositories.enabled=false", "spring.jpa.properties.hibernate.default_schema=scm_inv_service",
+        "spring.jpa.hibernate.ddl-auto=create-only", "spring.flyway.enabled=false",
+        "spring.data.jpa.repositories.enabled=false", "spring.jpa.properties.hibernate.default_schema=scm_inv_service_h2",
         "nspace.item-exchange.bidirectional-enabled=true", "nspace.item-exchange.use-companies[0]=7", "TZ=Asia/Ho_Chi_Minh"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ContextConfiguration(initializers = ItemExchangeRedisLockJpaTest.H2OnlyInitializer.class)
 class ItemExchangeRedisLockJpaTest {
+    static class H2OnlyInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+        @Override
+        public void initialize(ConfigurableApplicationContext context) {
+            var environment = context.getEnvironment();
+            String url = environment.getProperty("spring.datasource.url", "");
+            String driver = environment.getProperty("spring.datasource.driver-class-name", "");
+            String schema = environment.getProperty("spring.jpa.properties.hibernate.default_schema", "");
+            String ddl = environment.getProperty("spring.jpa.hibernate.ddl-auto", "");
+            if (!url.startsWith("jdbc:h2:mem:exchange_batch_lock;")
+                    || !"org.h2.Driver".equals(driver)
+                    || !"scm_inv_service_h2".equals(schema)
+                    || !"create-only".equals(ddl)) {
+                throw new IllegalStateException("ItemExchangeRedisLockJpaTest requires isolated H2 and create-only schema");
+            }
+        }
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EntityScan(basePackages = "com.xdp.inv")
@@ -122,9 +143,9 @@ class ItemExchangeRedisLockJpaTest {
                 .isInstanceOf(BusinessException.class);
         // Lan hai rollback: cung tap Redis key phai duoc nha, row/history sai khong ton tai.
         locks.values().forEach(lock -> verify(lock, times(2)).unlock());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.item_exchange WHERE company_id=7 AND item_id=40", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service_h2.item_exchange WHERE company_id=7 AND item_id=40", Long.class))
                 .isEqualTo(2L);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.item_exchange_history WHERE company_id=7 AND item_id=40", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service_h2.item_exchange_history WHERE company_id=7 AND item_id=40", Long.class))
                 .isEqualTo(1L);
     }
 
@@ -155,10 +176,10 @@ class ItemExchangeRedisLockJpaTest {
                         .isEqualTo("6528"));
 
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM scm_inv_service.item_exchange WHERE company_id=7 AND item_id=45",
+                "SELECT count(*) FROM scm_inv_service_h2.item_exchange WHERE company_id=7 AND item_id=45",
                 Long.class)).isEqualTo(1L);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM scm_inv_service.item_exchange_history WHERE company_id=7 AND item_id=45",
+                "SELECT count(*) FROM scm_inv_service_h2.item_exchange_history WHERE company_id=7 AND item_id=45",
                 Long.class)).isZero();
         locks.values().forEach(lock -> verify(lock, times(1)).unlock());
     }
@@ -217,9 +238,9 @@ class ItemExchangeRedisLockJpaTest {
                     .isInstanceOf(IllegalStateException.class);
         } finally { reset(history); }
         assertThat(historyCount(60L)).isEqualTo(6L);
-        assertThat(jdbc.queryForObject("SELECT rate FROM scm_inv_service.item_exchange WHERE company_id=7 AND item_id=60 AND from_unit='BOX' AND to_unit='EA'", BigDecimal.class))
+        assertThat(jdbc.queryForObject("SELECT rate FROM scm_inv_service_h2.item_exchange WHERE company_id=7 AND item_id=60 AND from_unit='BOX' AND to_unit='EA'", BigDecimal.class))
                 .isEqualByComparingTo("30");
-        assertThat(jdbc.queryForObject("SELECT rate FROM scm_inv_service.item_exchange WHERE company_id=7 AND item_id=60 AND from_unit='PACK' AND to_unit='EA'", BigDecimal.class))
+        assertThat(jdbc.queryForObject("SELECT rate FROM scm_inv_service_h2.item_exchange WHERE company_id=7 AND item_id=60 AND from_unit='PACK' AND to_unit='EA'", BigDecimal.class))
                 .isEqualByComparingTo("6");
     }
     @Test void lotStatisticsProjectionReturnsStringCodeAndRealIdsWithTenantScope() {
@@ -246,7 +267,7 @@ class ItemExchangeRedisLockJpaTest {
         try (var rows = lotMasterRepo.getAllLotActiveByCode(138L, "SITE137", "WH137")) { assertThat(rows.count()).isZero(); }
     }
     private long historyCount(long itemId) {
-        return jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.item_exchange_history WHERE company_id=7 AND item_id=?", Long.class, itemId);
+        return jdbc.queryForObject("SELECT count(*) FROM scm_inv_service_h2.item_exchange_history WHERE company_id=7 AND item_id=?", Long.class, itemId);
     }
     private static java.util.List<ItemExchangeRequest> graphRules(String boxPack, String packEa, String boxEa) {
         return java.util.List.of(edge("BOX", "PACK", boxPack), edge("PACK", "EA", packEa), edge("BOX", "EA", boxEa));
