@@ -62,6 +62,14 @@ class InventoryDashboardSqlTest {
         assertThat(number(total, "Giá trị tồn kho")).isEqualByComparingTo("161");
         assertThat(detail.stream().map(row -> number(row, "Giá trị tồn kho")).reduce(BigDecimal.ZERO, BigDecimal::add))
                 .isEqualByComparingTo(number(total, "Giá trị tồn kho"));
+        var valueKpi = queryKpi("inventory_value_kpi.sql").getFirst();
+        var quantityKpi = queryKpi("inventory_quantity_kpi.sql").getFirst();
+        assertThat(valueKpi.keySet()).containsExactly("SUM(inventory_value)");
+        assertThat(quantityKpi.keySet()).containsExactly("SỐ LƯỢNG HÀNG TỒN KHO");
+        assertThat(number(valueKpi, "SUM(inventory_value)"))
+                .isEqualByComparingTo(number(total, "Giá trị tồn kho"));
+        assertThat(number(quantityKpi, "SỐ LƯỢNG HÀNG TỒN KHO"))
+                .isEqualByComparingTo(number(total, "Số lượng tồn kho"));
     }
 
     @Test
@@ -70,6 +78,10 @@ class InventoryDashboardSqlTest {
         var total = query("total").getFirst();
         assertThat(number(total, "Số lượng tồn kho")).isZero();
         assertThat(number(total, "Giá trị tồn kho")).isZero();
+        assertThat(number(queryKpi("inventory_value_kpi.sql").getFirst(), "SUM(inventory_value)"))
+                .isZero();
+        assertThat(number(queryKpi("inventory_quantity_kpi.sql").getFirst(), "SỐ LƯỢNG HÀNG TỒN KHO"))
+                .isZero();
     }
 
     @Test
@@ -118,6 +130,13 @@ class InventoryDashboardSqlTest {
 
     private List<Map<String, Object>> queryWarehouseValues() throws Exception {
         String sql = new ClassPathResource("report/dashboard/inventory/inventory_warehouse_value.sql")
+                .getContentAsString(StandardCharsets.UTF_8)
+                .replace("scm_inv_service.", "scm_inv_service_h2.");
+        return namedJdbc.queryForList(sql, Map.of("companyId", 7L));
+    }
+
+    private List<Map<String, Object>> queryKpi(String filename) throws Exception {
+        String sql = new ClassPathResource("report/dashboard/inventory/" + filename)
                 .getContentAsString(StandardCharsets.UTF_8)
                 .replace("scm_inv_service.", "scm_inv_service_h2.");
         return namedJdbc.queryForList(sql, Map.of("companyId", 7L));
