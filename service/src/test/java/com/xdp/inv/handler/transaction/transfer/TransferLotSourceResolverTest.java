@@ -15,6 +15,8 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +26,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class TransferLotSourceResolverTest {
 
@@ -80,6 +83,25 @@ class TransferLotSourceResolverTest {
         assertThat(row.getUnit()).isEqualTo("EA");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"NO_COST", "STANDARD_COST", "LOT", "MANUAL_SPECIFIC_COST",
+            "MOVING_AVERAGE", "AVERAGE_PERIOD", "FIFO", "LIFO", "FEFO"})
+    void nonLotManagedItemIgnoresStaleLotWithoutChangingSource(String method) {
+        item.setLotManaged(false);
+        item.setPricingMethod(method);
+        when(itemRepo.findByCompanyIdAndCode(137L, "ITEM-01")).thenReturn(Optional.of(item));
+        InvTransactionDTO row = InvTransactionDTO.builder().itemCode("ITEM-01")
+                .lotId(999L).lotCode("STALE-LOT").warehouseCode("SOURCE-WH")
+                .locationCode("SOURCE-LOC").build();
+
+        assertThat(resolver.resolve(context, row, true, new LinkedHashMap<>())).isTrue();
+        assertThat(row.getLotId()).isNull();
+        assertThat(row.getLotCode()).isNull();
+        assertThat(row.getWarehouseCode()).isEqualTo("SOURCE-WH");
+        assertThat(row.getLocationCode()).isEqualTo("SOURCE-LOC");
+        verifyNoInteractions(lotRepo, siteRepo, warehouseRepo, locationRepo);
+    }
+
     @Test
     void onlyLotCodeInfersCompleteSource() {
         InvTransactionDTO row = InvTransactionDTO.builder().lotCode("LOT-01").build();
@@ -88,6 +110,19 @@ class TransferLotSourceResolverTest {
         assertThat(row.getLotId()).isEqualTo(10L);
         assertThat(row.getWarehouseName()).isEqualTo("Warehouse 01");
         assertThat(row.getLocationName()).isEqualTo("Location 01");
+    }
+
+    @Test
+    void lotManagedItemStillRejectsInvalidSelectedLot() {
+        item.setLotManaged(true);
+        when(itemRepo.findByCompanyIdAndCode(137L, "ITEM-01")).thenReturn(Optional.of(item));
+        InvTransactionDTO row = InvTransactionDTO.builder().itemCode("ITEM-01")
+                .lotCode("MISSING-LOT").build();
+        Map<Long, List<InfoMessageDTO>> errors = new LinkedHashMap<>();
+
+        assertThat(resolver.resolve(context, row, true, errors)).isFalse();
+        assertThat(errors.values()).flatExtracting(value -> value)
+                .anySatisfy(error -> assertThat(error.getField()).isEqualTo("lot"));
     }
 
     @Test

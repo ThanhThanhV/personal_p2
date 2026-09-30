@@ -48,6 +48,20 @@ public class TransferLotSourceResolver {
         if (row == null || (row.getLotId() == null && ObjectUtils.isEmpty(row.getLotCode()))) {
             return true;
         }
+        // Khi caller da chon Item khong quan ly lo, lo cu tren form/import
+        // khong duoc doi bucket nguon hoac chan buoc tu phan bo theo pricingMethod.
+        // Payload chi co lot van duoc resolve nguon theo contract hien huu.
+        Item requestedItem = ObjectUtils.isNotEmpty(row.getItemCode())
+                ? itemRepo.findByCompanyIdAndCode(context.getCompanyId(), row.getItemCode()).orElse(null)
+                : row.getItemId() == null ? null
+                : itemRepo.findByCompanyIdAndId(context.getCompanyId(), row.getItemId()).orElse(null);
+        if (requestedItem != null
+                && Objects.equals(requestedItem.getStatus(), ApplicationConstants.STATUS_ACTIVE)
+                && !Boolean.TRUE.equals(requestedItem.getLotManaged())) {
+            row.setLotId(null);
+            row.setLotCode(null);
+            return true;
+        }
         Long checkId = row.getCheckId() != null
                 ? row.getCheckId()
                 : row.getId() != null ? row.getId() : SnowflakeId.getInstance().nextId();
