@@ -240,7 +240,7 @@ public class WmsRequestWorkflowService {
 
         boolean goodsIssue = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
                 .equalsIgnoreCase(header.getType());
-        boolean transfer = ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+        boolean transfer = ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode()
                 .equalsIgnoreCase(header.getType());
         if (!goodsIssue && !transfer) {
             return lockKeys;
@@ -266,7 +266,7 @@ public class WmsRequestWorkflowService {
                         .map(WmsRequestLine::getId)
                         .map(lineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                                 lineId
                         ))
                         .forEach(lockKeys::add);

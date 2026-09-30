@@ -81,6 +81,10 @@ class TransferV2TransactionBusinessMultiLotTest {
 
         InvTransactionDTO request = requestRow();
         request.setQuantity(new BigDecimal("12"));
+        request.setRefId(200L);
+        InvHeader transferHeader = InvHeader.builder().id(501L)
+                .transaction("TRANSFER").transCode("INV-21")
+                .refCode("REQ-TRANSFER-001").build();
         request.setUseManualLot(true);
         request.setSelectedLotCatalogId(999L);
         if ("ID".equals(selection)) request.setLotId(101L);
@@ -90,7 +94,7 @@ class TransferV2TransactionBusinessMultiLotTest {
         Map<Long, List<InfoMessageDTO>> errors = new java.util.HashMap<>();
         business.processBusiness(
                 CONTEXT,
-                InvHeader.builder().id(501L).transaction("TRANSFER").transCode("INV-21").build(),
+                transferHeader,
                 command, refs, errors);
 
         if ("NONE".equals(selection)) {
@@ -103,6 +107,8 @@ class TransferV2TransactionBusinessMultiLotTest {
             return;
         }
         assertThat(errors).isEmpty();
+        assertThat(transferHeader.getRequestSourceType()).isEqualTo("WMS_REQUEST");
+        assertThat(transferHeader.getRefType()).isEqualTo("REQ-TRANSFER");
         InvTransactionDTO transaction = refs.getInvTransactionDTOMap().values().iterator().next();
         assertThat(transaction.getUseManualLot()).isFalse();
         assertThat(transaction.getSelectedLotCatalogId()).isNull();
@@ -117,6 +123,8 @@ class TransferV2TransactionBusinessMultiLotTest {
         assertThat(rows).extracting(LotTransactionDTO::getRefType)
                 .containsExactlyInAnyOrder("source", "target");
         assertThat(rows).allSatisfy(row -> {
+            assertThat(row.getRefId()).isEqualTo(200L);
+            assertThat(row.getRefHeaderCode()).isEqualTo("REQ-TRANSFER-001");
             assertThat(row.getQuantity()).isEqualByComparingTo("12");
             assertThat(row.getUnitCost()).isEqualByComparingTo("125");
             assertThat(row.getTotalAmount()).isEqualByComparingTo("1500");

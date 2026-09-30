@@ -195,10 +195,10 @@ public class WmsRequestService {
                     ? ApplicationConstants.WmsRefType.PO.getCode()
                     : ApplicationConstants.WmsRefType.SO.getCode();
             reqType = ApplicationConstants.WmsRequestType.REQ_GI.getCode();
-        } else if (ApplicationConstants.TransactionType.TRN.name().equalsIgnoreCase(headerDTO.getTransaction())
-                || (headerDTO.getTransType() != null && headerDTO.getTransType().toUpperCase().contains("TRN"))) {
+        } else if (ApplicationConstants.TransactionType.TRANSFER.getValue()
+                .equalsIgnoreCase(headerDTO.getTransaction())) {
             refType = ApplicationConstants.WmsRefType.TRANSFER.getCode();
-            reqType = ApplicationConstants.WmsRequestType.REQ_TRN.getCode();
+            reqType = ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode();
         } else if (ApplicationConstants.TransactionType.ADJ.name().equalsIgnoreCase(headerDTO.getTransaction())
                 || (headerDTO.getTransType() != null && headerDTO.getTransType().toUpperCase().contains("ADJ"))) {
             refType = ApplicationConstants.WmsRefType.AUDIT.getCode();
@@ -1187,7 +1187,7 @@ public class WmsRequestService {
     }
 
     /**
-     * Danh sách REQ-TRN đã duyệt và còn số lượng có thể tạo giao dịch điều chuyển.
+     * Danh sách REQ-TRANSFER đã duyệt và còn số lượng có thể tạo giao dịch điều chuyển.
      * Phase 1 tính phần còn lại theo requested - executed; Phase 2 sẽ bổ sung lượng đang claim.
      */
     @Transactional(readOnly = true)
@@ -1201,7 +1201,7 @@ public class WmsRequestService {
         Page<WmsRequestHeader> page = requestHeaderRepo.searchAvailableTransfer(
                 context.getCompanyId(),
                 criteria.getSafeKeyword(),
-                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                 criteria.getResolvedModes(),
                 ApplicationConstants.STATUS_APPROVED,
                 ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(),
@@ -1258,7 +1258,7 @@ public class WmsRequestService {
         return new PageImpl<>(result, pageable, page.getTotalElements());
     }
 
-    /** Trả các dòng nguồn -> đích còn khả dụng của một REQ-TRN. */
+    /** Trả các dòng nguồn -> đích còn khả dụng của một REQ-TRANSFER. */
     @Transactional(readOnly = true)
     public List<WmsRequestLineRefDTO> getAvailableTransferLines(
             RequestContext context,
@@ -1271,7 +1271,7 @@ public class WmsRequestService {
                         requestId
                 ));
 
-        boolean availableHeader = ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+        boolean availableHeader = ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode()
                 .equalsIgnoreCase(header.getType())
                 && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
                 && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()

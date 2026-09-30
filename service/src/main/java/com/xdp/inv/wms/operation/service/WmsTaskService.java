@@ -1233,7 +1233,7 @@ public class WmsTaskService {
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode
                                 .wms_task_validate_not_found_source,
-                        ApplicationConstants.WmsRefType.TRN.getCode(),
+                        ApplicationConstants.WmsRefType.TRANSFER.getCode(),
                         headerId
                 ));
 
@@ -1488,7 +1488,7 @@ public class WmsTaskService {
                 .map(WmsTaskExecutionDTO::getTaskLineId)
                 .map(lockLineById::get)
                 .filter(Objects::nonNull)
-                .filter(line -> ApplicationConstants.WmsRefType.TRN.getCode()
+                .filter(line -> ApplicationConstants.WmsRefType.TRANSFER.getCode()
                         .equals(line.getRefType()))
                 .map(WmsTaskLine::getRefId)
                 .filter(Objects::nonNull)
@@ -1509,7 +1509,7 @@ public class WmsTaskService {
                 ))
                 .forEach(lockKeys::add);
         lockLines.stream()
-                .filter(line -> ApplicationConstants.WmsRefType.TRN.getCode()
+                .filter(line -> ApplicationConstants.WmsRefType.TRANSFER.getCode()
                         .equals(line.getRefType()))
                 .flatMap(line -> Stream.of(line.getLotId(), line.getToLotId()))
                 .filter(Objects::nonNull)

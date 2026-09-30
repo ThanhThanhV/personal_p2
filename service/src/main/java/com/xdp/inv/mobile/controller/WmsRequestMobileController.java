@@ -271,7 +271,7 @@ public class WmsRequestMobileController {
     public ResponseEntity<?> countTask(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Request type code (REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ)") @RequestParam(name = "type", required = false) String type
+            @Parameter(description = "Request type code (REQ-GR, REQ-GI, REQ-TRANSFER, REQ-ADJ)") @RequestParam(name = "type", required = false) String type
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsRequestService.countTaskSummary(RequestContext.of(cid, uid), type));

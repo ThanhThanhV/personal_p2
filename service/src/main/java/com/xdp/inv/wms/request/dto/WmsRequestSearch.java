@@ -26,10 +26,11 @@ public class WmsRequestSearch extends XDPBaseDTO {
     @Schema(description = "Từ khóa tìm kiếm (Mã yêu cầu, Nhà cung cấp, Diễn giải)", example = "REQ-GR")
     String keyword;
 
-    @Schema(description = "Loại yêu cầu kho (REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ)", example = "REQ-GR")
+    @Schema(description = "Loại yêu cầu kho (REQ-GR, REQ-GI, REQ-TRANSFER, REQ-ADJ)", example = "REQ-GR")
     String type;
 
-    @Schema(description = "Phương thức (DIRECT, PO, SO, TRN...)", example = "DIRECT")
+    @Schema(description = "Mode yêu cầu kho hiện hành (DIRECT hoặc PO)",
+            allowableValues = {"DIRECT", "PO", "1", "2"}, example = "DIRECT")
     String mode;
 
     @Schema(description = "Danh sách phương thức (đa chọn): [\"DIRECT\", \"PO\"] hoặc [1, 2]")

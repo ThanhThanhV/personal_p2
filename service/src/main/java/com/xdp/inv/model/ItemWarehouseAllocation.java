@@ -64,7 +64,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     Long itemId;
 
     /**
-     * Lô nguồn được giữ cho nghiệp vụ có quản lý lot, hiện dùng cho REQ-TRN/TRN.
+     * Lô nguồn được giữ cho nghiệp vụ có quản lý lot, hiện dùng cho REQ-TRANSFER/TRANSFER.
      * REQ-GI cũ có thể để trống vì allocation được tách theo tồn kho và picking.
      */
     Long lotId;
@@ -190,7 +190,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 line.getLocationId(),
                 stock.getLocationType(),
                 line.getSiteId(),
-                ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
                 line.getHeaderId(),
                 line.getId(),
                 quantity,
@@ -200,7 +200,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
         return allocation;
     }
 
-    /** Chuyển quyền giữ từ REQ-TRN sang vế nguồn của chứng từ TRN. */
+    /** Chuyển quyền giữ từ REQ-TRANSFER sang vế nguồn của chứng từ TRANSFER V2. */
     public static ItemWarehouseAllocation ofTransfer(
             RequestContext context,
             ItemWarehouseAllocation parent,
@@ -216,7 +216,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 source.getLocationId(),
                 source.getLocationType(),
                 source.getSiteId(),
-                ApplicationConstants.AllocationType.TRN.getValue(),
+                ApplicationConstants.AllocationType.TRANSFER.getValue(),
                 header.getId(),
                 source.getId(),
                 quantity,
