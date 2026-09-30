@@ -116,6 +116,9 @@ class WmsGiExecutionPolicyServiceTest {
     @Test
     void usesDocumentSnapshotInsteadOfCurrentTenantProfile() {
         InvHeader header = goodsIssue(null);
+        header.setRequestSourceType(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+        );
         header.setDocumentDate(Instant.parse("2026-12-20T00:00:00Z"));
         header.setData(Map.of(
                 WmsConfigService.SNAPSHOT_KEY,
