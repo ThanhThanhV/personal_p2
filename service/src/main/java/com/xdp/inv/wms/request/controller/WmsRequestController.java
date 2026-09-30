@@ -313,11 +313,15 @@ public class WmsRequestController {
     }
 
     @PostMapping("/available-transfer/search")
-    @Operation(summary = "Tìm yêu cầu điều chuyển còn số lượng để tạo TRN")
+    @Operation(summary = "Tìm REQ-TRANSFER còn lượng để tạo TRANSFER V2",
+            description = "Chỉ trả yêu cầu đã duyệt còn lượng chưa claim; mỗi header trả ID, mã và lượng khả dụng.")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchAvailableTransfer(
+            @Parameter(description = "ID công ty", required = true, example = "1")
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "Bộ lọc REQ-TRANSFER; để trống để lấy mọi yêu cầu còn lượng")
             @RequestBody(required = false) WmsRequestSearch search,
             Pageable pageable
     ) {
@@ -335,11 +339,13 @@ public class WmsRequestController {
     }
 
     @GetMapping("/available-transfer/{id}/lines")
-    @Operation(summary = "Lấy các dòng nguồn - đích còn khả dụng của yêu cầu điều chuyển")
+    @Operation(summary = "Lấy dòng REQ-TRANSFER còn lượng cho TRANSFER V2",
+            description = "Dòng trả ID để lưu vào refId của TRANSFER, nguồn/đích, lượng còn lại và chính sách lotManaged.")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAvailableTransferLines(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "ID đầu REQ-TRANSFER", required = true)
             @PathVariable("id") Long id
     ) {
         try {
@@ -554,7 +560,7 @@ public class WmsRequestController {
     public ResponseEntity<?> countTask(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Request type code (REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ)") @RequestParam(name = "type", required = false) String type
+            @Parameter(description = "Request type code (REQ-GR, REQ-GI, REQ-TRANSFER, REQ-ADJ)") @RequestParam(name = "type", required = false) String type
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsRequestService.countTaskSummary(RequestContext.of(cid, uid), type));

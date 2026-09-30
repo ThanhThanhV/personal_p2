@@ -30,7 +30,7 @@ import java.time.Instant;
 /**
  * Bảng liên kết vòng đời thực hiện một dòng yêu cầu kho.
  *
- * <p>Mỗi bản ghi cho biết một phần số lượng của REQ-GI/REQ-TRN đã được chứng từ
+ * <p>Mỗi bản ghi cho biết một phần số lượng của REQ-GI/REQ-TRANSFER đã được chứng từ
  * thực tế nào claim và hoàn thành. Bảng này phục vụ đối soát tiến độ; tồn giữ
  * thực tế vẫn nằm tại {@link ItemWarehouseAllocation}.</p>
  */
@@ -186,7 +186,7 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
                 .build();
     }
 
-    /** Tạo liên kết claim giữa REQ-TRN và vế nguồn của chứng từ TRN. */
+    /** Tạo liên kết claim giữa REQ-TRANSFER và vế nguồn của chứng từ TRN. */
     public static WmsRequestFulfillment claimedTransfer(
             RequestContext context,
             Long requestHeaderId,
@@ -206,7 +206,7 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
                 .invHeaderId(transferHeader.getId())
                 .lotTransactionId(source.getId())
                 .documentAllocationId(child.getId())
-                .documentType(ApplicationConstants.TransactionType.TRN.getValue())
+                .documentType(ApplicationConstants.TransactionType.TRANSFER.getValue())
                 .claimedQuantity(quantity)
                 .pickedQuantity(BigDecimal.ZERO)
                 .issuedQuantity(BigDecimal.ZERO)

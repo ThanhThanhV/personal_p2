@@ -20,13 +20,15 @@ import java.util.Map;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
-@Schema(description = "Yêu cầu Nhập/Xuất kho (Planning Request Header)")
+@Schema(description = "Đầu yêu cầu kho WMS: REQ-GR, REQ-GI, REQ-TRANSFER hoặc REQ-ADJ")
 public class WmsRequestHeaderDTO extends XDPBaseDTO {
 
     @Schema(description = "Mã yêu cầu kho")
     String code;
 
-    @Schema(description = "Loại yêu cầu (REQ-GR / REQ-GI / REQ-TRN / REQ-ADJ)")
+    @Schema(description = "Loại yêu cầu kho",
+            allowableValues = {"REQ-GR", "REQ-GI", "REQ-TRANSFER", "REQ-ADJ"},
+            example = "REQ-TRANSFER")
     String type;
 
     @Schema(
@@ -42,16 +44,16 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tự động đẩy sang Layer 1 khi duyệt (Auto Push)")
     Boolean autoPush;
 
-    @Schema(description = "ID bộ phận yêu cầu, bộ phận nhap TRN")
+    @Schema(description = "ID bộ phận yêu cầu; với REQ-TRANSFER là bộ phận nhận")
     Long orgId;
 
-    @Schema(description = "Mã bộ phận yêu cầu, bộ phận nhap TRN")
+    @Schema(description = "Mã bộ phận yêu cầu; với REQ-TRANSFER là bộ phận nhận")
     String orgCode;
 
-    @Schema(description = "ID bộ phận xuất TRN")
+    @Schema(description = "ID bộ phận chuyển hàng từ nguồn của REQ-TRANSFER")
     Long fromOrgId;
 
-    @Schema(description = "Mã bộ phận xuất TRN")
+    @Schema(description = "Mã bộ phận chuyển hàng từ nguồn của REQ-TRANSFER")
     String fromOrgCode;
 
     @Schema(description = "Nhà cung cấp")

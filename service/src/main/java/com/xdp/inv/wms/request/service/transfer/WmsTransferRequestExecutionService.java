@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Điều phối reservation, claim và fulfillment giữa REQ-TRN với chứng từ TRN.
+ * Điều phối reservation, claim và fulfillment giữa REQ-TRANSFER với chứng từ TRANSFER V2.
  *
  * <p>Service chỉ chuyển quyền giữ tồn. Nó không ghi sổ lot, giá vốn hoặc
  * {@code item_location}; các phần đó thuộc calculation và Transfer task.</p>
@@ -55,7 +55,7 @@ public class WmsTransferRequestExecutionService {
 
     private final LotTransactionRepo lotTransactionRepo;
 
-    /** Giữ tồn nguồn khi REQ-TRN được gửi duyệt. */
+    /** Giữ tồn nguồn khi REQ-TRANSFER được gửi duyệt. */
     @Transactional
     public void reserve(RequestContext context, WmsRequestHeader header) {
         List<WmsRequestLine> lines = loadRequestLines(context, header.getId());
@@ -75,6 +75,7 @@ public class WmsTransferRequestExecutionService {
 
         Set<Long> lotIds = lines.stream()
                 .map(WmsRequestLine::getLotId)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<Long, LotMaster> lotsById = loadLots(context, lotIds);
         validateLotAvailability(context, lines, lotsById, lotIds);
@@ -90,7 +91,8 @@ public class WmsTransferRequestExecutionService {
         List<ItemWarehouseAllocation> allocations = new ArrayList<>();
 
         for (WmsRequestLine line : lines) {
-            validateRequestLine(line, lotsById.get(line.getLotId()));
+            validateRequestLine(line, line.getLotId() == null
+                    ? null : lotsById.get(line.getLotId()));
             reserveLine(context, line, stocksByDimension, allocations);
         }
 
@@ -153,11 +155,23 @@ public class WmsTransferRequestExecutionService {
     }
 
     /**
-     * Claim phần giữ của REQ-TRN cho các vế nguồn của một TRN.
-     * Gọi trong cùng transaction gửi duyệt TRN và dưới Redis multi-lock.
+     * Claim phần giữ của REQ-TRANSFER cho các vế nguồn của một TRN.
+     * Gọi trong cùng transaction gửi duyệt TRANSFER và dưới Redis multi-lock.
      */
     @Transactional
     public void claim(RequestContext context, InvHeader transferHeader) {
+        // Một TRANSFER mang mã yêu cầu không được âm thầm đi nhánh DIRECT:
+        // nhánh đó sẽ ghi tồn mà bỏ qua allocation cha đang giữ hàng.
+        if (transferHeader != null
+                && ApplicationConstants.TransactionType.TRANSFER.getValue()
+                .equals(transferHeader.getTransaction())
+                && transferHeader.getRefCode() != null
+                && transferHeader.getRefCode().startsWith(
+                        ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode())
+                && !ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(transferHeader.getRequestSourceType())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
         if (!isWmsRequestTransfer(transferHeader)) {
             return;
         }
@@ -203,7 +217,7 @@ public class WmsTransferRequestExecutionService {
                         context.getCompanyId(),
                         Set.of(-1L),
                         requestLineIds,
-                        ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                        ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
                         Set.of(
                                 ApplicationConstants.AllocationState.CANCELLED.name(),
                                 ApplicationConstants.AllocationState.RELEASED.name()
@@ -316,7 +330,7 @@ public class WmsTransferRequestExecutionService {
         fulfillmentRepo.saveAll(fulfillments);
     }
 
-    /** Trả claim về REQ-TRN khi TRN nháp/chờ duyệt bị hủy. */
+    /** Trả claim về REQ-TRANSFER khi TRANSFER nháp/chờ duyệt bị hủy. */
     @Transactional
     public void cancelClaim(RequestContext context, Long transferHeaderId) {
         List<WmsRequestFulfillment> fulfillments = loadTransferFulfillments(
@@ -383,7 +397,7 @@ public class WmsTransferRequestExecutionService {
     }
 
     /**
-     * Hoàn thành fulfillment sau khi calculation TRN đã ghi sổ thành công.
+     * Hoàn thành fulfillment sau khi calculation TRANSFER đã ghi sổ thành công.
      * Gán lại tiến độ từ tổng ledger để retry không cộng trùng.
      */
     @Transactional
@@ -480,7 +494,7 @@ public class WmsTransferRequestExecutionService {
                         lineIds
                 )) {
             return stream
-                    .filter(link -> ApplicationConstants.TransactionType.TRN.getValue()
+                    .filter(link -> ApplicationConstants.TransactionType.TRANSFER.getValue()
                             .equals(link.getDocumentType()))
                     .filter(link -> Set.of(
                             ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
@@ -504,7 +518,11 @@ public class WmsTransferRequestExecutionService {
             Map<Long, LotMaster> lotsById,
             Set<Long> lotIds
     ) {
+        if (lotIds.isEmpty()) {
+            return;
+        }
         Map<Long, BigDecimal> requestedByLot = lines.stream()
+                .filter(line -> line.getLotId() != null)
                 .collect(Collectors.toMap(
                         WmsRequestLine::getLotId,
                         line -> safe(line.getReqQuantity()),
@@ -514,7 +532,7 @@ public class WmsTransferRequestExecutionService {
                 .sumActiveRemainingByLot(
                         context.getCompanyId(),
                         lotIds,
-                        ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                        ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
                         ACTIVE_ALLOCATION_STATES
                 )
                 .stream()
@@ -550,7 +568,7 @@ public class WmsTransferRequestExecutionService {
     ) {
         boolean validRequest = requestHeader != null
                 && requestLine != null
-                && ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                && ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode()
                 .equalsIgnoreCase(requestHeader.getType())
                 && Objects.equals(
                 requestHeader.getStatus(),
@@ -571,7 +589,8 @@ public class WmsTransferRequestExecutionService {
                 && Objects.equals(source.getSiteId(), requestLine.getSiteId())
                 && Objects.equals(source.getWarehouseId(), requestLine.getWarehouseId())
                 && Objects.equals(source.getLocationId(), requestLine.getLocationId())
-                && Objects.equals(source.getLotId(), requestLine.getLotId());
+                && (requestLine.getLotId() == null
+                || Objects.equals(source.getLotId(), requestLine.getLotId()));
         boolean validTarget = Objects.equals(target.getItemId(), requestLine.getItemId())
                 && Objects.equals(target.getSiteId(), requestLine.getToSiteId())
                 && Objects.equals(target.getWarehouseId(), requestLine.getToWarehouseId())
@@ -594,12 +613,12 @@ public class WmsTransferRequestExecutionService {
 
     private void validateRequestLine(WmsRequestLine line, LotMaster lot) {
         boolean valid = line != null
-                && lot != null
-                && Objects.equals(line.getItemId(), lot.getItemId())
-                && Objects.equals(line.getSiteId(), lot.getSiteId())
-                && Objects.equals(line.getWarehouseId(), lot.getWarehouseId())
-                && Objects.equals(line.getLocationId(), lot.getLocationId())
-                && Objects.equals(line.getUnit(), lot.getUnit())
+                && (line.getLotId() == null || lot != null)
+                && (lot == null || Objects.equals(line.getItemId(), lot.getItemId()))
+                && (lot == null || Objects.equals(line.getSiteId(), lot.getSiteId()))
+                && (lot == null || Objects.equals(line.getWarehouseId(), lot.getWarehouseId()))
+                && (lot == null || Objects.equals(line.getLocationId(), lot.getLocationId()))
+                && (lot == null || Objects.equals(line.getUnit(), lot.getUnit()))
                 && line.getReqQuantity() != null
                 && line.getReqQuantity().compareTo(ApplicationConstants.EPSILON) >= 0;
         if (!valid) {
@@ -681,7 +700,7 @@ public class WmsTransferRequestExecutionService {
                         lineIds
                 )) {
             transferredByLine = stream
-                    .filter(link -> ApplicationConstants.TransactionType.TRN.getValue()
+                    .filter(link -> ApplicationConstants.TransactionType.TRANSFER.getValue()
                             .equals(link.getDocumentType()))
                     .filter(link -> ApplicationConstants.WmsFulfillmentState.TRANSFERRED.name()
                             .equals(link.getState()))
@@ -795,7 +814,7 @@ public class WmsTransferRequestExecutionService {
         try (Stream<ItemWarehouseAllocation> stream = allocationRepo
                 .streamAllByCompanyIdAndTypeAndHeaderIdAndStatus(
                         context.getCompanyId(),
-                        ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                        ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
                         requestHeaderId,
                         ApplicationConstants.STATUS_ACTIVE
                 )) {
@@ -843,7 +862,7 @@ public class WmsTransferRequestExecutionService {
                         headerId
                 )) {
             return stream
-                    .filter(link -> ApplicationConstants.TransactionType.TRN.getValue()
+                    .filter(link -> ApplicationConstants.TransactionType.TRANSFER.getValue()
                             .equals(link.getDocumentType()))
                     .toList();
         }
@@ -939,7 +958,7 @@ public class WmsTransferRequestExecutionService {
     private boolean isActiveTransferFulfillment(
             WmsRequestFulfillment fulfillment
     ) {
-        return ApplicationConstants.TransactionType.TRN.getValue()
+        return ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equals(fulfillment.getDocumentType())
                 && Set.of(
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
@@ -962,7 +981,7 @@ public class WmsTransferRequestExecutionService {
         if (allocatedTransfer.add(ApplicationConstants.EPSILON)
                 .compareTo(quantity) < 0) {
             // Compatibility for reservations created before allocatedTransfer
-            // was introduced; new TRN reservations always use the dedicated
+            // was introduced; new TRANSFER reservations always use the dedicated
             // bucket above.
             BigDecimal allocatedGi = safe(stock.getAllocatedGi());
             if (allocatedGi.add(ApplicationConstants.EPSILON)

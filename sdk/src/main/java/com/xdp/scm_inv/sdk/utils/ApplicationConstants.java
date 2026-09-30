@@ -976,7 +976,6 @@ public class ApplicationConstants extends Constants {
         TRN("TRN"),
         TRANSFER("TRANSFER"),
         REQ_GI("REQ_GI"),
-        REQ_TRN("REQ_TRN"),
         REQ_TRANSFER("REQ_TRANSFER");
 
         private final String value;
@@ -2188,7 +2187,6 @@ public class ApplicationConstants extends Constants {
     public enum WmsRequestType {
         REQ_GR("REQ-GR", "Yêu cầu Nhập kho"),
         REQ_GI("REQ-GI", "Yêu cầu Xuất kho"),
-        REQ_TRN("REQ-TRN", "Yêu cầu Điều chuyển"),
         REQ_TRANSFER("REQ-TRANSFER", "Yêu cầu Điều chuyển"),
         REQ_ADJ("REQ-ADJ", "Yêu cầu Điều chỉnh"),
         REQ_AUD("REQ-AUD", "Yêu cầu Kiểm kê");

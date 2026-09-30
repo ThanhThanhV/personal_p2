@@ -309,7 +309,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .quantity(source.getQuantity())
                 .executedQuantity(BigDecimal.ZERO)
                 .unit(source.getUnit())
-                .refType(ApplicationConstants.WmsRefType.TRN.getCode())
+                .refType(ApplicationConstants.WmsRefType.TRANSFER.getCode())
                 .refHeaderCode(transferCode)
                 .refLineId(source.getRefId())
                 .refId(source.getId())

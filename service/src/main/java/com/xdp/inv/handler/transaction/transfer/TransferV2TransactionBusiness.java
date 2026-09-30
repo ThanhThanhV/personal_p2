@@ -59,6 +59,19 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                     ApplicationConstants.ValidationCode.inv_header_validate_not_equals_transaction);
         }
 
+        // Chọn REQ-TRANSFER trên màn hình phải tự định tuyến chứng từ sang WMS.
+        // refId của dòng vẫn bắt buộc để claim đúng allocation dưới khóa lúc gửi duyệt.
+        if (header.getRefCode() != null
+                && header.getRefCode().startsWith(
+                        ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode())) {
+            header.setRequestSourceType(
+                    ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode());
+            header.setRefType(ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode());
+            if (request.getRefHeaderCode() == null || request.getRefHeaderCode().isBlank()) {
+                request.setRefHeaderCode(header.getRefCode());
+            }
+        }
+
         ItemDTO item = ValidateUtils.resolveByCodeThenId(
                 request.getItemCode(), request.getItemId(),
                 refs.getItemDTOMap(), refs.getItemDTOByIdMap());
@@ -421,6 +434,10 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                 .locationType(target ? targetLocationType : transaction.getLocationType())
                 .refCode(pairCode)
                 .refType(refType)
+                // Cặp lot phải giữ tham chiếu dòng yêu cầu để bước gửi duyệt
+                // claim đúng allocation REQ-TRANSFER thay vì giữ thêm lần hai.
+                .refId(transaction.getRefId())
+                .refHeaderCode(transaction.getRefHeaderCode())
                 .unit(transaction.getUnit())
                 .unitBase(transaction.getUnit())
                 .quantity(quantity)

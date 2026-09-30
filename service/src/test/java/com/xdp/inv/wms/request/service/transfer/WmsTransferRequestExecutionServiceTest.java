@@ -18,6 +18,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,9 +34,11 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -93,7 +96,7 @@ class WmsTransferRequestExecutionServiceTest {
                 .thenReturn(Stream.of(line));
         when(allocationRepo.streamAllByCompanyIdAndTypeAndHeaderIdAndStatus(
                 1L,
-                ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
                 100L,
                 ApplicationConstants.STATUS_ACTIVE
         )).thenReturn(Stream.empty());
@@ -102,7 +105,7 @@ class WmsTransferRequestExecutionServiceTest {
         when(allocationRepo.sumActiveRemainingByLot(
                 eq(1L),
                 eq(Set.of(50L)),
-                eq(ApplicationConstants.AllocationType.REQ_TRN.getValue()),
+                eq(ApplicationConstants.AllocationType.REQ_TRANSFER.getValue()),
                 any(Set.class)
         )).thenReturn(List.of());
         when(itemWarehouseRepo.streamForOutboundReservation(1L, 100L))
@@ -120,6 +123,32 @@ class WmsTransferRequestExecutionServiceTest {
         assertEquals(BigDecimal.TEN, stock.getAllocatedGi());
         assertEquals(new BigDecimal("4"), stock.getAllocatedTransfer());
         assertEquals(new BigDecimal("86"), stock.getAvailable());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reserveWithoutLotHoldsOnlyOfficialSourceBucket() {
+        WmsRequestLine line = requestLine();
+        line.setLotId(null);
+        line.setReqQuantity(new BigDecimal("4"));
+        ItemWarehouse stock = sourceStock();
+        when(requestLineRepo.streamAllByCompanyIdAndHeaderId(1L, 100L))
+                .thenReturn(Stream.of(line));
+        when(allocationRepo.streamAllByCompanyIdAndTypeAndHeaderIdAndStatus(
+                1L, ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
+                100L, ApplicationConstants.STATUS_ACTIVE)).thenReturn(Stream.empty());
+        when(itemWarehouseRepo.streamForOutboundReservation(1L, 100L))
+                .thenReturn(Stream.of(stock));
+
+        service.reserve(context, requestHeader());
+
+        ArgumentCaptor<Collection<ItemWarehouseAllocation>> captor =
+                ArgumentCaptor.forClass(Collection.class);
+        verify(allocationRepo).saveAll(captor.capture());
+        ItemWarehouseAllocation allocation = captor.getValue().iterator().next();
+        assertEquals(null, allocation.getLotId());
+        assertEquals(new BigDecimal("4"), allocation.getReservedQuantity());
+        assertEquals(new BigDecimal("4"), stock.getAllocatedTransfer());
     }
 
     @Test
@@ -146,7 +175,7 @@ class WmsTransferRequestExecutionServiceTest {
                 eq(1L),
                 eq(Set.of(-1L)),
                 eq(Set.of(200L)),
-                eq(ApplicationConstants.AllocationType.REQ_TRN.getValue()),
+                eq(ApplicationConstants.AllocationType.REQ_TRANSFER.getValue()),
                 any(Set.class)
         )).thenReturn(Stream.of(parent));
         when(fulfillmentRepo.streamAllByCompanyIdAndLotTransactionIdIn(
@@ -165,11 +194,21 @@ class WmsTransferRequestExecutionServiceTest {
         WmsRequestFulfillment fulfillment = captor.getValue().iterator().next();
 
         assertEquals(
-                ApplicationConstants.TransactionType.TRN.getValue(),
+                ApplicationConstants.TransactionType.TRANSFER.getValue(),
                 fulfillment.getDocumentType()
         );
         assertEquals(701L, fulfillment.getLotTransactionId());
         assertEquals(new BigDecimal("4"), fulfillment.getClaimedQuantity());
+    }
+
+    @Test
+    void requestReferenceCannotBypassClaimAsDirectTransfer() {
+        InvHeader transfer = transferHeader();
+        transfer.setRequestSourceType(
+                ApplicationConstants.InventoryRequestSource.DIRECT.getCode());
+
+        assertThrows(BusinessException.class, () -> service.claim(context, transfer));
+        verifyNoInteractions(lotTransactionRepo, allocationRepo);
     }
 
     @Test
@@ -282,7 +321,7 @@ class WmsTransferRequestExecutionServiceTest {
                 .requestSourceType(
                         ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 )
-                .refCode("REQ-TRN-001")
+                .refCode("REQ-TRANSFER-001")
                 .build();
     }
 
@@ -290,8 +329,8 @@ class WmsTransferRequestExecutionServiceTest {
         return WmsRequestHeader.builder()
                 .id(100L)
                 .companyId(1L)
-                .code("REQ-TRN-001")
-                .type(ApplicationConstants.WmsRequestType.REQ_TRN.getCode())
+                .code("REQ-TRANSFER-001")
+                .type(ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode())
                 .status(ApplicationConstants.STATUS_APPROVED)
                 .state(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode())
                 .build();
@@ -323,7 +362,7 @@ class WmsTransferRequestExecutionServiceTest {
                 .itemWarehouseId(400L)
                 .headerId(100L)
                 .transactionId(200L)
-                .type(ApplicationConstants.AllocationType.REQ_TRN.getValue())
+                .type(ApplicationConstants.AllocationType.REQ_TRANSFER.getValue())
                 .reservedQuantity(BigDecimal.TEN)
                 .executedQuantity(BigDecimal.ZERO)
                 .remainingQuantity(BigDecimal.TEN)
@@ -338,7 +377,7 @@ class WmsTransferRequestExecutionServiceTest {
                 .itemWarehouseId(400L)
                 .headerId(700L)
                 .transactionId(701L)
-                .type(ApplicationConstants.AllocationType.TRN.getValue())
+                .type(ApplicationConstants.AllocationType.TRANSFER.getValue())
                 .reservedQuantity(new BigDecimal("4"))
                 .executedQuantity(BigDecimal.ZERO)
                 .remainingQuantity(new BigDecimal("4"))
@@ -357,7 +396,7 @@ class WmsTransferRequestExecutionServiceTest {
                 .invHeaderId(700L)
                 .lotTransactionId(701L)
                 .documentAllocationId(301L)
-                .documentType(ApplicationConstants.TransactionType.TRN.getValue())
+                .documentType(ApplicationConstants.TransactionType.TRANSFER.getValue())
                 .claimedQuantity(new BigDecimal("4"))
                 .transferredQuantity(BigDecimal.ZERO)
                 .state(ApplicationConstants.WmsFulfillmentState.CLAIMED.name())
@@ -405,7 +444,7 @@ class WmsTransferRequestExecutionServiceTest {
                 .locationId(40L)
                 .lotId(50L)
                 .refId(200L)
-                .refHeaderCode("REQ-TRN-001")
+                .refHeaderCode("REQ-TRANSFER-001")
                 .refCode("PAIR-01")
                 .refType(ApplicationConstants.TransferType.SOURCE.getValue())
                 .unit("EA")
