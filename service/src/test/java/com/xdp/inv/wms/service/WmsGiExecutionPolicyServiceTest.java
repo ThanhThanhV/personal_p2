@@ -103,25 +103,22 @@ class WmsGiExecutionPolicyServiceTest {
     }
 
     @Test
-    void requiresPickingOnlyWhenWarehouseLogisticsIsEnabled() {
+    void directGoodsIssueDoesNotRequirePickingWithoutWmsReference() {
         InvHeader header = goodsIssue(null);
-
-        when(wmsConfigService.getWmsConfig(context))
-                .thenReturn(TenantWmsConfig.builder()
-                        .enableWarehouseLogistics(false)
-                        .build());
-        assertFalse(service.requiresLocalPicking(context, header));
 
         when(wmsConfigService.getWmsConfig(context))
                 .thenReturn(TenantWmsConfig.builder()
                         .enableWarehouseLogistics(true)
                         .build());
-        assertTrue(service.requiresLocalPicking(context, header));
+        assertFalse(service.requiresLocalPicking(context, header));
     }
 
     @Test
     void usesDocumentSnapshotInsteadOfCurrentTenantProfile() {
         InvHeader header = goodsIssue(null);
+        header.setRequestSourceType(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+        );
         header.setDocumentDate(Instant.parse("2026-12-20T00:00:00Z"));
         header.setData(Map.of(
                 WmsConfigService.SNAPSHOT_KEY,

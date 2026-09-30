@@ -1241,6 +1241,11 @@ public class InvHeaderService {
                     sourceRequest.getWmsConfigVersion()
             );
             invHeader.setData(snapshotSourceData);
+        } else if (!isWmsManagedDocument(invHeader, snapshotSourceData)) {
+            // Chứng từ trực tiếp không có nguồn WMS không được tự ghi snapshot cấu hình.
+            // Nếu ghi snapshot ở đây, các bước approve sau đó có thể hiểu nhầm là luồng
+            // giữ/nhả của WMS và bỏ qua calculation Inventory Core.
+            invHeader.setData(snapshotSourceData);
         } else {
             invHeader.setData(getWmsConfigService().snapshot(
                     context,
@@ -1310,6 +1315,24 @@ public class InvHeaderService {
                         "headerCode={} status={}",
                 context.getCompanyId(), savedHeader.getId(), savedHeader.getCode(), savedHeader.getStatus());
         return savedHeader;
+    }
+
+    private boolean isWmsManagedDocument(
+            InvHeader header,
+            Map<String, Object> data
+    ) {
+        if (header == null) {
+            return false;
+        }
+        if (header.isWmsRequestSource()) {
+            return true;
+        }
+        Object mode = data != null
+                ? data.get(WmsGiExecutionPolicyService.EXECUTION_MODE_KEY)
+                : null;
+        return mode != null
+                && WmsGiExecutionPolicyService.ExecutionMode.LOCAL_WMS.name()
+                .equalsIgnoreCase(mode.toString().trim());
     }
 
     private boolean isWmsRequestGI(InvHeader header) {

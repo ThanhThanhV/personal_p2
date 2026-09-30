@@ -114,6 +114,21 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
               ON location.id = NULLIF(source.location_id, 0)
              AND location.company_id = :companyId
             WHERE (:itemId IS NULL OR source.item_id = :itemId)
+              AND EXISTS (
+                  SELECT 1 FROM {h-schema}lot_master visible_lot
+                  JOIN {h-schema}involve access ON access.entity_id = visible_lot.site_id
+                  WHERE visible_lot.company_id = :companyId
+                    AND visible_lot.item_id = source.item_id
+                    AND visible_lot.site_id = source.site_id
+                    AND visible_lot.warehouse_id = source.warehouse_id
+                    AND COALESCE(visible_lot.location_id, 0) = source.location_id
+                    AND visible_lot.status = :status AND visible_lot.available > 0
+                    AND access.company_id = :companyId AND access.entity = 'Site'
+                    AND access.involve_id = :uid
+                    AND (access.role = 'admin' OR (access.role = 'member'
+                        AND (site.permission = 'READ_GROUP' OR (site.permission = 'READ_ONLY'
+                            AND (visible_lot.create_by = :uid OR visible_lot.create_by = 'system')))))
+              )
               AND (:siteId IS NULL OR source.site_id = :siteId)
               AND (:warehouseId IS NULL OR source.warehouse_id = :warehouseId)
               AND (
@@ -132,6 +147,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             """, nativeQuery = true)
     List<TransferSourceCandidateResponse> findTransferSourceCandidates(
             @Param("companyId") Long companyId,
+            @Param("uid") String uid,
             @Param("itemId") Long itemId,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,

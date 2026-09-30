@@ -160,6 +160,47 @@ class TransferSourceAvailabilityServiceTest {
     }
 
     @Test
+    void sourceOptionsExcludesUnreadableLotsFromListAndLotTotals() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA").stock(true)
+                .pricingMethod("FIFO").companyId(1L).status(1).build();
+        Warehouse warehouse = Warehouse.builder().id(20L).code("WH-1").siteId(30L)
+                .companyId(1L).status(1).build();
+        Site site = Site.builder().id(30L).code("SITE-1").isLocation(false)
+                .companyId(1L).status(1).build();
+        when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item));
+        when(warehouseRepo.findByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(warehouse));
+        when(siteRepo.findByCompanyIdAndId(1L, 30L)).thenReturn(Optional.of(site));
+        when(itemExchangeService.getItemWithExchanges(CONTEXT, 10L))
+                .thenReturn(Optional.of(ItemDTO.builder().exchanges(List.of()).build()));
+        var candidate = mock(com.xdp.inv.dto.response.TransferSourceCandidateResponse.class);
+        when(candidate.getItemId()).thenReturn(10L);
+        when(candidate.getWarehouseId()).thenReturn(20L);
+        when(itemWarehouseRepo.findTransferSourceCandidates(eq(1L), eq("tester"), eq(10L),
+                nullable(Long.class), nullable(Long.class), nullable(Long.class), eq(1), any()))
+                .thenReturn(List.of(candidate));
+        when(lotMasterRepo.findAvailableLotsForTransferV2(1L, 10L, "EA", 30L, 20L, null, 1))
+                .thenReturn(List.of(
+                        LotMaster.builder().id(101L).code("VISIBLE").available(BigDecimal.TEN).build(),
+                        LotMaster.builder().id(102L).code("HIDDEN").available(BigDecimal.ONE).build()));
+        when(lotMasterRepo.findReadableTransferLotIds(1L, "tester", Set.of(101L, 102L)))
+                .thenReturn(Set.of(101L));
+        when(lotTransactionRepo.sumPendingQuantities(1L, Set.of(101L, 102L), 0L))
+                .thenReturn(Collections.singletonList(new Object[]{102L, BigDecimal.ONE}));
+        var balance = mock(TransferWarehouseBalanceResponse.class);
+        when(balance.getAvailable()).thenReturn(BigDecimal.TEN);
+        when(itemWarehouseRepo.getBalanceForTransfer(1L, 10L, 30L, 20L, null, "EA", 1))
+                .thenReturn(balance);
+
+        var response = service.getSourceOptions(CONTEXT,
+                TransferSourceOptionsRequest.builder().itemId(10L).build()).getFirst();
+
+        assertThat(response.getLots()).extracting("lotCode").containsExactly("VISIBLE");
+        assertThat(response.getLotAvailableBeforePendingBase()).isEqualByComparingTo("10");
+        assertThat(response.getLotAvailableBase()).isEqualByComparingTo("10");
+        assertThat(response.getTransferableAvailableBase()).isEqualByComparingTo("9");
+    }
+
+    @Test
     void rejectsUnknownSelectedUnitBeforeQueryingAvailability() {
         Item item = Item.builder()
                 .id(10L).code("ITEM-1").unit("EA").stock(true)
@@ -212,7 +253,7 @@ class TransferSourceAvailabilityServiceTest {
         when(siteRepo.findByCompanyIdAndId(1L, 40L)).thenReturn(Optional.of(site));
         when(warehouseLocationRepo.findByCompanyIdAndId(1L, 30L)).thenReturn(Optional.of(location));
         when(itemWarehouseRepo.findTransferSourceCandidates(
-                anyLong(), nullable(Long.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                anyLong(), eq(CONTEXT.getRequester()), nullable(Long.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 anyInt(), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(List.of());
 
@@ -224,7 +265,7 @@ class TransferSourceAvailabilityServiceTest {
                 TransferSourceOptionsRequest.builder().locationId(30L).build())).isEmpty();
 
         verify(itemWarehouseRepo, times(3)).findTransferSourceCandidates(
-                anyLong(), nullable(Long.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                anyLong(), eq(CONTEXT.getRequester()), nullable(Long.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 anyInt(), any(org.springframework.data.domain.Pageable.class));
     }
 
@@ -263,7 +304,7 @@ class TransferSourceAvailabilityServiceTest {
         when(itemRepo.findByCompanyIdAndCode(1L, "ITEM-1")).thenReturn(Optional.of(item));
         when(siteRepo.findByCompanyIdAndCode(1L, "SITE-1")).thenReturn(Optional.of(site));
         when(itemWarehouseRepo.findTransferSourceCandidates(
-                eq(1L), eq(10L), eq(30L), nullable(Long.class), nullable(Long.class),
+                eq(1L), eq(CONTEXT.getRequester()), eq(10L), eq(30L), nullable(Long.class), nullable(Long.class),
                 eq(1), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(List.of());
 
@@ -273,7 +314,7 @@ class TransferSourceAvailabilityServiceTest {
 
         assertThat(response).isEmpty();
         verify(itemWarehouseRepo).findTransferSourceCandidates(
-                eq(1L), eq(10L), eq(30L), nullable(Long.class), nullable(Long.class),
+                eq(1L), eq(CONTEXT.getRequester()), eq(10L), eq(30L), nullable(Long.class), nullable(Long.class),
                 eq(1), any(org.springframework.data.domain.Pageable.class));
     }
 
@@ -283,7 +324,7 @@ class TransferSourceAvailabilityServiceTest {
                 .companyId(1L).status(1).build();
         when(itemRepo.findByCompanyIdAndCode(1L, "ITEM-1")).thenReturn(Optional.of(item));
         when(itemWarehouseRepo.findTransferSourceCandidates(
-                eq(1L), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                eq(1L), eq(CONTEXT.getRequester()), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 eq(1), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(List.of());
 
@@ -296,7 +337,7 @@ class TransferSourceAvailabilityServiceTest {
         assertThat(response).isInstanceOf(List.class);
         assertThat((List<?>) response).isEmpty();
         verify(itemWarehouseRepo).findTransferSourceCandidates(
-                eq(1L), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                eq(1L), eq(CONTEXT.getRequester()), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 eq(1), any(org.springframework.data.domain.Pageable.class));
     }
 

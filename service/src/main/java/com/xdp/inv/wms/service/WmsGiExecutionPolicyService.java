@@ -69,7 +69,8 @@ public class WmsGiExecutionPolicyService {
      *     <li>Phiếu đảo luôn là REVERSAL.</li>
      *     <li>Nguồn tích hợp có thể chỉ định rõ mode trong {@code data.wmsExecutionMode}.</li>
      *     <li>GI từ REQ-GI luôn do WMS nội bộ thực thi.</li>
-     *     <li>GI trực tiếp do scm-inv-service tạo dùng WMS nội bộ.</li>
+     *     <li>GI trực tiếp do scm-inv-service tạo giữ luồng Inventory Core mặc định;
+     *         chỉ khi chứng từ có mode WMS explicit mới chuyển sang WMS nội bộ.</li>
      *     <li>PO/SO/POS và hệ thống ngoài mặc định giữ luồng DIRECT cũ.</li>
      * </ul>
      */
@@ -89,14 +90,6 @@ public class WmsGiExecutionPolicyService {
         }
 
         if (header.isWmsRequestSource()) {
-            return ExecutionMode.LOCAL_WMS;
-        }
-
-        String application = header.getApplication();
-
-        if (application == null
-                || ApplicationConstants.Application.scm_inv_service.getValue()
-                .equalsIgnoreCase(application)) {
             return ExecutionMode.LOCAL_WMS;
         }
 
@@ -123,14 +116,6 @@ public class WmsGiExecutionPolicyService {
 
         if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 .equalsIgnoreCase(Objects.toString(header.getRequestSourceType(), ""))) {
-            return ExecutionMode.LOCAL_WMS;
-        }
-
-        String application = header.getApplication();
-
-        if (application == null
-                || ApplicationConstants.Application.scm_inv_service.getValue()
-                .equalsIgnoreCase(application)) {
             return ExecutionMode.LOCAL_WMS;
         }
 
