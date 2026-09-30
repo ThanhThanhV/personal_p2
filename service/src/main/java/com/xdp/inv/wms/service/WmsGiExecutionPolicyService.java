@@ -67,8 +67,9 @@ public class WmsGiExecutionPolicyService {
      *
      * <ul>
      *     <li>Phiếu đảo luôn là REVERSAL.</li>
-     *     <li>Nguồn tích hợp có thể chỉ định rõ mode trong {@code data.wmsExecutionMode}.</li>
      *     <li>GI từ REQ-GI luôn do WMS nội bộ thực thi.</li>
+     *     <li>Nguồn tích hợp có thể chỉ định rõ mode trong {@code data.wmsExecutionMode}
+     *         khi GI không thuộc REQ-GI.</li>
      *     <li>GI trực tiếp do scm-inv-service tạo giữ luồng Inventory Core mặc định;
      *         chỉ khi chứng từ có mode WMS explicit mới chuyển sang WMS nội bộ.</li>
      *     <li>PO/SO/POS và hệ thống ngoài mặc định giữ luồng DIRECT cũ.</li>
@@ -85,12 +86,17 @@ public class WmsGiExecutionPolicyService {
 
         ExecutionMode explicitMode = resolveExplicitMode(header.getData());
 
-        if (explicitMode != null) {
-            return explicitMode;
+        // GI từ REQ-GI phải được lấy hàng trước khi ghi sổ. Mode DIRECT hoặc
+        // EXTERNAL_WMS mâu thuẫn với nguồn này nên không được bỏ qua Picking.
+        if (header.isWmsRequestSource()) {
+            if (explicitMode != null && explicitMode != ExecutionMode.LOCAL_WMS) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+            }
+            return ExecutionMode.LOCAL_WMS;
         }
 
-        if (header.isWmsRequestSource()) {
-            return ExecutionMode.LOCAL_WMS;
+        if (explicitMode != null) {
+            return explicitMode;
         }
 
         return ExecutionMode.DIRECT;
@@ -110,13 +116,17 @@ public class WmsGiExecutionPolicyService {
 
         ExecutionMode explicitMode = resolveExplicitMode(header.getData());
 
-        if (explicitMode != null) {
-            return explicitMode;
-        }
-
+        // DTO khi duyệt phải tuân cùng ràng buộc với entity lúc gửi duyệt.
         if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 .equalsIgnoreCase(Objects.toString(header.getRequestSourceType(), ""))) {
+            if (explicitMode != null && explicitMode != ExecutionMode.LOCAL_WMS) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+            }
             return ExecutionMode.LOCAL_WMS;
+        }
+
+        if (explicitMode != null) {
+            return explicitMode;
         }
 
         return ExecutionMode.DIRECT;
