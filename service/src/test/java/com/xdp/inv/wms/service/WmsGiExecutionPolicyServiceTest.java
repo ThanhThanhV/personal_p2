@@ -103,20 +103,14 @@ class WmsGiExecutionPolicyServiceTest {
     }
 
     @Test
-    void requiresPickingOnlyWhenWarehouseLogisticsIsEnabled() {
+    void directGoodsIssueDoesNotRequirePickingWithoutWmsReference() {
         InvHeader header = goodsIssue(null);
-
-        when(wmsConfigService.getWmsConfig(context))
-                .thenReturn(TenantWmsConfig.builder()
-                        .enableWarehouseLogistics(false)
-                        .build());
-        assertFalse(service.requiresLocalPicking(context, header));
 
         when(wmsConfigService.getWmsConfig(context))
                 .thenReturn(TenantWmsConfig.builder()
                         .enableWarehouseLogistics(true)
                         .build());
-        assertTrue(service.requiresLocalPicking(context, header));
+        assertFalse(service.requiresLocalPicking(context, header));
     }
 
     @Test
