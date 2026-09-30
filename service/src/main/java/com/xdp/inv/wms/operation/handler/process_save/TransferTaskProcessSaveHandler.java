@@ -190,7 +190,7 @@ public class TransferTaskProcessSaveHandler
             WmsTaskExecutionDTO execution,
             Map<String, WarehouseLocation> locationMap
     ) {
-        if (!ApplicationConstants.WmsRefType.TRN.getCode()
+        if (!ApplicationConstants.WmsRefType.TRANSFER.getCode()
                 .equals(line.getRefType())
                 || line.getRefId() == null) {
             throw new BusinessException(

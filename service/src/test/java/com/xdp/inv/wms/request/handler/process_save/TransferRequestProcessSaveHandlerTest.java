@@ -33,13 +33,26 @@ class TransferRequestProcessSaveHandlerTest {
 
         handler.validateLineCustom(
                 RequestContext.of(1L, "tester"),
-                WmsRequestHeaderDTO.builder().type("REQ-TRN").build(),
+                WmsRequestHeaderDTO.builder().type("REQ-TRANSFER").build(),
                 line,
                 reference,
                 1L,
                 messages,
                 true
         );
+
+        assertTrue(messages.isEmpty());
+    }
+
+    @Test
+    void acceptsRequestWithoutSpecificLotSoTransferCanSelectItLater() {
+        WmsRequestLineDTO line = validLine();
+        line.setLotCode(null);
+        Map<Long, List<InfoMessageDTO>> messages = new HashMap<>();
+
+        handler.validateLineCustom(RequestContext.of(1L, "tester"),
+                WmsRequestHeaderDTO.builder().type("REQ-TRANSFER").build(),
+                line, reference(), 1L, messages, true);
 
         assertTrue(messages.isEmpty());
     }
@@ -52,7 +65,7 @@ class TransferRequestProcessSaveHandlerTest {
 
         handler.validateLineCustom(
                 RequestContext.of(1L, "tester"),
-                WmsRequestHeaderDTO.builder().type("REQ-TRN").build(),
+                WmsRequestHeaderDTO.builder().type("REQ-TRANSFER").build(),
                 line,
                 reference(),
                 1L,
@@ -70,7 +83,7 @@ class TransferRequestProcessSaveHandlerTest {
 
         assertThrows(BusinessException.class, () -> handler.preProcess(
                 RequestContext.of(1L, "tester"),
-                WmsRequestHeaderDTO.builder().type("REQ-TRN").build(),
+                WmsRequestHeaderDTO.builder().type("REQ-TRANSFER").build(),
                 List.of(line)
         ));
     }
@@ -92,7 +105,7 @@ class TransferRequestProcessSaveHandlerTest {
     }
 
     private WmsReference reference() {
-        ItemDTO item = ItemDTO.builder().id(10L).code("ITEM-01").build();
+        ItemDTO item = ItemDTO.builder().id(10L).code("ITEM-01").lotManaged(true).build();
         SiteDTO sourceSite = SiteDTO.builder().id(20L).code("SITE-A").build();
         SiteDTO targetSite = SiteDTO.builder().id(21L).code("SITE-B").build();
         WarehouseDTO sourceWarehouse = WarehouseDTO.builder()

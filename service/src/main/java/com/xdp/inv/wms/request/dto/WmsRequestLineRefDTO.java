@@ -140,7 +140,7 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
         return dto;
     }
 
-    /** Tạo một dòng tham chiếu REQ-TRN chứa đủ cặp nguồn và đích trên cùng bản ghi. */
+    /** Tạo một dòng tham chiếu REQ-TRANSFER chứa đủ cặp nguồn và đích trên cùng bản ghi. */
     public static WmsRequestLineRefDTO fromTransfer(
             WmsRequestLine line,
             ItemDTO item,
@@ -182,6 +182,8 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .fromLocationName(sourceLocation != null ? sourceLocation.getName() : null)
                 .lotId(line.getLotId())
                 .lotCode(sourceLot != null ? sourceLot.getCode() : null)
+                .lotManaged(item != null && Boolean.TRUE.equals(item.getLotManaged()))
+                .lotSelectionRequired(item != null && Boolean.TRUE.equals(item.getLotManaged()))
                 .toSiteId(line.getToSiteId())
                 .toSiteCode(targetSiteCode)
                 .toWarehouseId(line.getToWarehouseId())
@@ -207,6 +209,12 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Source planning line ID", example = "10023000492")
     Long id;
 
+    @Schema(description = "Item quản lý lot; trả về ở dòng REQ-TRANSFER để Web/Mobile chọn cách quét", example = "true")
+    Boolean lotManaged;
+
+    @Schema(description = "TRANSFER V2 phải chọn lot nguồn đích danh; bằng true khi item quản lý lot", example = "true")
+    Boolean lotSelectionRequired;
+
     @Schema(description = "ID Picking task nguồn đã thực hiện", example = "80001")
     Long pickingTaskId;
 
@@ -222,7 +230,7 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Mã lô vật lý theo vị trí được ghi nhận khi cất hàng", example = "PL-LOT001-ROW2")
     String locationLotCode;
 
-    @Schema(description = "Target planning line ID (only populated for Transfer - REQ-TRN)", example = "10023000493")
+    @Schema(description = "Target planning line ID (only populated for Transfer - REQ-TRANSFER)", example = "10023000493")
     Long targetLineId;
 
     @Schema(description = "ID hàng hóa/vật tư", example = "30001")
@@ -343,7 +351,7 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "ID kho đích của yêu cầu điều chuyển", example = "20002")
     Long toWarehouseId;
 
-    @Schema(description = "Target warehouse code (only populated for Transfer - REQ-TRN)", example = "WH-FINISHED-GOODS")
+    @Schema(description = "Target warehouse code (only populated for Transfer - REQ-TRANSFER)", example = "WH-FINISHED-GOODS")
     String toWarehouseCode;
 
     @Schema(description = "ID vị trí đích riêng của dòng yêu cầu; với Picking có thể là staging/outbound", example = "50002")
@@ -355,6 +363,6 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Tên vị trí đích riêng của dòng yêu cầu", example = "Khu chờ xuất 01")
     String toLocationName;
 
-    @Schema(description = "Target lot code (only populated for Transfer - REQ-TRN)", example = "LOT2026-PP-01")
+    @Schema(description = "Target lot code (only populated for Transfer - REQ-TRANSFER)", example = "LOT2026-PP-01")
     String toLotCode;
 }

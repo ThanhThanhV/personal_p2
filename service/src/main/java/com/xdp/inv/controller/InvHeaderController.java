@@ -79,7 +79,9 @@ public class InvHeaderController {
     }
 
     @PostMapping("create")
-    @Operation(summary = "Create new invoice header")
+    @Operation(summary = "Tạo chứng từ kho V2, gồm TRANSFER",
+            description = "TRANSFER từ REQ-TRANSFER truyền header.refCode là mã request và mỗi dòng item.refId là ID dòng yêu cầu. "
+                    + "Backend kế thừa nguồn WMS, refHeaderCode và kiểm tra lại allocation khi gửi duyệt.")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -110,7 +112,9 @@ public class InvHeaderController {
     }
 
     @PutMapping("update/{id}")
-    @Operation(summary = "Update existing invoice header")
+    @Operation(summary = "Cập nhật chứng từ kho V2, gồm TRANSFER",
+            description = "Với TRANSFER tham chiếu REQ-TRANSFER, giữ header.refCode và refId của từng dòng; "
+                    + "lotManaged=true phải chọn lot nguồn đích danh, lotManaged=false dùng AUTO.")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> updateV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

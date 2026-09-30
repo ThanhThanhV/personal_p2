@@ -116,7 +116,7 @@ class WmsRequestLineRefDtoMappingTest {
 
         WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.fromTransfer(
                 line,
-                ItemDTO.builder().id(10L).code("ITEM-001").build(),
+                ItemDTO.builder().id(10L).code("ITEM-001").lotManaged(true).build(),
                 "SITE-HCM",
                 WarehouseDTO.builder().id(30L).code("WH-HCM").build(),
                 WarehouseLocationDTO.builder().id(40L).code("A-01").build(),
@@ -140,5 +140,7 @@ class WmsRequestLineRefDtoMappingTest {
         assertEquals("B-01", dto.getToLocationCode());
         assertEquals("Khu chờ xuất 01", dto.getToLocationName());
         assertEquals(9D, dto.getAvailableQuantity());
+        assertTrue(dto.getLotManaged());
+        assertTrue(dto.getLotSelectionRequired());
     }
 }

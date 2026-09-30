@@ -239,10 +239,10 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã vị trí đích (đối với điều chuyển)")
     String toLocationCode;
 
-    @Schema(description = "ID số lô yêu cầu")
+    @Schema(description = "Lot nguồn tùy chọn của REQ-TRANSFER; nếu có thì TRANSFER chỉ được dùng lot này")
     Long lotId;
 
-    @Schema(description = "Mã số lô yêu cầu")
+    @Schema(description = "Mã lot nguồn tùy chọn của REQ-TRANSFER; item không quản lý lot để trống")
     String lotCode;
 
     @Schema(description = "Mã chứng từ Header gốc (PO Header code)")

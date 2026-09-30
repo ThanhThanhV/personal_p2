@@ -42,20 +42,20 @@ public class WmsTaskExecutionDTO {
     String actualLocationCode;
 
     @Schema(
-            description = "Mã lô thực tế được lấy khi picking",
+            description = "Mã lô thực tế được quét khi Picking hoặc TRANSFER; TRANSFER theo item.lotManaged",
             example = "LOT-2026-0001",
             requiredMode = Schema.RequiredMode.REQUIRED
     )
     String actualLotCode;
 
     @Schema(
-            description = "Mã vị trí staging/outbound đích, để trống khi chạy CONFIRM_ONLY",
+            description = "Mã vị trí đích; TRANSFER dùng vị trí nhận, Picking dùng staging hoặc để trống khi CONFIRM_ONLY",
             example = "STAGING-OUT-01"
     )
     String toLocationCode;
 
     @Schema(
-            description = "Số lượng thực tế được lấy hoặc di chuyển trong lần xác nhận",
+            description = "Số lượng thực tế được lấy hoặc điều chuyển trong lần quét; có thể nhỏ hơn lượng còn lại",
             example = "100.00",
             requiredMode = Schema.RequiredMode.REQUIRED
     )
