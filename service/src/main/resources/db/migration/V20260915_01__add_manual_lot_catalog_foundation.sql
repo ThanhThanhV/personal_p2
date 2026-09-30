@@ -2,12 +2,12 @@
 ALTER TABLE scm_inv_service.item
     ADD COLUMN IF NOT EXISTS use_manual_lot BOOLEAN NOT NULL DEFAULT FALSE;
 
--- Item co PRIMARY KEY (id), nhung FK lot_binding can khoa UNIQUE dung cap tenant/item.
+-- Item identity va quan he giua cac bang duoc xu ly o tang ung dung.
 CREATE UNIQUE INDEX IF NOT EXISTS item_uq_company_id_id
     ON scm_inv_service.item (company_id, id);
 
 CREATE TABLE scm_inv_service.lot_catalog (
-    id                  BIGINT PRIMARY KEY,
+    id                  BIGINT NOT NULL,
     company_id          BIGINT NOT NULL,
     code                VARCHAR(100) NOT NULL,
     normalized_code     VARCHAR(100) NOT NULL,
@@ -40,7 +40,7 @@ CREATE INDEX lot_catalog_idx_eligible
     ON scm_inv_service.lot_catalog (company_id, status, valid_from, valid_to);
 
 CREATE TABLE scm_inv_service.lot_binding (
-    id                      BIGINT PRIMARY KEY,
+    id                      BIGINT NOT NULL,
     company_id              BIGINT NOT NULL,
     lot_catalog_id          BIGINT NOT NULL,
     item_id                 BIGINT NOT NULL,
@@ -60,11 +60,6 @@ CREATE TABLE scm_inv_service.lot_binding (
     create_date             TIMESTAMPTZ,
     update_by               VARCHAR(255),
     modified_date           TIMESTAMPTZ,
-    CONSTRAINT lot_binding_catalog_fk
-        FOREIGN KEY (lot_catalog_id) REFERENCES scm_inv_service.lot_catalog(id),
-    CONSTRAINT lot_binding_item_fk
-        FOREIGN KEY (company_id, item_id)
-        REFERENCES scm_inv_service.item(company_id, id),
     CONSTRAINT lot_binding_level_chk
         CHECK (binding_level IN ('WAREHOUSE', 'LOCATION')),
     CONSTRAINT lot_binding_state_chk
@@ -89,8 +84,6 @@ ALTER TABLE scm_inv_service.inv_transaction
     ADD COLUMN IF NOT EXISTS selected_lot_catalog_id BIGINT;
 
 ALTER TABLE scm_inv_service.inv_transaction
-    ADD CONSTRAINT inv_transaction_selected_lot_catalog_fk
-        FOREIGN KEY (selected_lot_catalog_id) REFERENCES scm_inv_service.lot_catalog(id),
     ADD CONSTRAINT inv_transaction_manual_lot_selection_chk
         CHECK ((use_manual_lot = FALSE AND selected_lot_catalog_id IS NULL)
             OR (use_manual_lot = TRUE AND selected_lot_catalog_id IS NOT NULL));
@@ -102,11 +95,6 @@ ALTER TABLE scm_inv_service.lot_master
     ADD COLUMN IF NOT EXISTS lot_catalog_id BIGINT,
     ADD COLUMN IF NOT EXISTS lot_binding_id BIGINT;
 
-ALTER TABLE scm_inv_service.lot_master
-    ADD CONSTRAINT lot_master_catalog_fk
-        FOREIGN KEY (lot_catalog_id) REFERENCES scm_inv_service.lot_catalog(id),
-    ADD CONSTRAINT lot_master_binding_fk
-        FOREIGN KEY (lot_binding_id) REFERENCES scm_inv_service.lot_binding(id);
 
 CREATE INDEX IF NOT EXISTS lot_master_idx_lot_catalog
     ON scm_inv_service.lot_master (company_id, lot_catalog_id);

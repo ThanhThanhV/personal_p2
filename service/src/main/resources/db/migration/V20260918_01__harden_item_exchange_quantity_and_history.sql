@@ -50,7 +50,7 @@ CREATE UNIQUE INDEX item_exchange_uq_company_item_units
     );
 
 CREATE TABLE IF NOT EXISTS scm_inv_service.item_exchange_history (
-    id                  BIGINT PRIMARY KEY,
+    id                  BIGINT NOT NULL,
     company_id          BIGINT NOT NULL,
     item_exchange_id    BIGINT NOT NULL,
     item_id             BIGINT NOT NULL,

@@ -148,7 +148,7 @@ DROP TABLE IF EXISTS scm_inv_service.wms_serial_inventory;
 DROP TABLE IF EXISTS scm_inv_service.wms_serial;
 
 CREATE TABLE scm_inv_service.serial (
-    id                      BIGINT PRIMARY KEY,
+    id                      BIGINT NOT NULL,
     company_id              BIGINT NOT NULL,
     create_by               VARCHAR(255),
     create_date             TIMESTAMPTZ,
@@ -188,7 +188,7 @@ CREATE TABLE scm_inv_service.serial (
 );
 
 CREATE TABLE scm_inv_service.serial_inventory (
-    id            BIGINT PRIMARY KEY,
+    id            BIGINT NOT NULL,
     company_id    BIGINT NOT NULL,
     create_by     VARCHAR(255),
     create_date   TIMESTAMPTZ,
@@ -210,7 +210,7 @@ CREATE TABLE scm_inv_service.serial_inventory (
 );
 
 CREATE TABLE scm_inv_service.serial_transaction (
-    id                  BIGINT PRIMARY KEY,
+    id                  BIGINT NOT NULL,
     company_id          BIGINT NOT NULL,
     create_by           VARCHAR(255),
     create_date         TIMESTAMPTZ,
