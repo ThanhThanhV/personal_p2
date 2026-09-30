@@ -29,7 +29,7 @@ public class PricingRun extends PersistableEntity<Long> {
 
     private String code;
 
-    private Long pricingConfigId;
+    //private Long pricingConfigId;
 
     /**
      * 2026-05
@@ -78,7 +78,7 @@ public class PricingRun extends PersistableEntity<Long> {
         return PricingRunResponse.builder()
                 .id(getId())
                 .code(getCode())
-                .pricingConfigId(getPricingConfigId())
+                //.pricingConfigId(getPricingConfigId())
                 .period(getPeriod())
                 .state(getState())
                 .triggerType(getTriggerType())
