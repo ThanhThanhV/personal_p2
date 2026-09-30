@@ -5,7 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 
 /**
  * Interface cho việc Xử lý Chuyển đổi Trạng thái Workflow & Giao dịch Phê duyệt
- * theo từng loại Yêu cầu Kho (REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ).
+ * theo từng loại Yêu cầu Kho (REQ-GR, REQ-GI, REQ-TRANSFER, REQ-ADJ).
  */
 public interface WmsRequestWorkflowHandler {
 

@@ -554,8 +554,9 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                             FROM WmsRequestFulfillment fulfillment
                             WHERE fulfillment.companyId = :companyId
                               AND fulfillment.requestLineId = line.id
-                              AND fulfillment.documentType = 'TRN'
-                              AND fulfillment.state = 'CLAIMED'
+                              AND fulfillment.documentType = 'TRANSFER'
+                              AND fulfillment.status = 1
+                              AND fulfillment.state IN ('CLAIMED', 'PICKING', 'PICKED')
                         ), 0) > :epsilon
               )
             ORDER BY r.createDate DESC

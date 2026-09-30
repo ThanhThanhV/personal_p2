@@ -175,7 +175,7 @@ public class WmsTransferTaskService {
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode
                                 .wms_task_validate_not_found_source,
-                        ApplicationConstants.WmsRefType.TRN.getCode(),
+                        ApplicationConstants.WmsRefType.TRANSFER.getCode(),
                         trnCode
                 ));
         if (header.isPostedTransfer()) {
@@ -311,7 +311,7 @@ public class WmsTransferTaskService {
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode
                                 .wms_task_validate_not_found_source,
-                        ApplicationConstants.WmsRefType.TRN.getCode(),
+                        ApplicationConstants.WmsRefType.TRANSFER.getCode(),
                         trnCode
                 ));
 

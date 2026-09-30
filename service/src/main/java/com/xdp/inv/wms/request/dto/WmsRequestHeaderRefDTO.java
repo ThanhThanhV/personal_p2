@@ -97,7 +97,7 @@ public class WmsRequestHeaderRefDTO {
                 .build();
     }
 
-    /** Tạo header REQ-TRN còn số lượng chưa được điều chuyển thực tế. */
+    /** Tạo header REQ-TRANSFER còn số lượng chưa được điều chuyển thực tế. */
     public static WmsRequestHeaderRefDTO transfer(
             WmsRequestHeader header,
             int availableLineCount,
@@ -128,7 +128,7 @@ public class WmsRequestHeaderRefDTO {
     @Schema(description = "Document code", example = "REQ-GR-PO-001")
     String code;
 
-    @Schema(description = "Document type (e.g. REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ, AUDIT)", example = "REQ-GR")
+    @Schema(description = "Document type (e.g. REQ-GR, REQ-GI, REQ-TRANSFER, REQ-ADJ, AUDIT)", example = "REQ-GR")
     String type;
 
     @Schema(description = "ID Picking task được chọn làm nguồn xuất kho", example = "80001")

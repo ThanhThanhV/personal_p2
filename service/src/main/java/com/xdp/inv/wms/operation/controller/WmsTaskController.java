@@ -14,6 +14,9 @@ import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -129,27 +132,31 @@ public class WmsTaskController {
         }
     }
 
-    @PostMapping("/generate-transfer/{trnCode}")
+    @PostMapping("/generate-transfer/{transferCode}")
     @Operation(
-            summary = "Tạo TRANSFER task từ chứng từ TRN đã release",
+            summary = "Tạo task từ chứng từ TRANSFER V2 đã release",
             description = """
                     Backend ghép từng cặp LotTransaction SOURCE/TARGET theo refCode,
                     giữ đầy đủ site/kho/vị trí/lô nguồn và đích. Hai vị trí phải là
                     location lá và lô đích phải tồn tại trước khi sinh task. Gọi lặp
-                    lại cùng trnCode trả về task đã có, không tạo trùng.
-                    """
+                    lại cùng transferCode trả về task đã có, không tạo trùng.
+                    """,
+            responses = @ApiResponse(responseCode = "200", description = "Task TRANSFER hiện có hoặc vừa sinh",
+                    content = @Content(schema = @Schema(implementation = WmsTaskDTO.class)))
     )
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> generateTransfer(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @PathVariable("trnCode") String trnCode
+            @Parameter(description = "Mã chứng từ TRANSFER V2 đã release", required = true,
+                    example = "TRANSFER-20260930-001")
+            @PathVariable("transferCode") String transferCode
     ) {
         try {
             return ResponseUtils.handlerSuccess(
                     wmsTaskService.generateTransferTask(
                             RequestContext.of(cid, uid),
-                            trnCode
+                            transferCode
                     )
             );
         } catch (Exception e) {
@@ -180,7 +187,7 @@ public class WmsTaskController {
     )
     @Operation(
             summary = "Xác nhận thực hiện tác vụ WMS",
-            description = "Picking hỗ trợ lấy từng phần, actual lot/location, staging hoặc xác nhận tại chỗ"
+            description = "Picking và TRANSFER hỗ trợ thực hiện từng phần; gửi taskLineId, vị trí/lot thực tế, số lượng và idempotencyKey mỗi lần quét."
     )
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> executeTask(
@@ -356,25 +363,29 @@ public class WmsTaskController {
         }
     }
 
-    @PostMapping("/reconcile-transfer/{trnCode}")
+    @PostMapping("/reconcile-transfer/{transferCode}")
     @Operation(
-            summary = "Retry đồng bộ TRANSFER task với posting TRN",
+            summary = "Retry đồng bộ task với posting TRANSFER V2",
             description = """
-                    Dùng khi Mobile đã thực hiện đủ nhưng callback ghi sổ TRN lỗi tạm thời.
-                    API idempotent: TRN đã POSTED chỉ đồng bộ lại trạng thái ledger.
-                    """
+                    Dùng khi Mobile đã thực hiện đủ nhưng callback ghi sổ TRANSFER lỗi tạm thời.
+                    API idempotent: TRANSFER đã POSTED chỉ đồng bộ lại trạng thái ledger.
+                    """,
+            responses = @ApiResponse(responseCode = "200", description = "Đã ghi sổ hoặc chưa đủ điều kiện ghi sổ",
+                    content = @Content(schema = @Schema(implementation = Boolean.class)))
     )
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> reconcileTransfer(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @PathVariable("trnCode") String trnCode
+            @Parameter(description = "Mã chứng từ TRANSFER V2 cần đối soát", required = true,
+                    example = "TRANSFER-20260930-001")
+            @PathVariable("transferCode") String transferCode
     ) {
         try {
             return ResponseUtils.handlerSuccess(
                     wmsTaskService.reconcileTransfer(
                             RequestContext.of(cid, uid),
-                            trnCode
+                            transferCode
                     )
             );
         } catch (Exception e) {

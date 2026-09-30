@@ -318,6 +318,8 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
+        dto.setRequestSourceType(header.getRequestSourceType());
+        dto.setRefType(header.getRefType());
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
         }
@@ -468,6 +470,8 @@ public class InvHeaderService {
 
         lotTransactionRepo.flush();
         dto.setId(entity.getId());
+        dto.setRequestSourceType(entity.getRequestSourceType());
+        dto.setRefType(entity.getRefType());
         dto.setTransaction(entity.getTransaction());
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
@@ -893,7 +897,7 @@ public class InvHeaderService {
                 .sumActiveRemainingByLot(
                         context.getCompanyId(),
                         lotIds,
-                        ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                        ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
                         Set.of(
                                 ApplicationConstants.AllocationState.HOLD.name(),
                                 ApplicationConstants.AllocationState.CONFIRMED.name()
@@ -1061,7 +1065,7 @@ public class InvHeaderService {
                         .filter(Objects::nonNull)
                         .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                                 requestLineId
                         ))
                         .forEach(lockKeys::add);
@@ -1428,7 +1432,7 @@ public class InvHeaderService {
                         .filter(Objects::nonNull)
                         .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                                 requestLineId
                         ))
                         .forEach(lockKeys::add);
@@ -1456,7 +1460,7 @@ public class InvHeaderService {
                 .forEach(lockKeys::add);
 
         // Chỉ GI tham chiếu REQ-GI mới lấy khóa nguồn REQ-GI.
-        // TRANSFER từ WMS đã có nhánh khóa REQ-TRN riêng phía trên.
+        // TRANSFER từ WMS đã có nhánh khóa REQ-TRANSFER riêng phía trên.
         if (isWmsRequestGI(snapshot)) {
             transactions.stream()
                     .map(InvTransaction::getRefId)
@@ -1849,7 +1853,7 @@ public class InvHeaderService {
                         .filter(Objects::nonNull)
                         .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                                 requestLineId
                         ))
                         .forEach(lockKeySet::add);
@@ -2082,7 +2086,7 @@ public class InvHeaderService {
                 .map(requestLineId ->
                         RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER
                                         .getCode(),
                                 requestLineId
                         ))
