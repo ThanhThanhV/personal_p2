@@ -1,6 +1,7 @@
 package com.xdp.inv.migrate.controller;
 
 import com.xdp.inv.migrate.service.gi.GiMigrationService;
+import com.xdp.inv.migrate.service.gi.GiStuckApprovalRepairService;
 import com.xdp.inv.migrate.service.gr.GrMigrationService;
 import com.xdp.inv.migrate.service.grpo.GrPoRetryBatchService;
 import com.xdp.inv.migrate.service.grpo.GrPoSyncAuditService;
@@ -11,6 +12,7 @@ import com.xdp.inv.migrate.service.wac.WacMigrationService;
 import com.xdp.inv.migrate.dto.gi.GiAdjustRequest;
 import com.xdp.inv.migrate.dto.gi.GiDeleteRequest;
 import com.xdp.inv.migrate.dto.gi.GiRegenerateRequest;
+import com.xdp.inv.migrate.dto.gi.GiStuckApprovalRepairRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoAdjustRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.*;
@@ -32,6 +35,7 @@ import static org.mockito.Mockito.*;
 class MigrationControllerTest {
 
     private GiMigrationService giMigrationService;
+    private GiStuckApprovalRepairService giStuckApprovalRepairService;
     private GrMigrationService grMigrationService;
     private GrPoMigrationController grPoController;
     private GiMigrationController giController;
@@ -41,12 +45,14 @@ class MigrationControllerTest {
     @BeforeEach
     void setUp() {
         giMigrationService = mock(GiMigrationService.class);
+        giStuckApprovalRepairService = mock(GiStuckApprovalRepairService.class);
         grMigrationService = mock(GrMigrationService.class);
         grPoController = new GrPoMigrationController(
                 mock(GrPoSyncAuditService.class),
                 mock(GrPoRetryBatchService.class),
                 grMigrationService);
-        giController = new GiMigrationController(giMigrationService);
+        giController = new GiMigrationController(giMigrationService,
+                giStuckApprovalRepairService);
         transferMigrationService = mock(TransferMigrationService.class);
         transferController = new TransferMigrationController(transferMigrationService);
     }
@@ -111,6 +117,33 @@ class MigrationControllerTest {
         org.assertj.core.api.Assertions.assertThat(regenerate.getKey()).isEqualTo("vip.hieuboy");
         org.assertj.core.api.Assertions.assertThat(delete.getKey()).isEqualTo("vip.hieuboy");
         org.assertj.core.api.Assertions.assertThat(adjust.getKey()).isEqualTo("vip.hieuboy");
+    }
+
+    @Test
+    void stuckGiEndpointSeparatesPreviewFromRepair() {
+        var preview = new GiStuckApprovalRepairRequest("vip.hieuboy", java.util.List.of(10L), true);
+        var repair = new GiStuckApprovalRepairRequest("vip.hieuboy", java.util.List.of(10L), false);
+        when(giStuckApprovalRepairService.check(any(), any())).thenReturn(java.util.List.of());
+        when(giStuckApprovalRepairService.repair(any(), any())).thenReturn(java.util.List.of());
+
+        giController.repairStuckApproval(137L, "tester", preview);
+        giController.repairStuckApproval(137L, "tester", repair);
+
+        verify(giStuckApprovalRepairService).check(
+                argThat(context -> isExpectedContext(context, 137L, "tester")),
+                org.mockito.ArgumentMatchers.eq(java.util.List.of(10L)));
+        verify(giStuckApprovalRepairService).repair(
+                argThat(context -> isExpectedContext(context, 137L, "tester")),
+                org.mockito.ArgumentMatchers.eq(java.util.List.of(10L)));
+    }
+
+    @Test
+    void stuckGiEndpointRequiresExplicitCheckOnly() {
+        var request = new GiStuckApprovalRepairRequest("vip.hieuboy", java.util.List.of(10L), null);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> GiMigrationController.validateRepairRequest(request));
+
     }
 
     @Test
