@@ -118,7 +118,7 @@ class ItemServiceSuggestQueryTest {
         search.setItemIds(null);
         Pageable pageable = PageRequest.of(0, 20);
         when(itemRepo.getItemSiteSuggest(anyLong(), anyLong(), anyLong(), anyLong(),
-                anySet(), anyString(), any())).thenReturn(Page.empty());
+                anySet(), anyString(), anyString(), any())).thenReturn(Page.empty());
         when(itemRepo.getByWarehouseSuggest(anyLong(), anyLong(), anyLong(),
                 anySet(), anyString(), any())).thenReturn(Page.empty());
 
@@ -127,9 +127,23 @@ class ItemServiceSuggestQueryTest {
 
         verify(referenceResolver, times(2)).resolve(context, search);
         verify(itemRepo).getItemSiteSuggest(
-                137L, -1L, -1L, -1L, Set.of(-1L), "#", pageable);
+                137L, -1L, -1L, -1L, Set.of(-1L), "#", "#", pageable);
         verify(itemRepo).getByWarehouseSuggest(
                 137L, -1L, -1L, Set.of(-1L), "#", pageable);
+    }
+
+    @Test
+    void warehouseSuggestPassesItemCodeToRepositoryFilter() {
+        BasicSearch search = new BasicSearch();
+        search.setItemCode("ITEM-01");
+        Pageable pageable = PageRequest.of(0, 20);
+        when(itemRepo.getItemSiteSuggest(anyLong(), anyLong(), anyLong(), anyLong(),
+                anySet(), anyString(), anyString(), any())).thenReturn(Page.empty());
+
+        service.getSiteSuggest(context, search, pageable);
+
+        verify(itemRepo).getItemSiteSuggest(
+                137L, -1L, -1L, -1L, Set.of(-1L), "ITEM-01", "#", pageable);
     }
 
     @Test

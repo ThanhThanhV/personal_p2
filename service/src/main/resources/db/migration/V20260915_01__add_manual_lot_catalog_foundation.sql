@@ -2,6 +2,10 @@
 ALTER TABLE scm_inv_service.item
     ADD COLUMN IF NOT EXISTS use_manual_lot BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- Item co PRIMARY KEY (id), nhung FK lot_binding can khoa UNIQUE dung cap tenant/item.
+CREATE UNIQUE INDEX IF NOT EXISTS item_uq_company_id_id
+    ON scm_inv_service.item (company_id, id);
+
 CREATE TABLE scm_inv_service.lot_catalog (
     id                  BIGINT PRIMARY KEY,
     company_id          BIGINT NOT NULL,

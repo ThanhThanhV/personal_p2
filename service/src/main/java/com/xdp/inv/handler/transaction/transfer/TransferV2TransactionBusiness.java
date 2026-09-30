@@ -75,6 +75,14 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         request.setPricingMethod(ApplicationConstants.PricingMethod.canonicalValue(item.getPricingMethod()));
         request.setStandardCost(item.getStandardCost());
 
+        // TRANSFER không sử dụng cơ chế cấp lô thủ công của GR. Cờ này chỉ là
+        // snapshot dành cho lot catalog của nhập kho; nếu giữ nguyên giá trị từ
+        // payload FE, useManualLot=true nhưng thiếu selectedLotCatalogId sẽ vi
+        // phạm CHECK constraint của inv_transaction trước khi Transfer được xử
+        // lý theo lotManaged/pricingMethod.
+        request.setUseManualLot(false);
+        request.setSelectedLotCatalogId(null);
+
         String baseUnit;
         try {
             baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
@@ -159,8 +167,8 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         Item localItem = itemRepo.findByCompanyIdAndId(context.getCompanyId(), item.getId())
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.item_not_found_or_inactive));
-        // Cờ quản lý lot là cổng quyết định đầu tiên. Pricing method chỉ được xét
-        // khi item có quản lý lot, tránh bắt người dùng chọn lot cho item thường.
+        // Item quản lý lô luôn phải chọn lô nguồn. Phương pháp giá chỉ quyết định
+        // thứ tự phân bổ tự động khi item không quản lý lô.
         boolean specific = requiresSpecificLot(
                 Boolean.TRUE.equals(localItem.getLotManaged()),
                 request.getPricingMethod()
@@ -386,9 +394,8 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         return lots.stream().sorted(comparator).toList();
     }
 
-    static boolean requiresSpecificLot(boolean lotManaged, String pricingMethod) {
-        return lotManaged
-                && ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod);
+    static boolean requiresSpecificLot(boolean lotManaged, String ignoredPricingMethod) {
+        return lotManaged;
     }
 
     private LotTransactionDTO lotRow(
@@ -458,9 +465,6 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             String toUnit = CodeValidator.normalizeUnit(exchange.getToUnit());
             graph.computeIfAbsent(fromUnit, ignored -> new ArrayList<>())
                     .add(new UnitEdge(toUnit, exchange.getRate()));
-            graph.computeIfAbsent(toUnit, ignored -> new ArrayList<>())
-                    .add(new UnitEdge(fromUnit,
-                            BigDecimal.ONE.divide(exchange.getRate(), MathContext.DECIMAL128)));
         }
 
         Map<String, BigDecimal> converted = new HashMap<>();

@@ -79,6 +79,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
     @Autowired
     protected ItemWarehouseService itemWarehouseService;
 
+    @Autowired
+    protected ItemExchangeService itemExchangeService;
+
     // @Autowired
     // protected LogSyncDataService logSyncDataService;
 
@@ -159,6 +162,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, String refHeaderCode, boolean keepRef) {
+        if (ApplicationConstants.AdjustmentType.fromCode(header.getTransaction()).isPresent()) {
+            // ADJ su dung LotMaster thuc te, khong mang snapshot catalog cua GR.
+            transaction.setUseManualLot(false);
+            transaction.setSelectedLotCatalogId(null);
+            transaction.setSelectedLotCatalogCode(null);
+        }
         if (!keepRef) {
             transaction.setRefId(transaction.getId());
             transaction.setRefCode(transaction.getCode());
@@ -189,6 +198,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected void validateTransactionIds(RequestContext context, List<InvTransactionDTO> transactions) {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
         for (InvTransactionDTO transaction : transactions) {
             validateAndNormalizeUnit(transaction);
             if (transaction.getItemId() == null) {
@@ -200,14 +210,39 @@ public abstract class BaseSyncHandler implements SyncHandler {
             if (transaction.getWarehouseId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_warehouse_id);
             }
+            itemIds.add(transaction.getItemId());
             siteIds.add(transaction.getSiteId());
             warehouseIds.add(transaction.getWarehouseId());
         }
 
         Map<Long, SiteDTO> sites = siteService.getMapByIds(context, siteIds);
         Map<Long, WarehouseDTO> warehouses = warehouseService.getMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> items = itemExchangeService.getItemMapWithExchanges(context, itemIds);
 
         for (InvTransactionDTO transaction : transactions) {
+            ItemDTO item = items.get(transaction.getItemId());
+            if (item == null || item.getUnit() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+            String itemBaseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
+            if (transaction.getUnitBase() != null
+                    && !Objects.equals(transaction.getUnitBase(), itemBaseUnit)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.transaction_validate_sync_base_unit_mismatch);
+            }
+
+            BigDecimal calculatedBaseQuantity = itemExchangeService.convertQuantity(
+                    item.getId(), transaction.getUnit(), itemBaseUnit,
+                    transaction.getQuantity(), item);
+            if (transaction.getBaseQuantity() != null
+                    && transaction.getBaseQuantity().compareTo(calculatedBaseQuantity) != 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.transaction_validate_sync_base_quantity_mismatch);
+            }
+
+            // Chi ghi snapshot sau khi du lieu nguon da duoc doi chieu thanh cong.
+            transaction.setUnitBase(itemBaseUnit);
+            transaction.setBaseQuantity(calculatedBaseQuantity);
             SiteDTO site = sites.get(transaction.getSiteId());
             if (site == null || !Objects.equals(site.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.site_validate_not_found_id);
@@ -232,7 +267,10 @@ public abstract class BaseSyncHandler implements SyncHandler {
      */
     protected void validateAndNormalizeUnit(InvTransactionDTO transaction) {
         if (transaction == null) {
-            return;
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        if (ObjectUtils.isEmpty(transaction.getUnit())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_blank_unit);
         }
         transaction.setUnit(CodeValidator.validateAndNormalizeUnit(transaction.getUnit()));
         if (transaction.getUnitBase() != null) {

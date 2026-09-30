@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
@@ -57,11 +58,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Optional<ItemLockIdentity> findLockIdentityByCompanyIdAndId(
             @Param("companyId") Long companyId,
             @Param("id") Long id);
-
-    interface ItemLockIdentity {
-        Long getId();
-        String getCode();
-    }
 
     List<Item> findByCompanyIdAndCodeIn(Long cid, Set<String> codes);
 
@@ -439,7 +435,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                ) AS exchanges,
-               warehouse.site as site, 
+               jsonb_build_object(
+                   'id', :siteId,
+                   'code', (SELECT s.code FROM {h-schema}site s WHERE s.company_id = :cid AND s.id = :siteId),
+                   'name', (SELECT s.name FROM {h-schema}site s WHERE s.company_id = :cid AND s.id = :siteId),
+                   'available', warehouse.site
+               ) AS site,
+               :siteId AS siteId,
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb) AS locations,
                (
@@ -513,6 +515,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                       )
                 )
                 AND """ + TRANSLATE_I + """
+                AND (:itemCode = '#' OR i.code = :itemCode)
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
             ORDER BY i.code DESC
             """,
@@ -536,6 +539,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                               )
                         )
                         AND """ + TRANSLATE_I + """
+                        AND (:itemCode = '#' OR i.code = :itemCode)
                         AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getItemSiteSuggest(
@@ -544,6 +548,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("warehouseId") Long warehouseId,
             @Param("locationId") Long locationId,
             @Param("itemIds") Set<Long> itemIds,
+            @Param("itemCode") String itemCode,
             @Param("keyword") String keyword,
             Pageable pageable
     );
@@ -573,7 +578,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                )                                                       AS exchanges,
-               warehouse.site                                          AS site, 
+               jsonb_build_object('available', warehouse.site)           AS site,
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb)  AS locations,
                (
@@ -673,7 +678,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                )                                                       AS exchanges,
-               warehouse.site                                          AS site, 
+               jsonb_build_object('available', warehouse.site)           AS site,
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb)  AS locations,
                (
@@ -765,7 +770,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                ) AS exchanges,
-               warehouse.site as site, 
+               jsonb_build_object('available', warehouse.site)            AS site,
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb) AS locations
             FROM {h-schema}item i

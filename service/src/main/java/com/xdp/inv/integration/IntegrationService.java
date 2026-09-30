@@ -140,6 +140,7 @@ public class IntegrationService {
             List<CoElement> elements = coElementService.getByInvAccountIds(context, invAccountIds);
 
             GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements, invAccountings);
+            validateGlTransDetails(headerId, glHeader);
             publishEvent(context, glHeader);
             return GlSyncResult.success(headerId);
         } catch (BusinessException ex) {
@@ -152,6 +153,7 @@ public class IntegrationService {
         }
     }
 
+    @Transactional(readOnly = true)
     public void syncErpGLBatch(RequestContext context, List<Long> headerIds) {
         if (headerIds == null || headerIds.isEmpty()) return;
         log.info("[syncErpGLBatch] Start batch sync {} headers, cid={}", headerIds.size(), context.getCompanyId());
@@ -237,7 +239,9 @@ public class IntegrationService {
                         invHeaderDTO.getId(), REASON_NO_ELIGIBLE_ACCOUNTING);
             }
 
+            enrichItemIdsFromTransactions(context, invHeaderDTO.getId(), filteredAccountings);
             GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, filteredAccountings, elements);
+            validateGlTransDetails(invHeaderDTO.getId(), glHeader);
             publishEvent(context, glHeader);
             return GlSyncResult.success(invHeaderDTO.getId());
         } catch (BusinessException e) {
@@ -294,6 +298,57 @@ public class IntegrationService {
 
     // ==================== HELPER METHODS ====================
 
+    private void enrichItemIdsFromTransactions(RequestContext context, Long headerId, List<InvAccountingDTO> accountingDTOs) {
+        if (ObjectUtils.isEmpty(accountingDTOs) || headerId == null) {
+            return;
+        }
+        List<InvTransaction> transactions;
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            transactions = stream.toList();
+        }
+        if (ObjectUtils.isEmpty(transactions)) {
+            return;
+        }
+        Map<Long, Long> txIdToItemIdMap = transactions.stream()
+                .filter(tx -> tx.getId() != null && tx.getItemId() != null)
+                .collect(Collectors.toMap(InvTransaction::getId, InvTransaction::getItemId, (existing, replacement) -> existing));
+        for (InvAccountingDTO dto : accountingDTOs) {
+            if (dto.getInvTransactionId() != null) {
+                Long fetchedItemId = txIdToItemIdMap.get(dto.getInvTransactionId());
+                if (fetchedItemId != null) {
+                    dto.setItemId(fetchedItemId);
+                }
+            }
+        }
+    }
+
+    private void validateGlTransDetails(Long headerId, GlTransHeaderDTO glHeader) {
+        if (glHeader == null || ObjectUtils.isEmpty(glHeader.getItems())) {
+            return;
+        }
+        List<String> errors = new ArrayList<>();
+        for (int i = 0; i < glHeader.getItems().size(); i++) {
+            var item = glHeader.getItems().get(i);
+            List<String> missingFields = new ArrayList<>();
+            if (item.getAccountId() == null) {
+                missingFields.add("accountId");
+            }
+            if (item.getReferenceItemId() == null) {
+                missingFields.add("referenceItemId");
+            }
+            if (!missingFields.isEmpty()) {
+                String errStr = String.format("Dòng %d (description=%s) thiếu %s", i + 1, item.getDescription(), String.join(", ", missingFields));
+                errors.add(errStr);
+                log.error("[SYNC_ERP_GL_ERROR] HeaderId={} dòng thứ {} (description={}) thiếu trường bắt buộc: {}",
+                        headerId, i + 1, item.getDescription(), String.join(", ", missingFields));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new BusinessException(String.format(
+                    "Đồng bộ ERP-GL thất bại cho phiếu headerId=%s do thông tin dòng hạch toán không hợp lệ: %s",
+                    headerId, String.join("; ", errors)));
+        }
+    }
     boolean isTransferV2Header(String transaction) {
         return ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(transaction);
@@ -318,6 +373,7 @@ public class IntegrationService {
      * Chỉ đẩy GL khi cả site nguồn và site đích của một dòng đều quản lý giá,
      * tương đương quy tắc "toàn bộ cặp" của TRN legacy.
      */
+    @Transactional(readOnly = true)
     List<AccountResponse> loadTransferV2AccountsForHeader(
             RequestContext context,
             Long headerId

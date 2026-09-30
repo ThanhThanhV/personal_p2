@@ -106,6 +106,8 @@ class GIDocumentHandlerV2LifecycleGuardTest {
         transaction.setWarehouseId(5L);
         transaction.setUnit("EA");
         transaction.setQuantity(new BigDecimal("4"));
+        transaction.setBaseQuantity(new BigDecimal("4"));
+        transaction.setUnitBase("EA");
         transaction.setLotTransactions(List.of(movement));
 
         LotMasterDTO lot = new LotMasterDTO();

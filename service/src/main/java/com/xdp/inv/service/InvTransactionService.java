@@ -302,8 +302,13 @@ public class InvTransactionService {
         ignoreIds = ObjectUtils.isNotEmpty(ignoreIds) ? ignoreIds : Set.of(-1L);
 
         log.info("---> InvTransactionService.getMapDTOByIds() | cid=({}), recordIds=({}), deleteIds=({})", context.getCompanyId(), ids, ignoreIds);
+        Map<Long, InvTransaction> snapshots = invTransactionRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), ids)
+                .stream()
+                .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
         return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids, ignoreIds)
                 .filter(Objects::nonNull)
+                .peek(dto -> applyBaseSnapshot(dto, snapshots.get(dto.getId())))
                 .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));
     }
 
@@ -312,6 +317,7 @@ public class InvTransactionService {
             RequestContext context,
             Set<Long> headerIds
     ) {
+        Map<Long, InvTransaction> snapshots = loadBaseSnapshots(context, headerIds);
         Map<Long, List<LotTransactionDTO>> lotMap =
                 lotTransactionRepo
                         .findByHeaderIds(context.getCompanyId(), headerIds)
@@ -319,6 +325,7 @@ public class InvTransactionService {
 
         return invTransactionRepo
                 .findByHeaderIds(context.getCompanyId(), headerIds)
+                .peek(inv -> applyBaseSnapshot(inv, snapshots.get(inv.getId())))
                 .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
                 .collect(Collectors.groupingBy(InvTransactionDTO::getHeaderId));
     }
@@ -328,6 +335,7 @@ public class InvTransactionService {
             RequestContext context,
             Set<Long> headerIds
     ) {
+        Map<Long, InvTransaction> snapshots = loadBaseSnapshots(context, headerIds);
         Map<Long, List<LotTransactionDTO>> lotMap =
                 lotTransactionRepo
                         .findByHeaderIds(context.getCompanyId(), headerIds)
@@ -335,8 +343,29 @@ public class InvTransactionService {
 
         return invTransactionRepo
                 .findByHeaderIds(context.getCompanyId(), headerIds)
+                .peek(inv -> applyBaseSnapshot(inv, snapshots.get(inv.getId())))
                 .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
                 .toList();
+    }
+
+    private Map<Long, InvTransaction> loadBaseSnapshots(
+            RequestContext context,
+            Set<Long> headerIds
+    ) {
+        return invTransactionRepo
+                .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds)
+                .stream()
+                .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
+    }
+
+    private void applyBaseSnapshot(InvTransactionDTO dto, InvTransaction entity) {
+        if (dto == null || entity == null) {
+            return;
+        }
+        dto.setBaseQuantity(entity.getBaseQuantity());
+        if (ObjectUtils.isNotEmpty(entity.getBaseUnit())) {
+            dto.setUnitBase(entity.getBaseUnit());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -436,65 +465,54 @@ public class InvTransactionService {
 
         enrichPutAwayProgress(context, list);
 
-        Set<String> siteCodes = list.stream()
-                .map(ItemTransactionResponseDTO::getSiteCode)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
-                .collect(Collectors.toSet());
-        list.stream().map(ItemTransactionResponseDTO::getToSiteCode)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
-                .forEach(siteCodes::add);
-
-        Set<String> warehouseCodes = list.stream()
-                .map(ItemTransactionResponseDTO::getWarehouseCode)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
-                .collect(Collectors.toSet());
-        list.stream().map(ItemTransactionResponseDTO::getToWarehouseCode)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
-                .forEach(warehouseCodes::add);
-
-        Set<String> locationCodes = list.stream()
-                .map(ItemTransactionResponseDTO::getLocationCode)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
-                .collect(Collectors.toSet());
-        list.stream().map(ItemTransactionResponseDTO::getToLocationCode)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
-                .forEach(locationCodes::add);
-
-        Map<String, SiteDTO> siteMap = new HashMap<>();
-        if (ObjectUtils.isNotEmpty(siteCodes)) {
-            siteMap.putAll(siteClient.getMapByCodes(context, siteCodes));
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> locationCodes = new HashSet<>();
+        for (ItemTransactionResponseDTO dto : list) {
+            addCodes(siteCodes, dto.getSiteCode(), dto.getToSiteCode());
+            addCodes(warehouseCodes, dto.getWarehouseCode(), dto.getToWarehouseCode());
+            addCodes(locationCodes, dto.getLocationCode(), dto.getToLocationCode());
         }
 
-        Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
-        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
-            warehouseMap.putAll(warehouseClient.getMapByCodes(context, warehouseCodes));
-        }
-
-        Map<String, WarehouseLocationDTO> locationMap = new HashMap<>();
-        if (ObjectUtils.isNotEmpty(locationCodes)) {
-            locationMap.putAll(warehouseLocationService.getByCodes(context, locationCodes));
-        }
+        Map<String, SiteDTO> siteMap = siteCodes.isEmpty()
+                ? Map.of() : siteClient.getMapByCodes(context, siteCodes);
+        Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
+                ? Map.of() : warehouseClient.getMapByCodes(context, warehouseCodes);
+        Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty()
+                ? Map.of() : warehouseLocationService.getByCodes(context, locationCodes);
 
         list.forEach(dto -> {
-            SiteDTO site = siteMap.get(dto.getSiteCode());
+            SiteDTO site = getByCode(siteMap, dto.getSiteCode());
             if (site != null) {
                 dto.setSiteName(site.getName());
             }
-            WarehouseDTO wh = warehouseMap.get(dto.getWarehouseCode());
+            WarehouseDTO wh = getByCode(warehouseMap, dto.getWarehouseCode());
             if (wh != null) {
                 dto.setWarehouseName(wh.getName());
             }
-            WarehouseLocationDTO loc = locationMap.get(dto.getLocationCode());
+            WarehouseLocationDTO loc = getByCode(locationMap, dto.getLocationCode());
             if (loc != null) {
                 dto.setLocationName(loc.getName());
             }
-            SiteDTO toSite = siteMap.get(dto.getToSiteCode());
+            SiteDTO toSite = getByCode(siteMap, dto.getToSiteCode());
             if (toSite != null) dto.setToSiteName(toSite.getName());
-            WarehouseDTO toWarehouse = warehouseMap.get(dto.getToWarehouseCode());
+            WarehouseDTO toWarehouse = getByCode(warehouseMap, dto.getToWarehouseCode());
             if (toWarehouse != null) dto.setToWarehouseName(toWarehouse.getName());
-            WarehouseLocationDTO toLocation = locationMap.get(dto.getToLocationCode());
+            WarehouseLocationDTO toLocation = getByCode(locationMap, dto.getToLocationCode());
             if (toLocation != null) dto.setToLocationName(toLocation.getName());
         });
+    }
+
+    private <T> T getByCode(Map<String, T> values, String code) {
+        return code == null ? null : values.get(code);
+    }
+
+    private void addCodes(Set<String> target, String... codes) {
+        for (String code : codes) {
+            if (org.apache.commons.lang3.StringUtils.isNotEmpty(code)) {
+                target.add(code);
+            }
+        }
     }
 
     private void enrichPutAwayProgress(

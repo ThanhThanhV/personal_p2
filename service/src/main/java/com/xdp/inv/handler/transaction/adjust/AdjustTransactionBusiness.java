@@ -72,6 +72,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        // Catalog lô thủ công chỉ dành cho GR; ADJ vẫn chọn LotMaster qua lotCode/lotMasterDTOs.
+        // Không để cờ Item do FE gửi kèm làm hỏng cả tạo mới lẫn cập nhật điều chỉnh.
+        record.setUseManualLot(false);
+        record.setSelectedLotCatalogId(null);
+        record.setSelectedLotCatalogCode(null);
+
         // co the lay configWarehouse tu record neu can
         String configWarehouse = "";
         Long id = record.getId();
@@ -153,9 +159,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
                 transaction.getPricingMethod());
 
-        if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity.compareTo(BigDecimal.ZERO) < 0) {
+        if (baseQuantity == null || baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+            return;
         }
 
         // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)

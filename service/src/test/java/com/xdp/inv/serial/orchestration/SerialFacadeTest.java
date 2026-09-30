@@ -6,6 +6,8 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.serial.handler.cancel_document.GISerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.cancel_document.GRSerialCancelDocumentHandler;
 import com.xdp.inv.serial.handler.import_data.SerialImportHandler;
+import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.serial.handler.transformation.SerialTransformationHandler;
 import com.xdp.inv.serial.support.SerialPolicySnapshotSupport;
 import com.xdp.lib.dto.RequestContext;
@@ -28,6 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 class SerialFacadeTest {
 
@@ -126,9 +129,69 @@ class SerialFacadeTest {
     }
 
     @Test
+    void importSerialLoiPhaiNhatExceptionDeRollbackToanBoImportChungTu() {
+        SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
+        SerialImportHandler importHandler = mock(SerialImportHandler.class);
+        SerialPolicySnapshotSupport policy = mock(SerialPolicySnapshotSupport.class);
+        SerialFacade facade = new SerialFacade(
+                dispatcher, importHandler, mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class),
+                mock(SerialTransformationHandler.class), policy);
+        ImportErrors errors = new ImportErrors();
+        errors.addRow(1L, "supplierSerialCode",
+                com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode
+                        .serial_validate_import_not_enough_quantity,
+                1, "PHONE-01", 2, 1);
+        when(importHandler.importData(any(), any()))
+                .thenReturn(ImportResult.errors(0, errors));
+
+        InvHeaderDTO header = dto(10L, BusinessType.GR.getValue(), "GR-PO");
+        header.setSerials(List.of(SerialDTO.builder()
+                .itemCode("PHONE-01")
+                .supplierSerialCode("SUP-001")
+                .build()));
+
+        assertThrows(BusinessException.class, () -> facade.create(
+                RequestContext.of(137L, "test"), header));
+        verify(importHandler).importData(any(), any());
+    }
+
+    @Test
+    void importSerialLoiTraImportResultChoFeKhongNemException() {
+        SerialOperationDispatcher dispatcher = mock(SerialOperationDispatcher.class);
+        SerialImportHandler importHandler = mock(SerialImportHandler.class);
+        SerialFacade facade = new SerialFacade(
+                dispatcher, importHandler, mock(GRSerialCancelDocumentHandler.class),
+                mock(GISerialCancelDocumentHandler.class),
+                mock(SerialTransformationHandler.class),
+                mock(SerialPolicySnapshotSupport.class));
+        ImportErrors errors = new ImportErrors();
+        errors.addRow(7L, "supplierSerialCode",
+                com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode
+                        .serial_validate_import_not_enough_quantity,
+                1, "ITEM-01", 2, 0);
+        when(importHandler.importData(any(), any()))
+                .thenReturn(ImportResult.errors(0, errors));
+
+        InvHeaderDTO header = dto(10L, BusinessType.GR.getValue(), "GR-PO");
+        header.setSerials(List.of(SerialDTO.builder()
+                .itemCode("ITEM-01")
+                .supplierSerialCode("SUP-001")
+                .build()));
+
+        ImportResult result = facade.createForImport(
+                RequestContext.of(137L, "test"), header);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getErrors()).isSameAs(errors);
+        verify(importHandler).importData(any(), any());
+    }
+
+    @Test
     void cacDauVaoCongKhaiDeuGiuBienTransaction() throws Exception {
         assertTransactional("create", RequestContext.class, InvHeader.class);
         assertTransactional("create", RequestContext.class, InvHeaderDTO.class);
+        assertTransactional("createForImport", RequestContext.class, InvHeaderDTO.class);
         assertTransactional("update", RequestContext.class, InvHeader.class);
         assertTransactional("cancel", RequestContext.class, InvHeader.class);
         assertTransactional("approve", RequestContext.class, InvHeaderDTO.class);

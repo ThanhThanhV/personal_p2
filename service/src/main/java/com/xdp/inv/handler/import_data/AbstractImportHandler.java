@@ -37,6 +37,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -268,6 +269,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     continue;
                 }
 
+                validateQuantityPolicy(context, transaction, response, errors);
+                if (errors.getTransactions().containsKey(transaction.getCheckId())) {
+                    hasTransactionError = true;
+                    continue;
+                }
+
                 // Xu ly nghiep vu Giao dich
                 processImportRecord(context, header, transaction, response, errors);
                 if (errors.getTransactions().containsKey(transaction.getCheckId())) {
@@ -294,7 +301,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // Luu du lieu
         saveBatchAll(context, headers, response);
 
-        createSerialDrafts(context, headers);
+        ImportErrors serialErrors = createSerialDrafts(context, headers);
+        if (serialErrors.hasError()) {
+            // Serial loi phai rollback cung header/transaction/lot nhung van tra message cho FE.
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            errors.merge(serialErrors);
+            return ImportResult.errors(successCount, errors);
+        }
 
         return ImportResult.success(successCount);
     }
@@ -303,8 +316,21 @@ public abstract class AbstractImportHandler implements ImportHandler {
      * Header, transaction, lot va serial cung nam trong transaction cua InvHeaderService#importData.
      * SerialFacade tu dinh tuyen GR/GI/TRANSFER; loai khong ho tro duoc bo qua an toan.
      */
-    protected void createSerialDrafts(RequestContext context, List<InvHeaderDTO> headers) {
-        headers.forEach(header -> serialFacade.create(context, header));
+    protected ImportErrors createSerialDrafts(RequestContext context, List<InvHeaderDTO> headers) {
+        ImportErrors errors = new ImportErrors();
+        headers.forEach(header -> {
+            try {
+                ImportResult result = serialFacade.createForImport(context, header);
+                if (result != null && !result.isSuccess() && result.getErrors() != null) {
+                    errors.merge(result.getErrors());
+                }
+            } catch (RuntimeException exception) {
+                Long headerId = header == null ? null
+                        : (header.getCheckId() != null ? header.getCheckId() : header.getId());
+                errors.addHeaderText(headerId, "serial", exception.getMessage());
+            }
+        });
+        return errors;
     }
 
     public void initHeader(RequestContext context, InvHeaderDTO header) {
@@ -409,6 +435,28 @@ public abstract class AbstractImportHandler implements ImportHandler {
             RefTransactionResponse response, ImportErrors errors
     ) {
         processBusinessTransaction(context, header, (InvTransactionDTO) record, response, errors);
+    }
+
+    private void validateQuantityPolicy(
+            RequestContext context,
+            BaseTransactionDTO record,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        if (record.getQuantity() == null || record.getQuantity().compareTo(BigDecimal.ZERO) == 0
+                || record.getUnit() == null) {
+            return;
+        }
+        ItemDTO item = response.getItemDTOMap().get(record.getItemCode());
+        if (item == null || item.getUnit() == null) {
+            return;
+        }
+        try {
+            record.setBaseQuantity(itemExchangeService.convertQuantity(
+                    item.getId(), record.getUnit(), item.getUnit(), record.getQuantity(), item));
+        } catch (BusinessException exception) {
+            errors.addTransactionText(record.getCheckId(), "quantity", exception.getMessage());
+        }
     }
 
     protected void storeImportRecord(RefTransactionResponse response, BaseTransactionDTO record) {
@@ -877,17 +925,23 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setItemCode(itemDTO.getCode());
         transaction.setPricingMethod(itemDTO.getPricingMethod());
         transaction.setStandardCost(itemDTO.getStandardCost());
-        transaction.setUnitBase(itemDTO.getUnit());
-
         if (ObjectUtils.isEmpty(itemDTO.getUnit())) {
             errors.addTransaction(checkId, "unit",
                     ValidationCode.item_validate_not_found_unit_base);
             return;
         }
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(itemDTO.getUnit());
+        transaction.setUnitBase(baseUnit);
+        // Import la luong nhap noi bo nen unit null duoc mac dinh theo don vi
+        // goc cua Item. Khong ap dung fallback nay cho sync lien service vi sync
+        // phai bat loi khi he thong nguon khong gui don vi giao dich.
+        if (transaction.getUnit() == null) {
+            transaction.setUnit(baseUnit);
+        }
 
         // Don vi tinh
         Set<String> units = new HashSet<>();
-        units.add(CodeValidator.normalizeUnit(itemDTO.getUnit()));
+        units.add(baseUnit);
 
         List<ItemExchangeDTO> exchanges = itemDTO.getExchanges();
         if (ObjectUtils.isNotEmpty(exchanges)) {

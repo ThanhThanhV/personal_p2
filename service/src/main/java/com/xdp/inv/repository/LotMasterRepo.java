@@ -149,21 +149,26 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT
                 item.pricingMethod AS pricingMethod,
+                lot.itemId AS itemId,
                 item.code AS itemCode,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.locationId AS locationId,
+                location.pathCode AS locationPath,
                 lot.available AS available,
                 warehouse.code AS warehouseCode,
                 lot.unit AS unit,
                 site.code AS siteCode,
-                lot.transCode AS transCode,
+                lot.transType AS transType,
                 location.code AS locationCode,
                 lot.locationType AS locationType,
                 lot.type AS type,
                 lot.unitCost AS unitCost
             FROM LotMaster lot
-                INNER JOIN Item item ON lot.itemId = item.id
-                INNER JOIN Site site ON lot.siteId = site.id
-                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id
-                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id
+                INNER JOIN Item item ON lot.itemId = item.id AND item.companyId = lot.companyId
+                INNER JOIN Site site ON lot.siteId = site.id AND site.companyId = lot.companyId
+                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id AND warehouse.companyId = lot.companyId
+                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id AND location.companyId = lot.companyId
             WHERE lot.companyId = :companyId
               AND site.code = :siteCode
               AND warehouse.code = :warehouseCode
@@ -178,22 +183,27 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("""
             SELECT
+                lot.itemId AS itemId,
                 item.code AS itemCode,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.locationId AS locationId,
+                location.pathCode AS locationPath,
                 item.pricingMethod AS pricingMethod,
                 lot.available AS available,
                 warehouse.code AS warehouseCode,
                 lot.unit AS unit,
                 site.code AS siteCode,
-                lot.transCode AS transCode,
+                lot.transType AS transType,
                 location.code AS locationCode,
                 lot.locationType AS locationType,
                 lot.type AS type,
                 lot.unitCost AS unitCost
             FROM LotMaster lot
-                INNER JOIN Item item ON lot.itemId = item.id
-                INNER JOIN Site site ON lot.siteId = site.id
-                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id
-                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id
+                INNER JOIN Item item ON lot.itemId = item.id AND item.companyId = lot.companyId
+                INNER JOIN Site site ON lot.siteId = site.id AND site.companyId = lot.companyId
+                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id AND warehouse.companyId = lot.companyId
+                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id AND location.companyId = lot.companyId
             WHERE lot.companyId = :companyId
               AND site.code = :siteCode
               AND warehouse.code = :warehouseCode
@@ -664,6 +674,23 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("locationId") Long locationId,
             @Param("status") Integer status
     );
+
+    /** Quyền đọc giống search: admin, member READ_GROUP hoặc chủ lô/system READ_ONLY. */
+    @Query(value = """
+            SELECT lot.id FROM {h-schema}lot_master lot
+            WHERE lot.company_id = :cid AND lot.id IN (:ids)
+              AND EXISTS (
+                  SELECT 1 FROM {h-schema}involve i
+                  JOIN {h-schema}site s ON s.id = i.entity_id AND s.company_id = :cid
+                  WHERE i.company_id = :cid AND i.entity = 'Site'
+                    AND i.involve_id = :uid AND s.id = lot.site_id
+                    AND (i.role = 'admin' OR (i.role = 'member'
+                        AND (s.permission = 'READ_GROUP' OR (s.permission = 'READ_ONLY'
+                            AND (lot.create_by = :uid OR lot.create_by = 'system')))))
+              )
+            """, nativeQuery = true)
+    Set<Long> findReadableTransferLotIds(@Param("cid") Long cid, @Param("uid") String uid,
+                                        @Param("ids") Set<Long> ids);
 
     /** Đọc các lô khả dụng cho một chunk nguồn TRANSFER, không khóa repository. */
     @Query("""
