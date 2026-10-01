@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.LotCatalogRequest;
+import com.xdp.inv.dto.request.LotCatalogEligibleRequest;
 import com.xdp.inv.dto.request.LotExpiryAmendmentRequest;
 import com.xdp.inv.dto.response.EligibleLotCatalogResponse;
 import com.xdp.inv.dto.response.LotCatalogResponse;
@@ -150,11 +151,15 @@ public class LotCatalogController {
         }
     }
 
-    @GetMapping("/eligible")
+    @PostMapping("/eligible")
     @Operation(summary = "Lấy các mã lô được phép chọn cho một dòng nhập kho",
             description = "Chỉ trả dữ liệu khi Item đang bật useManualLot. Không truyền locationId: UNUSED/MATCHED "
                     + "theo khóa Item–Site–Warehouse. Có locationId: UNUSED/MATCHED theo khóa độc lập "
                     + "Item–Site–Warehouse–Location; không kế thừa binding cấp Warehouse.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    description = "Điều kiện tra cứu; businessTime là Instant ISO-8601, ví dụ 2026-09-15T08:30:00Z",
+                    content = @Content(schema = @Schema(implementation = LotCatalogEligibleRequest.class))),
             responses = @ApiResponse(responseCode = "200", description = "Danh sách lô hợp lệ",
                     content = @Content(array = @ArraySchema(
                             schema = @Schema(implementation = EligibleLotCatalogResponse.class)))))
@@ -162,17 +167,11 @@ public class LotCatalogController {
     public ResponseEntity<?> eligible(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "ID Item", required = true) @RequestParam Long itemId,
-            @Parameter(description = "ID Site", required = true) @RequestParam Long siteId,
-            @Parameter(description = "ID Warehouse", required = true) @RequestParam Long warehouseId,
-            @Parameter(description = "ID Location tùy chọn. Có giá trị thì kết quả phân biệt khớp cấp Warehouse/Location")
-            @RequestParam(required = false) Long locationId,
-            @Parameter(description = "Thời điểm nghiệp vụ dùng kiểm tra [validFrom, validTo)",
-                    example = "2026-09-15T08:30:00Z", required = true)
-            @RequestParam Instant businessTime) {
+            @Valid @RequestBody LotCatalogEligibleRequest request) {
         try {
             return ResponseUtils.handlerSuccess(service.eligible(
-                    RequestContext.of(cid, uid), itemId, siteId, warehouseId, locationId, businessTime));
+                    RequestContext.of(cid, uid), request.itemId(), request.siteId(), request.warehouseId(),
+                    request.locationId(), request.businessTime()));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
