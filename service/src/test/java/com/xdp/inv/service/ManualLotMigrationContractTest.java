@@ -36,13 +36,13 @@ class ManualLotMigrationContractTest {
     }
 
     @Test
-    void lotBindingReferencesItemByTenantScopedKey() throws IOException {
+    void lotBindingLeavesCrossTableRelationsToApplicationCode() throws IOException {
         String sql = Files.readString(FOUNDATION);
 
         assertThat(sql)
-                .contains("FOREIGN KEY (company_id, item_id)")
-                .contains("REFERENCES scm_inv_service.item(company_id, id)")
-                .doesNotContain("FOREIGN KEY (item_id) REFERENCES scm_inv_service.item(id)");
+                .doesNotContain("FOREIGN KEY")
+                .doesNotContain("REFERENCES scm_inv_service.item(company_id, id)")
+                .doesNotContain("REFERENCES scm_inv_service.lot_catalog(id)");
     }
 
     @Test
@@ -50,11 +50,9 @@ class ManualLotMigrationContractTest {
         String sql = Files.readString(FOUNDATION);
 
         assertThat(sql)
-                .contains("lot_catalog_status_chk")
-                .contains("lot_catalog_code_format_chk")
+                .doesNotContain("CONSTRAINT")
+                .doesNotContain("CHECK")
                 .contains("lot_binding_uq_catalog_scope")
-                .contains("WAREHOUSE' AND location_id IS NULL")
-                .contains("LOCATION' AND location_id IS NOT NULL")
                 .doesNotContain("parent_binding_id")
                 .doesNotContain("lot_catalog_state_chk")
                 .doesNotContain("lot_binding_uq_warehouse")

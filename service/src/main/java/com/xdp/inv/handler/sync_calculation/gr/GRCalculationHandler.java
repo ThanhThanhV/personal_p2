@@ -251,6 +251,7 @@ public class GRCalculationHandler
         List<LotMasterDTO> receiptLotMovements = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
         Map<Long, LotMasterDTO> manualMastersByBinding = new LinkedHashMap<>();
+        Map<Long, ManualLotReceiptResolver.PendingBinding> manualBindingsByCatalog = new LinkedHashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -357,7 +358,7 @@ public class GRCalculationHandler
             LotMasterDTO previousLot = null;
             if (manualLot) {
                 ManualLotReceiptResolver.ResolvedReceipt resolved = manualLotReceiptResolver.resolve(
-                        context, header, calculationTransaction, lotMasterDTO, manualMastersByBinding);
+                        context, header, calculationTransaction, lotMasterDTO, manualMastersByBinding, manualBindingsByCatalog);
                 persistedLot = resolved.master();
                 previousLot = resolved.previous();
                 lotMasterDTO = resolved.movement();
@@ -401,6 +402,7 @@ public class GRCalculationHandler
         // Mỗi binding MANUAL chỉ ghi một trạng thái cuối của LotMaster, kể cả khi
         // trong cùng phiếu có nhiều dòng cùng mã lô.
         processLotMasters.addAll(manualMastersByBinding.values());
+        result.setLotBindings(new ArrayList<>(manualBindingsByCatalog.values()));
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
