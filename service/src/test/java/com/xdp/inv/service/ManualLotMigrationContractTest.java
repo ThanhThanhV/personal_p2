@@ -21,15 +21,31 @@ class ManualLotMigrationContractTest {
     private static final Path FOUNDATION = Path.of(
             "src/main/resources/db/migration/"
                     + "V20260915_01__add_manual_lot_catalog_foundation.sql");
+    private static final Path ADJUSTMENT_FIX = Path.of(
+            "src/main/resources/db/migration/"
+                    + "V20260929_01__remove_global_manual_lot_selection_check.sql");
+    private static final Path HARDENING = Path.of(
+            "src/main/resources/db/migration/"
+                    + "V20261001_01__harden_manual_lot_schema_without_foreign_keys.sql");
 
     @Test
-    void lotBindingReferencesItemByTenantScopedKey() throws IOException {
+    void adjustmentMigrationRemovesOnlyGlobalManualLotCheck() throws IOException {
+        String sql = Files.readString(ADJUSTMENT_FIX);
+
+        assertThat(sql)
+                .contains("DROP CONSTRAINT IF EXISTS inv_transaction_manual_lot_selection_chk")
+                .doesNotContain("inv_transaction_selected_lot_catalog_fk")
+                .doesNotContain("DROP COLUMN");
+    }
+
+    @Test
+    void lotBindingLeavesCrossTableRelationsToApplicationCode() throws IOException {
         String sql = Files.readString(FOUNDATION);
 
         assertThat(sql)
-                .contains("FOREIGN KEY (company_id, item_id)")
-                .contains("REFERENCES scm_inv_service.item(company_id, id)")
-                .doesNotContain("FOREIGN KEY (item_id) REFERENCES scm_inv_service.item(id)");
+                .doesNotContain("FOREIGN KEY")
+                .doesNotContain("REFERENCES scm_inv_service.item(company_id, id)")
+                .doesNotContain("REFERENCES scm_inv_service.lot_catalog(id)");
     }
 
     @Test
@@ -37,11 +53,9 @@ class ManualLotMigrationContractTest {
         String sql = Files.readString(FOUNDATION);
 
         assertThat(sql)
-                .contains("lot_catalog_status_chk")
-                .contains("lot_catalog_code_format_chk")
+                .doesNotContain("CONSTRAINT")
+                .doesNotContain("CHECK")
                 .contains("lot_binding_uq_catalog_scope")
-                .contains("WAREHOUSE' AND location_id IS NULL")
-                .contains("LOCATION' AND location_id IS NOT NULL")
                 .doesNotContain("parent_binding_id")
                 .doesNotContain("lot_catalog_state_chk")
                 .doesNotContain("lot_binding_uq_warehouse")
@@ -57,6 +71,7 @@ class ManualLotMigrationContractTest {
     @Test
     void migrationIndexesAreDeclaredByTheirEntities() throws IOException {
         String sql = Files.readString(FOUNDATION);
+        String hardeningSql = Files.readString(HARDENING);
         Set<String> entityIndexes = Set.of(
                 LotCatalog.class, LotBinding.class, InvTransaction.class, LotMaster.class)
                 .stream()
@@ -76,6 +91,6 @@ class ManualLotMigrationContractTest {
                 .filter(index -> index.contains("lot_catalog")
                         || index.contains("lot_binding")
                         || index.contains("manual_binding"))
-                .forEach(index -> assertThat(sql).contains(index));
+                .forEach(index -> assertThat(sql + hardeningSql).contains(index));
     }
 }

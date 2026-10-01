@@ -9,6 +9,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -68,6 +69,18 @@ public class SyncTransactionService {
         Map<String, Object> result = new HashMap<>();
         boolean hasError = false;
         try {
+            // GR-PO có thể đi thẳng qua handler.sync, không qua migration service.
+            // Chặn trước khi GrSyncHandler copy header/tính tồn để duplicate không chạy sâu.
+            if (type == TransactionType.GR_PO) {
+                String application = ApplicationConstants.Application.scm_po_service.getValue();
+                boolean exists = invHeaderRepo.findByCompanyIdAndApplicationAndCode(
+                        context.getCompanyId(), application, headerDTO.getCode()).isPresent();
+                if (exists) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_exists_code,
+                            headerDTO.getCode());
+                }
+            }
             log.info("---> [B2] → gọi {}.processSync() ...", syncHandler.getClass().getSimpleName());
             result = syncHandler.processSync(context, headerDTO, payload.getJsonArray("transactions"));
             log.info("---> [B2] → processSync() DONE status={}", result != null ? result.get("status") : "null");

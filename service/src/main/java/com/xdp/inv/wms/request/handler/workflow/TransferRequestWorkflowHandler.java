@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 
-/** Workflow riêng của yêu cầu điều chuyển REQ-TRN. */
+/** Workflow riêng của yêu cầu điều chuyển REQ-TRANSFER. */
 @Component
 @Order(80)
 @RequiredArgsConstructor
@@ -31,13 +31,13 @@ public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
     @Override
     public boolean supports(WmsRequestHeader header) {
         return header != null
-                && ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                && ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode()
                 .equalsIgnoreCase(header.getType());
     }
 
     @Override
     public String getWorkflowRootType(WmsRequestHeader header) {
-        return ApplicationConstants.WmsRequestType.REQ_TRN.getCode();
+        return ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode();
     }
 
     @Override
@@ -64,7 +64,7 @@ public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
             );
         }
 
-        // REQ-TRN giữ tồn nguồn ngay khi gửi duyệt để các chứng từ khác không dùng trùng.
+        // REQ-TRANSFER giữ tồn nguồn ngay khi gửi duyệt để các chứng từ khác không dùng trùng.
         transferExecutionService.reserve(context, header);
     }
 

@@ -6,6 +6,8 @@ import com.xdp.inv.migrate.dto.gr.GrAdjustRowRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 
 import com.xdp.inv.service.AccountUsageValidator;
+import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
@@ -42,18 +44,20 @@ class GrPoMigrationServiceTest {
 
     private GrPoMigrationService service;
     private NamedParameterJdbcTemplate jdbcTemplate;
+    private LogSyncDataService logSyncDataService;
     private Method validateBusiness;
     private Map<Long, Object> itemMap;
 
     @BeforeEach
     void setUp() throws Exception {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
+        logSyncDataService = mock(LogSyncDataService.class);
         service = new GrPoMigrationService(
                 jdbcTemplate,
                 mock(ExecuteErpMdService.class),
                 mock(PoReceivingBalanceService.class),
                 mock(RedisLockService.class),
-                mock(AccountUsageValidator.class));
+                mock(AccountUsageValidator.class), logSyncDataService);
         setField(service, "poSchema", "scm_po_service");
 
         validateBusiness = GrPoMigrationService.class.getDeclaredMethod(
@@ -69,6 +73,31 @@ class GrPoMigrationServiceTest {
         setField(itemMeta, "unit", "EA");
         setField(itemMeta, "accountId", "1561");
         itemMap = Map.of(10L, itemMeta);
+    }
+
+    @Test
+    void blocksDuplicateSourceHeadersAndPersistsDetailedFailureLog() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        String code = "GR-PO-2026-09-30-000004";
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> service.validateUniqueSourceHeaders(context, List.of(
+                        Map.of("id", 1L, "code", code), Map.of("id", 2L, "code", code))));
+        assertTrue(failure.getMessage().contains("source_header_ids=[1, 2]"));
+        ArgumentCaptor<LogSyncData> log = ArgumentCaptor.forClass(LogSyncData.class);
+        verify(logSyncDataService).saveLog(log.capture());
+        assertEquals(code, log.getValue().getCode());
+        assertEquals(137L, log.getValue().getCompanyId());
+        assertEquals("GR-PO", log.getValue().getType());
+        assertEquals("FAILED", log.getValue().getState());
+        assertTrue(log.getValue().getMessageError().contains("application=scm-po-service"));
+        org.mockito.Mockito.verifyNoInteractions(jdbcTemplate);
+    }
+
+    @Test
+    void acceptsDistinctSourceCodesWithoutFailureLogs() {
+        service.validateUniqueSourceHeaders(RequestContext.of(137L, "tester"), List.of(
+                Map.of("id", 1L, "code", "GR-01"), Map.of("id", 2L, "code", "GR-02")));
+        org.mockito.Mockito.verifyNoInteractions(logSyncDataService, jdbcTemplate);
     }
 
     @Test
@@ -297,7 +326,7 @@ class GrPoMigrationServiceTest {
         assertTrue(sql.getValue().contains("ih.company_id = gh.company_id"));
         assertTrue(sql.getValue().contains("ih.code = gh.code"));
         assertFalse(sql.getValue().contains("is_synced"));
-        assertFalse(sql.getValue().contains("ih.application"));
+        assertTrue(sql.getValue().contains("ih.application"));
     }
 
     @Test

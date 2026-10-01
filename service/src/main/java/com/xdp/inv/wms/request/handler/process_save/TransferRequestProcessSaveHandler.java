@@ -24,7 +24,7 @@ import java.util.Objects;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 /**
- * Kiểm tra dữ liệu khi lưu yêu cầu điều chuyển REQ-TRN.
+ * Kiểm tra dữ liệu khi lưu yêu cầu điều chuyển REQ-TRANSFER.
  *
  * <p>Mỗi dòng là một cặp nguyên tử nguồn -> đích. Không tách thành hai dòng
  * và không ghép các dòng theo vật tư.</p>
@@ -34,7 +34,7 @@ public class TransferRequestProcessSaveHandler extends AbstractWmsRequestProcess
 
     @Override
     public boolean supports(String requestType) {
-        return ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+        return ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode()
                 .equalsIgnoreCase(requestType);
     }
 
@@ -112,6 +112,21 @@ public class TransferRequestProcessSaveHandler extends AbstractWmsRequestProcess
             );
         }
 
+        ItemDTO item = line.getItemId() != null
+                ? reference.getItemMap().get(line.getItemId())
+                : reference.getItemCodeMap().get(line.getItemCode());
+        boolean lotSelected = line.getLotId() != null
+                || StringUtils.isNotBlank(line.getLotCode());
+        // Request có thể giữ bucket nguồn; TRANSFER V2 mới chốt lot thực tế.
+        // Item không quản lý lot không được gắn một lot đích danh giả.
+        if (!lotSelected) {
+            return;
+        }
+        if (item != null && !Boolean.TRUE.equals(item.getLotManaged())) {
+            addError(messages, lineId, "lotCode",
+                    ApplicationConstants.ValidationCode.wms_transfer_request_validate_source_lot_scope);
+            return;
+        }
         LotMaster sourceLot = resolveSourceLot(line, reference);
         if (sourceLot == null) {
             addError(

@@ -98,8 +98,8 @@ class TransferRequestWorkflowHandlerTest {
         return WmsRequestHeader.builder()
                 .id(100L)
                 .companyId(1L)
-                .code("REQ-TRN-001")
-                .type(ApplicationConstants.WmsRequestType.REQ_TRN.getCode())
+                .code("REQ-TRANSFER-001")
+                .type(ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode())
                 .status(status)
                 .build();
     }
@@ -109,7 +109,7 @@ class TransferRequestWorkflowHandlerTest {
                 .id(101L)
                 .companyId(1L)
                 .headerId(100L)
-                .headerCode("REQ-TRN-001")
+                .headerCode("REQ-TRANSFER-001")
                 .itemId(10L)
                 .siteId(20L)
                 .warehouseId(30L)

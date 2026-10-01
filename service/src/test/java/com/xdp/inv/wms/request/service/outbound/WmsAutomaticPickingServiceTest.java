@@ -55,6 +55,7 @@ class WmsAutomaticPickingServiceTest {
     void createsPickingForAutoCreateOutboundApproval() {
         when(configService.getWmsConfig(context, null, request.getCreateDate()))
                 .thenReturn(TenantWmsConfig.builder()
+                        .enableWarehouseLogistics(true)
                         .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                         .build());
         when(taskServiceProvider.getObject()).thenReturn(taskService);
@@ -68,6 +69,7 @@ class WmsAutomaticPickingServiceTest {
     void leavesPickingManualWhenConfigured() {
         when(configService.getWmsConfig(context, null, request.getCreateDate()))
                 .thenReturn(TenantWmsConfig.builder()
+                        .enableWarehouseLogistics(true)
                         .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.MANUAL.getCode())
                         .build());
 
@@ -78,9 +80,23 @@ class WmsAutomaticPickingServiceTest {
     }
 
     @Test
+    void doesNotCreatePickingWhenWarehouseLogisticsIsDisabled() {
+        when(configService.getWmsConfig(context, null, request.getCreateDate()))
+                .thenReturn(TenantWmsConfig.builder()
+                        .enableWarehouseLogistics(false)
+                        .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
+                        .build());
+
+        service.ensureAfterApproval(context, request);
+
+        verifyNoInteractions(taskServiceProvider, taskService);
+    }
+
+    @Test
     void propagatesAutoCreateFailureSoApproveCannotReturnFalseSuccess() {
         when(configService.getWmsConfig(context, null, request.getCreateDate()))
                 .thenReturn(TenantWmsConfig.builder()
+                        .enableWarehouseLogistics(true)
                         .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                         .build());
         when(taskServiceProvider.getObject()).thenReturn(taskService);

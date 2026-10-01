@@ -38,7 +38,10 @@ public class WmsAutomaticPickingService {
                 approved.getWmsConfigData(),
                 approved.getCreateDate()
         );
+        // REQ-GI vẫn giữ tồn khi tắt Warehouse Logistics, nhưng GI sẽ claim
+        // trực tiếp allocation của request. Không được sinh task Picking ở nhánh này.
         boolean autoCreate = config != null
+                && config.isEnableWarehouseLogistics()
                 && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
                 .equals(config.getPickingCreationMode());
         if (!autoCreate) {

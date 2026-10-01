@@ -675,6 +675,23 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status
     );
 
+    /** Quyền đọc giống search: admin, member READ_GROUP hoặc chủ lô/system READ_ONLY. */
+    @Query(value = """
+            SELECT lot.id FROM {h-schema}lot_master lot
+            WHERE lot.company_id = :cid AND lot.id IN (:ids)
+              AND EXISTS (
+                  SELECT 1 FROM {h-schema}involve i
+                  JOIN {h-schema}site s ON s.id = i.entity_id AND s.company_id = :cid
+                  WHERE i.company_id = :cid AND i.entity = 'Site'
+                    AND i.involve_id = :uid AND s.id = lot.site_id
+                    AND (i.role = 'admin' OR (i.role = 'member'
+                        AND (s.permission = 'READ_GROUP' OR (s.permission = 'READ_ONLY'
+                            AND (lot.create_by = :uid OR lot.create_by = 'system')))))
+              )
+            """, nativeQuery = true)
+    Set<Long> findReadableTransferLotIds(@Param("cid") Long cid, @Param("uid") String uid,
+                                        @Param("ids") Set<Long> ids);
+
     /** Đọc các lô khả dụng cho một chunk nguồn TRANSFER, không khóa repository. */
     @Query("""
             SELECT lot

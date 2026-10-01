@@ -133,6 +133,7 @@ public class TransferSourceAvailabilityService {
         List<TransferSourceCandidateResponse> candidates =
                 itemWarehouseRepo.findTransferSourceCandidates(
                         companyId,
+                        context.getRequester(),
                         selectedItem == null ? null : selectedItem.getId(),
                         selectedSite == null ? null : selectedSite.getId(),
                         selectedWarehouse == null ? null : selectedWarehouse.getId(),
@@ -153,7 +154,7 @@ public class TransferSourceAvailabilityService {
                         .unit(request.getUnit())
                         .build())
                 .toList();
-        return getAvailabilities(context, exactRequests);
+        return exactRequests.stream().map(row -> getAvailability(context, row, true)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -270,6 +271,12 @@ public class TransferSourceAvailabilityService {
             RequestContext context,
             TransferSourceAvailabilityRequest request
     ) {
+        return getAvailability(context, request, false);
+    }
+
+    private TransferSourceAvailabilityResponse getAvailability(
+            RequestContext context, TransferSourceAvailabilityRequest request, boolean filterReadPermission
+    ) {
         if (context == null || request == null
                 || !hasReference(request.getItemCode(), request.getItemId())
                 || (!hasReference(request.getWarehouseCode(), request.getWarehouseId())
@@ -328,12 +335,21 @@ public class TransferSourceAvailabilityService {
                 .filter(lot -> LotService.isNotExpired(lot.getExpiredDate(), businessTime))
                 .toList();
         lots = TransferV2TransactionBusiness.sort(lots, item.getPricingMethod());
+        Set<Long> sourceLotIds = lots.stream().map(LotMaster::getId).collect(Collectors.toSet());
 
-        Set<Long> lotIds = lots.stream().map(LotMaster::getId).collect(Collectors.toSet());
-        Map<Long, BigDecimal> pendingByLot = lotIds.isEmpty()
+        // Filter before totals/pending and response mapping: hidden lots must not
+        // leak through either the list or its aggregated availability.
+        if (filterReadPermission && !lots.isEmpty()) {
+            Set<Long> readableIds = lotMasterRepo.findReadableTransferLotIds(
+                    companyId, context.getRequester(),
+                    lots.stream().map(LotMaster::getId).collect(Collectors.toSet()));
+            lots = lots.stream().filter(lot -> readableIds.contains(lot.getId())).toList();
+        }
+
+        Map<Long, BigDecimal> pendingByLot = sourceLotIds.isEmpty()
                 ? Map.of()
                 : lotTransactionRepo.sumPendingQuantities(
-                        companyId, lotIds,
+                        companyId, sourceLotIds,
                         request.getInvHeaderId() == null ? 0L : request.getInvHeaderId())
                 .stream()
                 .collect(Collectors.toMap(
@@ -375,7 +391,10 @@ public class TransferSourceAvailabilityService {
         BigDecimal warehouseHeldBase = warehouseOnHandBase
                 .subtract(warehouseAvailableBase).max(BigDecimal.ZERO);
         BigDecimal warehouseAvailableAfterPendingBase = warehouseAvailableBase
-                .subtract(pendingTransferBase).max(BigDecimal.ZERO);
+                // Kho van bi rang buoc boi pending cua ca lo an; quyen doc
+                // khong duoc lam tang luong co the dieu chuyen cua bucket.
+                .subtract(pendingByLot.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
+                .max(BigDecimal.ZERO);
         BigDecimal transferableAvailableBase = lotAvailableBase.min(warehouseAvailableAfterPendingBase);
 
         List<String> units = availableUnits(itemDTO, baseUnit);

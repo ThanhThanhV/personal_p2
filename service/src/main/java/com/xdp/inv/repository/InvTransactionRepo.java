@@ -1387,7 +1387,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                   AND header.transDate >= :fromDate
                   AND header.transDate < :toDate
                   AND header.transaction = :type
-                  AND c.itemType = 'item'
+                  AND it.pricingMethod = :pricingMethod
+                  AND c.itemType <> 'service'
                   AND NOT EXISTS (
                       SELECT 1
                       FROM InvHeader cancelHeader
@@ -1401,7 +1402,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
-            @Param("type") String type
+            @Param("type") String type,
+            @Param("pricingMethod") String pricingMethod
+
     );
 
 }
