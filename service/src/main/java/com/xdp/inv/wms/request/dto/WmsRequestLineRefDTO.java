@@ -27,6 +27,8 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     ) {
         return WmsRequestLineRefDTO.builder()
                 .id(source.getId())
+                .prdOrdId(source.getPrdOrdId())
+                .prdOrdCode(source.getPrdOrdCode())
                 .itemId(source.getItemId())
                 .itemCode(source.getItemCode())
                 .itemName(source.getItemName())
@@ -137,6 +139,8 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
         dto.setInventoryLocationCode(sourceLocation != null ? sourceLocation.getCode() : null);
         dto.setInventoryLocationName(sourceLocation != null ? sourceLocation.getName() : null);
         dto.setLotId(source.getLotId());
+        dto.setPrdOrdId(source.getPrdOrdId());
+        dto.setPrdOrdCode(source.getPrdOrdCode());
         return dto;
     }
 
@@ -208,6 +212,12 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     @Schema(description = "Source planning line ID", example = "10023000492")
     Long id;
+
+    @Schema(description = "ID lệnh sản xuất gắn với dòng yêu cầu/giao dịch kho", example = "677118891727616")
+    Long prdOrdId;
+
+    @Schema(description = "Mã lệnh sản xuất snapshot", example = "PRO-2026-08-000060")
+    String prdOrdCode;
 
     @Schema(description = "Item quản lý lot; trả về ở dòng REQ-TRANSFER để Web/Mobile chọn cách quét", example = "true")
     Boolean lotManaged;

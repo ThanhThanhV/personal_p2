@@ -35,6 +35,7 @@ public class SharedInvHeaderAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
+    @Deprecated(since = "2026-09", forRemoval = true)
     public List<GrProdReceiptLineDTO> getGrProdReceipts(RequestContext context, GrProdReceiptSearch search) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
@@ -46,6 +47,7 @@ public class SharedInvHeaderAPI extends XDPAbstractApiClient {
         );
     }
 
+    @Deprecated(since = "2026-09", forRemoval = true)
     public List<GiProdIssueLineDTO> getGiProdIssues(RequestContext context, GiProdIssueSearch search) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)

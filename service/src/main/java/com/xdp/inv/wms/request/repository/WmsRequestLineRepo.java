@@ -27,6 +27,8 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
             SELECT DISTINCT line.id AS id,
                    line.headerId AS headerId,
                    line.headerCode AS headerCode,
+                   line.prdOrdId AS prdOrdId,
+                   line.prdOrdCode AS prdOrdCode,
                    line.itemId AS itemId,
                    item.code AS itemCode,
                    item.name AS itemName,

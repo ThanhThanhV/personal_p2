@@ -298,6 +298,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
             return ImportResult.errors(successCount, errors);
         }
 
+        // Hook doi soat nghiep vu toan batch sau khi da resolve ID va base quantity.
+        validatePreparedBatch(context, headers, response, errors);
+        if (errors.hasError()) {
+            return ImportResult.errors(successCount, errors);
+        }
+
         // Luu du lieu
         saveBatchAll(context, headers, response);
 
@@ -417,6 +423,17 @@ public abstract class AbstractImportHandler implements ImportHandler {
         return getType().name().equalsIgnoreCase(transactionType);
     }
 
+    /**
+     * Kiem tra loai nghiep vu day du tu Master Data truoc khi route import.
+     *
+     * <p>Mac dinh giu tuong thich voi cac handler cu theo nhom GR/GI. Handler
+     * chuyen biet co the override de yeu cau dung chinh xac subtype, vi du
+     * GI-MATERIAL khong duoc nhan nham transCode cua GI-SO.</p>
+     */
+    protected boolean supportsImportTransType(String transType, String transactionType) {
+        return supportsImportTransaction(transactionType);
+    }
+
     protected void initImportRecord(
             RequestContext context, InvHeaderDTO header, BaseTransactionDTO record
     ) {
@@ -472,6 +489,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
             ImportErrors errors
     ) {
         throw new UnsupportedOperationException("Import record processor is not configured");
+    }
+
+    protected void validatePreparedBatch(
+            RequestContext context,
+            List<InvHeaderDTO> headers,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        // Mac dinh khong co doi soat toan batch.
     }
 
     /**
@@ -789,7 +815,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                   ? transType
                                   : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
 
-        if (!supportsImportTransaction(transactionType)) {
+        if (!supportsImportTransType(transType, transactionType)) {
             errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_equals_transaction);
             return;
         }

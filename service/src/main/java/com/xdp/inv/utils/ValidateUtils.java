@@ -255,7 +255,7 @@ public class ValidateUtils {
                             && Objects.equals(requestedWarehouseDTO.getCode(), locationWarehouseDTO.getCode()));
             if (!sameWarehouse) {
                 handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                        ApplicationConstants.ValidationCode.invalid_request);
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
                 return;
             }
         }
@@ -361,11 +361,19 @@ public class ValidateUtils {
                 (locationDTO.getWarehouseId() != null && warehouseDTO.getId() != null
                         && Objects.equals(locationDTO.getWarehouseId(), warehouseDTO.getId()))
                 || Objects.equals(locationDTO.getWarehouseCode(), warehouseDTO.getCode());
-        if (!locationMatchesWarehouse
-                || (ObjectUtils.isNotEmpty(locationDTO.getSiteCode())
-                    && !Objects.equals(locationDTO.getSiteCode(), siteDTO.getCode()))) {
+        boolean locationMatchesSite =
+                locationDTO.getSiteId() != null && siteDTO.getId() != null
+                        ? Objects.equals(locationDTO.getSiteId(), siteDTO.getId())
+                        : ObjectUtils.isNotEmpty(locationDTO.getSiteCode())
+                        && Objects.equals(locationDTO.getSiteCode(), siteDTO.getCode());
+        if (!locationMatchesWarehouse) {
             handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                    ApplicationConstants.ValidationCode.invalid_request);
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
+            return;
+        }
+        if (!locationMatchesSite) {
+            handleInfoMessages(showError, infoMessages, checkId, fieldName,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_equals_site_id);
             return;
         }
 

@@ -15,7 +15,7 @@ class WmsRequestCustomRepoSqlTest {
 
     @Test
     void requestLineSqlMustMatchAllEntityColumns() {
-        assertSql(new WmsRequestLineCustomRepo(), 30, 28);
+        assertSql(new WmsRequestLineCustomRepo(), 32, 30);
     }
 
     private void assertSql(AbstractSqlProvider repo, int insertParameters, int updateParameters) {

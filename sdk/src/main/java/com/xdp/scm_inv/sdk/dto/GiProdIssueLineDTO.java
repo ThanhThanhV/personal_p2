@@ -17,6 +17,7 @@ import java.time.Instant;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
+@Deprecated(since = "2026-09", forRemoval = true)
 public class GiProdIssueLineDTO {
     private Long headerId;
     private String giCode;

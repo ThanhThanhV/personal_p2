@@ -1146,6 +1146,8 @@ public class WmsRequestService {
                 .itemId(execution.getItemId())
                 .itemCode(requestLine.getItemCode())
                 .itemName(requestLine.getItemName())
+                .prdOrdId(requestLine.getPrdOrdId())
+                .prdOrdCode(requestLine.getPrdOrdCode())
                 .reqQuantity(requestLine.getReqQuantity())
                 .executedQuantity(requestLine.getExecutedQuantity())
                 .availableQuantity(available.doubleValue())
