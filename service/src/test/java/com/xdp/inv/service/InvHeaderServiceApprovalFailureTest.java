@@ -26,6 +26,10 @@ import com.xdp.workflow.sdk.service.WorkflowService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -39,6 +43,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -53,6 +58,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class InvHeaderServiceApprovalFailureTest {
@@ -80,7 +86,7 @@ class InvHeaderServiceApprovalFailureTest {
     InvHeaderService service;
 
     @ParameterizedTest
-    @ValueSource(strings = {"GR", "TRANSFER"})
+    @ValueSource(strings = {"GR", "TRANSFER", "ADJ-IN", "ADJ-OUT"})
     void approvalCalculationFailureMustPropagate(String transaction) {
         RequestContext context = RequestContext.of(137L, "tester");
         InvHeaderDTO header = InvHeaderDTO.builder()
@@ -134,15 +140,16 @@ class InvHeaderServiceApprovalFailureTest {
         }
     }
 
-    @Test
-    void transferApprovalCalculatesOnceAndDefersGlUntilCommit() {
+    @ParameterizedTest
+    @CsvSource({"TRANSFER,DIRECT", "ADJ-IN,AUDIT", "ADJ-OUT,AUDIT", "ADJ-IN,DIRECT", "ADJ-OUT,DIRECT", "ADJ-IN,INVOICE", "ADJ-OUT,INVOICE"})
+    void approvalCalculatesOnceAndDefersGlUntilCommit(String transaction, String type) {
         RequestContext context = RequestContext.of(137L, "tester");
         long id = 677134909626882L;
         InvHeaderDTO dto = InvHeaderDTO.builder().id(id).code("TRANSFER-TEST")
-                .transaction("TRANSFER").transType("TRANSFER")
+                .transaction(transaction).transType(transaction).type(type)
                 .status(ApplicationConstants.STATUS_PENDING).transDate(Instant.now()).build();
         InvHeader header = InvHeader.builder().id(id).companyId(137L)
-                .transaction("TRANSFER").requestSourceType("DIRECT")
+                .transaction(transaction).type(type).requestSourceType("DIRECT")
                 .status(ApplicationConstants.STATUS_PENDING).build();
         when(repo.getById(137L, id)).thenReturn(Optional.of(dto));
         when(repo.findByCompanyIdAndId(137L, id)).thenReturn(Optional.of(header));
@@ -161,7 +168,7 @@ class InvHeaderServiceApprovalFailureTest {
             try {
                 ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction",
                         context, ApplicationConstants.STATUS_APPROVED, id);
-                verify(factory).calculate(context, "TRANSFER", ApplicationConstants.STATUS_PENDING, dto, true);
+                verify(factory).calculate(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
                 assertThat(dto.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
                 assertThat(AbstractCalculationHandler.SKIP_GL_SYNC.get()).isNotEqualTo(Boolean.TRUE);
                 verifyNoInteractions(integration);
@@ -171,7 +178,7 @@ class InvHeaderServiceApprovalFailureTest {
 
                 assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(service,
                         "finishRequestInTransaction", context, ApplicationConstants.STATUS_APPROVED, id));
-                verify(factory, times(1)).calculate(context, "TRANSFER", ApplicationConstants.STATUS_PENDING, dto, true);
+                verify(factory, times(1)).calculate(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
             } finally {
                 TransactionSynchronizationManager.clearSynchronization();
             }
@@ -230,5 +237,72 @@ class InvHeaderServiceApprovalFailureTest {
         verify(serialFacade).create(context, header);
         verify(serialFacade).update(context, header);
         verify(serialFacade).cancel(context, header);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AUDIT,ADJ-IN", "AUDIT,ADJ-OUT", "DIRECT,ADJ-IN", "DIRECT,ADJ-OUT", "INVOICE,ADJ-IN", "INVOICE,ADJ-OUT"})
+    void guiDuyetDieuChinhChiChuyenPendingKhongTinhTon(String type, String transaction) {
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvHeader header = adjustment(type, transaction, ApplicationConstants.STATUS_NEW);
+        when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
+        when(repo.save(header)).thenReturn(header);
+        when(lotTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
+                .thenAnswer(call -> Stream.of(LotTransaction.builder().id(10L).build()));
+        if (!type.equals("AUDIT")) {
+            when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
+                    .thenAnswer(call -> Stream.of(InvTransaction.builder().id(20L).build()));
+        }
+        InvHeader pending = ReflectionTestUtils.invokeMethod(service, "startRequestInTransaction", context, header.getId());
+        assertThat(pending.getStatus()).isEqualTo(ApplicationConstants.STATUS_PENDING);
+        verify(serialFacade).prepareForSubmission(context, header);
+        verify(workflowService).startRequest(any(), any(), anyString(), anyString(), anyString(), any());
+        verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
+        assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(service,
+                "startRequestInTransaction", context, header.getId()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AUDIT,ADJ-IN,false", "AUDIT,ADJ-OUT,false", "DIRECT,ADJ-IN,false", "DIRECT,ADJ-OUT,false", "INVOICE,ADJ-IN,false", "INVOICE,ADJ-OUT,false",
+            "AUDIT,ADJ-IN,true", "AUDIT,ADJ-OUT,true", "DIRECT,ADJ-IN,true", "DIRECT,ADJ-OUT,true", "INVOICE,ADJ-IN,true", "INVOICE,ADJ-OUT,true"})
+    void huyDieuChinhChuaDuyetGiaiSerialKhongDaoTon(String type, String transaction, boolean pending) {
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvHeader header = adjustment(type, transaction, pending ? ApplicationConstants.STATUS_PENDING : ApplicationConstants.STATUS_NEW);
+        when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
+        when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
+                .thenAnswer(call -> Stream.of(InvTransaction.builder().id(20L).build()));
+        WorkflowRequest request = WorkflowRequest.builder().rootId(header.getId()).build();
+        ReflectionTestUtils.invokeMethod(service, "cancelRequestInTransaction", context,
+                ApplicationConstants.STATUS_CANCELLED, request);
+        assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_CANCELLED);
+        verify(serialFacade).cancel(context, header);
+        if (pending) {
+            verify(workflowService).cancelRequest(any(), any(), anyString(), anyString());
+        } else {
+            verifyNoInteractions(workflowService);
+        }
+        verify(repo).save(header);
+        verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AUDIT,ADJ-IN", "AUDIT,ADJ-OUT", "DIRECT,ADJ-IN", "DIRECT,ADJ-OUT", "INVOICE,ADJ-IN", "INVOICE,ADJ-OUT"})
+    void khongDuocHuyTrangThaiADJDaGhiSoMaKhongDaoTon(String type, String transaction) {
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvHeader header = adjustment(type, transaction, ApplicationConstants.STATUS_APPROVED);
+        when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
+        WorkflowRequest request = WorkflowRequest.builder().rootId(header.getId()).build();
+        assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(service,
+                "cancelRequestInTransaction", context, ApplicationConstants.STATUS_CANCELLED, request));
+        assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
+        verify(repo, never()).save(any());
+        verifyNoInteractions(serialFacade, workflowService, itemWarehouseRepo, itemWarehouseAllocationRepo);
+    }
+
+    private InvHeader adjustment(String type, String transaction, Integer status) {
+        return InvHeader.builder().id(100L).companyId(137L).code("ADJ-TEST")
+                .transaction(transaction).transType(transaction).transCode("IN008").type(type)
+                .status(status).requestSourceType("DIRECT").currency("VND").period("202610")
+                .transDate(Instant.parse("2026-10-16T00:00:00Z"))
+                .documentDate(Instant.parse("2026-10-16T00:00:00Z")).build();
     }
 }
