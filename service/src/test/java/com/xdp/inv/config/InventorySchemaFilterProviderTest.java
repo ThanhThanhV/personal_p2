@@ -11,8 +11,10 @@ class InventorySchemaFilterProviderTest {
 
     @Test
     void excludesPartitionedWarehouseMonthlySummaryFromSchemaOperations() {
-        Table partitionedTable = new Table("warehouse_monthly_summary");
-        Table normalTable = new Table("item_warehouse");
+        Table partitionedTable = new Table();
+        partitionedTable.setName("warehouse_monthly_summary");
+        Table normalTable = new Table();
+        normalTable.setName("item_warehouse");
 
         assertThat(provider.getMigrateFilter().includeTable(partitionedTable)).isFalse();
         assertThat(provider.getCreateFilter().includeTable(partitionedTable)).isFalse();

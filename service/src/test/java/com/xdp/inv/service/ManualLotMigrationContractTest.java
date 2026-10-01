@@ -24,6 +24,9 @@ class ManualLotMigrationContractTest {
     private static final Path ADJUSTMENT_FIX = Path.of(
             "src/main/resources/db/migration/"
                     + "V20260929_01__remove_global_manual_lot_selection_check.sql");
+    private static final Path HARDENING = Path.of(
+            "src/main/resources/db/migration/"
+                    + "V20261001_01__harden_manual_lot_schema_without_foreign_keys.sql");
 
     @Test
     void adjustmentMigrationRemovesOnlyGlobalManualLotCheck() throws IOException {
@@ -68,6 +71,7 @@ class ManualLotMigrationContractTest {
     @Test
     void migrationIndexesAreDeclaredByTheirEntities() throws IOException {
         String sql = Files.readString(FOUNDATION);
+        String hardeningSql = Files.readString(HARDENING);
         Set<String> entityIndexes = Set.of(
                 LotCatalog.class, LotBinding.class, InvTransaction.class, LotMaster.class)
                 .stream()
@@ -87,6 +91,6 @@ class ManualLotMigrationContractTest {
                 .filter(index -> index.contains("lot_catalog")
                         || index.contains("lot_binding")
                         || index.contains("manual_binding"))
-                .forEach(index -> assertThat(sql).contains(index));
+                .forEach(index -> assertThat(sql + hardeningSql).contains(index));
     }
 }

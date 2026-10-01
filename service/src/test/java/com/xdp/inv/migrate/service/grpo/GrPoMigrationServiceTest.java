@@ -326,7 +326,7 @@ class GrPoMigrationServiceTest {
         assertTrue(sql.getValue().contains("ih.company_id = gh.company_id"));
         assertTrue(sql.getValue().contains("ih.code = gh.code"));
         assertFalse(sql.getValue().contains("is_synced"));
-        assertFalse(sql.getValue().contains("ih.application"));
+        assertTrue(sql.getValue().contains("ih.application"));
     }
 
     @Test
