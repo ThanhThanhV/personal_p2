@@ -5,7 +5,8 @@ import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
 import static org.mockito.Mockito.inOrder;
@@ -22,8 +23,10 @@ class InvoiceAdjustSyncHandlerSerialTest {
     private final InvHeaderDTO header = InvHeaderDTO.builder()
             .id(99L).transaction("ADJ-IN").type("INVOICE").build();
 
-    @Test
-    void syncThuCongChiTaoSerialDraft() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ADJ-IN", "ADJ-OUT"})
+    void syncThuCongChiTaoSerialDraft(String transaction) {
+        header.setTransaction(transaction);
         handler.processSerialAfterSync(context, header, false);
 
         verify(serialFacade).create(context, header);
@@ -31,8 +34,10 @@ class InvoiceAdjustSyncHandlerSerialTest {
         verify(serialFacade, never()).approve(context, header);
     }
 
-    @Test
-    void syncTuDongTaoVaDuyetSerialTrongCungLuot() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ADJ-IN", "ADJ-OUT"})
+    void syncTuDongTaoVaDuyetSerialTrongCungLuot(String transaction) {
+        header.setTransaction(transaction);
         handler.processSerialAfterSync(context, header, true);
 
         InOrder order = inOrder(serialFacade);
