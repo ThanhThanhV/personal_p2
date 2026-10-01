@@ -15,7 +15,10 @@ import java.time.Instant;
         @Index(name = "lot_binding_uq_catalog_scope",
                 columnList = "companyId, lotCatalogId", unique = true),
         @Index(name = "lot_binding_idx_storage",
-                columnList = "companyId, itemId, siteId, warehouseId, locationId, status")
+                columnList = "companyId, itemId, siteId, warehouseId, locationId, status"),
+        // Phục vụ resolve binding chính xác trong lúc duyệt GR MANUAL.
+        @Index(name = "lot_binding_idx_exact_active",
+                columnList = "companyId, lotCatalogId, itemId, siteId, warehouseId, locationId, bindingLevel, state, status")
 })
 @Data
 @SuperBuilder

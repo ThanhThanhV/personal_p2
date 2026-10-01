@@ -99,6 +99,9 @@ public abstract class AbstractCalculationHandler {
     protected LotMasterCustomRepo lotMasterCustomRepo;
 
     @Autowired
+    protected LotBindingCustomRepo lotBindingCustomRepo;
+
+    @Autowired
     protected LotHistoryCustomRepo lotHistoryCustomRepo;
 
     @Autowired
@@ -324,6 +327,12 @@ public abstract class AbstractCalculationHandler {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.inv_header_validate_transaction_required
                 );
+            }
+
+            // Ghi binding trước LotMaster trên chính connection của transaction duyệt.
+            // Không dùng JPA save trong vòng tính toán vì flush có thể chạy sau JDBC.
+            if (rs.getLotBindings() != null && !rs.getLotBindings().isEmpty()) {
+                lotBindingCustomRepo.processSaveAll(connection, context, rs.getLotBindings());
             }
 
             // Luu Hang hoa theo Nha may
