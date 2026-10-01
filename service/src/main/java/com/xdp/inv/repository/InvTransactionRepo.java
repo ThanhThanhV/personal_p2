@@ -15,6 +15,7 @@ import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -27,6 +28,25 @@ import java.util.stream.Stream;
 
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
+
+    /** Đồng bộ lifecycle GR-PO theo đầu phiếu; không kích hoạt lại dòng đã disable. */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE InvTransaction line
+            SET line.status = :status, line.modifiedDate = :modifiedDate,
+                line.updateBy = :requester, line.version = COALESCE(line.version, 0) + 1
+            WHERE line.companyId = :companyId AND line.invHeaderId = :headerId
+              AND line.status IN (1, 2, 3, 4, 5, 6, 7, 8)
+              AND line.status <> :status
+              AND EXISTS (SELECT header.id FROM InvHeader header
+                          WHERE header.companyId = :companyId AND header.id = :headerId
+                            AND header.transaction = 'GR' AND header.transType = 'GR-PO'
+                            AND header.status = :status
+                            AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL'))
+            """)
+    int synchronizeGrPoStatus(@Param("companyId") Long companyId, @Param("headerId") Long headerId,
+                              @Param("status") Integer status, @Param("modifiedDate") Instant modifiedDate,
+                              @Param("requester") String requester);
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO(
