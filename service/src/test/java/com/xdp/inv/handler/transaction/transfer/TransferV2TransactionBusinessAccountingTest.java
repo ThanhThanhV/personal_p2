@@ -17,7 +17,7 @@ class TransferV2TransactionBusinessAccountingTest {
     void acceptsOnlyAccountConfirmedByMasterData() {
         MasterDataService masterDataService = mock(MasterDataService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                null, null, null, masterDataService, null);
+                null, null, null, masterDataService, null, null);
         when(masterDataService.getAccounting(CONTEXT, "1561"))
                 .thenReturn(AccountDTO.builder().id(1L).code("1561").build());
 
@@ -29,7 +29,7 @@ class TransferV2TransactionBusinessAccountingTest {
     void failsClosedWhenMasterDataCannotValidateAccount() {
         MasterDataService masterDataService = mock(MasterDataService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                null, null, null, masterDataService, null);
+                null, null, null, masterDataService, null, null);
         when(masterDataService.getAccounting(CONTEXT, "1561"))
                 .thenThrow(new IllegalStateException("Master Data unavailable"));
 

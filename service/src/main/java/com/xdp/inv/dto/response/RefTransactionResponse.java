@@ -67,6 +67,10 @@ public class RefTransactionResponse {
     @Builder.Default
     Map<Long, LotTransactionDTO> lotTransactionDTOMap = new HashMap<>();
 
+    /** Snapshot lượng lô đã được các phiếu khác yêu cầu, chỉ dùng trong một lần lưu TRANSFER. */
+    @Builder.Default
+    Map<Long, BigDecimal> transferPendingQuantityByLot = new HashMap<>();
+
     @Builder.Default
     Map<String, LotMasterDTO> lotMasterDTOMap = new HashMap<>();
 
