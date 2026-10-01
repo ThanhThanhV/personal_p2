@@ -1348,6 +1348,7 @@ public class InvHeaderService {
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
         InvHeader savedHeader = repo.save(invHeader);
+        synchronizeGrPoTransactionStatus(context, savedHeader);
         log.info("---> InvHeaderService.startRequest() ---> Saved pending | companyId={} headerId={} " +
                         "headerCode={} status={}",
                 context.getCompanyId(), savedHeader.getId(), savedHeader.getCode(), savedHeader.getStatus());
@@ -1590,6 +1591,7 @@ public class InvHeaderService {
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
             entity.setStatus(processStatus);
             repo.save(entity);
+            synchronizeGrPoTransactionStatus(context, entity);
             return entity;
         }
 
@@ -1599,6 +1601,7 @@ public class InvHeaderService {
         workflowService.cancelRequest(context, entity.getId(), entityName, rootType);
         entity.setStatus(processStatus);
         repo.save(entity);
+        synchronizeGrPoTransactionStatus(context, entity);
 
         return entity;
     }
@@ -1974,6 +1977,18 @@ public class InvHeaderService {
                 ? context.getRequestTime()
                 : Instant.now());
         repo.save(rejected);
+        synchronizeGrPoTransactionStatus(context, rejected);
+    }
+
+    private void synchronizeGrPoTransactionStatus(RequestContext context, InvHeader header) {
+        if (TransactionType.GR.getValue().equals(header.getTransaction())
+                && TransactionType.GR_PO.getValue().equals(header.getTransType())
+                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType())) {
+            // Cùng transaction với workflow: lỗi cập nhật dòng phải rollback đầu phiếu.
+            invTransactionRepo.synchronizeGrPoStatus(context.getCompanyId(), header.getId(),
+                    header.getStatus(), header.getModifiedDate() != null ? header.getModifiedDate() : Instant.now(),
+                    context.getRequester());
+        }
     }
 
     private boolean requiresTransferTask(

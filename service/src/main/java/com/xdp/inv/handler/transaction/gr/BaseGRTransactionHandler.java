@@ -12,6 +12,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -90,6 +91,10 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
+        // Xác định một lần; repo gán trạng thái ngay trong lượt bind batch sẵn có.
+        Integer workflowStatus = ApplicationConstants.TransactionType.GR_PO.getValue().equals(invHeader.getTransType())
+                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(invHeader.getRefType())
+                ? invHeader.getStatus() : null;
 
         // TX STRATEGY:
         // - getDataSource() trả về Spring RoutingDataSource (cùng instance với JpaTransactionManager).
@@ -137,7 +142,11 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             // Xu ly luu Inv Transaction
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
                 log.info("---> BaseGRTransactionHandler.persistAll() ---> InvTransactionDTO Size: {}", invTransactionDTOs.size());
-                invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
+                if (workflowStatus != null) {
+                    invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs, workflowStatus);
+                } else {
+                    invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
+                }
             }
 
             validateBeforeCommit(context, connection, invHeader, refResponse, deleteIds);
