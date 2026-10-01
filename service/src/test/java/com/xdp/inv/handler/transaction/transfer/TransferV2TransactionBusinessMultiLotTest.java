@@ -48,7 +48,7 @@ class TransferV2TransactionBusinessMultiLotTest {
         PackagingResolverService packaging = mock(PackagingResolverService.class);
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService);
+                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")
@@ -143,7 +143,7 @@ class TransferV2TransactionBusinessMultiLotTest {
         PackagingResolverService packaging = mock(PackagingResolverService.class);
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService);
+                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")
@@ -235,7 +235,7 @@ class TransferV2TransactionBusinessMultiLotTest {
         PackagingResolverService packaging = mock(PackagingResolverService.class);
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService);
+                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")

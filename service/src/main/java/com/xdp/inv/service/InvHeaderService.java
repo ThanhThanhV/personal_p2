@@ -945,6 +945,10 @@ public class InvHeaderService {
         Map<Long, BigDecimal> effectivePendingByLot = new HashMap<>(pendingQtyMap);
         requestHoldByLot.forEach((lotId, quantity) ->
                 effectivePendingByLot.merge(lotId, quantity, BigDecimal::add));
+        // Chỉ tải phiếu gây thiếu khi có lỗi; không thêm query vào đường gửi duyệt thành công.
+        com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics.validateSubmission(
+                context, invHeader, lotMasterMap, effectivePendingByLot,
+                currentQuantityByLot, lotTransactionRepo);
         validateAggregatedLotAvailability(
                 lotMasterMap,
                 effectivePendingByLot,
@@ -1533,6 +1537,14 @@ public class InvHeaderService {
 
         // Trang thai truoc do
         Integer prevStatus = entity.getStatus();
+
+        // ADJ chưa hỗ trợ đảo tồn sau ghi sổ. Không chỉ đổi trạng thái phiếu đã duyệt
+        // sang hủy trong khi lot/kho/site và lịch sử vẫn giữ biến động đã phê duyệt.
+        if (Set.of(TransactionType.ADJ_IN.getValue(), TransactionType.ADJ_OUT.getValue())
+                .contains(entity.getTransaction())
+                && !Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING).contains(prevStatus)) {
+            throw new BusinessException(ValidationCode.inv_header_not_pending);
+        }
 
         List<InvTransaction> invTransactions = invTransactionRepo
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
