@@ -27,7 +27,19 @@ public final class InventorySchemaFilterProvider implements SchemaFilterProvider
 
         @Override
         public boolean includeTable(Table table) {
-            return !WAREHOUSE_MONTHLY_SUMMARY.equalsIgnoreCase(table.getName());
+            String tableName = table.getName();
+            if (tableName == null && table.getNameIdentifier() != null) {
+                tableName = table.getNameIdentifier().getText();
+            }
+            if (table.getQualifiedTableName() != null
+                    && table.getQualifiedTableName().getTableName() != null) {
+                String qualifiedName = table.getQualifiedTableName().getTableName().getText();
+                if (WAREHOUSE_MONTHLY_SUMMARY.equalsIgnoreCase(qualifiedName)) {
+                    return false;
+                }
+            }
+            return !WAREHOUSE_MONTHLY_SUMMARY.equalsIgnoreCase(tableName)
+                    && !WAREHOUSE_MONTHLY_SUMMARY.equalsIgnoreCase(String.valueOf(table));
         }
 
         @Override
