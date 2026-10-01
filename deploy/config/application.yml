@@ -42,6 +42,8 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         default_schema: ${DB_SCHEMA}
+        hbm2ddl:
+          schema_filter_provider: com.xdp.inv.config.InventorySchemaFilterProvider
   datasource:
     driver-class-name: org.postgresql.Driver
     url: ${DB_URL}
