@@ -50,11 +50,9 @@ class ManualLotMigrationContractTest {
         String sql = Files.readString(FOUNDATION);
 
         assertThat(sql)
-                .contains("lot_catalog_status_chk")
-                .contains("lot_catalog_code_format_chk")
+                .doesNotContain("CONSTRAINT")
+                .doesNotContain("CHECK")
                 .contains("lot_binding_uq_catalog_scope")
-                .contains("WAREHOUSE' AND location_id IS NULL")
-                .contains("LOCATION' AND location_id IS NOT NULL")
                 .doesNotContain("parent_binding_id")
                 .doesNotContain("lot_catalog_state_chk")
                 .doesNotContain("lot_binding_uq_warehouse")

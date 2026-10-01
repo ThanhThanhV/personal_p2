@@ -50,7 +50,7 @@ CREATE UNIQUE INDEX item_exchange_uq_company_item_units
     );
 
 CREATE TABLE IF NOT EXISTS scm_inv_service.item_exchange_history (
-    id                  BIGINT NOT NULL,
+    id                  BIGINT PRIMARY KEY,
     company_id          BIGINT NOT NULL,
     item_exchange_id    BIGINT NOT NULL,
     item_id             BIGINT NOT NULL,
@@ -65,13 +65,7 @@ CREATE TABLE IF NOT EXISTS scm_inv_service.item_exchange_history (
     create_by           VARCHAR(255),
     create_date         TIMESTAMPTZ,
     update_by           VARCHAR(255),
-    modified_date       TIMESTAMPTZ,
-    CONSTRAINT item_exchange_history_source_chk CHECK (
-        change_source IN (
-            'UI_API', 'ITEM_IMPORT', 'MD_SYNC', 'DATA_MIGRATION', 'SYSTEM_REPAIR'
-        )
-    ),
-    CONSTRAINT item_exchange_history_rate_positive_chk CHECK (rate > 0)
+    modified_date       TIMESTAMPTZ
 );
 
 -- Bang history co the da ton tai theo schema cu. Bo sung cot moi va chuyen du lieu

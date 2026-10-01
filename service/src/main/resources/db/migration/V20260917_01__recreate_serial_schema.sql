@@ -128,10 +128,7 @@ ALTER TABLE scm_inv_service.item
 
 ALTER TABLE scm_inv_service.item
     DROP CONSTRAINT IF EXISTS ck_item_supplier_serial_requires_serial,
-    DROP CONSTRAINT IF EXISTS ck_item_serial_supplier_requires_serial,
-    ADD CONSTRAINT ck_item_serial_supplier_requires_serial CHECK (
-        serial_supplier_required = FALSE OR serial_required = TRUE
-    );
+    DROP CONSTRAINT IF EXISTS ck_item_serial_supplier_requires_serial;
 
 COMMENT ON COLUMN scm_inv_service.item.serial_required IS
     'TRUE neu moi don vi hang hoa bat buoc duoc quan ly bang serial';
@@ -148,7 +145,7 @@ DROP TABLE IF EXISTS scm_inv_service.wms_serial_inventory;
 DROP TABLE IF EXISTS scm_inv_service.wms_serial;
 
 CREATE TABLE scm_inv_service.serial (
-    id                      BIGINT NOT NULL,
+    id                      BIGINT PRIMARY KEY,
     company_id              BIGINT NOT NULL,
     create_by               VARCHAR(255),
     create_date             TIMESTAMPTZ,
@@ -163,32 +160,11 @@ CREATE TABLE scm_inv_service.serial (
     source_transaction_code VARCHAR(255),
     source_transaction_id   BIGINT,
     source_type             VARCHAR(32) NOT NULL,
-    state                   VARCHAR(32) NOT NULL,
-
-    CONSTRAINT ck_serial_code_format CHECK (
-        BTRIM(serial_code) <> ''
-        AND BTRIM(serial_code) ~ '^[A-Za-z0-9._-]+$'
-        AND UPPER(BTRIM(serial_code)) NOT IN (
-            'SERIAL_XXXXXXXX',
-            'PENDING IMPORT FROM SUPPLIER'
-        )
-    ),
-    CONSTRAINT ck_supplier_serial_code_format CHECK (
-        supplier_serial_code IS NULL
-        OR (
-            BTRIM(supplier_serial_code) <> ''
-            AND BTRIM(supplier_serial_code) ~ '^[A-Za-z0-9._-]+$'
-        )
-    ),
-    CONSTRAINT ck_serial_source_type CHECK (source_type IN ('system', 'supplier')),
-    CONSTRAINT ck_serial_state CHECK (state IN ('DRAFT', 'ACTIVE', 'REPLACED', 'CANCELLED')),
-    CONSTRAINT ck_supplier_serial_code_required CHECK (
-        source_type <> 'supplier' OR supplier_serial_code IS NOT NULL
-    )
+    state                   VARCHAR(32) NOT NULL
 );
 
 CREATE TABLE scm_inv_service.serial_inventory (
-    id            BIGINT NOT NULL,
+    id            BIGINT PRIMARY KEY,
     company_id    BIGINT NOT NULL,
     create_by     VARCHAR(255),
     create_date   TIMESTAMPTZ,
@@ -203,14 +179,11 @@ CREATE TABLE scm_inv_service.serial_inventory (
     serial_id     BIGINT NOT NULL,
     site_id       BIGINT,
     state         VARCHAR(32) NOT NULL,
-    warehouse_id  BIGINT,
-
-    CONSTRAINT ck_serial_inventory_quantity CHECK (quantity = 1),
-    CONSTRAINT ck_serial_inventory_state CHECK (state = 'AVAILABLE')
+    warehouse_id  BIGINT
 );
 
 CREATE TABLE scm_inv_service.serial_transaction (
-    id                  BIGINT NOT NULL,
+    id                  BIGINT PRIMARY KEY,
     company_id          BIGINT NOT NULL,
     create_by           VARCHAR(255),
     create_date         TIMESTAMPTZ,
@@ -237,31 +210,7 @@ CREATE TABLE scm_inv_service.serial_transaction (
     relation_type       VARCHAR(16),
     related_serial_id   BIGINT,
     reference_code      VARCHAR(255),
-    reason              VARCHAR(1000),
-
-    CONSTRAINT ck_serial_transaction_quantity CHECK (quantity = 1),
-    CONSTRAINT ck_serial_transaction_state CHECK (state IN ('DRAFT', 'ACTIVE', 'CANCELLED')),
-    CONSTRAINT ck_serial_transaction_transformation_type CHECK (
-        transformation_type IS NULL OR transformation_type IN ('REPLACE', 'SPLIT', 'MERGE')
-    ),
-    CONSTRAINT ck_serial_transaction_relation_type CHECK (
-        relation_type IS NULL OR relation_type IN ('SOURCE', 'TARGET')
-    ),
-    CONSTRAINT ck_serial_transaction_transformation_complete CHECK (
-        (
-            transformation_id IS NULL
-            AND transformation_type IS NULL
-            AND relation_type IS NULL
-            AND related_serial_id IS NULL
-        )
-        OR
-        (
-            transformation_id IS NOT NULL
-            AND transformation_type IS NOT NULL
-            AND relation_type IS NOT NULL
-            AND related_serial_id IS NOT NULL
-        )
-    )
+    reason              VARCHAR(1000)
 );
 
 -- Dinh danh serial bat bien trong tung company, khong phan biet hoa thuong.

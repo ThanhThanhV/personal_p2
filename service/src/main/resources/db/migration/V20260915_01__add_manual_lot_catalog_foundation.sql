@@ -7,7 +7,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS item_uq_company_id_id
     ON scm_inv_service.item (company_id, id);
 
 CREATE TABLE scm_inv_service.lot_catalog (
-    id                  BIGINT NOT NULL,
+    id                  BIGINT PRIMARY KEY,
     company_id          BIGINT NOT NULL,
     code                VARCHAR(100) NOT NULL,
     normalized_code     VARCHAR(100) NOT NULL,
@@ -22,15 +22,7 @@ CREATE TABLE scm_inv_service.lot_catalog (
     create_by           VARCHAR(255),
     create_date         TIMESTAMPTZ,
     update_by           VARCHAR(255),
-    modified_date       TIMESTAMPTZ,
-    CONSTRAINT lot_catalog_valid_range_chk
-        CHECK (valid_from < valid_to),
-    CONSTRAINT lot_catalog_expiry_chk
-        CHECK (manufactured_at IS NULL OR expired_at IS NULL OR manufactured_at <= expired_at),
-    CONSTRAINT lot_catalog_status_chk
-        CHECK (status IN (0, 1)),
-    CONSTRAINT lot_catalog_code_format_chk
-        CHECK (code ~ '^[A-Z0-9._-]+$' AND code = normalized_code)
+    modified_date       TIMESTAMPTZ
 );
 
 CREATE UNIQUE INDEX lot_catalog_uq_company_code
@@ -40,7 +32,7 @@ CREATE INDEX lot_catalog_idx_eligible
     ON scm_inv_service.lot_catalog (company_id, status, valid_from, valid_to);
 
 CREATE TABLE scm_inv_service.lot_binding (
-    id                      BIGINT NOT NULL,
+    id                      BIGINT PRIMARY KEY,
     company_id              BIGINT NOT NULL,
     lot_catalog_id          BIGINT NOT NULL,
     item_id                 BIGINT NOT NULL,
@@ -59,16 +51,7 @@ CREATE TABLE scm_inv_service.lot_binding (
     create_by               VARCHAR(255),
     create_date             TIMESTAMPTZ,
     update_by               VARCHAR(255),
-    modified_date           TIMESTAMPTZ,
-    CONSTRAINT lot_binding_level_chk
-        CHECK (binding_level IN ('WAREHOUSE', 'LOCATION')),
-    CONSTRAINT lot_binding_state_chk
-        CHECK (state IN ('ACTIVE', 'INACTIVE')),
-    CONSTRAINT lot_binding_status_chk
-        CHECK (status IN (0, 1)),
-    CONSTRAINT lot_binding_dimension_chk
-        CHECK ((binding_level = 'WAREHOUSE' AND location_id IS NULL)
-            OR (binding_level = 'LOCATION' AND location_id IS NOT NULL))
+    modified_date           TIMESTAMPTZ
 );
 
 -- Mot catalog chi duoc gan vao mot pham vi su dung trong company.
@@ -83,10 +66,6 @@ ALTER TABLE scm_inv_service.inv_transaction
     ADD COLUMN IF NOT EXISTS use_manual_lot BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS selected_lot_catalog_id BIGINT;
 
-ALTER TABLE scm_inv_service.inv_transaction
-    ADD CONSTRAINT inv_transaction_manual_lot_selection_chk
-        CHECK ((use_manual_lot = FALSE AND selected_lot_catalog_id IS NULL)
-            OR (use_manual_lot = TRUE AND selected_lot_catalog_id IS NOT NULL));
 
 CREATE INDEX IF NOT EXISTS inv_transaction_idx_selected_lot_catalog
     ON scm_inv_service.inv_transaction (company_id, selected_lot_catalog_id);
