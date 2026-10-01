@@ -1495,6 +1495,9 @@ public class ApplicationConstants extends Constants {
         // Chinh sach lo thu cong
         lot_policy_manual_catalog_required("14501", "lot_policy.validate.manual.catalog.required", "lot_policy.validate.manual.catalog.required"),
         lot_policy_catalog_not_eligible("14502", "lot_policy.validate.catalog.not_eligible", "lot_policy.validate.catalog.not_eligible"),
+        lot_binding_save_failed("14512", "lot_binding.save.failed", "lot_binding.save.failed"),
+        lot_binding_concurrent_update("14513", "lot_binding.validate.concurrent_update", "lot_binding.validate.concurrent_update"),
+        lot_binding_company_mismatch("14514", "lot_binding.validate.company_mismatch", "lot_binding.validate.company_mismatch"),
 
         // Danh muc lo thu cong
         lot_catalog_invalid_period("14503", "lot_catalog.validate.period.invalid", "lot_catalog.validate.period.invalid"),
