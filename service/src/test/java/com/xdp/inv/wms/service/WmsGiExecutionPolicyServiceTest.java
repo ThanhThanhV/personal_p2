@@ -4,6 +4,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,36 @@ class WmsGiExecutionPolicyServiceTest {
                 WmsGiExecutionPolicyService.ExecutionMode.LOCAL_WMS,
                 service.resolve(header)
         );
+    }
+
+    @Test
+    void rejectsConflictingModesOnWmsRequestBeforePickingCanBeBypassed() {
+        InvHeader header = goodsIssue(null);
+        header.setRequestSourceType(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode());
+
+        InvHeaderDTO dto = new InvHeaderDTO();
+        dto.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
+        dto.setRequestSourceType(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode());
+
+        for (String mode : new String[]{"DIRECT", "EXTERNAL_WMS"}) {
+            header.setData(Map.of(WmsGiExecutionPolicyService.EXECUTION_MODE_KEY, mode));
+            dto.setData(Map.of(WmsGiExecutionPolicyService.EXECUTION_MODE_KEY, mode));
+            assertThrows(BusinessException.class, () -> service.resolve(header));
+            assertThrows(BusinessException.class, () -> service.resolve(dto));
+        }
+    }
+
+    @Test
+    void acceptsMatchingLocalModeOnWmsRequest() {
+        InvHeader header = goodsIssue(null);
+        header.setRequestSourceType(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode());
+        header.setData(Map.of(WmsGiExecutionPolicyService.EXECUTION_MODE_KEY, "LOCAL_WMS"));
+
+        assertEquals(WmsGiExecutionPolicyService.ExecutionMode.LOCAL_WMS,
+                service.resolve(header));
     }
 
     @Test
@@ -103,25 +134,22 @@ class WmsGiExecutionPolicyServiceTest {
     }
 
     @Test
-    void requiresPickingOnlyWhenWarehouseLogisticsIsEnabled() {
+    void directGoodsIssueDoesNotRequirePickingWithoutWmsReference() {
         InvHeader header = goodsIssue(null);
-
-        when(wmsConfigService.getWmsConfig(context))
-                .thenReturn(TenantWmsConfig.builder()
-                        .enableWarehouseLogistics(false)
-                        .build());
-        assertFalse(service.requiresLocalPicking(context, header));
 
         when(wmsConfigService.getWmsConfig(context))
                 .thenReturn(TenantWmsConfig.builder()
                         .enableWarehouseLogistics(true)
                         .build());
-        assertTrue(service.requiresLocalPicking(context, header));
+        assertFalse(service.requiresLocalPicking(context, header));
     }
 
     @Test
     void usesDocumentSnapshotInsteadOfCurrentTenantProfile() {
         InvHeader header = goodsIssue(null);
+        header.setRequestSourceType(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+        );
         header.setDocumentDate(Instant.parse("2026-12-20T00:00:00Z"));
         header.setData(Map.of(
                 WmsConfigService.SNAPSHOT_KEY,

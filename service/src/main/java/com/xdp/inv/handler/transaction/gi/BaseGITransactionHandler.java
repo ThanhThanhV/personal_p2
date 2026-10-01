@@ -184,6 +184,10 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 lotTransactionCustomRepo.processSaveAll(connection, context, lotTransactionDTOs);
             }
 
+            validateBeforeCommit(
+                    context, connection, invHeader, refResponse,
+                    deleteIds == null ? Set.of() : deleteIds);
+
             /*if (ObjectUtils.isNotEmpty(itemWarehouseDTOs)) {
                 CommonUtils.saveBatch(
                         "ItemWarehouseDTO",
@@ -225,6 +229,21 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
      * Cho subclass override neu can xu ly them sau khi batch xong.
      */
     protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
+        // Default: Khong lam gi
+    }
+
+    /**
+     * Hook chạy trên đúng connection đang ghi transaction và trước commit. Handler
+     * chuyên biệt có thể khóa/đối soát invariant liên chứng từ mà không làm thay
+     * đổi luồng GI hiện hữu.
+     */
+    protected void validateBeforeCommit(
+            RequestContext context,
+            Connection connection,
+            InvHeader invHeader,
+            RefTransactionResponse refResponse,
+            Set<Long> deleteIds
+    ) throws Exception {
         // Default: Khong lam gi
     }
 

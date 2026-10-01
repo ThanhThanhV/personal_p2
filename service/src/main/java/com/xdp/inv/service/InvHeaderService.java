@@ -15,10 +15,15 @@ import com.xdp.inv.handler.cancel_document.process.CancellationExecutionContext;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.handler.import_data.material.ProductionMaterialImportValidator;
+import com.xdp.inv.handler.import_data.product.ProductionProductImportValidator;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
+import com.xdp.inv.handler.transaction.gi.material.GIMaterialTransactionHandler;
+import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
+import com.xdp.inv.handler.transaction.gr.product.GRProdTransactionHandler;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
@@ -65,6 +70,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -112,6 +118,12 @@ public class InvHeaderService {
     final TransactionTemplate transactionTemplate;
     final SerialFacade serialFacade;
     final AccountUsageValidator accountUsageValidator;
+    final ProductionMaterialImportValidator productionMaterialImportValidator;
+    final ProductionProductImportValidator productionProductImportValidator;
+    final PrdInvRefService prdInvRefService;
+    final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
+    final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
+    final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -306,6 +318,8 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
+        dto.setRequestSourceType(header.getRequestSourceType());
+        dto.setRefType(header.getRefType());
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
         }
@@ -456,6 +470,8 @@ public class InvHeaderService {
 
         lotTransactionRepo.flush();
         dto.setId(entity.getId());
+        dto.setRequestSourceType(entity.getRequestSourceType());
+        dto.setRefType(entity.getRefType());
         dto.setTransaction(entity.getTransaction());
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
@@ -881,7 +897,7 @@ public class InvHeaderService {
                 .sumActiveRemainingByLot(
                         context.getCompanyId(),
                         lotIds,
-                        ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                        ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
                         Set.of(
                                 ApplicationConstants.AllocationState.HOLD.name(),
                                 ApplicationConstants.AllocationState.CONFIRMED.name()
@@ -929,6 +945,10 @@ public class InvHeaderService {
         Map<Long, BigDecimal> effectivePendingByLot = new HashMap<>(pendingQtyMap);
         requestHoldByLot.forEach((lotId, quantity) ->
                 effectivePendingByLot.merge(lotId, quantity, BigDecimal::add));
+        // Chỉ tải phiếu gây thiếu khi có lỗi; không thêm query vào đường gửi duyệt thành công.
+        com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics.validateSubmission(
+                context, invHeader, lotMasterMap, effectivePendingByLot,
+                currentQuantityByLot, lotTransactionRepo);
         validateAggregatedLotAvailability(
                 lotMasterMap,
                 effectivePendingByLot,
@@ -1001,12 +1021,17 @@ public class InvHeaderService {
                 TransactionType.GI.getValue()
         )
                 && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+        boolean productionLinked = isProductionLinked(snapshot);
 
-        if (!wmsRequestGoodsIssue && !localWmsGoodsIssue && !transfer) {
+        if (!wmsRequestGoodsIssue && !localWmsGoodsIssue && !transfer && !productionLinked) {
             return transactionTemplate.execute(status -> startRequestInTransaction(context, id));
         }
 
         Set<String> lockKeys = new LinkedHashSet<>();
+
+        if (productionLinked) {
+            addProductionOrderLockKeys(context, id, lockKeys);
+        }
 
         if (wmsRequestGoodsIssue) {
             findInvTransactions(context, id).stream()
@@ -1044,7 +1069,7 @@ public class InvHeaderService {
                         .filter(Objects::nonNull)
                         .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                                 requestLineId
                         ))
                         .forEach(lockKeys::add);
@@ -1241,6 +1266,11 @@ public class InvHeaderService {
                     sourceRequest.getWmsConfigVersion()
             );
             invHeader.setData(snapshotSourceData);
+        } else if (!isWmsManagedDocument(invHeader, snapshotSourceData)) {
+            // Chứng từ trực tiếp không có nguồn WMS không được tự ghi snapshot cấu hình.
+            // Nếu ghi snapshot ở đây, các bước approve sau đó có thể hiểu nhầm là luồng
+            // giữ/nhả của WMS và bỏ qua calculation Inventory Core.
+            invHeader.setData(snapshotSourceData);
         } else {
             invHeader.setData(getWmsConfigService().snapshot(
                     context,
@@ -1267,6 +1297,18 @@ public class InvHeaderService {
 
         // Kiem tra du lieu Huy chung tu
         checkCancelDocument(context, invHeader);
+
+        // GI-MATERIAL là nhánh sản xuất riêng: khóa và đối soát lại BOM ngay
+        // trước khi chuyển phiếu sang PENDING, tránh phiếu nháp cũ vượt số còn lại.
+        if (isGiMaterial(invHeader)) {
+            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+        }
+        if (isGrMaterial(invHeader)) {
+            grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+        }
+        if (isGrProd(invHeader)) {
+            grProdTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+        }
 
         // Doc cau hinh Item moi nhat, can chinh serial draft va dong bang snapshot
         // truoc khi workflow chuyen phieu sang PENDING.
@@ -1310,6 +1352,24 @@ public class InvHeaderService {
                         "headerCode={} status={}",
                 context.getCompanyId(), savedHeader.getId(), savedHeader.getCode(), savedHeader.getStatus());
         return savedHeader;
+    }
+
+    private boolean isWmsManagedDocument(
+            InvHeader header,
+            Map<String, Object> data
+    ) {
+        if (header == null) {
+            return false;
+        }
+        if (header.isWmsRequestSource()) {
+            return true;
+        }
+        Object mode = data != null
+                ? data.get(WmsGiExecutionPolicyService.EXECUTION_MODE_KEY)
+                : null;
+        return mode != null
+                && WmsGiExecutionPolicyService.ExecutionMode.LOCAL_WMS.name()
+                .equalsIgnoreCase(mode.toString().trim());
     }
 
     private boolean isWmsRequestGI(InvHeader header) {
@@ -1376,7 +1436,7 @@ public class InvHeaderService {
                         .filter(Objects::nonNull)
                         .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                                 requestLineId
                         ))
                         .forEach(lockKeys::add);
@@ -1404,7 +1464,7 @@ public class InvHeaderService {
                 .forEach(lockKeys::add);
 
         // Chỉ GI tham chiếu REQ-GI mới lấy khóa nguồn REQ-GI.
-        // TRANSFER từ WMS đã có nhánh khóa REQ-TRN riêng phía trên.
+        // TRANSFER từ WMS đã có nhánh khóa REQ-TRANSFER riêng phía trên.
         if (isWmsRequestGI(snapshot)) {
             transactions.stream()
                     .map(InvTransaction::getRefId)
@@ -1477,6 +1537,14 @@ public class InvHeaderService {
 
         // Trang thai truoc do
         Integer prevStatus = entity.getStatus();
+
+        // ADJ chưa hỗ trợ đảo tồn sau ghi sổ. Không chỉ đổi trạng thái phiếu đã duyệt
+        // sang hủy trong khi lot/kho/site và lịch sử vẫn giữ biến động đã phê duyệt.
+        if (Set.of(TransactionType.ADJ_IN.getValue(), TransactionType.ADJ_OUT.getValue())
+                .contains(entity.getTransaction())
+                && !Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING).contains(prevStatus)) {
+            throw new BusinessException(ValidationCode.inv_header_not_pending);
+        }
 
         List<InvTransaction> invTransactions = invTransactionRepo
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
@@ -1612,8 +1680,9 @@ public class InvHeaderService {
                 snapshot.getTransaction(),
                 TransactionType.GI.getValue()
         ) && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+        boolean productionLinked = isProductionLinked(snapshot);
 
-        if (!goodsReceipt && !localWmsGoodsIssue && !transfer) {
+        if (!goodsReceipt && !localWmsGoodsIssue && !transfer && !productionLinked) {
             transactionTemplate.execute(transactionStatus -> {
                 finishRequestInTransaction(context, status, id);
                 return null;
@@ -1624,6 +1693,14 @@ public class InvHeaderService {
         List<InvTransaction> transactions = findInvTransactions(context, id);
 
         Set<String> lockKeySet = new LinkedHashSet<>();
+        if (productionLinked) {
+            transactions.stream()
+                    .map(InvTransaction::getPrdOrdId)
+                    .filter(Objects::nonNull)
+                    .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                            context.getCompanyId(), orderId))
+                    .forEach(lockKeySet::add);
+        }
         if (isWmsRequestGR(snapshot)) {
             transactions.stream()
                     .map(InvTransaction::getRefHeaderCode)
@@ -1788,7 +1865,7 @@ public class InvHeaderService {
                         .filter(Objects::nonNull)
                         .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
                                 requestLineId
                         ))
                         .forEach(lockKeySet::add);
@@ -1815,6 +1892,25 @@ public class InvHeaderService {
 
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
+
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && isGiMaterial(headerDTO)
+                && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
+            // Tái kiểm tra lần cuối khi duyệt. excludeHeaderId trong MRP loại
+            // chính phiếu này khỏi commitment để chỉ so với các phiếu khác.
+            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, findByIdInternal(context, id));
+        }
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && isGrMaterial(headerDTO)
+                && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
+            grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, findByIdInternal(context, id));
+        }
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && isGrProd(headerDTO)
+                && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
+            grProdTransactionHandlerProvider.getObject().validatePersisted(
+                    context, findByIdInternal(context, id));
+        }
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
             InvHeader transfer = findByIdInternal(context, id);
@@ -2002,7 +2098,7 @@ public class InvHeaderService {
                 .map(requestLineId ->
                         RedisLockService.LockKeyBuilder.wmsSourceLine(
                                 context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_TRN
+                                ApplicationConstants.WmsRequestType.REQ_TRANSFER
                                         .getCode(),
                                 requestLineId
                         ))
@@ -2034,6 +2130,9 @@ public class InvHeaderService {
         }
 
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
+        if (isGiMaterial(header)) {
+            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, header);
+        }
         headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
         processSync(
                 context,
@@ -2178,6 +2277,67 @@ public class InvHeaderService {
                 .equals(header.getRefType());
     }
 
+    private boolean isGiMaterial(InvHeader header) {
+        return header != null && isGiMaterial(header.getTransType());
+    }
+
+    private boolean isGiMaterial(InvHeaderDTO header) {
+        return header != null && isGiMaterial(header.getTransType());
+    }
+
+    private boolean isGiMaterial(String transType) {
+        return ApplicationConstants.TransactionType.GI_MATERIAL.getValue()
+                .equalsIgnoreCase(transType);
+    }
+
+    private boolean isGrMaterial(InvHeader header) {
+        return header != null && isGrMaterial(header.getTransType());
+    }
+
+    private boolean isGrMaterial(InvHeaderDTO header) {
+        return header != null && isGrMaterial(header.getTransType());
+    }
+
+    private boolean isGrMaterial(String transType) {
+        return ApplicationConstants.TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(transType);
+    }
+
+    private boolean isProductionMaterial(InvHeader header) {
+        return isGiMaterial(header) || isGrMaterial(header);
+    }
+
+    private boolean isGrProd(InvHeader header) {
+        return header != null && isGrProd(header.getTransType());
+    }
+
+    private boolean isGrProd(InvHeaderDTO header) {
+        return header != null && isGrProd(header.getTransType());
+    }
+
+    private boolean isGrProd(String transType) {
+        return ApplicationConstants.TransactionType.GR_PROD.getValue().equalsIgnoreCase(transType);
+    }
+
+    private boolean isProductionLinked(InvHeader header) {
+        return isProductionMaterial(header) || isGrProd(header);
+    }
+
+    // Lay tat ca production order cua phieu va tao Redis key theo thu tu on dinh.
+    private void addProductionOrderLockKeys(
+            RequestContext context,
+            Long headerId,
+            Set<String> lockKeys
+    ) {
+        findInvTransactions(context, headerId).stream()
+                .map(InvTransaction::getPrdOrdId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                        context.getCompanyId(), orderId))
+                .forEach(lockKeys::add);
+    }
+
     /**
      * Expose processSync cho luồng POS (bypass workflow nhưng dùng ĐÚNG logic approve).
      * Bao gồm đầy đủ:
@@ -2243,6 +2403,8 @@ public class InvHeaderService {
             } else {
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
             }
+            // Chi ghi so tham chieu sau khi xu ly ton kho thanh cong.
+            prdInvRefService.recordApproved(context, headerDTO);
             // flush() đẩy pending JPA SQL xuống DB connection (vẫn trong TX, chưa commit).
             // clear() xóa JPA L1 cache để bước BOM tiếp theo (B2→B3) đọc lại fresh từ DB,
             // tránh trường hợp raw JDBC trong saveBatchAll() cập nhật item_warehouse nhưng
@@ -2352,6 +2514,8 @@ public class InvHeaderService {
                     getItemWarehouseAllocationService().completeRequestGI(context, id);
                 }
             }
+            // Ghi cung transaction voi ton kho; neu loi thi toan bo phe duyet rollback.
+            prdInvRefService.recordApproved(context, headerDTO);
         } catch (RuntimeException e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
@@ -2403,9 +2567,65 @@ public class InvHeaderService {
         }
     }
 
-    @Transactional
     public ImportResult importData(RequestContext context, ImportRequest request) {
-        return getImportHandlerFactory().importData(context, request);
+        if (!isProductionImport(request)) {
+            return transactionTemplate.execute(
+                    status -> getImportHandlerFactory().importData(context, request));
+        }
+
+        // Import Excel chi bat buoc ma LSX. Resolve ID truoc khi tao khoa de
+        // request import cung dung production-order lock voi luong nhap tay.
+        if (TransactionType.GR_PROD.getValue().equalsIgnoreCase(request.getType())) {
+            productionProductImportValidator.resolveProductionOrderIdsForLocking(
+                    context, request.getHeaders());
+        } else {
+            productionMaterialImportValidator.resolveProductionOrderIdsForLocking(
+                    context, request.getHeaders());
+        }
+        List<String> lockKeys = productionOrderImportLockKeys(context, request);
+        if (lockKeys.isEmpty()) {
+            return transactionTemplate.execute(
+                    status -> getImportHandlerFactory().importData(context, request));
+        }
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(
+                        status -> getImportHandlerFactory().importData(context, request)),
+                2,
+                100
+        );
+    }
+
+    private boolean isProductionImport(ImportRequest request) {
+        if (request == null || request.getType() == null) {
+            return false;
+        }
+        return TransactionType.GI_MATERIAL.getValue().equalsIgnoreCase(request.getType())
+                || TransactionType.GR_MATERIAL.getValue().equalsIgnoreCase(request.getType())
+                || TransactionType.GR_PROD.getValue().equalsIgnoreCase(request.getType());
+    }
+
+    // Redis lock bao tron transaction import cua tat ca production order trong batch.
+    private List<String> productionOrderImportLockKeys(
+            RequestContext context,
+            ImportRequest request
+    ) {
+        if (request == null || request.getHeaders() == null) {
+            return List.of();
+        }
+        return request.getHeaders().stream()
+                .filter(Objects::nonNull)
+                .map(InvHeaderDTO::getTransactions)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .map(InvTransactionDTO::getPrdOrdId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .map(orderId -> RedisLockService.LockKeyBuilder.productionOrder(
+                        context.getCompanyId(), orderId))
+                .toList();
     }
 
     public InvHeader build(RequestContext context, InvHeaderDTO dto) {

@@ -32,6 +32,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
@@ -79,7 +80,9 @@ public class InvHeaderController {
     }
 
     @PostMapping("create")
-    @Operation(summary = "Create new invoice header")
+    @Operation(summary = "Tạo chứng từ kho V2, gồm TRANSFER",
+            description = "TRANSFER từ REQ-TRANSFER truyền header.refCode là mã request và mỗi dòng item.refId là ID dòng yêu cầu. "
+                    + "Backend kế thừa nguồn WMS, refHeaderCode và kiểm tra lại allocation khi gửi duyệt.")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -110,7 +113,9 @@ public class InvHeaderController {
     }
 
     @PutMapping("update/{id}")
-    @Operation(summary = "Update existing invoice header")
+    @Operation(summary = "Cập nhật chứng từ kho V2, gồm TRANSFER",
+            description = "Với TRANSFER tham chiếu REQ-TRANSFER, giữ header.refCode và refId của từng dòng; "
+                    + "lotManaged=true phải chọn lot nguồn đích danh, lotManaged=false dùng AUTO.")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> updateV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -350,6 +355,7 @@ public class InvHeaderController {
     @PostMapping("/gr-prod-receipts")
     @Operation(summary = "Danh sach dong phieu nhap kho thanh pham/BTP tu san xuat (GR-PROD) trong ky - dung cho cum Gia thanh mrp-service")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(since = "2026-09", forRemoval = true)
     public ResponseEntity<?> getGrProdReceipts(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -365,6 +371,7 @@ public class InvHeaderController {
     @PostMapping("/gi-prod-issues")
     @Operation(summary = "Danh sach dong xuat kho NVL cho san xuat (GI-PROD) trong ky - dung cho cum Gia thanh mrp-service (RPT-04)")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(since = "2026-09", forRemoval = true)
     public ResponseEntity<?> getGiProdIssues(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -471,10 +478,28 @@ public class InvHeaderController {
 
     @PostMapping("/import-data")
     @ActionMapping(action = Permission.CREATE)
+    @Operation(
+            operationId = "importInventoryDocuments",
+            summary = "Import phiếu kho",
+            description = "Hỗ trợ GR, GI, điều chỉnh, điều chuyển, GI-MATERIAL, GR-MATERIAL và GR-PROD. "
+                    + "Các luồng sản xuất được khóa theo lệnh sản xuất, đối soát MRP và kiểm tra "
+                    + "số lượng khả dụng trước khi ghi dữ liệu."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Đã xử lý import; xem success và errors trong payload"),
+            @ApiResponse(responseCode = "400", description = "Payload hoặc loại import không hợp lệ"),
+            @ApiResponse(responseCode = "500", description = "Lỗi hệ thống hoặc dịch vụ tham chiếu")
+    })
     public ResponseEntity<?> importData(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Request") @RequestBody ImportRequest request
+            @Parameter(description = "ID công ty", example = "137", required = true)
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người gọi", example = "system")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "Loại import và danh sách phiếu kho",
+                    required = true,
+                    content = @Content(schema = @Schema(implementation = ImportRequest.class)))
+            @Valid @RequestBody ImportRequest request
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.importData(RequestContext.of(cid, uid), request));

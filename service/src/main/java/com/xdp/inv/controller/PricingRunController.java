@@ -88,11 +88,13 @@ public class PricingRunController {
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable Id") @PathVariable("id") Long id,
             @Parameter(description = "Payload Search") @RequestBody PricingBalanceFilter search,
+            @Parameter(description = "Year") @RequestParam(value = "itemCode") String itemCode,
+            @Parameter(description = "Year") @RequestParam(value = "level") String level,
             Pageable pageable
     ) {
         try {
             return ResponseUtils.handlerSuccess(pricingRunService
-                    .findBalanceById(RequestContext.of(cid, uid), id, search, pageable));
+                    .findBalanceById(RequestContext.of(cid, uid), id, search, itemCode, level, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

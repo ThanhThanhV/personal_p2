@@ -43,8 +43,8 @@ public class PricingRunService {
     }
 
     public Page<PricingBalanceResponse> findBalanceById(RequestContext context, Long pricingRunId,
-                                                        PricingBalanceFilter search, Pageable pageable) {
-        search.normalized();
+                                                        PricingBalanceFilter search, String itemCode, String level, Pageable pageable) {
+        search.normalized(itemCode, level);
         return balanceRepo.findByPricingRunIdAndCompanyId(pricingRunId, context.getCompanyId(), search, pageable);
     }
 
@@ -61,7 +61,6 @@ public class PricingRunService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public PricingRun getRun(
             RequestContext context,
-            Long pricingConfigId,
             YearMonth period,
             String triggerType
     ) {
@@ -80,7 +79,7 @@ public class PricingRunService {
 
         PricingRun run = new PricingRun();
         run.setCode(generateCode(period));
-        run.setPricingConfigId(pricingConfigId);
+        //run.setPricingConfigId(pricingConfigId);
         run.setPeriod(period.toString());
         run.setState("RUNNING");
         run.setTriggerType(triggerType);

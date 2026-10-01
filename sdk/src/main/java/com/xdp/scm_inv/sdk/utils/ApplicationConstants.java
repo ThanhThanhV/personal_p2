@@ -387,6 +387,7 @@ public class ApplicationConstants extends Constants {
         SR("SR"), // Nhap hang ban tra lai
         // bán hàng POS có dùng thêm cá loại sau
         GI_MATERIAL("GI-MATERIAL"), //Xuất NVL theo BOM
+        GR_MATERIAL("GR-MATERIAL"), // Nhap tra NVL san xuat
         GI_SEMI("GI-SEMI"), //Xuất thành phẩm sau sản xuất
         GR_PROD("GR-PROD"); // nhập kho TP/BTP san xuat
 
@@ -407,7 +408,7 @@ public class ApplicationConstants extends Constants {
 
         // Nhập kho thực sự (tăng tồn site): GR thuần, GR từ PO, trả hàng GI, hàng bán trả lại, điều chỉnh tăng, nhập TP/BTP sản xuất
         public static final List<String> INBOUND_TYPES = List.of(
-                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue(), GR_PROD.getValue()
+                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue(), GR_PROD.getValue(), GR_MATERIAL.getValue()
         );
 
         // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm, xuất NVL BOM, xuất TP sau sản xuất
@@ -419,6 +420,33 @@ public class ApplicationConstants extends Constants {
         public static final List<String> TRANSFER_TYPES = List.of(
                 TRN.getValue(), TRANSFER.getValue()
         );
+    }
+
+    /** Loai dong tham chieu giua giao dich kho da ghi so va lenh san xuat. */
+    @Getter
+    public enum PrdInvRefFlowType {
+        MATERIAL_ISSUE("MATERIAL_ISSUE"),
+        MATERIAL_RETURN("MATERIAL_RETURN"),
+        PRODUCT_RECEIPT("PRODUCT_RECEIPT");
+
+        private final String value;
+
+        PrdInvRefFlowType(String value) {
+            this.value = value;
+        }
+    }
+
+    /** Dau vao ledger: dong goc hoac dong dao khi huy chung tu. */
+    @Getter
+    public enum PrdInvRefEntryType {
+        NORMAL("NORMAL"),
+        REVERSAL("REVERSAL");
+
+        private final String value;
+
+        PrdInvRefEntryType(String value) {
+            this.value = value;
+        }
     }
 
     @Getter
@@ -948,7 +976,6 @@ public class ApplicationConstants extends Constants {
         TRN("TRN"),
         TRANSFER("TRANSFER"),
         REQ_GI("REQ_GI"),
-        REQ_TRN("REQ_TRN"),
         REQ_TRANSFER("REQ_TRANSFER");
 
         private final String value;
@@ -1354,8 +1381,25 @@ public class ApplicationConstants extends Constants {
         transaction_validate_quantity_not_positive("3307", "transaction.validate.quantity.not_positive", "transaction.validate.quantity.not_positive"),
         transaction_validate_total_amount_mismatch("3308", "transaction.validate.total_amount.mismatch", "transaction.validate.total_amount.mismatch"),
         transaction_validate_invalid_decimal("3309", "transaction.validate.invalid.decimal", "transaction.validate.invalid.decimal"),
-        transaction_validate_sync_base_unit_mismatch("3310", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
-        transaction_validate_sync_base_quantity_mismatch("3311", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
+        gi_material_validate_required_production_order("3310", "gi_material.validate.required.production_order", "gi_material.validate.required.production_order"),
+        gi_material_validate_invalid_production_order("3311", "gi_material.validate.invalid.production_order", "gi_material.validate.invalid.production_order"),
+        gi_material_validate_item_not_in_bom("3312", "gi_material.validate.item.not_in_bom", "gi_material.validate.item.not_in_bom"),
+        gi_material_validate_exceed_available("3313", "gi_material.validate.exceed.available", "gi_material.validate.exceed.available"),
+        gi_material_validate_production_site_required("3314", "gi_material.validate.production_site.required", "gi_material.validate.production_site.required"),
+        gi_material_validate_production_site_mismatch("3315", "gi_material.validate.production_site.mismatch", "gi_material.validate.production_site.mismatch"),
+        gr_prod_validate_required_production_order("3316", "gr_prod.validate.required.production_order", "gr_prod.validate.required.production_order"),
+        gr_prod_validate_invalid_production_order("3317", "gr_prod.validate.invalid.production_order", "gr_prod.validate.invalid.production_order"),
+        gr_prod_validate_item_mismatch("3318", "gr_prod.validate.item.mismatch", "gr_prod.validate.item.mismatch"),
+        gr_prod_validate_exceed_available("3319", "gr_prod.validate.exceed.available", "gr_prod.validate.exceed.available"),
+        gr_prod_validate_production_site_required("3320", "gr_prod.validate.production_site.required", "gr_prod.validate.production_site.required"),
+        gr_prod_validate_production_site_mismatch("3321", "gr_prod.validate.production_site.mismatch", "gr_prod.validate.production_site.mismatch"),
+        gr_prod_validate_unit_mismatch("3322", "gr_prod.validate.unit.mismatch", "gr_prod.validate.unit.mismatch"),
+
+        // Production Inventory Reference
+        prd_inv_ref_header_not_found("3323", "prd_inv_ref.validate.header.not_found", "prd_inv_ref.validate.header.not_found"),
+        prd_inv_ref_original_not_found("3324", "prd_inv_ref.validate.original.not_found", "prd_inv_ref.validate.original.not_found"),
+        transaction_validate_sync_base_unit_mismatch("3314", "transaction.validate.sync.base_unit.mismatch", "transaction.validate.sync.base_unit.mismatch"),
+        transaction_validate_sync_base_quantity_mismatch("3315", "transaction.validate.sync.base_quantity.mismatch", "transaction.validate.sync.base_quantity.mismatch"),
 
         // Lot Transaction
         lot_transaction_not_blank_item_code("4000", "lot_transaction.validate.not_blank.item_code", "lot_transaction.validate.not_blank.item_code"),
@@ -1366,6 +1410,7 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         lot_transaction_validate_insufficient_availability_detail("4201", "lot_transaction.validate.insufficient_availability_detail", "lot_transaction.validate.insufficient_availability_detail"),
+        lot_transaction_validate_transfer_availability_conflicts("4299", "lot_transaction.validate.transfer_availability_conflicts", "lot_transaction.validate.transfer_availability_conflicts"),
         lot_transaction_validate_invalid_transfer_pair("4202", "lot_transaction.validate.invalid_transfer_pair", "lot_transaction.validate.invalid_transfer_pair"),
         lot_transaction_validate_duplicate_transfer_ref_code("4203", "lot_transaction.validate.duplicate_transfer_ref_code", "lot_transaction.validate.duplicate_transfer_ref_code"),
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
@@ -1496,6 +1541,9 @@ public class ApplicationConstants extends Constants {
         // Chinh sach lo thu cong
         lot_policy_manual_catalog_required("14501", "lot_policy.validate.manual.catalog.required", "lot_policy.validate.manual.catalog.required"),
         lot_policy_catalog_not_eligible("14502", "lot_policy.validate.catalog.not_eligible", "lot_policy.validate.catalog.not_eligible"),
+        lot_binding_save_failed("14512", "lot_binding.save.failed", "lot_binding.save.failed"),
+        lot_binding_concurrent_update("14513", "lot_binding.validate.concurrent_update", "lot_binding.validate.concurrent_update"),
+        lot_binding_company_mismatch("14514", "lot_binding.validate.company_mismatch", "lot_binding.validate.company_mismatch"),
 
         // Danh muc lo thu cong
         lot_catalog_invalid_period("14503", "lot_catalog.validate.period.invalid", "lot_catalog.validate.period.invalid"),
@@ -1658,6 +1706,7 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_type_no_children("11116", "warehouse_location.validate.invalid.type.no_children", "warehouse_location.validate.invalid.type.no_children"),
         warehouse_location_validate_invalid_type_exceeding_level("11117", "warehouse_location.validate.invalid.type.exceeding_level", "warehouse_location.validate.invalid.type.exceeding_level"),
         warehouse_location_validate_not_belong_warehouse("11118", "warehouse_location.validate.not_belong_warehouse", "warehouse_location.validate.not_belong_warehouse"),
+        warehouse_location_validate_not_equals_site_id("11119", "warehouse_location.validate.not_equals.site_id", "warehouse_location.validate.not_equals.site_id"),
         warehouse_reference_sites_required("11120", "warehouse.reference.sites_required", "warehouse.reference.sites_required"),
         warehouse_reference_locations_required("11121", "warehouse.reference.locations_required", "warehouse.reference.locations_required"),
         warehouse_reference_limit_exceeded("11122", "warehouse.reference.limit_exceeded", "warehouse.reference.limit_exceeded"),
@@ -2142,7 +2191,6 @@ public class ApplicationConstants extends Constants {
     public enum WmsRequestType {
         REQ_GR("REQ-GR", "Yêu cầu Nhập kho"),
         REQ_GI("REQ-GI", "Yêu cầu Xuất kho"),
-        REQ_TRN("REQ-TRN", "Yêu cầu Điều chuyển"),
         REQ_TRANSFER("REQ-TRANSFER", "Yêu cầu Điều chuyển"),
         REQ_ADJ("REQ-ADJ", "Yêu cầu Điều chỉnh"),
         REQ_AUD("REQ-AUD", "Yêu cầu Kiểm kê");

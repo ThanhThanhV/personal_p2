@@ -31,7 +31,7 @@ class TransferV2UnitConversionTest {
     @Test
     void invalidCreateLineWithoutIdOrCheckIdReturnsCorrelatedBusinessError() {
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                null, null, null, null, null);
+                null, null, null, null, null, null);
         InvTransactionDTO line = InvTransactionDTO.builder()
                 .itemCode("MISSING").quantity(BigDecimal.ONE).unit("EA").build();
         Map<Long, List<InfoMessageDTO>> messages = new ConcurrentHashMap<>();
@@ -127,7 +127,7 @@ class TransferV2UnitConversionTest {
     @Test
     void saveWithNullQuantityReturnsOnlyTheQuantityValidation() {
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                null, null, null, null, null);
+                null, null, null, null, null, null);
         RefTransactionResponse refs = new RefTransactionResponse();
         refs.getItemDTOMap().put("ITEM-1", ItemDTO.builder()
                 .id(1L).code("ITEM-1").stock(true).unit("EA").build());

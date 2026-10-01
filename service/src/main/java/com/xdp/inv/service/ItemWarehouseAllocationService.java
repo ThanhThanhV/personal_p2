@@ -28,6 +28,7 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
@@ -167,6 +168,10 @@ public class ItemWarehouseAllocationService {
             if (execution != null) {
                 validatePickingLocationStock(context, execution, transaction.getQuantity());
             }
+            if (transaction instanceof InvTransactionDTO invTransaction) {
+                invTransaction.setPrdOrdId(requestLine.getPrdOrdId());
+                invTransaction.setPrdOrdCode(requestLine.getPrdOrdCode());
+            }
             transaction.setLocationCode(null);
             transaction.setLocationName(null);
         });
@@ -258,9 +263,12 @@ public class ItemWarehouseAllocationService {
                 .collect(Collectors.toSet());
         Map<Long, WmsRequestLine> requestLines = loadRequestGiLines(context, requestLineIds);
 
-        transactions.forEach(transaction -> transaction.setLocationId(
-                requireRequestGiLine(transaction.getRefId(), requestLines).getLocationId()
-        ));
+        transactions.forEach(transaction -> {
+            WmsRequestLine requestLine = requireRequestGiLine(transaction.getRefId(), requestLines);
+            transaction.setLocationId(requestLine.getLocationId());
+            transaction.setPrdOrdId(requestLine.getPrdOrdId());
+            transaction.setPrdOrdCode(requestLine.getPrdOrdCode());
+        });
     }
 
     private void validatePickingLocationStock(

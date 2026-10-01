@@ -16,7 +16,6 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.Check;
 import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
@@ -31,9 +30,9 @@ import java.util.Set;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Check(name = "ck_item_serial_supplier_requires_serial",
-        constraints = "serial_supplier_required = false OR serial_required = true")
 @Table(indexes = {
+        // Các truy vấn tenant luôn kiểm tra company_id cùng định danh item.
+        @Index(name = "item_uq_company_id_id", columnList = "companyId, id", unique = true),
         @Index(name = "item_code_idx", columnList = "companyId, code", unique = true),
         @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId"),
         @Index(name = "item_status_idx", columnList = "companyId, status"),

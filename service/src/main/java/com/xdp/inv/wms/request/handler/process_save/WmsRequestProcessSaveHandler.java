@@ -14,7 +14,7 @@ import java.util.Map;
 
 /**
  * Interface cho việc Gom dữ liệu, Validate và Lưu dữ liệu (Process Save)
- * theo từng loại Yêu cầu Kho (REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ).
+ * theo từng loại Yêu cầu Kho (REQ-GR, REQ-GI, REQ-TRANSFER, REQ-ADJ).
  */
 public interface WmsRequestProcessSaveHandler {
 

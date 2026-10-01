@@ -13,6 +13,7 @@ import java.time.Instant;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
+@Deprecated(since = "2026-09", forRemoval = true)
 public class GrProdReceiptLineDTO {
     private Long headerId;
     private String grCode;

@@ -370,14 +370,16 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT lt
                 FROM LotTransaction lt
                 JOIN InvHeader h ON h.id = lt.invHeaderId
+                JOIN Item i ON i.id = lt.itemId
                 WHERE h.status = 1
+                  AND i.pricingMethod = :pricingMethod
                   AND h.transDate BETWEEN :fromDate AND :toDate
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
-            """)
-    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
-                                         @Param("fromDate") Instant fromDate,
-                                         @Param("toDate") Instant toDate);
+            """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
+                                                        @Param("fromDate") Instant fromDate,
+                                                        @Param("toDate") Instant toDate,
+                                                        @Param("pricingMethod") String pricingMethod);
 
     @Query("""
             SELECT COALESCE(SUM(lt.quantity), 0)
@@ -410,6 +412,37 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds,
             @Param("excludeHeaderId") Long excludeHeaderId
+    );
+
+    /** Chi tiết đúng các lượng được cộng khi kiểm tồn, chỉ tải khi validation thất bại. */
+    @Query(value = """
+            SELECT lt.lot_id, h.code, h.transaction, CAST(h.status AS TEXT),
+                   SUM(lt.quantity), lt.unit
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header h
+              ON h.id = lt.inv_header_id AND h.company_id = lt.company_id
+            WHERE lt.company_id = :companyId AND lt.lot_id IN (:lotIds)
+              AND h.status IN (2, 5) AND h.id <> :excludeHeaderId
+              AND (lt.ref_type = 'source' OR lt.ref_type IS NULL OR lt.ref_type = '')
+            GROUP BY lt.lot_id, h.code, h.transaction, h.status, lt.unit
+            UNION ALL
+            SELECT a.lot_id, r.code, r.type, a.state, SUM(a.remaining_quantity), l.unit
+            FROM scm_inv_service.item_warehouse_allocation a
+            LEFT JOIN scm_inv_service.wms_request_header r
+              ON r.id = a.header_id AND r.company_id = a.company_id
+            LEFT JOIN scm_inv_service.lot_master l
+              ON l.id = a.lot_id AND l.company_id = a.company_id
+            WHERE :includeRequestHolds = TRUE AND a.company_id = :companyId
+              AND a.lot_id IN (:lotIds) AND a.type = 'REQ_TRANSFER'
+              AND a.status = 1 AND a.state IN ('HOLD', 'CONFIRMED')
+            GROUP BY a.lot_id, r.code, r.type, a.state, l.unit
+            ORDER BY 1, 2, 4, 6
+            """, nativeQuery = true)
+    List<Object[]> findTransferAvailabilityConflicts(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("excludeHeaderId") Long excludeHeaderId,
+            @Param("includeRequestHolds") boolean includeRequestHolds
     );
 
     /**

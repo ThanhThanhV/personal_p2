@@ -49,6 +49,8 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .warehouseCode(warehouse != null ? warehouse.getCode() : null)
                 .locationCode(location != null ? location.getCode() : null)
                 .lotCode(lot != null ? lot.getCode() : null)
+                .prdOrdId(line.getPrdOrdId())
+                .prdOrdCode(line.getPrdOrdCode())
                 .status(line.getStatus())
                 .createBy(line.getCreateBy())
                 .updateBy(line.getUpdateBy())
@@ -109,6 +111,8 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .refHeaderCode(line.getRefHeaderCode())
                 .refType(line.getRefType())
                 .refId(line.getRefId())
+                .prdOrdId(line.getPrdOrdId())
+                .prdOrdCode(line.getPrdOrdCode())
                 .description(line.getDescription())
                 .status(line.getStatus())
                 .createBy(line.getCreateBy())
@@ -239,10 +243,10 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã vị trí đích (đối với điều chuyển)")
     String toLocationCode;
 
-    @Schema(description = "ID số lô yêu cầu")
+    @Schema(description = "Lot nguồn tùy chọn của REQ-TRANSFER; nếu có thì TRANSFER chỉ được dùng lot này")
     Long lotId;
 
-    @Schema(description = "Mã số lô yêu cầu")
+    @Schema(description = "Mã lot nguồn tùy chọn của REQ-TRANSFER; item không quản lý lot để trống")
     String lotCode;
 
     @Schema(description = "Mã chứng từ Header gốc (PO Header code)")
@@ -252,6 +256,12 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
 
     @Schema(description = "ID dòng chứng từ gốc (PO line / SO line)")
     Long refId;
+
+    @Schema(description = "ID lệnh sản xuất MRP sở hữu dòng nguyên vật liệu này", example = "677118891727616")
+    Long prdOrdId;
+
+    @Schema(description = "Mã lệnh sản xuất snapshot để hiển thị và tra cứu tại Kho", example = "PRO-2026-08-000060")
+    String prdOrdCode;
 
     @Schema(description = "Ghi chú dòng")
     String description;

@@ -16,6 +16,10 @@ public interface WmsRequestLineRefProjection {
 
     String getHeaderCode();
 
+    Long getPrdOrdId();
+
+    String getPrdOrdCode();
+
     Long getItemId();
 
     String getItemCode();
