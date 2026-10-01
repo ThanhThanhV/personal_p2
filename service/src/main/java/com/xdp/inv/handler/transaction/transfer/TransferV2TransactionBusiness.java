@@ -8,6 +8,7 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.PackagingResolverService;
@@ -39,6 +40,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
     private final PackagingResolverService packagingResolverService;
     private final MasterDataService masterDataService;
     private final ItemWarehouseService itemWarehouseService;
+    private final LotTransactionRepo lotTransactionRepo;
 
     @Override
     protected void processRecord(
@@ -188,8 +190,8 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         );
 
         List<Allocation> allocations = specific
-                ? allocateSpecific(context, request, baseQuantity, refs, checkId, showError, infoMessages)
-                : allocateAutomatically(context, request, item, baseQuantity, refs, checkId, showError, infoMessages);
+                ? allocateSpecific(context, header, request, baseQuantity, refs, checkId, showError, infoMessages)
+                : allocateAutomatically(context, header, request, item, baseQuantity, refs, checkId, showError, infoMessages);
         if (allocations.isEmpty() || infoMessages.containsKey(checkId)) {
             return;
         }
@@ -313,7 +315,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
     }
 
     private List<Allocation> allocateSpecific(
-            RequestContext context, InvTransactionDTO request, BigDecimal quantity,
+            RequestContext context, InvHeader header, InvTransactionDTO request, BigDecimal quantity,
             RefTransactionResponse refs,
             Long checkId, boolean showError, Map<Long, List<InfoMessageDTO>> errors
     ) {
@@ -336,9 +338,10 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                     ApplicationConstants.ValidationCode.lot_master_expired_not_allowed);
             return List.of();
         }
-        if (availableOf(lot).subtract(alreadyAllocated(refs, lot.getId())).compareTo(quantity) < 0) {
-            handleInfoMessages(showError, errors, checkId, "quantity",
-                    ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability);
+        loadPendingQuantities(context, header, refs, List.of(lot));
+        if (remainingAvailability(refs, lot).compareTo(quantity) < 0) {
+            reportInsufficientAvailability(context, header, refs, List.of(lot), quantity,
+                    checkId, showError, errors);
             return List.of();
         }
         request.setLotId(lot.getId());
@@ -347,7 +350,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
     }
 
     private List<Allocation> allocateAutomatically(
-            RequestContext context, InvTransactionDTO request, ItemDTO item,
+            RequestContext context, InvHeader header, InvTransactionDTO request, ItemDTO item,
             BigDecimal quantity, RefTransactionResponse refs, Long checkId, boolean showError,
             Map<Long, List<InfoMessageDTO>> errors
     ) {
@@ -363,14 +366,13 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
                 .filter(lot -> LotService.isNotExpired(lot.getExpiredDate(), businessTime))
                 .toList();
         candidates = sort(candidates, request.getPricingMethod());
+        loadPendingQuantities(context, header, refs, candidates);
 
         BigDecimal remaining = quantity;
         List<Allocation> result = new ArrayList<>();
         for (LotMaster lot : candidates) {
             if (remaining.compareTo(BigDecimal.ZERO) <= 0) break;
-            BigDecimal effectiveAvailable = availableOf(lot)
-                    .subtract(alreadyAllocated(refs, lot.getId()))
-                    .max(BigDecimal.ZERO);
+            BigDecimal effectiveAvailable = remainingAvailability(refs, lot).max(BigDecimal.ZERO);
             BigDecimal picked = effectiveAvailable.min(remaining);
             if (picked.compareTo(BigDecimal.ZERO) > 0) {
                 result.add(new Allocation(lot, picked));
@@ -378,8 +380,8 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             }
         }
         if (remaining.compareTo(BigDecimal.ZERO) > 0) {
-            handleInfoMessages(showError, errors, checkId, "quantity",
-                    ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability);
+            reportInsufficientAvailability(context, header, refs, candidates, quantity,
+                    checkId, showError, errors);
             return List.of();
         }
         return result;
@@ -608,6 +610,54 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
 
     private BigDecimal availableOf(LotMaster lot) {
         return Optional.ofNullable(lot.getAvailable()).orElse(BigDecimal.ZERO);
+    }
+
+    /**
+     * Dùng cùng query với gửi duyệt để không lưu cặp lô vượt phần tồn còn có thể dùng.
+     * Loại chính phiếu đang sửa; gom các lô chưa đọc trong một query và cache trong
+     * context của lần lưu, tránh query riêng cho từng lô/dòng cùng nguồn.
+     */
+    private void loadPendingQuantities(
+            RequestContext context, InvHeader header, RefTransactionResponse refs,
+            List<LotMaster> lots
+    ) {
+        Set<Long> missingLotIds = new HashSet<>();
+        for (LotMaster lot : lots) {
+            if (!refs.getTransferPendingQuantityByLot().containsKey(lot.getId())) {
+                missingLotIds.add(lot.getId());
+            }
+        }
+        if (missingLotIds.isEmpty()) {
+            return;
+        }
+        List<Object[]> pendingRows = lotTransactionRepo.sumPendingQuantities(
+                context.getCompanyId(), missingLotIds,
+                header.getId() == null ? 0L : header.getId());
+        missingLotIds.forEach(id -> refs.getTransferPendingQuantityByLot().put(id, BigDecimal.ZERO));
+        for (Object[] row : pendingRows) {
+            refs.getTransferPendingQuantityByLot().merge(
+                    (Long) row[0], (BigDecimal) row[1], BigDecimal::add);
+        }
+    }
+
+    private BigDecimal remainingAvailability(RefTransactionResponse refs, LotMaster lot) {
+        return availableOf(lot)
+                .subtract(refs.getTransferPendingQuantityByLot().getOrDefault(lot.getId(), BigDecimal.ZERO))
+                .subtract(alreadyAllocated(refs, lot.getId()));
+    }
+
+    /** Giữ lỗi theo checkId của dòng; log cùng mã phiếu/lô để đối soát ở backend. */
+    private void reportInsufficientAvailability(
+            RequestContext context, InvHeader header, RefTransactionResponse refs,
+            List<LotMaster> lots, BigDecimal quantity, Long checkId,
+            boolean showError, Map<Long, List<InfoMessageDTO>> errors
+    ) {
+        Map<Long, BigDecimal> used = new HashMap<>();
+        lots.forEach(lot -> used.put(lot.getId(), alreadyAllocated(refs, lot.getId())));
+        Object[] args = TransferAvailabilityDiagnostics.describe(context, header, "SAVE", checkId,
+                lots, refs.getTransferPendingQuantityByLot(), used, quantity, lotTransactionRepo, false);
+        handleInfoMessages(showError, errors, checkId, "quantity",
+                ApplicationConstants.ValidationCode.lot_transaction_validate_transfer_availability_conflicts, args);
     }
 
     private BigDecimal costOf(LotMaster lot) {

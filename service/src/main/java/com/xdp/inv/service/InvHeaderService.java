@@ -945,6 +945,10 @@ public class InvHeaderService {
         Map<Long, BigDecimal> effectivePendingByLot = new HashMap<>(pendingQtyMap);
         requestHoldByLot.forEach((lotId, quantity) ->
                 effectivePendingByLot.merge(lotId, quantity, BigDecimal::add));
+        // Chỉ tải phiếu gây thiếu khi có lỗi; không thêm query vào đường gửi duyệt thành công.
+        com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics.validateSubmission(
+                context, invHeader, lotMasterMap, effectivePendingByLot,
+                currentQuantityByLot, lotTransactionRepo);
         validateAggregatedLotAvailability(
                 lotMasterMap,
                 effectivePendingByLot,
