@@ -28,6 +28,9 @@ import java.util.Optional;
 // Giao dich cua Lo, Hang hoa, Site, Warehouse
 public class InvTransactionDTO extends BaseTransactionDTO {
 
+    @Schema(description = "ID dòng kiểm kê khi điều chỉnh AUDIT. Không dùng id giao dịch để truyền ID kiểm kê. Payload cũ có itemCode/lotCode được resolve khi duy nhất; backend lưu liên kết tại refId.", example = "689451593111808")
+    Long auditDetailId;
+
     @Schema(description = "Mã định danh (ID)")
     Long id;
 
