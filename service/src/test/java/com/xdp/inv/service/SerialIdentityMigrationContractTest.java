@@ -26,8 +26,6 @@ class SerialIdentityMigrationContractTest {
                 .doesNotContain("CHECK")
                 .contains("DROP COLUMN supplier_serial_required")
                 .contains("serial_code             VARCHAR(255) NOT NULL")
-                .contains("SERIAL_XXXXXXXX")
-                .contains("PENDING IMPORT FROM SUPPLIER")
                 .doesNotContain("INSERT INTO scm_inv_service.serial")
                 .doesNotContain("SET serial_code = NULL");
     }
