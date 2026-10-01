@@ -140,6 +140,8 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
             }
 
+            validateBeforeCommit(context, connection, invHeader, refResponse, deleteIds);
+
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
@@ -155,6 +157,11 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 }
             }
             log.error("---> {}.persistAll() ---> Catch: {}", BaseGRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
+            // Giu nguyen ma loi, message key va tham so cua validation nghiep vu.
+            // Neu boc lai bang ma 1997, cac placeholder {0}, {1}... se mat gia tri khi i18n.
+            if (e instanceof BusinessException businessException) {
+                throw businessException;
+            }
             throw new BusinessException("1997", e.getMessage());
         } finally {
             // Luu InvHeader
@@ -167,6 +174,12 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
      * Cho subclass override neu can xu ly them sau khi batch xong.
      */
     protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
+        // Default: Khong lam gi
+    }
+
+    protected void validateBeforeCommit(RequestContext context, Connection connection,
+                                        InvHeader invHeader, RefTransactionResponse refResponse,
+                                        Set<Long> deleteIds) throws Exception {
         // Default: Khong lam gi
     }
 

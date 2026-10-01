@@ -75,6 +75,7 @@ class InvHeaderServiceApprovalFailureTest {
     @Mock TransactionTemplate transactionTemplate;
     @Mock SerialFacade serialFacade;
     @Mock AccountUsageValidator accountUsageValidator;
+    @Mock PrdInvRefService prdInvRefService;
 
     @InjectMocks
     InvHeaderService service;
@@ -162,6 +163,7 @@ class InvHeaderServiceApprovalFailureTest {
                 ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction",
                         context, ApplicationConstants.STATUS_APPROVED, id);
                 verify(factory).calculate(context, "TRANSFER", ApplicationConstants.STATUS_PENDING, dto, true);
+                verify(prdInvRefService).recordApproved(context, dto);
                 assertThat(dto.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
                 assertThat(AbstractCalculationHandler.SKIP_GL_SYNC.get()).isNotEqualTo(Boolean.TRUE);
                 verifyNoInteractions(integration);

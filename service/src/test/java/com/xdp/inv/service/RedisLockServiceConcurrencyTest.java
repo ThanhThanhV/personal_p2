@@ -204,6 +204,17 @@ class RedisLockServiceConcurrencyTest {
         assertEquals(1, actionRuns.get());
     }
 
+    @Test
+    void buildsStableTenantScopedProductionOrderKey() {
+        String first = RedisLockService.LockKeyBuilder.productionOrder(137L, 9001L);
+        String same = RedisLockService.LockKeyBuilder.productionOrder(137L, 9001L);
+        String anotherCompany = RedisLockService.LockKeyBuilder.productionOrder(138L, 9001L);
+
+        assertEquals("lock:company_id:137:production_order:9001", first);
+        assertEquals(first, same);
+        assertFalse(first.equals(anotherCompany));
+    }
+
     private void enterCriticalSection(
             AtomicInteger activeExecutions,
             AtomicInteger maximumConcurrentExecutions

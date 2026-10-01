@@ -40,6 +40,12 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
+    @Schema(description = "ID lệnh sản xuất MRP gắn với dòng giao dịch kho", example = "677118891727616")
+    Long prdOrdId;
+
+    @Schema(description = "Mã lệnh sản xuất snapshot để hiển thị và tra cứu tại Kho", example = "PRO-2026-08-000060")
+    String prdOrdCode;
+
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
@@ -290,6 +296,36 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         );
     }
 
+    /** Projection cấp dòng có liên kết lệnh sản xuất, dùng cho GR/GI/ADJ. */
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
+                             Long prdOrdId, String prdOrdCode,
+                             Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
+                             Long selectedLotCatalogId,
+                             Long itemId, String itemCode, String unitBase,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
+                             String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationPath, String locationType,
+                             BigDecimal quantity, String unit,
+                             Long itemPackagingId, String packagingCode, String packagingBarcode,
+                             String packagingSelectionSource,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state,
+                             String description, Integer headerStatus,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                             String updateBy, Long version, Integer status) {
+        this(id, code, type, refId, refCode, refHeaderCode,
+                invHeaderId, lotId, lotCode, useManualLot, selectedLotCatalogId,
+                itemId, itemCode, unitBase, shelfLife, pricingMethod, transCode, transType,
+                transaction, transDate, siteId, siteCode, warehouseId, warehouseCode,
+                credit, debit, coaId, sobId, locationId, locationCode, locationPath,
+                locationType, quantity, unit, itemPackagingId, packagingCode,
+                packagingBarcode, packagingSelectionSource, standardCost, unitCost,
+                totalAmount, state, description, headerStatus, companyId, createDate,
+                createBy, modifiedDate, updateBy, version, status);
+        this.prdOrdId = prdOrdId;
+        this.prdOrdCode = prdOrdCode;
+    }
+
     /**
      * Projection đầy đủ dành riêng cho TRANSFER. Thứ tự tham số phải được cập nhật
      * đồng bộ với SELECT NEW của query Transfer trong InvTransactionRepo.
@@ -394,6 +430,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refId(dto.getRefId())
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
+                .prdOrdId(dto.getPrdOrdId())
+                .prdOrdCode(dto.getPrdOrdCode())
                 .lotCode(dto.getLotCode())
                 .lotId(dto.getLotId())
                 .useManualLot(dto.getUseManualLot())
@@ -487,6 +525,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();
+        this.prdOrdId = dto.getPrdOrdId();
+        this.prdOrdCode = dto.getPrdOrdCode();
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(now);

@@ -40,7 +40,10 @@ public interface InvHeaderProjection {
     Integer getStatus();
     Boolean getCancelable();
     String getRequestSourceType();
+    @Deprecated(since = "2026-09", forRemoval = true)
     Long getProductionOrderId();
+
+    @Deprecated(since = "2026-09", forRemoval = true)
     String getProductionOrderCode();
 
     default InvHeaderDTO toDTO() {
