@@ -16,6 +16,8 @@ import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.lib.dto.RequestContext;
@@ -94,6 +96,7 @@ public class GrPoMigrationService {
     private final PoReceivingBalanceService poReceivingBalanceService;
     private final RedisLockService redisLockService;
     private final AccountUsageValidator accountUsageValidator;
+    private final LogSyncDataService logSyncDataService;
 
     @Autowired
     public GrPoMigrationService(
@@ -101,13 +104,15 @@ public class GrPoMigrationService {
             ExecuteErpMdService executeErpMdService,
             PoReceivingBalanceService poReceivingBalanceService,
             RedisLockService redisLockService,
-            AccountUsageValidator accountUsageValidator
+            AccountUsageValidator accountUsageValidator,
+            LogSyncDataService logSyncDataService
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.executeErpMdService = executeErpMdService;
         this.poReceivingBalanceService = poReceivingBalanceService;
         this.redisLockService = redisLockService;
         this.accountUsageValidator = accountUsageValidator;
+        this.logSyncDataService = logSyncDataService;
     }
 
     /**
@@ -628,6 +633,15 @@ public class GrPoMigrationService {
             Long companyId = context.getCompanyId();
             acquireMigrationLock(companyId);
             verifySchema();
+            if (codes != null && !codes.isEmpty()) {
+                Set<String> requestedCodes = new LinkedHashSet<>(codes);
+                if (ignoreCodes != null) requestedCodes.removeAll(ignoreCodes);
+                for (String existingCode : loadExistingInvHeaders(companyId, requestedCodes)) {
+                    saveBlockedSyncLog(context, existingCode, "SKIPPED",
+                            "Already exists in warehouse; sync blocked for company_id="
+                                    + companyId + ", application=" + APP_NAME + ", code=" + existingCode);
+                }
+            }
             reconcilePoSyncFlags(companyId, codes, context.getRequester());
 
             // Lấy danh sách phiếu PO chưa sync
@@ -668,6 +682,9 @@ public class GrPoMigrationService {
                 return emptyResp;
             }
 
+            // Chặn trước khi tải metadata/tính tồn: hai đầu phiếu nguồn cùng mã
+            // không được tự chọn một phiếu hoặc cộng tồn hai lần.
+            validateUniqueSourceHeaders(context, grHeaders);
             int total = grHeaders.size();
 
             // Tải chi tiết các giao dịch PO tương ứng
@@ -745,6 +762,38 @@ public class GrPoMigrationService {
         } finally {
             syncLock.unlock();
         }
+    }
+
+    void validateUniqueSourceHeaders(RequestContext context, List<Map<String, Object>> headers) {
+        Map<String, List<Long>> sourceIdsByCode = new LinkedHashMap<>();
+        for (Map<String, Object> header : headers) {
+            sourceIdsByCode.computeIfAbsent(getString(header, "code"), key -> new ArrayList<>())
+                    .add(getLong(header, "id"));
+        }
+        List<String> errors = new ArrayList<>();
+        sourceIdsByCode.forEach((code, ids) -> {
+            if (ids.size() > 1) {
+                String message = "Duplicate GR-PO source code; sync blocked for company_id="
+                        + context.getCompanyId() + ", application=" + APP_NAME
+                        + ", code=" + code + ", source_header_ids=" + ids;
+                saveBlockedSyncLog(context, code, STATE_FAILED, message);
+                errors.add(message);
+            }
+        });
+        if (!errors.isEmpty()) {
+            throw new IllegalStateException(String.join("; ", errors));
+        }
+    }
+
+    private void saveBlockedSyncLog(RequestContext context, String code, String state, String message) {
+        LogSyncData entry = LogSyncData.of(context, code, METHOD_MIGRATION, TYPE_AVAILABLE, state);
+        entry.setEndDate(Instant.now());
+        entry.setTimeSync(0.0);
+        entry.setMessageError(message);
+        entry.setStatus("SKIPPED".equals(state)
+                ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.ENTITY_INACTIVE);
+        // Gọi bean riêng có REQUIRES_NEW: log vẫn còn khi batch nghiệp vụ rollback.
+        logSyncDataService.saveLog(entry);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -2874,18 +2923,13 @@ public class GrPoMigrationService {
         Map<String, Object> syncResult = new HashMap<>();
         syncResult.put("code", grCode);
 
-        // 1. Kiểm tra nếu đã đồng bộ trước đó
+        // Phiếu có sẵn tuyệt đối không được tính tồn hoặc tạo lại các dòng chi tiết.
         if (meta.existingInvHeaders.contains(grCode)) {
+            String message = "Already exists in warehouse; sync blocked";
             syncResult.put("status", "skipped");
-            syncResult.put("message", "Already synced in warehouse");
+            syncResult.put("message", message);
             details.add(syncResult);
-
-            batchParams.poHeaderUpdates.add(new MapSqlParameterSource()
-                    .addValue("requester", context.getRequester())
-                    .addValue("companyId", companyId)
-                    .addValue("code", grCode));
-
-            batchParams.logSyncInserts.add(buildLogSyncParams(context, grCode, 1, "Already synced in warehouse", null, now, creator));
+            saveBlockedSyncLog(context, grCode, "SKIPPED", message);
             return "skipped";
         }
 
@@ -4029,6 +4073,7 @@ public class GrPoMigrationService {
                 "WHERE gh.company_id = :companyId AND gh.status = 1 " +
                 "AND NOT EXISTS (SELECT 1 FROM scm_inv_service.inv_header ih " +
                 "                WHERE ih.company_id = gh.company_id " +
+                "                  AND ih.application = :sourceApplication " +
                 "                  AND ih.code = gh.code) " +
                 "AND UPPER(gh.code) NOT LIKE 'RTV%' " +
                 "AND UPPER(COALESCE(gh.transaction, '')) != 'GI' " +
@@ -4036,6 +4081,7 @@ public class GrPoMigrationService {
 
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
+        params.put("sourceApplication", APP_NAME);
 
         if (code != null && !code.trim().isEmpty()) {
             sql += " AND gh.code = :code";
@@ -4601,11 +4647,14 @@ public class GrPoMigrationService {
                   AND NOT EXISTS (
                       SELECT 1
                       FROM scm_inv_service.inv_header ih
-                      WHERE ih.company_id = gh.company_id AND ih.code = gh.code
+                      WHERE ih.company_id = gh.company_id
+                        AND ih.application = :sourceApplication
+                        AND ih.code = gh.code
                   )
                 """.formatted(poSchema);
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
+        params.put("sourceApplication", APP_NAME);
         params.put("codes", codes);
         return jdbcTemplate.queryForList(sql, params);
     }

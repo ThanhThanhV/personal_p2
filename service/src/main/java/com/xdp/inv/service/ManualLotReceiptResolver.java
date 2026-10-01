@@ -52,9 +52,10 @@ public class ManualLotReceiptResolver {
     @Transactional
     public ResolvedReceipt resolve(RequestContext context, InvHeaderDTO header,
                                    InvTransactionDTO transaction, LotMasterDTO movement,
-                                   Map<Long, LotMasterDTO> batchMastersByBinding) {
+                                   Map<Long, LotMasterDTO> batchMastersByBinding,
+                                   Map<Long, PendingBinding> batchBindingsByCatalog) {
         LotCatalog catalog = validateCatalog(context, header, transaction);
-        LotBinding binding = resolveBinding(context, header, transaction, catalog);
+        LotBinding binding = resolveBinding(context, header, transaction, catalog, batchBindingsByCatalog);
 
         LotMasterDTO master = batchMastersByBinding.get(binding.getId());
         if (master == null) {
@@ -106,15 +107,32 @@ public class ManualLotReceiptResolver {
     }
 
     private LotBinding resolveBinding(RequestContext context, InvHeaderDTO header,
-                                      InvTransactionDTO transaction, LotCatalog catalog) {
+                                      InvTransactionDTO transaction, LotCatalog catalog,
+                                      Map<Long, PendingBinding> batchBindingsByCatalog) {
         Instant now = now(context);
         String level = transaction.getLocationId() == null
                 ? ApplicationConstants.LotBindingLevel.WAREHOUSE.name()
                 : ApplicationConstants.LotBindingLevel.LOCATION.name();
-        LotBinding binding = bindingRepo
+        PendingBinding pending = batchBindingsByCatalog.get(catalog.getId());
+        if (pending != null) {
+            LotBinding value = pending.binding();
+            // Binding chưa ghi DB cũng phải giữ đúng phạm vi; không dùng chung catalog
+            // cho hai Item/kho/vị trí khác nhau trong cùng phiếu.
+            if (!Objects.equals(value.getItemId(), transaction.getItemId())
+                    || !Objects.equals(value.getSiteId(), transaction.getSiteId())
+                    || !Objects.equals(value.getWarehouseId(), transaction.getWarehouseId())
+                    || !Objects.equals(value.getLocationId(), transaction.getLocationId())
+                    || !Objects.equals(value.getBindingLevel(), level)) {
+                throw notEligible();
+            }
+            return value;
+        }
+        Optional<LotBinding> existing = bindingRepo
                 .findExactActive(
                         context.getCompanyId(), catalog.getId(), transaction.getItemId(), transaction.getSiteId(),
-                        transaction.getWarehouseId(), transaction.getLocationId(), level)
+                        transaction.getWarehouseId(), transaction.getLocationId(), level);
+        // Không sửa entity đang managed: mọi write được gom và ghi bằng JDBC batch.
+        LotBinding binding = existing.map(value -> MapperUtils.copy(value, new LotBinding()))
                 .orElseGet(() -> LotBinding.builder()
                         .id(SnowflakeId.getInstance().nextId())
                         .companyId(context.getCompanyId())
@@ -136,7 +154,8 @@ public class ManualLotReceiptResolver {
         binding.setLastUsedAt(now);
         binding.setUpdateBy(context.getRequester());
         binding.setModifiedDate(now);
-        return bindingRepo.save(binding);
+        batchBindingsByCatalog.put(catalog.getId(), new PendingBinding(binding, existing.isEmpty()));
+        return binding;
     }
 
     private static LotMasterDTO createMaster(RequestContext context, InvHeaderDTO header,
@@ -185,7 +204,8 @@ public class ManualLotReceiptResolver {
         master.setStatus(Constants.ENTITY_ACTIVE);
         master.setUpdateBy(context.getRequester());
         master.setModifiedDate(now(context));
-        master.setNew(false);
+        // Giữ isNew khi cộng dồn nhiều dòng vào master chưa insert trong cùng batch.
+        // Master đã có trong DB vẫn giữ isNew=false như snapshot ban đầu.
     }
 
     private static BigDecimal receiptAmount(LotMasterDTO movement) {
@@ -203,6 +223,9 @@ public class ManualLotReceiptResolver {
 
     private static BusinessException notEligible() {
         return new BusinessException(ApplicationConstants.ValidationCode.lot_policy_catalog_not_eligible);
+    }
+
+    public record PendingBinding(LotBinding binding, boolean insert) {
     }
 
     public record ResolvedReceipt(LotMasterDTO master, LotMasterDTO previous, LotMasterDTO movement) {
