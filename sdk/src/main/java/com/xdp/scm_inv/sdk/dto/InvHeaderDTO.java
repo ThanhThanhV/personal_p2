@@ -46,6 +46,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Mã tham chiếu")
     String refCode;
 
+    @Schema(description = "ID phiếu kiểm kê đã duyệt khi type=AUDIT. Có thể dùng refCode thay ID để tương thích payload cũ; backend kiểm tra và lưu mã tham chiếu chuẩn.", example = "689451480787200")
+    Long auditId;
+
     @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
 

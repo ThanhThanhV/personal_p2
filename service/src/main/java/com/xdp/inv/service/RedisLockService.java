@@ -88,6 +88,11 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:inv_header_id:%d", cid, headerId);
         }
 
+        /** Khoa nghiep vu dung chung cho toan bo dieu chinh theo mot phieu kiem ke. */
+        public static String audit(Long cid, Long auditId) {
+            return String.format("lock:company_id:%d:inv_audit_id:%d", cid, auditId);
+        }
+
         /**
          * Khoa nghiep vu dung chung cho GI-MATERIAL, GR-MATERIAL va GR-PROD.
          * Cac luong phai dung cung key de khong cung cap nhat mot lenh san xuat.
@@ -318,6 +323,32 @@ public class RedisLockService {
                 }
 
             }
+        }
+    }
+
+    /**
+     * Giu khoa Redis den khi transaction hien tai ket thuc; khong khoa row/query DB.
+     * Cac thao tac tao, workflow va cap nhat chi tiet kiem ke dung chung key nay.
+     */
+    public void acquireTransactionLock(String key) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, key);
+        }
+        RLock lock = redissonClient.getLock(key);
+        try {
+            if (lock.isHeldByCurrentThread()) return;
+            if (!lock.tryLock(WAIT_TIME, TimeUnit.SECONDS)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, key);
+            }
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (lock.isHeldByCurrentThread()) lock.unlock();
+                }
+            });
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, key);
         }
     }
 
