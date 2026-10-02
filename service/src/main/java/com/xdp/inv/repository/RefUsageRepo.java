@@ -4,6 +4,7 @@ import com.xdp.inv.model.RefUsage;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,4 +19,10 @@ public interface RefUsageRepo extends BaseRepo<RefUsage, Long> {
     List<RefUsage> findByCompanyIdAndTargetHeaderCode(Long cid, String targetHeaderCode);
 
     List<RefUsage> findByCompanyIdAndTargetLineId(Long cid, Long targetLineId);
+
+    List<RefUsage> findByCompanyIdAndTargetTypeAndTargetHeaderCodeAndStateNot(
+            Long cid, String targetType, String targetHeaderCode, String state);
+
+    List<RefUsage> findByCompanyIdAndSourceLineIdInAndStateNot(
+            Long cid, Collection<Long> sourceLineIds, String state);
 }
