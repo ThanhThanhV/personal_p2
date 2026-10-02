@@ -92,19 +92,19 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     @Schema(description = "Mã phiếu giao dịch")
     String headerCode;
 
-    @Schema(description = "Mã phiếu tham chiếu")
+    @Schema(description = "Mã phiếu tham chiếu. Với điều chỉnh kiểm kê: mã phiếu kiểm kê đã duyệt của dòng này; mỗi dòng có thể chọn phiếu khác nhau.")
     String refHeaderCode;
 
-    @Schema(description = "Mã đối tượng tham chiếu")
+    @Schema(description = "Mã đối tượng tham chiếu. Với điều chỉnh kiểm kê, backend ghi mã phiếu kiểm kê theo refHeaderCode.")
     String refCode;
 
-    @Schema(description = "ID đối tượng tham chiếu")
+    @Schema(description = "ID đối tượng tham chiếu. Với refType=AUDIT: ID dòng inv_audit_detail, không phải ID đầu phiếu kiểm kê.")
     Long refId;
 
     @Schema(description = "ID execution Picking được chọn khi GI tham chiếu kết quả lấy hàng")
     Long pickingExecutionId;
 
-    @Schema(description = "Loại đối tượng tham chiếu (SOURCE/TARGET...)")
+    @Schema(description = "Loại đối tượng tham chiếu (SOURCE/TARGET...). Với điều chỉnh kiểm kê type=AUDIT, từng dòng phải truyền AUDIT cùng refHeaderCode và refId.")
     String refType;
 
     @Schema(description = "Tài khoản Nợ")

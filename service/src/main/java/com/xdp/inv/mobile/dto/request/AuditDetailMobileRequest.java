@@ -13,12 +13,12 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 public class AuditDetailMobileRequest {
-    @Schema(description = "All kho")
+    @Schema(description = "Lấy toàn bộ lô trong phạm vi nhà máy/kho/vị trí của header kiểm kê")
     private boolean allWarehouse;
     @Schema(description = "Mã kho hàng")
     private Long warehouseId;
     @Schema(description = "ID Kiểm kê")
     private Long auditId;
-    @Schema(description = "Lots")
+    @Schema(description = "ID lô cần chọn; bắt buộc và không rỗng khi allWarehouse=false. Lô phải hoạt động và thuộc đúng nhà máy/kho/vị trí của phiếu")
     private Set<Long> lots;
 }

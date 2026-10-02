@@ -44,6 +44,7 @@ import java.util.Optional;
         @Index(name = "inv_transaction_idx_selected_lot_catalog",
                 columnList = "companyId, selectedLotCatalogId"),
         @Index(name = "idx_inv_transaction_prd_ord", columnList = "companyId, prdOrdId"),
+        @Index(name = "inv_transaction_idx_ref", columnList = "companyId, refType, refId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -115,6 +116,10 @@ public class InvTransaction extends PersistableEntity<Long> {
     String refCode;
 
     String refHeaderCode;
+
+    /** Loai tham chieu cua dong giao dich, vi du AUDIT; khong lay tu header. */
+    @Column(name = "ref_type", length = 50)
+    String refType;
 
     @Column(name = "prd_ord_id")
     Long prdOrdId;
@@ -257,6 +262,13 @@ public class InvTransaction extends PersistableEntity<Long> {
         return quantity.multiply(unitCost);
     }
 
+    /** Lay tien thuc da luu de doi soat snapshot, khong tinh lai va che sai lech DB. */
+    @Transient
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public BigDecimal getStoredTotalAmount() {
+        return this.totalAmount;
+    }
+
     public static InvTransaction cloneForLot(
             RequestContext context,
             InvHeader header,
@@ -320,6 +332,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .refHeaderCode(oldHeader.getCode())
                 .refCode(transactionDTO.getCode())
                 .refId(transactionDTO.getId())
+                .refType(transactionDTO.getRefType())
                 .prdOrdId(transactionDTO.getPrdOrdId())
                 .prdOrdCode(transactionDTO.getPrdOrdCode())
                 .quantity(transactionDTO.getQuantity())

@@ -14,18 +14,16 @@ import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.InvolveService;
+import com.xdp.inv.service.InvAuditService;
+import com.xdp.inv.dto.request.AuditQuantityRequest;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.MapUtils;
-import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import com.xdp.workflow.sdk.service.WorkflowService;
-import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -35,7 +33,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -50,9 +47,10 @@ public class InvAuditMobileService {
     final LotService lotService;
     final InvolveService involveService;
     final SupportService supportService;
-    final WorkflowService workflowService;
     final SiteService siteService;
     final WarehouseRepo warehouseRepo;
+    final InvAuditService invAuditService;
+    final com.xdp.inv.service.support.AuditStorageValidator auditStorageValidator;
 
     @Transactional
     public InvAuditCreateMobileResponse create(RequestContext context, InvAuditMobileRequest request) {
@@ -64,6 +62,9 @@ public class InvAuditMobileService {
 
         // Validate dữ liệu
         validateRequest(request);
+        var storage = auditStorageValidator.resolve(context, request.getSiteCode(), request.getSiteId(),
+                request.getWarehouseCode(), request.getWarehouseId(), request.getLocationCode(), request.getLocationId());
+        request.setSiteId(storage.siteId()); request.setWarehouseId(storage.warehouseId()); request.setLocationId(storage.locationId());
         InvAudit invAudit = InvAudit.of(context, request);
         invAudit = invAuditRepo.save(invAudit);
         involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
@@ -73,12 +74,16 @@ public class InvAuditMobileService {
     @Transactional
     public InvAuditUpdateMobileResponse update(RequestContext context, Long id, InvAuditMobileRequest request) {
         log.info("Cập nhật invAudit với id: {}", id);
-        InvAudit existing = findByIdEntity(context, id);
+        InvAudit existing = invAuditService.findLockedEditableAudit(context, id);
         if (!existing.getCode().equals(request.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_not_update);
         }
         // Validate dữ liệu
         validateRequest(request);
+        var storage = auditStorageValidator.resolve(context, request.getSiteCode(), request.getSiteId(),
+                request.getWarehouseCode(), request.getWarehouseId(), request.getLocationCode(), request.getLocationId());
+        request.setSiteId(storage.siteId()); request.setWarehouseId(storage.warehouseId()); request.setLocationId(storage.locationId());
+        invAuditService.validateScopeChange(context, existing, request.getSiteId(), request.getWarehouseId(), request.getLocationId());
         existing.update(context, request);
         existing = invAuditRepo.save(existing);
         Map<String, Map<String, Map<String, Object>>> involve = involveService
@@ -97,17 +102,7 @@ public class InvAuditMobileService {
 
     @Transactional(readOnly = true)
     public InvAuditInvolveResponse findById(RequestContext context, Long id) {
-        log.info("Tìm invAudit với id: {}", id);
-        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
-        Site site = siteService.findById(context, invAudit.getSiteId());
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), invAudit.getWarehouseId())
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        InvAuditInvolveResponse response = InvAuditInvolveResponse.of(
-                invAudit, warehouse.getCode(), site.getCode(), Involve.toMap(involves));
-        response.buildConfigWorkflow();
-        return response;
+        return invAuditService.findById(context, id);
     }
 
     @Transactional(readOnly = true)
@@ -117,7 +112,7 @@ public class InvAuditMobileService {
             return invAuditRepo.searchMobile(
                     context.getCompanyId(), context.getRequester(),
                     search.getSiteId(),
-                    search.getWarehouseId(),
+                    search.getWarehouseId(), search.getLocationId(),
                     search.getFromDate(), search.getToDate(),
                     search.getStatus(), search.getKeyword(), pageable
             );
@@ -125,7 +120,7 @@ public class InvAuditMobileService {
         return invAuditRepo.searchWithTaskMobile(
                 context.getCompanyId(), context.getRequester(),
                 search.getSiteId(),
-                search.getWarehouseId(),
+                search.getWarehouseId(), search.getLocationId(),
                 search.getFromDate(), search.getToDate(),
                 search.getStatus(), search.getStatusWork(), search.getKeyword(), pageable
         );
@@ -146,14 +141,10 @@ public class InvAuditMobileService {
 
     @Transactional
     public List<InvAuditDetail> updateAuditQuantity(RequestContext context, List<AuditQuantityMobileRequest> requests) {
-        log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
-        Map<Long, AuditQuantityMobileRequest> requestMap = requests
-                .stream()
-                .collect(Collectors.toMap(AuditQuantityMobileRequest::getId, item -> item));
-        List<InvAuditDetail> details = invAuditDetailRepo
-                .findByCompanyIdAndIdIn(context.getCompanyId(), requestMap.keySet())
-                .peek(detail -> detail.updateAuditQuantityMobile(context, requestMap.get(detail.getId()))).toList();
-        return invAuditDetailRepo.saveAll(details);
+        // Mobile dung cung guard bat bien nguon va khoa Redis cua Web.
+        if (requests == null) throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        return invAuditService.updateAuditQuantity(context, requests.stream().map(request -> request == null ? null
+                : new AuditQuantityRequest(request.getId(), request.getQuantity(), request.getReason())).toList());
     }
 
     @Transactional(readOnly = true)
@@ -169,69 +160,39 @@ public class InvAuditMobileService {
 
     @Transactional
     public void cancelAuditItem(RequestContext context, Map<String, Set<Long>> payload) {
-        Set<Long> ids = payload.get("ids");
-        invAuditDetailRepo.cancelAudit(context.getCompanyId(), ApplicationConstants.AuditState.INIT.name(), ids);
+        invAuditService.cancelAuditItem(context, payload);
     }
 
     @Transactional
     public void cancelRequest(RequestContext context, Integer status, WorkflowMobileRequest request) {
-        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
-        Integer processStatus = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
-
-        // Validate trang thai
-        ValidateUtils.validateStatusCancel(processStatus);
-
-        InvAudit entity = invAuditRepo
-                .findByIdAndCompanyId(rootId, context.getCompanyId())
-                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
-
-        if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            entity.setStatus(processStatus);
-            invAuditRepo.save(entity);
-            return;
-        }
-
-        String entityName = StringUtils.toEntityName(InvAudit.class);
-        workflowService.cancelRequest(context, entity.getId(), entityName, null);
-        entity.setStatus(processStatus);
-        invAuditRepo.save(entity);
-
+        invAuditService.cancelRequest(context, status, WorkflowRequest.builder().rootId(request.getRootId()).build());
     }
 
     @Transactional
     public void startRequest(RequestContext context, Long id) {
-        InvAudit entity = invAuditRepo
-                .findByIdAndCompanyId(id, context.getCompanyId())
-                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, id));
-
-        Set<Integer> statusAllows = Set.of(
-                ApplicationConstants.STATUS_NEW,
-                ApplicationConstants.STATUS_RE_OPEN
-        );
-        if (!statusAllows.contains(entity.getStatus())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_change_record);
-        }
-
-        String entityName = StringUtils.toEntityName(InvAudit.class);
-
-        Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(entity).getMap());
-        workflowService.startRequest(context, entity.getId(), entityName, "AUDIT", entity.getName(), variables);
-
-        entity.setStatus(ApplicationConstants.STATUS_PENDING);
-        invAuditRepo.save(entity);
+        invAuditService.startRequest(context, id);
     }
 
     @Transactional
     public void createAuditDetail(RequestContext context, AuditDetailMobileRequest request) {
-        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(request.getAuditId(), context.getCompanyId())
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        if (request == null || request.getAuditId() == null || request.getAuditId() <= 0
+                || (!request.isAllWarehouse() && (request.getWarehouseId() == null
+                || request.getWarehouseId() <= 0 || request.getLots() == null
+                || request.getLots().isEmpty() || request.getLots().stream().anyMatch(id -> id == null || id <= 0)))) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
+        InvAudit invAudit = invAuditService.findLockedEditableAudit(context, request.getAuditId());
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
             Long warehouseId = request.getWarehouseId();
             List<LotMaster> lotMasters;
             try (Stream<LotMaster> stream = lotService.findByIdsMobile(context, request.getLots())) {
-                lotMasters = stream.filter(lot -> warehouseId.equals(lot.getWarehouseId())).toList();
+                lotMasters = stream.toList();
+                if (!Objects.equals(warehouseId, invAudit.getWarehouseId()) || request.getLots() == null
+                        || lotMasters.size() != request.getLots().size()) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.inv_audit_validate_storage);
+                }
             }
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
         }
@@ -266,29 +227,16 @@ public class InvAuditMobileService {
         List<LotMaster> lotMasters = lotMasterRepo.findLotByAuditByIds(
                 context.getCompanyId(),
                 invAudit.getSiteId(),
-                invAudit.getWarehouseId(), invAudit.getId()
+                invAudit.getWarehouseId(), invAudit.getLocationId(), invAudit.getId()
         );
         createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
     }
 
+    @Transactional
     public void createAuditDetailsFromLotMasters(RequestContext context,
                                                  InvAudit invAudit,
                                                  List<LotMaster> lotMasters) {
-        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
-                invAudit.getSiteId(), invAudit.getWarehouseId());
-        if (lotMasters.isEmpty()) {
-            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}",
-                    invAudit.getSiteId(), invAudit.getWarehouseId());
-            return;
-        }
-        log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
-        // Tạo InvAuditDetail cho mỗi LotMaster
-        List<InvAuditDetail> auditDetails = lotMasters.stream()
-                .map(lotMaster -> InvAuditDetail.of(context, invAudit.getId(), lotMaster))
-                .collect(Collectors.toList());
-        // Lưu tất cả InvAuditDetail
-        invAuditDetailRepo.saveAll(auditDetails);
-        log.info("Đã tạo thành công {} InvAuditDetail", auditDetails.size());
+        invAuditService.createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
     }
 
 }

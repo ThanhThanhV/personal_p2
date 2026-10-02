@@ -1661,8 +1661,17 @@ public class ApplicationConstants extends Constants {
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         inv_audit_validate_reference("10001", "inv_audit.validate.reference", "inv_audit.validate.reference"),
         inv_audit_validate_row("10002", "inv_audit.validate.row", "inv_audit.validate.row"),
+        inv_audit_validate_storage("10003", "inv_audit.validate.storage", "inv_audit.validate.storage"),
         inv_audit_validate_limit("10003", "inv_audit.validate.limit", "inv_audit.validate.limit"),
+        inv_audit_validate_usage_document("10003", "inv_audit.validate.usage_document", "inv_audit.validate.usage_document"),
         inv_audit_validate_snapshot("10004", "inv_audit.validate.snapshot", "inv_audit.validate.snapshot"),
+        inv_audit_validate_options("10005", "inv_audit.validate.options", "inv_audit.validate.options"),
+        inv_audit_validate_quantity("10006", "inv_audit.validate.quantity", "inv_audit.validate.quantity"),
+        inv_audit_validate_workflow_status("10007", "inv_audit.validate.workflow_status", "inv_audit.validate.workflow_status"),
+        inv_audit_validate_direction("10008", "inv_audit.validate.direction", "inv_audit.validate.direction"),
+        inv_audit_validate_accounting("10009", "inv_audit.validate.accounting", "inv_audit.validate.accounting"),
+        inv_audit_validate_lot("10010", "inv_audit.validate.lot", "inv_audit.validate.lot"),
+        inv_audit_validate_count_quantity("10011", "inv_audit.validate.count_quantity", "inv_audit.validate.count_quantity"),
 
         // Site
         site_validate_exists_code("4010", "site_validate_exists_code", "site_validate_exists_code"),

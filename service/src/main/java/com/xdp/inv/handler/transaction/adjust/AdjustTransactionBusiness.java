@@ -131,6 +131,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         transaction.setRefHeaderCode(record.getRefHeaderCode());
         // Lien ket dong kiem ke phai duoc giu ca khi sua dong, vi DTO.update khong cap nhat refId.
         if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType())) {
+            transaction.setRefType(AdjustAuditTransactionBusiness.AUDIT_REFERENCE);
+            transaction.setRefCode(record.getRefCode());
             transaction.setRefId(record.getRefId());
         }
         transaction.setCheckId(checkId);
@@ -146,7 +148,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
-        if (!manualSpecificCost
+        if (!linkedAudit && !manualSpecificCost
                 && Objects.equals(record.getQuantity(), transaction.getQuantity())
                 && !Objects.equals(record.getUnitCost(), transaction.getUnitCost())) {
             return;
@@ -157,7 +159,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
-                    .convertQuantity(context, itemDTO.getCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+                    .convertQuantity(context, itemDTO.getCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity(), itemDTO);
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);
@@ -191,6 +193,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             movement.setUnitCost(baseCost);
             movement.setUnitCostAtTime(baseCost);
             movement.setTotalAmount(record.getTotalAmount());
+            movement.setRefType(AdjustAuditTransactionBusiness.AUDIT_REFERENCE);
+            movement.setRefCode(record.getRefCode());
             movement.setRefId(record.getRefId());
             movement.setRefHeaderCode(record.getRefHeaderCode());
             refResponse.getLotTransactionDTOMap().put(movement.getId(), movement);

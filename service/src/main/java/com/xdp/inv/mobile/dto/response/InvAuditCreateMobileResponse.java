@@ -29,6 +29,9 @@ public class InvAuditCreateMobileResponse extends XDPBaseDTO {
     @Schema(description = "ID kho")
     Long warehouseId;
 
+    @Schema(description = "ID vị trí kiểm kê")
+    Long locationId;
+
     @Schema(description = "ID site")
     Long siteId;
 
@@ -53,6 +56,7 @@ public class InvAuditCreateMobileResponse extends XDPBaseDTO {
                 .code(audit.getCode())
                 .period(audit.getPeriod())
                 .warehouseId(audit.getWarehouseId())
+                .locationId(audit.getLocationId())
                 .siteId(audit.getSiteId())
                 .fromDate(audit.getFromDate())
                 .toDate(audit.getToDate())
