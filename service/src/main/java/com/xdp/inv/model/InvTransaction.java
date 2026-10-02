@@ -45,6 +45,8 @@ import java.util.Optional;
                 columnList = "companyId, selectedLotCatalogId"),
         @Index(name = "idx_inv_transaction_prd_ord", columnList = "companyId, prdOrdId"),
         @Index(name = "inv_transaction_idx_ref", columnList = "companyId, refType, refId"),
+        @Index(name = "inv_transaction_idx_audit_ref_id", columnList = "companyId, refId"),
+        @Index(name = "inv_transaction_idx_audit_ref_header", columnList = "companyId, refHeaderCode"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
