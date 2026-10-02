@@ -18,6 +18,8 @@ import java.util.Set;
 @Repository
 public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
 
+    java.util.List<InvAudit> findByCompanyIdAndCode(Long companyId, String code);
+
     /**
      * Tìm kiếm InvStatistic theo companyId và các điều kiện lọc
      */

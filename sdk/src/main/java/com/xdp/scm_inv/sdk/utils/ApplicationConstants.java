@@ -1245,6 +1245,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
+
         // Common Data
         data_not_found("0001", "common.data.not_found", "common.data.not_found"),
         data_call_not_found("0002", "common.data.call.not_found", "common.data.call.not_found"),
@@ -1658,6 +1659,10 @@ public class ApplicationConstants extends Constants {
 
         // Inv Audit
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
+        inv_audit_validate_reference("10001", "inv_audit.validate.reference", "inv_audit.validate.reference"),
+        inv_audit_validate_row("10002", "inv_audit.validate.row", "inv_audit.validate.row"),
+        inv_audit_validate_limit("10003", "inv_audit.validate.limit", "inv_audit.validate.limit"),
+        inv_audit_validate_snapshot("10004", "inv_audit.validate.snapshot", "inv_audit.validate.snapshot"),
 
         // Site
         site_validate_exists_code("4010", "site_validate_exists_code", "site_validate_exists_code"),

@@ -30,6 +30,7 @@ import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.adjust.AuditAdjustmentService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -124,6 +125,7 @@ public class InvHeaderService {
     final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
     final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
     final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
+    final AuditAdjustmentService auditAdjustmentService;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -292,6 +294,11 @@ public class InvHeaderService {
         validateAndBindTransactionType(context, dto);
         checkExists(context, dto);
 
+        Map<Long, List<InfoMessageDTO>> auditErrors = com.xdp.inv.service.adjust.AuditAdjustmentService.isAudit(dto.getType(), dto.getTransType())
+                && hasAuditReference(dto)
+                ? auditAdjustmentService.prepare(context, request, null) : Map.of();
+        if (!auditErrors.isEmpty()) return new InvResponse().buildInfoResponse(dto, auditErrors);
+
         InvHeader header = InvHeader.of(context, dto);
         header.setDocumentNo(generateDocumentNo(context, dto));
         header.setCode(generateCode(context, dto));
@@ -443,9 +450,23 @@ public class InvHeaderService {
             dto.setSerials(request.getSerials());
         }
         InvHeader entity = findByIdInternal(context, id);
+        if ((com.xdp.inv.service.adjust.AuditAdjustmentService.isAudit(entity.getType(), entity.getTransaction())
+                || ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(dto.getType()))
+                && (hasAuditReference(dto) || hasAuditReference(entity))) {
+            if (auditAdjustmentService != null) auditAdjustmentService.lockDocument(context, id);
+        }
         rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
         validateAndBindTransactionType(context, dto);
+        if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(dto.getType())
+                && !hasAuditReference(dto) && hasAuditReference(entity)) {
+            dto.setRefCode(entity.getRefCode());
+            dto.setRefType(entity.getRefType());
+        }
+        Map<Long, List<InfoMessageDTO>> auditErrors = com.xdp.inv.service.adjust.AuditAdjustmentService.isAudit(dto.getType(), dto.getTransType())
+                && hasAuditReference(dto)
+                ? auditAdjustmentService.prepare(context, request, entity) : Map.of();
+        if (!auditErrors.isEmpty()) return new InvResponse().buildInfoResponse(dto, auditErrors);
         // Validate from processSave
         validateProcessSave(entity);
 
@@ -1101,6 +1122,18 @@ public class InvHeaderService {
                 && TransactionType.TRANSFER.getValue().equals(header.getTransaction());
     }
 
+    private boolean hasAuditReference(InvHeader header) {
+        return header != null && (header.getData() != null && header.getData().containsKey("auditId")
+                || !StringUtils.isBlank(header.getRefCode()) && ("AUDIT".equalsIgnoreCase(header.getRefType())
+                || ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType())));
+    }
+
+    private boolean hasAuditReference(InvHeaderDTO header) {
+        return header != null && (header.getAuditId() != null
+                || !StringUtils.isBlank(header.getRefCode()) && ("AUDIT".equalsIgnoreCase(header.getRefType())
+                || ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType())));
+    }
+
     private boolean isWmsRequestTransfer(InvHeader header) {
         return isTransfer(header)
                 && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
@@ -1215,6 +1248,11 @@ public class InvHeaderService {
 
     private InvHeader startRequestInTransaction(RequestContext context, Long id) {
         InvHeader invHeader = findByIdInternal(context, id);
+        if (auditAdjustmentService != null && com.xdp.inv.service.adjust.AuditAdjustmentService.isAudit(invHeader.getType(), invHeader.getTransaction())
+                && hasAuditReference(invHeader)) {
+            auditAdjustmentService.lockDocument(context, id);
+            auditAdjustmentService.validatePersisted(context, invHeader);
+        }
         validate(context, invHeader);
 
         if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -1536,6 +1574,12 @@ public class InvHeaderService {
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
+        if (auditAdjustmentService != null && com.xdp.inv.service.adjust.AuditAdjustmentService.isAudit(entity.getType(), entity.getTransaction())
+                && hasAuditReference(entity)) {
+            auditAdjustmentService.lockDocument(context, rootId);
+            auditAdjustmentService.lockReference(context, entity);
+        }
+
         // Trang thai truoc do
         Integer prevStatus = entity.getStatus();
 
@@ -1685,7 +1729,9 @@ public class InvHeaderService {
         ) && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
         boolean productionLinked = isProductionLinked(snapshot);
 
-        if (!goodsReceipt && !localWmsGoodsIssue && !transfer && !productionLinked) {
+        boolean auditAdjustment = com.xdp.inv.service.adjust.AuditAdjustmentService.isAudit(
+                snapshot.getType(), snapshot.getTransaction());
+        if (!goodsReceipt && !localWmsGoodsIssue && !transfer && !productionLinked && !auditAdjustment) {
             transactionTemplate.execute(transactionStatus -> {
                 finishRequestInTransaction(context, status, id);
                 return null;
@@ -1895,6 +1941,14 @@ public class InvHeaderService {
 
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
+        if (auditAdjustmentService != null && AuditAdjustmentService.isAudit(headerDTO.getType(), headerDTO.getTransaction())
+                && hasAuditReference(headerDTO)) {
+            auditAdjustmentService.lockDocument(context, id);
+            InvHeader auditHeader = findByIdInternal(context, id);
+            if (ApplicationConstants.STATUS_APPROVED.equals(status)) auditAdjustmentService.validatePersisted(context, auditHeader);
+            else auditAdjustmentService.lockReference(context, auditHeader);
+            headerDTO = getByIdInternal(context, id);
+        }
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && isGiMaterial(headerDTO)

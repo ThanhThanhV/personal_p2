@@ -19,6 +19,8 @@ import java.util.stream.Stream;
 @Repository
 public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> {
 
+    List<InvAuditDetail> findByCompanyIdAndAuditIdOrderById(Long companyId, Long auditId);
+
     /**
      * Tìm tất cả InvAuditDetail theo auditId
      */

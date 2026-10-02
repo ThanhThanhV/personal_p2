@@ -16,6 +16,7 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -60,6 +61,7 @@ public class InvAuditService {
     final EntityReferenceResolver entityReferenceResolver;
     // final WorkflowConfigService workflowConfigService;
     final WorkflowService workflowService;
+    final RedisLockService redisLockService;
 
     /**
      * Tạo mới invAudit
@@ -260,7 +262,19 @@ public class InvAuditService {
     public List<InvAuditDetail> updateAuditQuantity(RequestContext context, List<AuditQuantityRequest> requests) {
         log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
         Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getId, item -> item));
-        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndIdIn(context.getCompanyId(), requestMap.keySet()).map(detail -> {
+        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndIdIn(context.getCompanyId(), requestMap.keySet()).toList();
+        details.stream().map(InvAuditDetail::getAuditId).filter(Objects::nonNull).distinct().forEach(auditId -> {
+            if (redisLockService != null) {
+                redisLockService.acquireTransactionLock(
+                        RedisLockService.LockKeyBuilder.audit(context.getCompanyId(), auditId));
+            }
+            InvAudit audit = invAuditRepo.findByCompanyIdAndId(context.getCompanyId(), auditId)
+                    .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, auditId));
+            if (!Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING).contains(audit.getStatus())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.not_change_record);
+            }
+        });
+        details = details.stream().map(detail -> {
             detail.updateAuditQuantity(context, requestMap.get(detail.getId()));
             return detail;
         }).toList();
@@ -369,7 +383,8 @@ public class InvAuditService {
         }
 
         // Lay du lieu va luu
-        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndIdIn(context.getCompanyId(), Set.of(rootId))
+        // rootId la ID dau phieu; phai cap nhat toan bo dong theo auditId, khong tim dong co id trung dau phieu.
+        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndAuditIdOrderById(context.getCompanyId(), rootId).stream()
                 .peek(item -> item.setStatus(rootEntity.getStatus())).toList();
         invAuditDetailCustomRepo.processSaveAll(context, details);
 

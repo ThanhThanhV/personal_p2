@@ -129,10 +129,17 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         transaction.setRefHeaderCode(record.getRefHeaderCode());
+        // Lien ket dong kiem ke phai duoc giu ca khi sua dong, vi DTO.update khong cap nhat refId.
+        if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType())) {
+            transaction.setRefId(record.getRefId());
+        }
         transaction.setCheckId(checkId);
 
         boolean manualSpecificCost = ApplicationConstants.PricingMethod.isManualSpecificCost(
                 transaction.getPricingMethod());
+        boolean linkedAudit = ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType())
+                && record.getRefId() != null && record.getRefHeaderCode() != null;
+        if (linkedAudit) ignoreUpdateLot = false;
         if (manualSpecificCost && ObjectUtils.isNotEmpty(record.getLotMasterDTOs())) {
             // Giá tùy chỉnh nằm trên lô UI chọn; bắt buộc xử lý lại dù các khóa dòng không đổi.
             ignoreUpdateLot = false;
@@ -172,7 +179,24 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             // ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
-        if (!ignoreUpdateLot) {
+        if (linkedAudit) {
+            // Movement kiem ke dung dung lo va snapshot gia da validate; khong chay chon lo/gia cua DIRECT.
+            // Khong doi ton o buoc luu, va van cho phep tang lai lo da het ton.
+            BigDecimal baseCost = record.getTotalAmount().divide(baseQuantity, MathContext.DECIMAL128);
+            LotMasterDTO source = LotMasterDTO.builder().id(record.getLotId()).code(record.getLotCode())
+                    .unit(baseUnit).unitCost(baseCost).build();
+            com.xdp.scm_inv.sdk.dto.LotTransactionDTO movement = com.xdp.scm_inv.sdk.dto.LotTransactionDTO.create(
+                    context, header.getId(), header.getTransCode(), header.getTransaction(), transaction, source, baseQuantity);
+            movement.setUnitBase(baseUnit);
+            movement.setUnitCost(baseCost);
+            movement.setUnitCostAtTime(baseCost);
+            movement.setTotalAmount(record.getTotalAmount());
+            movement.setRefId(record.getRefId());
+            movement.setRefHeaderCode(record.getRefHeaderCode());
+            refResponse.getLotTransactionDTOMap().put(movement.getId(), movement);
+            transaction.setLotId(record.getLotId());
+            transaction.setTotalAmount(record.getTotalAmount());
+        } else if (!ignoreUpdateLot) {
             if (!manualSpecificCost || ObjectUtils.isEmpty(record.getLotMasterDTOs())) {
                 LotMasterDTO existingLot = refResponse.getLotMasterDTOMap().get(record.getLotCode());
                 Long lotId = existingLot != null ? existingLot.getId() : null;
