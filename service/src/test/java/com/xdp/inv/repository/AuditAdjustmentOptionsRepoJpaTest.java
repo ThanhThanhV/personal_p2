@@ -8,8 +8,12 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.hibernate.Session;
+import java.sql.DatabaseMetaData;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -61,6 +65,43 @@ public class AuditAdjustmentOptionsRepoJpaTest {
     @Autowired LotMasterRepo lots;
     @Autowired InvAuditRepo audits;
     @Autowired InvAuditDetailRepo auditDetails;
+
+    @Test
+    void entityTaoDuCotVaIndexCuaMigrationKiemKe() {
+        em.unwrap(Session.class).doWork(connection -> {
+            DatabaseMetaData metadata = connection.getMetaData();
+            try (var columns = metadata.getColumns(null, "scm_inv_service_h2", "inv_transaction", "ref_type")) {
+                assertThat(columns.next()).isTrue();
+                assertThat(columns.getInt("DATA_TYPE")).isEqualTo(Types.VARCHAR);
+                assertThat(columns.getInt("COLUMN_SIZE")).isEqualTo(50);
+            }
+            try (var columns = metadata.getColumns(null, "scm_inv_service_h2", "inv_audit", "location_id")) {
+                assertThat(columns.next()).isTrue();
+                assertThat(columns.getInt("DATA_TYPE")).isEqualTo(Types.BIGINT);
+            }
+            assertIndex(metadata, "inv_transaction", "inv_transaction_idx_ref",
+                    "company_id", "ref_type", "ref_id");
+            assertIndex(metadata, "inv_audit", "inv_audit_idx_adjustment_picker",
+                    "company_id", "status", "id");
+            assertIndex(metadata, "inv_audit_detail", "inv_audit_detail_idx_adjustment_picker",
+                    "company_id", "id");
+            assertIndex(metadata, "inv_audit", "inv_audit_idx_storage",
+                    "company_id", "site_id", "warehouse_id", "location_id");
+        });
+    }
+
+    private void assertIndex(DatabaseMetaData metadata, String table, String index, String... expectedColumns)
+            throws SQLException {
+        Map<Short, String> columns = new TreeMap<>();
+        try (var indexes = metadata.getIndexInfo(null, "scm_inv_service_h2", table, false, false)) {
+            while (indexes.next()) {
+                if (index.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) {
+                    columns.put(indexes.getShort("ORDINAL_POSITION"), indexes.getString("COLUMN_NAME"));
+                }
+            }
+        }
+        assertThat(columns.values()).containsExactly(expectedColumns);
+    }
 
     @Test
     void layAuditIdsDangScalarDeKhoaTruocKhiDocEntity() {

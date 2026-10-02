@@ -59,6 +59,7 @@ public class InvAudit extends PersistableEntity<Long> {
     Long warehouseId;
 
     // Null cho kiem ke cap kho hoac phieu cu chua chon vi tri.
+    @Column(name = "location_id")
     Long locationId;
 
     @Column(nullable = false)
