@@ -38,6 +38,7 @@ public class InvAuditController {
      */
     @PostMapping
     @ActionMapping(action = ApplicationPermission.CREATE)
+    @io.swagger.v3.oas.annotations.Operation(summary = "Tạo phiếu kiểm kê theo kho/vị trí", description = "Nhà máy dùng vị trí bắt buộc locationCode/locationId của vị trí lá đúng kho, đúng cấp cấu hình. Nhà máy không dùng vị trí để trống location. Code/ID gửi cùng phải khớp. Mobile hỗ trợ cả code và ID.")
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -55,6 +56,7 @@ public class InvAuditController {
      */
     @PostMapping("/detail")
     @ActionMapping(action = ApplicationPermission.CREATE)
+    @io.swagger.v3.oas.annotations.Operation(summary = "Lấy lô vào phạm vi kiểm kê", description = "allWarehouse chỉ lấy lô trong phạm vi header, gồm location nếu có. Chọn lô đích danh phải thuộc đúng phạm vi. Lô đã có trong phiếu không được tạo trùng khi gọi lại.")
     public ResponseEntity<?> createDetail(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -72,6 +74,7 @@ public class InvAuditController {
      */
     @PutMapping("/{id}")
     @ActionMapping(action = ApplicationPermission.UPDATE)
+    @io.swagger.v3.oas.annotations.Operation(summary = "Cập nhật phiếu kiểm kê", description = "Kiểm tra lại nhà máy/kho/vị trí. Không đổi phạm vi khi đã có dòng kiểm kê; xóa dòng cũ trước khi đổi. API update không đổi trạng thái workflow.")
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -107,6 +110,7 @@ public class InvAuditController {
      */
     @PostMapping("/search")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @io.swagger.v3.oas.annotations.Operation(summary = "Tìm phiếu kiểm kê có phân trang", description = "Hỗ trợ locationId: -1 hoặc bỏ trống để không lọc; ID dương để lọc vị trí chính xác. Trả locationId/locationCode.")
     public ResponseEntity<?> search(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,

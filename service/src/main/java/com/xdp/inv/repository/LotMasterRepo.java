@@ -552,6 +552,18 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 companyId, siteId, warehouseId, auditId, ApplicationConstants.ENTITY_ACTIVE);
     }
 
+    /** Null location la pham vi kho cua phieu cu; co location chi lay dung bucket vi tri. */
+    @Query("""
+            SELECT lot FROM LotMaster lot
+            WHERE lot.companyId = :companyId AND lot.siteId = :siteId AND lot.warehouseId = :warehouseId
+              AND (:locationId IS NULL OR lot.locationId = :locationId)
+              AND lot.status = 1
+              AND NOT EXISTS (SELECT 1 FROM InvAuditDetail d
+                  WHERE d.companyId = :companyId AND d.auditId = :auditId AND d.lotId = lot.id)
+            ORDER BY lot.id
+            """)
+    List<LotMaster> findLotByAuditByIds(Long companyId, Long siteId, Long warehouseId, Long locationId, Long auditId);
+
     /**
      * Tìm tất cả lot theo itemCode và warehouseCode
      */

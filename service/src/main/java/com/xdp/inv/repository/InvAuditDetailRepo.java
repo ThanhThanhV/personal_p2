@@ -13,13 +13,18 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
 public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> {
 
+    boolean existsByCompanyIdAndAuditId(Long companyId, Long auditId);
+
     List<InvAuditDetail> findByCompanyIdAndAuditIdOrderById(Long companyId, Long auditId);
+
+    List<InvAuditDetail> findByCompanyIdAndAuditIdInOrderById(Long companyId, Collection<Long> auditIds);
 
     /**
      * Tìm tất cả InvAuditDetail theo auditId
@@ -142,7 +147,11 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
 
     @Modifying
     @Query("delete InvAuditDetail detail where detail.companyId= :companyId and detail.state= :state and detail.id in :ids")
-    void cancelAudit(Long companyId, String state, Set<Long> ids);
+    int cancelAudit(Long companyId, String state, Set<Long> ids);
+
+    // Chi doc khoa ngoai dang scalar truoc khi lay khoa audit; khong dua entity cu vao persistence context.
+    @Query("SELECT DISTINCT detail.auditId FROM InvAuditDetail detail WHERE detail.companyId = :companyId AND detail.id IN :ids")
+    List<Long> findAuditIdsByDetailIds(Long companyId, Set<Long> ids);
 
 
     Stream<InvAuditDetail> findByCompanyIdAndIdIn(Long companyId, Set<Long> auditId);

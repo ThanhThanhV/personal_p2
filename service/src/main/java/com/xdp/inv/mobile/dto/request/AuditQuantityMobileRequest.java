@@ -16,7 +16,7 @@ public class AuditQuantityMobileRequest {
     @Schema(description = "Mã định danh (ID)")
     Long id;
 
-    @Schema(description = "Số lượng giao dịch")
+    @Schema(description = "Số lượng kiểm kê không âm; tối đa 6 chữ số thập phân và 32 chữ số nguyên, không tự làm tròn")
     BigDecimal quantity;
 
     @Schema(description = "Reason")

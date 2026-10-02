@@ -28,15 +28,19 @@ public class InvAuditRequest {
     @Schema(description = "Tên đối tượng")
     String name;
 
-    @Deprecated
-    @Schema(description = "ID kho hàng")
+    @Schema(description = "ID kho hàng; ưu tiên ID, nếu gửi thêm mã thì phải khớp")
     Long warehouseId;
+
+    @Schema(description = "ID vị trí kiểm kê; bắt buộc khi nhà máy dùng vị trí, phải là vị trí lá đúng kho và cấp kho")
+    Long locationId;
+
+    @Schema(description = "Mã vị trí kiểm kê; dùng khi thiếu ID, nếu gửi cả hai thì phải khớp")
+    String locationCode;
 
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
+    @Schema(description = "ID nhà máy / chi nhánh; ưu tiên ID, nếu gửi thêm mã thì phải khớp")
     Long siteId;
 
     @Schema(description = "Mã nhà máy / chi nhánh")

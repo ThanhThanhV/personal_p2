@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "inv_audit_detail_idx_audit_id", columnList = "companyId, auditId"),
+        @Index(name = "inv_audit_detail_idx_adjustment_picker", columnList = "companyId, id"),
         @Index(name = "inv_audit_detail_idx_item_id", columnList = "companyId, itemId"),
         @Index(name = "inv_audit_detail_idx_lot_id", columnList = "companyId, lotId"),
         @Index(name = "inv_audit_detail_idx_state", columnList = "companyId, state")

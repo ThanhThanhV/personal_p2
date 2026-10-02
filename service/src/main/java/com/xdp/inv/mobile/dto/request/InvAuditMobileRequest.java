@@ -30,13 +30,23 @@ public class InvAuditMobileRequest {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
-    @Deprecated
-    @Schema(description = "ID kho hàng")
+    @Schema(description = "ID kho hàng; ưu tiên ID, nếu gửi thêm mã thì phải khớp")
     Long warehouseId;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
+    @Schema(description = "ID vị trí kiểm kê; bắt buộc khi nhà máy dùng vị trí, phải là vị trí lá đúng kho và cấp kho")
+    Long locationId;
+
+    @Schema(description = "Mã vị trí kiểm kê; dùng khi thiếu ID, nếu gửi cả hai thì phải khớp")
+    String locationCode;
+
+    @Schema(description = "ID nhà máy / chi nhánh; ưu tiên ID, nếu gửi thêm mã thì phải khớp")
     Long siteId;
+
+    @Schema(description = "Mã nhà máy")
+    String siteCode;
+
+    @Schema(description = "Mã kho")
+    String warehouseCode;
 
     @Schema(description = "Purpose")
     String purpose;

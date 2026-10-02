@@ -12,13 +12,19 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 import java.util.Set;
 
 @Repository
 public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
 
-    java.util.List<InvAudit> findByCompanyIdAndCode(Long companyId, String code);
+    List<InvAudit> findByCompanyIdAndCode(Long companyId, String code);
+
+    List<InvAudit> findByCompanyIdAndCodeIn(Long companyId, Collection<String> codes);
+
+    List<InvAudit> findByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
 
     /**
      * Tìm kiếm InvStatistic theo companyId và các điều kiện lọc
@@ -29,6 +35,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.code AS code,
                     ia.name AS name,
                     ia.period AS period,
+                    ia.location_id AS locationId,
+                    location.code AS locationCode,
                     ia.from_date AS fromDate,
                     ia.to_date AS toDate,
                     warehouse.code AS warehouseCode,
@@ -45,9 +53,11 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.modified_date AS modifiedDate
                 FROM {h-schema}inv_audit ia
                 INNER JOIN {h-schema}site site
-                    ON site.id = ia.site_id
+                    ON site.id = ia.site_id AND site.company_id = ia.company_id
                 INNER JOIN {h-schema}warehouse warehouse
-                    ON warehouse.id = ia.warehouse_id
+                    ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+                LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
                 LEFT JOIN {h-schema}involve i
                     ON i.entity_id = ia.site_id
                    AND i.entity = 'Site'
@@ -86,6 +96,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                         -1 = :warehouseId
                         OR ia.warehouse_id = :warehouseId
                   )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
                   AND (
                         '#' IN (:creators)
                         OR ia.create_by IN (:creators)
@@ -155,6 +166,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("code") String code,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -169,6 +181,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.code AS code,
                     ia.name AS name,
                     ia.period AS period,
+                    ia.location_id AS locationId,
+                    location.code AS locationCode,
                     ia.from_date AS fromDate,
                     ia.to_date AS toDate,
                     warehouse.code AS warehouseCode,
@@ -185,9 +199,11 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.modified_date AS modifiedDate
                 FROM {h-schema}inv_audit ia
                 INNER JOIN {h-schema}site site
-                    ON site.id = ia.site_id
+                    ON site.id = ia.site_id AND site.company_id = ia.company_id
                 INNER JOIN {h-schema}warehouse warehouse
-                    ON warehouse.id = ia.warehouse_id
+                    ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+                LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
                 LEFT JOIN {h-schema}involve i
                     ON i.entity_id = ia.site_id
                    AND i.entity = 'Site'
@@ -226,6 +242,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                         -1 = :warehouseId
                         OR ia.warehouse_id = :warehouseId
                   )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
                   AND (
                         '#' IN (:creators)
                         OR ia.create_by IN (:creators)
@@ -300,6 +317,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("code") String code,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -527,15 +545,19 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             ia.code AS code,
             site.id AS siteId,
             warehouse.id AS warehouseId,
+            ia.location_id AS locationId,
+            location.code AS locationCode,
             ia.from_date AS fromDate,
             ia.to_date AS toDate,
             ia.create_date
         FROM {h-schema}inv_audit ia
         INNER JOIN {h-schema}site site
-            ON site.id = ia.site_id
+            ON site.id = ia.site_id AND site.company_id = ia.company_id
         INNER JOIN {h-schema}warehouse warehouse
-            ON warehouse.id = ia.warehouse_id
-        LEFT JOIN {h-schema}involve i
+            ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+        LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
+                LEFT JOIN {h-schema}involve i
             ON i.entity_id = ia.site_id
            AND i.entity = 'Site'
            AND i.company_id = ia.company_id
@@ -575,6 +597,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                 -1 = :warehouseId
                 OR ia.warehouse_id = :warehouseId
           )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
           AND (
                 -1 = :status
                 OR ia.status = :status
@@ -639,6 +662,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("uid") String uid,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
             @Param("status") Integer status,
@@ -653,15 +677,19 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             ia.code AS code,
             site.id AS siteId,
             warehouse.id AS warehouseId,
+            ia.location_id AS locationId,
+            location.code AS locationCode,
             ia.from_date AS fromDate,
             ia.to_date AS toDate,
             ia.create_date
         FROM {h-schema}inv_audit ia
         INNER JOIN {h-schema}site site
-            ON site.id = ia.site_id
+            ON site.id = ia.site_id AND site.company_id = ia.company_id
         INNER JOIN {h-schema}warehouse warehouse
-            ON warehouse.id = ia.warehouse_id
-        LEFT JOIN {h-schema}involve i
+            ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+        LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
+                LEFT JOIN {h-schema}involve i
             ON i.entity_id = ia.site_id
            AND i.entity = 'Site'
            AND i.company_id = ia.company_id
@@ -701,6 +729,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                 -1 = :warehouseId
                 OR ia.warehouse_id = :warehouseId
           )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
           AND (
                 -1 = :status
                 OR ia.status = :status
@@ -770,6 +799,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("uid") String uid,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
             @Param("status") Integer status,

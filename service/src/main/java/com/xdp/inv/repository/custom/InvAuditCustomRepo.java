@@ -33,9 +33,9 @@ public class InvAuditCustomRepo extends AbstractSqlProvider {
         return new StringBuilder("""
                 INSERT INTO {db_schema}.inv_audit (
                     company_id, create_by, create_date, modified_date, status, update_by, version,
-                    id, code, name, period, warehouse_id, site_id, from_date, to_date,
+                    id, code, name, period, warehouse_id, site_id, location_id, from_date, to_date,
                     update_audit, purpose, description, responsible_id, state
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """.replace("{db_schema}", getDBSchema()));
     }
 
@@ -44,7 +44,7 @@ public class InvAuditCustomRepo extends AbstractSqlProvider {
         return new StringBuilder("""
                 UPDATE {db_schema}.inv_audit SET
                     update_by = ?, modified_date = ?, version = ?, status = ?,
-                    name = ?, period = ?, warehouse_id = ?, site_id = ?, from_date = ?, to_date = ?,
+                    name = ?, period = ?, warehouse_id = ?, site_id = ?, location_id = ?, from_date = ?, to_date = ?,
                     update_audit = ?, purpose = ?, description = ?, responsible_id = ?, state = ?
                 WHERE company_id = ? AND id = ?
                 """.replace("{db_schema}", getDBSchema()));
@@ -99,7 +99,7 @@ public class InvAuditCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(Optional.ofNullable(audit.getUpdateBy()).orElse(context.getRequester())),
                 Optional.ofNullable(audit.getVersion()).orElse(0L),
                 audit.getId(), DbSanitizer.clean(audit.getCode()), DbSanitizer.clean(audit.getName()),
-                DbSanitizer.clean(audit.getPeriod()), audit.getWarehouseId(), audit.getSiteId(),
+                DbSanitizer.clean(audit.getPeriod()), audit.getWarehouseId(), audit.getSiteId(), audit.getLocationId(),
                 timestamp(audit.getFromDate()), timestamp(audit.getToDate()), audit.getUpdateAudit(),
                 DbSanitizer.clean(audit.getPurpose()), DbSanitizer.clean(audit.getDescription()),
                 DbSanitizer.clean(audit.getResponsibleId()), DbSanitizer.clean(audit.getState()));
@@ -113,7 +113,7 @@ public class InvAuditCustomRepo extends AbstractSqlProvider {
                 JdbcParameterBinder.typed(now, java.sql.Types.TIMESTAMP),
                 Optional.ofNullable(audit.getVersion()).orElse(0L) + 1,
                 audit.getStatus(), DbSanitizer.clean(audit.getName()), DbSanitizer.clean(audit.getPeriod()),
-                audit.getWarehouseId(), audit.getSiteId(), timestamp(audit.getFromDate()), timestamp(audit.getToDate()),
+                audit.getWarehouseId(), audit.getSiteId(), audit.getLocationId(), timestamp(audit.getFromDate()), timestamp(audit.getToDate()),
                 audit.getUpdateAudit(), DbSanitizer.clean(audit.getPurpose()), DbSanitizer.clean(audit.getDescription()),
                 DbSanitizer.clean(audit.getResponsibleId()), DbSanitizer.clean(audit.getState()),
                 context.getCompanyId(), audit.getId());
