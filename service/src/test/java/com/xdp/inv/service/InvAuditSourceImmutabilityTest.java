@@ -81,7 +81,7 @@ class InvAuditSourceImmutabilityTest {
     @Test
     void callbackKhongGhiLaiAuditDaDuyet() {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(1)));
-        assertThatThrownBy(() -> service.finishRequest(context, 1, WorkflowRequest.builder().rootId(10L).build()))
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction", context, 1, WorkflowRequest.builder().rootId(10L).build()))
                 .isInstanceOf(BusinessException.class);
         verify(audits, never()).save(any());
     }
@@ -159,7 +159,7 @@ class InvAuditSourceImmutabilityTest {
 
     @Test
     void callbackTuChoiTrangThaiKhongHopLe() {
-        assertThatThrownBy(() -> service.finishRequest(context, 5,
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction", context, 5,
                 WorkflowRequest.builder().rootId(10L).build())).isInstanceOf(BusinessException.class);
         verifyNoInteractions(locks, audits);
     }

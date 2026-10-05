@@ -16,9 +16,20 @@ import java.util.List;
 import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.time.Instant;
 
 @Repository
 public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> {
+
+    // Callback chi doi trang thai, khong insert lai snapshot va khong tang version qua ca JDBC va JPA.
+    @Modifying
+    @Query("""
+            UPDATE InvAuditDetail d
+            SET d.status = :status, d.modifiedDate = :modifiedDate,
+                d.updateBy = :requester, d.version = COALESCE(d.version, 0) + 1
+            WHERE d.companyId = :companyId AND d.auditId = :auditId
+            """)
+    int updateWorkflowStatus(Long companyId, Long auditId, Integer status, Instant modifiedDate, String requester);
 
     boolean existsByCompanyIdAndAuditId(Long companyId, Long auditId);
 

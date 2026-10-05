@@ -5,6 +5,14 @@ ALTER TABLE scm_inv_service.inv_transaction
 CREATE INDEX IF NOT EXISTS inv_transaction_idx_ref
     ON scm_inv_service.inv_transaction (company_id, ref_type, ref_id);
 
+-- Usage can theo ref_id khi tinh han muc; ref_type khong nam trong dieu kien JOIN.
+CREATE INDEX IF NOT EXISTS inv_transaction_idx_audit_ref_id
+    ON scm_inv_service.inv_transaction (company_id, ref_id);
+
+-- Du lieu cu/tham chieu hong can tim lai theo ma phieu kiem ke.
+CREATE INDEX IF NOT EXISTS inv_transaction_idx_audit_ref_header
+    ON scm_inv_service.inv_transaction (company_id, ref_header_code);
+
 COMMENT ON COLUMN scm_inv_service.inv_transaction.ref_type IS
     'Loai tham chieu cua dong giao dich; AUDIT dung ref_type/ref_header_code/ref_id de lien ket tung dong kiem ke';
 
@@ -35,8 +43,16 @@ CREATE INDEX IF NOT EXISTS inv_audit_idx_adjustment_picker
 CREATE INDEX IF NOT EXISTS inv_audit_detail_idx_adjustment_picker
     ON scm_inv_service.inv_audit_detail (company_id, id);
 
+-- NOT EXISTS khi chon lo va backfill theo audit/item/lot dung audit_id + lot_id.
+CREATE INDEX IF NOT EXISTS inv_audit_detail_idx_audit_lot
+    ON scm_inv_service.inv_audit_detail (company_id, audit_id, lot_id);
+
 -- 3. Vi tri o header kiem ke; khong backfill vi phieu cu co the kiem ke nhieu vi tri trong cung kho.
 ALTER TABLE scm_inv_service.inv_audit ADD COLUMN IF NOT EXISTS location_id BIGINT;
 
 CREATE INDEX IF NOT EXISTS inv_audit_idx_storage
     ON scm_inv_service.inv_audit (company_id, site_id, warehouse_id, location_id);
+
+-- allWarehouse lay lo active theo bucket kho/vi tri, sap xep theo id.
+CREATE INDEX IF NOT EXISTS lot_master_idx_audit_scope
+    ON scm_inv_service.lot_master (company_id, site_id, warehouse_id, status, location_id, id);

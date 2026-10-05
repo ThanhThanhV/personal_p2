@@ -67,6 +67,33 @@ public class AuditAdjustmentOptionsRepoJpaTest {
     @Autowired InvAuditDetailRepo auditDetails;
 
     @Test
+    void duongCuJdbcVaJpaCungGhiVersionGayLoiFlush() {
+        source(10L, 137L, 2, "-10");
+        em.flush(); em.clear();
+        InvAuditDetail row = em.find(InvAuditDetail.class, 11L);
+        row.setStatus(1);
+        var custom = new com.xdp.inv.repository.custom.InvAuditDetailCustomRepo() {
+            @Override public String getDBSchema() { return "scm_inv_service_h2"; }
+        };
+        em.unwrap(Session.class).doWork(connection -> custom.processSaveAll(
+                connection, RequestContext.of(137L, "workflow"), List.of(row)));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> em.flush())
+                .isInstanceOf(jakarta.persistence.OptimisticLockException.class);
+    }
+
+    @Test
+    void callbackCapNhatTrangThaiTheoAuditKhongInsertLaiVaGiuSnapshot() {
+        source(10L, 137L, 2, "-10"); source(20L, 137L, 2, "-20");
+        em.flush(); em.clear();
+        assertThat(auditDetails.updateWorkflowStatus(137L, 10L, 1, Instant.now(), "workflow")).isEqualTo(1);
+        assertThat(auditDetails.updateWorkflowStatus(138L, 20L, 1, Instant.now(), "workflow")).isZero();
+        em.clear();
+        assertThat(em.find(InvAuditDetail.class, 11L).getStatus()).isEqualTo(1);
+        assertThat(em.find(InvAuditDetail.class, 11L).getDiscrepancy()).isEqualByComparingTo("-10");
+        assertThat(em.find(InvAuditDetail.class, 21L).getStatus()).isNotEqualTo(1);
+    }
+
+    @Test
     void entityTaoDuCotVaIndexCuaMigrationKiemKe() {
         em.unwrap(Session.class).doWork(connection -> {
             DatabaseMetaData metadata = connection.getMetaData();
