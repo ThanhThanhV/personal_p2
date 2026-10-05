@@ -50,6 +50,11 @@ public class InvAuditInvolveResponse {
     private String warehouseCode;
     @Schema(description = "Internal warehouse ID covered by this inventory audit")
     private Long warehouseId;
+
+    @Schema(description = "Vị trí kiểm kê; null cho phạm vi kho/phiếu cũ")
+    private Long locationId;
+    @Schema(description = "Mã vị trí kiểm kê")
+    private String locationCode;
     @Schema(description = "Mã nhà máy / chi nhánh")
     private String siteCode;
     @Schema(description = "Internal site or branch ID covered by this inventory audit")
@@ -109,6 +114,7 @@ public class InvAuditInvolveResponse {
                 .code(inv.getCode())
                 .name(inv.getName())
                 .warehouseId(inv.getWarehouseId())
+                .locationId(inv.getLocationId())
                 .warehouseCode(warehouseCode)
                 .siteId(inv.getSiteId())
                 .siteCode(siteCode)

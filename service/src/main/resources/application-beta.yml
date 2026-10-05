@@ -4,7 +4,7 @@ DB_HOST: 172.16.128.90
 DB_PORT: 5432
 DB_USERNAME: xdp
 DB_PASSWORD: 78UWK2xOZRT5ePk5FlgmtR0HfYaWQjjwkwzO
-DB_NAME: sph #nspace #smartfarm #sph
+DB_NAME: maruni #nspace #smartfarm #sph #maruni
 DB_URL: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}?stringtype=unspecified&characterEncoding=UTF-8
 DATE_FORMAT: "yyyy-MM-dd'T'HH:mm:ssXXX"
 TZ: "Asia/Ho_Chi_Minh"

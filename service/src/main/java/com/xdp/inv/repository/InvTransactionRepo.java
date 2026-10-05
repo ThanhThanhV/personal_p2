@@ -31,41 +31,45 @@ import java.util.stream.Stream;
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     /**
-     * Đếm theo trạng thái đầu phiếu; dòng cũ chưa có refId vẫn được đối chiếu theo lô.
+     * Gom usage cua nhieu audit detail trong mot query, khong lock DB.
      */
     @Query("""
-            select t.id as id, t.refId as detailId, t.itemId as itemId, l.code as lotCode,
-                   t.quantity as quantity, t.unit as unit, h.status as status, h.code as headerCode
-            from InvTransaction t join InvHeader h on h.id=t.invHeaderId and h.companyId=t.companyId
-            left join LotMaster l on l.id=t.lotId and l.companyId=t.companyId
-            where h.companyId=:companyId and h.type='AUDIT' and h.refCode=:auditCode
-              and h.transaction in ('ADJ-IN','ADJ-OUT') and h.status in (1,2)
-              and h.id<>:excludeHeaderId and (t.status is null or t.status<>0)
-              and (h.refType is null or h.refType<>'DOCUMENT-CANCEL')
-            order by h.id,t.id
+            SELECT t.id AS id, d.id AS detailId, a.id AS auditId,
+                   t.itemId AS itemId, l.code AS lotCode,
+                   t.quantity AS quantity, t.unit AS unit, h.status AS status, h.code AS headerCode
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            LEFT JOIN InvAuditDetail d ON d.id = t.refId AND d.companyId = t.companyId
+            JOIN InvAudit a ON a.companyId = t.companyId
+                AND (a.id = d.auditId OR (d.id IS NULL AND (
+                     (t.refType = 'AUDIT' AND t.refHeaderCode = a.code)
+                     OR (t.refType IS NULL AND h.type = 'AUDIT'
+                         AND (h.refCode = a.code OR t.refHeaderCode = a.code)))))
+            LEFT JOIN LotMaster l ON l.id = t.lotId AND l.companyId = t.companyId
+            WHERE t.companyId = :companyId AND a.id IN :auditIds
+              AND (t.refType = 'AUDIT' OR (t.refType IS NULL AND h.type = 'AUDIT'))
+              AND h.transaction IN ('ADJ-IN', 'ADJ-OUT')
+              AND h.status IN (1, 2, 5, 6) AND h.id <> :excludeHeaderId
+              AND (t.status IS NULL OR t.status <> 0)
+              AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
+            ORDER BY d.auditId, d.id, h.id, t.id
             """)
     List<AuditAdjustmentUsage> findAuditAdjustmentUsage(
-            @Param("companyId") Long companyId, @Param("auditCode") String auditCode,
+            @Param("companyId") Long companyId,
+            @Param("auditIds") Collection<Long> auditIds,
             @Param("excludeHeaderId") Long excludeHeaderId);
 
     interface AuditAdjustmentUsage {
         Long getId();
-
         Long getDetailId();
-
+        Long getAuditId();
         Long getItemId();
-
         String getLotCode();
-
         java.math.BigDecimal getQuantity();
-
         String getUnit();
-
         Integer getStatus();
-
         String getHeaderCode();
     }
-
     /**
      * Đồng bộ lifecycle GR-PO theo đầu phiếu; không kích hoạt lại dòng đã disable.
      */

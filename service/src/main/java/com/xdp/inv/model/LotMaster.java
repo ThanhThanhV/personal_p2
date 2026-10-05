@@ -44,6 +44,8 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
         @Index(name = "lot_master_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "lot_master_idx_location_id", columnList = "companyId, locationId"),
         @Index(name = "lot_master_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_master_idx_audit_scope",
+                columnList = "companyId, siteId, warehouseId, status, locationId, id"),
         @Index(name = "lot_master_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
         @Index(name = "lot_master_idx_status", columnList = "companyId, status"),
         @Index(name = "lot_master_idx_expired_date", columnList = "companyId, expiredDate"),

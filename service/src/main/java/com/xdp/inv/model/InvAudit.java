@@ -30,8 +30,10 @@ import java.util.Optional;
 @Table(indexes = {
         @Index(name = "inv_audit_idx_company_code", columnList = "companyId, code"),
         @Index(name = "inv_audit_idx_company_status", columnList = "companyId, status"),
+        @Index(name = "inv_audit_idx_adjustment_picker", columnList = "companyId, status, id"),
         @Index(name = "inv_audit_idx_company_period", columnList = "companyId, period"),
         @Index(name = "inv_audit_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "inv_audit_idx_storage", columnList = "companyId, siteId, warehouseId, locationId"),
         @Index(name = "inv_audit_idx_site_id", columnList = "companyId, siteId"),
         @Index(name = "inv_audit_idx_from_date", columnList = "companyId, fromDate"),
         @Index(name = "inv_audit_idx_to_date", columnList = "companyId, toDate"),
@@ -55,6 +57,10 @@ public class InvAudit extends PersistableEntity<Long> {
 
     @Column(nullable = false)
     Long warehouseId;
+
+    // Null cho kiem ke cap kho hoac phieu cu chua chon vi tri.
+    @Column(name = "location_id")
+    Long locationId;
 
     @Column(nullable = false)
     Long siteId;
@@ -97,6 +103,7 @@ public class InvAudit extends PersistableEntity<Long> {
                 .fromDate(request.getFromDate())
                 .toDate(request.getToDate())
                 .warehouseId(request.getWarehouseId())
+                .locationId(request.getLocationId())
                 .siteId(request.getSiteId())
                 .purpose(request.getPurpose())
                 .description(request.getDescription())
@@ -120,6 +127,7 @@ public class InvAudit extends PersistableEntity<Long> {
                 .fromDate(request.getFromDate())
                 .toDate(request.getToDate())
                 .warehouseId(request.getWarehouseId())
+                .locationId(request.getLocationId())
                 .siteId(request.getSiteId())
                 .purpose(request.getPurpose())
                 .description(request.getDescription())
@@ -143,11 +151,12 @@ public class InvAudit extends PersistableEntity<Long> {
         setFromDate(request.getFromDate());
         setToDate(request.getToDate());
         setWarehouseId(request.getWarehouseId());
+        setLocationId(request.getLocationId());
         setSiteId(request.getSiteId());
         setPurpose(request.getPurpose());
         setDescription(request.getDescription());
         // Info Audit
-        setStatus(request.getStatus());
+        // Trang thai chi duoc doi boi workflow, khong lay tu payload sua header.
         setUpdateBy(context.getRequester());
         setModifiedDate(context.getRequestTime());
     }
@@ -158,6 +167,7 @@ public class InvAudit extends PersistableEntity<Long> {
         setFromDate(request.getFromDate());
         setToDate(request.getToDate());
         setWarehouseId(request.getWarehouseId());
+        setLocationId(request.getLocationId());
         setSiteId(request.getSiteId());
         setPurpose(request.getPurpose());
         setDescription(request.getDescription());
