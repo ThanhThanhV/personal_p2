@@ -32,12 +32,17 @@ public class AuditAdjustmentOptionsCustomRepo {
                    a.location_id AS audit_location_id, al.code AS audit_location_code, al.name AS audit_location_name,
                    d.id AS ref_id, i.id AS item_id, i.code AS item_code, i.name AS item_name,
                    l.id AS lot_id, l.code AS lot_code, l.site_id, l.warehouse_id, l.location_id,
+                   site.code AS site_code, site.name AS site_name,
+                   warehouse.code AS warehouse_code, warehouse.name AS warehouse_name,
                    ll.code AS location_code, ll.name AS location_name,
                    d.unit, d.unit_cost, d.discrepancy
             FROM {schema}.inv_audit a
             JOIN {schema}.inv_audit_detail d ON d.audit_id = a.id AND d.company_id = a.company_id
             JOIN {schema}.item i ON i.id = d.item_id AND i.company_id = d.company_id
             JOIN {schema}.lot_master l ON l.id = d.lot_id AND l.company_id = d.company_id
+            LEFT JOIN {schema}.site site ON site.id = l.site_id AND site.company_id = l.company_id
+            LEFT JOIN {schema}.warehouse warehouse ON warehouse.id = l.warehouse_id
+                AND warehouse.company_id = l.company_id AND warehouse.site_id = l.site_id
             LEFT JOIN {schema}.warehouse_location al ON al.id = a.location_id
                 AND al.company_id = a.company_id AND al.warehouse_id = a.warehouse_id
             LEFT JOIN {schema}.warehouse_location ll ON ll.id = l.location_id
@@ -164,15 +169,51 @@ public class AuditAdjustmentOptionsCustomRepo {
         MapSqlParameterSource parameters = new MapSqlParameterSource("companyId", context.getCompanyId())
                 .addValue("direction", request.getDirection());
         appendText(sql, parameters, "auditCode", "a.code", request.getAuditCode());
-        appendText(sql, parameters, "itemCode", "i.code", request.getItemCode());
-        appendText(sql, parameters, "lotCode", "l.code", request.getLotCode());
+
         if (request.getAuditCodes() != null && !request.getAuditCodes().isEmpty()) {
             sql.append(" AND a.code IN (:auditCodes)"); parameters.addValue("auditCodes", request.getAuditCodes());
         }
-        if (request.getSiteId() != null) { sql.append(" AND a.site_id = :siteId"); parameters.addValue("siteId", request.getSiteId()); }
-        if (request.getWarehouseId() != null) { sql.append(" AND a.warehouse_id = :warehouseId"); parameters.addValue("warehouseId", request.getWarehouseId()); }
-        if (request.getLocationId() != null) { sql.append(" AND l.location_id = :locationId"); parameters.addValue("locationId", request.getLocationId()); }
+        appendSelection(sql, parameters, "site", "l.site_id", "site.code",
+                request.getSiteId(), request.getSiteIds(), request.getSiteCode(), request.getSiteCodes(), false);
+        appendSelection(sql, parameters, "warehouse", "l.warehouse_id", "warehouse.code",
+                request.getWarehouseId(), request.getWarehouseIds(), request.getWarehouseCode(), request.getWarehouseCodes(), false);
+        appendSelection(sql, parameters, "location", "l.location_id", "ll.code",
+                request.getLocationId(), request.getLocationIds(), request.getLocationCode(), request.getLocationCodes(), false);
+        appendSelection(sql, parameters, "item", "i.id", "i.code",
+                request.getItemId(), request.getItemIds(), request.getItemCode(), request.getItemCodes(), true);
+        appendSelection(sql, parameters, "lot", "l.id", "l.code",
+                request.getLotId(), request.getLotIds(), request.getLotCode(), request.getLotCodes(), true);
         return new Query(sql.toString(), parameters);
+    }
+
+    /** Trong mot cap: gop ID don/nhieu; co ID thi bo qua ma. Cac cap khac nhau ket hop AND. */
+    private void appendSelection(StringBuilder sql, MapSqlParameterSource parameters, String field,
+                                 String idColumn, String codeColumn, Long id, Set<Long> ids,
+                                 String code, Set<String> codes, boolean partialCode) {
+        Set<Long> selectedIds = new LinkedHashSet<>();
+        if (ids != null) selectedIds.addAll(ids);
+        if (id != null) selectedIds.add(id);
+        if (!selectedIds.isEmpty()) {
+            sql.append(" AND ").append(idColumn).append(" IN (:").append(field).append("Ids)");
+            parameters.addValue(field + "Ids", selectedIds);
+            return;
+        }
+        if (codes != null && !codes.isEmpty()) {
+            Set<String> selectedCodes = new LinkedHashSet<>();
+            codes.forEach(value -> selectedCodes.add(value.trim().toUpperCase(Locale.ROOT)));
+            if (!selectedCodes.contains("#")) {
+                sql.append(" AND ").append(codeColumn).append(" IN (:").append(field).append("Codes)");
+                parameters.addValue(field + "Codes", selectedCodes);
+            }
+            return;
+        }
+        if (code != null && !code.isBlank() && !"#".equals(code.trim())) {
+            if (partialCode) appendText(sql, parameters, field + "Code", codeColumn, code);
+            else {
+                sql.append(" AND ").append(codeColumn).append(" = :").append(field).append("Code");
+                parameters.addValue(field + "Code", code.trim().toUpperCase(Locale.ROOT));
+            }
+        }
     }
 
     private void appendText(StringBuilder sql, MapSqlParameterSource parameters, String name, String column, String value) {
@@ -192,7 +233,9 @@ public class AuditAdjustmentOptionsCustomRepo {
         return new AuditAdjustmentTransactionOption("AUDIT", rs.getString("audit_code"), rs.getString("audit_code"),
                 rs.getLong("ref_id"), rs.getLong("audit_id"), rs.getLong("item_id"), rs.getString("item_code"),
                 rs.getString("item_name"), rs.getLong("lot_id"), rs.getString("lot_code"), rs.getLong("site_id"),
-                rs.getLong("warehouse_id"), rs.getObject("location_id", Long.class),
+                rs.getString("site_code"), rs.getString("site_name"),
+                rs.getLong("warehouse_id"), rs.getString("warehouse_code"), rs.getString("warehouse_name"),
+                rs.getObject("location_id", Long.class),
                 rs.getString("location_code"), rs.getString("location_name"), rs.getString("unit"),
                 rs.getBigDecimal("unit_cost"), rs.getBigDecimal("discrepancy"), rs.getBigDecimal("approved_quantity"),
                 rs.getBigDecimal("pending_quantity"), rs.getBigDecimal("draft_quantity"), rs.getBigDecimal("remaining_quantity"), documents);

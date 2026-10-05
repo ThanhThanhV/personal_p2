@@ -74,6 +74,19 @@ class AdjustAuditTransactionBusinessTest {
     }
 
     @Test
+    void pickerChanBoLocNhieuSaiTruocKhiQuery() {
+        var request = options();
+        request.setItemIds(Set.of(-1L));
+        assertThatThrownBy(() -> business.findDetailOptions(context, request)).isInstanceOf(BusinessException.class);
+        request.setItemIds(Set.of()); request.setSiteIds(java.util.stream.LongStream.rangeClosed(1, 101)
+                .boxed().collect(java.util.stream.Collectors.toSet()));
+        assertThatThrownBy(() -> business.findDetailOptions(context, request)).isInstanceOf(BusinessException.class);
+        request.setSiteIds(Set.of()); request.setWarehouseCodes(Set.of(" "));
+        assertThatThrownBy(() -> business.findDetailOptions(context, request)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(optionsRepo, details, audits, transactions);
+    }
+
+    @Test
     void nhieuAuditKeThuaGiaTaiKhoanVaTaiQueryMotLanTruocLoop() {
         var rows = List.of(row(11L, "AUDIT-10", 2), row(21L, "AUDIT-20", 3));
         assertThat(business.prepare(context, request(rows), null)).isEmpty();
