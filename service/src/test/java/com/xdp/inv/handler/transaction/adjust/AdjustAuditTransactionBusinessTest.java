@@ -467,6 +467,65 @@ class AdjustAuditTransactionBusinessTest {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ADJ-IN", "ADJ-OUT"})
+    void taiKhoanKhongDuocHachToanBaoDungNguyenNhanKhiLuuGuiVaDuyet(String direction) {
+        boolean increase = "ADJ-IN".equals(direction);
+        long detailId = 690923638325248L;
+        var source = detail(detailId, 10L);
+        source.setDiscrepancy(new BigDecimal(increase ? "10" : "-10"));
+        when(details.findByCompanyIdAndAuditIdInOrderById(eq(137L), anyCollection()))
+                .thenReturn(List.of(source));
+        when(exchanges.getItemMapWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
+                ItemDTO.builder().id(1L).code("ITEM").unit("KG").accountId("156").build()));
+        when(md.getTransByCode(context, "IN008")).thenReturn(TransCoaDTO.builder().items(List.of(
+                AccountRefDTO.builder().accountCode("33810000000")
+                        .accountRefType(increase ? ApplicationConstants.AccountType.CREDIT.getValue()
+                                : ApplicationConstants.AccountType.DEBIT.getValue()).build())).build());
+        when(md.getActiveLeafAccounts(context)).thenReturn(List.of(
+                AccountRefDTO.builder().accountCode("156").build(),
+                AccountRefDTO.builder().accountCode("3381").build()));
+        var input = row(detailId, "AUDIT-10", 1);
+        input.setDebit("FE-DEBIT"); input.setCredit("FE-CREDIT");
+        var request = request(List.of(input, row(detailId, "AUDIT-10", 1))); request.getHeader().setTransType(direction);
+        var bundle = ResourceBundle.getBundle("language/message_vi");
+        try (var messages = mockStatic(MessageContext.class)) {
+            messages.when(() -> MessageContext.getMessage(anyString(), any(Object[].class)))
+                    .thenAnswer(call -> MessageFormat.format(bundle.getString(call.getArgument(0)),
+                            (Object[]) call.getArgument(1)));
+            var errors = business.prepare(context, request, null);
+            assertThat(errors).containsOnlyKeys(-1L, -2L);
+            assertThat(errors.get(-2L).getFirst().getMessage()).contains("(dòng 2):", "mã chi tiết là " + detailId);
+            var message = errors.get(-1L).getFirst();
+            assertThat(message.getField()).isEqualTo("accounting");
+            assertThat(message.getMessage()).contains("(dòng 1):", "AUDIT-10", "33810000000", "mã chi tiết là " + detailId)
+                    .contains("chưa có trong danh sách được phép hạch toán", "Vui lòng kiểm tra danh mục tài khoản")
+                    .doesNotContain("không khớp", "690,923", "690.923", "công ty", "FE-DEBIT", "FE-CREDIT");
+            assertThat(input.getDebit()).isEqualTo(increase ? "156" : "33810000000");
+            assertThat(input.getCredit()).isEqualTo(increase ? "33810000000" : "156");
+            var saved = InvTransaction.builder().id(100L).refType("AUDIT").refId(detailId)
+                    .refHeaderCode("AUDIT-10").itemId(1L).lotId(4L).siteId(2L).warehouseId(3L)
+                    .quantity(BigDecimal.ONE).unit("KG").unitCost(input.getUnitCost())
+                    .totalAmount(input.getTotalAmount()).debit(input.getDebit()).credit(input.getCredit()).status(5).build();
+            when(transactions.findByCompanyIdAndInvHeaderId(137L, 90L))
+                    .thenAnswer(call -> List.of(saved).stream());
+            for (int status : new int[]{5, 2}) {
+                assertThatThrownBy(() -> business.validatePersisted(context,
+                        InvHeader.builder().id(90L).type("AUDIT").transaction(direction)
+                                .transCode("IN008").status(status).build()))
+                        .isInstanceOf(BusinessException.class).hasMessage(message.getMessage());
+            }
+            // Khi MD tra du tai khoan, giu nguyen cau hinh va cho phep luu/gui duyet.
+            when(md.getActiveLeafAccounts(context)).thenReturn(List.of(
+                    AccountRefDTO.builder().accountCode("156").build(),
+                    AccountRefDTO.builder().accountCode("33810000000").build()));
+            assertThat(business.prepare(context, request, null)).isEmpty();
+            assertThatCode(() -> business.validatePersisted(context,
+                    InvHeader.builder().id(90L).type("AUDIT").transaction(direction)
+                            .transCode("IN008").status(2).build())).doesNotThrowAnyException();
+        }
+    }
+
     @Test
     void thieuHoacMoHoTaiKhoanCauHinhBaoLoiTheoDong() {
         when(md.getTransByCode(context, "IN008")).thenReturn(TransCoaDTO.builder().items(List.of(
