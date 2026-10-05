@@ -346,21 +346,27 @@ public class InvAuditService {
      */
     @Transactional(readOnly = true)
     public Page<ItemAuditDetail> getBySearch(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
+        if (search == null) search = new InvAuditDetailSearch();
+        search.validateFilters();
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        return invAuditDetailRepo.getBySearch(context.getCompanyId(), auditId, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
+        return invAuditDetailRepo.getBySearch(context.getCompanyId(), auditId, search, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<ItemAuditDetail> search(RequestContext context, String auditCode, InvAuditDetailSearch search, Pageable pageable) {
-        return invAuditDetailRepo.search(context.getCompanyId(), auditCode, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
+        if (search == null) search = new InvAuditDetailSearch();
+        search.validateFilters();
+        return invAuditDetailRepo.search(context.getCompanyId(), auditCode, search, pageable);
     }
 
     @Transactional(readOnly = true)
     public List<ItemAuditDetail> getByList(RequestContext context, Long auditId, InvAuditDetailSearch search) {
+        if (search == null) search = new InvAuditDetailSearch();
+        search.validateFilters();
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        return invAuditDetailRepo.getByList(context.getCompanyId(), auditId, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus()).toList();
+        return invAuditDetailRepo.getByList(context.getCompanyId(), auditId, search).toList();
     }
 
     @Transactional

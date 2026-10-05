@@ -19,6 +19,9 @@ public interface LotMasterResponse {
     @Schema(description = "Mã hàng hóa", example = "PHONE-001")
     String getItemCode();
 
+    @Schema(description = "ID hàng hóa")
+    Long getItemId();
+
     @Schema(description = "Tên hàng hóa", example = "Điện thoại mẫu A")
     String getItemName();
 
@@ -28,14 +31,29 @@ public interface LotMasterResponse {
     @Schema(description = "Mã nhà máy", example = "SITE-HN")
     String getSiteCode();
 
+    @Schema(description = "ID nhà máy")
+    Long getSiteId();
+
+    @Schema(description = "Tên nhà máy", nullable = true)
+    String getSiteName();
+
     @Schema(description = "Mã kho", example = "WH-HN-01")
     String getWarehouseCode();
+
+    @Schema(description = "ID kho")
+    Long getWarehouseId();
+
+    @Schema(description = "Tên kho", nullable = true)
+    String getWarehouseName();
 
     @Schema(description = "Thời điểm hết hạn", example = "2027-09-18T08:30:00Z", nullable = true)
     Instant getExpiredDate();
 
     @Schema(description = "Mã vị trí kho", example = "A01-R01-B01", nullable = true)
     String getLocationCode();
+
+    @Schema(description = "ID vị trí; null với lô cấp kho", nullable = true)
+    Long getLocationId();
 
     @Schema(description = "Tên vị trí kho", example = "Kệ A01", nullable = true)
     String getLocationName();

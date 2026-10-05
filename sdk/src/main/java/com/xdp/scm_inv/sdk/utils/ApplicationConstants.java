@@ -1671,6 +1671,7 @@ public class ApplicationConstants extends Constants {
         inv_audit_validate_direction("10008", "inv_audit.validate.direction", "inv_audit.validate.direction"),
         inv_audit_validate_accounting("10009", "inv_audit.validate.accounting", "inv_audit.validate.accounting"),
         inv_audit_validate_lot("10010", "inv_audit.validate.lot", "inv_audit.validate.lot"),
+        inv_audit_validate_search("10012", "inv_audit.validate.search", "inv_audit.validate.search"),
         inv_audit_validate_count_quantity("10011", "inv_audit.validate.count_quantity", "inv_audit.validate.count_quantity"),
 
         // Site
