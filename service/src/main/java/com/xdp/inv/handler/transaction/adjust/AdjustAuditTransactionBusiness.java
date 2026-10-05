@@ -341,7 +341,8 @@ public class AdjustAuditTransactionBusiness {
 
     private List<InvTransaction> saved(RequestContext context, Long headerId) {
         try (var stream = transactions.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
-            return stream.toList();
+            // Thu tu dong da luu on dinh de thong bao gui/phe duyet co so dong ro rang.
+            return stream.sorted(Comparator.comparing(InvTransaction::getId)).toList();
         }
     }
 
@@ -351,7 +352,10 @@ public class AdjustAuditTransactionBusiness {
         Map<Long, BigDecimal> requested = new HashMap<>();
         Map<Long, List<InvTransactionDTO>> grouped = new LinkedHashMap<>();
         AccountingConfig accounting = accountingConfig(direction, coa);
-        for (InvTransactionDTO row : rows) {
+        // So dong theo danh sach giao dich, khong dung ID chi tiet kiem ke lam so dong.
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            InvTransactionDTO row = rows.get(rowIndex);
+            String rowNumber = Integer.toString(rowIndex + 1);
             InvAudit audit = snapshot.auditByCode.get(row.getRefHeaderCode());
             if (audit == null || !Objects.equals(audit.getStatus(), ApplicationConstants.STATUS_APPROVED)) {
                 error(showError, errors, row, "refHeaderCode", inv_audit_validate_reference, row.getRefHeaderCode());
@@ -440,11 +444,20 @@ public class AdjustAuditTransactionBusiness {
             String expectedCredit = accounting.increase() ? accounting.adjustAccount() : inventoryAccount;
             if (!present(expectedDebit) || !present(expectedCredit)
                     || !Objects.equals(row.getDebit(), expectedDebit)
-                    || !Objects.equals(row.getCredit(), expectedCredit)
-                    || !accounts.findInvalidCodes(Arrays.asList(expectedDebit, expectedCredit), postable).isEmpty()) {
+                    || !Objects.equals(row.getCredit(), expectedCredit)) {
                 error(showError, errors, row, "accounting", inv_audit_validate_accounting,
-                        audit.getCode(), detail.getId(), accountLabel(expectedDebit), accountLabel(expectedCredit),
-                        accountLabel(row.getDebit()), accountLabel(row.getCredit()));
+                        audit.getCode(), rowNumber, accountLabel(expectedDebit), accountLabel(expectedCredit),
+                        accountLabel(row.getDebit()), accountLabel(row.getCredit()), detail.getId().toString());
+                continue;
+            }
+            // Tai khoan khop cau hinh van co the khong duoc MD cho phep hach toan.
+            // Tach loi nay khoi sai No/Co; dung snapshot chung, khong goi MD trong loop.
+            Set<String> invalidAccounts = accounts.findInvalidCodes(
+                    Arrays.asList(expectedDebit, expectedCredit), postable);
+            if (!invalidAccounts.isEmpty()) {
+                error(showError, errors, row, "accounting", inv_audit_validate_accounting_postable,
+                        audit.getCode(), rowNumber, String.join(", ", new TreeSet<>(invalidAccounts)),
+                        accountLabel(expectedDebit), accountLabel(expectedCredit), detail.getId().toString());
                 continue;
             }
             // Nhieu dong cung refId phai cong chung; tach dong khong duoc vuot han muc.
