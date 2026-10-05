@@ -67,6 +67,182 @@ public class AuditAdjustmentOptionsRepoJpaTest {
     @Autowired InvAuditDetailRepo auditDetails;
 
     @Test
+    void pickerDieuChinhTraDuDanhMucVaLocNhieuIdMa() {
+        source(10L, 137L, 1, "-10"); source(20L, 137L, 1, "-20"); source(30L, 138L, 1, "-10");
+        em.persist(Site.builder().id(2L).companyId(137L).code("S1").name("Nha may 1").build());
+        em.persist(Site.builder().id(4L).companyId(137L).code("S2").name("Nha may 2").build());
+        em.persist(Warehouse.builder().id(3L).companyId(137L).siteId(2L).code("W1").name("Kho 1").build());
+        em.persist(Warehouse.builder().id(5L).companyId(137L).siteId(4L).code("W2").name("Kho 2").build());
+        em.persist(WarehouseLocation.builder().id(100L).companyId(137L).warehouseId(3L).code("L1").name("Vi tri 1").build());
+        em.persist(WarehouseLocation.builder().id(200L).companyId(137L).warehouseId(5L).code("L2").name("Vi tri 2").build());
+        em.find(LotMaster.class, 14L).setLocationId(100L);
+        em.find(LotMaster.class, 24L).setSiteId(4L); em.find(LotMaster.class, 24L).setWarehouseId(5L);
+        em.find(LotMaster.class, 24L).setLocationId(200L);
+        em.find(InvAudit.class, 20L).setSiteId(4L); em.find(InvAudit.class, 20L).setWarehouseId(5L);
+        em.find(Item.class, 12L).setName("Hang 1"); em.find(Item.class, 22L).setName("Hang 2");
+        var request = options("ADJ-OUT", Set.of("AUDIT-10", "AUDIT-20", "AUDIT-30"));
+        request.setSiteIds(Set.of(2L, 4L)); request.setSiteCodes(Set.of("WRONG"));
+        request.setWarehouseIds(Set.of(3L, 5L)); request.setWarehouseCodes(Set.of("WRONG"));
+        request.setLocationIds(Set.of(100L, 200L)); request.setLocationCodes(Set.of("WRONG"));
+        request.setItemIds(Set.of(12L, 22L)); request.setItemCodes(Set.of("WRONG"));
+        request.setLotIds(Set.of(14L, 24L)); request.setLotCodes(Set.of("WRONG"));
+        assertThat(detailRows(request)).hasSize(2).first().satisfies(row -> {
+            assertThat(row.itemCode()).isEqualTo("ITEM-10"); assertThat(row.itemName()).isEqualTo("Hang 1");
+            assertThat(row.siteCode()).isEqualTo("S1"); assertThat(row.siteName()).isEqualTo("Nha may 1");
+            assertThat(row.warehouseCode()).isEqualTo("W1"); assertThat(row.warehouseName()).isEqualTo("Kho 1");
+            assertThat(row.locationCode()).isEqualTo("L1"); assertThat(row.locationName()).isEqualTo("Vi tri 1");
+        });
+        request.setSiteIds(Set.of()); request.setSiteCodes(Set.of("s1", "s2"));
+        request.setWarehouseIds(Set.of()); request.setWarehouseCodes(Set.of("w1", "w2"));
+        request.setLocationIds(Set.of()); request.setLocationCodes(Set.of("l1", "l2"));
+        request.setItemIds(Set.of()); request.setItemCodes(Set.of("item-10", "item-20"));
+        request.setLotIds(Set.of()); request.setLotCodes(Set.of("lot-10", "lot-20"));
+        assertThat(detailRows(request)).hasSize(2);
+        var headers = query(repo -> repo.findHeaders(RequestContext.of(137L, "test"), request, PageRequest.of(0, 1), Map.of()));
+        assertThat(headers.getTotalElements()).isEqualTo(2);
+        request.setLocationCodes(Set.of("L2"));
+        assertThat(detailRows(request)).singleElement().satisfies(row -> assertThat(row.refId()).isEqualTo(21L));
+        request.setLocationCodes(Set.of("#")); request.setSiteId(2L);
+        assertThat(detailRows(request)).singleElement().satisfies(row -> assertThat(row.refId()).isEqualTo(11L));
+        request.setSiteId(null); request.setLocationCodes(Set.of("#"));
+        adjustment(101L, 1, 10, "AUDIT");
+        assertThat(detailRows(request)).singleElement().satisfies(row -> assertThat(row.refId()).isEqualTo(21L));
+    }
+
+    @Test
+    void lotSearchTraDuDanhMucVaKhongLoaiLoCapKho() {
+        em.persist(Site.builder().id(2L).companyId(137L).code("SITE").name("Nha may").build());
+        em.persist(Warehouse.builder().id(3L).companyId(137L).siteId(2L).code("WH").name("Kho").build());
+        em.persist(WarehouseLocation.builder().id(100L).companyId(137L).warehouseId(3L)
+                .code("LOC").name("Vi tri").pathName("Kho||Vi tri").build());
+        em.persist(Involve.builder().id(400L).companyId(137L).entity("Site").entityId(2L)
+                .involveId("test").role("admin").build());
+        source(10L, 137L, 1, "-10"); source(20L, 137L, 1, "-10");
+        em.find(Item.class, 12L).setName("Hang hoa");
+        em.find(LotMaster.class, 24L).setLocationId(100L);
+        // Tenant khac tham chieu ID danh muc cua tenant hien tai van khong duoc tra vao ket qua.
+        source(30L, 138L, 1, "-10");
+        em.flush(); em.clear();
+        var page = lotSearch("test", "#", PageRequest.of(0, 1));
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getId()).isEqualTo(24L);
+            assertThat(row.getItemId()).isEqualTo(22L); assertThat(row.getItemCode()).isEqualTo("ITEM-20");
+            assertThat(row.getSiteId()).isEqualTo(2L); assertThat(row.getSiteCode()).isEqualTo("SITE");
+            assertThat(row.getSiteName()).isEqualTo("Nha may");
+            assertThat(row.getWarehouseId()).isEqualTo(3L); assertThat(row.getWarehouseCode()).isEqualTo("WH");
+            assertThat(row.getWarehouseName()).isEqualTo("Kho");
+            assertThat(row.getLocationId()).isEqualTo(100L); assertThat(row.getLocationCode()).isEqualTo("LOC");
+            assertThat(row.getLocationName()).isEqualTo("Kho > Vi tri");
+        });
+        var warehouseLot = lotSearch("test", "#", PageRequest.of(1, 1)).getContent().getFirst();
+        assertThat(warehouseLot.getId()).isEqualTo(14L);
+        assertThat(warehouseLot.getItemName()).isEqualTo("Hang hoa");
+        assertThat(warehouseLot.getLocationId()).isNull(); assertThat(warehouseLot.getLocationCode()).isNull();
+        assertThat(warehouseLot.getLocationName()).isNull();
+        assertThat(lotSearch("test", "LOC", PageRequest.of(0, 20)).getTotalElements()).isEqualTo(1);
+        assertThat(lotSearch("no-permission", "#", PageRequest.of(0, 20))).isEmpty();
+    }
+
+    private org.springframework.data.domain.Page<com.xdp.inv.dto.response.LotMasterResponse> lotSearch(
+            String requester, String locationCode, org.springframework.data.domain.Pageable pageable) {
+        return lots.search(137L, requester, "#", Set.of("#"), Set.of("#"), locationCode, "#", "#", Set.of("#"),
+                null, null, BigDecimal.valueOf(-1), BigDecimal.valueOf(-1), -1,
+                Set.of(-1L), Set.of(-1L), pageable);
+    }
+
+    @Test
+    void boLocIdLonPhaiBindLongKhongSuyDienInteger() {
+        long auditId = 690925989928448L;
+        source(auditId, 137L, 1, "-10");
+        em.flush(); em.clear();
+        var filter = new com.xdp.inv.dto.search.InvAuditDetailSearch();
+        filter.setItemId(auditId + 2); filter.setItemCode("WRONG");
+        filter.setLotId(auditId + 4); filter.setLotCode("WRONG");
+        assertThat(auditDetails.getBySearch(137L, auditId, filter, PageRequest.of(0, 20)).getTotalElements()).isEqualTo(1);
+        filter.setSiteId(666511402641152L);
+        assertThat(auditDetails.getBySearch(137L, auditId, filter, PageRequest.of(0, 20))).isEmpty();
+        filter.setSiteId(null); filter.setWarehouseId(666513873057536L);
+        assertThat(auditDetails.getBySearch(137L, auditId, filter, PageRequest.of(0, 20))).isEmpty();
+        filter.setWarehouseId(null); filter.setLocationId(666513873057537L);
+        try (var rows = auditDetails.getByList(137L, auditId, filter)) { assertThat(rows.toList()).isEmpty(); }
+    }
+
+    @Test
+    void timDongKiemKeTheoCapKhoViTriIdMaVaPhanTrang() {
+        source(10L, 137L, 1, "-10");
+        em.persist(Site.builder().id(2L).companyId(137L).code("SITE").name("Nha may").build());
+        em.persist(Warehouse.builder().id(3L).companyId(137L).siteId(2L).code("WH").name("Kho").build());
+        em.persist(WarehouseLocation.builder().id(100L).companyId(137L).warehouseId(3L)
+                .code("LOC").name("Vi tri").build());
+        em.persist(LotMaster.builder().id(15L).companyId(137L).code("LOT-LOC").itemId(12L)
+                .siteId(2L).warehouseId(3L).locationId(100L).build());
+        em.persist(InvAuditDetail.builder().id(16L).companyId(137L).auditId(10L)
+                .itemId(12L).lotId(15L).unit("KG").status(5).build());
+        // Lo co locationId nhung thieu vi tri trong danh muc khong duoc coi la cap vi tri hop le.
+        em.persist(LotMaster.builder().id(17L).companyId(137L).code("LOT-ORPHAN").itemId(12L)
+                .siteId(2L).warehouseId(3L).locationId(999L).build());
+        em.persist(InvAuditDetail.builder().id(18L).companyId(137L).auditId(10L)
+                .itemId(12L).lotId(17L).unit("KG").status(5).build());
+        source(20L, 138L, 1, "-10");
+        em.flush(); em.clear();
+
+        var filter = new com.xdp.inv.dto.search.InvAuditDetailSearch();
+        var page = auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 1));
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getContent()).extracting(com.xdp.inv.dto.response.ItemAuditDetail::getId).containsExactly(11L);
+        assertThat(auditDetails.getBySearch(138L, 10L, filter, PageRequest.of(0, 20))).isEmpty();
+        filter.setStorageScope(" warehouse ");
+        assertThat(auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20)).getContent())
+                .extracting(com.xdp.inv.dto.response.ItemAuditDetail::getId).containsExactly(11L);
+        filter.setStorageScope("location");
+        var row = auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20)).getContent().getFirst();
+        assertThat(row.getId()).isEqualTo(16L);
+        assertThat(row.getSiteId()).isEqualTo(2L); assertThat(row.getSiteCode()).isEqualTo("SITE");
+        assertThat(row.getWarehouseId()).isEqualTo(3L); assertThat(row.getWarehouseCode()).isEqualTo("WH");
+        assertThat(row.getLocationId()).isEqualTo(100L); assertThat(row.getLocationCode()).isEqualTo("LOC");
+        assertThat(row.getItemId()).isEqualTo(12L); assertThat(row.getLotId()).isEqualTo(15L);
+
+        filter.setSiteId(2L); filter.setSiteCode("WRONG");
+        filter.setWarehouseId(3L); filter.setWarehouseCode("WRONG");
+        filter.setLocationId(100L); filter.setLocationCode("WRONG");
+        filter.setItemId(12L); filter.setItemCode("WRONG");
+        filter.setLotId(15L); filter.setLotCode("WRONG");
+        assertThat(auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20)).getTotalElements()).isEqualTo(1);
+        assertThat(auditDetails.search(137L, "AUDIT-10", filter, PageRequest.of(0, 20)).getTotalElements()).isEqualTo(1);
+        try (var rows = auditDetails.getByList(137L, 10L, filter)) { assertThat(rows.toList()).hasSize(1); }
+
+        filter.setSiteId(null); filter.setSiteCode("site");
+        filter.setWarehouseId(null); filter.setWarehouseCode("wh");
+        filter.setLocationId(null); filter.setLocationCode("loc");
+        filter.setItemId(null); filter.setItemCode("item-");
+        filter.setLotId(null); filter.setLotCode("lot-l");
+        filter.setKeyword("item-10"); filter.setState("#"); filter.setStatus(5);
+        assertThat(auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20)).getTotalElements()).isEqualTo(1);
+        filter.setKeyword("missing");
+        assertThat(auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20))).isEmpty();
+        filter.setKeyword(null); filter.setStatus(1);
+        assertThat(auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20))).isEmpty();
+        filter.setStatus(null); filter.setState("MISSING");
+        assertThat(auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20))).isEmpty();
+        filter.setState(null); filter.setStorageScope("WAREHOUSE");
+        assertThat(auditDetails.getBySearch(137L, 10L, filter, PageRequest.of(0, 20))).isEmpty();
+    }
+
+    @Test
+    void boLocKiemKeMacDinhVaChanStorageScopeIdSai() {
+        var filter = new com.xdp.inv.dto.search.InvAuditDetailSearch();
+        filter.validateFilters();
+        assertThat(filter.getStorageScope()).isEqualTo("#");
+        filter.setStorageScope("invalid");
+        org.assertj.core.api.Assertions.assertThatThrownBy(filter::validateFilters)
+                .isInstanceOf(com.xdp.lib.exceptions.BusinessException.class);
+        filter.setStorageScope("#"); filter.setLotId(0L);
+        org.assertj.core.api.Assertions.assertThatThrownBy(filter::validateFilters)
+                .isInstanceOf(com.xdp.lib.exceptions.BusinessException.class);
+    }
+
+    @Test
     void duongCuJdbcVaJpaCungGhiVersionGayLoiFlush() {
         source(10L, 137L, 2, "-10");
         em.flush(); em.clear();

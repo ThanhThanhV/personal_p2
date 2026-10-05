@@ -219,7 +219,7 @@ public class AdjustAuditTransactionBusiness {
 
     private void validateOptions(AuditAdjustmentOptionsRequest request, Pageable pageable) {
         // Bao ve ca caller noi bo khong di qua Bean Validation cua controller.
-        if (request == null || !isAudit(AUDIT_REFERENCE, request.getDirection())
+        if (request == null || !request.validSelectionFilters() || !isAudit(AUDIT_REFERENCE, request.getDirection())
                 || (pageable != null && (pageable.isUnpaged() || pageable.getPageSize() > 100
                 || pageable.getSort().isSorted()))
                 || (request.getAuditCodes() != null && (request.getAuditCodes().size() > 50

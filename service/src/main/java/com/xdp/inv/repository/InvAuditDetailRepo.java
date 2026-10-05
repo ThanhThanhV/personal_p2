@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemAuditDetail;
+import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.mobile.dto.response.ItemAuditDetailMobileResponse;
 import com.xdp.inv.model.InvAuditDetail;
 import com.xdp.inv.model.LotMaster;
@@ -37,124 +38,63 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
 
     List<InvAuditDetail> findByCompanyIdAndAuditIdInOrderById(Long companyId, Collection<Long> auditIds);
 
-    /**
-     * Tìm tất cả InvAuditDetail theo auditId
-     */
+    // Dung chung bo loc cho page/list/by-code; pham vi theo lo thuc te, khong theo header cu.
+    String DETAIL_SELECT = """
+            SELECT detail.id AS id, detail.auditId AS auditId, ia.code AS auditCode,
+                   detail.itemId AS itemId, item.code AS itemCode, item.name AS itemName,
+                   item.minOnHand AS minOnHand, item.maxOnHand AS maxOnHand,
+                   detail.lotId AS lotId, lot.code AS lotCode,
+                   lot.siteId AS siteId, site.code AS siteCode, site.name AS siteName,
+                   lot.warehouseId AS warehouseId, warehouse.code AS warehouseCode, warehouse.name AS warehouseName,
+                   lot.locationId AS locationId, location.code AS locationCode, location.name AS locationName,
+                   detail.auditQuantity AS auditQuantity, detail.available AS available,
+                   detail.discrepancy AS discrepancy, detail.reason AS reason, detail.state AS state,
+                   detail.unit AS unit, detail.totalAmount AS totalAmount,
+                   detail.unitCost AS unitCost, detail.status AS status
+            FROM InvAuditDetail detail
+            INNER JOIN InvAudit ia ON ia.id = detail.auditId AND ia.companyId = detail.companyId
+            INNER JOIN Item item ON item.id = detail.itemId AND item.companyId = detail.companyId
+            LEFT JOIN LotMaster lot ON lot.id = detail.lotId AND lot.companyId = detail.companyId
+            LEFT JOIN Site site ON site.id = lot.siteId AND site.companyId = detail.companyId
+            LEFT JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId AND warehouse.companyId = detail.companyId AND warehouse.siteId = lot.siteId
+            LEFT JOIN WarehouseLocation location ON location.id = lot.locationId AND location.companyId = detail.companyId AND location.warehouseId = lot.warehouseId
+            WHERE detail.companyId = :companyId
+            """;
 
-    @Query("""
-              SELECT detail.id              AS id,
-                     detail.auditId         AS auditId,
-                     item.minOnHand         AS minOnHand,
-                     item.maxOnHand         AS maxOnHand,
-                     item.code              AS itemCode,
-                     item.name              AS itemName,
-                     lot.code               AS lotCode,
-                     detail.auditQuantity   AS auditQuantity,
-                     detail.available       AS available,
-                     detail.discrepancy     AS discrepancy,
-                     detail.reason          AS reason,
-                     detail.state           AS state,
-                     detail.unit            AS unit,
-                     detail.totalAmount     AS totalAmount,
-                     detail.unitCost        AS unitCost,
-                     detail.status          AS status
-                FROM InvAuditDetail detail
-                INNER JOIN Item item ON detail.itemId = item.id
-                LEFT JOIN LotMaster lot ON detail.lotId = lot.id
-               WHERE detail.companyId = :companyId
-                 AND detail.auditId = :auditId
-                 AND (:lotCode = '#' OR lot.code LIKE CONCAT('%', :lotCode, '%'))
-                 AND (:itemCode = '#' OR item.code LIKE CONCAT('%', :itemCode, '%'))
-                 AND (:state = '#' OR detail.state = :state)
-                 AND (-1 = :status OR detail.status = :status)
-            ORDER BY item.code
-            """)
-    Page<ItemAuditDetail> getBySearch(
-            @Param("companyId") Long companyId,
-            @Param("auditId") Long auditId,
-            @Param("lotCode") String lotCode,
-            @Param("itemCode") String itemCode,
-            @Param("state") String state,
-            @Param("status") Integer status,
-            Pageable pageable
-    );
+    String DETAIL_FILTERS = """
+            AND (:#{#search.storageScope} = '#' OR (:#{#search.storageScope} = 'WAREHOUSE' AND lot.id IS NOT NULL AND lot.locationId IS NULL)
+                 OR (:#{#search.storageScope} = 'LOCATION' AND lot.locationId IS NOT NULL
+                     AND site.id IS NOT NULL AND warehouse.id IS NOT NULL AND location.id IS NOT NULL))
+            AND ((:#{#search.siteId} > 0L AND lot.siteId = :#{#search.siteId})
+                 OR (:#{#search.siteId} <= 0L AND (:#{#search.siteCode} = '#' OR site.code = :#{#search.siteCode})))
+            AND ((:#{#search.warehouseId} > 0L AND lot.warehouseId = :#{#search.warehouseId})
+                 OR (:#{#search.warehouseId} <= 0L AND (:#{#search.warehouseCode} = '#' OR warehouse.code = :#{#search.warehouseCode})))
+            AND ((:#{#search.locationId} > 0L AND lot.locationId = :#{#search.locationId})
+                 OR (:#{#search.locationId} <= 0L AND (:#{#search.locationCode} = '#' OR location.code = :#{#search.locationCode})))
+            AND ((:#{#search.itemId} > 0L AND detail.itemId = :#{#search.itemId})
+                 OR (:#{#search.itemId} <= 0L AND (:#{#search.itemCode} = '#' OR item.code LIKE CONCAT('%', :#{#search.itemCode}, '%'))))
+            AND ((:#{#search.lotId} > 0L AND detail.lotId = :#{#search.lotId})
+                 OR (:#{#search.lotId} <= 0L AND (:#{#search.lotCode} = '#' OR lot.code LIKE CONCAT('%', :#{#search.lotCode}, '%'))))
+            AND (:#{#search.keyword} = '#' OR UPPER(item.code) LIKE CONCAT('%', :#{#search.keyword}, '%')
+                 OR UPPER(item.name) LIKE CONCAT('%', :#{#search.keyword}, '%')
+                 OR UPPER(lot.code) LIKE CONCAT('%', :#{#search.keyword}, '%'))
+            AND (:#{#search.state} = '#' OR detail.state = :#{#search.state})
+            AND (:#{#search.status} = -1 OR detail.status = :#{#search.status})
+            """;
 
-    @Query("""
-              SELECT detail.id              AS id,
-                     ia.code                AS auditCode,
-                     detail.auditId         AS auditId,
-                     item.minOnHand         AS minOnHand,
-                     item.maxOnHand         AS maxOnHand,
-                     lot.code               AS lotCode,
-                     item.code              AS itemCode,
-                     item.name              AS itemName,
-                     detail.auditQuantity   AS auditQuantity,
-                     detail.available       AS available,
-                     detail.discrepancy     AS discrepancy,
-                     detail.reason          AS reason,
-                     detail.state           AS state,
-                     detail.unit            AS unit,
-                     detail.totalAmount     AS totalAmount,
-                     detail.unitCost        AS unitCost,
-                     detail.status          AS status
-                FROM InvAuditDetail detail
-                INNER JOIN InvAudit ia ON ia.id = detail.auditId
-                INNER JOIN Item item ON detail.itemId = item.id
-                LEFT JOIN LotMaster lot ON detail.lotId = lot.id
-               WHERE detail.companyId = :cid
-                 AND ia.code = :auditCode
-                 AND (:lotCode = '#' OR lot.code LIKE CONCAT('%', :lotCode, '%'))
-                 AND (:itemCode = '#' OR item.code LIKE CONCAT('%', :itemCode, '%'))
-                 AND (:state = '#' OR detail.state = :state)
-                 AND (-1 = :status OR detail.status = :status)
-            ORDER BY item.code
-            """)
-    Page<ItemAuditDetail> search(
-            @Param("cid") Long cid,
-            @Param("auditCode") String auditCode,
-            @Param("lotCode") String lotCode,
-            @Param("itemCode") String itemCode,
-            @Param("state") String state,
-            @Param("status") Integer status,
-            Pageable pageable
-    );
+    String DETAIL_ORDER = " ORDER BY item.code, detail.id";
 
-    @Query("""
-              SELECT detail.id          AS id,
-                     detail.auditId     AS auditId,
-                     item.minOnHand AS minOnHand,
-                     item.maxOnHand AS maxOnHand,
-                     item.code AS itemCode,
-                     item.name AS itemName,
-                     lot.code AS lotCode,
-                     detail.auditQuantity AS auditQuantity,
-                     detail.available AS available,
-                     detail.discrepancy AS discrepancy,
-                     detail.reason AS reason,
-                     detail.state AS state,
-                     detail.unit AS unit,
-                     detail.totalAmount AS totalAmount,
-                     detail.unitCost AS unitCost,
-                     detail.status AS status
-                FROM InvAuditDetail detail
-                INNER JOIN Item item ON detail.itemId = item.id
-                LEFT JOIN LotMaster lot ON detail.lotId = lot.id
-               WHERE detail.companyId = :companyId
-                 AND detail.auditId = :auditId
-                 AND (:lotCode = '#' OR lot.code LIKE CONCAT('%', :lotCode, '%'))
-                 AND (:itemCode = '#' OR item.code LIKE CONCAT('%', :itemCode, '%'))
-                 AND (:state = '#' OR detail.state = :state)
-                 AND (-1 = :status OR detail.status = :status)
-            ORDER BY item.code
-            """)
-    Stream<ItemAuditDetail> getByList(
-            @Param("companyId") Long companyId,
-            @Param("auditId") Long auditId,
-            @Param("lotCode") String lotCode,
-            @Param("itemCode") String itemCode,
-            @Param("state") String state,
-            @Param("status") Integer status
-    );
+    @Query(DETAIL_SELECT + " AND detail.auditId = :auditId " + DETAIL_FILTERS + DETAIL_ORDER)
+    Page<ItemAuditDetail> getBySearch(@Param("companyId") Long companyId, @Param("auditId") Long auditId,
+                                    @Param("search") InvAuditDetailSearch search, Pageable pageable);
+
+    @Query(DETAIL_SELECT + " AND ia.code = :auditCode " + DETAIL_FILTERS + DETAIL_ORDER)
+    Page<ItemAuditDetail> search(@Param("companyId") Long companyId, @Param("auditCode") String auditCode,
+                               @Param("search") InvAuditDetailSearch search, Pageable pageable);
+
+    @Query(DETAIL_SELECT + " AND detail.auditId = :auditId " + DETAIL_FILTERS + DETAIL_ORDER)
+    Stream<ItemAuditDetail> getByList(@Param("companyId") Long companyId, @Param("auditId") Long auditId,
+                                    @Param("search") InvAuditDetailSearch search);
 
     @Modifying
     @Query("delete InvAuditDetail detail where detail.companyId= :companyId and detail.state= :state and detail.id in :ids")
