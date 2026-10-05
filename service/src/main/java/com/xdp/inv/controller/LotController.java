@@ -291,7 +291,7 @@ public class LotController {
     @PostMapping("/search")
     @Operation(summary = "Tìm kiếm lô có phân trang",
             description = "Trả ID/mã/tên hàng hóa, nhà máy, kho, vị trí của lô. id/code là định danh và mã lô. "
-                    + "Lô cấp kho có locationId/locationCode/locationName null; trường null có thể không xuất hiện trong JSON. "
+                    + "Bộ ID/mã/tên danh mục luôn xuất hiện trong JSON; lô cấp kho trả locationId/locationCode/locationName null. "
                     + "locationName giữ cách hiển thị đường dẫn vị trí hiện tại. Danh mục được nối theo company và đúng kho/nhà máy. "
                     + "Kết quả vẫn áp dụng bộ lọc và quyền truy cập nhà máy; page bắt đầu từ 0, size là số dòng mỗi trang.",
             responses = @ApiResponse(responseCode = "200", description = "Trang kết quả lô",

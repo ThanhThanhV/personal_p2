@@ -140,6 +140,15 @@ public class AuditAdjustmentOptionsRepoJpaTest {
         assertThat(warehouseLot.getItemName()).isEqualTo("Hang hoa");
         assertThat(warehouseLot.getLocationId()).isNull(); assertThat(warehouseLot.getLocationCode()).isNull();
         assertThat(warehouseLot.getLocationName()).isNull();
+        // Mapper runtime bo null; rieng bo ID/ma/ten danh muc van phai hien key de UI dung chung.
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper()
+                .setDefaultPropertyInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
+        var json = mapper.valueToTree(warehouseLot);
+        assertThat(json.has("locationId")).isTrue(); assertThat(json.get("locationId").isNull()).isTrue();
+        assertThat(json.has("locationCode")).isTrue(); assertThat(json.get("locationCode").isNull()).isTrue();
+        assertThat(json.has("locationName")).isTrue(); assertThat(json.get("locationName").isNull()).isTrue();
+        assertThat(json.get("siteId").longValue()).isEqualTo(2L);
+        assertThat(json.get("warehouseName").textValue()).isEqualTo("Kho");
         assertThat(lotSearch("test", "LOC", PageRequest.of(0, 20)).getTotalElements()).isEqualTo(1);
         assertThat(lotSearch("no-permission", "#", PageRequest.of(0, 20))).isEmpty();
     }
