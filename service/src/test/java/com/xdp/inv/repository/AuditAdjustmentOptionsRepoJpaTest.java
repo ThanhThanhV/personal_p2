@@ -67,6 +67,49 @@ public class AuditAdjustmentOptionsRepoJpaTest {
     @Autowired InvAuditDetailRepo auditDetails;
 
     @Test
+    void pickerDieuChinhTraDuDanhMucVaLocNhieuIdMa() {
+        source(10L, 137L, 1, "-10"); source(20L, 137L, 1, "-20"); source(30L, 138L, 1, "-10");
+        em.persist(Site.builder().id(2L).companyId(137L).code("S1").name("Nha may 1").build());
+        em.persist(Site.builder().id(4L).companyId(137L).code("S2").name("Nha may 2").build());
+        em.persist(Warehouse.builder().id(3L).companyId(137L).siteId(2L).code("W1").name("Kho 1").build());
+        em.persist(Warehouse.builder().id(5L).companyId(137L).siteId(4L).code("W2").name("Kho 2").build());
+        em.persist(WarehouseLocation.builder().id(100L).companyId(137L).warehouseId(3L).code("L1").name("Vi tri 1").build());
+        em.persist(WarehouseLocation.builder().id(200L).companyId(137L).warehouseId(5L).code("L2").name("Vi tri 2").build());
+        em.find(LotMaster.class, 14L).setLocationId(100L);
+        em.find(LotMaster.class, 24L).setSiteId(4L); em.find(LotMaster.class, 24L).setWarehouseId(5L);
+        em.find(LotMaster.class, 24L).setLocationId(200L);
+        em.find(InvAudit.class, 20L).setSiteId(4L); em.find(InvAudit.class, 20L).setWarehouseId(5L);
+        em.find(Item.class, 12L).setName("Hang 1"); em.find(Item.class, 22L).setName("Hang 2");
+        var request = options("ADJ-OUT", Set.of("AUDIT-10", "AUDIT-20", "AUDIT-30"));
+        request.setSiteIds(Set.of(2L, 4L)); request.setSiteCodes(Set.of("WRONG"));
+        request.setWarehouseIds(Set.of(3L, 5L)); request.setWarehouseCodes(Set.of("WRONG"));
+        request.setLocationIds(Set.of(100L, 200L)); request.setLocationCodes(Set.of("WRONG"));
+        request.setItemIds(Set.of(12L, 22L)); request.setItemCodes(Set.of("WRONG"));
+        request.setLotIds(Set.of(14L, 24L)); request.setLotCodes(Set.of("WRONG"));
+        assertThat(detailRows(request)).hasSize(2).first().satisfies(row -> {
+            assertThat(row.itemCode()).isEqualTo("ITEM-10"); assertThat(row.itemName()).isEqualTo("Hang 1");
+            assertThat(row.siteCode()).isEqualTo("S1"); assertThat(row.siteName()).isEqualTo("Nha may 1");
+            assertThat(row.warehouseCode()).isEqualTo("W1"); assertThat(row.warehouseName()).isEqualTo("Kho 1");
+            assertThat(row.locationCode()).isEqualTo("L1"); assertThat(row.locationName()).isEqualTo("Vi tri 1");
+        });
+        request.setSiteIds(Set.of()); request.setSiteCodes(Set.of("s1", "s2"));
+        request.setWarehouseIds(Set.of()); request.setWarehouseCodes(Set.of("w1", "w2"));
+        request.setLocationIds(Set.of()); request.setLocationCodes(Set.of("l1", "l2"));
+        request.setItemIds(Set.of()); request.setItemCodes(Set.of("item-10", "item-20"));
+        request.setLotIds(Set.of()); request.setLotCodes(Set.of("lot-10", "lot-20"));
+        assertThat(detailRows(request)).hasSize(2);
+        var headers = query(repo -> repo.findHeaders(RequestContext.of(137L, "test"), request, PageRequest.of(0, 1), Map.of()));
+        assertThat(headers.getTotalElements()).isEqualTo(2);
+        request.setLocationCodes(Set.of("L2"));
+        assertThat(detailRows(request)).singleElement().satisfies(row -> assertThat(row.refId()).isEqualTo(21L));
+        request.setLocationCodes(Set.of("#")); request.setSiteId(2L);
+        assertThat(detailRows(request)).singleElement().satisfies(row -> assertThat(row.refId()).isEqualTo(11L));
+        request.setSiteId(null); request.setLocationCodes(Set.of("#"));
+        adjustment(101L, 1, 10, "AUDIT");
+        assertThat(detailRows(request)).singleElement().satisfies(row -> assertThat(row.refId()).isEqualTo(21L));
+    }
+
+    @Test
     void lotSearchTraDuDanhMucVaKhongLoaiLoCapKho() {
         em.persist(Site.builder().id(2L).companyId(137L).code("SITE").name("Nha may").build());
         em.persist(Warehouse.builder().id(3L).companyId(137L).siteId(2L).code("WH").name("Kho").build());
