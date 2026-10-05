@@ -144,7 +144,7 @@ class InvAuditLocationFlowTest {
         when(details.findByCompanyIdAndAuditIdOrderById(137L, 10L))
                 .thenReturn(List.of(InvAuditDetail.builder().id(11L).lotId(20L).build()));
         when(lots.findByCompanyIdAndIdIn(eq(137L), anySet())).thenReturn(Stream.of(lot(99)));
-        assertThatThrownBy(() -> service.finishRequest(context, 1, WorkflowRequest.builder().rootId(10L).build()))
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction", context, 1, WorkflowRequest.builder().rootId(10L).build()))
                 .isInstanceOf(BusinessException.class);
         verify(audits, never()).save(any());
     }

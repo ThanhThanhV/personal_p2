@@ -15,7 +15,6 @@ import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
@@ -37,6 +36,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -52,7 +52,6 @@ public class InvAuditService {
 
     final InvAuditRepo invAuditRepo;
     final InvAuditDetailRepo invAuditDetailRepo;
-    final InvAuditDetailCustomRepo invAuditDetailCustomRepo;
     final LotMasterRepo lotMasterRepo;
     final ItemRepo itemRepo;
     final WarehouseRepo warehouseRepo;
@@ -68,6 +67,8 @@ public class InvAuditService {
     final RedisLockService redisLockService;
     final com.xdp.inv.service.support.AuditStorageValidator auditStorageValidator;
     final com.xdp.inv.repository.WarehouseLocationRepo warehouseLocationRepo;
+    final TransactionTemplate transactionTemplate;
+    final LogSyncDataService logSyncDataService;
 
     /**
      * Tạo mới invAudit
@@ -426,8 +427,18 @@ public class InvAuditService {
         return entity;
     }
 
-    @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
+        String code = request == null || request.getRootId() == null ? "AUDIT" : request.getRootId().toString();
+        // Bao ca loi flush/commit: transaction ket thuc truoc khi log REQUIRES_NEW duoc luu.
+        logSyncDataService.logProcessVoid(context, code,
+                "InvAuditService.finishRequest() ---> Status: " + status, "AUDIT",
+                () -> transactionTemplate.executeWithoutResult(transaction -> finishRequestInTransaction(context, status, request)), true);
+    }
+
+    private void finishRequestInTransaction(RequestContext context, Integer status, WorkflowRequest request) {
+        if (request == null || request.getRootId() == null || request.getRootId() <= 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
         if (status == null || !Set.of(ApplicationConstants.STATUS_APPROVED,
                 ApplicationConstants.STATUS_REJECTED, ApplicationConstants.STATUS_CANCELLED).contains(status)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_audit_validate_workflow_status, status);
@@ -457,11 +468,10 @@ public class InvAuditService {
 
         // Lay du lieu va luu
         // rootId la ID dau phieu; phai cap nhat toan bo dong theo auditId, khong tim dong co id trung dau phieu.
-        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndAuditIdOrderById(context.getCompanyId(), rootId).stream()
-                .peek(item -> item.setStatus(rootEntity.getStatus())).toList();
-        invAuditDetailCustomRepo.processSaveAll(context, details);
+        invAuditDetailRepo.updateWorkflowStatus(context.getCompanyId(), rootId, status,
+                context.getRequestTime(), context.getRequester());
 
-        invAuditRepo.save(rootEntity);
+        invAuditRepo.saveAndFlush(rootEntity);
     }
 
     @Transactional
