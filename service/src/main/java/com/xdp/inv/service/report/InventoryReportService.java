@@ -60,6 +60,10 @@ public class InventoryReportService {
     record ItemSiteKey(Long itemId, Long siteId) {
     }
 
+    /**
+     * @deprecated Legacy inventory report retained temporarily and scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     public List<InventoryReportResponse> report(Long companyId, InventoryReportFilter search) {
         long startTime = System.currentTimeMillis();
         log.info("Starting report generation for company: {}", companyId);
@@ -138,11 +142,6 @@ public class InventoryReportService {
     }
 
     /**
-     * Trả về FullDataRequest (sl/gt tồn đầu, nhập, xuất, cuối) dựa trên filter.
-     * Dùng cho các service khác cần tái sử dụng logic tính toán mà không cần unpivot.
-     * - startDate/endDate null → lấy toàn bộ (startDate = EPOCH, endDate = now)
-     * @deprecated Used only by legacy inventory status reports scheduled for removal.
-     */
     @Deprecated(forRemoval = true)
     public List<FullDataRequest> computeFullData(Long companyId, InventoryReportFilter search) {
         Instant startInstant = search.getStartDate() != null ? search.getStartDate() : Instant.EPOCH;
@@ -190,12 +189,15 @@ public class InventoryReportService {
         return buildFullData(periodMap, openingMap, itemInfoMap, siteNameMap, warehouseNameMap,
                 openingOnHandMap, openingAverageCostMap, companyId);
     }
+     */
 
     /**
      * Báo cáo tồn kho nhóm theo site.
      * Mỗi row ngoài = tổng của tất cả kho thuộc site đó (itemTypeTotalValue = sum),
      * danh sách kho con được đặt vào field warehouses.
+     * @deprecated Legacy site report retained temporarily and scheduled for removal.
      */
+    @Deprecated(forRemoval = true)
     public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
         List<InventoryReportResponse> flat = report(companyId, search);
         Set<String> stockItemCodes = itemRepo.findByCompanyIdAndStockTrue(companyId).stream()
@@ -329,8 +331,6 @@ public class InventoryReportService {
     }
 
     /**
-     * @deprecated Unfiltered legacy report loader; retained reports use the filtered loader.
-     */
     @Deprecated(forRemoval = true)
     public List<TransactionRequest> loadAllTransactions(Long companyId) {
 
@@ -373,6 +373,7 @@ public class InventoryReportService {
                 ))
                 .values());
     }
+     */
 
     public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
 

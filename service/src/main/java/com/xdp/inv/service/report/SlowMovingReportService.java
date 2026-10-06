@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
@@ -29,9 +30,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
@@ -402,3 +400,4 @@ public class SlowMovingReportService {
         return null;
     }
 }
+ */

@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
@@ -36,9 +37,6 @@ import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
@@ -685,3 +683,4 @@ public class WarehouseInventoryService {
         return val == null ? BigDecimal.ZERO : val;
     }
 }
+ */

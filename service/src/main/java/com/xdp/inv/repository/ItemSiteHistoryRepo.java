@@ -96,8 +96,6 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
     );
 
     /**
-     * @deprecated Query for legacy reports scheduled for removal.
-     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -139,5 +137,6 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             ) AS virtual_table
             """, nativeQuery = true)
     List<Object[]> getItemSiteHistory(@Param("companyId") Long companyId);
+     */
 
 }

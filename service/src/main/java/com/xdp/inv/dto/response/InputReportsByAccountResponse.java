@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -8,9 +9,6 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Data
 @Builder
@@ -26,3 +24,4 @@ public class InputReportsByAccountResponse {
     @Schema(description = "Input warehouses")
     private List<InputWarehouseResponse> inputWarehouses;
 }
+ */

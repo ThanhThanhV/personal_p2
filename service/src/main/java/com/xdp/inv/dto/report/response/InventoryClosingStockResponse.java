@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -6,9 +7,6 @@ import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Getter
 @Setter
@@ -47,3 +45,4 @@ public class InventoryClosingStockResponse {
     @Schema(description = "Giá trung bình theo site (averageCost từ item_site)")
     BigDecimal averageCost;
 }
+ */

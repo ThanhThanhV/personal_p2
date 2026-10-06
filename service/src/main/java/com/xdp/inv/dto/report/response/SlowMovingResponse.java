@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -7,9 +8,6 @@ import lombok.experimental.FieldDefaults;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Setter
 @Getter
@@ -64,3 +62,4 @@ public class SlowMovingResponse {
     private String refType;
 
 }
+ */

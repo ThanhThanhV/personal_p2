@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.AverageCostByFactoryResponse;
@@ -11,9 +12,6 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
@@ -56,3 +54,4 @@ public class AverageCostByFactoryService {
         return result;
     }
 }
+ */

@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -8,9 +9,6 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Data
 @AllArgsConstructor
@@ -95,3 +93,4 @@ public class FullDataDetailRequest {
     @Schema(description = "Gt ton cuoi")
     private BigDecimal gtTonCuoi;
 }
+ */

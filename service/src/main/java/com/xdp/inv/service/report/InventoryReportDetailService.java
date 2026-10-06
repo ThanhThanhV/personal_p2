@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.filter.InvHeaderFilter;
@@ -20,9 +21,6 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
@@ -272,3 +270,4 @@ public class InventoryReportDetailService {
     public record TonDauKey(Long itemId, Long siteId, Long warehouseId, Long locationId) {
     }
 }
+ */

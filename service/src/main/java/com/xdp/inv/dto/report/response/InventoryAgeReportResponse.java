@@ -1,12 +1,10 @@
+/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-/**
- * @deprecated Legacy report component scheduled for removal.
- */
 @Deprecated(forRemoval = true)
 @Setter
 @Getter
@@ -21,5 +19,6 @@ public class InventoryAgeReportResponse {
     private String siteName; // tên nhà máy
     private String warehouseName; // tên kho hàng
     private Double totalAvailable; // tổng số lượng tồn kho
-    
+//
 }
+ */
