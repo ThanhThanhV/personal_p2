@@ -92,6 +92,9 @@ class AdjustAuditTransactionBusinessTest {
         assertThat(business.prepare(context, request(rows), null)).isEmpty();
         assertThat(rows).allSatisfy(row -> {
             assertThat(row.getLotId()).isEqualTo(4L);
+            assertThat(row.getRefCode()).isNull();
+            assertThat(row.getRefId()).isNotNull();
+            assertThat(row.getRefHeaderCode()).startsWith("AUDIT-");
             assertThat(row.getDebit()).isEqualTo("EXP");
             assertThat(row.getCredit()).isEqualTo("INV");
             assertThat(row.getTotalAmount()).isEqualByComparingTo(row.getQuantity().multiply(new BigDecimal("9500")));
