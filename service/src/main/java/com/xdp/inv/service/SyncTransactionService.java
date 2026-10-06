@@ -14,6 +14,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
+import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import io.vertx.core.json.JsonObject;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class SyncTransactionService {
     final InvHeaderRepo invHeaderRepo;
     final LogSyncDataRepo logSyncDataRepo;
     final ObjectMapper objectMapper;
+    final SharedGrHeaderAPI grHeaderAPI;
 
     public Object processSync(EventRequest<Map<String, Object>> record) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
@@ -56,10 +58,9 @@ public class SyncTransactionService {
                 context.getCompanyId(), headerDTO.getCode(), headerDTO.getTransType(), headerDTO.getSyncAuto());
         log.info("---> [B2] transDate={} transCode={} application={}",
                 headerDTO.getTransDate(), headerDTO.getTransCode(), headerDTO.getApplication());
-        log.info("---> [B2] transactions count={}", payload.getJsonArray("transactions").size());
+        log.info("---> [B2] transactions count={}", payload.getJsonArray("transactions") == null
+                ? 0 : payload.getJsonArray("transactions").size());
 
-        SyncHandler syncHandler = handlerFactory.getHandler(type);
-        log.info("---> [B2] → handler resolved: {}", syncHandler.getClass().getSimpleName());
 
         // Xu ly luu log
         Instant start = Instant.now();
@@ -69,6 +70,7 @@ public class SyncTransactionService {
         Map<String, Object> result = new HashMap<>();
         boolean hasError = false;
         try {
+            SyncHandler syncHandler = handlerFactory.getHandler(type);
             // GR-PO có thể đi thẳng qua handler.sync, không qua migration service.
             // Chặn trước khi GrSyncHandler copy header/tính tồn để duplicate không chạy sâu.
             if (type == TransactionType.GR_PO) {
@@ -83,6 +85,11 @@ public class SyncTransactionService {
             }
             log.info("---> [B2] → gọi {}.processSync() ...", syncHandler.getClass().getSimpleName());
             result = syncHandler.processSync(context, headerDTO, payload.getJsonArray("transactions"));
+            // Handler co the tra loi trong response ma khong nem exception.
+            hasError = result == null || "error".equals(result.get("status"));
+            if (type == TransactionType.GR_PO) {
+                grHeaderAPI.updateInventorySync(context, headerDTO.getCode(), !hasError);
+            }
             log.info("---> [B2] → processSync() DONE status={}", result != null ? result.get("status") : "null");
 
             if (result != null) {
@@ -100,7 +107,19 @@ public class SyncTransactionService {
             logData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
             logData.setMessageError(e.getMessage());
             logData.setStackTrace(ExceptionUtils.getStackTrace(e));
+            if (result == null) {
+                result = new HashMap<>();
+            }
             addMessage(result, e.getMessage());
+            if (type == TransactionType.GR_PO) {
+                try {
+                    grHeaderAPI.updateInventorySync(context, headerDTO.getCode(), false);
+                } catch (Exception callbackError) {
+                    log.error("GR-PO callback failed: companyId={} grCode={}",
+                            context.getCompanyId(), headerDTO.getCode(), callbackError);
+                    addMessage(result, callbackError.getMessage());
+                }
+            }
         } finally {
             Instant end = Instant.now();
             double elapsed = Duration.between(start, end).toMillis() / 1000.0;
@@ -115,6 +134,8 @@ public class SyncTransactionService {
 
             if (!hasError) {
                 logData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+            } else {
+                logData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
             }
 
             logSyncDataRepo.save(logData);

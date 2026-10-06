@@ -6,6 +6,7 @@ import com.xdp.inv.handler.cancel_document.process.CancellationSourceData;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.PoReceivingBalanceService;
+import com.xdp.inv.service.GrPoReferenceService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -16,6 +17,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
+import com.xdp.scm_po.sdk.dto.GrHeaderDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +32,12 @@ import java.util.stream.Collectors;
  */
 @Component
 public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
+
+    private final GrPoReferenceService references;
+
+    public GRDocumentHandlerV2(GrPoReferenceService references) {
+        this.references = references;
+    }
 
     @Autowired
     private SharedRefUsagePoAPI refUsagePoApi;
@@ -46,6 +54,7 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
     @Override
     /** Kiểm tra đủ số dư hiện tại để rút movement nguồn, tồn warehouse và liên kết AP. */
     protected void validate(RequestContext context, CancellationSourceData source, boolean creating) {
+        validatePoCancellation(context, source, creating);
         List<InvTransactionDTO> transactions = source.transactionsByHeader().values().stream()
                 .flatMap(Collection::stream).toList();
         Map<Long, BigDecimal> lotDemand = new HashMap<>();
@@ -100,6 +109,36 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         });
     }
 
+    private void validatePoCancellation(RequestContext context, CancellationSourceData source, boolean creating) {
+        Set<String> receiptCodes = source.headers().values().stream()
+                .filter(h -> ApplicationConstants.Application.scm_po_service.getValue().equals(h.getApplication()))
+                .map(h -> creating ? h.getCode() : h.getRefCode()).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (receiptCodes.isEmpty()) return;
+        references.lock(context);
+        List<RefUsagePoDTO> refs = cancellationUsages(context, receiptCodes);
+        Set<String> codes = refs.stream().map(RefUsagePoDTO::getSourceCode).collect(Collectors.toSet());
+        if (codes.isEmpty()) return;
+        List<GrHeaderDTO> sources = grHeaderApi.getByCodes(context, codes);
+        if (sources.size() != codes.size()) throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+        Set<String> autoCodes = sources.stream().filter(h -> Boolean.TRUE.equals(h.getSyncAuto()))
+                .map(GrHeaderDTO::getCode).collect(Collectors.toSet());
+        if (autoCodes.isEmpty()) return;
+        boolean otherUsage = refUsagePoApi.inventoryUsages(context, autoCodes).stream()
+                .anyMatch(u -> !receiptCodes.contains(u.getTargetCode()) && safe(u.getQuantity()).signum() > 0);
+        if (otherUsage || transactionRepo.countOtherGrPoReferences(context.getCompanyId(), autoCodes, receiptCodes,
+                ApplicationConstants.TransactionType.GR_PO.getValue(), Set.of(ApplicationConstants.STATUS_NEW,
+                        ApplicationConstants.STATUS_PENDING, ApplicationConstants.STATUS_APPROVED, ApplicationConstants.STATUS_REJECTED),
+                ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()) > 0) {
+            throw new BusinessException(ValidationCode.gr_po_cancel_dependency);
+        }
+    }
+
+    private List<RefUsagePoDTO> cancellationUsages(RequestContext context, Set<String> receiptCodes) {
+        try (var stream = transactionRepo.getInfoCancelDocumentByRefUsageGRPO(context.getCompanyId(), receiptCodes)) {
+            return stream.map(this::toPoUsage).toList();
+        }
+    }
+
     @Override
     protected void buildCreationDetails(RequestContext context, InvHeaderDTO sourceHeader,
                                         InvTransactionDTO sourceTransaction,
@@ -150,9 +189,7 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         result.setItemSites(new ArrayList<>(sites.values()));
         Set<String> grCodes = source.headers().values().stream().map(InvHeaderDTO::getRefCode)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        if (!grCodes.isEmpty()) transactionRepo
-                .getInfoCancelDocumentByRefUsageGRPO(context.getCompanyId(), grCodes)
-                .forEach(usage -> result.getPoRefUsages().add(toPoUsage(usage)));
+        if (!grCodes.isEmpty()) result.getPoRefUsages().addAll(cancellationUsages(context, grCodes));
         return result;
     }
 
@@ -210,8 +247,15 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         Set<String> grCodes = headers.stream().map(InvHeaderDTO::getRefCode)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         if (!result.getPoRefUsages().isEmpty()) {
-            refUsagePoApi.processCancelOther(context, result.getPoRefUsages());
-            grHeaderApi.cancelDataWithInvAndFM(context, grCodes);
+            // Nguon lay tu tung dong, khong dung ma phieu kho lam ma GR.
+            grCodes = result.getPoRefUsages().stream().map(RefUsagePoDTO::getSourceCode)
+                    .collect(Collectors.toSet());
+            Set<String> autoCodes = grHeaderApi.getByCodes(context, grCodes).stream()
+                    .filter(gr -> Boolean.TRUE.equals(gr.getSyncAuto()))
+                    .map(GrHeaderDTO::getCode).collect(Collectors.toSet());
+            refUsagePoApi.releaseOther(context, result.getPoRefUsages());
+            // Thu cong chi hoan usage; auto tiep tuc huy GR/FM theo co che cu.
+            if (!autoCodes.isEmpty()) grHeaderApi.cancelDataWithInvAndFM(context, autoCodes);
             receivingBalanceService.syncFromGrHeaderCodes(context, grCodes);
         }
         super.afterInventoryCommitted(context, headers, result);

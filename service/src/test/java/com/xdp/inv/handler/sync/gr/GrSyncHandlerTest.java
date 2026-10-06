@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync.gr;
 
+import com.xdp.inv.service.GrPoReferenceService;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -13,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class GrSyncHandlerTest {
 
-    private final GrSyncHandler handler = new GrSyncHandler();
+    private final GrSyncHandler handler = new GrSyncHandler(org.mockito.Mockito.mock(GrPoReferenceService.class));
 
     @Test
     void usesUnitCostWhenFinalUnitCostIsMissing() {
