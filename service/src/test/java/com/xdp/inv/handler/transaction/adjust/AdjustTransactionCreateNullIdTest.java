@@ -41,7 +41,7 @@ class AdjustTransactionCreateNullIdTest {
                 .unit("KG").quantity(new BigDecimal("5")).unitCost(new BigDecimal("9000"))
                 .totalAmount(new BigDecimal("45000")).debit("152").credit("3381")
                 .refType("AUDIT").refHeaderCode("AUDIT-20261002_00005")
-                .refCode("AUDIT-20261002_00005").refId(689798252666112L).build();
+                .refCode(null).refId(689798252666112L).build();
         if (!audit) { row.setRefId(null); row.setRefHeaderCode(null); row.setRefCode(null); row.setLotCode(null); }
         var refs = new RefTransactionResponse();
         refs.setLotMasterDTOMap(new ConcurrentHashMap<>());
@@ -62,11 +62,14 @@ class AdjustTransactionCreateNullIdTest {
         assertThat(saved.getId()).isPositive();
         assertThat(saved.getRefId()).isEqualTo(audit ? 689798252666112L : null);
         assertThat(saved.getLocationId()).isNull();
+        assertThat(saved.getRefCode()).isNull();
         assertThat(saved.getTotalAmount()).isEqualByComparingTo("45000");
         if (audit) {
             assertThat(refs.getLotTransactionDTOMap()).hasSize(1);
             var movement = refs.getLotTransactionDTOMap().values().iterator().next();
             assertThat(movement.getLotId()).isEqualTo(row.getLotId());
+            assertThat(movement.getRefCode()).isNull();
+            assertThat(movement.getRefId()).isEqualTo(row.getRefId());
             assertThat(movement.getTotalAmount()).isEqualByComparingTo("45000");
         } else {
             // Thieu ma lo phai di den policy lo, khong get(null) tren snapshot lo.

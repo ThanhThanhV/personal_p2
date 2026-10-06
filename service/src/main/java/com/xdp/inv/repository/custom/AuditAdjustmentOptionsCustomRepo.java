@@ -230,15 +230,36 @@ public class AuditAdjustmentOptionsCustomRepo {
             try { for (Object value : (Object[]) array.getArray()) documents.add(value.toString()); }
             finally { array.free(); }
         }
-        return new AuditAdjustmentTransactionOption("AUDIT", rs.getString("audit_code"), rs.getString("audit_code"),
-                rs.getLong("ref_id"), rs.getLong("audit_id"), rs.getLong("item_id"), rs.getString("item_code"),
-                rs.getString("item_name"), rs.getLong("lot_id"), rs.getString("lot_code"), rs.getLong("site_id"),
-                rs.getString("site_code"), rs.getString("site_name"),
-                rs.getLong("warehouse_id"), rs.getString("warehouse_code"), rs.getString("warehouse_name"),
+        // Chi tiet kiem ke chua co ma code; khong gan ma header vao refCode.
+        return new AuditAdjustmentTransactionOption(
+                "AUDIT",
+                rs.getString("audit_code"),
+                null,
+                rs.getLong("ref_id"),
+                rs.getLong("audit_id"),
+                rs.getLong("item_id"),
+                rs.getString("item_code"),
+                rs.getString("item_name"),
+                rs.getLong("lot_id"),
+                rs.getString("lot_code"),
+                rs.getLong("site_id"),
+                rs.getString("site_code"),
+                rs.getString("site_name"),
+                rs.getLong("warehouse_id"),
+                rs.getString("warehouse_code"),
+                rs.getString("warehouse_name"),
                 rs.getObject("location_id", Long.class),
-                rs.getString("location_code"), rs.getString("location_name"), rs.getString("unit"),
-                rs.getBigDecimal("unit_cost"), rs.getBigDecimal("discrepancy"), rs.getBigDecimal("approved_quantity"),
-                rs.getBigDecimal("pending_quantity"), rs.getBigDecimal("draft_quantity"), rs.getBigDecimal("remaining_quantity"), documents);
+                rs.getString("location_code"),
+                rs.getString("location_name"),
+                rs.getString("unit"),
+                rs.getBigDecimal("unit_cost"),
+                rs.getBigDecimal("discrepancy"),
+                rs.getBigDecimal("approved_quantity"),
+                rs.getBigDecimal("pending_quantity"),
+                rs.getBigDecimal("draft_quantity"),
+                rs.getBigDecimal("remaining_quantity"),
+                documents
+        );
     }
 
     private String schema(String sql) { return sql.replace("{schema}", dbSchema); }
