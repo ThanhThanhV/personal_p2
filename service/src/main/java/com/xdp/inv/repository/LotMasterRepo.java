@@ -1141,6 +1141,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     List<LotMaster> findByCompanyId(Long companyId);
 
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT 
                 s.code AS siteCode,

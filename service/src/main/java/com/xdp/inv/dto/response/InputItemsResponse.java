@@ -8,6 +8,10 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+/**
+ * @deprecated Legacy report component scheduled for removal.
+ */
+@Deprecated(forRemoval = true)
 @Data
 @Builder
 @NoArgsConstructor

@@ -8,6 +8,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 
+/**
+ * @deprecated Legacy report component scheduled for removal.
+ */
+@Deprecated(forRemoval = true)
 @Setter
 @Getter
 @AllArgsConstructor

@@ -401,6 +401,10 @@ public class ExecuteErpMdService extends AbstractExternalService {
         return accounts;
     }
 
+    /**
+     * @deprecated Account loader used only by the legacy inventory ledger report scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     public List<AccountDTO> getAllErpAccountByCompany(Long cid, String uid) {
         try {
             HttpHeaders headers = this.createHeader(cid, uid);

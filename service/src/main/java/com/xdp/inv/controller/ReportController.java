@@ -5,6 +5,7 @@ import com.xdp.inv.service.report.*;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AccessLevel;
@@ -35,6 +36,11 @@ public class ReportController {
     final InventoryClosingStockService inventoryClosingStockService;
 
     // Báo cáo giá trị tồn kho theo kho chi tiết
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-closing-stock")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> inventoryClosingStock(
@@ -50,6 +56,11 @@ public class ReportController {
     }
 
     // Báo cáo trạng thái tồn theo kho
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-status")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> InventoryStatus(
@@ -65,6 +76,11 @@ public class ReportController {
     }
 
     // Báo cáo nhập xuất theo kho
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-movement")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> inventoryMovement(
@@ -80,6 +96,11 @@ public class ReportController {
     }
 
     // Báo cáo tồn kho theo tài khoản
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-ledger")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> InventoryLedger(
@@ -95,6 +116,11 @@ public class ReportController {
     }
 
     // Báo cáo lịch sử hàng hóa
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/item-history-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> ItemHistoryReport(
@@ -109,6 +135,11 @@ public class ReportController {
     }
 
     // Báo cáo tồn kho
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> InventoryReport(
@@ -139,6 +170,11 @@ public class ReportController {
     }
 
     // Báo cáo tuổi hàng tôn kho
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-age-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> Inventory(
@@ -154,6 +190,11 @@ public class ReportController {
     }
 
     // Báo cáo tồn theo loại kho
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-warehouse-type-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> InventoryWarehouseTypeReport(
@@ -169,6 +210,11 @@ public class ReportController {
     }
 
     // Giá trung bình của hàng hóa theo nhà máy
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/average-cost-by-factory-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> AverageCostByFactoryReport(
@@ -184,6 +230,11 @@ public class ReportController {
     }
 
     // Báo cáo bàn giao ca
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/shift-handover-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> ShiftHandoverReport(
@@ -199,6 +250,11 @@ public class ReportController {
     }
 
     // Báo cáo chậm luân chuyển
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/slow-moving-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> SlowMovingReport(
@@ -214,6 +270,11 @@ public class ReportController {
     }
 
     // Báo cáo tồn kho chi tiết
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/inventory-report-detail")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> inventoryReportDetail(
@@ -228,6 +289,11 @@ public class ReportController {
         }
     }
     // Báo cáo trạng thái tồn theo kho
+    /**
+     * @deprecated Legacy report API scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
+    @Operation(deprecated = true)
     @PostMapping("/reports-exist-by-account")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> reportsExistByAccount(

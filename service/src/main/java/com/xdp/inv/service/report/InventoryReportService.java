@@ -31,6 +31,10 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Shared calculation and master data for inventory-report-by-site and reports in com.xdp.inv.report.
+ * Keep this service and its shared methods when removing deprecated report components.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -137,7 +141,9 @@ public class InventoryReportService {
      * Trả về FullDataRequest (sl/gt tồn đầu, nhập, xuất, cuối) dựa trên filter.
      * Dùng cho các service khác cần tái sử dụng logic tính toán mà không cần unpivot.
      * - startDate/endDate null → lấy toàn bộ (startDate = EPOCH, endDate = now)
+     * @deprecated Used only by legacy inventory status reports scheduled for removal.
      */
+    @Deprecated(forRemoval = true)
     public List<FullDataRequest> computeFullData(Long companyId, InventoryReportFilter search) {
         Instant startInstant = search.getStartDate() != null ? search.getStartDate() : Instant.EPOCH;
         Instant endInstant = search.getEndDate() != null ? search.getEndDate() : Instant.now();
@@ -322,6 +328,10 @@ public class InventoryReportService {
         return s != null ? s : "";
     }
 
+    /**
+     * @deprecated Unfiltered legacy report loader; retained reports use the filtered loader.
+     */
+    @Deprecated(forRemoval = true)
     public List<TransactionRequest> loadAllTransactions(Long companyId) {
 
         List<TransactionRequest> list = new ArrayList<>();

@@ -7,6 +7,10 @@ import lombok.experimental.FieldDefaults;
 
 import java.time.Instant;
 
+/**
+ * @deprecated Legacy report component scheduled for removal.
+ */
+@Deprecated(forRemoval = true)
 @Setter
 @Getter
 @NoArgsConstructor

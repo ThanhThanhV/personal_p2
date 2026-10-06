@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Optional;
 
+/**
+ * Shared with inventory-report-by-site; keep when removing deprecated report components.
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor

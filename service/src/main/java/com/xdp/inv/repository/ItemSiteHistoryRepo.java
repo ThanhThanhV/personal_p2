@@ -95,6 +95,10 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             @Param("headerIds") Set<Long> headerIds
     );
 
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 site_name       AS "Tên nhà máy",

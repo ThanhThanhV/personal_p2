@@ -165,6 +165,10 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 lh.item_id,

@@ -1167,6 +1167,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     );
 
     // nhập kho
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.id AS itemId,
@@ -1222,6 +1226,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadInbound(@Param("companyId") Long companyId);
 
     // xuất kho tb
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.id AS itemId,
@@ -1286,6 +1294,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadOutboundAlert(@Param("companyId") Long companyId);
 
     // xuất kho khác
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.id AS itemId,
@@ -1587,6 +1599,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadTransferMerge(@Param("companyId") Long companyId);
 
     // điều chỉnh kiểm kê 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.id AS itemId,
@@ -1629,6 +1645,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadStockTakeAdjustments(@Param("companyId") Long companyId);
 
     // 1. NHẬP KHO (GR) 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.code,
@@ -1680,6 +1700,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> inbound(@Param("cid") Long cid);
 
     // 2. XUẤT KHO tb 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     i.code,
@@ -1746,6 +1770,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> outboundAvg(@Param("cid") Long cid);
 
     // 3. XUẤT KHO KHÁC
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     i.code,
@@ -1814,6 +1842,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> outboundOther(@Param("cid") Long cid);
 
     // 4. ĐIỀU CHỈNH THƯỜNG 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.code,
@@ -1851,6 +1883,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> adjustment(@Param("cid") Long cid);
 
     // 5. ĐIỀU CHUYỂN TRANSFER 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.code,
@@ -1885,6 +1921,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> transfer(@Param("cid") Long cid);
 
     // 6. TÁCH LÔ (SPLIT) 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.code,
@@ -1922,6 +1962,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> splitLot(@Param("cid") Long cid);
 
     // 7. ĐIỀU CHỈNH KIỂM KÊ 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.code,
@@ -1957,6 +2001,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> stockTakeAdjust(@Param("cid") Long cid);
 
     // 8. GỘP LÔ (MERGE) 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.code,
@@ -1994,6 +2042,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
 
     // 2. Xuất kho – mặt hàng tính giá trung bình (AVERAGE) – thêm dấu âm
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.id AS itemId,
@@ -2054,6 +2106,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadOutboundAlertS(@Param("companyId") Long companyId);
 
     // 3. Xuất kho – mặt hàng không tính giá trung bình (FIFO, LIFO,...) – thêm dấu âm
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.id AS itemId,
@@ -2119,6 +2175,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadOtherOutboundS(@Param("companyId") Long companyId);
 
     // 4. Điều chỉnh – thêm dấu âm cho trường hợp ADJ-OUT
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.id AS itemId,
@@ -2160,6 +2220,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadAdjustmentS(@Param("companyId") Long companyId);
 
     // 5. Điều chỉnh kiểm kê – KHÔNG dấu âm (giống CTE dieu_chinh_kk)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.id AS itemId,
@@ -2194,6 +2258,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadStockTakeAdjustmentS(@Param("companyId") Long companyId);
 
     // 6. Điều chuyển – thêm dấu âm cho kho nguồn (source)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.id AS itemId,
@@ -2233,6 +2301,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadTransferS(@Param("companyId") Long companyId);
 
     // 7. Tách lô – thêm dấu âm cho lô giảm (DECREASE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.id AS itemId,
@@ -2274,6 +2346,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadLotSplitS(@Param("companyId") Long companyId);
 
     // 8. Gộp lô – thêm dấu âm cho lô giảm (DECREASE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.id AS itemId,
@@ -2314,6 +2390,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeaderResponse> loadTransferMergeS(@Param("companyId") Long companyId);
 
     // Nhập kho (GR)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
                 item.code,
@@ -2355,6 +2435,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> getGRTransactions(@Param("companyId") Long companyId);
 
     // Xuất kho theo phương pháp trung bình (GI - AVERAGE) + phương pháp khác (GI - không AVERAGE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(nativeQuery = true,
             value = """
 
@@ -2519,6 +2603,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 //    List<Object[]> getGIOtherTransactions(@Param("companyId") Long companyId);
 
     // Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
                 item.code,
@@ -2557,6 +2645,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> getAdjTransactions(@Param("companyId") Long companyId);
 
     // Điều chỉnh kiểm kê (ADJ-IN, ADJ-OUT) qua bảng inv_audit
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
                 item.code,
@@ -2598,6 +2690,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> getAdjAuditTransactions(@Param("companyId") Long companyId);
 
     // Điều chuyển kho TRANSFER
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
                 item.code,
@@ -2637,6 +2733,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> getTransferTransactions(@Param("companyId") Long companyId);
 
     // Tách lô (SPLIT)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
                 item.code,
@@ -2677,6 +2777,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> getSplitTransactions(@Param("companyId") Long companyId);
 
     // Gộp lô (MERGE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
                 item.code,
@@ -2716,6 +2820,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     List<Object[]> getMergeTransactions(@Param("companyId") Long companyId); // 1. Nhập kho (GR)
 
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.code,
@@ -2762,6 +2870,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> Inbound(@Param("companyId") Long companyId);
 
     // 2. Xuất kho theo phương pháp trung bình (AVERAGE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.code,
@@ -2827,6 +2939,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> loadOutboundAverage(@Param("companyId") Long companyId);
 
     // 3. Xuất kho khác (không AVERAGE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.code,
@@ -2892,6 +3008,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> loadOutboundOther(@Param("companyId") Long companyId);
 
     // 4. Điều chỉnh (ADJ-IN, ADJ-OUT) từ inv_transaction
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.code,
@@ -2929,6 +3049,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> Adjustment(@Param("companyId") Long companyId);
 
     // 5. Điều chỉnh kiểm kê (từ inv_audit)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.code,
@@ -2966,6 +3090,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> StockTakeAdjustment(@Param("companyId") Long companyId);
 
     // 6. Điều chuyển TRANSFER
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.code,
@@ -3004,6 +3132,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> Transfer(@Param("companyId") Long companyId);
 
     // 7. Tách lô (SPLIT)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.code,
@@ -3040,6 +3172,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> LotSplit(@Param("companyId") Long companyId);
 
     // 8. Gộp lô (MERGE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 item.code,
@@ -3075,6 +3211,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> TransferMerge(@Param("companyId") Long companyId);
 
     // nhập kho
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
                     item.id,
@@ -3127,6 +3267,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> loadInboundK(@Param("companyId") Long companyId);
 
     // xuất kho tb
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.id AS itemId,
@@ -3193,6 +3337,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("companyId") Long companyId);
 
     // xuất kho khác
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 i2.id AS itemId,
