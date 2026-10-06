@@ -500,6 +500,8 @@ public class AuditAdjustmentOptionsRepoJpaTest {
         var details = detailRows(request);
         assertThat(details).singleElement().satisfies(row -> {
             assertThat(row.refId()).isEqualTo(11L);
+            assertThat(row.refCode()).isNull();
+            assertThat(row.refHeaderCode()).isEqualTo("AUDIT-10");
             assertThat(row.locationId()).isEqualTo(100L);
             assertThat(row.locationCode()).isEqualTo("LOC-100");
             assertThat(row.locationName()).isEqualTo("Vi tri 100");

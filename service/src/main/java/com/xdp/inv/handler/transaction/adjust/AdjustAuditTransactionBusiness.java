@@ -414,7 +414,9 @@ public class AdjustAuditTransactionBusiness {
             }
             if (normalizeRows.contains(row)) {
                 row.setRefType(AUDIT_REFERENCE);
-                row.setRefCode(audit.getCode());
+                // refCode la ma chi tiet, khong phai ma phieu. AuditDetail hien chua co code.
+                // Lien ket/han muc dung refId + refHeaderCode + refType, cho phep refCode null.
+                row.setRefCode(null);
                 row.setRefHeaderCode(audit.getCode());
                 row.setRefId(detail.getId());
                 row.setAuditDetailId(detail.getId());
