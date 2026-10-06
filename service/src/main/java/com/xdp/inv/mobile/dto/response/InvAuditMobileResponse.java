@@ -6,6 +6,10 @@ public interface InvAuditMobileResponse {
 
     Long getId();
 
+    Long getLocationId();
+
+    String getLocationCode();
+
     Integer getStatus();
 
     String getCode();

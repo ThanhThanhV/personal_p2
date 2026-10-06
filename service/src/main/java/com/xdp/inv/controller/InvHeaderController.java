@@ -82,7 +82,12 @@ public class InvHeaderController {
     @PostMapping("create")
     @Operation(summary = "Tạo chứng từ kho V2, gồm TRANSFER",
             description = "TRANSFER từ REQ-TRANSFER truyền header.refCode là mã request và mỗi dòng item.refId là ID dòng yêu cầu. "
-                    + "Backend kế thừa nguồn WMS, refHeaderCode và kiểm tra lại allocation khi gửi duyệt.")
+                    + "Backend kế thừa nguồn WMS, refHeaderCode và kiểm tra lại allocation khi gửi duyệt. "
+                    + "Điều chỉnh kiểm kê: header.type=AUDIT, header.transType=ADJ-IN hoặc ADJ-OUT; "
+                    + "không chọn auditId/refCode ở header. Mỗi dòng item.transactions truyền refType=AUDIT, "
+                    + "refHeaderCode là mã kiểm kê đã duyệt, refId là ID dòng kiểm kê, quantity dương và unit. "
+                    + "Hỗ trợ nhiều phiếu kiểm kê cùng chiều tăng/giảm; backend kế thừa hàng/lô/kho, giá và tài khoản Nợ/Có. "
+                    + "item.showError=true trả lỗi theo checkId của từng dòng; tổng lượng cùng refId không được vượt phần còn lại.")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -115,7 +120,10 @@ public class InvHeaderController {
     @PutMapping("update/{id}")
     @Operation(summary = "Cập nhật chứng từ kho V2, gồm TRANSFER",
             description = "Với TRANSFER tham chiếu REQ-TRANSFER, giữ header.refCode và refId của từng dòng; "
-                    + "lotManaged=true phải chọn lot nguồn đích danh, lotManaged=false dùng AUTO.")
+                    + "lotManaged=true phải chọn lot nguồn đích danh, lotManaged=false dùng AUTO. "
+                    + "Điều chỉnh kiểm kê dùng tham chiếu ở từng dòng như API create; dòng sửa truyền id đã lưu, "
+                    + "item.deleteIds chỉ định dòng xóa. Backend tính cả dòng cũ giữ lại khi kiểm tra hạn mức "
+                    + "và loại trừ chính phiếu đang sửa để tránh tính hai lần.")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> updateV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -414,6 +422,9 @@ public class InvHeaderController {
     }
 
     @PutMapping("/start-request/{id}")
+    @Operation(summary = "Gửi duyệt chứng từ kho",
+            description = "Với điều chỉnh kiểm kê, kiểm tra lại nguồn đã duyệt, snapshot và hạn mức của toàn bộ dòng đã lưu. "
+                    + "Hạn mức trừ lượng nháp/mở lại, đã duyệt và đang chờ duyệt của các phiếu khác; lỗi vượt có tham chiếu dòng nguồn và các phiếu đã sử dụng.")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -429,6 +440,9 @@ public class InvHeaderController {
     }
 
     @PutMapping("/cancel-request")
+    @Operation(summary = "Hủy yêu cầu duyệt chứng từ kho",
+            description = "Xử lý theo trạng thái workflow hiện hành. Với điều chỉnh kiểm kê, khóa nguồn Redis đến khi kết thúc transaction "
+                    + "để cập nhật trạng thái và giải phóng phần hạn mức chờ duyệt nhất quán.")
     @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
     ResponseEntity<?> cancelRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -444,6 +458,10 @@ public class InvHeaderController {
     }
 
     @PostMapping("/finish-request")
+    @Operation(summary = "Hoàn tất workflow duyệt hoặc từ chối chứng từ kho",
+            description = "Với điều chỉnh kiểm kê, khi phê duyệt phải kiểm tra lại tham chiếu, snapshot, hạn mức và tồn kho "
+                    + "trước khi chạy tính toán kho/kế toán chung; khi từ chối, phần chờ duyệt không còn được tính vào hạn mức. "
+                    + "AUDIT chỉ nhận trạng thái kết thúc 1 (phê duyệt), 3 (từ chối) hoặc 4 (hủy) từ phiếu đang chờ duyệt.")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> finishRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

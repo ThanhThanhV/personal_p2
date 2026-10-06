@@ -50,6 +50,12 @@ public class InvAuditSearch {
     Long warehouseId = DEFAULT_LONG;
 
     @Builder.Default
+    @Schema(description = "Lọc đúng vị trí kiểm kê, -1 là tất cả")
+    Long locationId = DEFAULT_LONG;
+
+    public Long getLocationId() { return locationId == null ? DEFAULT_LONG : locationId; }
+
+    @Builder.Default
     @Schema(description = "Mã kho hàng")
     String warehouseCode = DEFAULT_STRING;
 

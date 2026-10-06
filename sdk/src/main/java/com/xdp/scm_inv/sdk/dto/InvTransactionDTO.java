@@ -28,6 +28,9 @@ import java.util.Optional;
 // Giao dich cua Lo, Hang hoa, Site, Warehouse
 public class InvTransactionDTO extends BaseTransactionDTO {
 
+    @Schema(description = "ID dòng kiểm kê (alias của refId). AUDIT tham chiếu theo từng dòng: refType=AUDIT, refHeaderCode=mã kiểm kê, refId=ID dòng kiểm kê. Nếu gửi auditDetailId thì phải khớp refId.", example = "689451593111808")
+    Long auditDetailId;
+
     @Schema(description = "Mã định danh (ID)")
     Long id;
 
@@ -356,6 +359,12 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.refId = refId;
         this.refCode = refCode;
         this.refHeaderCode = refHeaderCode;
+        // Projection legacy khong them tham so de giu tuong thich SDK; AUDIT co lien ket dong ro rang.
+        if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(type)
+                && refId != null && refHeaderCode != null && !refHeaderCode.isBlank()) {
+            this.refType = "AUDIT";
+            this.auditDetailId = refId;
+        }
         this.invHeaderId = invHeaderId;
         setLotId(lotId);
         this.lotCode = lotCode;
@@ -430,6 +439,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refId(dto.getRefId())
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
+                .refType(dto.getRefType())
                 .prdOrdId(dto.getPrdOrdId())
                 .prdOrdCode(dto.getPrdOrdCode())
                 .lotCode(dto.getLotCode())
@@ -527,6 +537,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.description = dto.getDescription();
         this.prdOrdId = dto.getPrdOrdId();
         this.prdOrdCode = dto.getPrdOrdCode();
+        this.refType = dto.getRefType();
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(now);

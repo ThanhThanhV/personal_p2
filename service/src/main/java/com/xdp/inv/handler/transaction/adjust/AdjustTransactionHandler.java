@@ -31,6 +31,9 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
+    // Dung chung cho DIRECT, INVOICE va AUDIT de thong nhat preload va JDBC batch.
+    // AUDIT duoc AdjustAuditTransactionBusiness kiem tra tham chieu/han muc truoc;
+    // AdjustTransactionBusiness tao bien dong dung lo nguon qua nhanh linkedAudit.
     protected AdjustTransactionBusiness getBusiness() {
         return StaticContextAccessor.getBean(AdjustTransactionBusiness.class);
     }

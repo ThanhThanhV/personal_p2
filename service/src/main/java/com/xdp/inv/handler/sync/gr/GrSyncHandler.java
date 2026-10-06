@@ -70,6 +70,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         Set<Long> itemIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
+        boolean isGrPo = TransactionType.GR_PO.getValue().equals(headerDTO.getTransType());
 
         // [B3b] Copy từng GR transaction → InvTransaction (gán refId, refCode = GR line gốc)
         log.info("---> [B3-GR] [B3b] copyTransaction() → map GR lines → InvTransaction");
@@ -78,7 +79,13 @@ public class GrSyncHandler extends BaseSyncHandler {
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
             validateAndNormalizeGrTransaction(data, transaction);
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
+            if (isGrPo) {
+                // Trạng thái PO không phải trạng thái phiếu kho: auto duyệt = 1,
+                // thủ công = nháp 5, cả đầu phiếu và dòng phải dùng cùng lifecycle.
+                transaction.setStatus(headerDTO.getStatus());
+            }
             invTransactionDTOs.add(transaction);
+            itemIds.add(transaction.getItemId());
             log.debug("---> [B3-GR] [B3b] line: invTxId={} refId={} itemId={} qty={} unitCost={} warehouseId={}",
                     transaction.getId(), transaction.getRefId(), transaction.getItemId(),
                     transaction.getQuantity(), transaction.getUnitCost(), transaction.getWarehouseId());
@@ -87,9 +94,6 @@ public class GrSyncHandler extends BaseSyncHandler {
         // [B3c] Validate item/site/warehouse tồn tại và ACTIVE
         log.info("---> [B3-GR] [B3c] validateTransactionIds() → check {} transactions", invTransactionDTOs.size());
         validateTransactionIds(context, invTransactionDTOs);
-        for (InvTransactionDTO transaction : invTransactionDTOs) {
-            itemIds.add(transaction.getItemId());
-        }
         log.info("---> [B3-GR] [B3c] → validate OK | itemIds={}", itemIds);
 
         if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
@@ -158,7 +162,10 @@ public class GrSyncHandler extends BaseSyncHandler {
         }
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
         log.info("---> [B3-GR] [B3g] syncErpGL() → {} accounting | {} coElements", invAccountingDTOs.size(), elements.size());
-        syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
+        // Nháp GR-PO chưa ghi tồn nên chưa được gửi bút toán sang GL.
+        if (!isGrPo || syncAuto) {
+            syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
+        }
 
         log.info("---> [B3-GR] GrSyncHandler.processSync() | DONE | invCode={}", headerDTO.getCode());
         log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");

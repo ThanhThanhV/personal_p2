@@ -39,6 +39,12 @@ public class InvAuditMobileFilter {
     Long warehouseId = DEFAULT_LONG;
 
     @Builder.Default
+    @Schema(description = "Lọc đúng vị trí kiểm kê, -1 là tất cả")
+    Long locationId = DEFAULT_LONG;
+
+    public Long getLocationId() { return locationId == null ? DEFAULT_LONG : locationId; }
+
+    @Builder.Default
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = DEFAULT_INT;
 

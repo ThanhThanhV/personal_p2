@@ -46,6 +46,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Mã tham chiếu")
     String refCode;
 
+    @Schema(description = "Trường tương thích cấu trúc cũ, không dùng để chọn nguồn điều chỉnh kiểm kê. Với type=AUDIT, truyền refType=AUDIT, refHeaderCode và refId trên từng dòng item.transactions; không truyền auditId/refCode ở header.", deprecated = true)
+    Long auditId;
+
     @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
 

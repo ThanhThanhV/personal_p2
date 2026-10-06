@@ -116,7 +116,9 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
         entityReferenceResolver().resolve(record, refResponse);
 
-        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+        // Dong tao moi khong co ID; ConcurrentHashMap runtime khong cho phep get(null).
+        // Chi tra snapshot cu khi co ID, con lai tao transaction moi theo DTO.create.
+        InvTransactionDTO transaction = id == null ? null : refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             record.setInvHeaderId(header.getId());
             transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
@@ -129,17 +131,26 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         transaction.setRefHeaderCode(record.getRefHeaderCode());
+        // Lien ket dong kiem ke phai duoc giu ca khi sua dong, vi DTO.update khong cap nhat refId.
+        if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType())) {
+            transaction.setRefType(AdjustAuditTransactionBusiness.AUDIT_REFERENCE);
+            transaction.setRefCode(record.getRefCode());
+            transaction.setRefId(record.getRefId());
+        }
         transaction.setCheckId(checkId);
 
         boolean manualSpecificCost = ApplicationConstants.PricingMethod.isManualSpecificCost(
                 transaction.getPricingMethod());
+        boolean linkedAudit = ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType())
+                && record.getRefId() != null && record.getRefHeaderCode() != null;
+        if (linkedAudit) ignoreUpdateLot = false;
         if (manualSpecificCost && ObjectUtils.isNotEmpty(record.getLotMasterDTOs())) {
             // Giá tùy chỉnh nằm trên lô UI chọn; bắt buộc xử lý lại dù các khóa dòng không đổi.
             ignoreUpdateLot = false;
         }
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
-        if (!manualSpecificCost
+        if (!linkedAudit && !manualSpecificCost
                 && Objects.equals(record.getQuantity(), transaction.getQuantity())
                 && !Objects.equals(record.getUnitCost(), transaction.getUnitCost())) {
             return;
@@ -150,7 +161,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
-                    .convertQuantity(context, itemDTO.getCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+                    .convertQuantity(context, itemDTO.getCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity(), itemDTO);
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);
@@ -160,7 +171,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                 transaction.getPricingMethod());
 
         if (baseQuantity == null || baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
-            handleInfoMessages(showError, infoMessages, id, "quantity",
+            handleInfoMessages(showError, infoMessages, checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
             return;
         }
@@ -172,9 +183,30 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             // ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
-        if (!ignoreUpdateLot) {
+        if (linkedAudit) {
+            // Movement kiem ke dung dung lo va snapshot gia da validate; khong chay chon lo/gia cua DIRECT.
+            // Khong doi ton o buoc luu, va van cho phep tang lai lo da het ton.
+            BigDecimal baseCost = record.getTotalAmount().divide(baseQuantity, MathContext.DECIMAL128);
+            LotMasterDTO source = LotMasterDTO.builder().id(record.getLotId()).code(record.getLotCode())
+                    .unit(baseUnit).unitCost(baseCost).build();
+            com.xdp.scm_inv.sdk.dto.LotTransactionDTO movement = com.xdp.scm_inv.sdk.dto.LotTransactionDTO.create(
+                    context, header.getId(), header.getTransCode(), header.getTransaction(), transaction, source, baseQuantity);
+            movement.setUnitBase(baseUnit);
+            movement.setUnitCost(baseCost);
+            movement.setUnitCostAtTime(baseCost);
+            movement.setTotalAmount(record.getTotalAmount());
+            movement.setRefType(AdjustAuditTransactionBusiness.AUDIT_REFERENCE);
+            movement.setRefCode(record.getRefCode());
+            movement.setRefId(record.getRefId());
+            movement.setRefHeaderCode(record.getRefHeaderCode());
+            refResponse.getLotTransactionDTOMap().put(movement.getId(), movement);
+            transaction.setLotId(record.getLotId());
+            transaction.setTotalAmount(record.getTotalAmount());
+        } else if (!ignoreUpdateLot) {
             if (!manualSpecificCost || ObjectUtils.isEmpty(record.getLotMasterDTOs())) {
-                LotMasterDTO existingLot = refResponse.getLotMasterDTOMap().get(record.getLotCode());
+                // Ma lo co the chua duoc gan khi tao moi; de policy lo validate tiep.
+                LotMasterDTO existingLot = record.getLotCode() == null ? null
+                        : refResponse.getLotMasterDTOMap().get(record.getLotCode());
                 Long lotId = existingLot != null ? existingLot.getId() : null;
                 LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
                         .id(lotId)

@@ -307,4 +307,53 @@ class InvHeaderServiceApprovalFailureTest {
                 .transDate(Instant.parse("2026-10-16T00:00:00Z"))
                 .documentDate(Instant.parse("2026-10-16T00:00:00Z")).build();
     }
+
+    @Test
+    void guiDuyetGrPoDongBoTrangThaiDongVaKhongTinhTon() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvHeader header = adjustment("IN", "GR", ApplicationConstants.STATUS_NEW);
+        header.setTransType("GR-PO");
+        when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
+        when(repo.getById(137L, header.getId())).thenReturn(Optional.of(InvHeaderDTO.builder()
+                .id(header.getId()).transaction("GR").transType("GR-PO").build()));
+        when(repo.save(header)).thenReturn(header);
+        when(invTransactionRepo.getInvTransactionDTOsBy(137L, header.getId(), true))
+                .thenAnswer(call -> Stream.of());
+        InvTransactionService transactionService = mock(InvTransactionService.class);
+        when(transactionService.findByHeaderId(context, header.getId())).thenReturn(List.of(
+                InvTransaction.builder().id(20L).itemId(1L).siteId(2L).warehouseId(3L).status(5).build()));
+        try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
+            accessor.when(() -> StaticContextAccessor.getBean(InvTransactionService.class)).thenReturn(transactionService);
+            ReflectionTestUtils.invokeMethod(service, "startRequestInTransaction", context, header.getId());
+        }
+        assertThat(header.getStatus()).isEqualTo(2);
+        verify(invTransactionRepo).synchronizeGrPoStatus(org.mockito.ArgumentMatchers.eq(137L),
+                org.mockito.ArgumentMatchers.eq(header.getId()), org.mockito.ArgumentMatchers.eq(2), any(),
+                org.mockito.ArgumentMatchers.eq("tester"));
+        verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5,4", "2,4", "2,3"})
+    void huyHoacTuChoiGrPoDongBoTrangThaiDong(int previous, int target) {
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvHeader header = adjustment("IN", "GR", previous);
+        header.setTransType("GR-PO");
+        when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
+        if (target == 3) {
+            when(repo.getById(137L, header.getId())).thenReturn(Optional.of(InvHeaderDTO.builder()
+                    .id(header.getId()).transaction("GR").transType("GR-PO").status(previous).build()));
+            ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction", context, target, header.getId());
+        } else {
+            when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
+                    .thenAnswer(call -> Stream.of(InvTransaction.builder().id(20L).status(previous).build()));
+            ReflectionTestUtils.invokeMethod(service, "cancelRequestInTransaction", context, target,
+                    WorkflowRequest.builder().rootId(header.getId()).build());
+        }
+        assertThat(header.getStatus()).isEqualTo(target);
+        verify(invTransactionRepo).synchronizeGrPoStatus(org.mockito.ArgumentMatchers.eq(137L),
+                org.mockito.ArgumentMatchers.eq(header.getId()), org.mockito.ArgumentMatchers.eq(target), any(),
+                org.mockito.ArgumentMatchers.eq("tester"));
+        verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
+    }
 }

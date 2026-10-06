@@ -24,6 +24,7 @@ import java.sql.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -36,7 +37,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "id", "code", "inv_header_id", "lot_id", "use_manual_lot", "selected_lot_catalog_id",
             "item_id", "pricing_method", "site_id", "warehouse_id",
             "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
-            "ref_id", "ref_code", "ref_header_code", "prd_ord_id", "prd_ord_code",
+            "ref_id", "ref_code", "ref_header_code", "ref_type", "prd_ord_id", "prd_ord_code",
             "quantity", "unit", "base_quantity", "base_unit", "item_packaging_id",
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
             "adjust_diff_amount", "state", "description"
@@ -67,7 +68,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 pricing_method = COALESCE(?, pricing_method), \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, \s
                 location_id = ?, to_site_id = ?, to_warehouse_id = ?, to_location_id = ?, location_path = ?, location_type = ?, \s
-                ref_id = ?, ref_code = ?, ref_header_code = ?, prd_ord_id = ?, prd_ord_code = ?,
+                ref_id = ?, ref_code = ?, ref_header_code = ?, ref_type = ?, prd_ord_id = ?, prd_ord_code = ?,
                 quantity = ?, unit = ?, base_quantity = ?, base_unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
                 standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
@@ -89,6 +90,12 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records) {
+        processSaveAll(connection, context, records, null);
+    }
+
+    /** Gán lifecycle ngay trong lượt bind batch hiện có, không duyệt riêng danh sách. */
+    public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records,
+                               Integer workflowStatus) {
         validatePricingMethodSnapshots(records);
         XDPBaseBatchSaver.processSaveAll(
                 connection,
@@ -96,10 +103,16 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 records,
                 getName(),
                 this,
-                this::insertPrePared,
-                this::updatePrePared,
+                (statement, requestContext, record) -> {
+                    applyWorkflowStatus(record, workflowStatus);
+                    insertPrePared(statement, requestContext, record);
+                },
+                (statement, requestContext, record) -> {
+                    applyWorkflowStatus(record, workflowStatus);
+                    updatePrePared(statement, requestContext, record);
+                },
                 InvTransactionDTO::isNew, // Kiem tra dieu kien tao moi
-                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
+                record -> record.setId(Optional.ofNullable(record.getId()).orElseGet(snowflakeId::nextId))  // Chỉ sinh ID khi dòng chưa có ID
         );
     }
 
@@ -162,34 +175,35 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         if (ObjectUtils.isEmpty(records)) {
             return;
         }
-        // Giao dịch mới chỉ chấp nhận mã phương pháp tính giá chính thức.
-        records.stream()
-                .filter(InvTransactionDTO::isNew)
-                .filter(dto -> ObjectUtils.isNotEmpty(dto.getPricingMethod()))
-                .forEach(dto -> dto.setPricingMethod(
-                        CodeValidator.validateAndNormalizePricingMethod(
-                                dto.getPricingMethod())));
+        // Một lượt kiểm tra cho toàn bộ snapshot, trước khi bắt đầu ghi JDBC.
+        boolean missingPricingMethod = false;
+        boolean missingStandardCost = false;
+        for (InvTransactionDTO dto : records) {
+            if (!dto.isNew()) continue;
+            if (ObjectUtils.isEmpty(dto.getPricingMethod())) {
+                missingPricingMethod = true;
+                continue;
+            }
+            dto.setPricingMethod(CodeValidator.validateAndNormalizePricingMethod(dto.getPricingMethod()));
+            if (ApplicationConstants.PricingMethod.isStandardCost(dto.getPricingMethod())
+                    && (dto.getStandardCost() == null
+                    || dto.getStandardCost().compareTo(java.math.BigDecimal.ZERO) <= 0)) {
+                missingStandardCost = true;
+            }
+        }
+        // Giữ thứ tự ưu tiên lỗi cũ: mã không hợp lệ, thiếu phương pháp, thiếu giá chuẩn.
+        if (missingPricingMethod) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method);
+        }
+        if (missingStandardCost) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
+        }
+    }
 
-        records.stream()
-                .filter(InvTransactionDTO::isNew)
-                .filter(dto -> ObjectUtils.isEmpty(dto.getPricingMethod()))
-                .findFirst()
-                .ifPresent(dto -> {
-                    throw new BusinessException(
-                            ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method
-                    );
-                });
-
-        records.stream()
-                .filter(InvTransactionDTO::isNew)
-                .filter(dto -> ApplicationConstants.PricingMethod.isStandardCost(dto.getPricingMethod()))
-                .filter(dto -> dto.getStandardCost() == null
-                        || dto.getStandardCost().compareTo(java.math.BigDecimal.ZERO) <= 0)
-                .findFirst()
-                .ifPresent(dto -> {
-                    throw new BusinessException(
-                            ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
-                });
+    private static void applyWorkflowStatus(InvTransactionDTO record, Integer workflowStatus) {
+        if (workflowStatus != null && !Objects.equals(record.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
+            record.setStatus(workflowStatus);
+        }
     }
 
     void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -227,6 +241,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getRefId(),
                 DbSanitizer.clean(dto.getRefCode()),
                 DbSanitizer.clean(dto.getRefHeaderCode()),
+                DbSanitizer.clean(dto.getRefType()),
                  dto.getPrdOrdId(),
                  DbSanitizer.clean(dto.getPrdOrdCode()),
                  dto.getQuantity(),
@@ -273,6 +288,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getRefId(),
                 DbSanitizer.clean(dto.getRefCode()),
                 DbSanitizer.clean(dto.getRefHeaderCode()),
+                DbSanitizer.clean(dto.getRefType()),
                  dto.getPrdOrdId(),
                  DbSanitizer.clean(dto.getPrdOrdCode()),
                  dto.getQuantity(),
@@ -305,6 +321,12 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public void processUpdateByLot(Connection connection, RequestContext context, List<InvTransactionDTO> records) {
+        processUpdateByLot(connection, context, records, null);
+    }
+
+    /** Duyệt GR-PO: đổi trạng thái cùng lượt cập nhật lot, giữ nguyên batch size. */
+    public void processUpdateByLot(Connection connection, RequestContext context, List<InvTransactionDTO> records,
+                                   Integer workflowStatus) {
         if (ObjectUtils.isEmpty(records)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save);
         }
@@ -317,6 +339,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 int batchSize = 3500;
 
                 for (InvTransactionDTO dto : records) {
+                    applyWorkflowStatus(dto, workflowStatus);
                     updateLotPrePared(psUpdate, context, dto);
                     psUpdate.addBatch();
                     count++;

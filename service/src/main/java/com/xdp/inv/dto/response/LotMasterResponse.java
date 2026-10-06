@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -17,27 +18,57 @@ public interface LotMasterResponse {
     String getCode();
 
     @Schema(description = "Mã hàng hóa", example = "PHONE-001")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     String getItemCode();
 
+    @Schema(description = "ID hàng hóa")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    Long getItemId();
+
     @Schema(description = "Tên hàng hóa", example = "Điện thoại mẫu A")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     String getItemName();
 
     @Schema(description = "Thời điểm nhập kho", example = "2026-09-18T08:30:00Z")
     Instant getReceiverDate();
 
     @Schema(description = "Mã nhà máy", example = "SITE-HN")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     String getSiteCode();
 
+    @Schema(description = "ID nhà máy")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    Long getSiteId();
+
+    @Schema(description = "Tên nhà máy", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    String getSiteName();
+
     @Schema(description = "Mã kho", example = "WH-HN-01")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     String getWarehouseCode();
+
+    @Schema(description = "ID kho")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    Long getWarehouseId();
+
+    @Schema(description = "Tên kho", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    String getWarehouseName();
 
     @Schema(description = "Thời điểm hết hạn", example = "2027-09-18T08:30:00Z", nullable = true)
     Instant getExpiredDate();
 
     @Schema(description = "Mã vị trí kho", example = "A01-R01-B01", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     String getLocationCode();
 
+    @Schema(description = "ID vị trí; null với lô cấp kho", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    Long getLocationId();
+
     @Schema(description = "Tên vị trí kho", example = "Kệ A01", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     String getLocationName();
 
     @Schema(description = "Loại vị trí kho", example = "STORAGE", nullable = true)

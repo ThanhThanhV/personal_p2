@@ -2,6 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.PeriodicCostTransaction;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.dto.projection.InvReceiptDetailProjection;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -15,6 +16,7 @@ import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -27,6 +29,67 @@ import java.util.stream.Stream;
 
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
+
+    /**
+     * Gom usage cua nhieu audit detail trong mot query, khong lock DB.
+     */
+    @Query("""
+            SELECT t.id AS id, d.id AS detailId, a.id AS auditId,
+                   t.itemId AS itemId, l.code AS lotCode,
+                   t.quantity AS quantity, t.unit AS unit, h.status AS status, h.code AS headerCode
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            LEFT JOIN InvAuditDetail d ON d.id = t.refId AND d.companyId = t.companyId
+            JOIN InvAudit a ON a.companyId = t.companyId
+                AND (a.id = d.auditId OR (d.id IS NULL AND (
+                     (t.refType = 'AUDIT' AND t.refHeaderCode = a.code)
+                     OR (t.refType IS NULL AND h.type = 'AUDIT'
+                         AND (h.refCode = a.code OR t.refHeaderCode = a.code)))))
+            LEFT JOIN LotMaster l ON l.id = t.lotId AND l.companyId = t.companyId
+            WHERE t.companyId = :companyId AND a.id IN :auditIds
+              AND (t.refType = 'AUDIT' OR (t.refType IS NULL AND h.type = 'AUDIT'))
+              AND h.transaction IN ('ADJ-IN', 'ADJ-OUT')
+              AND h.status IN (1, 2, 5, 6) AND h.id <> :excludeHeaderId
+              AND (t.status IS NULL OR t.status <> 0)
+              AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
+            ORDER BY d.auditId, d.id, h.id, t.id
+            """)
+    List<AuditAdjustmentUsage> findAuditAdjustmentUsage(
+            @Param("companyId") Long companyId,
+            @Param("auditIds") Collection<Long> auditIds,
+            @Param("excludeHeaderId") Long excludeHeaderId);
+
+    interface AuditAdjustmentUsage {
+        Long getId();
+        Long getDetailId();
+        Long getAuditId();
+        Long getItemId();
+        String getLotCode();
+        java.math.BigDecimal getQuantity();
+        String getUnit();
+        Integer getStatus();
+        String getHeaderCode();
+    }
+    /**
+     * Đồng bộ lifecycle GR-PO theo đầu phiếu; không kích hoạt lại dòng đã disable.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE InvTransaction line
+            SET line.status = :status, line.modifiedDate = :modifiedDate,
+                line.updateBy = :requester, line.version = COALESCE(line.version, 0) + 1
+            WHERE line.companyId = :companyId AND line.invHeaderId = :headerId
+              AND line.status IN (1, 2, 3, 4, 5, 6, 7, 8)
+              AND line.status <> :status
+              AND EXISTS (SELECT header.id FROM InvHeader header
+                          WHERE header.companyId = :companyId AND header.id = :headerId
+                            AND header.transaction = 'GR' AND header.transType = 'GR-PO'
+                            AND header.status = :status
+                            AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL'))
+            """)
+    int synchronizeGrPoStatus(@Param("companyId") Long companyId, @Param("headerId") Long headerId,
+                              @Param("status") Integer status, @Param("modifiedDate") Instant modifiedDate,
+                              @Param("requester") String requester);
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO(
@@ -513,7 +576,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     LEFT JOIN {h-schema}lot_master lm
                         ON lm.company_id = trans.company_id
                        AND lm.id = trans.lot_id
-
+                    
                     LEFT JOIN {h-schema}lot_catalog selected_catalog
                         ON selected_catalog.company_id = trans.company_id
                        AND selected_catalog.id = trans.selected_lot_catalog_id
@@ -814,7 +877,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     LEFT JOIN {h-schema}lot_master lm
                         ON lm.company_id = trans.company_id
                        AND lm.id = trans.lot_id
-
+                    
                     LEFT JOIN {h-schema}lot_catalog selected_catalog
                         ON selected_catalog.company_id = trans.company_id
                        AND selected_catalog.id = trans.selected_lot_catalog_id
@@ -1196,22 +1259,22 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     /**
      * Lấy inbound/outbound SL+GT từ inv_transaction cho báo cáo xuất nhập tồn theo site.
-     *
+     * <p>
      * CHÚ Ý QUAN TRỌNG: inv_transaction chỉ được tạo khi phiếu đến từ service ngoài
      * (scm-po-service, scm-so-service) qua luồng calculateSync (isSourceOther=true).
      * Phiếu tạo thủ công trực tiếp trên UI INV (GR, GI, ADJ tự tạo) KHÔNG có inv_transaction.
      * Điều này ảnh hưởng đến độ đầy đủ của dữ liệu — cần monitor và bổ sung nếu cần.
-     *
+     * <p>
      * Loại trừ TRANSFER vì:
      * - TRANSFER cùng site: xử lý riêng (bỏ qua, net SL/GT = 0)
      * - TRANSFER khác site: xử lý riêng qua lot_transaction SOURCE/TARGET
-     *
+     * <p>
      * SPLIT/MERGE tự nhiên bị loại vì không tạo inv_transaction.
-     *
+     * <p>
      * Direction (inbound/outbound) xác định theo inv_header.transaction:
-     *   INBOUND : GR, GR-PO, GI-RET, SR, ADJ-IN
-     *   OUTBOUND: GI, GI-SO, SI, ADJ-OUT
-     *
+     * INBOUND : GR, GR-PO, GI-RET, SR, ADJ-IN
+     * OUTBOUND: GI, GI-SO, SI, ADJ-OUT
+     * <p>
      * Kết quả: [item_id, site_id, inbound_qty, inbound_amt, outbound_qty, outbound_amt]
      */
     @Query(value = """
@@ -1254,11 +1317,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     /**
      * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) vào 1 query duy nhất.
      * Tránh 2 roundtrips riêng biệt cho gap và period.
-     *
+     * <p>
      * Kết quả: [item_id, site_id,
-     *           gap_net_qty, gap_net_amt,
-     *           period_inbound_qty, period_inbound_amt,
-     *           period_outbound_qty, period_outbound_amt]
+     * gap_net_qty, gap_net_amt,
+     * period_inbound_qty, period_inbound_amt,
+     * period_outbound_qty, period_outbound_amt]
      */
     @Query(value = """
             SELECT
@@ -1315,9 +1378,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     /**
      * Trả về từng dòng giao dịch chi tiết trong khoảng [fromDate, toDate) cho stock card.
      * Loại trừ TRANSFER và chứng từ hủy.
-     *
+     * <p>
      * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
-     *           qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
+     * qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
      */
     @Query(value = """
             SELECT
@@ -1406,5 +1469,35 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("pricingMethod") String pricingMethod
 
     );
+
+
+    @Query("""
+            SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
+                   t.itemId AS itemId, item.code AS itemCode, item.name AS itemName,
+                   t.unit AS unit, t.quantity AS quantity, t.unitCost AS unitCost,
+                   t.totalAmount AS totalAmount, t.warehouseId AS warehouseId, t.siteId AS siteId,
+                   t.refCode AS refCode, t.refHeaderCode AS refHeaderCode, t.description AS description,
+                   COALESCE((
+                       SELECT SUM(u.quantity)
+                       FROM RefUsage u
+                       WHERE u.companyId = :companyId
+                         AND u.sourceLineId = t.id
+                         AND u.targetType = 'INVOICE_AP'
+                         AND u.state <> 'CANCELLED'
+                   ), 0) AS invoiceUsedQuantity
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            LEFT JOIN Item item ON item.id = t.itemId AND item.companyId = t.companyId
+            WHERE t.companyId = :companyId
+              AND t.invHeaderId IN :headerIds
+              AND (t.status IS NULL OR t.status = 1)
+            ORDER BY t.invHeaderId ASC, t.id ASC
+            """)
+    List<InvReceiptDetailProjection> findReceiptDetailsForInvoice(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Collection<Long> headerIds
+    );
+
+    List<InvTransaction> findByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
 
 }
