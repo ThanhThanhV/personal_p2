@@ -107,7 +107,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Resolve siteCode
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
+        // Cho phep chi truyen siteId; khong tra map bang ma null.
+        SiteDTO siteDTO = ValidateUtils.resolveByCodeThenId(
+                record.getSiteCode(), record.getSiteId(),
+                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
         if (siteDTO != null) {
             record.setSiteCode(siteDTO.getCode());
         }
@@ -122,7 +125,8 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             return;
         }
 
-        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+        // Dong tao moi khong co ID; snapshot runtime khong cho phep get(null).
+        InvTransactionDTO transaction = id == null ? null : refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
             record.setInvHeaderId(header.getId());

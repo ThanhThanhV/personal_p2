@@ -119,7 +119,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Resolve siteCode and lotCode
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
+        // Cho phep chi truyen siteId; khong tra map bang ma null.
+        SiteDTO siteDTO = ValidateUtils.resolveByCodeThenId(
+                record.getSiteCode(), record.getSiteId(),
+                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
         if (siteDTO != null) {
             record.setSiteCode(siteDTO.getCode());
         }
@@ -138,7 +141,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
         entityReferenceResolver().resolve(record, refResponse);
 
-        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+        // Dong tao moi khong co ID; snapshot runtime khong cho phep get(null).
+        InvTransactionDTO transaction = id == null ? null : refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
             record.setInvHeaderId(header.getId());
@@ -213,7 +217,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             BigDecimal remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
                     transaction, pricingMethod, baseQuantity, header, refResponse);
             if (remainQuantity.compareTo(BigDecimal.ZERO) > 0) {
-                handleInfoMessages(showError, infoMessages, id, "remainQuantity",
+                handleInfoMessages(showError, infoMessages, checkId, "remainQuantity",
                         ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
             }
         }
