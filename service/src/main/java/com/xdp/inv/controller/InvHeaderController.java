@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.GoodsIssueTransactionSearch;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.TransferSourceAvailabilityRequest;
 import com.xdp.inv.dto.request.TransferSourceBulkAvailabilityRequest;
@@ -402,6 +403,25 @@ public class InvHeaderController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(soldQuantityQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/goods-issues/transactions")
+    @Operation(summary = "Danh sách phiếu xuất kho (GI) kèm dòng giao dịch",
+            description = "Lọc theo ngày chứng từ trong khoảng [fromDate, toDate] và danh sách itemIds. "
+                    + "Mỗi header chỉ trả các dòng transaction chứa item cần lọc; itemIds rỗng = lấy mọi item. "
+                    + "Không bao gồm chứng từ hủy (refType = DOCUMENT-CANCEL); statuses rỗng = mọi trạng thái.")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getGoodsIssuesWithTransactions(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody GoodsIssueTransactionSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    invHeaderService.findGoodsIssuesWithTransactions(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

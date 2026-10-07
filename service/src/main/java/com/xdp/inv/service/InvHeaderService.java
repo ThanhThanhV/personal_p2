@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.projection.InvHeaderProjection;
+import com.xdp.inv.dto.request.GoodsIssueTransactionSearch;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.InvResponse;
@@ -798,6 +799,50 @@ public class InvHeaderService {
     public Stream<InvHeaderDTO> getByIds(RequestContext context, Set<Long> ids) {
         return repo.getByIds(context.getCompanyId(), ids)
                 .map(this::enrichWorkflowConfig);
+    }
+
+    /**
+     * Danh sách phiếu xuất kho (GI) có ngày chứng từ trong khoảng [fromDate, toDate], mỗi phiếu kèm
+     * các dòng giao dịch chứa item cần lọc. Thứ tự phiếu theo ngày chứng từ, mã phiếu.
+     */
+    @Transactional(readOnly = true)
+    public List<InvHeaderDTO> findGoodsIssuesWithTransactions(RequestContext context, GoodsIssueTransactionSearch search) {
+        if (search.getFromDate().isAfter(search.getToDate())) {
+            return List.of();
+        }
+        Set<Long> itemIds = ObjectUtils.isEmpty(search.getItemIds()) ? Set.of(-1L) : search.getItemIds();
+        Set<Integer> statuses = ObjectUtils.isEmpty(search.getStatuses()) ? Set.of(-1) : search.getStatuses();
+
+        Map<Long, List<InvTransactionDTO>> transactionsByHeader;
+        try (Stream<InvTransactionDTO> stream = invTransactionRepo.findGoodsIssueTransactions(
+                context.getCompanyId(), TransactionType.GI.getValue(),
+                search.getFromDate(), search.getToDate(), itemIds, statuses)) {
+            transactionsByHeader = stream.collect(Collectors.groupingBy(
+                    InvTransactionDTO::getInvHeaderId, LinkedHashMap::new, Collectors.toList()));
+        }
+        if (transactionsByHeader.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, InvHeaderDTO> headers = new HashMap<>();
+        List<Long> headerIds = new ArrayList<>(transactionsByHeader.keySet());
+        for (int i = 0; i < headerIds.size(); i += 1000) {
+            Set<Long> chunk = new HashSet<>(headerIds.subList(i, Math.min(i + 1000, headerIds.size())));
+            try (Stream<InvHeaderDTO> stream = getByIds(context, chunk)) {
+                stream.forEach(header -> headers.put(header.getId(), header));
+            }
+        }
+
+        return transactionsByHeader.entrySet().stream()
+                .map(entry -> {
+                    InvHeaderDTO header = headers.get(entry.getKey());
+                    if (header != null) {
+                        header.setTransactions(entry.getValue());
+                    }
+                    return header;
+                })
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     @Transactional(readOnly = true)
