@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.dto.projection.ItemLocationHistoryViewProjection;
 import com.xdp.inv.dto.projection.ItemLocationViewProjection;
 import com.xdp.inv.model.Item;
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.flyway.enabled=false",
         "TZ=Asia/Ho_Chi_Minh"
 })
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class ItemLocationQueryJpaTest {
 
     @Configuration(proxyBeanMethods = false)

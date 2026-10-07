@@ -10,7 +10,7 @@ public final class ReportFilterUtils {
     public static final List<Long> ALL_IDS = List.of(-1L);
     public static final List<String> ALL_TEXT = List.of("#");
 
-    private ReportFilterUtils() { }
+    private ReportFilterUtils() {}
 
     public static List<Long> ids(List<Long> values) {
         if (values == null) return ALL_IDS;
@@ -28,10 +28,14 @@ public final class ReportFilterUtils {
 
     private static List<String> text(List<String> values, boolean uppercase) {
         if (values == null) return ALL_TEXT;
-        List<String> result = values.stream().filter(Objects::nonNull).map(String::trim)
-                .filter(value -> !value.isEmpty())
-                .map(value -> uppercase ? value.toUpperCase(Locale.ROOT) : value)
-                .distinct().toList();
+        List<String> result =
+                values.stream()
+                        .filter(Objects::nonNull)
+                        .map(String::trim)
+                        .filter(value -> !value.isEmpty())
+                        .map(value -> uppercase ? value.toUpperCase(Locale.ROOT) : value)
+                        .distinct()
+                        .toList();
         return result.isEmpty() ? ALL_TEXT : result;
     }
 }

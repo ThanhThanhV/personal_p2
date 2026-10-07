@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.properties.hibernate.default_schema=scm_inv_service_h2",
         "spring.jpa.hibernate.ddl-auto=update", "spring.flyway.enabled=false", "TZ=Asia/Ho_Chi_Minh"
 })
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class AuditEntitySchemaUpdateTest {
     @Autowired EntityManager em;
 

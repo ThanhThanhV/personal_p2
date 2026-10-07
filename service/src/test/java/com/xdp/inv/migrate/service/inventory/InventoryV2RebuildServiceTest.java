@@ -107,6 +107,41 @@ class InventoryV2RebuildServiceTest {
     }
 
     @Test
+    void rebuildAdjustmentUsesNewReceiptCostAndKeepsOriginalLotQuantity() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        Map<String, Object> master = new LinkedHashMap<>(Map.of(
+                "id", 100L, "company_id", 10L, "item_id", 20L, "site_id", 30L,
+                "warehouse_id", 40L, "unit", "EA"));
+        Map<String, Object> history = new LinkedHashMap<>(Map.of(
+                "id", 200L, "company_id", 10L, "item_warehouse_id", 100L,
+                "inv_header_id", 300L, "item_id", 20L, "site_id", 30L,
+                "warehouse_id", 40L, "unit", "EA"));
+        when(jdbc.queryForList(contains("SELECT m.* FROM scm_inv_service.item_warehouse m"), anyMap()))
+                .thenReturn(List.of(master), List.of());
+        when(jdbc.queryForList(contains("SELECT h.* FROM scm_inv_service.item_warehouse_history h"), anyMap()))
+                .thenReturn(List.of(history), List.of());
+        when(jdbc.queryForList(contains("SELECT item.id item_id,item.unit base_unit"), anyMap()))
+                .thenReturn(List.of(Map.of("item_id", 20L, "base_unit", "EA")));
+
+        service.rebuild(10L, "tester", WacRecalculateRequest.builder().rebuildFromHeader(true).build(),
+                Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE));
+
+        org.mockito.ArgumentCaptor<String> queries = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc, atLeastOnce()).queryForList(queries.capture(), anyMap());
+        String movementSql = queries.getAllValues().stream()
+                .filter(sql -> sql.contains("WITH normalized AS")).findFirst().orElseThrow();
+        assertThat(movementSql).contains("THEN COALESCE(NULLIF(lt.unit_cost,0),lt.unit_cost_at_time,0)")
+                .contains("THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'DECREASE' ELSE 'INCREASE' END")
+                .contains("THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'INCREASE' ELSE 'DECREASE' END");
+        org.mockito.ArgumentCaptor<String> updates = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc, atLeastOnce()).update(updates.capture(), anyMap());
+        String receiptsSql = updates.getAllValues().stream()
+                .filter(sql -> sql.contains("WITH receipts AS")).findFirst().orElseThrow();
+        assertThat(receiptsSql).doesNotContain("ADJ-IN").contains("'INV-GR','SR'");
+    }
+
+    @Test
     void rejectsTransferWhenSourceAndTargetDoNotBalance() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);

@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+/**
+ * Shared with inventory-report-by-site; keep when removing deprecated report components.
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

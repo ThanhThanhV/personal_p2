@@ -855,7 +855,7 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum WorkflowRootType {
-        GR, GI, ADJ, TRANSFER;
+        GR, GI, ADJ, TRANSFER, AUDIT;
 
         public static String resolveFromTransType(String transType, String transaction) {
             String transactionType = transaction;
@@ -2096,6 +2096,17 @@ public class ApplicationConstants extends Constants {
         inventory_movement_summary_report_request_required("14020", "inventory_movement_summary_report.request.required", "inventory_movement_summary_report.request.required"),
         inventory_movement_summary_report_from_date_required("14021", "inventory_movement_summary_report.from_date.required", "inventory_movement_summary_report.from_date.required"),
         inventory_movement_summary_report_to_date_required("14022", "inventory_movement_summary_report.to_date.required", "inventory_movement_summary_report.to_date.required"),
+
+        // Shift Handover V2 Report
+        shift_handover_report_company_required("14026", "shift_handover_report.company.required", "shift_handover_report.company.required"),
+        shift_handover_report_period_required("14027", "shift_handover_report.period.required", "shift_handover_report.period.required"),
+        shift_handover_report_period_invalid("14028", "shift_handover_report.period.invalid", "shift_handover_report.period.invalid"),
+        shift_handover_report_paging_invalid("14029", "shift_handover_report.paging.invalid", "shift_handover_report.paging.invalid"),
+        shift_handover_report_sort_direction_invalid("14030", "shift_handover_report.sort.direction.invalid", "shift_handover_report.sort.direction.invalid"),
+
+        shift_handover_report_totals_missing("14031", "shift_handover_report.totals.missing", "shift_handover_report.totals.missing"),
+        shift_handover_report_query_failed("14032", "shift_handover_report.query.failed", "shift_handover_report.query.failed"),
+        shift_handover_report_sql_unavailable("14033", "shift_handover_report.sql.unavailable", "shift_handover_report.sql.unavailable"),
 
         // Stock Card Report
         stock_card_report_request_required("14023", "stock_card_report.request.required", "stock_card_report.request.required"),

@@ -92,6 +92,34 @@ class WmsConfigServiceTest {
     }
 
     @Test
+    void keepsCoreEnabledWhenConfigRepositoryReturnsNull() {
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(null);
+
+        assertWmsDisabled(service.getWmsConfig(context, Instant.parse("2026-10-07T00:00:00Z")));
+    }
+
+    @Test
+    void keepsCoreEnabledWhenStoredConfigDataIsNullOrEmpty() {
+        Config row = Config.builder().id(10L).companyId(1L).build();
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of(row));
+
+        assertWmsDisabled(service.getWmsConfig(context, Instant.parse("2026-10-07T00:00:00Z")));
+        row.setConfig(Map.of());
+        assertWmsDisabled(service.getWmsConfig(context, Instant.parse("2026-10-07T00:00:00Z")));
+    }
+
+    private void assertWmsDisabled(TenantWmsConfig config) {
+        assertEquals(1L, config.getCompanyId());
+        assertFalse(config.isEnableRequestPlanning());
+        assertFalse(config.isEnableAllocation());
+        assertFalse(config.isEnableWarehouseLogistics());
+    }
+
+    @Test
     void disableCreatesDefaultProfileWhenTenantHasNoConfig() {
         when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
                 1L, "wms_config", ApplicationConstants.STATUS_ACTIVE

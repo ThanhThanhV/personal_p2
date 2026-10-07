@@ -8,6 +8,10 @@ import lombok.experimental.FieldDefaults;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * @deprecated Legacy report component scheduled for removal.
+ */
+@Deprecated(forRemoval = true)
 @Setter
 @Getter
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)

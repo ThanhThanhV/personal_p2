@@ -6,7 +6,7 @@ import java.sql.SQLException;
 
 /** Chuẩn hóa giá trị số đọc từ JDBC và dữ liệu báo cáo. */
 public final class ReportNumbers {
-    private ReportNumbers() { }
+    private ReportNumbers() {}
 
     public static BigDecimal decimal(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;

@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.dto.response.EligibleLotCatalogResponse;
 import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.model.LotCatalog;
@@ -37,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.flyway.enabled=false"
 })
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class LotCatalogEligibleJpaTest {
 
     @Configuration(proxyBeanMethods = false)

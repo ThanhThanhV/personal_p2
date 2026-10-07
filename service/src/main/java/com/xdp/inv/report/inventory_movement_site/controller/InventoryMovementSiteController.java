@@ -28,10 +28,10 @@ public class InventoryMovementSiteController {
     public ResponseEntity<?> inventoryMovementSite(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Valid @RequestBody(required = false) InventoryMovementSiteRequest request
-    ) {
+            @Valid @RequestBody(required = false) InventoryMovementSiteRequest request) {
         try {
-            return ResponseUtils.handlerSuccess(service.inventoryMovementSite(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(
+                    service.inventoryMovementSite(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -43,10 +43,10 @@ public class InventoryMovementSiteController {
     public ResponseEntity<?> summarize(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Valid @RequestBody(required = false) InventoryMovementSummaryRequest request
-    ) {
+            @Valid @RequestBody(required = false) InventoryMovementSummaryRequest request) {
         try {
-            return ResponseUtils.handlerSuccess(service.summarize(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(
+                    service.summarize(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.InventoryAgeReportResponse;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 
+@Deprecated(forRemoval = true)
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -71,3 +73,4 @@ public class InventoryAgeReportService {
         return result;
     }
 }
+ */

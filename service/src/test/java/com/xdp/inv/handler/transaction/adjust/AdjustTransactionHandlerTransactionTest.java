@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.transaction.adjust;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
@@ -21,6 +23,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class AdjustTransactionHandlerTransactionTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

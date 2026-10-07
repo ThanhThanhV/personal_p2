@@ -60,6 +60,12 @@ tasks.withType(JavaCompile) {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    // Test DB trong RAM da vo hieu hoa; gioi han heap cho unit test khi build.
+    maxHeapSize = '512m'
+    maxParallelForks = 1
+    // Tạo JVM mới sau 20 lớp để giải phóng cache parser, mock và context tích lũy trong toàn suite.
+    forkEvery = 20
+    systemProperty 'spring.test.context.cache.maxSize', '4'
 }
 
 tasks.withType(JavaCompile).configureEach {

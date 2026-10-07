@@ -18,6 +18,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+// Cảnh báo: checkpoint closed + history tới hết toDate, cộng kho theo hàng+unit.
+// So ngưỡng Item sau cộng kho: nhỏ hơn min hoặc lớn hơn max mới cảnh báo, bằng thì không.
+// Ví dụ một hàng/unit có min=10, max=50; kho A tồn 3, kho B tồn 5 sau checkpoint+delta.
+// Chọn A+B: tổng tồn=8<10 nên cảnh báo thiếu; chênh ngưỡng tính minh họa là 10-8=2.
+// Tồn đúng 10/50 không cảnh báo; tồn 55>50 thì vượt 5. Xét tổng kho được chọn, không xét từng kho.
+// Bắt buộc checkpoint; lượng quy đổi thiếu rate hiện fallback 1; lọc cảnh báo trước total/page.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -26,35 +32,61 @@ public class InventoryAlertReportService {
     private final InventoryAlertReportRepository repository;
     private final ReportScalePolicy scalePolicy;
 
-    public InventoryAlertReportResponse search(RequestContext context, InventoryAlertReportRequest request,
-                                               int page, int size) {
+    // Kiểm tra toDate và tenant, chọn checkpoint closed rồi truy vấn checkpoint+delta tới hết ngày. SQL chỉ
+    // giữ hàng vượt ngưỡng trước paging; Java làm tròn cột lượng/tiền của kết quả.
+    public InventoryAlertReportResponse search(
+            RequestContext context, InventoryAlertReportRequest request, int page, int size) {
         validate(context, request);
         int normalizedPage = ReportPaging.page(page);
         int normalizedSize = ReportPaging.size(size);
         Instant dataAsOf = DateUtils.toDate(request.getToDate().plusDays(1));
         LocalDate reportMonth = request.getToDate().withDayOfMonth(1);
-        boolean includeReportMonth = request.getToDate().equals(request.getToDate().withDayOfMonth(
-                request.getToDate().lengthOfMonth()));
-        LocalDate checkpointMonth = repository.latestClosedCheckpoint(
-                context.getCompanyId(), reportMonth, includeReportMonth);
+        boolean includeReportMonth =
+                request.getToDate()
+                        .equals(
+                                request.getToDate()
+                                        .withDayOfMonth(request.getToDate().lengthOfMonth()));
+        LocalDate checkpointMonth =
+                repository.latestClosedCheckpoint(
+                        context.getCompanyId(), reportMonth, includeReportMonth);
         if (checkpointMonth == null) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.inventory_alert_report_checkpoint_not_found);
+                    ApplicationConstants.ValidationCode
+                            .inventory_alert_report_checkpoint_not_found);
         }
         Instant deltaStart = DateUtils.toDate(checkpointMonth.plusMonths(1));
-        InventoryAlertReportRepository.AlertPage dataset = repository.search(
-                context.getCompanyId(), checkpointMonth, deltaStart, dataAsOf,
-                request, normalizedPage, normalizedSize);
+        InventoryAlertReportRepository.AlertPage dataset =
+                repository.search(
+                        context.getCompanyId(),
+                        checkpointMonth,
+                        deltaStart,
+                        dataAsOf,
+                        request,
+                        normalizedPage,
+                        normalizedSize);
         ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
-        List<InventoryAlertReportRow> content = dataset.rows().stream().map(row -> round(row, scale)).toList();
-        int totalPages = dataset.totalElements() == 0 ? 0
-                : (int) ((dataset.totalElements() + normalizedSize - 1) / normalizedSize);
-        return new InventoryAlertReportResponse(request.getToDate(), dataAsOf,
-                scale.quantity(dataset.totalQuantity()), scale.amount(dataset.totalAmount()), content,
-                dataset.totalElements(), normalizedPage, normalizedSize, totalPages);
+        List<InventoryAlertReportRow> content =
+                dataset.rows().stream().map(row -> round(row, scale)).toList();
+        int totalPages =
+                dataset.totalElements() == 0
+                        ? 0
+                        : (int) ((dataset.totalElements() + normalizedSize - 1) / normalizedSize);
+        return new InventoryAlertReportResponse(
+                request.getToDate(),
+                dataAsOf,
+                scale.quantity(dataset.totalQuantity()),
+                scale.amount(dataset.totalAmount()),
+                content,
+                dataset.totalElements(),
+                normalizedPage,
+                normalizedSize,
+                totalPages
+        );
     }
 
-    public List<InventoryAlertReportRow> export(RequestContext context, InventoryAlertReportRequest request) {
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
+    public List<InventoryAlertReportRow> export(
+            RequestContext context, InventoryAlertReportRequest request) {
         return search(context, request, 0, Integer.MAX_VALUE).content();
     }
 
@@ -69,11 +101,19 @@ public class InventoryAlertReportService {
         }
     }
 
-    private InventoryAlertReportRow round(InventoryAlertReportRow row, ReportScalePolicy.Scale scale) {
-        return new InventoryAlertReportRow(row.no(), row.itemId(), row.itemCode(), row.itemName(),
-                row.unit(), row.unitName(), scale.quantity(row.quantity()),
-                scale.quantity(row.minimumQuantity()), scale.quantity(row.maximumQuantity()),
-                scale.amount(row.amount()));
+    private InventoryAlertReportRow round(
+            InventoryAlertReportRow row, ReportScalePolicy.Scale scale) {
+        return new InventoryAlertReportRow(
+                row.no(),
+                row.itemId(),
+                row.itemCode(),
+                row.itemName(),
+                row.unit(),
+                row.unitName(),
+                scale.quantity(row.quantity()),
+                scale.quantity(row.minimumQuantity()),
+                scale.quantity(row.maximumQuantity()),
+                scale.amount(row.amount())
+        );
     }
-
 }

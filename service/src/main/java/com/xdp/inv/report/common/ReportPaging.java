@@ -7,7 +7,7 @@ import java.util.function.BiFunction;
 /** Tiện ích phân trang và đánh số dòng dùng chung cho các báo cáo. */
 public final class ReportPaging {
 
-    private ReportPaging() { }
+    private ReportPaging() {}
 
     public static int page(Integer page) {
         return page == null ? 0 : Math.max(0, page);
@@ -21,8 +21,8 @@ public final class ReportPaging {
         return totalElements == 0 ? 0 : (totalElements + size - 1) / size;
     }
 
-    public static <T, R> List<R> pageWithSequence(List<T> rows, int page, int size,
-                                                    BiFunction<T, Integer, R> mapper) {
+    public static <T, R> List<R> pageWithSequence(
+            List<T> rows, int page, int size, BiFunction<T, Integer, R> mapper) {
         int from = (int) Math.min((long) page * size, rows.size());
         int to = Math.min(from + size, rows.size());
         List<R> content = new ArrayList<>(to - from);
