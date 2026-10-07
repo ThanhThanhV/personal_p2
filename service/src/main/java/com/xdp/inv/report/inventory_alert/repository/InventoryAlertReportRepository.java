@@ -25,7 +25,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class InventoryAlertReportRepository {
 
-    public static final String SQL_RESOURCE = "report/inventory_alert/sql/inventory_alert_report.sql";
+    public static final String SQL_RESOURCE =
+            "report/inventory_alert/sql/inventory_alert_report.sql";
     private static final String REPORT_SQL = load();
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
@@ -34,40 +35,77 @@ public class InventoryAlertReportRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
 
-    public LocalDate latestClosedCheckpoint(Long companyId, LocalDate reportMonth,
-                                             boolean includeReportMonth) {
-        String sql = "SELECT MAX(month_date) FROM %s.warehouse_monthly_summary ".formatted(schema)
-                + "WHERE company_id=:companyId AND closed=TRUE "
-                + "AND (month_date < :reportMonth OR (:includeReportMonth AND month_date=:reportMonth))";
-        return jdbc.queryForObject(sql, new MapSqlParameterSource()
-                .addValue("companyId", companyId)
-                .addValue("reportMonth", Date.valueOf(reportMonth))
-                .addValue("includeReportMonth", includeReportMonth), LocalDate.class);
+    public LocalDate latestClosedCheckpoint(
+            Long companyId, LocalDate reportMonth, boolean includeReportMonth) {
+        String sql =
+                "SELECT MAX(month_date) FROM %s.warehouse_monthly_summary ".formatted(schema)
+                        + "WHERE company_id=:companyId AND closed=TRUE "
+                        + "AND (month_date < :reportMonth OR (:includeReportMonth AND month_date=:reportMonth))";
+        return jdbc.queryForObject(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("companyId", companyId)
+                        .addValue("reportMonth", Date.valueOf(reportMonth))
+                        .addValue("includeReportMonth", includeReportMonth),
+                LocalDate.class);
     }
 
     /** Một statement trả đúng trang cảnh báo cùng total của toàn bộ tập kết quả. */
-    public AlertPage search(Long companyId, LocalDate checkpointMonth, Instant deltaStart,
-                            Instant asOf, InventoryAlertReportRequest request, int page, int size) {
-        List<AlertResultRow> result = jdbc.query(REPORT_SQL.replace("{schema}", schema),
-                parameters(companyId, checkpointMonth, deltaStart, asOf, request, page, size),
-                (rs, row) -> new AlertResultRow(
-                        new InventoryAlertReportRow(rs.getInt("row_no"), rs.getLong("item_id"),
-                                rs.getString("item_code"), rs.getString("item_name"), rs.getString("unit"),
-                                rs.getString("unit"), ReportNumbers.decimal(rs.getBigDecimal("quantity")),
-                                ReportNumbers.decimal(rs.getBigDecimal("minimum_quantity")),
-                                ReportNumbers.decimal(rs.getBigDecimal("maximum_quantity")),
-                                ReportNumbers.decimal(rs.getBigDecimal("amount"))),
-                        rs.getLong("total_elements"), ReportNumbers.decimal(rs.getBigDecimal("total_quantity")),
-                        ReportNumbers.decimal(rs.getBigDecimal("total_amount"))));
-        if (result.isEmpty()) return new AlertPage(List.of(), 0, ZERO, ZERO);
+    public AlertPage search(
+            Long companyId,
+            LocalDate checkpointMonth,
+            Instant deltaStart,
+            Instant asOf,
+            InventoryAlertReportRequest request,
+            int page,
+            int size) {
+        List<AlertResultRow> result =
+                jdbc.query(
+                        REPORT_SQL.replace("{schema}", schema),
+                        parameters(
+                                companyId, checkpointMonth, deltaStart, asOf, request, page, size),
+                        (rs, row) ->
+                                new AlertResultRow(
+                                        new InventoryAlertReportRow(
+                                            rs.getInt("row_no"),
+                                            rs.getLong("item_id"),
+                                            rs.getString("item_code"),
+                                            rs.getString("item_name"),
+                                            rs.getString("unit"),
+                                            rs.getString("unit"),
+                                            ReportNumbers.decimal(rs.getBigDecimal("quantity")),
+                                            ReportNumbers.decimal(
+                                                    rs.getBigDecimal("minimum_quantity")),
+                                            ReportNumbers.decimal(
+                                                    rs.getBigDecimal("maximum_quantity")),
+                                            ReportNumbers.decimal(rs.getBigDecimal("amount"))),
+                                        rs.getLong("total_elements"),
+                                        ReportNumbers.decimal(rs.getBigDecimal("total_quantity")),
+                                        ReportNumbers.decimal(rs.getBigDecimal("total_amount"))
+                                ));
+        if (result.isEmpty()) return new AlertPage(
+                List.of(),
+                0,
+                ZERO,
+                ZERO
+        );
         AlertResultRow first = result.getFirst();
-        return new AlertPage(result.stream().map(AlertResultRow::row).toList(), first.totalElements(),
-                first.totalQuantity(), first.totalAmount());
+        return new AlertPage(
+                result.stream().map(AlertResultRow::row).toList(),
+                first.totalElements(),
+                first.totalQuantity(),
+                first.totalAmount()
+        );
     }
 
-    private MapSqlParameterSource parameters(Long companyId, LocalDate checkpointMonth, Instant deltaStart,
-                                              Instant asOf, InventoryAlertReportRequest request,
-                                              int page, int size) {
+    private MapSqlParameterSource parameters(
+            Long companyId,
+            LocalDate checkpointMonth,
+            Instant deltaStart,
+            Instant asOf,
+            InventoryAlertReportRequest request,
+            int page,
+            int size) {
         return new MapSqlParameterSource()
                 .addValue("companyId", companyId)
                 .addValue("checkpointMonth", Date.valueOf(checkpointMonth))
@@ -76,11 +114,14 @@ public class InventoryAlertReportRepository {
                 .addValue("siteIds", ReportFilterUtils.ids(request.getSiteIds()))
                 .addValue("siteCodes", ReportFilterUtils.upperText(request.getSiteCodes()))
                 .addValue("warehouseIds", ReportFilterUtils.ids(request.getWarehouseIds()))
-                .addValue("warehouseCodes", ReportFilterUtils.upperText(request.getWarehouseCodes()))
+                .addValue(
+                        "warehouseCodes", ReportFilterUtils.upperText(request.getWarehouseCodes()))
                 .addValue("itemIds", ReportFilterUtils.ids(request.getItemIds()))
                 .addValue("itemCodes", ReportFilterUtils.upperText(request.getItemCodes()))
                 .addValue("goodsGroupIds", ReportFilterUtils.ids(request.getGoodsGroupIds()))
-                .addValue("goodsGroupCodes", ReportFilterUtils.upperText(request.getGoodsGroupCodes()))
+                .addValue(
+                        "goodsGroupCodes",
+                        ReportFilterUtils.upperText(request.getGoodsGroupCodes()))
                 .addValue("units", ReportFilterUtils.upperText(request.getUnits()))
                 .addValue("limit", size)
                 .addValue("offset", (long) page * size);
@@ -94,9 +135,23 @@ public class InventoryAlertReportRepository {
         }
     }
 
-    private record AlertResultRow(InventoryAlertReportRow row, long totalElements,
-                                  BigDecimal totalQuantity, BigDecimal totalAmount) { }
+    private record AlertResultRow(
+            InventoryAlertReportRow row,
 
-    public record AlertPage(List<InventoryAlertReportRow> rows, long totalElements,
-                            BigDecimal totalQuantity, BigDecimal totalAmount) { }
+            long totalElements,
+
+            BigDecimal totalQuantity,
+
+            BigDecimal totalAmount
+    ) {}
+
+    public record AlertPage(
+            List<InventoryAlertReportRow> rows,
+
+            long totalElements,
+
+            BigDecimal totalQuantity,
+
+            BigDecimal totalAmount
+    ) {}
 }

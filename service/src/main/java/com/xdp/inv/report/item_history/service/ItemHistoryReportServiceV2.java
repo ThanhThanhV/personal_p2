@@ -19,31 +19,51 @@ import com.xdp.inv.report.item_history.dto.ItemHistoryReportRow;
 public class ItemHistoryReportServiceV2 {
     private final ItemHistoryReportCustomRepository repository;
 
-    public ItemHistoryReportResponse search(RequestContext context, ItemHistoryReportRequest request, int page, int size,
-                                            ItemHistoryReportSort sort, String direction) {
+    public ItemHistoryReportResponse search(
+            RequestContext context,
+            ItemHistoryReportRequest request,
+            int page,
+            int size,
+            ItemHistoryReportSort sort,
+            String direction) {
         Long cid = context == null ? null : context.getCompanyId();
         if (cid == null || cid <= 0) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.item_history_report_company_required);
         }
-        if (request != null && request.getFromDate() != null && request.getToDate() != null
+        if (request != null
+                && request.getFromDate() != null
+                && request.getToDate() != null
                 && request.getFromDate().isAfter(request.getToDate())) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.item_history_report_invalid_period);
         }
-        String normalizedDirection = direction == null ? "DESC" : direction.trim().toUpperCase(Locale.ROOT);
+        String normalizedDirection =
+                direction == null ? "DESC" : direction.trim().toUpperCase(Locale.ROOT);
         if (!normalizedDirection.equals("ASC") && !normalizedDirection.equals("DESC")) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.item_history_report_invalid_sort_direction);
         }
-        ItemHistoryReportSort normalizedSort = sort == null ? ItemHistoryReportSort.TRANSACTION_DATE : sort;
-        var dataset = repository.search(cid, request, page, size, normalizedSort, normalizedDirection);
-        long totalPages = dataset.totalElements() == 0 ? 0 : (dataset.totalElements() + size - 1) / size;
-        return new ItemHistoryReportResponse(dataset.rows(), page, size, dataset.totalElements(), totalPages);
+        ItemHistoryReportSort normalizedSort =
+                sort == null ? ItemHistoryReportSort.TRANSACTION_DATE : sort;
+        var dataset =
+                repository.search(cid, request, page, size, normalizedSort, normalizedDirection);
+        long totalPages =
+                dataset.totalElements() == 0 ? 0 : (dataset.totalElements() + size - 1) / size;
+        return new ItemHistoryReportResponse(
+                dataset.rows(),
+                page,
+                size,
+                dataset.totalElements(),
+                totalPages
+        );
     }
 
-    public List<ItemHistoryReportRow> export(RequestContext context, ItemHistoryReportRequest request,
-                                             ItemHistoryReportSort sort, String direction) {
+    public List<ItemHistoryReportRow> export(
+            RequestContext context,
+            ItemHistoryReportRequest request,
+            ItemHistoryReportSort sort,
+            String direction) {
         return search(context, request, 0, Integer.MAX_VALUE, sort, direction).content();
     }
 }

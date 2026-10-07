@@ -7,14 +7,16 @@ import java.util.List;
 public record SlowMovingItemsResponse(
         @Schema(description = "Các dòng dữ liệu trong trang hiện tại")
         List<SlowMovingItemsRow> content,
+
         @Schema(description = "Tổng số dòng phù hợp bộ lọc")
         long totalElements,
+
         @Schema(description = "Trang hiện tại, bắt đầu từ 0")
         int page,
+
         @Schema(description = "Số dòng mỗi trang")
         int size,
+
         @Schema(description = "Tổng số trang")
         int totalPages
-) {
-}
-
+) {}

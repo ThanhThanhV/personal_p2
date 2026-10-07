@@ -24,19 +24,27 @@ public class GoodsIssueReportService {
     private final GoodsIssueReportRepository repository;
 
     @Transactional(readOnly = true)
-    public GoodsIssueReportResponse search(RequestContext context, GoodsIssueReportRequest request,
-                                           int page, int size) {
+    public GoodsIssueReportResponse search(
+            RequestContext context, GoodsIssueReportRequest request, int page, int size) {
         Long companyId = companyId(context);
         validatePaging(page, size);
         GoodsIssueReportRequest criteria = normalize(request);
         validatePeriod(criteria);
         var dataset = repository.searchHeaders(companyId, criteria, page, size);
-        long totalPages = dataset.totalElements() == 0 ? 0 : (dataset.totalElements() + size - 1) / size;
-        return new GoodsIssueReportResponse(dataset.rows(), page, size, dataset.totalElements(), totalPages);
+        long totalPages =
+                dataset.totalElements() == 0 ? 0 : (dataset.totalElements() + size - 1) / size;
+        return new GoodsIssueReportResponse(
+                dataset.rows(),
+                page,
+                size,
+                dataset.totalElements(),
+                totalPages
+        );
     }
 
     @Transactional(readOnly = true)
-    public List<GoodsIssueReportHeader> export(RequestContext context, GoodsIssueReportRequest request) {
+    public List<GoodsIssueReportHeader> export(
+            RequestContext context, GoodsIssueReportRequest request) {
         Long companyId = companyId(context);
         GoodsIssueReportRequest criteria = normalize(request);
         validatePeriod(criteria);
@@ -44,14 +52,19 @@ public class GoodsIssueReportService {
     }
 
     private GoodsIssueReportRequest normalize(GoodsIssueReportRequest request) {
-        GoodsIssueReportRequest criteria = request == null ? new GoodsIssueReportRequest() : request;
+        GoodsIssueReportRequest criteria =
+                request == null ? new GoodsIssueReportRequest() : request;
         List<String> transactions = criteria.getTransactions();
         if (transactions == null || transactions.isEmpty()) {
             criteria.setTransactions(List.of("GI", "ADJ-OUT", "TRANSFER"));
         } else {
-            List<String> normalized = transactions.stream().filter(Objects::nonNull)
-                    .map(value -> value.trim().toUpperCase(Locale.ROOT)).filter(value -> !value.isEmpty())
-                    .distinct().toList();
+            List<String> normalized =
+                    transactions.stream()
+                            .filter(Objects::nonNull)
+                            .map(value -> value.trim().toUpperCase(Locale.ROOT))
+                            .filter(value -> !value.isEmpty())
+                            .distinct()
+                            .toList();
             if (normalized.isEmpty() || !ISSUE_TRANSACTIONS.containsAll(normalized)) {
                 throw invalid();
             }
@@ -61,8 +74,10 @@ public class GoodsIssueReportService {
     }
 
     private void validatePeriod(GoodsIssueReportRequest request) {
-        if (request.getFromDocumentDate() != null && request.getToDocumentDate() != null
-                && request.getFromDocumentDate().isAfter(request.getToDocumentDate())) throw invalid();
+        if (request.getFromDocumentDate() != null
+                && request.getToDocumentDate() != null
+                && request.getFromDocumentDate().isAfter(request.getToDocumentDate()))
+            throw invalid();
     }
 
     private void validatePaging(int page, int size) {

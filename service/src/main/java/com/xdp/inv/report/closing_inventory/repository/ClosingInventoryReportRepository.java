@@ -24,7 +24,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ClosingInventoryReportRepository {
 
-    public static final String SQL_RESOURCE = "report/closing_inventory/sql/closing_inventory_report.sql";
+    public static final String SQL_RESOURCE =
+            "report/closing_inventory/sql/closing_inventory_report.sql";
     private static final String REPORT_SQL = loadSql();
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -34,26 +35,32 @@ public class ClosingInventoryReportRepository {
 
     public LocalDate latestClosedMonth(Long cid) {
         // Chỉ dùng làm mốc mặc định khi request không truyền toDate/asOf/tháng báo cáo.
-        String sql = "SELECT MAX(month_date) FROM " + dbSchema
-                + ".warehouse_monthly_summary WHERE company_id=:companyId AND closed=TRUE";
-        return jdbcTemplate.queryForObject(sql, new MapSqlParameterSource("companyId", cid), LocalDate.class);
+        String sql =
+                "SELECT MAX(month_date) FROM "
+                        + dbSchema
+                        + ".warehouse_monthly_summary WHERE company_id=:companyId AND closed=TRUE";
+        return jdbcTemplate.queryForObject(
+                sql, new MapSqlParameterSource("companyId", cid), LocalDate.class);
     }
 
-    public List<Row> findClosing(Long cid, Instant toExclusive, ClosingInventoryReportRequest request) {
+    public List<Row> findClosing(
+            Long cid, Instant toExclusive, ClosingInventoryReportRequest request) {
         // toExclusive là cận phải không bao gồm. Ví dụ báo cáo hết ngày 15/07 thì giá trị
         // được truyền vào đây là đúng đầu ngày 16/07 theo múi giờ nghiệp vụ.
-        MapSqlParameterSource parameters = new MapSqlParameterSource()
-                .addValue("companyId", cid)
-                .addValue("toExclusive", java.sql.Timestamp.from(toExclusive))
-                .addValue("siteIds", ids(request.getSiteIds()))
-                .addValue("siteCodes", texts(request.getSiteCodes()))
-                .addValue("warehouseIds", ids(request.getWarehouseIds()))
-                .addValue("warehouseCodes", texts(request.getWarehouseCodes()))
-                .addValue("warehouseTypes", texts(request.getWarehouseTypes()))
-                .addValue("itemIds", ids(request.getItemIds()))
-                .addValue("itemCodes", texts(request.getItemCodes()))
-                .addValue("itemNames", texts(request.getItemNames()));
-        return jdbcTemplate.query(REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
+        MapSqlParameterSource parameters =
+                new MapSqlParameterSource()
+                        .addValue("companyId", cid)
+                        .addValue("toExclusive", java.sql.Timestamp.from(toExclusive))
+                        .addValue("siteIds", ids(request.getSiteIds()))
+                        .addValue("siteCodes", texts(request.getSiteCodes()))
+                        .addValue("warehouseIds", ids(request.getWarehouseIds()))
+                        .addValue("warehouseCodes", texts(request.getWarehouseCodes()))
+                        .addValue("warehouseTypes", texts(request.getWarehouseTypes()))
+                        .addValue("itemIds", ids(request.getItemIds()))
+                        .addValue("itemCodes", texts(request.getItemCodes()))
+                        .addValue("itemNames", texts(request.getItemNames()));
+        return jdbcTemplate.query(
+                REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
     }
 
     /** Sentinel biểu diễn "không lọc", giúp SQL giữ nguyên một cấu trúc cho mọi request. */
@@ -66,21 +73,43 @@ public class ClosingInventoryReportRepository {
     /** Mã/tên được chuẩn hóa chữ hoa để so sánh không phân biệt hoa thường. */
     private List<String> texts(List<String> values) {
         if (values == null) return List.of("#");
-        List<String> result = values.stream().filter(Objects::nonNull).map(String::trim)
-                .filter(value -> !value.isEmpty()).map(value -> value.toUpperCase(Locale.ROOT)).distinct().toList();
+        List<String> result =
+                values.stream()
+                        .filter(Objects::nonNull)
+                        .map(String::trim)
+                        .filter(value -> !value.isEmpty())
+                        .map(value -> value.toUpperCase(Locale.ROOT))
+                        .distinct()
+                        .toList();
         return result.isEmpty() ? List.of("#") : result;
     }
 
     private Row mapRow(ResultSet rs, int rowNum) throws SQLException {
-        return new Row(nullableLong(rs, "site_id"), rs.getString("site_code"), rs.getString("site_name"),
-                nullableLong(rs, "warehouse_id"), rs.getString("warehouse_code"), rs.getString("warehouse_name"),
-                rs.getString("warehouse_type"), nullableLong(rs, "item_id"), rs.getString("item_code"),
-                rs.getString("item_name"), nullableLong(rs, "goods_type_id"), rs.getString("goods_type_code"),
-                rs.getString("goods_type_name"), nullableLong(rs, "goods_group_id"),
-                rs.getString("goods_group_code"), rs.getString("goods_group_name"),
-                rs.getString("pricing_method"), rs.getBoolean("stock"), rs.getString("unit"),
-                ReportNumbers.decimal(rs, "raw_closing_qty"), ReportNumbers.decimal(rs, "raw_closing_amount"),
-                ReportNumbers.decimal(rs, "site_closing_qty"), ReportNumbers.decimal(rs, "site_closing_amount"));
+        return new Row(
+                nullableLong(rs, "site_id"),
+                rs.getString("site_code"),
+                rs.getString("site_name"),
+                nullableLong(rs, "warehouse_id"),
+                rs.getString("warehouse_code"),
+                rs.getString("warehouse_name"),
+                rs.getString("warehouse_type"),
+                nullableLong(rs, "item_id"),
+                rs.getString("item_code"),
+                rs.getString("item_name"),
+                nullableLong(rs, "goods_type_id"),
+                rs.getString("goods_type_code"),
+                rs.getString("goods_type_name"),
+                nullableLong(rs, "goods_group_id"),
+                rs.getString("goods_group_code"),
+                rs.getString("goods_group_name"),
+                rs.getString("pricing_method"),
+                rs.getBoolean("stock"),
+                rs.getString("unit"),
+                ReportNumbers.decimal(rs, "raw_closing_qty"),
+                ReportNumbers.decimal(rs, "raw_closing_amount"),
+                ReportNumbers.decimal(rs, "site_closing_qty"),
+                ReportNumbers.decimal(rs, "site_closing_amount")
+        );
     }
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {
@@ -98,13 +127,50 @@ public class ClosingInventoryReportRepository {
     }
 
     public record Row(
-            Long siteId, String siteCode, String siteName,
-            Long warehouseId, String warehouseCode, String warehouseName, String warehouseType,
-            Long itemId, String itemCode, String itemName,
-            Long goodsTypeId, String goodsTypeCode, String goodsTypeName,
-            Long goodsGroupId, String goodsGroupCode, String goodsGroupName,
-            String pricingMethod, boolean stock, String unit,
-            BigDecimal rawClosingQty, BigDecimal rawClosingAmount,
-            BigDecimal siteClosingQty, BigDecimal siteClosingAmount
+            Long siteId,
+
+            String siteCode,
+
+            String siteName,
+
+            Long warehouseId,
+
+            String warehouseCode,
+
+            String warehouseName,
+
+            String warehouseType,
+
+            Long itemId,
+
+            String itemCode,
+
+            String itemName,
+
+            Long goodsTypeId,
+
+            String goodsTypeCode,
+
+            String goodsTypeName,
+
+            Long goodsGroupId,
+
+            String goodsGroupCode,
+
+            String goodsGroupName,
+
+            String pricingMethod,
+
+            boolean stock,
+
+            String unit,
+
+            BigDecimal rawClosingQty,
+
+            BigDecimal rawClosingAmount,
+
+            BigDecimal siteClosingQty,
+
+            BigDecimal siteClosingAmount
     ) {}
 }

@@ -25,126 +25,233 @@ public class SlowMovingItemsRepository {
     private String schema;
 
     public LocalDate latestClosedCheckpoint(Long companyId, LocalDate beforeMonth) {
-        String sql = "SELECT MAX(month_date) FROM %s.warehouse_monthly_summary "
-                .formatted(schema)
-                + "WHERE company_id=:companyId AND closed=TRUE AND month_date < :beforeMonth";
-        return jdbc.queryForObject(sql, new MapSqlParameterSource()
-                .addValue("companyId", companyId)
-                .addValue("beforeMonth", Date.valueOf(beforeMonth)), LocalDate.class);
+        String sql =
+                "SELECT MAX(month_date) FROM %s.warehouse_monthly_summary ".formatted(schema)
+                        + "WHERE company_id=:companyId AND closed=TRUE AND month_date < :beforeMonth";
+        return jdbc.queryForObject(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("companyId", companyId)
+                        .addValue("beforeMonth", Date.valueOf(beforeMonth)),
+                LocalDate.class);
     }
 
-    public List<Checkpoint> checkpoints(Long companyId, LocalDate month,
-                                        List<Long> itemIds, List<String> units) {
-        String sql = """
-                SELECT s.item_id, COALESCE(s.unit, i.unit) AS unit,
-                       MAX(i.code) AS item_code, MAX(i.name) AS item_name,
-                       MAX(i.pricing_method) AS pricing_method,
-                       SUM(COALESCE(s.closing_qty,0)) AS quantity,
-                       SUM(COALESCE(s.closing_amount,0)) AS amount
+    public List<Checkpoint> checkpoints(
+            Long companyId, LocalDate month, List<Long> itemIds, List<String> units) {
+        String sql =
+                """
+                SELECT
+                    s.item_id,
+                    COALESCE(s.unit, i.unit) AS unit,
+                    MAX(i.code) AS item_code,
+                    MAX(i.name) AS item_name,
+                    MAX(i.pricing_method) AS pricing_method,
+                    SUM(COALESCE(s.closing_qty, 0)) AS quantity,
+                    SUM(COALESCE(s.closing_amount, 0)) AS amount
                 FROM %s.warehouse_monthly_summary s
-                JOIN %s.item i ON i.company_id=s.company_id AND i.id=s.item_id
-                WHERE s.company_id=:companyId AND s.month_date=:month AND s.closed=TRUE
-                  AND (:allItems OR s.item_id IN (:itemIds))
-                  AND (:allUnits OR UPPER(COALESCE(s.unit,i.unit)) IN (:units))
-                GROUP BY s.item_id, COALESCE(s.unit,i.unit)
-                """.formatted(schema, schema);
-        return jdbc.query(sql, filters(companyId, itemIds, units)
-                .addValue("month", Date.valueOf(month)), (rs, row) -> new Checkpoint(
-                rs.getLong("item_id"), rs.getString("item_code"), rs.getString("item_name"),
-                rs.getString("unit"), rs.getString("pricing_method"), ReportNumbers.decimal(rs.getBigDecimal("quantity")),
-                ReportNumbers.decimal(rs.getBigDecimal("amount"))));
+                JOIN %s.item i ON i.company_id = s.company_id AND i.id = s.item_id
+                WHERE s.company_id = :companyId AND s.month_date = :month AND s.closed = TRUE
+                    AND (:allItems OR s.item_id IN (:itemIds))
+                    AND (:allUnits OR UPPER(COALESCE(s.unit, i.unit)) IN (:units))
+                GROUP BY s.item_id, COALESCE(s.unit, i.unit)
+                """
+                        .formatted(schema, schema);
+        return jdbc.query(
+                sql,
+                filters(companyId, itemIds, units)
+                .addValue("month", Date.valueOf(month)),
+                (rs, row) ->
+                        new Checkpoint(
+                                rs.getLong("item_id"),
+                                rs.getString("item_code"),
+                                rs.getString("item_name"),
+                                rs.getString("unit"),
+                                rs.getString("pricing_method"),
+                                ReportNumbers.decimal(rs.getBigDecimal("quantity")),
+                                ReportNumbers.decimal(rs.getBigDecimal("amount"))
+                        ));
     }
 
-    public List<Movement> movements(Long companyId, Instant fromInclusive, Instant toExclusive,
-                                    List<Long> itemIds, List<String> units) {
-        String sql = """
-                SELECT it.id,it.item_id,i.unit AS unit,h.trans_date,
-                       ABS(COALESCE(it.quantity,0)) * CASE
-                         WHEN LOWER(COALESCE(it.unit,i.unit))=LOWER(i.unit) THEN 1
-                         WHEN direct_rate.rate > 0 THEN direct_rate.rate
-                         WHEN reverse_rate.rate > 0 THEN 1 / reverse_rate.rate
-                         ELSE 1 END AS quantity,
-                       CASE WHEN ABS(COALESCE(it.quantity,0)) = 0 THEN 0
-                         ELSE ABS(COALESCE(it.total_amount,it.quantity*it.unit_cost,0)) /
-                           (ABS(COALESCE(it.quantity,0)) * CASE
-                             WHEN LOWER(COALESCE(it.unit,i.unit))=LOWER(i.unit) THEN 1
-                             WHEN direct_rate.rate > 0 THEN direct_rate.rate
-                             WHEN reverse_rate.rate > 0 THEN 1 / reverse_rate.rate
-                             ELSE 1 END) END AS unit_cost,
-                       ABS(COALESCE(it.total_amount,it.quantity*it.unit_cost,0)) AS stored_amount,
-                       CASE WHEN h.ref_type='DOCUMENT-CANCEL' THEN
-                            CASE WHEN h.transaction IN ('GR','GR-PO','ADJ-IN') THEN 'DECREASE'
-                                 WHEN h.transaction IN ('GI','GI-SO','GI-RET','ADJ-OUT') THEN 'INCREASE' END
-                            ELSE CASE WHEN h.transaction IN ('GR','GR-PO','ADJ-IN')
-                                           OR h.trans_type='GI-RET' THEN 'INCREASE'
-                                      ELSE 'DECREASE' END END AS command,
-                       h.transaction,h.trans_type,h.ref_type,i.pricing_method,
-                       i.code AS item_code,i.name AS item_name
+    public List<Movement> movements(
+            Long companyId,
+            Instant fromInclusive,
+            Instant toExclusive,
+            List<Long> itemIds,
+            List<String> units) {
+        String sql =
+                """
+                SELECT
+                    it.id,
+                    it.item_id,
+                    i.unit AS unit,
+                    h.trans_date,
+                    ABS(COALESCE(it.quantity, 0)) * CASE
+                            WHEN LOWER(COALESCE(it.unit, i.unit)) = LOWER(i.unit) THEN 1
+                            WHEN direct_rate.rate > 0 THEN direct_rate.rate
+                            WHEN reverse_rate.rate > 0 THEN 1 / reverse_rate.rate
+                            ELSE 1 END AS quantity,
+                    CASE WHEN ABS(COALESCE(it.quantity, 0)) = 0 THEN 0
+                            ELSE ABS(COALESCE(it.total_amount, it.quantity * it.unit_cost, 0)) /
+                        (ABS(COALESCE(it.quantity, 0)) * CASE
+                                WHEN LOWER(COALESCE(it.unit, i.unit)) = LOWER(i.unit) THEN 1
+                                WHEN direct_rate.rate > 0 THEN direct_rate.rate
+                                WHEN reverse_rate.rate > 0 THEN 1 / reverse_rate.rate
+                                ELSE 1 END) END AS unit_cost,
+                    ABS(COALESCE(it.total_amount, it.quantity * it.unit_cost, 0)) AS stored_amount,
+                    CASE WHEN h.ref_type = 'DOCUMENT-CANCEL' THEN
+                        CASE WHEN h.transaction IN ('GR', 'GR-PO', 'ADJ-IN') THEN 'DECREASE'
+                                WHEN h.transaction IN ('GI', 'GI-SO', 'GI-RET', 'ADJ-OUT') THEN 'INCREASE' END
+                            ELSE CASE WHEN h.transaction IN ('GR', 'GR-PO', 'ADJ-IN')
+                            OR h.trans_type = 'GI-RET' THEN 'INCREASE'
+                                ELSE 'DECREASE' END END AS command,
+                    h.transaction,
+                    h.trans_type,
+                    h.ref_type,
+                    i.pricing_method,
+                    i.code AS item_code,
+                    i.name AS item_name
                 FROM %s.inv_transaction it
-                JOIN %s.inv_header h ON h.company_id=it.company_id AND h.id=it.inv_header_id
-                JOIN %s.item i ON i.company_id=it.company_id AND i.id=it.item_id
+                JOIN %s.inv_header h ON h.company_id = it.company_id AND h.id = it.inv_header_id
+                JOIN %s.item i ON i.company_id = it.company_id AND i.id = it.item_id
                 LEFT JOIN LATERAL (SELECT e.rate FROM %s.item_exchange e
-                  WHERE e.company_id=it.company_id AND e.item_id=it.item_id AND e.status=1
-                    AND LOWER(e.from_unit)=LOWER(it.unit) AND LOWER(e.to_unit)=LOWER(i.unit)
-                  ORDER BY e.modified_date DESC NULLS LAST,e.id DESC LIMIT 1) direct_rate ON TRUE
+                    WHERE e.company_id = it.company_id AND e.item_id = it.item_id AND e.status = 1
+                        AND LOWER(e.from_unit) = LOWER(it.unit) AND LOWER(e.to_unit) = LOWER(i.unit)
+                    ORDER BY e.modified_date DESC NULLS LAST, e.id DESC LIMIT 1) direct_rate ON TRUE
                 LEFT JOIN LATERAL (SELECT e.rate FROM %s.item_exchange e
-                  WHERE e.company_id=it.company_id AND e.item_id=it.item_id AND e.status=1
-                    AND LOWER(e.from_unit)=LOWER(i.unit) AND LOWER(e.to_unit)=LOWER(it.unit)
-                  ORDER BY e.modified_date DESC NULLS LAST,e.id DESC LIMIT 1) reverse_rate ON TRUE
-                WHERE it.company_id=:companyId AND it.status<>0 AND h.status=1
-                  AND h.trans_date>=:fromInclusive AND h.trans_date<:toExclusive
-                  AND h.transaction IN ('GR','GR-PO','GI','GI-SO','GI-RET','ADJ-IN','ADJ-OUT','TRANSFER')
-                  AND (:allItems OR it.item_id IN (:itemIds))
-                  AND (:allUnits OR UPPER(i.unit) IN (:units))
-                ORDER BY h.trans_date,it.id
-                """.formatted(schema, schema, schema, schema, schema);
-        return jdbc.query(sql, filters(companyId, itemIds, units)
-                .addValue("fromInclusive", Timestamp.from(fromInclusive))
-                .addValue("toExclusive", Timestamp.from(toExclusive)), (rs, row) -> new Movement(
-                rs.getLong("id"), rs.getLong("item_id"), rs.getString("unit"),
-                rs.getTimestamp("trans_date").toInstant(), ReportNumbers.decimal(rs.getBigDecimal("quantity")),
-                ReportNumbers.decimal(rs.getBigDecimal("unit_cost")), ReportNumbers.decimal(rs.getBigDecimal("stored_amount")),
-                rs.getString("command"), rs.getString("transaction"), rs.getString("trans_type"),
-                rs.getString("ref_type"),
-                rs.getString("pricing_method"), rs.getString("item_code"), rs.getString("item_name")));
+                    WHERE e.company_id = it.company_id AND e.item_id = it.item_id AND e.status = 1
+                        AND LOWER(e.from_unit) = LOWER(i.unit) AND LOWER(e.to_unit) = LOWER(it.unit)
+                    ORDER BY e.modified_date DESC NULLS LAST, e.id DESC LIMIT 1) reverse_rate ON TRUE
+                WHERE it.company_id = :companyId AND it.status <> 0 AND h.status = 1
+                    AND h.trans_date >= :fromInclusive AND h.trans_date < :toExclusive
+                    AND h.transaction IN ('GR', 'GR-PO', 'GI', 'GI-SO', 'GI-RET', 'ADJ-IN', 'ADJ-OUT', 'TRANSFER')
+                    AND (:allItems OR it.item_id IN (:itemIds))
+                    AND (:allUnits OR UPPER(i.unit) IN (:units))
+                ORDER BY h.trans_date, it.id
+                """
+                        .formatted(schema, schema, schema, schema, schema);
+        return jdbc.query(
+                sql,
+                filters(companyId, itemIds, units)
+                        .addValue("fromInclusive", Timestamp.from(fromInclusive))
+                        .addValue("toExclusive", Timestamp.from(toExclusive)),
+                (rs, row) ->
+                        new Movement(
+                                rs.getLong("id"),
+                                rs.getLong("item_id"),
+                                rs.getString("unit"),
+                                rs.getTimestamp("trans_date").toInstant(),
+                                ReportNumbers.decimal(rs.getBigDecimal("quantity")),
+                                ReportNumbers.decimal(rs.getBigDecimal("unit_cost")),
+                                ReportNumbers.decimal(rs.getBigDecimal("stored_amount")),
+                                rs.getString("command"),
+                                rs.getString("transaction"),
+                                rs.getString("trans_type"),
+                                rs.getString("ref_type"),
+                                rs.getString("pricing_method"),
+                                rs.getString("item_code"),
+                                rs.getString("item_name")
+                        ));
     }
 
-    public List<LastOutbound> lastOutbounds(Long companyId, Instant toExclusive, List<Long> itemIds) {
+    public List<LastOutbound> lastOutbounds(
+            Long companyId, Instant toExclusive, List<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();
-        String sql = """
-                SELECT it.item_id,i.unit AS unit,MAX(h.trans_date) AS last_outbound
+        String sql =
+                """
+                SELECT
+                    it.item_id,
+                    i.unit AS unit,
+                    MAX(h.trans_date) AS last_outbound
                 FROM %s.inv_transaction it
-                JOIN %s.inv_header h ON h.company_id=it.company_id AND h.id=it.inv_header_id
-                JOIN %s.item i ON i.company_id=it.company_id AND i.id=it.item_id
-                WHERE it.company_id=:companyId AND it.status<>0 AND h.status=1
-                  AND h.transaction IN ('GI','GI-SO') AND UPPER(COALESCE(h.trans_type,''))<>'GI-RET'
-                  AND COALESCE(h.ref_type,'')<>'DOCUMENT-CANCEL'
-                  AND h.trans_date<:toExclusive AND it.item_id IN (:itemIds)
-                  AND NOT EXISTS (SELECT 1 FROM %s.inv_header c WHERE c.company_id=h.company_id
-                    AND c.status=1 AND c.ref_type='DOCUMENT-CANCEL' AND c.ref_code=h.code
-                    AND c.trans_date<:toExclusive)
-                GROUP BY it.item_id,i.unit
-                """.formatted(schema, schema, schema, schema);
-        return jdbc.query(sql, new MapSqlParameterSource().addValue("companyId", companyId)
-                .addValue("toExclusive", Timestamp.from(toExclusive)).addValue("itemIds", itemIds),
-                (rs, row) -> new LastOutbound(rs.getLong("item_id"), rs.getString("unit"),
-                        rs.getTimestamp("last_outbound").toInstant()));
+                JOIN %s.inv_header h ON h.company_id = it.company_id AND h.id = it.inv_header_id
+                JOIN %s.item i ON i.company_id = it.company_id AND i.id = it.item_id
+                WHERE it.company_id = :companyId AND it.status <> 0 AND h.status = 1
+                    AND h.transaction IN ('GI', 'GI-SO') AND UPPER(COALESCE(h.trans_type, '')) <> 'GI-RET'
+                    AND COALESCE(h.ref_type, '') <> 'DOCUMENT-CANCEL'
+                    AND h.trans_date < :toExclusive AND it.item_id IN (:itemIds)
+                    AND NOT EXISTS (SELECT 1 FROM %s.inv_header c WHERE c.company_id = h.company_id
+                        AND c.status = 1 AND c.ref_type = 'DOCUMENT-CANCEL' AND c.ref_code = h.code
+                        AND c.trans_date < :toExclusive)
+                GROUP BY it.item_id, i.unit
+                """
+                        .formatted(schema, schema, schema, schema);
+        return jdbc.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("companyId", companyId)
+                        .addValue("toExclusive", Timestamp.from(toExclusive))
+                        .addValue("itemIds", itemIds),
+                (rs, row) ->
+                        new LastOutbound(
+                                rs.getLong("item_id"),
+                                rs.getString("unit"),
+                                rs.getTimestamp("last_outbound").toInstant()));
     }
 
     private MapSqlParameterSource filters(Long companyId, List<Long> itemIds, List<String> units) {
         List<Long> normalizedItems = ReportFilterUtils.ids(itemIds);
         List<String> normalizedUnits = ReportFilterUtils.upperText(units);
-        boolean allUnits = units == null || units.isEmpty() || normalizedUnits == ReportFilterUtils.ALL_TEXT;
-        return new MapSqlParameterSource().addValue("companyId", companyId)
-                .addValue("allItems", itemIds == null || itemIds.isEmpty()).addValue("itemIds", normalizedItems)
-                .addValue("allUnits", allUnits).addValue("units", allUnits ? ReportFilterUtils.ALL_TEXT : normalizedUnits);
+        boolean allUnits =
+                units == null || units.isEmpty() || normalizedUnits == ReportFilterUtils.ALL_TEXT;
+        return new MapSqlParameterSource()
+                .addValue("companyId", companyId)
+                .addValue("allItems", itemIds == null || itemIds.isEmpty())
+                .addValue("itemIds", normalizedItems)
+                .addValue("allUnits", allUnits)
+                .addValue("units", allUnits ? ReportFilterUtils.ALL_TEXT : normalizedUnits);
     }
 
-    public record Checkpoint(Long itemId,String itemCode,String itemName,String unit,String pricingMethod,
-                             BigDecimal quantity,BigDecimal amount) {}
-    public record Movement(Long id,Long itemId,String unit,Instant date,BigDecimal quantity,BigDecimal unitCost,
-                           BigDecimal storedAmount,String command,String transaction,String transType,String refType,String pricingMethod,
-                           String itemCode,String itemName) {}
-    public record LastOutbound(Long itemId,String unit,Instant date) {}
-}
+    public record Checkpoint(
+            Long itemId,
 
+            String itemCode,
+
+            String itemName,
+
+            String unit,
+
+            String pricingMethod,
+
+            BigDecimal quantity,
+
+            BigDecimal amount
+    ) {}
+
+    public record Movement(
+            Long id,
+
+            Long itemId,
+
+            String unit,
+
+            Instant date,
+
+            BigDecimal quantity,
+
+            BigDecimal unitCost,
+
+            BigDecimal storedAmount,
+
+            String command,
+
+            String transaction,
+
+            String transType,
+
+            String refType,
+
+            String pricingMethod,
+
+            String itemCode,
+
+            String itemName
+    ) {}
+
+    public record LastOutbound(
+            Long itemId,
+
+            String unit,
+
+            Instant date
+    ) {}
+}

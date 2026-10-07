@@ -20,7 +20,11 @@ public class ReportScalePolicy {
         return new Scale(config.amountScale(), config.quantityScale());
     }
 
-    public record Scale(int amountScale, int quantityScale) {
+    public record Scale(
+            int amountScale,
+
+            int quantityScale
+    ) {
         public BigDecimal quantity(BigDecimal value) {
             return round(value, quantityScale);
         }

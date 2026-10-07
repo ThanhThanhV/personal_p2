@@ -33,8 +33,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/report-v2")
 @Tag(
         name = "Báo cáo nhập-xuất-tồn mới",
-        description = "Báo cáo độc lập đọc warehouse_monthly_summary, không sử dụng inventory-report cũ"
-)
+        description =
+                "Báo cáo độc lập đọc warehouse_monthly_summary, không sử dụng inventory-report cũ")
 public class InventoryBalanceReportController {
 
     private final InventoryBalanceReportService service;
@@ -47,31 +47,49 @@ public class InventoryBalanceReportController {
     @ActionMapping(action = Permission.VIEW)
     @Operation(
             summary = "Tìm báo cáo nhập-xuất-tồn theo kỳ",
-            description = "Mặc định xem tháng hiện tại: lấy closing tháng trước làm tồn đầu và quét phát sinh "
-                    + "đã duyệt đến thời điểm gọi API. Không có tồn đầu kỳ thì mặc định bằng 0."
-    )
+            description =
+                    "Mặc định xem tháng hiện tại: lấy closing tháng trước làm tồn đầu và quét phát sinh "
+                            + "đã duyệt đến thời điểm gọi API. Không có tồn đầu kỳ thì mặc định bằng 0.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Truy vấn thành công",
-                    content = @Content(schema = @Schema(implementation = InventoryBalanceReportResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Tham số lọc hoặc phân trang không hợp lệ"),
-            @ApiResponse(responseCode = "500", description = "Lỗi xử lý báo cáo")
+        @ApiResponse(
+                responseCode = "200",
+                description = "Truy vấn thành công",
+                content =
+                        @Content(
+                                schema =
+                                        @Schema(
+                                            implementation =
+                                                InventoryBalanceReportResponse.class))),
+                                            @ApiResponse(
+                                            responseCode = "400",
+                                            description = "Tham số lọc hoặc phân trang không hợp lệ"),
+                                            @ApiResponse(responseCode = "500", description = "Lỗi xử lý báo cáo")
     })
     public ResponseEntity<?> search(
             @Parameter(description = "ID công ty", required = true, example = "8399534749773824")
-            @RequestHeader(name = "cid") Long cid,
+                    @RequestHeader(name = "cid")
+                    Long cid,
             @Parameter(description = "Người thực hiện", example = "system")
-            @RequestHeader(name = "uid", defaultValue = "system") String requester,
+                    @RequestHeader(name = "uid", defaultValue = "system")
+                    String requester,
             @Parameter(description = "Trang bắt đầu từ 0", example = "0")
-            @RequestParam(name = "page", defaultValue = "0") @Min(0) Integer page,
+                    @RequestParam(name = "page", defaultValue = "0")
+                    @Min(0)
+                    Integer page,
             @Parameter(description = "Số dòng mỗi trang, tối đa 500", example = "50")
-            @RequestParam(name = "size", defaultValue = "50")
-            @Min(1) @Max(500) Integer size,
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, description = "Bộ lọc kỳ, hàng hóa, kho và nhóm hàng")
-            @Valid @RequestBody(required = false) InventoryBalanceReportRequest request
-    ) {
+                    @RequestParam(name = "size", defaultValue = "50")
+                    @Min(1)
+                    @Max(500)
+                    Integer size,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                            required = false,
+                            description = "Bộ lọc kỳ, hàng hóa, kho và nhóm hàng")
+                    @Valid
+                    @RequestBody(required = false)
+                    InventoryBalanceReportRequest request) {
         try {
-            return ResponseUtils.handlerSuccess(service.search(
-                    RequestContext.of(cid, requester), request, page, size));
+            return ResponseUtils.handlerSuccess(
+                    service.search(RequestContext.of(cid, requester), request, page, size));
         } catch (Exception exception) {
             return ResponseUtils.handlerException(exception);
         }
@@ -81,17 +99,37 @@ public class InventoryBalanceReportController {
     @ActionMapping(action = Permission.VIEW)
     @Operation(summary = "Lấy toàn bộ báo cáo nhập-xuất-tồn theo bộ lọc")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Xuất thành công",
-                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryBalanceReportRow.class)))),
-            @ApiResponse(responseCode = "400", description = "Tham số lọc không hợp lệ"),
-            @ApiResponse(responseCode = "500", description = "Lỗi xử lý báo cáo")
+        @ApiResponse(
+                responseCode = "200",
+                description = "Xuất thành công",
+                content =
+                        @Content(
+                                array =
+                                        @ArraySchema(
+                                                schema =
+                                                        @Schema(
+                                                            implementation =
+                                                                InventoryBalanceReportRow
+                                                            .class)))),
+                                                            @ApiResponse(responseCode = "400", description = "Tham số lọc không hợp lệ"),
+                                                            @ApiResponse(responseCode = "500", description = "Lỗi xử lý báo cáo")
     })
-    public ResponseEntity<?> export(@Parameter(description = "ID công ty", required = true, example = "8399534749773824") @RequestHeader(name = "cid") Long cid,
-            @Parameter(description = "Người thực hiện", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, description = "Bộ lọc kỳ, hàng hóa, kho và nhóm hàng")
-            @Valid @RequestBody(required = false) InventoryBalanceReportRequest request) {
+    public ResponseEntity<?> export(
+            @Parameter(description = "ID công ty", required = true, example = "8399534749773824")
+                    @RequestHeader(name = "cid")
+                    Long cid,
+            @Parameter(description = "Người thực hiện", example = "system")
+                    @RequestHeader(name = "uid", defaultValue = "system")
+                    String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                            required = false,
+                            description = "Bộ lọc kỳ, hàng hóa, kho và nhóm hàng")
+                    @Valid
+                    @RequestBody(required = false)
+                    InventoryBalanceReportRequest request) {
         try {
-            return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(
+                    service.export(RequestContext.of(cid, uid), request));
         } catch (Exception exception) {
             return ResponseUtils.handlerException(exception);
         }

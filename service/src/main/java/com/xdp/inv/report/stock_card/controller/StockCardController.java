@@ -23,14 +23,16 @@ public class StockCardController {
 
     @PostMapping("/stock-card")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Thẻ kho: tồn đầu từ closingAmount tháng liền trước + chi tiết từng giao dịch")
+    @Operation(
+            summary =
+                    "Thẻ kho: tồn đầu từ closingAmount tháng liền trước + chi tiết từng giao dịch")
     public ResponseEntity<?> stockCard(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Valid @RequestBody(required = false) StockCardRequest request
-    ) {
+            @Valid @RequestBody(required = false) StockCardRequest request) {
         try {
-            return ResponseUtils.handlerSuccess(service.search(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(
+                    service.search(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -14,11 +14,17 @@ import java.util.List;
 public class InventoryMovementSiteRequest {
 
     @NotNull
-    @Schema(description = "Thời điểm bắt đầu kỳ (inclusive)", example = "2026-01-01T00:00:00+07:00", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(
+        description = "Thời điểm bắt đầu kỳ (inclusive)",
+        example = "2026-01-01T00:00:00+07:00",
+        requiredMode = Schema.RequiredMode.REQUIRED)
     private Instant fromDate;
 
     @NotNull
-    @Schema(description = "Thời điểm kết thúc kỳ (exclusive)", example = "2026-02-01T00:00:00+07:00", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(
+        description = "Thời điểm kết thúc kỳ (exclusive)",
+        example = "2026-02-01T00:00:00+07:00",
+        requiredMode = Schema.RequiredMode.REQUIRED)
     private Instant toDate;
 
     @Schema(description = "Danh sách mã site cần lọc (bỏ trống = tất cả)")

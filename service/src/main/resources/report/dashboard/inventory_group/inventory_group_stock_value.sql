@@ -18,99 +18,116 @@
 -- Chỉ bucket cấp kho; không nhập lô/vị trí cấp dưới. Không làm tròn tiền trong SQL.
 -- Sắp xếp giá trị giảm dần, cùng giá trị theo ID nhóm; tối đa 10000 nhóm.
 WITH stock AS (
-    SELECT iw.company_id, iw.site_id, iw.warehouse_id, iw.item_id,
-           COALESCE(iw.unit, i.unit) AS unit, i.goods_group_id,
-           UPPER(i.pricing_method) AS pricing_method,
-           i.last_cost, i.standard_cost,
-           SUM(COALESCE(iw.on_hand, 0)) AS inventory_quantity
+    SELECT
+        iw.company_id,
+        iw.site_id,
+        iw.warehouse_id,
+        iw.item_id,
+        COALESCE(iw.unit, i.unit) AS unit,
+        i.goods_group_id,
+        UPPER(i.pricing_method) AS pricing_method,
+        i.last_cost,
+        i.standard_cost,
+        SUM(COALESCE(iw.on_hand, 0)) AS inventory_quantity
     FROM scm_inv_service.item_warehouse iw
     JOIN scm_inv_service.warehouse w
-      ON w.company_id = iw.company_id AND w.id = iw.warehouse_id
+        ON w.company_id = iw.company_id AND w.id = iw.warehouse_id
     JOIN scm_inv_service.item i
-      ON i.company_id = iw.company_id AND i.id = iw.item_id
+        ON i.company_id = iw.company_id AND i.id = iw.item_id
     JOIN scm_inv_service.site st
-      ON st.company_id = iw.company_id AND st.id = iw.site_id
+        ON st.company_id = iw.company_id AND st.id = iw.site_id
     LEFT JOIN scm_inv_service.category gt
-      ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
+        ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
     LEFT JOIN scm_inv_service.category gfilter
-      ON gfilter.company_id = i.company_id AND gfilter.id = i.goods_group_id
-     AND gfilter.type = 'goods-group'
+        ON gfilter.company_id = i.company_id AND gfilter.id = i.goods_group_id
+        AND gfilter.type = 'goods-group'
     WHERE iw.company_id = :companyId
-      AND iw.status = 1
-      AND iw.location_id IS NULL
-      AND (NULLIF(BTRIM(CAST(:type AS text)), '') IS NULL
-           OR gt.code ILIKE '%' || :type || '%' OR gt.name ILIKE '%' || :type || '%'
-           OR gfilter.code ILIKE '%' || :type || '%' OR gfilter.name ILIKE '%' || :type || '%')
-      AND (NULLIF(BTRIM(CAST(:warehouse AS text)), '') IS NULL
-           OR w.code ILIKE '%' || :warehouse || '%' OR w.name ILIKE '%' || :warehouse || '%')
-      AND (NULLIF(BTRIM(CAST(:site AS text)), '') IS NULL
-           OR st.code ILIKE '%' || :site || '%' OR st.name ILIKE '%' || :site || '%')
-      AND i.name IS NOT NULL
+        AND iw.status = 1
+        AND iw.location_id IS NULL
+        AND (NULLIF(BTRIM(CAST(:type AS text)), '') IS NULL
+            OR gt.code ILIKE '%' || :type || '%' OR gt.name ILIKE '%' || :type || '%'
+            OR gfilter.code ILIKE '%' || :type || '%' OR gfilter.name ILIKE '%' || :type || '%')
+        AND (NULLIF(BTRIM(CAST(:warehouse AS text)), '') IS NULL
+            OR w.code ILIKE '%' || :warehouse || '%' OR w.name ILIKE '%' || :warehouse || '%')
+        AND (NULLIF(BTRIM(CAST(:site AS text)), '') IS NULL
+            OR st.code ILIKE '%' || :site || '%' OR st.name ILIKE '%' || :site || '%')
+        AND i.name IS NOT NULL
     GROUP BY iw.company_id, iw.site_id, iw.warehouse_id, iw.item_id,
-             COALESCE(iw.unit, i.unit), i.goods_group_id,
-             i.pricing_method, i.last_cost, i.standard_cost
+    COALESCE(iw.unit, i.unit), i.goods_group_id,
+    i.pricing_method, i.last_cost, i.standard_cost
 ),
 lot_valuation AS (
-    SELECT s.company_id, s.site_id, s.warehouse_id, s.item_id, s.unit,
-           SUM(l.available * CASE
-               WHEN s.pricing_method = 'STANDARD_COST' THEN COALESCE(
-                   (SELECT lt.standard_cost
+    SELECT
+        s.company_id,
+        s.site_id,
+        s.warehouse_id,
+        s.item_id,
+        s.unit,
+        SUM(l.available * CASE
+                WHEN s.pricing_method = 'STANDARD_COST' THEN COALESCE(
+                (SELECT lt.standard_cost
                     FROM scm_inv_service.lot_transaction lt
                     JOIN scm_inv_service.inv_header ih
-                      ON ih.company_id = lt.company_id AND ih.id = lt.inv_header_id
+                        ON ih.company_id = lt.company_id AND ih.id = lt.inv_header_id
                     WHERE lt.company_id = l.company_id AND lt.lot_id = l.id
-                      AND lt.standard_cost > 0 AND ih.status = 1
+                        AND lt.standard_cost > 0 AND ih.status = 1
                     ORDER BY lt.create_date, lt.id
                     LIMIT 1),
-                   tx.standard_cost, s.standard_cost, 0)
-               ELSE COALESCE(l.unit_cost, 0)
-           END) AS inventory_value
+                tx.standard_cost, s.standard_cost, 0)
+                ELSE COALESCE(l.unit_cost, 0)
+            END) AS inventory_value
     FROM stock s
     JOIN scm_inv_service.lot_master l
-      ON l.company_id = s.company_id AND l.site_id = s.site_id
-     AND l.warehouse_id = s.warehouse_id AND l.item_id = s.item_id
-     AND COALESCE(l.unit, s.unit) IS NOT DISTINCT FROM s.unit
+        ON l.company_id = s.company_id AND l.site_id = s.site_id
+        AND l.warehouse_id = s.warehouse_id AND l.item_id = s.item_id
+        AND COALESCE(l.unit, s.unit) IS NOT DISTINCT FROM s.unit
     LEFT JOIN scm_inv_service.inv_transaction tx
-      ON tx.company_id = l.company_id AND tx.id = l.inv_transaction_id
+        ON tx.company_id = l.company_id AND tx.id = l.inv_transaction_id
     WHERE l.status = 1 AND l.location_id IS NULL AND l.available > 0
-      AND s.pricing_method NOT IN ('NO_COST', 'MOVING_AVERAGE', 'AVERAGE_PERIOD')
+        AND s.pricing_method NOT IN ('NO_COST', 'MOVING_AVERAGE', 'AVERAGE_PERIOD')
     GROUP BY s.company_id, s.site_id, s.warehouse_id, s.item_id, s.unit
 ),
 valued_stock AS (
-    SELECT s.company_id, s.site_id, s.warehouse_id, s.item_id, s.unit,
-           s.goods_group_id,
-           CASE
-               WHEN s.pricing_method = 'NO_COST' THEN 0
-               WHEN s.pricing_method IN ('MOVING_AVERAGE', 'AVERAGE_PERIOD')
-                   THEN s.inventory_quantity * COALESCE(
-                       site_cost.average_cost, company_cost.average_cost,
-                       s.last_cost, s.standard_cost, 0)
-               WHEN s.pricing_method = 'STANDARD_COST'
-                   THEN COALESCE(lv.inventory_value,
-                                 s.inventory_quantity * COALESCE(s.standard_cost, 0))
-               ELSE COALESCE(lv.inventory_value,
-                             s.inventory_quantity * COALESCE(s.last_cost, 0))
-           END AS inventory_value
+    SELECT
+        s.company_id,
+        s.site_id,
+        s.warehouse_id,
+        s.item_id,
+        s.unit,
+        s.goods_group_id,
+            CASE
+                WHEN s.pricing_method = 'NO_COST' THEN 0
+                WHEN s.pricing_method IN ('MOVING_AVERAGE', 'AVERAGE_PERIOD')
+                THEN s.inventory_quantity * COALESCE(
+            site_cost.average_cost, company_cost.average_cost,
+            s.last_cost, s.standard_cost, 0)
+                WHEN s.pricing_method = 'STANDARD_COST'
+                THEN COALESCE(lv.inventory_value,
+            s.inventory_quantity * COALESCE(s.standard_cost, 0))
+                ELSE COALESCE(lv.inventory_value,
+            s.inventory_quantity * COALESCE(s.last_cost, 0))
+            END AS inventory_value
     FROM stock s
     LEFT JOIN lot_valuation lv
-      ON lv.company_id = s.company_id AND lv.site_id = s.site_id
-     AND lv.warehouse_id = s.warehouse_id AND lv.item_id = s.item_id
-     AND lv.unit IS NOT DISTINCT FROM s.unit
+        ON lv.company_id = s.company_id AND lv.site_id = s.site_id
+        AND lv.warehouse_id = s.warehouse_id AND lv.item_id = s.item_id
+        AND lv.unit IS NOT DISTINCT FROM s.unit
     LEFT JOIN scm_inv_service.item_site site_cost
-      ON site_cost.company_id = s.company_id AND site_cost.site_id = s.site_id
-     AND site_cost.item_id = s.item_id AND site_cost.status = 1
-     AND COALESCE(site_cost.unit, s.unit) IS NOT DISTINCT FROM s.unit
+        ON site_cost.company_id = s.company_id AND site_cost.site_id = s.site_id
+        AND site_cost.item_id = s.item_id AND site_cost.status = 1
+        AND COALESCE(site_cost.unit, s.unit) IS NOT DISTINCT FROM s.unit
     LEFT JOIN scm_inv_service.item_site company_cost
-      ON company_cost.company_id = s.company_id AND company_cost.site_id = 0
-     AND company_cost.item_id = s.item_id AND company_cost.status = 1
-     AND COALESCE(company_cost.unit, s.unit) IS NOT DISTINCT FROM s.unit
+        ON company_cost.company_id = s.company_id AND company_cost.site_id = 0
+        AND company_cost.item_id = s.item_id AND company_cost.status = 1
+        AND COALESCE(company_cost.unit, s.unit) IS NOT DISTINCT FROM s.unit
 )
-SELECT gg.name AS "group",
-       SUM(v.inventory_value) AS "Giá trị tồn kho"
+SELECT
+    gg.name AS "group",
+    SUM(v.inventory_value) AS "Giá trị tồn kho"
 FROM valued_stock v
 LEFT JOIN scm_inv_service.category gg
-  ON gg.company_id = v.company_id AND gg.id = v.goods_group_id
- AND gg.type = 'goods-group'
+    ON gg.company_id = v.company_id AND gg.id = v.goods_group_id
+    AND gg.type = 'goods-group'
 GROUP BY v.goods_group_id, gg.name
 ORDER BY "Giá trị tồn kho" DESC, v.goods_group_id
 LIMIT 10000;
