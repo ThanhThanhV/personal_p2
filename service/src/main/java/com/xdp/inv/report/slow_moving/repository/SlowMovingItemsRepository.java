@@ -15,6 +15,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+// Chậm luân chuyển: checkpoint trước tháng + replay giao dịch theo hàng+unit; bỏ TRANSFER.
+// Nhập tiền nguồn, xuất bình quân đang chạy; ADJ-OUT/GI-RET giữ tiền cố định.
+// Ví dụ còn 5 cái; GI/GI-SO hợp lệ gần nhất cách ngày báo cáo 45 ngày, ngưỡng=30: chọn hàng này.
+// Nếu cách 20 ngày thì không chọn; chưa từng GI/GI-SO và còn tồn thì chọn với NEVER_ISSUED.
+// ADJ-OUT/TRANSFER phát sinh hôm qua không thay mốc GI/GI-SO, nên hàng vẫn có thể chậm 45 ngày.
+// Chưa xuất cũng được chọn; sort tiền giảm rồi phân trang; lượng 0 chỉ reset giá, không reset tiền.
 @Repository
 @RequiredArgsConstructor
 public class SlowMovingItemsRepository {
@@ -24,6 +30,7 @@ public class SlowMovingItemsRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
 
+    // Chọn checkpoint closed theo ràng buộc tháng của báo cáo; không thay bằng số dư kho hiện tại.
     public LocalDate latestClosedCheckpoint(Long companyId, LocalDate beforeMonth) {
         String sql =
                 "SELECT MAX(month_date) FROM %s.warehouse_monthly_summary ".formatted(schema)
@@ -36,6 +43,8 @@ public class SlowMovingItemsRepository {
                 LocalDate.class);
     }
 
+    // Cộng số dư closed đúng checkpoint theo hàng+unit qua các site/kho; đây là nền trước khi replay phát
+    // sinh.
     public List<Checkpoint> checkpoints(
             Long companyId, LocalDate month, List<Long> itemIds, List<String> units) {
         String sql =
@@ -72,6 +81,8 @@ public class SlowMovingItemsRepository {
                         ));
     }
 
+    // Đọc phát sinh đã duyệt từ checkpoint tới ngày báo cáo, giữ thứ tự thời gian để service replay bình
+    // quân; quy đổi unit chuẩn trước cộng số lượng.
     public List<Movement> movements(
             Long companyId,
             Instant fromInclusive,
@@ -153,6 +164,8 @@ public class SlowMovingItemsRepository {
                         ));
     }
 
+    // Tra lần xuất GI/GI-SO cuối tính tới ngày báo cáo, loại giao dịch hủy và bản gốc đã có chứng từ hủy;
+    // không dùng ADJ-OUT/TRANSFER làm mốc chậm luân chuyển.
     public List<LastOutbound> lastOutbounds(
             Long companyId, Instant toExclusive, List<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();

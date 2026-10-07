@@ -1,5 +1,46 @@
--- Cảnh báo tồn tại một ngày: checkpoint tháng gần nhất + biến động sau checkpoint.
--- Lọc cảnh báo, tính tổng và phân trang đều thực hiện tại PostgreSQL.
+-- BÁO CÁO CẢNH BÁO TỒN MIN/MAX
+--
+-- CÁCH ĐỌC BÁO CÁO NÀY
+-- Bạn dùng báo cáo để tìm hàng đang ít hơn mức tối thiểu hoặc nhiều hơn mức tối đa đã đặt trên Item.
+-- min_on_hand là mức tối thiểu; max_on_hand là mức tối đa; hai số này là lượng, không phải đơn giá.
+-- Nhà máy (site) có các kho; query cộng kho bạn chọn về cùng hàng+đơn vị rồi mới so ngưỡng.
+-- Checkpoint là số chốt trước khoảng phát sinh; delta là phần tăng trừ phần giảm sau số chốt.
+-- Ví dụ chốt 10 cái, tăng 4 cái, giảm 6 cái → tồn tại ngày xem=10+4-6=8 cái.
+-- Tồn đầu 10 là số dư một mốc; 4/6 là phát sinh trong khoảng; không cộng mọi on_hand của history.
+-- asOf là đầu ngày sau ngày xem do Java dựng; SQL lấy deltaStart ≤ trans_date < asOf.
+-- Ví dụ xem hết 07/10: lấy trước 00:00 ngày 08/10, không lấy giao dịch đúng mốc ngày 08/10.
+-- Unit là đơn vị tính của Item; conversion.rate là hệ số đổi lượng history về đơn vị đó.
+-- Ví dụ 1 thùng=12 cái: tăng 2 thùng → 2×12=24 cái, rồi mới cộng với số tồn đang tính bằng cái.
+-- Chỉ có tỷ lệ ngược 1 cái=1/12 thùng → dùng 1/(1/12)=12 cái/thùng; thiếu tỷ lệ hiện dùng 1.
+-- Fallback là giá/hệ số thay thế khi nguồn ưu tiên NULL; không có nghĩa dữ liệu thiếu đã được xác minh đúng.
+-- Ví dụ min=10 cái, max=50 cái: tồn 8 thiếu; tồn 10/50 không cảnh báo; tồn 55 vượt.
+-- min hoặc max NULL là chưa đặt ngưỡng đó; vẫn kiểm tra ngưỡng còn lại nếu được đặt.
+-- Query trả quantity/minimum_quantity/maximum_quantity, không có cột lượng phải mua hoặc phải xuất bớt.
+-- Ví dụ quantity=8 và min=10: 10-8=2 cái chỉ minh họa thiếu, không phải một lệnh mua tự động.
+-- Giá trị tiền là chỉ tiêu kèm theo; quyết định cảnh báo dùng lượng so ngưỡng, không so tiền.
+-- Bộ lọc chỉ kho A có thể cảnh báo khác chọn A+B; đây là thay đổi phạm vi tổng tồn được so.
+--
+-- companyId là công ty được phép xem; {schema} được repository thay bằng schema của datasource.
+-- Các khối tên AS (...) trong WITH là từng bước tính (CTE), không phải bảng dữ liệu cần tạo thêm.
+-- NULL nghĩa là chưa có giá trị; 0 là một giá trị đã có. COALESCE chọn giá trị đầu tiên khác NULL.
+--
+-- LUỒNG KỸ THUẬT VÀ VÍ DỤ ĐỐI CHIẾU
+-- Ví dụ dùng số giả lập: lượng tính bằng cái, tiền bằng đồng, đơn giá đồng/cái; cùng đơn vị mới cộng lượng.
+-- Mục đích: nhận diện thiếu/vượt ngưỡng Item theo tổng các kho được chọn của một hàng+unit.
+-- Đầu vào: companyId, checkpointMonth, deltaStart, asOf và filter/page; Java bắt buộc toDate và checkpoint closed phù
+-- hợp.
+-- Nguồn: warehouse_monthly_summary, lượng item_warehouse_history, tiền lot_history/giá site; min_on_hand/max_on_hand
+-- trên Item.
+-- Luồng 1: selected_sites/selected_warehouses/filtered_items chọn phạm vi; checkpoint lấy số chốt đầu delta.
+-- Luồng 2: quantity_delta cộng lượng tăng-trừ giảm; lot_amount_delta/latest_average lấy tiền/giá tới hết ngày xem.
+-- Luồng 3: valued_buckets định giá checkpoint+delta; item_totals cộng kho về hàng+unit trước xét ngưỡng.
+-- Luồng 4: alerts giữ quantity<min hoặc quantity>max; numbered tính total/tổng tiền/lượng trước LIMIT/OFFSET.
+-- Ví dụ cùng hàng/unit: min=10 cái, max=50 cái (ngưỡng Item); tồn cuối A=3 cái, B=5 cái từ checkpoint+delta.
+-- Chọn A+B: tổng quantity=3+5=8 cái; 8<10 nên cảnh báo thiếu, chênh minh họa=10-8=2 cái.
+-- 3 và 5 là tồn từng kho, không phải lượng nhập kỳ; 2 là khoảng thiếu tới min, không phải đơn giá/tiền.
+-- Tồn đúng 10 hoặc 50 cái không cảnh báo; 55 cái vượt max 50 thì chênh minh họa 5 cái. Query trả lượng và ngưỡng.
+-- Lượng quy đổi thiếu rate hiện fallback 1; tiền bình quân=quantity×giá site mới nhất, NO_COST=0, nhánh khác xem CTE.
+
 WITH selected_sites AS (
     SELECT s.id
     FROM {schema}.site s
@@ -7,6 +48,7 @@ WITH selected_sites AS (
         AND (-1 IN (:siteIds) OR s.id IN (:siteIds))
         AND ('#' IN (:siteCodes) OR UPPER(s.code) IN (:siteCodes))
 ),
+    -- Giới hạn các kho thuộc site được chọn trước khi lấy checkpoint/history.
     selected_warehouses AS (
     SELECT
         w.id,
@@ -17,6 +59,7 @@ WITH selected_sites AS (
         AND (-1 IN (:warehouseIds) OR w.id IN (:warehouseIds))
         AND ('#' IN (:warehouseCodes) OR UPPER(w.code) IN (:warehouseCodes))
     ),
+    -- Hàng active và ngưỡng min/max trên Item; unit chuẩn dùng cho cộng số lượng.
     filtered_items AS (
     SELECT
         i.id,
@@ -38,6 +81,9 @@ WITH selected_sites AS (
         AND ('#' IN (:goodsGroupCodes) OR UPPER(gg.code) IN (:goodsGroupCodes))
         AND ('#' IN (:units) OR UPPER(i.unit) IN (:units))
     ),
+    -- Cộng closing của tháng đã chốt theo kho+hàng+unit, làm cơ sở trước deltaStart.
+    -- closing_qty là lượng cuối tháng chốt và là lượng đầu để cộng delta, không phải lượng nhập.
+    -- closing_amount là tiền tồn đã chốt, không phải đơn giá. Chỉ lấy đúng checkpointMonth, closed=true.
     checkpoint AS (
     SELECT
         s.site_id,
@@ -52,6 +98,10 @@ WITH selected_sites AS (
     WHERE s.company_id = :companyId AND s.month_date = :checkpointMonth AND s.closed = TRUE
     GROUP BY s.site_id, s.warehouse_id, s.item_id, i.unit
     ),
+    -- Cộng INCREASE trừ DECREASE sau checkpoint. Quy đổi trực tiếp, nghịch đảo, thiếu rate hiện fallback 1.
+    -- Ví dụ lịch sử tăng 2 thùng và giảm 3 cái, 1 thùng=12 cái: delta=2×12-3=21 cái.
+    -- ABS lấy độ lớn của lượng; dấu tăng/giảm do command quyết định, tránh số nguồn âm đảo dấu hai lần.
+    -- Tỷ lệ trực tiếp được ưu tiên, rồi tỷ lệ ngược; chỉ chọn tỷ lệ active có rate>0.
     quantity_delta AS (
     SELECT
         h.site_id,
@@ -97,6 +147,7 @@ WITH selected_sites AS (
         AND h.trans_date >= :deltaStart AND h.trans_date < :asOf
     GROUP BY h.site_id, h.warehouse_id, h.item_id, i.unit
     ),
+    -- Tiền history lô có dấu; STANDARD_COST dùng giá chuẩn lớp, không tiền thực chứng từ.
     lot_amount_delta AS (
     SELECT
         h.site_id,
@@ -136,6 +187,7 @@ WITH selected_sites AS (
         AND h.trans_date >= :deltaStart AND h.trans_date < :asOf
     GROUP BY h.site_id, h.warehouse_id, h.item_id, i.unit
     ),
+    -- Chọn giá bình quân cuối theo create_date trước asOf, đúng site; hỗ trợ giá công ty site=0.
     latest_average AS (
     SELECT
         DISTINCT ON (h.item_id, h.site_id)
@@ -147,6 +199,7 @@ WITH selected_sites AS (
     WHERE h.company_id = :companyId AND h.status = 1 AND h.create_date < :asOf
     ORDER BY h.item_id, h.site_id, h.create_date DESC, h.id DESC
     ),
+    -- Giữ key có checkpoint hoặc phát sinh lượng/tiền, tránh bỏ hàng chỉ có điều chỉnh giá trị.
     bucket_keys AS (
     SELECT
         site_id,
@@ -169,6 +222,13 @@ WITH selected_sites AS (
         unit
     FROM lot_amount_delta
     ),
+    -- Lượng = checkpoint+delta. Bình quân: lượng×giá mới nhất; NO_COST=0; các nhánh còn lại cộng tiền
+    -- history.
+    -- Tiền bình quân=tổng lượng tại ngày xem×giá site gần nhất trước asOf;
+    -- thiếu giá site → giá company site_id=0 → Item.last_cost → Item.standard_cost → 0; NO_COST thì tiền 0.
+    -- Giá chuẩn/nhánh khác cộng tiền chốt+tiền lô phát sinh, thiếu tiền lô mới dùng lượng delta×giá fallback.
+    -- Ví dụ chốt 10 cái/100 đồng, delta -2 cái, giá bình quân ngày xem 14 đồng/cái: lượng 8, tiền 8×14=112 đồng.
+    -- 112 là định giá lại lượng còn theo giá ngày xem, không bắt buộc bằng tiền chốt 100 trừ 2×14.
     valued_buckets AS (
     SELECT
         key.item_id,
@@ -202,6 +262,7 @@ WITH selected_sites AS (
     LEFT JOIN latest_average site_avg ON site_avg.item_id = key.item_id AND site_avg.site_id = key.site_id
     LEFT JOIN latest_average company_avg ON company_avg.item_id = key.item_id AND company_avg.site_id = 0
     ),
+    -- Cộng kho được chọn về hàng+unit trước so ngưỡng Item; không so min/max từng kho riêng.
     item_totals AS (
     SELECT
         item_id,
@@ -215,12 +276,20 @@ WITH selected_sites AS (
     FROM valued_buckets
     GROUP BY item_id, item_code, item_name, unit
     ),
+    -- Chỉ thiếu dưới min hoặc vượt max; bằng ngưỡng không cảnh báo.
+    -- Ví dụ kho A còn 3 cái, B còn 5 cái, min=10: chọn A+B → 8 cái thiếu 2; chọn A → 3 cái thiếu 7.
+    -- Ngưỡng so trên tổng kho đã chọn, không tự kiểm tra riêng từng kho trong cùng kết quả.
     alerts AS (
     SELECT *
     FROM item_totals
     WHERE (minimum_quantity IS NOT NULL AND quantity < minimum_quantity)
         OR (maximum_quantity IS NOT NULL AND quantity > maximum_quantity)
     ),
+    -- Tính số thứ tự và window total trên toàn tập cảnh báo trước LIMIT/OFFSET.
+    -- total_elements là số hàng cảnh báo; total_quantity/amount là tổng toàn tập cảnh báo trước cắt trang.
+    -- Ví dụ 23 hàng cảnh báo, limit=10/offset=10: trang có tối đa 10 dòng nhưng total_elements vẫn 23.
+    -- Window total nằm trên dòng dữ liệu; trang vượt dữ liệu sẽ không có dòng mang total.
+    -- Tổng lượng nhiều hàng khác unit hiện vẫn là tổng số học, không tự đổi kg và cái thành một đơn vị.
     numbered AS (
     SELECT
         ROW_NUMBER() OVER (ORDER BY UPPER(item_code), item_id, UPPER(unit)) row_no,

@@ -39,6 +39,11 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+// Kho tháng: chỉ warehouse_monthly_summary closed, không nối realtime; unit luôn là khóa gom.
+// Có MONTH trả từng tháng; bỏ MONTH lấy đầu tháng đầu, cộng nhập/xuất, lấy cuối tháng cuối.
+// Ví dụ cùng nhóm/unit: tháng 8 đầu 100, nhập 20, xuất 10, cuối 110; tháng 9 đầu 110, nhập 5, xuất 30, cuối 85.
+// Bỏ MONTH: đầu=100, nhập=20+5=25, xuất=10+30=40, cuối=85; kiểm tra 100+25-40=85.
+// Giữ MONTH trả hai dòng riêng; không cộng đầu 100+110 hay cuối 110+85 thành số dư của cả kỳ.
 @Service
 @RequiredArgsConstructor
 public class WarehouseMonthlyReportService {
@@ -56,6 +61,8 @@ public class WarehouseMonthlyReportService {
     private final UnitSharedService unitSharedService;
     private final ReportScalePolicy scalePolicy;
 
+    // Chuẩn hóa tháng và groupBy, mặc định tháng closed gần nhất; SQL gom checkpoint và paging. Total lấy từ
+    // window count của SQL; Java ánh xạ và bổ sung tên đơn vị theo scale công ty.
     public Page<WarehouseMonthlyReportRow> search(
             RequestContext context, WarehouseMonthlyReportSearch request, Pageable pageable) {
         Long cid = context.getCompanyId();
@@ -117,6 +124,7 @@ public class WarehouseMonthlyReportService {
         return new PageImpl<>(rows, pageable, total);
     }
 
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
     public List<WarehouseMonthlyReportRow> export(
             RequestContext context, WarehouseMonthlyReportSearch request) {
         return search(context, request, Pageable.unpaged()).getContent();
@@ -387,7 +395,7 @@ public class WarehouseMonthlyReportService {
                 .toList();
     }
 
-    /* Danh sách giả giữ cho mệnh đề IN luôn hợp lệ khi bộ lọc tương ứng được tắt. */
+    // Danh sách giả giữ cho mệnh đề IN luôn hợp lệ khi bộ lọc tương ứng được tắt.
     private List<Long> valuesOrSentinel(List<Long> values) {
         return values.isEmpty() ? EMPTY_ID_FILTER : values;
     }

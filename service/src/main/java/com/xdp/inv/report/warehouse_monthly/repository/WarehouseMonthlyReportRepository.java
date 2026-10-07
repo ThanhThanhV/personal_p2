@@ -16,7 +16,11 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Custom repository của báo cáo monthly; SQL nằm cạnh report trong classpath để dễ tìm/copy/EXPLAIN. */
+// Kho tháng: chỉ warehouse_monthly_summary closed, không nối realtime; unit luôn là khóa gom.
+// Có MONTH trả từng tháng; bỏ MONTH lấy đầu tháng đầu, cộng nhập/xuất, lấy cuối tháng cuối.
+// Ví dụ cùng nhóm/unit: tháng 8 đầu 100, nhập 20, xuất 10, cuối 110; tháng 9 đầu 110, nhập 5, xuất 30, cuối 85.
+// Bỏ MONTH: đầu=100, nhập=20+5=25, xuất=10+30=40, cuối=85; kiểm tra 100+25-40=85.
+// Giữ MONTH trả hai dòng riêng; không cộng đầu 100+110 hay cuối 110+85 thành số dư của cả kỳ.
 @Repository
 @RequiredArgsConstructor
 public class WarehouseMonthlyReportRepository {
@@ -30,6 +34,8 @@ public class WarehouseMonthlyReportRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
+    // Thực thi SQL và ánh xạ kết quả. Nguồn dữ liệu, công thức và thứ tự gom/lọc được mô tả ở đầu class và
+    // file SQL tương ứng.
     public List<Row> search(
             Long cid,
             LocalDate fromMonth,
@@ -59,6 +65,8 @@ public class WarehouseMonthlyReportRepository {
                 REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
     }
 
+    // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
+    // thêm tại bước mapping.
     private Row mapRow(ResultSet rs, int rowNum) throws SQLException {
         java.sql.Date monthDate = rs.getDate("month_date");
         return new Row(

@@ -1,5 +1,47 @@
--- Báo cáo checkpoint nhập-xuất-tồn theo tháng V2.
--- Thay {schema} khi copy chạy trực tiếp; các giá trị còn lại là named parameters của repository.
+-- BÁO CÁO TỔNG HỢP KHO THEO THÁNG ĐÃ CHỐT
+--
+-- CÁCH ĐỌC BÁO CÁO NÀY
+-- Bạn dùng báo cáo để xem số nhập–xuất–tồn của các tháng đã chốt, theo cách gom bạn chọn.
+-- Checkpoint là bảng số liệu đã chốt tháng; closed=true mới được đọc, không tính lại chứng từ ở đây.
+-- opening=đầu tháng, import=nhập trong tháng, export=xuất trong tháng, closing=cuối tháng.
+-- qty là số lượng; amount là số tiền; unit là đơn vị lượng, không phải đơn vị tiền.
+-- Ví dụ opening_qty=100 cái khác opening_amount=1.000 đồng: không cộng 100 với 1.000.
+-- groupBy là các chiều muốn giữ: MONTH=tháng, SITE=nhà máy, WAREHOUSE=kho, LOCATION=vị trí, ITEM=hàng.
+-- Ví dụ giữ ITEM+WAREHOUSE thì cùng hàng nhưng khác kho vẫn là hai nhóm; bỏ WAREHOUSE thì cộng các kho.
+-- Dù bỏ ITEM khỏi nhóm, SQL vẫn tách unit; không gộp lượng cái và kg vào một dòng cùng đơn vị.
+-- Có MONTH: trả riêng từng tháng; không có MONTH: trả tổng hợp cả khoảng tháng.
+-- Khi bỏ MONTH, đầu lấy tháng đầu có dữ liệu trong nhóm; cuối lấy tháng cuối có dữ liệu trong nhóm.
+-- Nếu chọn tháng 8–10 mà nhóm chỉ có dữ liệu tháng 9, đầu/cuối là tháng 9, không tự tạo chốt tháng 8/10.
+-- Ví dụ giá cuối: closing_amount=850 đồng, closing_qty=85 cái → average_cost=850/85=10 đồng/cái.
+-- 850 là tiền của toàn lượng còn, 85 là lượng còn; 10 là giá mỗi cái, không phải tiền của cả kho.
+-- closing_qty=0 thì average_cost=0 theo query; không thực hiện phép chia cho 0.
+-- limit/offset cắt dòng tổng hợp sau groupBy; total_rows đếm dòng tổng hợp, không đếm phiếu nhập/xuất.
+-- Chốt sai hoặc thiếu thì báo cáo đọc sai/thiếu tương ứng; xem báo cáo không tự sửa hay rebuild số chốt.
+--
+-- companyId là công ty được phép xem; {schema} được repository thay bằng schema của datasource.
+-- Các khối tên AS (...) trong WITH là từng bước tính (CTE), không phải bảng dữ liệu cần tạo thêm.
+-- NULL nghĩa là chưa có giá trị; 0 là một giá trị đã có. COALESCE chọn giá trị đầu tiên khác NULL.
+--
+-- LUỒNG KỸ THUẬT VÀ VÍ DỤ ĐỐI CHIẾU
+-- Ví dụ dùng số giả lập: lượng tính bằng cái, tiền bằng đồng, đơn giá đồng/cái; cùng đơn vị mới cộng lượng.
+-- Mục đích: đọc checkpoint đã closed, gom theo groupBy; không tính phát sinh realtime hay tự rebuild số chốt.
+-- Đầu vào: companyId, fromMonth/toMonth, groupBy, filter và limit/offset; Java chọn tháng closed mới nhất nếu thiếu
+-- kỳ.
+-- Nguồn: warehouse_monthly_summary (các cột opening/import/export/closing qty/amount) và master data.
+-- Luồng 1: monthly_group lọc tháng closed và cộng trong tháng theo dimensions; unit luôn thuộc khóa gom.
+-- Luồng 2: report_rows giữ MONTH thì từng tháng; bỏ MONTH lấy đầu tháng đầu, cộng nhập/xuất, lấy cuối tháng cuối có
+-- dữ liệu.
+-- Luồng 3: SELECT tính giá cuối=closing_amount/closing_qty (lượng 0 giá 0), total trước paging; Java bổ sung
+-- tên/scale.
+-- Ví dụ cùng hàng/unit: tháng 8 đầu 100 cái, nhập 20 cái, xuất 10 cái, cuối 100+20-10=110 cái.
+-- Tháng 9 đầu 110 cái, nhập 5 cái, xuất 30 cái, cuối 110+5-30=85 cái; các số này đều là số lượng.
+-- Bỏ MONTH: đầu=100 cái, nhập=20+5=25 cái, xuất=10+30=40 cái, cuối=85 cái; kiểm tra 100+25-40=85.
+-- 100 là đầu tháng đầu; 85 là cuối tháng cuối. Không cộng số dư 100+110 hoặc 110+85 như cộng phát sinh.
+-- Tiền đầu/cuối chọn tương tự từ cột amount; tiền nhập/xuất cộng cả kỳ. Giữ MONTH trả riêng hai dòng.
+
+-- Bước này cộng các dòng chốt trong CÙNG tháng theo chiều được chọn; chưa cộng số dư qua nhiều tháng.
+-- Ví dụ cùng hàng/unit tháng 8: kho A cuối 30 cái, B cuối 80 cái; bỏ WAREHOUSE → cuối tháng 8 là 110 cái.
+-- Chỉ lấy month_date từ fromMonth đến toMonth và closed=true; chưa chốt thì không có số realtime thay thế.
 WITH monthly_group AS (
     SELECT
         s.month_date,
@@ -52,6 +94,12 @@ WITH monthly_group AS (
         AND (-1 IN (:itemIds) OR s.item_id IN (:itemIds))
     GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
 ),
+-- Có MONTH giữ từng tháng; bỏ MONTH lấy opening_qty/amount tháng đầu, cộng import/export, lấy closing tháng cuối.
+-- Số dư là tại một mốc, phát sinh là trong khoảng: chỉ cộng phát sinh; ví dụ đầu file giải thích 100/110/85 cái.
+-- Ví dụ tiền tháng 8: đầu 1.000, nhập 200, xuất 100, cuối 1.100 đồng;
+-- tháng 9: đầu 1.100, nhập 50, xuất 300, cuối 850 đồng.
+-- Bỏ MONTH → đầu 1.000, nhập 200+50=250, xuất 100+300=400, cuối 850 đồng.
+-- Kiểm tra 1.000+250-400=850 đồng; không lấy đầu 1.000+1.100 hay cuối 1.100+850.
 report_rows AS (
     SELECT
             CASE WHEN 'MONTH' IN (:groupBy) THEN month_date END AS month_date,

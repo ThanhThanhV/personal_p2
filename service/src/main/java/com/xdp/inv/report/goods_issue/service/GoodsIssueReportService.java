@@ -16,6 +16,12 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
+// Bảng kê xuất: GI/ADJ-OUT/TRANSFER SOURCE; GI-RET chỉ khi includeReturns=true.
+// Phân trang phiếu trước, lấy đủ transaction/lô; gom tiền lô và hạch toán riêng.
+// Ví dụ lô xuất quantity=3, unit_cost=120, unit_cost_at_time=100; ba giá trị tiền khác nhau:
+// amount=3×120=360; inventoryAmount=3×100=300; costVarianceAmount=360-300=60.
+// DOCUMENT-CANCEL trả lượng -3, tiền -360/-300, chênh lệch -60; không cộng thêm 60 vào tiền 360.
+// LSX/ref từ transaction; adjustmentType nhận diện điều chỉnh giảm; đối soát sai số 0,000001.
 @Service
 @RequiredArgsConstructor
 public class GoodsIssueReportService {
@@ -23,6 +29,8 @@ public class GoodsIssueReportService {
     private static final int MAX_PAGE_SIZE = 50;
     private final GoodsIssueReportRepository repository;
 
+    // Kiểm tra company, kỳ và paging; chuẩn hóa loại xuất và includeReturns. Repository phân trang phiếu rồi
+    // trả đủ transaction/lô/tham chiếu và kết quả đối soát.
     @Transactional(readOnly = true)
     public GoodsIssueReportResponse search(
             RequestContext context, GoodsIssueReportRequest request, int page, int size) {
@@ -42,6 +50,7 @@ public class GoodsIssueReportService {
         );
     }
 
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
     @Transactional(readOnly = true)
     public List<GoodsIssueReportHeader> export(
             RequestContext context, GoodsIssueReportRequest request) {

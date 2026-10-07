@@ -16,6 +16,12 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
+// Bảng kê nhập: GR/ADJ-IN từ transaction; TRANSFER lấy TARGET và tra SOURCE cùng tenant/ref.
+// Chọn phiếu có dòng khớp → phân trang phiếu → trả đủ detail và gom hạch toán riêng.
+// Ví dụ phiếu nhập P có A: 2 cái/20 tiền và B: 3 cái/45 tiền; lọc hàng A vẫn lấy cả hai dòng P.
+// P có tổng lượng=2+3=5 cái, tổng tiền=20+45=65; size=1 nghĩa một phiếu, không phải một detail.
+// Nếu B là 3 kg: tổng lượng=null, mixedUnits=true; tổng tiền vẫn 65 (cùng đơn vị tiền).
+// LSX/ref lấy transaction nguồn; adjustmentType nhận diện điều chỉnh tăng kiểm kê.
 @Service
 @RequiredArgsConstructor
 public class GoodsReceiptReportService {
@@ -24,6 +30,8 @@ public class GoodsReceiptReportService {
     private static final int MAX_PAGE_SIZE = 50;
     private final GoodsReceiptReportRepository repository;
 
+    // Kiểm tra company, kỳ và paging; chuẩn hóa loại nhập GR/ADJ-IN/TRANSFER. Repository phân trang phiếu rồi
+    // trả đủ detail và đối soát; totalPages dựa số phiếu, không số dòng.
     @Transactional(readOnly = true)
     public GoodsReceiptReportResponse search(
             RequestContext context, GoodsReceiptReportRequest request, int page, int size) {
@@ -43,6 +51,7 @@ public class GoodsReceiptReportService {
         );
     }
 
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
     @Transactional(readOnly = true)
     public List<GoodsReceiptReportHeader> export(
             RequestContext context, GoodsReceiptReportRequest request) {

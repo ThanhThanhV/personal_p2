@@ -28,6 +28,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+// Tồn cuối: snapshot on_hand mới nhất tại asOf, không cộng các snapshot lịch sử.
+// Lấy đủ kho trong site để định giá site+hàng+unit; phân bổ xong mới lọc kho/phân trang.
+// Ví dụ một hàng dùng giá bình quân, cùng site/unit: kho A tồn 2 cái, B tồn 3 cái; tiền site=70.
+// WAC site=70/(2+3)=14/cái; phân bổ A=2×14=28, B=3×14=42; tổng tiền kho=70.
+// Lọc chỉ kho A vẫn định giá bằng cả A+B trước, nên A vẫn nhận 28, không nhận toàn bộ 70.
+// Giá chuẩn theo snapshot lô; dư làm tròn vào kho lượng khác 0 lớn nhất; không chấp nhận lượng âm.
 @Service
 @RequiredArgsConstructor
 public class ClosingInventoryReportService {
@@ -39,6 +45,8 @@ public class ClosingInventoryReportService {
     private final ClosingInventoryReportRepository repository;
     private final ReportScalePolicy scalePolicy;
 
+    // Xác định mốc snapshot, nạp đủ kho cùng site rồi phân bổ giá trị theo site+hàng+unit. Sau phân bổ mới
+    // làm tròn/lọc/sort/tính total và cắt trang, giữ giá không phụ thuộc filter kho.
     public ClosingInventoryReportResponse search(
             RequestContext context,
             ClosingInventoryReportRequest input,
@@ -54,8 +62,8 @@ public class ClosingInventoryReportService {
         if (periodEnd == null) return empty(null, normalizedPage, normalizedSize);
 
         ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
-        // Luôn lấy toàn bộ kho trước. Không đẩy bộ lọc kho xuống SQL vì giá vốn của một kho
-        // phải được tính từ số liệu của tất cả kho cùng nhà máy, mặt hàng và đơn vị tính.
+        // Luôn lấy toàn bộ kho trước. Không đẩy bộ lọc kho xuống SQL vì giá vốn của một kho phải được tính từ
+        // số liệu của tất cả kho cùng nhà máy, mặt hàng và đơn vị tính.
         List<Row> source =
                 repository
                         .findClosing(context.getCompanyId(), periodEnd.toExclusive(), request)
@@ -64,8 +72,8 @@ public class ClosingInventoryReportService {
                         .toList();
         List<ClosingInventoryReportRow> allocated = allocate(source, scale);
 
-        // Chỉ lọc theo nhà máy/kho/hàng hóa sau khi đã hoàn tất phân bổ giá trị toàn nhà máy.
-        // Nhờ vậy tìm riêng Kho A vẫn dùng đúng giá vốn có tính cả Kho B, Kho C liên quan.
+        // Chỉ lọc theo nhà máy/kho/hàng hóa sau khi đã hoàn tất phân bổ giá trị toàn nhà máy. Nhờ vậy tìm
+        // riêng Kho A vẫn dùng đúng giá vốn có tính cả Kho B, Kho C liên quan.
         List<ClosingInventoryReportRow> filtered =
                 allocated.stream()
                         .filter(row -> matches(row, request))
@@ -86,14 +94,17 @@ public class ClosingInventoryReportService {
         );
     }
 
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
     public List<ClosingInventoryReportRow> export(
             RequestContext context, ClosingInventoryReportRequest request) {
         return search(context, request, 0, Integer.MAX_VALUE).content();
     }
 
+    // Chọn mốc asOf theo thứ tự ưu tiên của request, chuyển ngày kết thúc sang cuối ngày Việt Nam; fromDate
+    // chỉ dùng kiểm tra kỳ.
     private PeriodEnd resolvePeriodEnd(Long cid, ClosingInventoryReportRequest request) {
-        // Báo cáo chỉ trả tồn cuối nên fromDate không tham gia công thức; trường này dùng để
-        // kiểm tra kỳ hợp lệ. Con số tồn được xác định tại thời điểm cuối của toDate.
+        // Báo cáo chỉ trả tồn cuối nên fromDate không tham gia công thức; trường này dùng để kiểm tra kỳ hợp
+        // lệ. Con số tồn được xác định tại thời điểm cuối của toDate.
         if (request.getFromDate() != null
                 && request.getToDate() != null
                 && request.getFromDate().isAfter(request.getToDate())) {
@@ -129,8 +140,8 @@ public class ClosingInventoryReportService {
     private List<ClosingInventoryReportRow> allocate(
             List<Row> rows, ReportScalePolicy.Scale scale) {
         List<ClosingInventoryReportRow> result = new ArrayList<>();
-        // Giá vốn được quản lý ở cấp nhà máy, vì vậy nhóm định giá bắt buộc là:
-        // site + item + unit. Không được đưa warehouse vào khóa nhóm này.
+        // Giá vốn được quản lý ở cấp nhà máy, vì vậy nhóm định giá bắt buộc là: site + item + unit. Không
+        // được đưa warehouse vào khóa nhóm này.
         rows.stream()
                 .collect(
                         Collectors.groupingBy(
@@ -142,6 +153,8 @@ public class ClosingInventoryReportService {
         return result;
     }
 
+    // Phân bổ cả nhóm site+hàng+unit trước filter kho. Làm tròn tiền từng kho rồi dồn phần dư vào kho có
+    // lượng khác 0 lớn nhất, giữ tổng tiền site; từ chối lượng âm.
     private void allocateGroup(
             List<Row> group,
             ReportScalePolicy.Scale scale,
@@ -178,14 +191,16 @@ public class ClosingInventoryReportService {
             pending.add(new Pending(row, amount));
         }
         if (average) {
-            // Công thức WAC theo nhà máy: giá trị kho = số lượng kho * giá bình quân nhà máy.
-            // Kho hết hàng luôn có giá trị 0, không giữ lại chênh lệch nhập - xuất riêng của kho.
+            // Công thức WAC theo nhà máy: giá trị kho = số lượng kho * giá bình quân nhà máy. Kho hết hàng
+            // luôn có giá trị 0, không giữ lại chênh lệch nhập - xuất riêng của kho.
             BigDecimal allocated =
                     pending.stream().map(Pending::amount).reduce(ZERO, BigDecimal::add);
+            // Ví dụ scale tiền=0, site 3 cái/100 tiền, ba kho mỗi kho 1 cái: làm tròn 33+33+33=99.
+            // Dư=100-99=1 được cộng vào một kho có lượng lớn nhất: tiền cuối 34+33+33=100 (đồng hạng chọn một kho).
             BigDecimal remainder = siteAmount.subtract(allocated);
 
-            // Làm tròn từng kho có thể sinh phần dư. Dồn phần dư vào kho còn tồn lớn nhất để:
-            // SUM(giá trị các kho) = giá trị nhà máy một cách tuyệt đối.
+            // Làm tròn từng kho có thể sinh phần dư. Dồn phần dư vào kho còn tồn lớn nhất để: SUM(giá trị các
+            // kho) = giá trị nhà máy một cách tuyệt đối.
             pending.stream()
                     .filter(value -> value.row().rawClosingQty().signum() > 0)
                     .max(Comparator.comparing(value -> value.row().rawClosingQty()))

@@ -23,6 +23,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+// Chậm luân chuyển: checkpoint trước tháng + replay giao dịch theo hàng+unit; bỏ TRANSFER.
+// Nhập tiền nguồn, xuất bình quân đang chạy; ADJ-OUT/GI-RET giữ tiền cố định.
+// Ví dụ còn 5 cái; GI/GI-SO hợp lệ gần nhất cách ngày báo cáo 45 ngày, ngưỡng=30: chọn hàng này.
+// Nếu cách 20 ngày thì không chọn; chưa từng GI/GI-SO và còn tồn thì chọn với NEVER_ISSUED.
+// ADJ-OUT/TRANSFER phát sinh hôm qua không thay mốc GI/GI-SO, nên hàng vẫn có thể chậm 45 ngày.
+// Chưa xuất cũng được chọn; sort tiền giảm rồi phân trang; lượng 0 chỉ reset giá, không reset tiền.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -33,6 +39,8 @@ public class SlowMovingItemsService {
     private final SlowMovingItemsRepository repository;
     private final ReportScalePolicy scalePolicy;
 
+    // Chọn checkpoint closed trước tháng, khởi tạo số dư rồi replay movement theo thời gian. Tra GI/GI-SO
+    // cuối, giữ hàng còn tồn và đủ ngày chậm/chưa xuất, sort tiền giảm dần rồi paging.
     public SlowMovingItemsResponse search(
             RequestContext context, SlowMovingItemsRequest request, int page, int size) {
         validate(context, request);
@@ -74,6 +82,7 @@ public class SlowMovingItemsService {
         );
     }
 
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
     public List<SlowMovingItemsRow> export(RequestContext context, SlowMovingItemsRequest request) {
         return search(context, request, 0, Integer.MAX_VALUE).content();
     }
@@ -118,6 +127,10 @@ public class SlowMovingItemsService {
         }
     }
 
+    // Replay theo thời gian: nhập cộng lượng/tiền nguồn, xuất thường trừ tiền theo bình quân đang chạy; ADJ-
+    // OUT/GI-RET lấy tiền cố định. Chuyển kho bỏ qua để không cộng hai phía.
+    // Ví dụ MOVING_AVERAGE: đầu 10 cái/100 tiền, nhập 10 cái giá 20 -> 20 cái/300 tiền, bình quân 15.
+    // GI thường xuất 5 dùng giá 15: giảm 75, còn 15 cái/225; ADJ-OUT 5 có storedAmount=60 thì giảm 60.
     private void applyMovement(InventoryState state, SlowMovingItemsRepository.Movement movement) {
         BigDecimal quantity = movement.quantity();
         boolean inbound = isInbound(movement);

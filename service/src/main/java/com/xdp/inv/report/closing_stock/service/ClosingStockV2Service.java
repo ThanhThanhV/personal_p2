@@ -28,6 +28,12 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+// /closing-stock: lượng checkpoint+gap+kỳ theo hàng+site; giá PricingPeriodBalance SITE tháng toDate.
+// Ví dụ /closing-stock: checkpoint 4 cái + gap 2 + kỳ nhập 1 - xuất 2 = cuối 5 cái.
+// Giá SITE tháng toDate=14/cái từ PricingPeriodBalance: tiền cuối=5×14=70; thiếu giá thì tiền=0.
+// Filter kho không áp dụng đường này; /closing-stock-test cộng tiền history, không dùng giá tháng để nhân lại.
+// /closing-stock-test: lượng/tiền từ checkpoint+net history theo hàng+site+kho; giá=tiền/lượng.
+// Thiếu checkpoint đường test không dựng gap; lượng 0 thì giá 0, còn lại scale 6 HALF_UP.
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -59,9 +65,9 @@ public class ClosingStockV2Service {
             Long siteId
     ) {}
 
-    // -------------------------------------------------------------------------
     // /closing-stock — logic mới: SL từ inv_transaction, avgCost từ PricingPeriodBalance
-    // -------------------------------------------------------------------------
+    // Đường /closing-stock: tính lượng theo hàng+site từ checkpoint+gap+kỳ; chuyển khác site cộng riêng. Tiền
+    // cuối=lượng cuối×giá PricingPeriodBalance SITE của tháng toDate; thiếu giá dùng 0, không lọc kho.
     @Transactional(readOnly = true)
     public List<ClosingStockV2Response> searchByInvTx(
             RequestContext ctx, ClosingStockV2Request request) {
@@ -198,8 +204,7 @@ public class ClosingStockV2Service {
             }
         }
 
-        //        Set<Long> neededItemIds =
-        // allKeys.stream().map(SiteKey::itemId).collect(Collectors.toSet());
+        // Set<Long> neededItemIds = allKeys.stream().map(SiteKey::itemId).collect(Collectors.toSet());
         Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
         Map<Long, String> siteCodeMap =
                 allSites.stream()
@@ -247,9 +252,9 @@ public class ClosingStockV2Service {
         return result;
     }
 
-    // -------------------------------------------------------------------------
     // /closing-stock-test — logic cũ: SL+GT từ item_warehouse_history
-    // -------------------------------------------------------------------------
+    // Đường history của /closing-stock-test: key hàng+site+kho, cộng checkpoint+gap+kỳ. Lượng và tiền đều lấy
+    // net history; thiếu checkpoint bỏ gap, giá cuối=tiền/lượng, lượng 0 giá 0.
     @Transactional(readOnly = true)
     public List<ClosingStockV2Response> search(RequestContext ctx, ClosingStockV2Request request) {
         if (request == null)

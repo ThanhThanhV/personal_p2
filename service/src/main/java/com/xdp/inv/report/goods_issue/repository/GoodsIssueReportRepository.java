@@ -28,6 +28,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+// Bảng kê xuất: GI/ADJ-OUT/TRANSFER SOURCE; GI-RET chỉ khi includeReturns=true.
+// Phân trang phiếu trước, lấy đủ transaction/lô; gom tiền lô và hạch toán riêng.
+// Ví dụ lô xuất quantity=3, unit_cost=120, unit_cost_at_time=100; ba giá trị tiền khác nhau:
+// amount=3×120=360; inventoryAmount=3×100=300; costVarianceAmount=360-300=60.
+// DOCUMENT-CANCEL trả lượng -3, tiền -360/-300, chênh lệch -60; không cộng thêm 60 vào tiền 360.
+// LSX/ref từ transaction; adjustmentType nhận diện điều chỉnh giảm; đối soát sai số 0,000001.
 @Repository
 @RequiredArgsConstructor
 public class GoodsIssueReportRepository {
@@ -41,6 +47,8 @@ public class GoodsIssueReportRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
+    // Bind tenant/bộ lọc vào SQL, chọn và phân trang header trước khi dựng toàn bộ dòng con. JSON
+    // detail/accounting đã gom riêng trong SQL để tránh nhân số liệu.
     public HeaderDataset searchHeaders(
             Long companyId, GoodsIssueReportRequest request, int page, int size) {
         List<ReportRow> rows =
@@ -111,6 +119,8 @@ public class GoodsIssueReportRepository {
                 .addValue("canceled", filter.getCanceled());
     }
 
+    // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
+    // thêm tại bước mapping.
     private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
         long totalElements = rs.getLong("total_elements");
         Long headerId = nullableLong(rs, "header_id");
@@ -205,6 +215,7 @@ public class GoodsIssueReportRepository {
         }
     }
 
+    // Gắn toàn bộ transaction/lô của header đã chọn; không cắt trang hay lọc lại từng dòng con.
     private GoodsIssueReportHeader withTransactions(
             GoodsIssueReportHeader header, List<GoodsIssueReportTransaction> transactions) {
         return new GoodsIssueReportHeader(

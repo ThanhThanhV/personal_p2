@@ -1,13 +1,60 @@
--- Báo cáo nhập-xuất-tồn V2: một statement PostgreSQL duy nhất.
--- Khi chạy trực tiếp trên DBeaver, thay {schema} và bind các named parameter :companyId, :fromMonth,
--- :toMonth, :checkpointMonth, :asOf, :scope cùng các danh sách filter. Danh sách không lọc dùng (-1) hoặc ('#').
+-- BÁO CÁO NHẬP-XUẤT-TỒN
+--
+-- CÁCH ĐỌC BÁO CÁO NÀY
+-- Bạn dùng báo cáo để biết: đầu kỳ có bao nhiêu, trong kỳ tăng/giảm bao nhiêu, cuối kỳ còn bao nhiêu?
+-- site=nhà máy, warehouse=kho, location=vị trí trong kho, item=hàng, unit=đơn vị tính.
+-- Một nhóm tồn (bucket) là một tổ hợp nhà máy+kho+hàng+đơn vị; phạm vi LOCATION thêm vị trí.
+-- Hai hàng/kho/đơn vị khác nhau phải tính riêng trước khi cộng tổng hiển thị.
+-- Checkpoint là số tồn đã chốt: closing_qty/closing_amount của đúng tháng trước kỳ báo cáo.
+-- Ví dụ xem tháng 9–10: lấy chốt tháng 8 làm đầu kỳ, rồi tính phát sinh tháng 9 và tháng 10 lần lượt.
+-- History là nhật ký biến động: quantity là lượng tăng/giảm của lần ghi, không phải số tồn của mọi lần cộng lại.
+-- INCREASE là tăng; DECREASE là giảm. ADJ-IN/ADJ-OUT là điều chỉnh tăng/giảm, không bắt buộc từ kiểm kê.
+-- Dữ liệu mỗi tháng lấy từ đầu tháng, dừng trước mốc nhỏ hơn giữa đầu tháng sau và asOf.
+-- Ví dụ asOf=07/10 lúc 12:00: giao dịch đúng 12:00 chưa được lấy; giao dịch trước đó mới nằm trong tập.
+-- SQL chuẩn bị lượng/tiền nguồn cho từng tháng; Java tiếp tục tính giá và số dư cuối, SQL chưa là bảng cuối.
+-- WAC là đơn giá bình quân: lấy tiền có thể xuất chia lượng có thể xuất trong tháng.
+-- wac_export_qty là lượng giảm sẽ nhân WAC; fixed_export_qty/amount là lượng/tiền giảm giữ giá nguồn.
+-- Ví dụ đầu 10 cái/100 đồng, nhập 10 cái/200 đồng, xuất bình quân 5 cái, xuất giữ giá 2 cái/40 đồng.
+-- Tiền có thể xuất=100+200=300 đồng; lượng=10+10=20 cái → WAC=300/20=15 đồng/cái.
+-- Tiền xuất=5 cái×15 đồng/cái+40 đồng=115 đồng; lượng xuất=5+2=7 cái.
+-- Cuối còn 20-7=13 cái và 300-115=185 đồng; tháng tiếp theo dùng 13 cái/185 đồng làm đầu.
+-- 40 đồng là thành tiền xuất giữ giá, không nhân lại 40 với WAC; 2 cái không nằm trong 5 cái xuất WAC.
+-- Có nhiều tháng: không cộng tồn đầu/cuối từng tháng; chỉ cộng các lượng/tiền phát sinh trong kỳ.
+-- Thiếu checkpoint thì đầu 0 theo chế độ mềm; có dữ liệu trả ra không chứng minh số đầu kỳ là đủ.
+--
+-- companyId là công ty được phép xem; {schema} được repository thay bằng schema của datasource.
+-- Các khối tên AS (...) trong WITH là từng bước tính (CTE), không phải bảng dữ liệu cần tạo thêm.
+-- NULL nghĩa là chưa có giá trị; 0 là một giá trị đã có. COALESCE chọn giá trị đầu tiên khác NULL.
+--
+-- LUỒNG KỸ THUẬT VÀ VÍ DỤ ĐỐI CHIẾU
+-- Ví dụ dùng số giả lập: lượng tính bằng cái, tiền bằng đồng, đơn giá đồng/cái; cùng đơn vị mới cộng lượng.
+-- Mục đích: số dư đầu, nhập, xuất và cuối theo site+kho+hàng+unit; scope LOCATION giữ thêm vị trí.
+-- Đầu vào: kỳ tháng chuẩn hóa, checkpointMonth=fromMonth-1, asOf, scope và filter; cùng tenant companyId.
+-- Nguồn: warehouse_monthly_summary closed đúng tháng trước; lượng item_warehouse_history; tiền các nhánh chứng từ/lô.
+-- Luồng 1: month_series tạo dãy tháng; qty_raw lấy lượng; money_movement/amount_raw phân nhóm tiền.
+-- Luồng 2: movement_raw/movement ghép và cộng theo bucket (một tổ hợp site/kho/hàng/unit/vị trí) trong từng tháng.
+-- Luồng 3: checkpoint/bucket_keys/dataset ghép đầu tháng và mọi bucket có phát sinh; SQL trả toàn dataset theo tháng.
+-- Luồng 4 tại Java: tính WAC tuần tự, enrich đơn vị, làm tròn/lọc/sort, tính total rồi phân trang; SQL chưa tính WAC
+-- cuối.
+-- Ví dụ cùng bucket/tháng: checkpoint đầu=10 cái/100 đồng, phát sinh nhập=10 cái/200 đồng, xuất WAC=5 cái.
+-- 100 là tiền đầu, 200 là tiền nhập; hai số 10 là lượng đầu/lượng nhập. Tiền sẵn có=100+200=300 đồng.
+-- Lượng sẵn có=10+10=20 cái; WAC (giá bình quân)=300 đồng/20 cái=15 đồng/cái; tiền xuất=5×15=75 đồng.
+-- Cuối=20-5=15 cái, tiền=300-75=225 đồng; tháng sau mở đầu bằng 15 cái/225 đồng, không tính WAC gộp cả kỳ.
+-- Nhánh xuất cố định: tiền xuất=lượng xuất WAC×WAC+tiền xuất cố định; không nhân lại tiền cố định bằng WAC.
+-- Thiếu checkpoint dùng đầu 0 theo chế độ mềm; cuối lượng 0 thì tiền 0. Lượng/tiền ADJ có nguồn giá riêng tại CTE.
+
+-- scope=WAREHOUSE: gom về kho; scope=LOCATION: chỉ lấy vị trí có ID và giữ khóa vị trí.
+-- Không mặc định cách gom vị trí của báo cáo này giống dashboard chỉ lấy location_id IS NULL.
 WITH report_params AS (
     SELECT CAST(:scope AS varchar) AS scope
 ),
+-- Tạo dãy tháng đầy đủ từ fromMonth tới toMonth để Java định giá tuần tự.
 month_series AS (
     SELECT month_start
     FROM generate_series(CAST(:fromMonth AS date), CAST(:toMonth AS date), interval '1 month') month_start
 ),
+-- Lượng từ history active, INCREASE dương và DECREASE phân thành giảm WAC/giảm giữ giá. Chính sách GR hủy
+-- loại cả phiếu gốc và phiếu đảo; cần giữ test hủy khác tháng khi thay đổi kỳ/asOf.
 qty_raw AS (
     SELECT
         ms.month_start::date AS month_date,
@@ -63,8 +110,8 @@ qty_raw AS (
             AND h.trans_date < LEAST(ms.month_start + interval '1 month', :asOf)
             AND h.status = 1
             AND (movement_header.id IS NULL OR movement_header.status = 1)
-        -- GI gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
-        -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
+        -- GI gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu. Loại cả hai phía kể cả khi nằm ở hai tháng
+        -- khác nhau.
             AND NOT (
             COALESCE(movement_header.transaction, '') = 'GI'
                 AND (
@@ -81,8 +128,8 @@ qty_raw AS (
                 )
             )
         )
-        -- GR gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
-        -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
+        -- GR gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu. Loại cả hai phía kể cả khi nằm ở hai tháng
+        -- khác nhau.
             AND NOT (
             COALESCE(movement_header.transaction, '') = 'GR'
                 AND (
@@ -109,6 +156,14 @@ qty_raw AS (
         h.item_id
     ) q
 ),
+-- Gom tiền các nghiệp vụ bằng UNION ALL; giá thực, snapshot chuẩn và giá tồn gốc có nhánh riêng. ADJ nhánh
+-- thường ưu tiên lượng lô×giá, không mặc định bằng stored total_amount của chứng từ.
+-- Phần tiền phải phân biệt ba nguồn: thành tiền chứng từ, giá chuẩn, giá tồn gốc khi xuất thủ công.
+-- STANDARD_COST=giá chuẩn đã ghi ở lớp lô/transaction; MANUAL_SPECIFIC_COST=giá xuất người dùng chọn,
+-- nhưng định giá giảm tồn ở nhánh này ưu tiên unit_cost_at_time là giá tồn gốc.
+-- Ví dụ xuất 3 cái giá tay 120, giá tồn gốc 100 đồng/cái: bảng kê tiền xuất 360, giảm tồn nguồn 300 đồng.
+-- Tiền ADJ thường ưu tiên lượng lô×giá lô; lịch sử ADJ giữ total_amount transaction nên hai báo cáo có thể khác tiền.
+-- Query loại cặp GR/GI gốc+đảo ngay cả khác tháng; thay kỳ/hủy phải đối soát chính sách này.
 amount_raw AS (
     SELECT
         ms.month_start::date AS month_date,
@@ -218,8 +273,8 @@ amount_raw AS (
 
             UNION ALL
 
-            -- 3. GI không tính bình quân: Standard Cost dùng snapshot xuất;
-            -- FIFO/LIFO/FEFO/LOT giữ nguyên giá thực tế của lô.
+            -- 3. GI không tính bình quân: Standard Cost dùng snapshot xuất; FIFO/LIFO/FEFO/LOT giữ nguyên giá
+            -- thực tế của lô.
             SELECT
                 ih.company_id,
                 lt.site_id,
@@ -355,8 +410,8 @@ amount_raw AS (
 
             UNION ALL
 
-            -- 5. Điều chuyển: SOURCE giảm, TARGET tăng và phải mang cùng giá trị.
-            -- STANDARD_COST lấy snapshot được kế thừa từ lô nguồn sang lô đích.
+            -- 5. Điều chuyển: SOURCE giảm, TARGET tăng và phải mang cùng giá trị. STANDARD_COST lấy snapshot
+            -- được kế thừa từ lô nguồn sang lô đích.
             SELECT
                 ih.company_id,
                 lt.site_id,
@@ -500,6 +555,10 @@ amount_raw AS (
         mm.item_id
     ) a
 ),
+-- Ghép nguồn lượng và tiền theo bucket-tháng; không join detail accounting để tránh nhân số liệu.
+-- FULL JOIN giữ cả nhóm chỉ có lượng và nhóm chỉ có tiền; phần không có được thay bằng 0.
+-- Tiền giảm WAC từ nhánh nguồn không dùng làm kết quả cuối ở đây: Java tính lại bằng lượng giảm×WAC tháng.
+-- IS NOT DISTINCT FROM coi hai giá trị NULL là cùng khóa, giúp ghép bucket không có vị trí.
 movement_raw AS (
     SELECT
         COALESCE(q.month_date, a.month_date) AS month_date,
@@ -523,6 +582,7 @@ movement_raw AS (
         AND a.locationType IS NOT DISTINCT FROM q.locationType
         AND a.unit IS NOT DISTINCT FROM q.unit
 ),
+-- Cộng bucket theo scope: kho bỏ key vị trí; LOCATION giữ vị trí có ID.
 movement AS (
     SELECT
         month_date,
@@ -545,6 +605,7 @@ movement AS (
         CASE WHEN rp.scope = 'LOCATION' THEN location_id END,
     item_id, unit
 ),
+-- Chỉ closing đúng checkpointMonth=fromMonth-1 và closed=true; không tự bù checkpoint xa hơn.
 checkpoint AS (
     SELECT
         s.site_id,
@@ -566,6 +627,7 @@ checkpoint AS (
         CASE WHEN rp.scope = 'LOCATION' THEN s.location_id END,
     s.item_id, COALESCE(s.unit, i.unit)
 ),
+-- Hợp các key có checkpoint hoặc movement, bao gồm bucket phát sinh mới trong kỳ.
 bucket_keys AS (
     SELECT
         site_id,
@@ -585,6 +647,12 @@ bucket_keys AS (
         unit
     FROM movement
 ),
+-- Trả opening checkpoint và movement từng tháng theo bucket; checkpoint_present chọn validation ở Java. SQL
+-- chưa tính tiền giảm WAC cuối cùng và chưa cắt trang: Java phải tính xong toàn tập trước.
+-- Ví dụ một bucket chỉ phát sinh tháng 10, kỳ tháng 9–10: vẫn tạo dòng tháng 9 và tháng 10.
+-- opening_qty/amount từ checkpoint lặp trên từng dòng tháng, không cộng số đầu đó lại mỗi tháng.
+-- Java dùng checkpoint ở tháng đầu rồi chuyển tồn cuối tháng trước sang tháng sau.
+-- checkpoint_present cho biết có số chốt để chọn cách kiểm tra; số đầu được thay 0 không có nghĩa đã chốt 0.
 dataset AS (
     SELECT
         ms.month_start::date AS month_date,

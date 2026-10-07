@@ -14,12 +14,17 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+// Tình trạng tồn: gọi nhập-xuất-tồn scope WAREHOUSE rồi ánh xạ cột lượng, giữ total/paging.
+// Ví dụ inventory trả đầu=10, nhập=3, xuất=2, cuối=10+3-2=11 cái cho một hàng/kho/unit.
+// Inventory-status ánh xạ nguyên bốn cột lượng này; không lấy on_hand hiện tại để thay số cuối kỳ.
 @Service
 @RequiredArgsConstructor
 public class InventoryStatusReportService {
 
     private final InventoryBalanceReportService inventoryReportService;
 
+    // Ép scope WAREHOUSE, gọi báo cáo nhập-xuất-tồn rồi ánh xạ cột lượng. Giữ số liệu tổng và thông tin trang
+    // của nguồn để không tạo pipeline tính tồn thứ hai.
     public InventoryStatusReportResponse search(
             RequestContext context,
             InventoryBalanceReportRequest request,
@@ -48,6 +53,7 @@ public class InventoryStatusReportService {
         );
     }
 
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
     public List<InventoryStatusReportRow> export(
             RequestContext context, InventoryBalanceReportRequest request) {
         InventoryBalanceReportRequest criteria =

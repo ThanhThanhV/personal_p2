@@ -1,3 +1,5 @@
+-- KPI SỐ LƯỢNG TỒN
+-- Phạm vi, công thức và các ràng buộc:
 -- PostgreSQL. KPI số lượng tồn kho tại thời điểm chạy SELECT; bind :companyId.
 -- Bind text tùy chọn :type, :warehouse, :site; NULL/rỗng nghĩa là không lọc.
 -- Chỉ item_warehouse.location_id IS NULL; lô định giá cũng location_id IS NULL.
@@ -9,6 +11,16 @@
 -- Tổng các vật tư khác đơn vị đo chỉ mang ý nghĩa tổng số học, không tự quy đổi.
 -- LIMIT 50000 đặt sau SUM chỉ giới hạn số dòng kết quả (luôn một dòng),
 -- KHÔNG cắt 50000 stock key trước khi cộng. Không làm tròn trong SQL.
+--
+-- Nguồn: item_warehouse.on_hand là lượng tồn hiện tại; Item/kho/site/category xác định phạm vi và bộ lọc.
+-- Luồng xử lý:
+-- Lọc item_warehouse status=1, location_id IS NULL và master cùng tenant → SUM(on_hand) → một dòng KPI.
+-- SQL không cần tính giá; LIMIT sau SUM không cắt số stock key được cộng. Không cộng lượng vị trí thêm vào kho.
+-- Ví dụ giả lập và ý nghĩa số liệu:
+-- on_hand=10 cái là lượng đang có, allocated=3 cái là phần đã giữ chỗ nằm trong 10 cái đó.
+-- KPI tồn=10 cái; phép 10-3=7 cái chỉ minh họa phần còn khả dụng, không phải kết quả KPI này.
+-- Không cộng 10+3=13 cái. Tổng nhiều hàng khác unit hiện là tổng số học, không tự quy đổi.
+
 SELECT COALESCE(SUM(COALESCE(iw.on_hand, 0)), 0) AS "SỐ LƯỢNG HÀNG TỒN KHO"
 FROM scm_inv_service.item_warehouse iw
 JOIN scm_inv_service.warehouse w

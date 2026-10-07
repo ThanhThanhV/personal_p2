@@ -18,6 +18,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+// Cảnh báo: checkpoint closed + history tới hết toDate, cộng kho theo hàng+unit.
+// So ngưỡng Item sau cộng kho: nhỏ hơn min hoặc lớn hơn max mới cảnh báo, bằng thì không.
+// Ví dụ một hàng/unit có min=10, max=50; kho A tồn 3, kho B tồn 5 sau checkpoint+delta.
+// Chọn A+B: tổng tồn=8<10 nên cảnh báo thiếu; chênh ngưỡng tính minh họa là 10-8=2.
+// Tồn đúng 10/50 không cảnh báo; tồn 55>50 thì vượt 5. Xét tổng kho được chọn, không xét từng kho.
+// Bắt buộc checkpoint; lượng quy đổi thiếu rate hiện fallback 1; lọc cảnh báo trước total/page.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -26,6 +32,8 @@ public class InventoryAlertReportService {
     private final InventoryAlertReportRepository repository;
     private final ReportScalePolicy scalePolicy;
 
+    // Kiểm tra toDate và tenant, chọn checkpoint closed rồi truy vấn checkpoint+delta tới hết ngày. SQL chỉ
+    // giữ hàng vượt ngưỡng trước paging; Java làm tròn cột lượng/tiền của kết quả.
     public InventoryAlertReportResponse search(
             RequestContext context, InventoryAlertReportRequest request, int page, int size) {
         validate(context, request);
@@ -76,6 +84,7 @@ public class InventoryAlertReportService {
         );
     }
 
+    // Export dùng cùng nguồn và bộ lọc với search, lấy toàn bộ kết quả.
     public List<InventoryAlertReportRow> export(
             RequestContext context, InventoryAlertReportRequest request) {
         return search(context, request, 0, Integer.MAX_VALUE).content();

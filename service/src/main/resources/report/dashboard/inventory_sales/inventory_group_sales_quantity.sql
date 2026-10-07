@@ -1,3 +1,5 @@
+-- SỐ LƯỢNG BÁN RÒNG THEO NHÓM
+-- Phạm vi, công thức và các ràng buộc:
 -- PostgreSQL. Số lượng THỰC XUẤT bán theo nhóm sản phẩm; bind :companyId.
 -- Bind text tùy chọn :type (loại hoặc nhóm hàng), :warehouse, :site; NULL/rỗng bỏ lọc.
 -- Chỉ doanh số làm biến động item_warehouse cấp kho (history.location_id IS NULL).
@@ -13,6 +15,19 @@
 -- Xếp số lượng bán ròng giảm dần, NULL cuối, tối đa 10000 nhóm.
 -- Cộng số lượng nhiều Item khác đơn vị cơ sở chỉ là tổng số học;
 -- cần quy đổi về đơn vị chung nếu dùng tỷ lệ nhóm để ra quyết định nghiệp vụ.
+--
+-- Nguồn: inv_header/inv_transaction là bán/trả; item_warehouse_history xác nhận biến động cấp kho; Item xác định unit/nhóm.
+-- Luồng xử lý:
+-- sale_lines lấy inv_header approved và transaction active có item_warehouse_history location_id IS NULL.
+-- Chọn GI với trans_type GI-SO/GI-POS/SI (+), GR với SR (-); loại header canceled/DOCUMENT-CANCEL.
+-- Quy đổi hiển thị: ưu tiên base_quantity đúng Item.unit; thiếu base thì chỉ dùng quantity nếu unit đúng.
+-- sales cộng direction×base_quantity theo goods_group_id → nối tên nhóm → sort lượng và lấy tối đa 10000 nhóm.
+-- Ví dụ giả lập và ý nghĩa số liệu:
+-- Giao dịch bán GI-SO=6 cái, GI-POS=4 cái, trả SR=2 cái, tất cả quy về đơn vị cái của Item.
+-- 6/4 là lượng đã xuất bán, 2 là lượng khách trả: sale_quantity=(+1×6)+(+1×4)+(-1×2)=8 cái.
+-- +1/-1 là hệ số dấu của bán/trả, không phải đơn giá; 8 là lượng bán ròng lũy kế, không phải doanh thu.
+-- Dòng thiếu căn cứ đơn vị làm lượng nhóm null; không có lọc kỳ fromDate/toDate trong query này.
+
 WITH sale_lines AS (
     SELECT
         i.goods_group_id,
@@ -60,6 +75,7 @@ WITH sale_lines AS (
         AND ((h.transaction = 'GI' AND h.trans_type IN ('GI-SO', 'GI-POS', 'SI'))
             OR (h.transaction = 'GR' AND h.trans_type = 'SR'))
 ),
+-- Cộng lượng bán ròng theo nhóm, trả hàng mang dấu âm; không có bộ lọc thời gian trong query này.
 sales AS (
     SELECT
         goods_group_id,

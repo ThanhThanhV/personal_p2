@@ -24,6 +24,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+// Lịch sử: gom GR/GI/TRANSFER/SPLIT/MERGE và ADJ; tăng dương, giảm âm, hủy đảo dấu.
+// ADJ giữ tham chiếu từng dòng; tiền transaction phân bổ theo lượng lô, không cần join audit.
+// Ví dụ ADJ-IN: transaction.total_amount=70, hai lô cùng giao dịch có quantity=2 và 3 (cùng đơn vị).
+// Tổng lượng=5; tiền lô 1=70×2/5=28, lô 2=70×3/5=42; cộng lại đúng 70, không thành 140.
+// ADJ-OUT tương ứng trả lượng -2/-3, tiền -28/-42; DOCUMENT-CANCEL đảo dấu lần nữa.
+// SQL lấy scale công ty (tiền mặc định 0, lượng 3), lọc/sort rồi phân trang.
 @Repository
 @RequiredArgsConstructor
 public class ItemHistoryReportCustomRepository {
@@ -36,7 +42,8 @@ public class ItemHistoryReportCustomRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
-    /** One invocation and one SQL statement provide rows plus the windowed total count. */
+    // Thực thi SQL và ánh xạ kết quả. Nguồn dữ liệu, công thức và thứ tự gom/lọc được mô tả ở đầu class và
+    // file SQL tương ứng.
     public Dataset search(
             Long cid,
             ItemHistoryReportRequest request,
@@ -88,6 +95,8 @@ public class ItemHistoryReportCustomRepository {
                 .addValue("offset", (long) page * size);
     }
 
+    // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
+    // thêm tại bước mapping.
     private DataRow mapRow(ResultSet rs, int rowNum) throws SQLException {
         java.sql.Timestamp date = rs.getTimestamp("transaction_date");
         ItemHistoryReportRow row =

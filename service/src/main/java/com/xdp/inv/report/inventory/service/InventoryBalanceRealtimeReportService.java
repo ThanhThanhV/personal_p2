@@ -30,10 +30,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/**
- * Ghép checkpoint tháng trước với các movement realtime của tháng hiện tại.
- * Không đọc hoặc gọi bất kỳ thành phần nào của inventory-report cũ.
- */
+// Nhập-xuất-tồn: checkpoint closed đúng tháng trước + phát sinh từng tháng theo bucket.
+// SQL trả lượng history và nhóm tiền; Java tính WAC rồi lọc/tổng/phân trang toàn tập.
+// Ví dụ cùng một bucket/tháng: đầu 10 cái, tiền 100; nhập 10 cái, tiền 200; xuất WAC 5 cái.
+// Giá bình quân WAC=(100+200)/(10+10)=15/cái; tiền xuất=5×15=75.
+// Cuối=10+10-5=15 cái, tiền=100+200-75=225; tháng tiếp theo bắt đầu từ 15 cái/225 tiền.
+// WAREHOUSE cộng vị trí; LOCATION giữ location; thiếu checkpoint dùng đầu 0.
 @Service
 @RequiredArgsConstructor
 public class InventoryBalanceRealtimeReportService {
@@ -44,13 +46,8 @@ public class InventoryBalanceRealtimeReportService {
     private final InventoryBalanceUnitEnricher unitEnricher;
     private final ReportScalePolicy scalePolicy;
 
-    /**
-     * Biến dataset bucket-tháng từ SQL thành response nhập-xuất-tồn.
-     *
-     * <p>Dữ liệu SQL đã được lọc và sắp theo bucket/tháng. Hàm tính WAC tuần tự, enrich tên đơn vị,
-     * loại dòng 0 nếu cần, sắp xếp theo request, tính total rồi mới cắt trang. Cắt trang sau valuation là bắt buộc
-     * để total và các cột giá trị không phụ thuộc trang đang xem.</p>
-     */
+    // Nhận kỳ đã chuẩn hóa, lấy dataset đầy đủ và áp dụng WAC tuần tự theo bucket/tháng. Sau định giá mới
+    // enrich đơn vị, làm tròn/lọc/sort, tính total rồi cắt trang Java.
     @Transactional(readOnly = true)
     public InventoryBalanceReportResponse search(
             RequestContext context,
@@ -138,13 +135,11 @@ public class InventoryBalanceRealtimeReportService {
         );
     }
 
-    /**
-     * Cộng movement của một tháng vào số dư đang chạy của bucket.
-     *
-     * <p>Khi bucket có checkpoint, dùng calculator chuẩn và giữ validation xuất vượt tồn. Khi bucket không có
-     * checkpoint, opening được giả định bằng 0 và phép tính được thực hiện theo chế độ báo cáo mềm để vẫn trả
-     * dữ liệu; trường hợp chỉ có xuất có thể tạo tồn âm thay vì làm hỏng toàn bộ báo cáo.</p>
-     */
+    // Công thức mỗi tháng: WAC=(A0+Ain)/(Q0+Qin), Aout=Qw×WAC+Af; Qclose=Q0+Qin−Qw−Qf, Aclose=A0+Ain−Aout.
+    // Lượng cuối 0 đặt tiền cuối 0; có checkpoint dùng calculator kiểm tra bất biến.
+    // Q0/A0: lượng/tiền đầu tháng; Qin/Ain: lượng/tiền nhập; Qw: xuất WAC; Qf/Af: lượng/tiền xuất cố định.
+    // Ví dụ đầu 100/1000, nhập 50/800, xuất WAC 30, xuất cố định 10/130: WAC=1800/150=12.
+    // Tiền xuất=30×12+130=490; cuối=150-30-10=110, tiền=1800-490=1310; không định giá lại Af=130.
     private InventoryBalanceReportRow appendLive(
             InventoryBalanceReportRow base,
             Movement movement,
@@ -193,7 +188,7 @@ public class InventoryBalanceRealtimeReportService {
                 valuation.closingAmount());
     }
 
-    /** Tạo row mới, giữ nguyên dimensions và tính lại đơn giá bình quân đầu/cuối từ các số dư mới. */
+    // Tạo row mới, giữ nguyên dimensions và tính lại đơn giá bình quân đầu/cuối từ các số dư mới.
     private InventoryBalanceReportRow copyAmounts(
             InventoryBalanceReportRow row,
             BigDecimal openingQty,
@@ -280,10 +275,8 @@ public class InventoryBalanceRealtimeReportService {
         );
     }
 
-    /**
-     * Lớp bảo vệ filter sau enrichment. SQL đã áp dụng cùng bộ lọc; bước này bảo đảm kết quả cuối vẫn đúng
-     * nếu enrichment hoặc dữ liệu master làm thay đổi/thiếu thông tin hiển thị.
-     */
+    // Lớp bảo vệ filter sau enrichment. SQL đã áp dụng cùng bộ lọc; bước này bảo đảm kết quả cuối vẫn đúng
+    // nếu enrichment hoặc dữ liệu master làm thay đổi/thiếu thông tin hiển thị.
     private boolean matches(
             InventoryBalanceReportRow row,
             InventoryBalanceReportRequest r,
@@ -331,7 +324,7 @@ public class InventoryBalanceRealtimeReportService {
         return text.contains(keyword.trim().toLowerCase(Locale.ROOT));
     }
 
-    /** Tạo comparator động theo cột/chiều sort; item code và item ID là khóa phụ để thứ tự luôn ổn định. */
+    // Tạo comparator động theo cột/chiều sort; item code và item ID là khóa phụ để thứ tự luôn ổn định.
     private Comparator<InventoryBalanceReportRow> comparator(
             InventoryBalanceReportRequest request) {
         Function<InventoryBalanceReportRow, Comparable<?>> field =
@@ -359,7 +352,7 @@ public class InventoryBalanceRealtimeReportService {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    /** So sánh null-last dùng chung cho chuỗi và BigDecimal trong comparator động. */
+    // So sánh null-last dùng chung cho chuỗi và BigDecimal trong comparator động.
     private int compare(Comparable left, Comparable right) {
         if (left == right) return 0;
         if (left == null) return 1;
@@ -367,7 +360,7 @@ public class InventoryBalanceRealtimeReportService {
         return left.compareTo(right);
     }
 
-    /** Tính tổng trên toàn bộ dòng sau filter nhưng trước paging; mixedUnits cảnh báo khi cộng nhiều đơn vị. */
+    // Tính tổng trên toàn bộ dòng sau filter nhưng trước paging; mixedUnits cảnh báo khi cộng nhiều đơn vị.
     private InventoryBalanceReportTotal total(List<InventoryBalanceReportRow> rows) {
         return new InventoryBalanceReportTotal(
                 sum(rows, InventoryBalanceReportRow::openingQty),
@@ -387,14 +380,14 @@ public class InventoryBalanceRealtimeReportService {
         );
     }
 
-    /** Cộng một cột BigDecimal của toàn bộ kết quả với giá trị khởi tạo bằng 0. */
+    // Cộng một cột BigDecimal của toàn bộ kết quả với giá trị khởi tạo bằng 0.
     private BigDecimal sum(
             List<InventoryBalanceReportRow> rows,
             Function<InventoryBalanceReportRow, BigDecimal> field) {
         return rows.stream().map(field).reduce(ZERO, BigDecimal::add);
     }
 
-    /** Xác định dòng không có số dư và không có bất kỳ phát sinh số lượng/giá trị nào. */
+    // Xác định dòng không có số dư và không có bất kỳ phát sinh số lượng/giá trị nào.
     private boolean isZero(InventoryBalanceReportRow row) {
         return Stream.of(
                         row.openingQty(),
@@ -408,19 +401,19 @@ public class InventoryBalanceRealtimeReportService {
                 .allMatch(value -> value == null || value.signum() == 0);
     }
 
-    /** Tính đơn giá bình quân bằng DECIMAL128; số lượng 0 luôn cho đơn giá 0 để tránh chia cho 0. */
+    // Tính đơn giá bình quân bằng DECIMAL128; số lượng 0 luôn cho đơn giá 0 để tránh chia cho 0.
     private BigDecimal divide(BigDecimal amount, BigDecimal qty) {
         return qty == null || qty.signum() == 0
                 ? ZERO
                 : amount.divide(qty, java.math.MathContext.DECIMAL128);
     }
 
-    /** Danh sách ID null/rỗng nghĩa là chấp nhận mọi giá trị. */
+    // Danh sách ID null/rỗng nghĩa là chấp nhận mọi giá trị.
     private boolean contains(List<Long> values, Long value) {
         return values == null || values.isEmpty() || values.contains(value);
     }
 
-    /** Danh sách text null/rỗng nghĩa là không lọc; so sánh chính xác và không phân biệt hoa thường. */
+    // Danh sách text null/rỗng nghĩa là không lọc; so sánh chính xác và không phân biệt hoa thường.
     private boolean containsText(List<String> values, String value) {
         return values == null
                 || values.isEmpty()
@@ -430,9 +423,8 @@ public class InventoryBalanceRealtimeReportService {
                                 expected -> expected.equalsIgnoreCase(Objects.toString(value, "")));
     }
 
-    /**
-     * Khóa gom dữ liệu. Scope WAREHOUSE cố ý bỏ location; scope LOCATION giữ location type/id để bung chi tiết.
-     */
+    // Khóa gom dữ liệu. Scope WAREHOUSE cố ý bỏ location; scope LOCATION giữ location type/id để bung chi
+    // tiết.
     private record BucketKey(
             Long siteId,
 
@@ -458,7 +450,7 @@ public class InventoryBalanceRealtimeReportService {
         }
     }
 
-    /** Movement đã tổng hợp cho một bucket-tháng, tách phần xuất WAC và xuất giữ nguyên giá gốc. */
+    // Movement đã tổng hợp cho một bucket-tháng, tách phần xuất WAC và xuất giữ nguyên giá gốc.
     private static final class Movement {
         private BigDecimal importQty = ZERO;
         private BigDecimal wacExportQty = ZERO;

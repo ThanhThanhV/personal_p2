@@ -20,7 +20,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Đọc checkpoint tháng gần nhất và chỉ quét history phát sinh sau checkpoint. */
+// Cảnh báo: checkpoint closed + history tới hết toDate, cộng kho theo hàng+unit.
+// So ngưỡng Item sau cộng kho: nhỏ hơn min hoặc lớn hơn max mới cảnh báo, bằng thì không.
+// Ví dụ một hàng/unit có min=10, max=50; kho A tồn 3, kho B tồn 5 sau checkpoint+delta.
+// Chọn A+B: tổng tồn=8<10 nên cảnh báo thiếu; chênh ngưỡng tính minh họa là 10-8=2.
+// Tồn đúng 10/50 không cảnh báo; tồn 55>50 thì vượt 5. Xét tổng kho được chọn, không xét từng kho.
+// Bắt buộc checkpoint; lượng quy đổi thiếu rate hiện fallback 1; lọc cảnh báo trước total/page.
 @Repository
 @RequiredArgsConstructor
 public class InventoryAlertReportRepository {
@@ -35,6 +40,7 @@ public class InventoryAlertReportRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
 
+    // Chọn checkpoint closed theo ràng buộc tháng của báo cáo; không thay bằng số dư kho hiện tại.
     public LocalDate latestClosedCheckpoint(
             Long companyId, LocalDate reportMonth, boolean includeReportMonth) {
         String sql =
@@ -50,7 +56,8 @@ public class InventoryAlertReportRepository {
                 LocalDate.class);
     }
 
-    /** Một statement trả đúng trang cảnh báo cùng total của toàn bộ tập kết quả. */
+    // Thực thi SQL và ánh xạ kết quả. Nguồn dữ liệu, công thức và thứ tự gom/lọc được mô tả ở đầu class và
+    // file SQL tương ứng.
     public AlertPage search(
             Long companyId,
             LocalDate checkpointMonth,

@@ -21,6 +21,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+// Nhập-xuất-tồn: checkpoint closed đúng tháng trước + phát sinh từng tháng theo bucket.
+// SQL trả lượng history và nhóm tiền; Java tính WAC rồi lọc/tổng/phân trang toàn tập.
+// Ví dụ cùng một bucket/tháng: đầu 10 cái, tiền 100; nhập 10 cái, tiền 200; xuất WAC 5 cái.
+// Giá bình quân WAC=(100+200)/(10+10)=15/cái; tiền xuất=5×15=75.
+// Cuối=10+10-5=15 cái, tiền=100+200-75=225; tháng tiếp theo bắt đầu từ 15 cái/225 tiền.
+// WAREHOUSE cộng vị trí; LOCATION giữ location; thiếu checkpoint dùng đầu 0.
 @Repository
 @RequiredArgsConstructor
 public class InventoryBalanceReportCustomRepo {
@@ -32,16 +38,11 @@ public class InventoryBalanceReportCustomRepo {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
-    /** SQL báo cáo hoàn chỉnh, được giữ trong một file để có thể copy chạy trực tiếp trên PostgreSQL. */
+    // SQL báo cáo hoàn chỉnh, được giữ trong một file để có thể copy chạy trực tiếp trên PostgreSQL.
     private static final String REPORT_DATASET_SQL = loadReportSql();
 
-    /**
-     * Thực thi đúng một statement SQL để lấy toàn bộ dataset phục vụ báo cáo.
-     *
-     * <p>Statement bao gồm dãy tháng, checkpoint trước kỳ, số lượng movement, giá trị movement, master data
-     * và toàn bộ điều kiện lọc. Kết quả vẫn giữ từng tháng để service áp dụng WAC tuần tự chính xác.
-     * Metadata thời điểm chốt/cập nhật được rút ra từ cùng result set, không phát sinh query phụ.</p>
-     */
+    // Bind companyId, kỳ tháng, asOf và scope vào SQL. Trả toàn bộ bucket/tháng theo thứ tự để Java định giá
+    // trước lọc và cắt trang.
     public ReportDataset searchReportDataset(
             Long cid,
             LocalDate fromMonth,
@@ -69,15 +70,13 @@ public class InventoryBalanceReportCustomRepo {
         return new ReportDataset(rows, dataClosedAt, sourceModifiedAt);
     }
 
-    /** Thay schema cấu hình vào file SQL hoàn chỉnh; không ghép thêm bất kỳ query thành phần nào. */
+    // Thay schema cấu hình vào file SQL hoàn chỉnh; không ghép thêm bất kỳ query thành phần nào.
     private String reportSql() {
         return REPORT_DATASET_SQL.replace("{schema}", dbSchema);
     }
 
-    /**
-     * Nạp file SQL một lần khi class được khởi tạo. Nếu resource bị thiếu thì service fail-fast ngay lúc startup,
-     * tránh chạy API với một câu query chưa đầy đủ.
-     */
+    // Nạp file SQL một lần khi class được khởi tạo. Nếu resource bị thiếu thì service fail-fast ngay lúc
+    // startup, tránh chạy API với một câu query chưa đầy đủ.
     private static String loadReportSql() {
         try {
             return new ClassPathResource(SQL_RESOURCE).getContentAsString(StandardCharsets.UTF_8);
@@ -86,10 +85,8 @@ public class InventoryBalanceReportCustomRepo {
         }
     }
 
-    /**
-     * Chuẩn hóa toàn bộ bộ lọc thành named parameters. Danh sách rỗng được đổi thành sentinel để biểu diễn
-     * "không lọc", tránh sinh câu SQL khác nhau theo từng tổ hợp request.
-     */
+    // Chuẩn hóa toàn bộ bộ lọc thành named parameters. Danh sách rỗng được đổi thành sentinel để biểu diễn
+    // "không lọc", tránh sinh câu SQL khác nhau theo từng tổ hợp request.
     private MapSqlParameterSource parameters(
             Long cid,
             LocalDate fromMonth,
@@ -138,10 +135,8 @@ public class InventoryBalanceReportCustomRepo {
                 .addValue("offset", (long) request.getPage() * request.getSize());
     }
 
-    /**
-     * Map một bucket-tháng từ JDBC thành dữ liệu trung gian. Các giá trị số null luôn được đưa về 0;
-     * {@code checkpointPresent} được giữ theo từng bucket để service biết khi nào được phép fallback opening 0.
-     */
+    // Ánh xạ bucket/tháng, checkpoint và nhóm nhập/xuất định giá từ SQL; giữ BigDecimal để Java tính WAC
+    // không mất độ chính xác.
     private ReportDataRow mapReportRow(ResultSet rs, int rowNum) throws SQLException {
         InventoryBalanceReportRow dimensions =
                 new InventoryBalanceReportRow(
@@ -195,26 +190,26 @@ public class InventoryBalanceReportCustomRepo {
         );
     }
 
-    /** Chuẩn hóa danh sách ID; {@code [-1]} có nghĩa là không giới hạn ID trong SQL. */
-    /** Keyword rỗng được đổi thành sentinel {@code #}; SQL sẽ bỏ qua điều kiện LIKE tương ứng. */
+    // Chuẩn hóa danh sách ID; {@code [-1]} có nghĩa là không giới hạn ID trong SQL. Keyword rỗng được đổi
+    // thành sentinel {@code #}; SQL sẽ bỏ qua điều kiện LIKE tương ứng.
     private String normalizeKeyword(String value) {
         return value == null || value.isBlank() ? "#" : value.trim();
     }
 
-    /** Đọc Long nhưng vẫn phân biệt giá trị SQL NULL với số 0. */
+    // Đọc Long nhưng vẫn phân biệt giá trị SQL NULL với số 0.
     private Long number(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : value;
     }
 
-    /** Đọc số tiền/số lượng với độ chính xác BigDecimal và quy null về 0. */
-    /** Chuyển timestamp PostgreSQL sang Instant dùng chung trong response. */
+    // Đọc số tiền/số lượng với độ chính xác BigDecimal và quy null về 0. Chuyển timestamp PostgreSQL sang
+    // Instant dùng chung trong response.
     private java.time.Instant instant(ResultSet rs, String column) throws SQLException {
         java.sql.Timestamp value = rs.getTimestamp(column);
         return value == null ? null : value.toInstant();
     }
 
-    /** Một bucket trong một tháng, gồm dimensions, opening checkpoint và movement đã tổng hợp. */
+    // Một bucket trong một tháng, gồm dimensions, opening checkpoint và movement đã tổng hợp.
     public record ReportDataRow(
             LocalDate monthDate,
 
@@ -241,7 +236,7 @@ public class InventoryBalanceReportCustomRepo {
             boolean checkpointPresent
     ) {}
 
-    /** Toàn bộ result set của statement báo cáo cùng metadata nguồn dữ liệu. */
+    // Toàn bộ result set của statement báo cáo cùng metadata nguồn dữ liệu.
     public record ReportDataset(
             List<ReportDataRow> rows,
 

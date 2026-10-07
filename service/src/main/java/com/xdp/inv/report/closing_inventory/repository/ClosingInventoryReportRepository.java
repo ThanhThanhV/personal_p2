@@ -20,6 +20,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+// Tồn cuối: snapshot on_hand mới nhất tại asOf, không cộng các snapshot lịch sử.
+// Lấy đủ kho trong site để định giá site+hàng+unit; phân bổ xong mới lọc kho/phân trang.
+// Ví dụ một hàng dùng giá bình quân, cùng site/unit: kho A tồn 2 cái, B tồn 3 cái; tiền site=70.
+// WAC site=70/(2+3)=14/cái; phân bổ A=2×14=28, B=3×14=42; tổng tiền kho=70.
+// Lọc chỉ kho A vẫn định giá bằng cả A+B trước, nên A vẫn nhận 28, không nhận toàn bộ 70.
+// Giá chuẩn theo snapshot lô; dư làm tròn vào kho lượng khác 0 lớn nhất; không chấp nhận lượng âm.
 @Repository
 @RequiredArgsConstructor
 public class ClosingInventoryReportRepository {
@@ -43,10 +49,12 @@ public class ClosingInventoryReportRepository {
                 sql, new MapSqlParameterSource("companyId", cid), LocalDate.class);
     }
 
+    // Đọc snapshot gần nhất tại asOf và giá nguồn trong phạm vi tenant; giữ đủ kho của site để service phân
+    // bổ giá trước filter kho.
     public List<Row> findClosing(
             Long cid, Instant toExclusive, ClosingInventoryReportRequest request) {
-        // toExclusive là cận phải không bao gồm. Ví dụ báo cáo hết ngày 15/07 thì giá trị
-        // được truyền vào đây là đúng đầu ngày 16/07 theo múi giờ nghiệp vụ.
+        // toExclusive là cận phải không bao gồm. Ví dụ báo cáo hết ngày 15/07 thì giá trị được truyền vào đây
+        // là đúng đầu ngày 16/07 theo múi giờ nghiệp vụ.
         MapSqlParameterSource parameters =
                 new MapSqlParameterSource()
                         .addValue("companyId", cid)
@@ -63,14 +71,14 @@ public class ClosingInventoryReportRepository {
                 REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
     }
 
-    /** Sentinel biểu diễn "không lọc", giúp SQL giữ nguyên một cấu trúc cho mọi request. */
+    // Sentinel biểu diễn "không lọc", giúp SQL giữ nguyên một cấu trúc cho mọi request.
     private List<Long> ids(List<Long> values) {
         if (values == null) return List.of(-1L);
         List<Long> result = values.stream().filter(Objects::nonNull).distinct().toList();
         return result.isEmpty() ? List.of(-1L) : result;
     }
 
-    /** Mã/tên được chuẩn hóa chữ hoa để so sánh không phân biệt hoa thường. */
+    // Mã/tên được chuẩn hóa chữ hoa để so sánh không phân biệt hoa thường.
     private List<String> texts(List<String> values) {
         if (values == null) return List.of("#");
         List<String> result =
@@ -84,6 +92,8 @@ public class ClosingInventoryReportRepository {
         return result.isEmpty() ? List.of("#") : result;
     }
 
+    // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
+    // thêm tại bước mapping.
     private Row mapRow(ResultSet rs, int rowNum) throws SQLException {
         return new Row(
                 nullableLong(rs, "site_id"),

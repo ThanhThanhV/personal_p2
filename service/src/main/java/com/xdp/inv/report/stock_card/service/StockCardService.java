@@ -29,6 +29,11 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
+// Thẻ kho hiện theo hàng+site: đầu=checkpoint+gap; chạy lượng/tiền theo thời gian giao dịch.
+// Ví dụ đầu kỳ 10 cái/100 tiền; dòng 1 nhập 3 cái/45 tiền, dòng 2 xuất 2 cái/20 tiền.
+// Sau dòng 1: lượng=13, tiền=145; sau dòng 2: lượng=11, tiền=125; tiền cộng/trừ theo nguồn giao dịch.
+// Chạy theo thứ tự thời gian trên hàng+site; không lấy 125/11 để định giá lại tiền xuất của dòng 2.
+// Chuyển cùng site loại; thiếu checkpoint nền 0; cùng timestamp chưa có khóa ID phụ.
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -50,6 +55,8 @@ public class StockCardService {
             Long siteId
     ) {}
 
+    // Dựng đầu kỳ từ checkpoint+gap, ghép giao dịch thường và chuyển khác site. Sắp theo thời gian rồi chạy
+    // số dư trên từng hàng+site; tiền lấy nguồn lưu, không tính WAC.
     @Transactional(readOnly = true)
     public List<StockCardResponse> search(RequestContext ctx, StockCardRequest request) {
         if (request == null)
@@ -66,8 +73,7 @@ public class StockCardService {
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();
 
-        // Resolve filter — itemCodes bắt buộc; siteCodes rỗng → siteIdsEmpty=true → query không
-        // filter site
+        // Resolve filter — itemCodes bắt buộc; siteCodes rỗng → siteIdsEmpty=true → query không filter site
         List<Site> allSites = siteRepo.findByCompanyId(companyId);
 
         List<Long> siteIds = new ArrayList<>();
@@ -256,8 +262,8 @@ public class StockCardService {
                             .build());
 
             for (Object[] tx : transactions) {
-                // [item_id(0), site_id(1), action(2), command(3), qty(4), amount(5),
-                //  header_id(6), header_code(7), description(8), trans_date(9)]
+                // [item_id(0), site_id(1), action(2), command(3), qty(4), amount(5), header_id(6),
+                // header_code(7), description(8), trans_date(9)]
                 String command = (String) tx[3];
                 BigDecimal qty = tx[4] != null ? (BigDecimal) tx[4] : ZERO;
                 BigDecimal amount = tx[5] != null ? (BigDecimal) tx[5] : ZERO;

@@ -27,6 +27,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+// Bảng kê nhập: GR/ADJ-IN từ transaction; TRANSFER lấy TARGET và tra SOURCE cùng tenant/ref.
+// Chọn phiếu có dòng khớp → phân trang phiếu → trả đủ detail và gom hạch toán riêng.
+// Ví dụ phiếu nhập P có A: 2 cái/20 tiền và B: 3 cái/45 tiền; lọc hàng A vẫn lấy cả hai dòng P.
+// P có tổng lượng=2+3=5 cái, tổng tiền=20+45=65; size=1 nghĩa một phiếu, không phải một detail.
+// Nếu B là 3 kg: tổng lượng=null, mixedUnits=true; tổng tiền vẫn 65 (cùng đơn vị tiền).
+// LSX/ref lấy transaction nguồn; adjustmentType nhận diện điều chỉnh tăng kiểm kê.
 @Repository
 @RequiredArgsConstructor
 public class GoodsReceiptReportRepository {
@@ -40,7 +46,8 @@ public class GoodsReceiptReportRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
-    /** Một statement trả header đã phân trang, details và tài khoản của toàn bộ phiếu trong trang. */
+    // Bind tenant/bộ lọc vào SQL, chọn và phân trang header trước khi dựng toàn bộ dòng con. JSON
+    // detail/accounting đã gom riêng trong SQL để tránh nhân số liệu.
     public HeaderDataset searchHeaders(
             Long cid, GoodsReceiptReportRequest request, int page, int size) {
         List<ReportRow> rows =
@@ -110,6 +117,8 @@ public class GoodsReceiptReportRepository {
                 .addValue("canceled", filter.getCanceled());
     }
 
+    // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
+    // thêm tại bước mapping.
     private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
         long totalElements = rs.getLong("total_elements");
         Long headerId = nullableLong(rs, "header_id");
@@ -189,6 +198,8 @@ public class GoodsReceiptReportRepository {
         }
     }
 
+    // Gắn toàn bộ detail của header đã chọn; không lọc lại detail bằng tiêu chí chọn header vì sẽ làm thiếu
+    // dòng phiếu.
     private GoodsReceiptReportHeader withDetails(
             GoodsReceiptReportHeader header, List<GoodsReceiptReportDetail> details) {
         return new GoodsReceiptReportHeader(

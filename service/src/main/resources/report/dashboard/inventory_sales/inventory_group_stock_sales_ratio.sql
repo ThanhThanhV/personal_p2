@@ -1,8 +1,9 @@
+-- TỶ LỆ LƯỢNG TỒN TRÊN LƯỢNG BÁN
+-- Phạm vi, công thức và các ràng buộc:
 -- PostgreSQL. Tỷ lệ số lượng tồn hiện tại / số lượng thực xuất bán ròng lũy kế.
 -- Bind text tùy chọn :type (loại hoặc nhóm hàng), :warehouse, :site; NULL/rỗng bỏ lọc.
 -- Chỉ doanh số làm biến động item_warehouse cấp kho (history.location_id IS NULL).
--- Bind text tùy chọn :type, :warehouse, :site; NULL/rỗng nghĩa là không lọc.
--- Chỉ item_warehouse.location_id IS NULL; lô định giá cũng location_id IS NULL.
+-- Tồn chỉ lấy item_warehouse.location_id IS NULL; SQL tỷ lệ này không định giá lô.
 -- Bind :companyId. Trả đúng "Nhóm sản phẩm", "Tỷ lệ tồn kho" theo demo.
 -- Tử số: SUM(item_warehouse.on_hand) status=1 tại lúc chạy query.
 -- Mẫu số: GI-SO + GI-POS + SI đã duyệt trừ SR đã duyệt, mọi thời gian.
@@ -16,6 +17,19 @@
 -- Xếp tỷ lệ giảm dần, NULL cuối. Không làm tròn trong SQL.
 -- Cộng số lượng nhiều Item khác đơn vị cơ sở chỉ là tổng số học;
 -- tỷ lệ nhóm chỉ có nghĩa nghiệp vụ khi các Item cùng đơn vị hoặc đã chuẩn hóa.
+--
+-- Nguồn: item_warehouse cho lượng tồn; inv_header/inv_transaction và history cấp kho cho lượng bán/trả.
+-- Luồng xử lý:
+-- stock cộng on_hand cấp kho hiện tại theo nhóm; sale_lines/sales lấy bán ròng mọi thời gian cùng bộ lọc.
+-- Nguồn bán: header approved, transaction active và history cấp kho; GI-SO/GI-POS/SI dấu +, SR dấu -, loại hủy.
+-- SELECT ghép theo goods_group_id → inventory_quantity/sale_quantity → sort tỷ lệ, tối đa 10000 nhóm.
+-- Mẫu số 0 hoặc thiếu lượng bán/đơn vị trả null; không coi tỷ lệ này là vòng quay tồn theo tháng.
+-- Ví dụ giả lập và ý nghĩa số liệu:
+-- inventory_quantity=4 cái là lượng hiện còn; xuất bán=10 cái, SR trả=2 cái nên sale_quantity=10-2=8 cái.
+-- Tỷ lệ=4 cái/8 cái=0,5 (hết đơn vị lượng); nghĩa là tồn bằng 50% lượng bán ròng khi BI nhân 100.
+-- 4 không phải tiền tồn và 8 không phải doanh thu; bán ròng 0 thì null, không chia 0/ép tỷ lệ thành 0.
+-- Ví dụ các hàng cùng đơn vị cái; nhóm chứa nhiều unit chưa chuẩn hóa không có cùng ý nghĩa so sánh.
+
 WITH stock AS (
     SELECT
         i.goods_group_id,
@@ -45,6 +59,7 @@ WITH stock AS (
         AND i.name IS NOT NULL
     GROUP BY i.goods_group_id
 ),
+-- Chọn dòng bán/trả approved có history cấp kho; ưu tiên base quantity đúng đơn vị Item.
 sale_lines AS (
     SELECT
         i.goods_group_id,
@@ -91,6 +106,7 @@ sale_lines AS (
         AND ((h.transaction = 'GI' AND h.trans_type IN ('GI-SO', 'GI-POS', 'SI'))
             OR (h.transaction = 'GR' AND h.trans_type = 'SR'))
 ),
+-- Cộng lượng bán ròng theo nhóm, trả hàng mang dấu âm; không có bộ lọc thời gian trong query này.
 sales AS (
     SELECT
         goods_group_id,
