@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
@@ -29,6 +30,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -398,3 +400,4 @@ public class SlowMovingReportService {
         return null;
     }
 }
+ */

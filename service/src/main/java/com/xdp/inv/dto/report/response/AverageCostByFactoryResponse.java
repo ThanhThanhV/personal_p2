@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.report.response;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
@@ -7,6 +8,7 @@ import lombok.experimental.FieldDefaults;
 
 import java.time.Instant;
 
+@Deprecated(forRemoval = true)
 @Setter
 @Getter
 @NoArgsConstructor
@@ -21,11 +23,11 @@ public class AverageCostByFactoryResponse {
     private String itemName; // tên hàng hóa vật tư
     private Double averageCost; // giá trung bình
 
-    /*@JsonFormat(
+    / *@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )*/
+    )* /
     Instant createdDate; // ngày tạo
 
     private String transactionCode; // mã giao dịch
@@ -45,3 +47,4 @@ public class AverageCostByFactoryResponse {
         return dto;
     }
 }
+ */

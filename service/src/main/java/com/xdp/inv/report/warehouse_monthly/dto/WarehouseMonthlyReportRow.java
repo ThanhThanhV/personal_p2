@@ -8,46 +8,76 @@ import java.time.LocalDate;
 @Schema(description = "Một dòng báo cáo nhập-xuất-tồn theo các chiều người dùng lựa chọn")
 public record WarehouseMonthlyReportRow(
         LocalDate monthDate,
+
         Long siteId,
+
         String siteCode,
+
         String siteName,
+
         Long warehouseId,
+
         String warehouseCode,
+
         String warehouseName,
+
         String warehouseType,
+
         String locationType,
+
         Long locationId,
+
         String locationCode,
+
         String locationName,
+
         Long itemId,
+
         @Schema(description = "Mã hàng hóa")
         String itemCode,
+
         @Schema(description = "Tên hàng hóa")
         String itemName,
+
         @Schema(description = "ID loại hàng hóa")
         Long goodsTypeId,
+
         @Schema(description = "Mã loại hàng hóa, category type goods-type")
         String goodsTypeCode,
+
         @Schema(description = "Tên loại hàng hóa")
         String goodsTypeName,
+
         @Schema(description = "ID nhóm hàng hóa")
         Long goodsGroupId,
+
         @Schema(description = "Mã nhóm hàng hóa, category type goods-group")
         String goodsGroupCode,
+
         @Schema(description = "Tên nhóm hàng hóa")
         String goodsGroupName,
+
         @Schema(description = "Mã đơn vị tính")
         String unit,
+
         @Schema(description = "Tên đơn vị tính")
         String unitName,
+
         BigDecimal openingQty,
+
         BigDecimal openingAmount,
+
         BigDecimal importQty,
+
         BigDecimal importAmount,
+
         BigDecimal exportQty,
+
         BigDecimal exportAmount,
+
         BigDecimal closingQty,
+
         BigDecimal closingAmount,
+
         BigDecimal averageCost
-) {
-}
+) {}

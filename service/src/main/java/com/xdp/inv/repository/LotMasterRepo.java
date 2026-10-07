@@ -1141,15 +1141,17 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     List<LotMaster> findByCompanyId(Long companyId);
 
+    /**
+    @Deprecated(forRemoval = true)
     @Query(value = """
-            SELECT 
+            SELECT
                 s.code AS siteCode,
                 s.name AS siteName,
                 w.code AS warehouseCode,
                 w.name AS warehouseName,
                 i.code AS itemCode,
                 i.name AS itemName,
-                CASE 
+                CASE
                     WHEN (CURRENT_DATE - lm.receiver_date::date) <= 30 THEN 'Tồn 1 – 30'
                     WHEN (CURRENT_DATE - lm.receiver_date::date) <= 60 THEN 'Tồn 31 – 60'
                     WHEN (CURRENT_DATE - lm.receiver_date::date) <= 90 THEN 'Tồn 61 – 90'
@@ -1157,14 +1159,14 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 END AS inventoryAgeGroup,
                 SUM(lm.available) AS totalAvailable
             FROM scm_inv_service.lot_master lm
-            INNER JOIN scm_inv_service.site s 
+            INNER JOIN scm_inv_service.site s
                 ON s.id = lm.site_id AND s.company_id = :companyId
-            INNER JOIN scm_inv_service.warehouse w 
+            INNER JOIN scm_inv_service.warehouse w
                 ON w.id = lm.warehouse_id AND w.company_id = :companyId
-            INNER JOIN scm_inv_service.item i 
+            INNER JOIN scm_inv_service.item i
                 ON i.id = lm.item_id AND i.company_id = :companyId
             WHERE lm.company_id = :companyId
-            GROUP BY 
+            GROUP BY
                 lm.site_id, s.name,
                 lm.warehouse_id, w.name,
                 i.code, i.name,
@@ -1172,4 +1174,5 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 s.code, w.code
             """, nativeQuery = true)
     List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
+     */
 }

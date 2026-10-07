@@ -6,15 +6,47 @@ import java.math.BigDecimal;
 
 @Schema(description = "Trạng thái số lượng tồn của một hàng hóa tại một kho trong kỳ")
 public record InventoryStatusReportRow(
-        Long siteId, String siteCode, String siteName,
-        Long warehouseId, String warehouseCode, String warehouseName, String warehouseType,
-        Long itemId, String itemCode, String itemName,
-        Long goodsTypeId, String goodsTypeCode, String goodsTypeName,
-        Long goodsGroupId, String goodsGroupCode, String goodsGroupName,
-        String unit, String unitName,
+        Long siteId,
+
+        String siteCode,
+
+        String siteName,
+
+        Long warehouseId,
+
+        String warehouseCode,
+
+        String warehouseName,
+
+        String warehouseType,
+
+        Long itemId,
+
+        String itemCode,
+
+        String itemName,
+
+        Long goodsTypeId,
+
+        String goodsTypeCode,
+
+        String goodsTypeName,
+
+        Long goodsGroupId,
+
+        String goodsGroupCode,
+
+        String goodsGroupName,
+
+        String unit,
+
+        String unitName,
+
         BigDecimal openingStock,
+
         BigDecimal inboundDuringPeriod,
+
         BigDecimal outboundDuringPeriod,
+
         BigDecimal endingInventory
 ) {}
-

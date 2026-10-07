@@ -13,10 +13,14 @@ import java.time.LocalDate;
 @Schema(description = "Bộ lọc tồn cuối theo kho tại một thời điểm")
 public class ClosingInventoryReportRequest extends InventoryBalanceReportRequest {
 
-    @Schema(description = "Ngày bắt đầu để mô tả kỳ báo cáo; không thay đổi số tồn cuối", example = "2026-07-15")
+    @Schema(
+        description = "Ngày bắt đầu để mô tả kỳ báo cáo; không thay đổi số tồn cuối",
+        example = "2026-07-15")
     private LocalDate fromDate;
 
-    @Schema(description = "Ngày chốt số tồn cuối; hệ thống tự lấy đến hết ngày", example = "2026-08-19")
+    @Schema(
+        description = "Ngày chốt số tồn cuối; hệ thống tự lấy đến hết ngày",
+        example = "2026-08-19")
     private LocalDate toDate;
 
     /** Báo cáo tồn cuối luôn trả cả dòng tồn 0 để người dùng xác định mặt hàng còn hay hết. */

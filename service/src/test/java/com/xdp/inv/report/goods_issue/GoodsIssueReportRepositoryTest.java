@@ -53,8 +53,8 @@ class GoodsIssueReportRepositoryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), any(MapSqlParameterSource.class), any(RowMapper.class));
         assertThat(sql.getValue())
-                .contains("ih.transaction IN ('GI','ADJ-OUT','TRANSFER')")
-                .contains("tx.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE'");
+                .contains("ih.transaction IN ('GI', 'ADJ-OUT', 'TRANSFER')")
+                .contains("tx.transaction <> 'TRANSFER' OR UPPER(lt.ref_type) = 'SOURCE'");
     }
 
     @SuppressWarnings("unchecked")

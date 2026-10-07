@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 
 public record ClosingInventoryReportTotal(
         BigDecimal closingQty,
+
         BigDecimal closingAmount,
+
         BigDecimal averageCost,
+
         boolean mixedUnits
-) {
-}
+) {}

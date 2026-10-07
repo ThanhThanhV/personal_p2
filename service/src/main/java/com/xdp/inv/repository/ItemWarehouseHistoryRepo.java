@@ -165,6 +165,8 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
+    /**
+    @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
                 lh.item_id,
@@ -191,7 +193,8 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
-    // --- Site-level queries (no warehouse grouping) ---
+    --- Site-level queries (no warehouse grouping) ---
+     */
 
     @Query(value = """
             SELECT iwh.item_id, iwh.site_id,

@@ -12,7 +12,9 @@ import java.util.List;
 @Schema(description = "Bộ lọc báo cáo hàng hóa, vật tư chậm luân chuyển")
 public class SlowMovingItemsRequest {
 
-    @Schema(description = "Ngày chốt tồn, bao gồm toàn bộ giao dịch trong ngày", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(
+        description = "Ngày chốt tồn, bao gồm toàn bộ giao dịch trong ngày",
+        requiredMode = Schema.RequiredMode.REQUIRED)
     private LocalDate toDate;
 
     @Schema(description = "Số ngày tối thiểu không có xuất kho", example = "90")
@@ -23,6 +25,4 @@ public class SlowMovingItemsRequest {
 
     @Schema(description = "Lọc theo đơn vị tính")
     private List<String> units;
-
 }
-

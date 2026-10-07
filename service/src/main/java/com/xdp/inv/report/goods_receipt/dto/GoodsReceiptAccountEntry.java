@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 public record GoodsReceiptAccountEntry(
         @Schema(description = "Mã tài khoản", example = "1561")
         String accountCode,
+
         @Schema(description = "Số tiền hạch toán của tài khoản")
         BigDecimal amount
-) { }
+) {}
