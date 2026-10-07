@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.sync_calculation;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteHistoryCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseHistoryCustomRepo;
@@ -26,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class AbstractCalculationHandlerTransactionTest {
 
     private JdbcTemplate jdbcTemplate;

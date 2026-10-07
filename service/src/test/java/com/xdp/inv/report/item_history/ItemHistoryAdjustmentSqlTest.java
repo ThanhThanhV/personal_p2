@@ -1,5 +1,7 @@
 package com.xdp.inv.report.item_history;
 
+import org.junit.jupiter.api.Disabled;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Executes the production movement/grouping CTEs; PostgreSQL JSON display CTEs are excluded. */
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class ItemHistoryAdjustmentSqlTest {
     private JdbcTemplate jdbc;
     private NamedParameterJdbcTemplate named;
