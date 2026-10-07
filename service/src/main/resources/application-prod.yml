@@ -32,7 +32,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     properties:
       hibernate:
         default_schema: ${DB_SCHEMA}
@@ -176,7 +176,12 @@ nspace:
     allow:
       header: domain,authorization,Accept-Encoding,Content-Transfer-Encoding, key, provider, cid, uid, Content-Type, Accept, X-Requested-With, remember-me, TZ
   tenant:
-    default: true
+    migrate:
+      strategy: both
+    hibernate:
+      action: update
+    flyway:
+      locations: classpath:db/migration
   token: 1
   policy: false
   cache:
