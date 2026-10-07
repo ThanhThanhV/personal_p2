@@ -252,7 +252,7 @@ public class WacMigrationService {
 
             // 1. Tính toán giá trung bình nhập cho từng (inv_header_id, item_site_id) từ inv_transaction (GR%)
             StringBuilder txCostSql = new StringBuilder("""
-                SELECT it.inv_header_id, item_site.id AS item_site_id,
+                SELECT it.inv_header_id, it.id AS inv_transaction_id, item_site.id AS item_site_id,
                        SUM(CASE
                            WHEN COALESCE(LOWER(it.unit), '') = COALESCE(LOWER(item_site.unit), '') THEN COALESCE(it.quantity, 0)
                            WHEN direct_exchange.rate > 0 THEN COALESCE(it.quantity, 0) * direct_exchange.rate
@@ -335,12 +335,15 @@ public class WacMigrationService {
                 txParams.put("itemIds", itemIdsFilter);
             }
 
-            txCostSql.append(" GROUP BY it.inv_header_id, item_site.id");
+            txCostSql.append(" GROUP BY it.inv_header_id, it.id, item_site.id");
             List<Map<String, Object>> txCosts = jdbcTemplate.queryForList(txCostSql.toString(), txParams);
 
             Map<String, BigDecimal> txCostMap = new HashMap<>();
             Map<String, BigDecimal> txQuantityMap = new HashMap<>();
             Map<String, BigDecimal> txAmountMap = new HashMap<>();
+            Map<String, BigDecimal> costQuantityByHeaderSite = new HashMap<>();
+            Map<String, BigDecimal> adjustmentQuantityByTransaction = new HashMap<>();
+            Map<String, BigDecimal> adjustmentAmountByTransaction = new HashMap<>();
             for (Map<String, Object> tc : txCosts) {
                 Long headerId = getLong(tc, "inv_header_id");
                 Long itemSiteId = getLong(tc, "item_site_id");
@@ -364,8 +367,16 @@ public class WacMigrationService {
 
                 if (headerId != null && itemSiteId != null) {
                     String transactionKey = headerId + "_" + itemSiteId;
-                    txCostMap.put(transactionKey, weightedCost);
-                    txAmountMap.put(transactionKey, nvl(totalAmount));
+                    BigDecimal quantity = costQuantityByHeaderSite.merge(transactionKey, nvl(totalQty), BigDecimal::add);
+                    BigDecimal amount = txAmountMap.merge(transactionKey, nvl(totalAmount), BigDecimal::add);
+                    txCostMap.put(transactionKey, quantity.signum() > 0
+                            ? amount.divide(quantity, MigrationConstants.DECIMAL_CONTEXT) : weightedCost);
+                    Long transactionId = getLong(tc, "inv_transaction_id");
+                    if (transactionId != null) {
+                        String movementKey = transactionKey + "_" + transactionId;
+                        adjustmentQuantityByTransaction.put(movementKey, nvl(totalQty));
+                        adjustmentAmountByTransaction.put(movementKey, nvl(totalAmount));
+                    }
                 }
             }
 
@@ -705,7 +716,7 @@ public class WacMigrationService {
 
                     // Tra cứu đơn giá của giao dịch: nếu là phiếu hủy (DOCUMENT-CANCEL / ref_code) thì lấy đơn giá từ phiếu gốc
                     Long targetHeaderId = headerId;
-                    if (headerRefCode != null && headerCodeToIdMap.containsKey(headerRefCode)) {
+                    if (isDocCancel && headerRefCode != null && headerCodeToIdMap.containsKey(headerRefCode)) {
                         targetHeaderId = headerCodeToIdMap.get(headerRefCode);
                     }
                     String costKey = targetHeaderId + "_" + siteIdKey;
@@ -721,6 +732,24 @@ public class WacMigrationService {
                     }
                     BigDecimal c = nvl(itemCost);
                     BigDecimal transactionAmount = txAmountMap.get(costKey);
+                    // AUDIT có thể có nhiều nguồn kiểm kê trong một phiếu. History chỉ
+                    // nhận lượng/tiền của transaction_ids của nó; tổng header là fallback
+                    // cho history legacy không có liên kết từng transaction.
+                    if (isAdjustment && !movementTransactionIds.isEmpty()) {
+                        String movementPrefix = headerId + "_" + siteIdKey + "_";
+                        if (movementTransactionIds.stream().distinct()
+                                .allMatch(id -> adjustmentAmountByTransaction.containsKey(movementPrefix + id))) {
+                            q = movementTransactionIds.stream().distinct()
+                                    .map(id -> adjustmentQuantityByTransaction.get(movementPrefix + id))
+                                    .reduce(BigDecimal.ZERO, BigDecimal::add).abs();
+                            transactionAmount = movementTransactionIds.stream().distinct()
+                                    .map(id -> adjustmentAmountByTransaction.get(movementPrefix + id))
+                                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+                            c = q.signum() > 0
+                                    ? transactionAmount.abs().divide(q, MigrationConstants.DECIMAL_CONTEXT)
+                                    : transactionAmount.abs();
+                        }
+                    }
                     if (isAdjustment && q.compareTo(BigDecimal.ZERO) == 0 && transactionAmount != null) {
                         c = transactionAmount.abs();
                     }
