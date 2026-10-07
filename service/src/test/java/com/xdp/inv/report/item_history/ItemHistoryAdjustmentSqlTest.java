@@ -205,7 +205,9 @@ class ItemHistoryAdjustmentSqlTest {
         String sql = new ClassPathResource("report/item_history/sql/item_history_report.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         String movements = sql.substring(sql.indexOf("raw_transactions AS ("), sql.indexOf("filtered AS ("));
-        movements = movements.stripTrailing().replaceFirst(",\\s*$", "");
+        // Comment hướng dẫn trước filtered không thuộc CTE; bỏ trước khi cắt dấu phẩy cuối.
+        movements = movements.replaceAll("(?m)^\\s*--[^\\r\\n]*", "")
+                .stripTrailing().replaceFirst(",\\s*$", "");
         return named.queryForList("WITH " + movements.replace("{schema}", "scm_inv_service_h2")
                 + " SELECT * FROM grouped", Map.of("companyId", 100L));
     }
