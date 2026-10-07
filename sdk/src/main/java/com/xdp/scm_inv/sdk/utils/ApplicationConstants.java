@@ -850,7 +850,7 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum WorkflowRootType {
-        GR, GI, ADJ, TRANSFER;
+        GR, GI, ADJ, TRANSFER, AUDIT;
 
         public static String resolveFromTransType(String transType, String transaction) {
             String transactionType = transaction;
