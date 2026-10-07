@@ -84,15 +84,24 @@ class ShiftHandoverReportServiceTest {
         var wrongWarehouse = row(5L);
         dataset(List.of(first, cycle, wrongWarehouse), 3);
         when(repo.locations(100L, Set.of(1L))).thenReturn(List.of(
-                new ShiftHandoverReportLocationNode(3L, 1L, 2L, "B", "BIN"),
-                new ShiftHandoverReportLocationNode(2L, 1L, 1L, "R", "RACK"),
-                new ShiftHandoverReportLocationNode(1L, 1L, null, "Z", "ZONE"),
-                new ShiftHandoverReportLocationNode(4L, 1L, 4L, "Loop", "CELL"),
-                new ShiftHandoverReportLocationNode(5L, 2L, null, "Other", "ZONE")));
+                new ShiftHandoverReportLocationNode(3L, 1L, 2L, "LOC-3", "B", "BIN"),
+                new ShiftHandoverReportLocationNode(2L, 1L, 1L, "LOC-2", "R", "RACK"),
+                new ShiftHandoverReportLocationNode(1L, 1L, null, "LOC-1", "Z", "ZONE"),
+                new ShiftHandoverReportLocationNode(4L, 1L, 4L, "LOC-4", "Loop", "CELL"),
+                new ShiftHandoverReportLocationNode(5L, 2L, null, "LOC-5", "Other", "ZONE")));
         var rows = search(context, request, 0, 50, "DESC").content();
         assertThat(rows.getFirst().getZone()).isEqualTo("Z");
         assertThat(rows.getFirst().getRack()).isEqualTo("R");
         assertThat(rows.getFirst().getCell()).isEqualTo("B");
+        assertThat(rows.getFirst().getZoneCode()).isEqualTo("LOC-1");
+        assertThat(rows.getFirst().getZoneName()).isEqualTo("Z");
+        assertThat(rows.getFirst().getRackCode()).isEqualTo("LOC-2");
+        assertThat(rows.getFirst().getRackName()).isEqualTo("R");
+        assertThat(rows.getFirst().getCellCode()).isEqualTo("LOC-3");
+        assertThat(rows.getFirst().getCellName()).isEqualTo("B");
+        assertThat(rows.getFirst().getCellId()).isEqualTo(3L);
+        assertThat(rows.getFirst().getRowCode()).isEqualTo(rows.getFirst().getCellCode());
+        assertThat(rows.getFirst().getRowName()).isEqualTo(rows.getFirst().getCellName());
         assertThat(rows.getFirst().getMissingMasterData()).isFalse();
         assertThat(rows.get(1).getMissingMasterData()).isTrue();
         assertThat(rows.get(2).getZone()).isNull();
@@ -103,11 +112,11 @@ class ShiftHandoverReportServiceTest {
     void resolvesRowEnumAndKeepsUnrecognizedLocationParents() {
         dataset(List.of(row(3L), row(4L), row(5L)), 3);
         when(repo.locations(100L, Set.of(1L))).thenReturn(List.of(
-                new ShiftHandoverReportLocationNode(3L, 1L, 2L, "Ô 3", " rOw "),
-                new ShiftHandoverReportLocationNode(4L, 1L, 2L, "Không rõ", "UNKNOWN"),
-                new ShiftHandoverReportLocationNode(5L, 1L, 2L, "Chưa phân loại", null),
-                new ShiftHandoverReportLocationNode(2L, 1L, 1L, "Kệ", "RACK"),
-                new ShiftHandoverReportLocationNode(1L, 1L, null, "Khu", "ZONE")));
+                new ShiftHandoverReportLocationNode(3L, 1L, 2L, "LOC-3", "Ô 3", " rOw "),
+                new ShiftHandoverReportLocationNode(4L, 1L, 2L, "LOC-4", "Không rõ", "UNKNOWN"),
+                new ShiftHandoverReportLocationNode(5L, 1L, 2L, "LOC-5", "Chưa phân loại", null),
+                new ShiftHandoverReportLocationNode(2L, 1L, 1L, "LOC-2", "Kệ", "RACK"),
+                new ShiftHandoverReportLocationNode(1L, 1L, null, "LOC-1", "Khu", "ZONE")));
 
         var rows = search(context, request, 0, 50, "DESC").content();
 
@@ -147,4 +156,16 @@ class ShiftHandoverReportServiceTest {
                 .totalAmount(new BigDecimal("7.125")).totalUnitCost(new BigDecimal("1.425"))
                 .inventoryAmount(BigDecimal.ZERO).costVarianceAmount(new BigDecimal("7.125")).build();
     }
+    @Test
+    void optionsValidatesTenantAndPagingBeforeQuery() {
+        var options = new ShiftHandoverLocationOptionsRequest();
+        assertThatThrownBy(() -> service.locationOptions(null, ShiftHandoverLocationLevel.ZONE, options, 0, 50))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.locationOptions(context, ShiftHandoverLocationLevel.ROW, options, 0, 501))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(repo);
+        service.locationOptions(context, ShiftHandoverLocationLevel.RACK, options, 2, 25);
+        verify(repo).locationOptions(100L, ShiftHandoverLocationLevel.RACK, options, 2, 25);
+    }
+
 }

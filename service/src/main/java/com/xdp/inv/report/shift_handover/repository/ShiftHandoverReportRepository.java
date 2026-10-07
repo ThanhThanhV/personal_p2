@@ -2,6 +2,9 @@ package com.xdp.inv.report.shift_handover.repository;
 
 import com.xdp.inv.report.common.ReportFilterUtils;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportRequest;
+import com.xdp.inv.report.shift_handover.dto.ShiftHandoverLocationOption;
+import com.xdp.inv.report.shift_handover.dto.ShiftHandoverLocationLevel;
+import com.xdp.inv.report.shift_handover.dto.ShiftHandoverLocationOptionsRequest;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportRow;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportSort;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportTotal;
@@ -15,6 +18,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -40,6 +46,7 @@ public class ShiftHandoverReportRepository {
     public static final String SQL_RESOURCE = "report/shift_handover/sql/shift_handover_report.sql";
     private static final String REPORT_SQL = load(SQL_RESOURCE);
     private static final String LOCATION_SQL = load("report/shift_handover/sql/shift_handover_locations.sql");
+    private static final String OPTIONS_SQL = load("report/shift_handover/sql/shift_handover_location_options.sql");
     private final NamedParameterJdbcTemplate jdbc;
 
     @Value("${DB_SCHEMA:scm_inv_service}")
@@ -96,12 +103,58 @@ public class ShiftHandoverReportRepository {
                             resultSet.getLong("id"),
                             resultSet.getLong("warehouse_id"),
                             nullableLong(resultSet, "parent_id"),
+                            resultSet.getString("code"),
                             resultSet.getString("name"),
                             resultSet.getString("type")
                     )
             );
         } catch (DataAccessException exception) {
             log.error("Cannot query shift handover locations for company {}", companyId, exception);
+            throw reportFailure(ValidationCode.shift_handover_report_query_failed, exception);
+        }
+    }
+
+    // Danh mục có phân trang; bộ lọc nhiều cấp áp dụng trước count và LIMIT.
+    @Transactional(readOnly = true)
+    public Page<ShiftHandoverLocationOption> locationOptions(
+            Long companyId, ShiftHandoverLocationLevel level,
+            ShiftHandoverLocationOptionsRequest request, int page, int size
+    ) {
+        var params = new MapSqlParameterSource()
+                .addValue("companyId", companyId)
+                .addValue("level", level == ShiftHandoverLocationLevel.CELL ? "ROW" : level.name())
+                .addValue("status", request.getStatus())
+                .addValue("keyword", keywordPattern(request.getKeyword()))
+                .addValue("limit", size)
+                .addValue("offset", (long) page * size);
+        params.addValue("siteIds", ReportFilterUtils.ids(request.getSiteIds()));
+        params.addValue("siteCodes", ReportFilterUtils.upperText(request.getSiteCodes()));
+        params.addValue("warehouseIds", ReportFilterUtils.ids(request.getWarehouseIds()));
+        params.addValue("warehouseCodes", ReportFilterUtils.upperText(request.getWarehouseCodes()));
+        params.addValue("zoneIds", ReportFilterUtils.ids(request.getZoneIds()));
+        params.addValue("zoneCodes", ReportFilterUtils.upperText(request.getZoneCodes()));
+        params.addValue("rackIds", ReportFilterUtils.ids(request.getRackIds()));
+        params.addValue("rackCodes", ReportFilterUtils.upperText(request.getRackCodes()));
+        try {
+            var rows = jdbc.queryForList(OPTIONS_SQL.replace("{schema}", schema), params);
+            if (rows.isEmpty()) {
+                throw new BusinessException(ValidationCode.shift_handover_report_totals_missing);
+            }
+            long count = ((Number) rows.getFirst().get("total_elements")).longValue();
+            var content = rows.stream().filter(row -> row.get("id") != null)
+                    .map(row -> new ShiftHandoverLocationOption(
+                            ((Number) row.get("id")).longValue(), (String) row.get("code"),
+                            (String) row.get("name"), (String) row.get("type"),
+                            ((Number) row.get("warehouse_id")).longValue(),
+                            (String) row.get("warehouse_code"), (String) row.get("warehouse_name"),
+                            row.get("parent_id") == null ? null : ((Number) row.get("parent_id")).longValue(),
+                            (String) row.get("parent_code"),
+                            row.get("status") == null ? null : ((Number) row.get("status")).intValue()))
+                    .toList();
+            return new PageImpl<>(content,
+                    PageRequest.of(page, size), count);
+        } catch (DataAccessException exception) {
+            log.error("Cannot query shift handover location options for company {}", companyId, exception);
             throw reportFailure(ValidationCode.shift_handover_report_query_failed, exception);
         }
     }
@@ -141,6 +194,16 @@ public class ShiftHandoverReportRepository {
         params.addValue("refHeaderCodes", ReportFilterUtils.upperText(request.getRefHeaderCodes()));
         params.addValue("units", ReportFilterUtils.upperText(request.getUnits()));
         params.addValue("creatorIds", ReportFilterUtils.text(request.getCreatorIds()));
+        params.addValue("zoneIds", ReportFilterUtils.ids(request.getZoneIds()));
+        params.addValue("zoneCodes", ReportFilterUtils.upperText(request.getZoneCodes()));
+        params.addValue("rackIds", ReportFilterUtils.ids(request.getRackIds()));
+        params.addValue("rackCodes", ReportFilterUtils.upperText(request.getRackCodes()));
+        params.addValue("rowIds", ReportFilterUtils.ids(request.getRowIds()));
+        params.addValue("rowCodes", ReportFilterUtils.upperText(request.getRowCodes()));
+        params.addValue("cellIds", ReportFilterUtils.ids(request.getCellIds()));
+        params.addValue("cellCodes", ReportFilterUtils.upperText(request.getCellCodes()));
+        params.addValue("statuses", request.getStatuses() == null || request.getStatuses().isEmpty()
+                ? List.of(-1) : request.getStatuses());
         return params;
     }
 
@@ -179,6 +242,7 @@ public class ShiftHandoverReportRepository {
         row.setHeaderId(nullableLong(rs, "header_id"));
         row.setHeaderCode(rs.getString("header_code"));
         row.setInvTransactionId(nullableLong(rs, "inv_transaction_id"));
+        row.setInvTransactionCode(rs.getString("inv_transaction_code"));
 
         row.setSiteId(nullableLong(rs, "site_id"));
         row.setSiteCode(rs.getString("site_code"));
@@ -186,6 +250,23 @@ public class ShiftHandoverReportRepository {
         row.setWarehouseId(nullableLong(rs, "warehouse_id"));
         row.setWarehouseCode(rs.getString("warehouse_code"));
         row.setWarehouse(rs.getString("warehouse"));
+        row.setWarehouseName(rs.getString("warehouse"));
+        row.setStatus(rs.getObject("status", Integer.class));
+        row.setZoneId(nullableLong(rs, "zone_id"));
+        row.setZoneCode(rs.getString("zone_code"));
+        row.setZoneName(rs.getString("zone_name"));
+        row.setRackId(nullableLong(rs, "rack_id"));
+        row.setRackCode(rs.getString("rack_code"));
+        row.setRackName(rs.getString("rack_name"));
+        row.setRowId(nullableLong(rs, "row_id"));
+        row.setRowCode(rs.getString("row_code"));
+        row.setRowName(rs.getString("row_name"));
+        row.setCellId(row.getRowId());
+        row.setCellCode(row.getRowCode());
+        row.setCellName(row.getRowName());
+        row.setZone(row.getZoneName());
+        row.setRack(row.getRackName());
+        row.setCell(row.getRowName());
 
         row.setLocationId(nullableLong(rs, "location_id"));
         row.setLocationCode(rs.getString("location_code"));

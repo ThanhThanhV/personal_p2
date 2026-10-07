@@ -1,5 +1,6 @@
 package com.xdp.inv.report.shift_handover.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
@@ -18,6 +19,8 @@ import lombok.AllArgsConstructor;
 @Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
+// Bảng báo cáo luôn có đủ cột, kể cả giao dịch cấp kho thiếu vị trí hoặc thiếu mã phiếu nguồn.
+@JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(description = "Một dòng bàn giao ca; dữ liệu thiếu danh mục không bị bỏ; lượng/tiền có dấu")
 public class ShiftHandoverReportRow {
     @Schema(description = "Khóa dòng gồm bảng nguồn:ID; ổn định khi lọc/sort/phân trang", example = "LOT_TRANSACTION:123")
@@ -46,6 +49,9 @@ public class ShiftHandoverReportRow {
 
     @Schema(description = "ID dòng giao dịch; có thể null khi lịch sử tách/gộp không liên kết dòng giao dịch")
     private Long invTransactionId;
+
+    @Schema(description = "Mã dòng inv_transaction.code; khác headerCode/transactionCode là mã phiếu kho")
+    private String invTransactionCode;
 
     @Schema(description = "ID nhà máy")
     private Long siteId;
@@ -85,6 +91,48 @@ public class ShiftHandoverReportRow {
 
     @Schema(description = "Tên Cell/Bin theo cây vị trí")
     private String cell;
+
+    @Schema(description = "ID khu vực; null khi giao dịch không có cấp này")
+    private Long zoneId;
+
+    @Schema(description = "Mã khu vực; null khi giao dịch không có cấp này")
+    private String zoneCode;
+
+    @Schema(description = "Tên khu vực; null khi giao dịch không có cấp này")
+    private String zoneName;
+
+    @Schema(description = "ID kệ; null khi giao dịch không có cấp này")
+    private Long rackId;
+
+    @Schema(description = "Mã kệ; null khi giao dịch không có cấp này")
+    private String rackCode;
+
+    @Schema(description = "Tên kệ; null khi giao dịch không có cấp này")
+    private String rackName;
+
+    @Schema(description = "ID hàng vị trí; null khi giao dịch không có cấp này")
+    private Long rowId;
+
+    @Schema(description = "Mã hàng vị trí; null khi giao dịch không có cấp này")
+    private String rowCode;
+
+    @Schema(description = "Tên hàng vị trí; null khi giao dịch không có cấp này")
+    private String rowName;
+
+    @Schema(description = "ID ô/hàng vị trí; cùng cấp ROW/CELL/BIN, cùng giá trị rowId")
+    private Long cellId;
+
+    @Schema(description = "Mã ô/hàng vị trí; cùng giá trị rowCode")
+    private String cellCode;
+
+    @Schema(description = "Tên ô/hàng vị trí; cùng giá trị rowName")
+    private String cellName;
+
+    @Schema(description = "Tên kho, cùng giá trị warehouse; dùng cho cột mã/tên kho")
+    private String warehouseName;
+
+    @Schema(description = "Trạng thái chứng từ: 1 = đã duyệt; báo cáo chỉ lấy phát sinh đã ghi sổ")
+    private Integer status;
 
     @Schema(description = "ID người tạo phiếu; tách/gộp lấy người thực hiện history, dùng để lọc/định danh")
     private String createBy;
