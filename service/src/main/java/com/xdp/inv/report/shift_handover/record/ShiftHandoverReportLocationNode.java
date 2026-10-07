@@ -6,6 +6,7 @@ public record ShiftHandoverReportLocationNode(
         Long id,
         Long warehouseId,
         Long parentId,
+        String code,
         String name,
         String type
 ) {}

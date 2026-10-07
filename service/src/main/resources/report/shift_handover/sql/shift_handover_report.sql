@@ -17,8 +17,32 @@
 -- Ví dụ nhập lô 01/10, gộp lúc 07/10 08:00 → thuộc ca 07/10, không thuộc ca nhập 01/10.
 -- Bước đọc: headers → transaction_parts/values + transfer + split/merge → movements → detailed.
 -- Sau đó LEFT JOIN mã/tên → filtered → totals + paged. Tổng giữ cả khi trang vượt kết quả.
+-- CELL và ROW cùng cấp ô/hàng vị trí; trả cellCode/cellName, giữ rowCode/rowName tương thích.
+-- ref_header_code giữ mã phiếu nguồn từng dòng (ví dụ AUDIT), không dùng mã phiếu kho thay thế.
 -- Java bổ sung tên user/unit, cây Zone/Rack/Cell, làm tròn theo công ty; không tính lại giá hiện tại.
-WITH headers AS (
+-- Duyệt cha theo ID, cùng công ty và kho. UNION loại cặp trùng nên cây có chu trình vẫn dừng.
+-- Ví dụ hàng R1 nằm trong kệ K1/khu Z1: chọn Z1 hoặc K1 vẫn lấy giao dịch ở R1.
+WITH RECURSIVE location_ancestors(location_id, ancestor_id, warehouse_id) AS (
+    SELECT id, id, warehouse_id FROM {schema}.warehouse_location WHERE company_id = :companyId
+    UNION
+    SELECT a.location_id, parent.id, a.warehouse_id
+    FROM location_ancestors a
+    JOIN {schema}.warehouse_location node ON node.id = a.ancestor_id
+        AND node.company_id = :companyId AND node.warehouse_id = a.warehouse_id
+    JOIN {schema}.warehouse_location parent ON parent.id = node.parent_id
+        AND parent.company_id = :companyId AND parent.warehouse_id = a.warehouse_id
+),
+location_levels AS (
+    SELECT a.location_id,
+        MIN(CASE WHEN LOWER(TRIM(n.type)) = 'zone' THEN n.id END) zone_id,
+        MIN(CASE WHEN LOWER(TRIM(n.type)) = 'rack' THEN n.id END) rack_id,
+        MIN(CASE WHEN LOWER(TRIM(n.type)) IN ('row', 'cell', 'bin') THEN n.id END) row_id
+    FROM location_ancestors a
+    JOIN {schema}.warehouse_location n ON n.id = a.ancestor_id
+        AND n.company_id = :companyId AND n.warehouse_id = a.warehouse_id
+    GROUP BY a.location_id
+),
+headers AS (
     SELECT h.*
     FROM {schema}.inv_header h
     WHERE h.company_id = :companyId AND h.status = 1
@@ -200,12 +224,21 @@ detailed AS (
 enriched AS (
     SELECT g.*, i.code item_code, i.name item_name, st.code site_code, st.name site_name,
         w.code warehouse_code, w.name warehouse, l.code location_code, l.name location_name,
-        l.path_name location_path, lot.code lot_code,
+        l.path_name location_path, lot.code lot_code, tx.code inv_transaction_code,
+        h.status, levels.zone_id, z.code zone_code, z.name zone_name,
+        levels.rack_id, r.code rack_code, r.name rack_name,
+        levels.row_id, rw.code row_code, rw.name row_name,
         CASE WHEN movement_sign > 0 THEN 'INCREASE' ELSE 'DECREASE' END direction,
         (i.id IS NULL OR st.id IS NULL OR w.id IS NULL
             OR (g.location_id IS NOT NULL AND l.id IS NULL)
             OR (g.lot_id IS NOT NULL AND lot.id IS NULL)) missing_master_data
     FROM detailed g
+    JOIN {schema}.inv_header h ON h.id = g.header_id AND h.company_id = :companyId
+    LEFT JOIN {schema}.inv_transaction tx ON tx.id = g.inv_transaction_id AND tx.company_id = :companyId
+    LEFT JOIN location_levels levels ON levels.location_id = g.location_id
+    LEFT JOIN {schema}.warehouse_location z ON z.id = levels.zone_id AND z.company_id = :companyId
+    LEFT JOIN {schema}.warehouse_location r ON r.id = levels.rack_id AND r.company_id = :companyId
+    LEFT JOIN {schema}.warehouse_location rw ON rw.id = levels.row_id AND rw.company_id = :companyId
     LEFT JOIN {schema}.item i ON i.company_id = :companyId AND i.id = g.item_id
     LEFT JOIN {schema}.site st ON st.company_id = :companyId AND st.id = g.site_id
     LEFT JOIN {schema}.warehouse w ON w.company_id = :companyId AND w.id = g.warehouse_id
@@ -221,6 +254,15 @@ filtered AS (
         AND (-1 IN (:warehouseIds) OR warehouse_id IN (:warehouseIds))
         AND (-1 IN (:locationIds) OR location_id IN (:locationIds))
         AND (-1 IN (:itemIds) OR item_id IN (:itemIds))
+        AND (-1 IN (:zoneIds) OR zone_id IN (:zoneIds))
+        AND ('#' IN (:zoneCodes) OR UPPER(zone_code) IN (:zoneCodes))
+        AND (-1 IN (:rackIds) OR rack_id IN (:rackIds))
+        AND ('#' IN (:rackCodes) OR UPPER(rack_code) IN (:rackCodes))
+        AND (-1 IN (:rowIds) OR row_id IN (:rowIds))
+        AND ('#' IN (:rowCodes) OR UPPER(row_code) IN (:rowCodes))
+        AND (-1 IN (:cellIds) OR row_id IN (:cellIds))
+        AND ('#' IN (:cellCodes) OR UPPER(row_code) IN (:cellCodes))
+        AND (-1 IN (:statuses) OR status IN (:statuses))
         AND ('#' IN (:siteCodes) OR UPPER(site_code) IN (:siteCodes))
         AND ('#' IN (:warehouseCodes) OR UPPER(warehouse_code) IN (:warehouseCodes))
         AND ('#' IN (:locationCodes) OR UPPER(location_code) IN (:locationCodes))
@@ -235,8 +277,9 @@ filtered AS (
         AND ('#' IN (:creatorIds) OR create_by IN (:creatorIds))
         AND (CAST(:canceled AS boolean) IS NULL OR canceled = CAST(:canceled AS boolean))
         AND LOWER(CONCAT_WS(' ', item_code, item_name, site_code, site_name,
-            warehouse_code, warehouse, location_code, location_name, lot_code, transaction_code,
-            document_number, description, create_by, prd_ord_code, ref_header_code, ref_code)) LIKE :keyword
+            warehouse_code, warehouse, zone_code, zone_name, rack_code, rack_name, row_code, row_name,
+            location_code, location_name, lot_code, transaction_code,
+            document_number, inv_transaction_code, description, create_by, prd_ord_code, ref_header_code, ref_code)) LIKE :keyword
 ),
 -- 23 dòng chi tiết khớp, trang vượt dữ liệu: totals vẫn trả 23 chứ không về 0.
 -- Tổng lượng chỉ có khi cùng unit và không thiếu unit; 2 cái+3 kg → NULL/mixed_units=true.

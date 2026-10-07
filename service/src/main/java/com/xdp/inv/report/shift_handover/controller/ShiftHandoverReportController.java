@@ -95,4 +95,32 @@ public class ShiftHandoverReportController {
             return ResponseUtils.handlerException(exception);
         }
     }
+
+    @PostMapping("/shift-handover/options/{level}")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Chọn nhiều khu vực, kệ hoặc hàng vị trí",
+            description = "ZONE: truyền warehouseIds/Codes; RACK: truyền zoneIds/Codes; CELL (hoặc ROW): truyền rackIds/Codes. "
+                    + "Có thể kết hợp nhà máy/kho/khu/kệ; rỗng không lọc. Dữ liệu cùng công ty, phân trang từ 0.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Trang danh mục gồm content, page, pageSize và total",
+                    content = @Content(schema = @Schema(implementation = com.xdp.lib.dto.PageResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Cấp vị trí hoặc phân trang không hợp lệ")
+    })
+    public ResponseEntity<?> locationOptions(
+            @Parameter(description = "ID công ty", required = true) @RequestHeader("cid") Long companyId,
+            @Parameter(description = "Người thực hiện") @RequestHeader(name = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "ZONE=khu vực, RACK=kệ, CELL=ô/hàng vị trí; ROW cùng cấp")
+            @PathVariable("level") ShiftHandoverLocationLevel level,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(500) int size,
+            @Valid @RequestBody ShiftHandoverLocationOptionsRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.locationOptions(
+                    RequestContext.of(companyId, requester), level, request, page, size));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
+
 }
