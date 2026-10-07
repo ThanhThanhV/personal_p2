@@ -23,7 +23,13 @@ class ItemExchangePropertiesTest {
         }
         var common = new YamlMapFactoryBean();
         common.setResources(new ClassPathResource("application.yml"));
-        assertThat(common.getObject()).doesNotContainKeys("inventory", "nspace");
+        var commonRoot = common.getObject();
+        assertThat(commonRoot).doesNotContainKey("inventory");
+        // nspace còn chứa cấu hình tenant dùng chung; chỉ cấu hình quy đổi phải nằm ở từng môi trường.
+        var commonNspace = (Map<?, ?>) commonRoot.get("nspace");
+        if (commonNspace != null) {
+            assertThat(commonNspace.containsKey("item-exchange")).isFalse();
+        }
     }
 
     @Test void companyAllowlistBindsAndNeverImplicitlyEnablesAllTenants() {
