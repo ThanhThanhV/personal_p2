@@ -1,6 +1,7 @@
 package com.xdp.inv.report.shift_handover;
 
 import com.xdp.inv.report.shift_handover.dto.*;
+import com.xdp.inv.report.shift_handover.record.ShiftHandoverReportDataset;
 import com.xdp.inv.report.shift_handover.repository.ShiftHandoverReportRepository;
 import org.junit.jupiter.api.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -246,7 +247,7 @@ class ShiftHandoverReportRepositoryTest {
         });
     }
 
-    private ShiftHandoverReportRepository.Dataset search(int page, int size) {
+    private ShiftHandoverReportDataset search(int page, int size) {
         var result = repo.search(100L, request, page, size, ShiftHandoverReportSort.QUANTITY, "DESC");
         assertThat(result.rows()).allSatisfy(row -> {
             assertThat(row.getHeaderCode()).isEqualTo("H-" + row.getHeaderId());

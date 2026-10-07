@@ -3,8 +3,10 @@ package com.xdp.inv.report.shift_handover.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
+
 import java.time.Instant;
 import java.math.BigDecimal;
+
 import lombok.Builder;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
