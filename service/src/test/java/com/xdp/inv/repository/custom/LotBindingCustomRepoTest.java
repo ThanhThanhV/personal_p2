@@ -1,5 +1,7 @@
 package com.xdp.inv.repository.custom;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.service.ManualLotReceiptResolver.PendingBinding;
 import com.xdp.lib.dto.RequestContext;
@@ -19,6 +21,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class LotBindingCustomRepoTest {
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbc;

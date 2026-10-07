@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import jakarta.persistence.EntityManager;
@@ -36,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.properties.hibernate.default_schema=scm_inv_service_h2",
         "spring.jpa.hibernate.ddl-auto=create-only", "spring.flyway.enabled=false", "TZ=Asia/Ho_Chi_Minh"
 })
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class GrPoStatusRepoJpaTest {
     static class SafeDatabase implements ApplicationContextInitializer<ConfigurableApplicationContext> {
         @Override public void initialize(ConfigurableApplicationContext context) {

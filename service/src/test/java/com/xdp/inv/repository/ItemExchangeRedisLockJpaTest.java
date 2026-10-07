@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.service.ItemExchangeService;
@@ -50,6 +52,7 @@ import static org.mockito.Mockito.*;
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(initializers = ItemExchangeRedisLockJpaTest.H2OnlyInitializer.class)
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class ItemExchangeRedisLockJpaTest {
     static class H2OnlyInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
         @Override

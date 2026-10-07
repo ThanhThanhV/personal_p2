@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.dto.filter.SerialFilter;
 import com.xdp.inv.dto.response.SerialByHeaderResponse;
 import com.xdp.inv.dto.response.SerialSummaryResponse;
@@ -52,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "TZ=Asia/Ho_Chi_Minh"
 })
 @Import(SerialQueryCustomRepo.class)
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class SerialQueryJpaTest {
 
     @Configuration(proxyBeanMethods = false)

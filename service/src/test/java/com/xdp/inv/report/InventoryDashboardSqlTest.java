@@ -1,5 +1,7 @@
 package com.xdp.inv.report;
 
+import org.junit.jupiter.api.Disabled;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -16,6 +18,7 @@ import java.util.HashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class InventoryDashboardSqlTest {
     private JdbcTemplate jdbc;
     private NamedParameterJdbcTemplate namedJdbc;

@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
@@ -37,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.flyway.enabled=false"
 })
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class WarehouseReferenceJpaTest {
 
     @Configuration(proxyBeanMethods = false)
