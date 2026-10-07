@@ -587,11 +587,11 @@ public class InventoryV2RebuildService {
                              OR UPPER(COALESCE(lt.action,''))='TRANSFER'
                              THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost)
                            WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,''))
-                             THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)
+                             THEN inventory_cost.unit_cost
                            WHEN direct_exchange.rate>0
-                             THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)/direct_exchange.rate
+                             THEN inventory_cost.unit_cost/direct_exchange.rate
                            WHEN reverse_exchange.rate>0
-                             THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)*reverse_exchange.rate
+                             THEN inventory_cost.unit_cost*reverse_exchange.rate
                          END AS base_unit_cost
                   FROM scm_inv_service.lot_transaction lt
                   JOIN scm_inv_service.inv_header normalized_header
@@ -599,6 +599,15 @@ public class InventoryV2RebuildService {
                    AND normalized_header.id=lt.inv_header_id
                   JOIN scm_inv_service.item item
                     ON item.company_id=lt.company_id AND item.id=lt.item_id
+                  CROSS JOIN LATERAL (
+                    SELECT CASE
+                      -- ADJ-IN thay giá lớp lô; at_time chỉ là giá trước điều chỉnh.
+                      WHEN normalized_header.transaction LIKE 'ADJ-IN%%'
+                        OR normalized_header.trans_type='ADJ-IN'
+                        THEN COALESCE(NULLIF(lt.unit_cost,0),lt.unit_cost_at_time,0)
+                      ELSE COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)
+                    END unit_cost
+                  ) inventory_cost
                   LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
                     WHERE exchange.company_id=lt.company_id AND exchange.item_id=lt.item_id AND exchange.status=1
                       AND LOWER(exchange.from_unit)=LOWER(lt.unit) AND LOWER(exchange.to_unit)=LOWER(item.unit)
@@ -626,8 +635,10 @@ public class InventoryV2RebuildService {
                            OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GI','SI')
                            OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GI','SI','GI-RET'))
                            THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'INCREASE' ELSE 'DECREASE' END
-                         WHEN (ih.transaction LIKE 'ADJ-IN%%' OR ih.trans_type='ADJ-IN') THEN 'INCREASE'
-                         WHEN (ih.transaction LIKE 'ADJ-OUT%%' OR ih.trans_type='ADJ-OUT') THEN 'DECREASE'
+                         WHEN (ih.transaction LIKE 'ADJ-IN%%' OR ih.trans_type='ADJ-IN')
+                           THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'DECREASE' ELSE 'INCREASE' END
+                         WHEN (ih.transaction LIKE 'ADJ-OUT%%' OR ih.trans_type='ADJ-OUT')
+                           THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'INCREASE' ELSE 'DECREASE' END
                          WHEN ih.transaction LIKE 'TRANSFER%%'
                            THEN CASE WHEN LOWER(COALESCE(lt.ref_type,''))='source' THEN 'DECREASE'
                                      WHEN LOWER(COALESCE(lt.ref_type,''))='target' THEN 'INCREASE' END
@@ -1231,8 +1242,8 @@ public class InventoryV2RebuildService {
                     WHERE h.company_id=:companyId AND h.status=1 AND h.command='INCREASE'
                       AND ih.status=1
                       AND (ih.transaction LIKE 'GR%%'
-                        OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GR','SR','ADJ-IN')
-                        OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GR','SR','ADJ-IN'))
+                        OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GR','SR')
+                        OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GR','SR'))
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
                     GROUP BY h.lot_id)
                 UPDATE scm_inv_service.lot_master_v2 l

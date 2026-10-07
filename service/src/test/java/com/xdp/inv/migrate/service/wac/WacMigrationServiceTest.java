@@ -9,6 +9,8 @@ import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 
@@ -812,6 +814,56 @@ class WacMigrationServiceTest {
                 .containsEntry("averageCostBeforeMovement", new BigDecimal("150"));
         assertThat((BigDecimal) giReturnDifference.get("averageCostReplayed"))
                 .isEqualByComparingTo("133.3333333333333333333333333333333");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "ADJ-IN, true, 2, 3, 15, 1800, 120",
+            "ADJ-OUT, true, 2, 3, 5, 200, 40",
+            "ADJ-IN, false, 2, 3, 15, 1800, 120",
+            "ADJ-OUT, false, 2, 3, 5, 200, 40",
+            "ADJ-IN, true, 0, 0, 10, 1800, 180",
+            "ADJ-OUT, true, 0, 0, 10, 200, 20",
+            "ADJ-IN, false, 0, 0, 10, 1800, 180",
+            "ADJ-OUT, false, 0, 0, 10, 200, 20"
+    })
+    void adjustmentReplaysOnlyTransactionsBelongingToEachHistory(
+            String direction, boolean split, String firstQty, String secondQty,
+            String finalQty, String finalAmount, String finalCost) {
+        when(jdbcTemplate.queryForList(argThat(WacMigrationServiceTest::isReplayCostQuery), anyMap()))
+                .thenReturn(List.of(txCost(1L, "10", "1000"),
+                        adjustmentTxCost(2L, 21L, firstQty, "200"),
+                        adjustmentTxCost(2L, 22L, secondQty, "600")));
+        when(jdbcTemplate.queryForList(contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id"), anyMap()))
+                .thenReturn(List.of(txQuantity(11L, 1L, "10"),
+                        txQuantity(21L, 2L, firstQty), txQuantity(22L, 2L, secondQty)));
+        String command = "ADJ-IN".equals(direction) ? "INCREASE" : "DECREASE";
+        Map<String, Object> first = wacHistory(102L, 2L, direction, null, command, firstQty, "100");
+        first.put("ish_transaction_ids", split ? "[21,21]" : "[21,22,21]");
+        Map<String, Object> second = wacHistory(103L, 2L, direction, null, command, secondQty, "120");
+        second.put("ish_transaction_ids", "[22]");
+        List<Map<String, Object>> histories = new ArrayList<>();
+        histories.add(wacHistory(101L, 1L, "GR", null, "INCREASE", "10", "100"));
+        histories.add(first);
+        if (split) histories.add(second);
+        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.item_site_history_v2 ish"), anyMap()))
+                .thenReturn(histories);
+
+        Map<String, Object> result = wacMigrationService.recalculateHistory(
+                RequestContext.of(10L, "tester"), WacRecalculateRequest.builder().check(true).build());
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> preview = ((List<Map<String, Object>>) result.get("previews")).getFirst();
+        assertThat((BigDecimal) preview.get("onHandAfterReplay")).isEqualByComparingTo(finalQty);
+        assertThat((BigDecimal) preview.get("inventoryAmountAfterReplay")).isEqualByComparingTo(finalAmount);
+        assertThat((BigDecimal) preview.get("averageCostAfter")).isEqualByComparingTo(finalCost);
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+    }
+
+    private Map<String, Object> adjustmentTxCost(Long headerId, Long transactionId, String quantity, String amount) {
+        Map<String, Object> row = new HashMap<>(txCost(headerId, quantity, amount));
+        row.put("inv_transaction_id", transactionId);
+        return row;
     }
 
     private Map<String, Object> txCost(Long headerId, String quantity, String amount) {
