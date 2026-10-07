@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ShiftHandoverReportControllerTest {
     private final ShiftHandoverReportService service = mock(ShiftHandoverReportService.class);
     private MockMvc mvc;
-    private static final String URL = "/report-v2/shift-handover-report";
+    private static final String URL = "/report-v2/shift-handover";
     private static final String BODY = """
             {"fromDate":"2026-10-07T06:00:00+07:00","toDate":"2026-10-07T14:00:00+07:00",
              "refHeaderCodes":["AUD-1"],"prdOrdCodes":["LSX-1"]}
