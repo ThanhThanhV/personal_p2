@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.*;
 public class ShiftHandoverReportController {
     private final ShiftHandoverReportService service;
 
-    @PostMapping("/shift-handover-report")
+    @PostMapping("/shift-handover")
     @ActionMapping(action = Permission.VIEW)
     @Operation(summary = "Tìm báo cáo bàn giao ca",
             description = "Ca [fromDate,toDate): lấy đầu, không lấy mốc cuối. GR/GI, điều chỉnh mọi nguồn, "
@@ -64,7 +64,7 @@ public class ShiftHandoverReportController {
         }
     }
 
-    @PostMapping("/shift-handover-report/export")
+    @PostMapping("/shift-handover/export")
     @ActionMapping(action = Permission.VIEW)
     @Operation(summary = "Export toàn bộ bàn giao ca",
             description = "Ca [fromDate,toDate): lấy đầu, không lấy mốc cuối. GR/GI, điều chỉnh mọi nguồn, "
