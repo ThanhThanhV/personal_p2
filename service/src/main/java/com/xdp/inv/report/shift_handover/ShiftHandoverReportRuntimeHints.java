@@ -12,7 +12,8 @@ import org.springframework.context.annotation.ImportRuntimeHints;
 @Configuration(proxyBeanMethods = false)
 @ImportRuntimeHints(ShiftHandoverReportRuntimeHints.Resources.class)
 @RegisterReflectionForBinding({ShiftHandoverReportRequest.class, ShiftHandoverReportRow.class,
-        ShiftHandoverReportTotal.class, ShiftHandoverReportResponse.class})
+        ShiftHandoverReportTotal.class, ShiftHandoverReportResponse.class,
+        ShiftHandoverLocationOptionsRequest.class, ShiftHandoverLocationOption.class})
 public class ShiftHandoverReportRuntimeHints {
     public static class Resources implements RuntimeHintsRegistrar {
         @Override

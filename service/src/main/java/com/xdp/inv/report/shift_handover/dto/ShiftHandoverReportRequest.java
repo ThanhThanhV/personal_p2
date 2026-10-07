@@ -71,6 +71,33 @@ public class ShiftHandoverReportRequest {
     @Schema(description = "ID hàng tùy chọn, dùng cùng mã nếu truyền cả hai")
     private List<Long> itemIds;
 
+    @Schema(description = "Danh sách ID khu vực; chọn nhiều, rỗng không lọc; lấy cả giao dịch ở cấp con")
+    private List<Long> zoneIds;
+
+    @Schema(description = "Danh sách mã khu vực; chọn nhiều, rỗng không lọc; lấy cả giao dịch ở cấp con")
+    private List<String> zoneCodes;
+
+    @Schema(description = "Danh sách ID kệ; chọn nhiều, rỗng không lọc; lấy cả giao dịch ở cấp con")
+    private List<Long> rackIds;
+
+    @Schema(description = "Danh sách mã kệ; chọn nhiều, rỗng không lọc; lấy cả giao dịch ở cấp con")
+    private List<String> rackCodes;
+
+    @Schema(description = "Danh sách ID hàng vị trí (không phải vật tư); chọn nhiều, rỗng không lọc; lấy cả giao dịch ở cấp con")
+    private List<Long> rowIds;
+
+    @Schema(description = "Danh sách mã hàng vị trí (không phải vật tư); chọn nhiều, rỗng không lọc; lấy cả giao dịch ở cấp con")
+    private List<String> rowCodes;
+
+    @Schema(description = "Danh sách ID ô/hàng vị trí (ROW/CELL/BIN); chọn nhiều, rỗng không lọc")
+    private List<Long> cellIds;
+
+    @Schema(description = "Danh sách mã ô/hàng vị trí (ROW/CELL/BIN); chọn nhiều, rỗng không lọc")
+    private List<String> cellCodes;
+
+    @Schema(description = "Trạng thái chứng từ; rỗng không lọc. Chỉ 1 (đã duyệt) có phát sinh trong báo cáo")
+    private List<Integer> statuses;
+
     @Schema(description = "Cờ đã hủy của phiếu gốc; null lấy cả gốc và phiếu đảo")
     private Boolean canceled;
 

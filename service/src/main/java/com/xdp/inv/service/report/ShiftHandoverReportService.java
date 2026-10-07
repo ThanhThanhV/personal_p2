@@ -43,6 +43,7 @@ public class ShiftHandoverReportService {
     private final LotMasterRepo lotMasterRepo;
     private final UserService userService;
     private final ConfigService configService;
+    private final WarehouseRepo warehouseRepo;
 
     public List<ShiftHandoverReportResponse> generateReport(Long companyId, InventoryReportFilter search, String uid) {
         // 1. Lấy tất cả giao dịch từ các nguồn
@@ -78,6 +79,9 @@ public class ShiftHandoverReportService {
 
         // 2. Xây dựng map thông tin vị trí kho (tương tự wh_resolved)
         Map<String, LocationResolved> locationMap = warehouseLocationService.buildLocationMap(companyId);
+        // Giao dịch cấp kho không có locationCode vẫn phải xuất hiện; tra tên kho một lần theo tenant.
+        Map<String, String> warehouseNames = warehouseRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(w -> w.getCode(), w -> w.getName(), (first, ignored) -> first));
 
         // 3. Lấy các danh mục cần thiết
         Map<String, Item> itemMap = getItemMap(companyId);
@@ -91,7 +95,7 @@ public class ShiftHandoverReportService {
         List<ShiftHandoverReportRowRequest> detailRows = new ArrayList<>();
         for (ShiftHandoverReportRequest txn : allTransactions) {
             ShiftHandoverReportRowRequest row = buildReportRow(txn, locationMap, itemMap, unitNameMap,
-                    siteNameMap, userFullNameMap);
+                    siteNameMap, userFullNameMap, warehouseNames);
             if (row != null) {
                 detailRows.add(row);
             }
@@ -220,7 +224,8 @@ public class ShiftHandoverReportService {
                                                          Map<String, Item> itemMap,
                                                          Map<String, String> unitNameMap,
                                                          Map<String, String> siteNameMap,
-                                                         Map<String, String> userFullNameMap) {
+                                                         Map<String, String> userFullNameMap,
+                                                         Map<String, String> warehouseNames) {
 
         // 1. Kiểm tra thông tin bắt buộc (tương đương INNER JOIN trong SQL)
         String siteName = siteNameMap.get(txn.getSiteCode());
@@ -247,10 +252,11 @@ public class ShiftHandoverReportService {
             lotCode = "";
         }
 
-        LocationResolved loc = locationMap.get(txn.getLocationCode());
+        LocationResolved loc = txn.getLocationCode() == null ? null : locationMap.get(txn.getLocationCode());
+        // Thiếu vị trí không có nghĩa giao dịch không tồn tại; không bỏ phát sinh cấp kho.
         if (loc == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationCode());
-            return null;
+            loc = new LocationResolved(txn.getLocationCode(),
+                    warehouseNames.getOrDefault(txn.getWarehouseCode(), txn.getWarehouseCode()), null, null, null);
         }
 
         // 2. Tạo đối tượng ReportRow
