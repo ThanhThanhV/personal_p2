@@ -1,9 +1,6 @@
 spring:
   profiles:
-    active: ${PROFILE:dev}
-  jpa:
-    hibernate:
-      ddl-auto: none
+    active: ${PROFILE:beta}
 
 nspace:
   tenant:
