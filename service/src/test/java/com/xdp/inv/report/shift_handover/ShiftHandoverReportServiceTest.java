@@ -2,6 +2,8 @@ package com.xdp.inv.report.shift_handover;
 
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.shift_handover.dto.*;
+import com.xdp.inv.report.shift_handover.record.ShiftHandoverReportDataset;
+import com.xdp.inv.report.shift_handover.record.ShiftHandoverReportLocationNode;
 import com.xdp.inv.report.shift_handover.repository.ShiftHandoverReportRepository;
 import com.xdp.inv.report.shift_handover.service.ShiftHandoverReportService;
 import com.xdp.lib.dto.RequestContext;
@@ -82,11 +84,11 @@ class ShiftHandoverReportServiceTest {
         var wrongWarehouse = row(5L);
         dataset(List.of(first, cycle, wrongWarehouse), 3);
         when(repo.locations(100L, Set.of(1L))).thenReturn(List.of(
-                new ShiftHandoverReportRepository.LocationNode(3L, 1L, 2L, "B", "BIN"),
-                new ShiftHandoverReportRepository.LocationNode(2L, 1L, 1L, "R", "RACK"),
-                new ShiftHandoverReportRepository.LocationNode(1L, 1L, null, "Z", "ZONE"),
-                new ShiftHandoverReportRepository.LocationNode(4L, 1L, 4L, "Loop", "CELL"),
-                new ShiftHandoverReportRepository.LocationNode(5L, 2L, null, "Other", "ZONE")));
+                new ShiftHandoverReportLocationNode(3L, 1L, 2L, "B", "BIN"),
+                new ShiftHandoverReportLocationNode(2L, 1L, 1L, "R", "RACK"),
+                new ShiftHandoverReportLocationNode(1L, 1L, null, "Z", "ZONE"),
+                new ShiftHandoverReportLocationNode(4L, 1L, 4L, "Loop", "CELL"),
+                new ShiftHandoverReportLocationNode(5L, 2L, null, "Other", "ZONE")));
         var rows = search(context, request, 0, 50, "DESC").content();
         assertThat(rows.getFirst().getZone()).isEqualTo("Z");
         assertThat(rows.getFirst().getRack()).isEqualTo("R");
@@ -95,6 +97,28 @@ class ShiftHandoverReportServiceTest {
         assertThat(rows.get(1).getMissingMasterData()).isTrue();
         assertThat(rows.get(2).getZone()).isNull();
         assertThat(rows.get(2).getMissingMasterData()).isTrue();
+    }
+
+    @Test
+    void resolvesRowEnumAndKeepsUnrecognizedLocationParents() {
+        dataset(List.of(row(3L), row(4L), row(5L)), 3);
+        when(repo.locations(100L, Set.of(1L))).thenReturn(List.of(
+                new ShiftHandoverReportLocationNode(3L, 1L, 2L, "Ô 3", " rOw "),
+                new ShiftHandoverReportLocationNode(4L, 1L, 2L, "Không rõ", "UNKNOWN"),
+                new ShiftHandoverReportLocationNode(5L, 1L, 2L, "Chưa phân loại", null),
+                new ShiftHandoverReportLocationNode(2L, 1L, 1L, "Kệ", "RACK"),
+                new ShiftHandoverReportLocationNode(1L, 1L, null, "Khu", "ZONE")));
+
+        var rows = search(context, request, 0, 50, "DESC").content();
+
+        assertThat(rows.getFirst().getCell()).isEqualTo("Ô 3");
+        assertThat(rows.get(1).getCell()).isNull();
+        assertThat(rows.get(2).getCell()).isNull();
+        assertThat(rows).allSatisfy(value -> {
+            assertThat(value.getRack()).isEqualTo("Kệ");
+            assertThat(value.getZone()).isEqualTo("Khu");
+            assertThat(value.getMissingMasterData()).isFalse();
+        });
     }
 
     @Test
@@ -111,7 +135,7 @@ class ShiftHandoverReportServiceTest {
 
     private void dataset(List<ShiftHandoverReportRow> rows, long count) {
         when(repo.search(anyLong(), any(), anyInt(), anyInt(), any(), anyString())).thenReturn(
-                new ShiftHandoverReportRepository.Dataset(rows, count, new ShiftHandoverReportTotal(
+                new ShiftHandoverReportDataset(rows, count, new ShiftHandoverReportTotal(
                         null, null, null, new BigDecimal("7.125"), BigDecimal.ZERO,
                         new BigDecimal("7.125"), null, true)));
     }

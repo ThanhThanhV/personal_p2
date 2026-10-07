@@ -2095,6 +2095,10 @@ public class ApplicationConstants extends Constants {
         shift_handover_report_paging_invalid("14029", "shift_handover_report.paging.invalid", "shift_handover_report.paging.invalid"),
         shift_handover_report_sort_direction_invalid("14030", "shift_handover_report.sort.direction.invalid", "shift_handover_report.sort.direction.invalid"),
 
+        shift_handover_report_totals_missing("14031", "shift_handover_report.totals.missing", "shift_handover_report.totals.missing"),
+        shift_handover_report_query_failed("14032", "shift_handover_report.query.failed", "shift_handover_report.query.failed"),
+        shift_handover_report_sql_unavailable("14033", "shift_handover_report.sql.unavailable", "shift_handover_report.sql.unavailable"),
+
         // Stock Card Report
         stock_card_report_request_required("14023", "stock_card_report.request.required", "stock_card_report.request.required"),
         stock_card_report_from_date_required("14024", "stock_card_report.from_date.required", "stock_card_report.from_date.required"),

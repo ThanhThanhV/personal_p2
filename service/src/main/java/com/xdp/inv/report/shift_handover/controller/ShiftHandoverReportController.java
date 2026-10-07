@@ -34,9 +34,9 @@ public class ShiftHandoverReportController {
             description = "Ca [fromDate,toDate): lấy đầu, không lấy mốc cuối. GR/GI, điều chỉnh mọi nguồn, "
                     + "chuyển kho và tách/gộp; lượng tăng dương/giảm âm, hủy đảo dấu. Phân trang theo dòng chi tiết, không theo phiếu.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Thành công", content = @Content(schema = @Schema(implementation = ShiftHandoverReportResponse.class))),
-        @ApiResponse(responseCode = "400", description = "Thiếu/sai company, kỳ ca, sort hoặc phân trang"),
-        @ApiResponse(responseCode = "500", description = "Lỗi query/mapping")
+            @ApiResponse(responseCode = "200", description = "Thành công", content = @Content(schema = @Schema(implementation = ShiftHandoverReportResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Thiếu/sai company, kỳ ca, sort hoặc phân trang"),
+            @ApiResponse(responseCode = "500", description = "Lỗi query/mapping")
     })
     public ResponseEntity<?> search(
             @Parameter(description = "ID công ty theo context phân quyền", required = true, example = "137")
@@ -70,9 +70,9 @@ public class ShiftHandoverReportController {
             description = "Ca [fromDate,toDate): lấy đầu, không lấy mốc cuối. GR/GI, điều chỉnh mọi nguồn, "
                     + "chuyển kho và tách/gộp; lượng tăng dương/giảm âm, hủy đảo dấu. Export trả toàn bộ dòng như search, chưa tạo tệp Excel.")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Thành công", content = @Content(array = @ArraySchema(schema = @Schema(implementation = ShiftHandoverReportRow.class)))),
-        @ApiResponse(responseCode = "400", description = "Thiếu/sai company, kỳ ca, sort hoặc phân trang"),
-        @ApiResponse(responseCode = "500", description = "Lỗi query/mapping")
+            @ApiResponse(responseCode = "200", description = "Thành công", content = @Content(array = @ArraySchema(schema = @Schema(implementation = ShiftHandoverReportRow.class)))),
+            @ApiResponse(responseCode = "400", description = "Thiếu/sai company, kỳ ca, sort hoặc phân trang"),
+            @ApiResponse(responseCode = "500", description = "Lỗi query/mapping")
     })
     public ResponseEntity<?> export(
             @Parameter(description = "ID công ty theo context phân quyền", required = true, example = "137")

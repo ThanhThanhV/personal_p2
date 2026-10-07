@@ -1,6 +1,7 @@
 package com.xdp.inv.report.shift_handover.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -21,4 +22,5 @@ public record ShiftHandoverReportResponse(
         @Schema(description = "Số dòng chi tiết trên trang") int size,
 
         @Schema(description = "Tổng số trang") long totalPages
-) {}
+) {
+}

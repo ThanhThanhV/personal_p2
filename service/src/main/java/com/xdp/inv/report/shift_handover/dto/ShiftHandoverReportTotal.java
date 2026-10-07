@@ -1,6 +1,7 @@
 package com.xdp.inv.report.shift_handover.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.math.BigDecimal;
 
 // Tổng là toàn bộ tập đã lọc trước phân trang, không SUM các tổng phiếu lặp ở detail.
@@ -22,4 +23,5 @@ public record ShiftHandoverReportTotal(
         @Schema(description = "Đơn vị chung của tổng lượng; null nếu không có/có nhiều đơn vị") String unit,
 
         @Schema(description = "Khác hoặc thiếu đơn vị, không có tổng lượng chung") boolean mixedUnits
-) {}
+) {
+}
