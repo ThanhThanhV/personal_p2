@@ -392,7 +392,7 @@ public class InvAuditService {
         // log.info("---> InvAuditService.startRequest() ---> workflowCode: {}, entityName: {}, rootType: {}", workflowConfig.getWorkflowCode(), entityName, null);
 
         Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(entity).getMap());
-        workflowService.startRequest(context, entity.getId(), entityName, "AUDIT", entity.getName(), variables);
+        workflowService.startRequest(context, entity.getId(), entityName, ApplicationConstants.WorkflowRootType.AUDIT.name(), entity.getName(), variables);
 
         entity.setStatus(ApplicationConstants.STATUS_PENDING);
         invAuditRepo.save(entity);
@@ -426,7 +426,7 @@ public class InvAuditService {
         }
 
         String entityName = StringUtils.toEntityName(InvAudit.class);
-        workflowService.cancelRequest(context, entity.getId(), entityName, null);
+        workflowService.cancelRequest(context, entity.getId(), entityName, ApplicationConstants.WorkflowRootType.AUDIT.name());
         entity.setStatus(processStatus);
         invAuditRepo.save(entity);
 
@@ -434,10 +434,10 @@ public class InvAuditService {
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        String code = request == null || request.getRootId() == null ? "AUDIT" : request.getRootId().toString();
+        String code = request == null || request.getRootId() == null ? ApplicationConstants.WorkflowRootType.AUDIT.name() : request.getRootId().toString();
         // Bao ca loi flush/commit: transaction ket thuc truoc khi log REQUIRES_NEW duoc luu.
         logSyncDataService.logProcessVoid(context, code,
-                "InvAuditService.finishRequest() ---> Status: " + status, "AUDIT",
+                "InvAuditService.finishRequest() ---> Status: " + status, ApplicationConstants.WorkflowRootType.AUDIT.name(),
                 () -> transactionTemplate.executeWithoutResult(transaction -> finishRequestInTransaction(context, status, request)), true);
     }
 
