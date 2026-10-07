@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
@@ -20,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Deprecated(forRemoval = true)
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -343,7 +345,7 @@ public class ItemHistoryReportService {
         return obj == null ? null : obj.toString();
     }
 
-    /*private LocalDateTime toLocalDateTime(Object obj) {
+    / *private LocalDateTime toLocalDateTime(Object obj) {
         if (obj == null) return null;
         if (obj instanceof java.sql.Timestamp) {
             return ((java.sql.Timestamp) obj).toLocalDateTime();
@@ -354,7 +356,7 @@ public class ItemHistoryReportService {
         if (obj instanceof LocalDateTime) return (LocalDateTime) obj;
         log.warn("Cannot convert to LocalDateTime: {}", obj);
         return null;
-    }*/
+    }* /
 
     private BigDecimal toBigDecimal(Object obj) {
         if (obj == null) return null;
@@ -368,3 +370,4 @@ public class ItemHistoryReportService {
         }
     }
 }
+ */

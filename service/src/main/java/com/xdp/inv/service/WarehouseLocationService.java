@@ -535,6 +535,10 @@ public class WarehouseLocationService {
                 && (location.getLevel() == null || location.getLevel() <= 0);
     }
 
+    /**
+     * @deprecated Location mapping used only by legacy reports scheduled for removal.
+     */
+    @Deprecated(forRemoval = true)
     public Map<String, LocationResolved> buildLocationMap(Long companyId) {
         List<WarehouseLocation> all = repo.findByCompanyId(companyId);
         Map<Long, WarehouseLocation> locationMap = all.stream()

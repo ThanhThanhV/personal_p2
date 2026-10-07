@@ -270,10 +270,17 @@ public class WarehouseMonthlySummaryService {
 
         // Dùng checkpoint tháng trước để tránh quét lại toàn bộ lịch sử ở mỗi tháng.
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> prevMap =
-                toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, prevMonthDate));
+                toSummaryMap(summaryRepo.findClosedByCompanyIdAndMonthDate(cid, prevMonthDate));
+
+        if (prevMap.isEmpty() && summaryRepo.existsInventoryHistoryBefore(cid, fromDate)) {
+            throw new BusinessException(
+                    "Previous monthly summary is missing for " + prevMonthDate
+                            + "; rebuild summaries sequentially from the first transaction month"
+            );
+        }
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> currentMap =
-                toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, monthDate));
+                toSummaryMap(summaryRepo.findCurrentByCompanyIdAndMonthDate(cid, monthDate));
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> movementMap =
                 loadMovement(cid, fromDate, toDate);
@@ -391,15 +398,19 @@ public class WarehouseMonthlySummaryService {
             }
         }
 
+        int invalidatedMonths = summaryRepo.invalidateClosedMonthsAfter(
+                cid, monthDate, now, context.getRequester()
+        );
         saveSummaryBatch(saveList);
         // Giá phiếu xuất và checkpoint được ghi trong cùng transaction của tháng.
         repriceAverageGi(context, monthDate, fromDate, toDate);
 
         log.info(
-                "Rebuild WarehouseMonthlySummary done companyId={}, month={}, rows={}",
+                "Rebuild WarehouseMonthlySummary done companyId={}, month={}, rows={}, invalidatedFutureMonths={}",
                 cid,
                 monthDate,
-                saveList.size()
+                keys.size(),
+                invalidatedMonths
         );
     }
 
@@ -432,7 +443,7 @@ public class WarehouseMonthlySummaryService {
                 .toInstant();
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> baseMap =
-                toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, baseMonthDate));
+                toSummaryMap(summaryRepo.findClosedByCompanyIdAndMonthDate(cid, baseMonthDate));
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> openingMap = loadMovement(cid, openingFrom, openingTo);
 
@@ -532,10 +543,6 @@ public class WarehouseMonthlySummaryService {
         BigDecimal openingAmount = nvl(base == null ? null : base.getClosingAmount())
                 .add(nvl(opening.getImportAmount()))
                 .subtract(nvl(opening.getExportAmount()).add(nvl(opening.getFixedExportAmount())));
-
-        if (openingQty.compareTo(BigDecimal.ZERO) == 0) {
-            openingAmount = BigDecimal.ZERO;
-        }
 
         BigDecimal importQty = nvl(period.getImportQty());
         BigDecimal exportQty = nvl(period.getExportQty());

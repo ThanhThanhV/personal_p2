@@ -26,6 +26,7 @@ dependencies {
     }
     //
     implementation project(":sdk")
+    implementation project(":report")
 
     // Spring Boot
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
@@ -58,6 +59,12 @@ tasks.withType(JavaCompile) {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    // JVM chạy test có heap riêng với Gradle daemon. JPA/HQL cần đủ bộ nhớ khi khởi tạo repository.
+    maxHeapSize = '1g'
+    maxParallelForks = 1
+    // Tạo JVM mới sau 20 lớp để giải phóng cache parser, mock và context tích lũy trong toàn suite.
+    forkEvery = 20
+    systemProperty 'spring.test.context.cache.maxSize', '4'
 }
 
 tasks.withType(JavaCompile).configureEach {

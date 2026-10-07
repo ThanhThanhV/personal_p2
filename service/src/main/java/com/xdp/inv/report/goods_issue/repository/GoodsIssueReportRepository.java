@@ -28,6 +28,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+// Bảng kê xuất: GI/ADJ-OUT/TRANSFER SOURCE; GI-RET chỉ khi includeReturns=true.
+// Phân trang phiếu trước, lấy đủ transaction/lô; gom tiền lô và hạch toán riêng.
+// Ví dụ lô xuất quantity=3, unit_cost=120, unit_cost_at_time=100; ba giá trị tiền khác nhau:
+// amount=3×120=360; inventoryAmount=3×100=300; costVarianceAmount=360-300=60.
+// DOCUMENT-CANCEL trả lượng -3, tiền -360/-300, chênh lệch -60; không cộng thêm 60 vào tiền 360.
+// LSX/ref từ transaction; adjustmentType nhận diện điều chỉnh giảm; đối soát sai số 0,000001.
 @Repository
 @RequiredArgsConstructor
 public class GoodsIssueReportRepository {
@@ -41,10 +47,17 @@ public class GoodsIssueReportRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
-    public HeaderDataset searchHeaders(Long companyId, GoodsIssueReportRequest request, int page, int size) {
-        List<ReportRow> rows = jdbcTemplate.query(REPORT_SQL.replace("{schema}", dbSchema),
-                parameters(companyId, request).addValue("limit", size).addValue("offset", (long) page * size),
-                this::mapRow);
+    // Bind tenant/bộ lọc vào SQL, chọn và phân trang header trước khi dựng toàn bộ dòng con. JSON
+    // detail/accounting đã gom riêng trong SQL để tránh nhân số liệu.
+    public HeaderDataset searchHeaders(
+            Long companyId, GoodsIssueReportRequest request, int page, int size) {
+        List<ReportRow> rows =
+                jdbcTemplate.query(
+                        REPORT_SQL.replace("{schema}", dbSchema),
+                        parameters(companyId, request)
+                                .addValue("limit", size)
+                                .addValue("offset", (long) page * size),
+                        this::mapRow);
         if (rows.isEmpty()) return new HeaderDataset(List.of(), 0);
 
         Map<Long, GoodsIssueReportHeader> headers = new LinkedHashMap<>();
@@ -52,31 +65,44 @@ public class GoodsIssueReportRepository {
         for (ReportRow row : rows) {
             if (row.header() == null) continue;
             headers.putIfAbsent(row.header().headerId(), row.header());
-            transactions.computeIfAbsent(row.header().headerId(), ignored -> new ArrayList<>())
+            transactions
+                    .computeIfAbsent(row.header().headerId(), ignored -> new ArrayList<>())
                     .add(row.transaction());
         }
-        List<GoodsIssueReportHeader> result = headers.values().stream()
-                .map(header -> withTransactions(header,
-                        transactions.getOrDefault(header.headerId(), List.of())))
-                .toList();
+        List<GoodsIssueReportHeader> result =
+                headers.values().stream()
+                        .map(
+                                header ->
+                                        withTransactions(
+                                                header,
+                                                transactions.getOrDefault(
+                                                        header.headerId(), List.of())))
+                        .toList();
         return new HeaderDataset(result, rows.getFirst().totalElements());
     }
 
     private MapSqlParameterSource parameters(Long companyId, GoodsIssueReportRequest request) {
         GoodsIssueReportRequest filter = request == null ? new GoodsIssueReportRequest() : request;
         boolean allKeywords = filter.getKeyword() == null || filter.getKeyword().isBlank();
-        String keyword = allKeywords ? "%%"
-                : "%" + filter.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
+        String keyword =
+                allKeywords
+                        ? "%%"
+                        : "%" + filter.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
         return new MapSqlParameterSource()
                 .addValue("companyId", companyId)
-                .addValue("allKeywords", allKeywords).addValue("keyword", keyword)
+                .addValue("allKeywords", allKeywords)
+                .addValue("keyword", keyword)
                 .addValue("fromDocumentDate", timestamp(filter.getFromDocumentDate()))
                 .addValue("toDocumentDate", timestamp(filter.getToDocumentDate()))
                 .addValue("documentNumbers", ReportFilterUtils.text(filter.getDocumentNumbers()))
                 .addValue("documentCodes", ReportFilterUtils.text(filter.getDocumentCodes()))
                 .addValue("transactions", ReportFilterUtils.upperText(filter.getTransactions()))
-                .addValue("transactionTypeCodes", ReportFilterUtils.upperText(filter.getTransactionTypeCodes()))
-                .addValue("transactionTypes", ReportFilterUtils.upperText(filter.getTransactionTypes()))
+                .addValue(
+                        "transactionTypeCodes",
+                        ReportFilterUtils.upperText(filter.getTransactionTypeCodes()))
+                .addValue(
+                        "transactionTypes",
+                        ReportFilterUtils.upperText(filter.getTransactionTypes()))
                 .addValue("includeReturns", Boolean.TRUE.equals(filter.getIncludeReturns()))
                 .addValue("siteIds", ReportFilterUtils.ids(filter.getSiteIds()))
                 .addValue("itemIds", ReportFilterUtils.ids(filter.getItemIds()))
@@ -87,48 +113,97 @@ public class GoodsIssueReportRepository {
                 .addValue("units", ReportFilterUtils.text(filter.getUnits()))
                 .addValue("lotCodes", ReportFilterUtils.text(filter.getLotCodes()))
                 .addValue("materialAccounts", ReportFilterUtils.text(filter.getMaterialAccounts()))
-                .addValue("counterpartAccounts", ReportFilterUtils.text(filter.getCounterpartAccounts()))
+                .addValue(
+                        "counterpartAccounts",
+                        ReportFilterUtils.text(filter.getCounterpartAccounts()))
                 .addValue("canceled", filter.getCanceled());
     }
 
+    // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
+    // thêm tại bước mapping.
     private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
         long totalElements = rs.getLong("total_elements");
         Long headerId = nullableLong(rs, "header_id");
         if (headerId == null) return new ReportRow(null, null, totalElements);
         Timestamp documentDate = rs.getTimestamp("document_date");
-        GoodsIssueReportHeader header = new GoodsIssueReportHeader(
-                headerId, rs.getString("transaction"), rs.getString("trans_type"),
-                rs.getString("document_code"), rs.getString("document_no"), rs.getString("invoice_no"),
-                documentDate == null ? null : documentDate.toInstant(), rs.getString("header_description"),
-                "DOCUMENT-CANCEL".equals(rs.getString("ref_type")),
-                "DOCUMENT-CANCEL".equals(rs.getString("ref_type")) ? rs.getString("ref_code") : null,
-                rs.getObject("canceled", Boolean.class), rs.getLong("transaction_count"),
-                rs.getBigDecimal("total_quantity"), rs.getBoolean("mixed_units"),
-                rs.getBigDecimal("total_amount"), List.of());
+        GoodsIssueReportHeader header =
+                new GoodsIssueReportHeader(
+                        headerId,
+                        rs.getString("transaction"),
+                        rs.getString("trans_type"),
+                        rs.getString("document_code"),
+                        rs.getString("document_no"),
+                        rs.getString("invoice_no"),
+                        documentDate == null ? null : documentDate.toInstant(),
+                        rs.getString("header_description"),
+                        "DOCUMENT-CANCEL".equals(rs.getString("ref_type")),
+                        "DOCUMENT-CANCEL".equals(rs.getString("ref_type"))
+                            ? rs.getString("ref_code")
+                            : null,
+                        rs.getObject("canceled", Boolean.class),
+                        rs.getLong("transaction_count"),
+                        rs.getBigDecimal("total_quantity"),
+                        rs.getBoolean("mixed_units"),
+                        rs.getBigDecimal("total_amount"),
+                        List.of(),
+                        rs.getString("adjustment_type")
+                );
 
-        GoodsIssueReportTransaction transaction = new GoodsIssueReportTransaction(
-                nullableLong(rs, "inv_transaction_id"), rs.getString("transaction_code"),
-                rs.getString("pricing_method"),
-                nullableLong(rs, "item_id"), rs.getString("item_code"), rs.getString("item_name"),
-                nullableLong(rs, "goods_type_id"), rs.getString("goods_type_code"),
-                rs.getString("goods_type_name"), nullableLong(rs, "goods_group_id"),
-                rs.getString("goods_group_code"), rs.getString("goods_group_name"),
-                nullableLong(rs, "site_id"), rs.getString("site_code"), rs.getString("site_name"),
-                nullableLong(rs, "warehouse_id"), rs.getString("warehouse_code"),
-                rs.getString("warehouse_name"), nullableLong(rs, "location_id"),
-                rs.getString("location_code"), rs.getString("location_name"), rs.getString("unit"),
-                rs.getBigDecimal("requested_quantity"), rs.getBigDecimal("quantity"),
-                rs.getBigDecimal("unit_cost"), rs.getBoolean("mixed_lot_costs"),
-                rs.getBigDecimal("stored_amount"), rs.getBigDecimal("amount"),
-                rs.getBigDecimal("inventory_amount"), rs.getBigDecimal("cost_variance_amount"),
-                rs.getBoolean("quantity_matched"), rs.getBoolean("amount_matched"),
-                rs.getString("transaction_description"),
-                json(rs.getString("debit_accounts"), new TypeReference<List<GoodsIssueAccountEntry>>() { }),
-                json(rs.getString("credit_accounts"), new TypeReference<List<GoodsIssueAccountEntry>>() { }),
-                rs.getBigDecimal("debit_total"), rs.getBigDecimal("credit_total"),
-                GoodsIssueAccountingStatus.valueOf(rs.getString("accounting_status")),
-                rs.getBoolean("accounting_balanced"),
-                json(rs.getString("lots"), new TypeReference<List<GoodsIssueLotDetail>>() { }));
+        GoodsIssueReportTransaction transaction =
+                new GoodsIssueReportTransaction(
+                        nullableLong(rs, "inv_transaction_id"),
+                        rs.getString("transaction_code"),
+                        rs.getString("pricing_method"),
+                        nullableLong(rs, "item_id"),
+                        rs.getString("item_code"),
+                        rs.getString("item_name"),
+                        nullableLong(rs, "goods_type_id"),
+                        rs.getString("goods_type_code"),
+                        rs.getString("goods_type_name"),
+                        nullableLong(rs, "goods_group_id"),
+                        rs.getString("goods_group_code"),
+                        rs.getString("goods_group_name"),
+                        nullableLong(rs, "site_id"),
+                        rs.getString("site_code"),
+                        rs.getString("site_name"),
+                        nullableLong(rs, "warehouse_id"),
+                        rs.getString("warehouse_code"),
+                        rs.getString("warehouse_name"),
+                        nullableLong(rs, "location_id"),
+                        rs.getString("location_code"),
+                        rs.getString("location_name"),
+                        rs.getString("unit"),
+                        rs.getBigDecimal("requested_quantity"),
+                        rs.getBigDecimal("quantity"),
+                        rs.getBigDecimal("unit_cost"),
+                        rs.getBoolean("mixed_lot_costs"),
+                        rs.getBigDecimal("stored_amount"),
+                        rs.getBigDecimal("amount"),
+                        rs.getBigDecimal("inventory_amount"),
+                        rs.getBigDecimal("cost_variance_amount"),
+                        rs.getBoolean("quantity_matched"),
+                        rs.getBoolean("amount_matched"),
+                        rs.getString("transaction_description"),
+                        json(
+                            rs.getString("debit_accounts"),
+                            new TypeReference<List<GoodsIssueAccountEntry>>() {}),
+                        json(
+                            rs.getString("credit_accounts"),
+                            new TypeReference<List<GoodsIssueAccountEntry>>() {}),
+                        rs.getBigDecimal("debit_total"),
+                        rs.getBigDecimal("credit_total"),
+                        GoodsIssueAccountingStatus.valueOf(rs.getString("accounting_status")),
+                        rs.getBoolean("accounting_balanced"),
+                        json(
+                            rs.getString("lots"),
+                            new TypeReference<List<GoodsIssueLotDetail>>() {}),
+                        nullableLong(rs, "prd_ord_id"),
+                        rs.getString("prd_ord_code"),
+                        rs.getString("line_ref_type"),
+                        rs.getString("line_ref_code"),
+                        rs.getString("ref_header_code"),
+                        nullableLong(rs, "ref_id")
+                );
         return new ReportRow(header, transaction, totalElements);
     }
 
@@ -140,13 +215,28 @@ public class GoodsIssueReportRepository {
         }
     }
 
-    private GoodsIssueReportHeader withTransactions(GoodsIssueReportHeader header,
-                                                     List<GoodsIssueReportTransaction> transactions) {
-        return new GoodsIssueReportHeader(header.headerId(), header.transaction(), header.transactionType(),
-                header.documentCode(), header.documentNumber(), header.glDocumentNumber(), header.documentDate(),
-                header.description(), header.cancellationDocument(), header.canceledDocumentCode(), header.canceled(),
-                header.transactionCount(), header.totalQuantity(), header.mixedUnits(), header.totalAmount(),
-                List.copyOf(transactions));
+    // Gắn toàn bộ transaction/lô của header đã chọn; không cắt trang hay lọc lại từng dòng con.
+    private GoodsIssueReportHeader withTransactions(
+            GoodsIssueReportHeader header, List<GoodsIssueReportTransaction> transactions) {
+        return new GoodsIssueReportHeader(
+                header.headerId(),
+                header.transaction(),
+                header.transactionType(),
+                header.documentCode(),
+                header.documentNumber(),
+                header.glDocumentNumber(),
+                header.documentDate(),
+                header.description(),
+                header.cancellationDocument(),
+                header.canceledDocumentCode(),
+                header.canceled(),
+                header.transactionCount(),
+                header.totalQuantity(),
+                header.mixedUnits(),
+                header.totalAmount(),
+                List.copyOf(transactions),
+                header.adjustmentType()
+        );
     }
 
     private Timestamp timestamp(java.time.Instant value) {
@@ -166,7 +256,17 @@ public class GoodsIssueReportRepository {
         }
     }
 
-    private record ReportRow(GoodsIssueReportHeader header, GoodsIssueReportTransaction transaction,
-                             long totalElements) { }
-    public record HeaderDataset(List<GoodsIssueReportHeader> rows, long totalElements) { }
+    private record ReportRow(
+            GoodsIssueReportHeader header,
+
+            GoodsIssueReportTransaction transaction,
+
+            long totalElements
+    ) {}
+
+    public record HeaderDataset(
+            List<GoodsIssueReportHeader> rows,
+
+            long totalElements
+    ) {}
 }

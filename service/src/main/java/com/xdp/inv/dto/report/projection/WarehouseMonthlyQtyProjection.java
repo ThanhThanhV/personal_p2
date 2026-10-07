@@ -8,7 +8,11 @@ public interface WarehouseMonthlyQtyProjection {
 
     Long getSiteId();
 
+    String getSiteCode();
+
     Long getWarehouseId();
+
+    String getWarehouseCode();
 
     Long getLocationId();
 

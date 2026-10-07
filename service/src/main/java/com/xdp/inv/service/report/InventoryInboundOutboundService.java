@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
@@ -28,6 +29,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -235,7 +237,7 @@ public class InventoryInboundOutboundService {
         return new BigDecimal(o.toString());
     }
 
-    /*private LocalDateTime toDateTime(Object o) {
+    / *private LocalDateTime toDateTime(Object o) {
         if (o == null) return null;
 
         if (o instanceof Timestamp t)
@@ -250,6 +252,7 @@ public class InventoryInboundOutboundService {
                     .toLocalDateTime();
 
         throw new RuntimeException("Unknown date type: " + o.getClass());
-    }*/
+    }* /
 
 }
+ */

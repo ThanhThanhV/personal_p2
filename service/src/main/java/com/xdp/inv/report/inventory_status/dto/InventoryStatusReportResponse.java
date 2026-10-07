@@ -6,13 +6,20 @@ import java.util.List;
 
 public record InventoryStatusReportResponse(
         LocalDate fromMonth,
+
         LocalDate toMonth,
+
         Instant dataAsOf,
+
         InventoryStatusReportTotal total,
+
         List<InventoryStatusReportRow> content,
+
         int page,
+
         int size,
+
         long totalElements,
+
         int totalPages
 ) {}
-

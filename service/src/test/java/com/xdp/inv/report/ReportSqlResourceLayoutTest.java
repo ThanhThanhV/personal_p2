@@ -54,13 +54,13 @@ class ReportSqlResourceLayoutTest {
     void transferV2ReportsKeepSourceTargetAndAccountingSemantics() throws Exception {
         String issueSql = readSql(GoodsIssueReportRepository.SQL_RESOURCE);
         assertThat(issueSql)
-                .contains("ih.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE'")
-                .contains("COALESCE(result.to_site_id,result.site_id)=result.site_id")
+                .contains("ih.transaction <> 'TRANSFER' OR UPPER(lt.ref_type) = 'SOURCE'")
+                .contains("COALESCE(result.to_site_id, result.site_id) = result.site_id")
                 .contains("THEN 'NOT_APPLICABLE'");
 
         String receiptSql = readSql(GoodsReceiptReportRepository.SQL_RESOURCE);
         assertThat(receiptSql)
-                .contains("SELECT candidate.site_id, candidate.warehouse_id")
+                .containsPattern("SELECT\\s+candidate\\.site_id,\\s+candidate\\.warehouse_id")
                 .contains("source.site_id IS DISTINCT FROM target.site_id")
                 .contains("WHEN NOT line.requires_accounting")
                 .contains("line.requires_accounting AND line.inv_transaction_id IS NOT NULL");

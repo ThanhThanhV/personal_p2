@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.report.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -6,6 +7,7 @@ import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 
+@Deprecated(forRemoval = true)
 @Setter
 @Getter
 @NoArgsConstructor
@@ -96,3 +98,4 @@ public class OpeningBalanceSRequest {
         return new OpeningBalanceSRequest(itemCode, siteCode, warehouseCode, locationCode);
     }
 }
+ */
