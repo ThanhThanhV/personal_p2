@@ -1099,6 +1099,52 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("invHeaderIds") Set<Long> invHeaderIds
     );
 
+    /**
+     * Dòng giao dịch của phiếu xuất kho theo khoảng ngày chứng từ và danh sách item.
+     * Loại bỏ chính chứng từ hủy (refType = DOCUMENT-CANCEL); -1 trong itemIds/statuses = không lọc.
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.prdOrdId, trans.prdOrdCode,
+                trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
+                trans.state, trans.description, header.status,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+            INNER JOIN InvHeader header ON header.id = trans.invHeaderId AND header.companyId = trans.companyId
+            LEFT JOIN Item it ON it.id = trans.itemId
+            INNER JOIN Site site ON site.id = trans.siteId
+            INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+            LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND header.transaction = :transaction
+              AND header.documentDate >= :fromDate
+              AND header.documentDate <= :toDate
+              AND (header.refType IS NULL OR header.refType <> 'DOCUMENT-CANCEL')
+              AND (-1L IN :itemIds OR trans.itemId IN :itemIds)
+              AND (-1 IN :statuses OR header.status IN :statuses)
+            ORDER BY header.documentDate ASC, header.code ASC, trans.createDate ASC, trans.id ASC
+            """)
+    Stream<InvTransactionDTO> findGoodsIssueTransactions(
+            @Param("cid") Long cid,
+            @Param("transaction") String transaction,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("statuses") Set<Integer> statuses
+    );
+
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
