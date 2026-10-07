@@ -26,6 +26,10 @@ import java.util.stream.Stream;
 @Repository
 public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
+    Optional<LotMaster> findByCompanyIdAndLotBindingId(Long companyId, Long lotBindingId);
+
+    Optional<LotMaster> findByCompanyIdAndLotCatalogId(Long companyId, Long lotCatalogId);
+
     Stream<LotMaster> findByCompanyIdAndIdInAndStatus(Long cid, Set<Long> ids, Integer status);
 
     @Query("""
@@ -72,8 +76,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
               AND lot.itemId = :itemId
               AND lot.siteId = :siteId
               AND lot.warehouseId = :warehouseId
-              AND ((:locationId = 0 AND lot.locationId IS NULL)
-                   OR lot.locationId = :locationId)
+              AND (((:locationId IS NULL OR :locationId = 0) AND (lot.locationId IS NULL OR lot.locationId = 0))
+                   OR (lot.locationId = :locationId))
               AND lot.code = :lotCode
             """)
     Optional<LotMaster> findTransferTargetByCode(
@@ -92,8 +96,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
               AND lot.itemId = :itemId
               AND lot.siteId = :siteId
               AND lot.warehouseId = :warehouseId
-              AND ((:locationId = 0 AND lot.locationId IS NULL)
-                   OR lot.locationId = :locationId)
+              AND (((:locationId IS NULL OR :locationId = 0) AND (lot.locationId IS NULL OR lot.locationId = 0))
+                   OR (lot.locationId = :locationId))
               AND lot.id = :lotId
             """)
     Optional<LotMaster> findTransferTargetById(
@@ -105,9 +109,33 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("lotId") Long lotId
     );
 
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId = :itemId
+              AND lot.siteId = :siteId
+              AND lot.warehouseId = :warehouseId
+              AND (((:locationId IS NULL OR :locationId = 0) AND (lot.locationId IS NULL OR lot.locationId = 0))
+                   OR (lot.locationId = :locationId))
+            ORDER BY lot.createDate ASC, lot.id ASC
+            """)
+    List<LotMaster> findTransferTargetsByPlace(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            org.springframework.data.domain.Pageable pageable
+    );
+
     Optional<LotMaster> findByCompanyIdAndCode(Long companyId, String code);
 
     Stream<LotMaster> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
+    Stream<LotMaster> findByCompanyIdAndIdIn(Long companyId, Set<Long> codes);
+
+    List<LotMaster> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
     @Modifying
     @Query("delete LotMaster lot where lot.companyId= :companyId and lot.invTransactionId in" +
@@ -121,21 +149,26 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT
                 item.pricingMethod AS pricingMethod,
+                lot.itemId AS itemId,
                 item.code AS itemCode,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.locationId AS locationId,
+                location.pathCode AS locationPath,
                 lot.available AS available,
                 warehouse.code AS warehouseCode,
                 lot.unit AS unit,
                 site.code AS siteCode,
-                lot.transCode AS transCode,
+                lot.transType AS transType,
                 location.code AS locationCode,
                 lot.locationType AS locationType,
                 lot.type AS type,
                 lot.unitCost AS unitCost
             FROM LotMaster lot
-                INNER JOIN Item item ON lot.itemId = item.id
-                INNER JOIN Site site ON lot.siteId = site.id
-                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id
-                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id
+                INNER JOIN Item item ON lot.itemId = item.id AND item.companyId = lot.companyId
+                INNER JOIN Site site ON lot.siteId = site.id AND site.companyId = lot.companyId
+                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id AND warehouse.companyId = lot.companyId
+                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id AND location.companyId = lot.companyId
             WHERE lot.companyId = :companyId
               AND site.code = :siteCode
               AND warehouse.code = :warehouseCode
@@ -150,22 +183,27 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("""
             SELECT
+                lot.itemId AS itemId,
                 item.code AS itemCode,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.locationId AS locationId,
+                location.pathCode AS locationPath,
                 item.pricingMethod AS pricingMethod,
                 lot.available AS available,
                 warehouse.code AS warehouseCode,
                 lot.unit AS unit,
                 site.code AS siteCode,
-                lot.transCode AS transCode,
+                lot.transType AS transType,
                 location.code AS locationCode,
                 lot.locationType AS locationType,
                 lot.type AS type,
                 lot.unitCost AS unitCost
             FROM LotMaster lot
-                INNER JOIN Item item ON lot.itemId = item.id
-                INNER JOIN Site site ON lot.siteId = site.id
-                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id
-                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id
+                INNER JOIN Item item ON lot.itemId = item.id AND item.companyId = lot.companyId
+                INNER JOIN Site site ON lot.siteId = site.id AND site.companyId = lot.companyId
+                INNER JOIN Warehouse warehouse ON lot.warehouseId = warehouse.id AND warehouse.companyId = lot.companyId
+                LEFT JOIN WarehouseLocation location ON lot.locationId = location.id AND location.companyId = lot.companyId
             WHERE lot.companyId = :companyId
               AND site.code = :siteCode
               AND warehouse.code = :warehouseCode
@@ -206,13 +244,20 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT
                 lot.id AS id,
                 lot.code AS code,
+                lot.itemId AS itemId,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.locationId AS locationId,
                 item.code AS itemCode,
                 item.name AS itemName,
                 lot.receiverDate AS receiverDate,
                 site.code AS siteCode,
+                site.name AS siteName,
                 warehouse.code AS warehouseCode,
+                warehouse.name AS warehouseName,
                 lot.expiredDate AS expiredDate,
                 location.code AS locationCode,
+                location.name AS locationName,
                 lot.locationType AS locationType,
                 lot.quantity AS quantity,
                 lot.available AS available,
@@ -222,10 +267,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 lot.status AS status
             FROM LotMaster lot
                 INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId
-                LEFT JOIN Item item ON item.id = lot.itemId
-                LEFT JOIN Site site ON site.id = lot.siteId
-                LEFT JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId
-                LEFT JOIN WarehouseLocation location ON location.id = lot.locationId
+                LEFT JOIN Item item ON item.id = lot.itemId AND item.companyId = lot.companyId
+                LEFT JOIN Site site ON site.id = lot.siteId AND site.companyId = lot.companyId
+                LEFT JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId AND warehouse.companyId = lot.companyId AND warehouse.siteId = lot.siteId
+                LEFT JOIN WarehouseLocation location ON location.id = lot.locationId AND location.companyId = lot.companyId AND location.warehouseId = lot.warehouseId
             WHERE lot.companyId = :companyId
               AND tran.invHeaderId = :invHeaderId
               AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))
@@ -254,11 +299,17 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     SELECT
                         lot.id AS id,
                         lot.code AS code,
+                        lot.item_id AS itemId,
+                        lot.site_id AS siteId,
+                        lot.warehouse_id AS warehouseId,
+                        lot.location_id AS locationId,
                         item.code AS itemCode,
                         item.name AS itemName,
                         lot.receiver_date AS receiverDate,
                         site.code AS siteCode,
+                        site.name AS siteName,
                         warehouse.code AS warehouseCode,
+                        warehouse.name AS warehouseName,
                         lot.expired_date AS expiredDate,
                         wl.code AS locationCode,
                         lot.location_type AS locationType,
@@ -275,10 +326,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                 wl.name
                         END AS locationName
                     FROM {h-schema}lot_master lot
-                    LEFT JOIN {h-schema}item ON item.id = lot.item_id
-                    LEFT JOIN {h-schema}site site ON site.id = lot.site_id
-                    LEFT JOIN {h-schema}warehouse warehouse ON warehouse.id = lot.warehouse_id
-                    LEFT JOIN {h-schema}warehouse_location wl ON wl.id = lot.location_id
+                    LEFT JOIN {h-schema}item ON item.id = lot.item_id AND item.company_id = lot.company_id
+                    LEFT JOIN {h-schema}site site ON site.id = lot.site_id AND site.company_id = lot.company_id
+                    LEFT JOIN {h-schema}warehouse warehouse ON warehouse.id = lot.warehouse_id AND warehouse.company_id = lot.company_id AND warehouse.site_id = lot.site_id
+                    LEFT JOIN {h-schema}warehouse_location wl ON wl.id = lot.location_id AND wl.company_id = lot.company_id AND wl.warehouse_id = lot.warehouse_id
                     WHERE lot.company_id = :cid
                         AND (
                             LOWER(
@@ -300,6 +351,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                         AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
                         AND ('#' IN :itemCodes OR item.code IN :itemCodes)
                         AND ('#' = :locationCode OR wl.code = :locationCode)
+                        AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
+                        AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                         AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                         AND (LOWER(
                             CONCAT(
@@ -317,7 +370,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                             SELECT 1
                              FROM {h-schema}involve i
                              JOIN {h-schema}site s
-                                 ON s.id = i.entity_id
+                                 ON s.id = i.entity_id AND s.company_id = i.company_id
                              WHERE i.company_id = :cid
                                AND i.entity = 'Site'
                                AND i.involve_id = :uid
@@ -334,15 +387,15 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                    )
                             )
                         )
-                        ORDER BY lot.create_date DESC
+                        ORDER BY lot.create_date DESC, lot.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}lot_master lot
-                    LEFT JOIN {h-schema}item ON item.id = lot.item_id
-                    LEFT JOIN {h-schema}site site ON site.id = lot.site_id
-                    LEFT JOIN {h-schema}warehouse warehouse ON warehouse.id = lot.warehouse_id
-                    LEFT JOIN {h-schema}warehouse_location wl ON wl.id = lot.location_id
+                    LEFT JOIN {h-schema}item ON item.id = lot.item_id AND item.company_id = lot.company_id
+                    LEFT JOIN {h-schema}site site ON site.id = lot.site_id AND site.company_id = lot.company_id
+                    LEFT JOIN {h-schema}warehouse warehouse ON warehouse.id = lot.warehouse_id AND warehouse.company_id = lot.company_id AND warehouse.site_id = lot.site_id
+                    LEFT JOIN {h-schema}warehouse_location wl ON wl.id = lot.location_id AND wl.company_id = lot.company_id AND wl.warehouse_id = lot.warehouse_id
                     WHERE lot.company_id = :cid
                       AND (
                           LOWER(
@@ -364,6 +417,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
                       AND ('#' IN :itemCodes OR item.code IN :itemCodes)
                       AND ('#' = :locationCode OR wl.code = :locationCode)
+                      AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
+                      AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -381,7 +436,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                             SELECT 1
                              FROM {h-schema}involve i
                              JOIN {h-schema}site s
-                                 ON s.id = i.entity_id
+                                 ON s.id = i.entity_id AND s.company_id = i.company_id
                              WHERE i.company_id = :cid
                                AND i.entity = 'Site'
                                AND i.involve_id = :uid
@@ -416,6 +471,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("fromUnitCost") BigDecimal fromUnitCost,
             @Param("toUnitCost") BigDecimal toUnitCost,
             @Param("status") Integer status,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
             Pageable pageable
     );
 
@@ -507,6 +564,18 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
         return findByCompanyIdAndSiteIdAndWarehouseId(
                 companyId, siteId, warehouseId, auditId, ApplicationConstants.ENTITY_ACTIVE);
     }
+
+    /** Null location la pham vi kho cua phieu cu; co location chi lay dung bucket vi tri. */
+    @Query("""
+            SELECT lot FROM LotMaster lot
+            WHERE lot.companyId = :companyId AND lot.siteId = :siteId AND lot.warehouseId = :warehouseId
+              AND (:locationId IS NULL OR lot.locationId = :locationId)
+              AND lot.status = 1
+              AND NOT EXISTS (SELECT 1 FROM InvAuditDetail d
+                  WHERE d.companyId = :companyId AND d.auditId = :auditId AND d.lotId = lot.id)
+            ORDER BY lot.id
+            """)
+    List<LotMaster> findLotByAuditByIds(Long companyId, Long siteId, Long warehouseId, Long locationId, Long auditId);
 
     /**
      * Tìm tất cả lot theo itemCode và warehouseCode
@@ -603,6 +672,76 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                          @Param("warehouseId") Long warehouseId,
                                                          @Param("siteId") Long siteId,
                                                          @Param("status") Integer status);
+
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId = :itemId
+              AND lot.warehouseId = :warehouseId
+              AND lot.siteId = :siteId
+              AND (
+                    ((:locationId IS NULL OR :locationId = 0)
+                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    OR ((:locationId IS NOT NULL AND :locationId <> 0)
+                        AND lot.locationId = :locationId)
+              )
+              AND lot.unit = :unit
+              AND lot.status = :status
+              AND lot.available > 0
+            """)
+    List<LotMaster> findAvailableLotsForTransferV2(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("unit") String unit,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("status") Integer status
+    );
+
+    /** Quyền đọc giống search: admin, member READ_GROUP hoặc chủ lô/system READ_ONLY. */
+    @Query(value = """
+            SELECT lot.id FROM {h-schema}lot_master lot
+            WHERE lot.company_id = :cid AND lot.id IN (:ids)
+              AND EXISTS (
+                  SELECT 1 FROM {h-schema}involve i
+                  JOIN {h-schema}site s ON s.id = i.entity_id AND s.company_id = :cid
+                  WHERE i.company_id = :cid AND i.entity = 'Site'
+                    AND i.involve_id = :uid AND s.id = lot.site_id
+                    AND (i.role = 'admin' OR (i.role = 'member'
+                        AND (s.permission = 'READ_GROUP' OR (s.permission = 'READ_ONLY'
+                            AND (lot.create_by = :uid OR lot.create_by = 'system')))))
+              )
+            """, nativeQuery = true)
+    Set<Long> findReadableTransferLotIds(@Param("cid") Long cid, @Param("uid") String uid,
+                                        @Param("ids") Set<Long> ids);
+
+    /** Đọc các lô khả dụng cho một chunk nguồn TRANSFER, không khóa repository. */
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            JOIN Site site ON site.id = lot.siteId
+            WHERE lot.companyId = :companyId
+              AND lot.itemId IN :itemIds
+              AND lot.siteId IN :siteIds
+              AND lot.warehouseId IN :warehouseIds
+              AND lot.status = :status
+              AND lot.available > 0
+              AND (
+                    (COALESCE(site.isLocation, FALSE) = FALSE
+                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    OR (site.isLocation = TRUE
+                        AND lot.locationId IS NOT NULL AND lot.locationId <> 0)
+              )
+            """)
+    List<LotMaster> findTransferLotsBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
     /**
      * Tìm tất cả lot khả dụng cho phân bổ theo FEFO (expiredDate ASC)
@@ -943,8 +1082,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     SUM(CASE WHEN lh.action = 'ADJ-IN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS adjust_in,
                     SUM(CASE WHEN lh.action = 'ADJ-OUT' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS adjust_out,
                     -- TRANSFER
-                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
-                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
+                    SUM(CASE WHEN lh.action = 'TRANSFER' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
+                    SUM(CASE WHEN lh.action = 'TRANSFER' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
             
                 FROM scm_inv_service.lot_history lh
                 JOIN lot_ids li
@@ -997,6 +1136,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     );
 
     List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    Stream<LotMaster> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
     List<LotMaster> findByCompanyId(Long companyId);
 

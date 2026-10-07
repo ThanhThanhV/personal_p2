@@ -37,7 +37,9 @@ public class CalculationHandlerFactory {
         }
         CalculationHandler<T> strategy = (CalculationHandler<T>) strategies.get(type);
         if (ObjectUtils.isEmpty(strategy)) {
-            throw new BusinessException("---> Unsupported type: " + type);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.unsupported_type,
+                    type);
         }
         return action.apply(strategy);
     }

@@ -10,7 +10,7 @@ public final class PosEventConstants {
     // ===================== Kafka =====================
 
     /** Topic duy nhất cho toàn bộ POS events */
-    public static final String TOPIC = "erp.pos.do.event1";
+    public static final String TOPIC = "erp.pos.do.event";
 
     // ===================== Event types =====================
 
@@ -25,8 +25,7 @@ public final class PosEventConstants {
      * Loại giao dịch phiếu xuất kho từ POS.
      * transaction = "GI", transType = "GI-POS"
      */
-    public static final String GI_POS_TRANS_TYPE = "GI-POS";
-    public static final String GI_POS_TRANS_CODE = "IN004";
+    public static final String GI_POS_TRANS_CODE = "IN030";
 
     /** transaction field trên InvHeader */
     public static final String GI_TRANSACTION = "GI";
@@ -51,13 +50,27 @@ public final class PosEventConstants {
     /** Danh sách 4 mã loại hàng hóa không tính kho (FG001, FG002, TPDU001, TPDV001) */
     public static final java.util.Set<String> IGNORED_GOODS_TYPE_CODES = java.util.Set.of("FG001", "FG002", "TPDU001", "TPDV001");
 
-    // ===================== Cross-service status update =====================
+    // ===================== BOM flow — TransType / TransCode =====================
 
+    /** Mã loại hàng hóa "Thành phẩm" — xác định item cần xử lý qua luồng BOM */
+    public static final java.util.Set<String> FB_GOODS_TYPE_CODE = java.util.Set.of("FG001", "FG002", "TPDU001");
+
+    /** B1: Phiếu xuất NVL theo BOM */
+    public static final String GI_BOM_NVL_TRANS_CODE = "IN018";
+
+    /** B2: Phiếu nhập kho thành phẩm sản xuất */
+    public static final String GR_BOM_FG_TRANS_CODE  = "IN019";
+    public static final String GR_TRANSACTION        = "GR";
+
+    /** B3: Phiếu xuất thành phẩm sau sản xuất */
+    public static final String GI_BOM_FG_TRANS_CODE  = "IN020";
+
+    // ===================== Cross-service status update =====================
     /**
      * Topic Kafka để các service khác (invoice, payment, bom) gửi kết quả xử lý
      * về scm-inv-service nhằm cập nhật trạng thái trên DoHeader.
      */
-    public static final String STATUS_UPDATE_TOPIC = "erp.pos.status.update1";
+    public static final String STATUS_UPDATE_TOPIC = "erp.pos.status.update";
 
     /** Event type dùng trong EventRequest.event để route đúng handler */
     public static final String STATUS_UPDATE_EVENT = "PosStatusUpdate";

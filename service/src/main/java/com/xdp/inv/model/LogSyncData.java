@@ -69,6 +69,11 @@ public class LogSyncData extends PersistableEntity<Long> {
 
     String state;
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static LogSyncData of(
             RequestContext context,
             String code, String method,
@@ -89,6 +94,8 @@ public class LogSyncData extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
+                //.version(0L)
+                .isNew(true)
                 .build();
     }
 

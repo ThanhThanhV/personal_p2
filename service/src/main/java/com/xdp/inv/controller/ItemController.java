@@ -110,6 +110,27 @@ public class ItemController {
         }
     }
 
+    @GetMapping("/by-goods-group-code/{goodsGroupCode}")
+    @Operation(summary = "Get all items by goods group code, goods type, pricing method, unit")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByGoodsGroupCode(
+            @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
+            @Parameter(description = "Path Variable Goods Group Code") @PathVariable String goodsGroupCode,
+            @Parameter(description = "Id loại hàng hóa (goodsTypeId)") @RequestParam(defaultValue = "-1") Long goodsTypeId,
+            @Parameter(description = "Phương pháp tính giá (pricingMethod)") @RequestParam(defaultValue = "#") String pricingMethod,
+            @Parameter(description = "Đơn vị tính (unit)") @RequestParam(defaultValue = "#") String unit,
+            @Parameter(description = "Trạng thái") @RequestParam(defaultValue = "-1") Integer status,
+            @Parameter(description = "search theo tên hoặc mã") @RequestParam(defaultValue = "#") String keyword,
+            @Parameter(description = "Pageable") Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findByGoodsGroupCode(
+                    RequestContext.of(cid, uid), goodsGroupCode, goodsTypeId, pricingMethod, unit, status, keyword, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @GetMapping("/by-code/{code}")
     @Operation(summary = "Get item by Code")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -184,6 +205,51 @@ public class ItemController {
         }
     }
 
+    @PostMapping("find-map-by-codes")
+    @Operation(summary = "Find map item by Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findMapByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-by-ids")
+    @Operation(summary = "Find item by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findDTOByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-map-by-ids")
+    @Operation(summary = "Find map item by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findMapByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/gi/{id}")
     @Operation(summary = "Get item by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -199,6 +265,7 @@ public class ItemController {
     }
 
     @PostMapping("/get-with-info-exchanges")
+    @Operation(summary = "Get items with unit exchange information and manual-lot flag")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getItemWithInfoExchanges(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -223,6 +290,25 @@ public class ItemController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemService.search(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping({"/search/by-codes-or-ids", "/find-by-codes-or-ids"})
+    @Operation(
+            summary = "Search items by keyWord (codes) or ids with paging",
+            description = "Tìm kiếm phân trang theo mảng mã hàng hóa (keyWord/codes) hoặc mảng IDs. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByCodesOrIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search (keyWord, ids)") @RequestBody(required = false) BasicSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.searchByCodesOrIds(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -260,6 +346,22 @@ public class ItemController {
         }
     }
 
+    @PostMapping("/list/suggest-all")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSuggestAll(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getSuggestAll(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/list/warehouse/suggest")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -270,6 +372,36 @@ public class ItemController {
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getSiteSuggest(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/site-suggest/by-codes")
+    @Operation(summary = "Get item site suggest by itemCodes, siteCodes, warehouseCodes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemSiteSuggestByCodes(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody ItemSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getItemSiteSuggestByCodes(RequestContext.of(companyId, requester), search));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/site-suggest/by-ids")
+    @Operation(summary = "Get item site suggest by itemIds, siteIds, warehouseIds")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemSiteSuggestByIds(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody ItemSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getItemSiteSuggestByIds(RequestContext.of(companyId, requester), search));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

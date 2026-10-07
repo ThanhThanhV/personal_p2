@@ -11,21 +11,34 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance, Long> {
 
     List<PricingPeriodBalance> findByCompanyIdAndPeriod(Long companyId, String period);
 
-    List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndCompanyId(
+    /** Gia von binh quan thuc te 1 NVL cua ky o cap Cong ty (level=COMPANY) - dung cho 621 KH (MaterialCostingGateway). */
+    Optional<PricingPeriodBalance> findFirstByCompanyIdAndItemIdAndPeriodAndLevel(
+            Long companyId, Long itemId, String period, String level);
+
+    List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndCompanyIdAndLevel(
             Long pricingConfigId,
             String period,
-            Long companyId
+            Long companyId,
+            String level
+    );
+
+    List<PricingPeriodBalance> findByPeriodAndCompanyIdAndLevel(
+            String period,
+            Long companyId,
+            String level
     );
 
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingBalanceResponse(
         pb.id,
+        pb.level,
         pb.pricingConfigId,
         pb.pricingMethod,
         pb.period,
@@ -56,10 +69,13 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
     WHERE pb.companyId = :companyId
       AND pb.pricingRunId = :pricingRunId
       AND COALESCE(:#{#filter.itemCode}, item.code) = item.code
+      AND COALESCE(:#{#filter.level}, pb.level) = pb.level
     """)
     Page<PricingBalanceResponse> findByPricingRunIdAndCompanyId(
             @Param("pricingRunId") Long pricingRunId,
             @Param("companyId") Long companyId,
             @Param("filter") PricingBalanceFilter filter,
             Pageable pageable);
+
+    void deleteByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId);
 }

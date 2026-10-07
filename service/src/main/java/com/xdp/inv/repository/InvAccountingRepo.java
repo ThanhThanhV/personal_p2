@@ -50,8 +50,10 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                     JOIN Item item
                         ON item.id = trans.itemId
+                       AND item.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId = :invHeaderId
                   AND acc.status = 1
@@ -79,8 +81,10 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                     JOIN Item item
                         ON item.id = trans.itemId
+                       AND item.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND (acc.invTransactionId IN :transactionIds)
                   AND acc.status = 1
@@ -88,6 +92,31 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
     Stream<AccountResponse> getInvAccountByTransactionIds(
             @Param("cid") Long cid,
             @Param("transactionIds") Set<Long> transactionIds
+    );
+
+    @Query("""
+                SELECT
+                    acc.id                AS id,
+                    acc.lotTransactionId  AS lotTransactionId,
+                    acc.accounting        AS accounting,
+                    acc.type              AS type,
+                    acc.amount            AS amount,
+                    acc.segmentId         AS segmentId,
+                    item.id               AS itemId,
+                    item.code             AS itemCode,
+                    item.name             AS itemName
+                FROM InvAccounting acc
+                    JOIN LotTransaction lotTrans
+                        ON acc.lotTransactionId = lotTrans.id
+                    JOIN Item item
+                        ON item.id = lotTrans.itemId
+                WHERE acc.companyId = :cid
+                  AND (acc.lotTransactionId IN :lotTransactionIds)
+                  AND acc.status = 1
+            """)
+    Stream<AccountResponse> getInvAccountByLotTransactionIds(
+            @Param("cid") Long cid,
+            @Param("lotTransactionIds") Set<Long> lotTransactionIds
     );
 
     @Query("""
@@ -105,8 +134,10 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                     JOIN Item item
                         ON item.id = trans.itemId
+                       AND item.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId = :invHeaderId
                   AND ('#' = :refType OR acc.refType = :refType)
@@ -129,6 +160,7 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId IN :invHeaderIds
                   AND acc.status = 1

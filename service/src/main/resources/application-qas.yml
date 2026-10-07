@@ -53,11 +53,13 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: none
+      ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         default_schema: ${DB_SCHEMA}
+        hbm2ddl:
+          schema_filter_provider: com.xdp.inv.config.InventorySchemaFilterProvider
   datasource:
     driver-class-name: org.postgresql.Driver
     url: ${DB_URL}
@@ -96,10 +98,6 @@ eventuatelocal:
       string: ${ZOOKEEPER_URL}
 
 management:
-  otlp:
-    metrics:
-      export:
-        enabled: false
   endpoints:
     enabled-by-default: false
     web:
@@ -142,6 +140,9 @@ cache:
   expireAfter: write
 
 nspace:
+  item-exchange:
+    bidirectional-enabled: false
+    use-companies: []
   gateway-prefix: /xdp/scm-inv
 
   jobs:
@@ -151,7 +152,6 @@ nspace:
       use-companies: [ ]
       lock:
         wait-time-seconds: 0
-        lease-time-seconds: 1800
         retry-attempts: 3
         retry-delay-ms: 2000
       retry:
@@ -221,6 +221,10 @@ nspace:
         "/webjars/**"
       ]}}'
   service:
+    erp:
+      gl:
+        sync:
+          batch-key: inv-gl-sync-secret-key
     storage:
       headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
@@ -323,17 +327,6 @@ nspace:
       cache:
         expires: 5
         expiresAfter: write
-
-otel:
-  service:
-    name: ${APP_NAME}
-  exporter:
-    otlp:
-      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
-      metrics:
-        enabled: false
-    jaeger:
-      endpoint: http://jaeger:14250
 
 springdoc:
   api-docs:

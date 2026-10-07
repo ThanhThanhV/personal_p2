@@ -9,6 +9,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -46,52 +47,77 @@ public class SyncTransactionService {
 
         InvHeaderDTO headerDTO = payload.getJsonObject("header").mapTo(InvHeaderDTO.class);
         TransactionType type = TransactionType.fromValue(headerDTO.getTransType());
+
+        // ══════════════════════════════════════════════════
+        // [B2] ROUTING: xác định handler xử lý
+        // ══════════════════════════════════════════════════
+        log.info("---> [B2] SyncTransactionService.processSync() | ROUTING");
+        log.info("---> [B2] companyId={} headerCode={} transType={} syncAuto={}",
+                context.getCompanyId(), headerDTO.getCode(), headerDTO.getTransType(), headerDTO.getSyncAuto());
+        log.info("---> [B2] transDate={} transCode={} application={}",
+                headerDTO.getTransDate(), headerDTO.getTransCode(), headerDTO.getApplication());
+        log.info("---> [B2] transactions count={}", payload.getJsonArray("transactions").size());
+
         SyncHandler syncHandler = handlerFactory.getHandler(type);
+        log.info("---> [B2] → handler resolved: {}", syncHandler.getClass().getSimpleName());
 
         // Xu ly luu log
         Instant start = Instant.now();
         String method = "SyncTransactionService ---> processSync() ---> Type: " + type.getValue();
-        LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, type.getValue(), ApplicationConstants.LogSyncDataStatus.INIT.name());
+        LogSyncData logData = LogSyncData.of(context, headerDTO.getCode(), method, type.getValue(), ApplicationConstants.LogSyncDataStatus.INIT.name());
 
         Map<String, Object> result = new HashMap<>();
         boolean hasError = false;
         try {
+            // GR-PO có thể đi thẳng qua handler.sync, không qua migration service.
+            // Chặn trước khi GrSyncHandler copy header/tính tồn để duplicate không chạy sâu.
+            if (type == TransactionType.GR_PO) {
+                String application = ApplicationConstants.Application.scm_po_service.getValue();
+                boolean exists = invHeaderRepo.findByCompanyIdAndApplicationAndCode(
+                        context.getCompanyId(), application, headerDTO.getCode()).isPresent();
+                if (exists) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_exists_code,
+                            headerDTO.getCode());
+                }
+            }
+            log.info("---> [B2] → gọi {}.processSync() ...", syncHandler.getClass().getSimpleName());
             result = syncHandler.processSync(context, headerDTO, payload.getJsonArray("transactions"));
+            log.info("---> [B2] → processSync() DONE status={}", result != null ? result.get("status") : "null");
 
             if (result != null) {
                 try {
-                    log.setMessageError(objectMapper.writeValueAsString(result));
+                    logData.setMessageError(objectMapper.writeValueAsString(result));
                 } catch (Exception e) {
-                    log.setMessageError("---> Serialize error: " + e.getMessage());
+                    logData.setMessageError("---> Serialize error: " + e.getMessage());
                 }
             }
 
         } catch (Exception e) {
             hasError = true;
-            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
-            log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            log.setMessageError(e.getMessage());
-            log.setStackTrace(ExceptionUtils.getStackTrace(e));
-
-            // Add thong tin loi
+            log.error("---> [B2] → ERROR: {}", e.getMessage(), e);
+            logData.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            logData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            logData.setMessageError(e.getMessage());
+            logData.setStackTrace(ExceptionUtils.getStackTrace(e));
             addMessage(result, e.getMessage());
         } finally {
             Instant end = Instant.now();
+            double elapsed = Duration.between(start, end).toMillis() / 1000.0;
+            log.info("---> [B2] → TỔNG THỜI GIAN xử lý: {}s | hasError={}", elapsed, hasError);
 
-            log.setEndDate(end);
-            log.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
-            log.setModifiedDate(end);
-            log.setUpdateBy(
-                    ObjectUtils.isEmpty(context.getRequester())
-                            ? "system"
-                            : context.getRequester()
+            logData.setEndDate(end);
+            logData.setTimeSync(elapsed);
+            logData.setModifiedDate(end);
+            logData.setUpdateBy(
+                    ObjectUtils.isEmpty(context.getRequester()) ? "system" : context.getRequester()
             );
 
             if (!hasError) {
-                log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+                logData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
             }
 
-            logSyncDataRepo.save(log);
+            logSyncDataRepo.save(logData);
         }
         return result;
     }

@@ -1,0 +1,23 @@
+package com.xdp.inv.migrate.dto.grpo;
+
+import com.xdp.inv.migrate.dto.common.MigrationCodesRequest;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+
+@Data
+@SuperBuilder
+@NoArgsConstructor
+@AllArgsConstructor
+@EqualsAndHashCode(callSuper = true)
+@Schema(description = "Request kiểm tra và đồng bộ lại GR-PO")
+public class GrPoResyncRequest extends MigrationCodesRequest {
+
+    @Builder.Default
+    @Schema(description = "Chỉ báo chênh lệch, không cập nhật tồn", defaultValue = "true")
+    private Boolean check = true;
+}

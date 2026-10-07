@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.search;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -39,6 +40,12 @@ public class BasicSearch {
     String keyword = DEFAULT_STRING;
 
     @Builder.Default
+    @Schema(description = "Mảng từ khóa / mã hàng hóa (tự động loại bỏ giá trị sentinel '#', null hoặc rỗng nếu bị trộn lẫn)")
+    @JsonProperty("keyWord")
+    @JsonAlias({"keywords", "codes", "itemCodes"})
+    Set<String> keyWord = DEFAULT_STRING_SET;
+
+    @Builder.Default
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = DEFAULT_INT;
 
@@ -65,6 +72,12 @@ public class BasicSearch {
     @Builder.Default
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode = DEFAULT_STRING;
+
+    @Builder.Default
+    @Schema(description = "Mảng từ khóa / mã (tự động loại bỏ giá trị sentinel '#', null hoặc rỗng nếu bị trộn lẫn)")
+    @JsonProperty("codes")
+    @JsonAlias({"codes"})
+    Set<String> codes = DEFAULT_STRING_SET;
 
     @Builder.Default
     @Schema(description = "Mã kho")
@@ -99,7 +112,7 @@ public class BasicSearch {
     Set<String> units = DEFAULT_STRING_SET;
 
     @Builder.Default
-    @Schema(description = "Ids")
+    @Schema(description = "Mảng IDs hàng hóa (tự động loại bỏ giá trị sentinel -1L, null hoặc <= 0 nếu bị trộn lẫn)")
     Set<Long> ids = DEFAULT_LONG_SET;
 
     /*@JsonFormat(
@@ -155,6 +168,34 @@ public class BasicSearch {
     Set<String> refCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Mã các nhà máy/chi nhánh lọc")
+    Set<String> siteCodes = DEFAULT_STRING_SET;
+
+    @Builder.Default
+    @Schema(description = "Mã các vật tư/hàng hóa lọc")
+    Set<String> itemCodes = DEFAULT_STRING_SET;
+
+    @Builder.Default
+    @Schema(description = "Mã các vị trí kho lọc")
+    Set<String> locationCodes = DEFAULT_STRING_SET;
+
+    @Builder.Default
+    @Schema(description = "IDs các vật tư/hàng hóa lọc")
+    Set<Long> itemIds = DEFAULT_LONG_SET;
+
+    @Builder.Default
+    @Schema(description = "IDs các nhà máy/chi nhánh lọc")
+    Set<Long> siteIds = DEFAULT_LONG_SET;
+
+    @Builder.Default
+    @Schema(description = "IDs các kho lọc")
+    Set<Long> warehouseIds = DEFAULT_LONG_SET;
+
+    @Builder.Default
+    @Schema(description = "IDs các vị trí kho lọc")
+    Set<Long> locationIds = DEFAULT_LONG_SET;
+
+    @Builder.Default
     @Schema(description = "Is permission")
     Boolean isPermission = false;
 
@@ -163,24 +204,19 @@ public class BasicSearch {
     }
 
     public Set<Long> getIds() {
-        if (ids == null) {
-            return Set.of(-1L);
-        }
-        return ids;
+        return ObjectUtils.isEmpty(ids) ? DEFAULT_LONG_SET : ids;
     }
 
     public Set<String> getWarehouseCodes() {
-        if (warehouseCodes == null) {
-            return DEFAULT_STRING_SET;
-        }
-        return warehouseCodes;
+        return ObjectUtils.isEmpty(warehouseCodes) ? DEFAULT_STRING_SET : warehouseCodes;
     }
 
     public Set<String> getItemTypes() {
-        if (itemTypes == null) {
-            return DEFAULT_STRING_SET;
-        }
-        return itemTypes;
+        return ObjectUtils.isEmpty(itemTypes) ? DEFAULT_STRING_SET : itemTypes;
+    }
+
+    public Set<String> getIgnoreItemTypes() {
+        return ObjectUtils.isEmpty(ignoreItemTypes) ? DEFAULT_STRING_SET : ignoreItemTypes;
     }
 
     public String getKeyword() {
@@ -280,6 +316,73 @@ public class BasicSearch {
 
     public void setIgnoreItemTypes(Set<String> ignoreItemTypes) {
         this.ignoreItemTypes = ObjectUtils.isEmpty(ignoreItemTypes) ? DEFAULT_STRING_SET : ignoreItemTypes;
+    }
+
+    public Set<String> getItemCodes() {
+        return ObjectUtils.isEmpty(itemCodes) ? DEFAULT_STRING_SET : itemCodes;
+    }
+
+    public Set<String> getSiteCodes() {
+        return ObjectUtils.isEmpty(siteCodes) ? DEFAULT_STRING_SET : siteCodes;
+    }
+
+    public Set<String> getLocationCodes() {
+        return ObjectUtils.isEmpty(locationCodes) ? DEFAULT_STRING_SET : locationCodes;
+    }
+
+    public Set<Long> getItemIds() {
+        return ObjectUtils.isEmpty(itemIds) ? DEFAULT_LONG_SET : itemIds;
+    }
+
+    public Set<Long> getSiteIds() {
+        return ObjectUtils.isEmpty(siteIds) ? DEFAULT_LONG_SET : siteIds;
+    }
+
+    public Set<Long> getWarehouseIds() {
+        return ObjectUtils.isEmpty(warehouseIds) ? DEFAULT_LONG_SET : warehouseIds;
+    }
+
+    public Set<Long> getLocationIds() {
+        return ObjectUtils.isEmpty(locationIds) ? DEFAULT_LONG_SET : locationIds;
+    }
+
+    public void setItemCodes(Set<String> itemCodes) {
+        this.itemCodes = ObjectUtils.isEmpty(itemCodes) ? DEFAULT_STRING_SET : itemCodes;
+    }
+
+    public void setSiteCodes(Set<String> siteCodes) {
+        this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? DEFAULT_STRING_SET : siteCodes;
+    }
+
+    public void setLocationCodes(Set<String> locationCodes) {
+        this.locationCodes = ObjectUtils.isEmpty(locationCodes) ? DEFAULT_STRING_SET : locationCodes;
+    }
+
+    public void setItemIds(Set<Long> itemIds) {
+        this.itemIds = ObjectUtils.isEmpty(itemIds) ? DEFAULT_LONG_SET : itemIds;
+    }
+
+    public void setSiteIds(Set<Long> siteIds) {
+        this.siteIds = ObjectUtils.isEmpty(siteIds) ? DEFAULT_LONG_SET : siteIds;
+    }
+
+    public void setWarehouseIds(Set<Long> warehouseIds) {
+        this.warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? DEFAULT_LONG_SET : warehouseIds;
+    }
+
+    public void setLocationIds(Set<Long> locationIds) {
+        this.locationIds = ObjectUtils.isEmpty(locationIds) ? DEFAULT_LONG_SET : locationIds;
+    }
+
+    public Set<String> getKeyWord() {
+        if (keyWord == null) {
+            return DEFAULT_STRING_SET;
+        }
+        return keyWord;
+    }
+
+    public void setKeyWord(Set<String> keyWord) {
+        this.keyWord = ObjectUtils.isEmpty(keyWord) ? DEFAULT_STRING_SET : keyWord;
     }
 
 }

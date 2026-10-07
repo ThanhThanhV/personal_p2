@@ -13,6 +13,8 @@ public class PricingBalanceResponse {
 
     private Long id;
 
+    private String level;
+
     private Long pricingConfigId;
 
     private String pricingMethod;

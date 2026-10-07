@@ -272,16 +272,15 @@ public class SlowMovingReportService {
 
         LocationResolved loc = locationMap.get(txn.getLocationCode());
         if (loc == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationCode());
-            return null;
+            log.debug("Không tìm thấy vị trí kho: {}, vẫn đưa vào báo cáo", txn.getLocationCode());
         }
 
         SlowMovingRowRequest row = new SlowMovingRowRequest();
         row.setSiteName(siteName);
-        row.setWarehouse(loc.getWarehouse());
-        row.setZone(loc.getZone());
-        row.setRack(loc.getRack());
-        row.setCell(loc.getCell());
+        row.setWarehouse(loc != null ? loc.getWarehouse() : null);
+        row.setZone(loc != null ? loc.getZone() : null);
+        row.setRack(loc != null ? loc.getRack() : null);
+        row.setCell(loc != null ? loc.getCell() : null);
 
         if ("system".equals(txn.getCreateBy())) {
             row.setCreateBy("system");
@@ -381,6 +380,12 @@ public class SlowMovingReportService {
         if (obj == null) return null;
         if (obj instanceof Timestamp) {
             return ((Timestamp) obj).toLocalDateTime();
+        }
+        if (obj instanceof LocalDateTime) {
+            return (LocalDateTime) obj;
+        }
+        if (obj instanceof java.time.Instant) {
+            return ((java.time.Instant) obj).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
         }
         return null;
     }

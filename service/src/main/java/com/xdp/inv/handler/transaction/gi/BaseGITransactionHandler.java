@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -54,11 +55,15 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseLocationResByMap = ObjectUtils.isNotEmpty(locationCodes)
-                ? warehouseLocationService
-                .findWarehouseByCodes(context, locationCodes)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity()))
-                : new HashMap<>();
+        Map<String, WarehouseResponse> warehouseLocationResByMap;
+        if (ObjectUtils.isNotEmpty(locationCodes)) {
+            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
+                warehouseLocationResByMap = stream.collect(
+                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity()));
+            }
+        } else {
+            warehouseLocationResByMap = new HashMap<>();
+        }
 
         // Gan ID, collect lot IDs
         records.forEach(dto -> {
@@ -108,6 +113,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
 
+        // Draft GI phải kiểm tra tồn khả dụng; allocation thật chỉ tạo khi startRequest.
+        refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(
+                itemWarehouseService.getItemWarehouseDTOByMap(
+                        context, siteCodes, warehouseCodes, itemCodes)));
+
         // Load Warehouse
         Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
         refResponse.setWarehouseDTOMap(warehouseDTOMap);
@@ -123,12 +133,31 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
+        // TX STRATEGY:
+        // - getDataSource() trả về Spring RoutingDataSource (cùng instance với JpaTransactionManager).
+        // - DataSourceUtils.getConnection() sẽ TÁI SỬ DỤNG connection đang bị bind bởi Spring TX hiện tại
+        //   (nếu có), thay vì tạo connection mới.
+        // - isConnectionTransactional() = true  → đang nằm trong Spring TX bên ngoài (caller có @Transactional)
+        //                                         → localTransaction = false → KHÔNG setAutoCommit / commit thủ công,
+        //                                           để Spring TX quản lý commit/rollback cho toàn bộ unit of work.
+        // - isConnectionTransactional() = false → KHÔNG có Spring TX bên ngoài (gọi trực tiếp, không qua proxy)
+        //                                         → localTransaction = true  → tự quản lý commit/rollback thủ công.
+        //
+        // LÝ DO PHẢI LÀM VẬY:
+        // Trước đây code hardcode setAutoCommit(false) + connection.commit() → persistAll() luôn commit
+        // ngay lập tức, độc lập với TX bên ngoài. Hậu quả: nếu caller rollback (exception sau persistAll),
+        // inv_transaction / lot_transaction đã commit rồi không thể hoàn tác → dữ liệu không nhất quán.
         DataSource dataSource = null;
         Connection connection = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             if (ObjectUtils.isNotEmpty(deleteIds)) {
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
@@ -155,6 +184,10 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 lotTransactionCustomRepo.processSaveAll(connection, context, lotTransactionDTOs);
             }
 
+            validateBeforeCommit(
+                    context, connection, invHeader, refResponse,
+                    deleteIds == null ? Set.of() : deleteIds);
+
             /*if (ObjectUtils.isNotEmpty(itemWarehouseDTOs)) {
                 CommonUtils.saveBatch(
                         "ItemWarehouseDTO",
@@ -172,8 +205,17 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
-            connection.commit();
+            if (localTransaction) {
+                connection.commit();
+            }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackEx) {
+                    log.error("---> {}.persistAll() ---> Rollback failed: {}", this.getClass().getSimpleName(), rollbackEx.getMessage());
+                }
+            }
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
@@ -187,6 +229,21 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
      * Cho subclass override neu can xu ly them sau khi batch xong.
      */
     protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
+        // Default: Khong lam gi
+    }
+
+    /**
+     * Hook chạy trên đúng connection đang ghi transaction và trước commit. Handler
+     * chuyên biệt có thể khóa/đối soát invariant liên chứng từ mà không làm thay
+     * đổi luồng GI hiện hữu.
+     */
+    protected void validateBeforeCommit(
+            RequestContext context,
+            Connection connection,
+            InvHeader invHeader,
+            RefTransactionResponse refResponse,
+            Set<Long> deleteIds
+    ) throws Exception {
         // Default: Khong lam gi
     }
 

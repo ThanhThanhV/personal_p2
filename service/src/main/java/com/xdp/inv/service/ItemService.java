@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.md.ItemSyncRequest;
@@ -12,21 +13,17 @@ import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.observer.event.ItemChangeEvent;
-import com.xdp.inv.repository.ItemAttributeRepo;
-import com.xdp.inv.repository.ItemExchangeRepo;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
-import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -42,6 +39,7 @@ import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.TextSanitizer;
@@ -53,15 +51,17 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.math.BigDecimal;
-import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -80,6 +80,8 @@ import java.util.stream.Stream;
 public class ItemService {
 
     private final ItemRepo itemRepo;
+    private final ItemStandardCostHistoryRepo itemStandardCostHistoryRepo;
+    private final CommonSyncErrorLogRepo commonSyncErrorLogRepo;
     private final ItemExchangeRepo exchangeRepo;
     private final CategoryService categoryService;
     private final CategoryInfoService categoryInfoService;
@@ -95,6 +97,7 @@ public class ItemService {
     private final ItemClient itemClient;
     private final ItemCustomRepo itemCustomRepo;
     private final ItemSiteCustomRepo itemSiteCustomRepo;
+    private final RedisLockService redisLockService;
     private final ItemAttributeRepo itemAttributeRepo;
     private final ApplicationEventPublisher publisher;
     // private final SyncCouchDB itemSyncCouchDB;
@@ -114,12 +117,15 @@ public class ItemService {
         code = TextSanitizer.clean(code);
 
         request.setCode(code);
+        acquireItemMutationLocks(context, null, code);
         setItemExchange(request);
         // Check code uniqueness after generation
         checkCodeExists(context, request);
         // Create and save item
         Item item = Item.of(context, request);
         Item savedItem = itemRepo.save(item);
+        saveStandardCostHistory(
+                context, savedItem, null, ItemStandardCostHistory.Source.API_CREATE);
         // Process ItemAttribute
         itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId(), request.getAttributes());
         // Send event notification
@@ -138,16 +144,19 @@ public class ItemService {
             itemDTO = savedItem.toItemDto(exchanges);
         }
 
-        itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
-        sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
+        ItemDTO cacheItem = itemDTO;
+        afterCommit(() -> {
+            itemClient.putCache(context, List.of(cacheItem));
+            sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
+        });
         publisher.publishEvent(new ItemChangeEvent(this, item));
         return savedItem;
     }
 
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
-        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getId());
-        return exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
+        return itemExchangeService.replaceForItem(
+                context, item, exchanges, ItemExchangeHistorySource.UI_API);
     }
 
     private void setItemExchange(ItemRequest request) {
@@ -164,8 +173,18 @@ public class ItemService {
             request.setExchanges(exchanges);
         }
 
-        String unit = request.getUnit().trim();
+        String unit = CodeValidator.validateAndNormalizeUnit(request.getUnit());
+        request.setUnit(unit);
         String itemCode = request.getCode() != null ? request.getCode().trim() : null;
+        boolean serialRequired = Boolean.TRUE.equals(request.getSerialRequired());
+
+        exchanges.forEach(exchange -> {
+            exchange.setFromUnit(CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()));
+            exchange.setToUnit(CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()));
+            if (exchange.getWholeQuantityOnly() == null) {
+                exchange.setWholeQuantityOnly(serialRequired);
+            }
+        });
 
         // Check xem đã tồn tại conversion unit -> unit chưa
         boolean exists = exchanges.stream().anyMatch(ex ->
@@ -177,31 +196,55 @@ public class ItemService {
                     .fromUnit(unit)
                     .toUnit(unit)
                     .rate(BigDecimal.ONE)
+                    .wholeQuantityOnly(serialRequired)
                     .lock(true)
                     .build());
+        } else {
+            exchanges.stream()
+                    .filter(ex -> unit.equalsIgnoreCase(ex.getFromUnit())
+                            && unit.equalsIgnoreCase(ex.getToUnit()))
+                    .forEach(ex -> {
+                        ex.setRate(BigDecimal.ONE);
+                        ex.setWholeQuantityOnly(Optional.ofNullable(ex.getWholeQuantityOnly())
+                                .orElse(serialRequired));
+                        ex.setLock(true);
+                    });
         }
     }
 
     @Transactional
     public ItemDTO update(RequestContext context, Long id, ItemRequest request) {
-        Item existingItem = findById(context, id);
+        ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
+                        context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
+        acquireItemMutationLocks(context, identity.getId(), identity.getCode());
+        Item existingItem = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
+        BigDecimal oldStandardCost = existingItem.getStandardCost();
         validate(context, request, existingItem);
         // Update item properties
         existingItem.update(context, request);
         itemRepo.save(existingItem);
-        // Send event notification
-        sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
+        saveStandardCostHistory(
+                context, existingItem, oldStandardCost, ItemStandardCostHistory.Source.API_UPDATE);
 
         List<ItemExchange> itemExchanges = null;
         if (request.getExchanges() != null) {
+            setItemExchange(request);
             itemExchanges = createExchange(context, existingItem, request.getExchanges());
+        } else {
+            itemExchangeService.ensureBaseExchange(
+                    context, existingItem, ItemExchangeHistorySource.UI_API);
         }
 
         ItemDTO itemDTO;
         if (itemExchanges != null && !itemExchanges.isEmpty()) {
             itemDTO = existingItem.toItemDto(itemExchanges);
         } else {
-            itemDTO = existingItem.toItemDto();
+            itemDTO = getExchange(context, existingItem);
+            if (itemDTO == null) {
+                itemDTO = existingItem.toItemDto();
+            }
         }
 
         // Gan du lieu cho DTO
@@ -212,21 +255,37 @@ public class ItemService {
         itemDTO.setCogsAccount(request.getCogsAccount());
 
         log.info("Updated item: {}", id);
-        itemClient.putCache(context, List.of(itemDTO));
+        ItemDTO cacheItem = itemDTO;
+        afterCommit(() -> {
+            itemClient.putCache(context, List.of(cacheItem));
+            sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
+        });
         publisher.publishEvent(new ItemChangeEvent(this, existingItem));
         return itemDTO;
     }
 
     @Transactional
     public Item changeStatus(RequestContext context, Long id, Integer status) {
-        Item item = findById(context, id);
+        ItemLockIdentity identity = itemRepo.findLockIdentityByCompanyIdAndId(
+                        context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
+        acquireItemMutationLocks(context, identity.getId(), identity.getCode());
+        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
-        // Send event notification
-        sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
+        itemExchangeService.ensureBaseExchange(
+                context, updatedItem, ItemExchangeHistorySource.UI_API);
         log.info("Changed status for item: {} to status: {}", id, status);
-        ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context, updatedItem));
-        itemClient.putCache(context, itemDTO);
+        ItemDTO itemDTO = getExchange(context, updatedItem);
+        if (itemDTO == null) {
+            itemDTO = updatedItem.toItemDto();
+        }
+        ItemDTO cacheItem = itemDTO;
+        afterCommit(() -> {
+            itemClient.putCache(context, cacheItem);
+            sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
+        });
         publisher.publishEvent(new ItemChangeEvent(this, updatedItem));
         return updatedItem;
     }
@@ -313,6 +372,7 @@ public class ItemService {
         }
 
         enrichItemDTOs(context, miss.values(), exchangeByItemCode);
+        enrichTagInfo(context, miss);
 
         itemClient.putCache(context, new ArrayList<>(miss.values()));
         results.putAll(miss);
@@ -322,8 +382,57 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public List<ItemDTO> findByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyList();
+        }
         try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
-            return stream.toList();
+            List<ItemDTO> items = stream.toList();
+            enrichItemDTOsByCodes(context, items, codes);
+            return items;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, ItemDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
+            Map<String, ItemDTO> items = stream.collect(Collectors.toMap(
+                    ItemDTO::getCode,
+                    Function.identity(),
+                    (existing, replacement) -> existing
+            ));
+            enrichItemDTOsByCodes(context, items.values(), codes);
+            return items;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemDTO> findDTOByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+            List<ItemDTO> items = stream.toList();
+            enrichItemDTOsByIds(context, items, ids);
+            return items;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, ItemDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+            Map<Long, ItemDTO> items = stream.collect(Collectors.toMap(
+                    ItemDTO::getId,
+                    Function.identity(),
+                    (existing, replacement) -> existing
+            ));
+            enrichItemDTOsByIds(context, items.values(), ids);
+            return items;
         }
     }
 
@@ -397,17 +506,35 @@ public class ItemService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, CategoryDTO> categoryMap =
-                categoryIds.isEmpty()
-                        ? Map.of()
-                        : categoryService.findByIds(context, categoryIds)
-                        .collect(Collectors.toMap(
-                                CategoryDTO::getId,
-                                Function.identity()
-                        ));
+        Map<Long, CategoryDTO> categoryMap;
+        if (categoryIds.isEmpty()) {
+            categoryMap = Map.of();
+        } else {
+            try (Stream<CategoryDTO> categoryStream = categoryService.findByIds(context, categoryIds)) {
+                categoryMap = categoryStream.collect(Collectors.toMap(
+                        CategoryDTO::getId,
+                        Function.identity()
+                ));
+            }
+        }
 
         items.forEach(dto -> {
-            dto.setExchanges(exchangeMap.getOrDefault(dto.getCode(), Collections.emptyList()));
+            List<ItemExchangeDTO> exchanges = exchangeMap.getOrDefault(
+                    dto.getCode(),
+                    Collections.emptyList()
+            );
+            dto.setExchanges(exchanges);
+
+            if (ObjectUtils.isEmpty(exchanges)) {
+                log.warn(
+                        "[ItemExchange] No active unit conversion found: companyId={}, itemId={}, "
+                                + "itemCode={}, baseUnit={}",
+                        context.getCompanyId(),
+                        dto.getId(),
+                        dto.getCode(),
+                        dto.getUnit()
+                );
+            }
 
             CategoryDTO goodsType = categoryMap.get(dto.getGoodsTypeId());
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
@@ -422,28 +549,268 @@ public class ItemService {
         });
     }
 
-    @Transactional
-    public void syncMdItem(RequestContext context, ItemSyncRequest itemSyncRequest) {
-        validateCategories(context, itemSyncRequest);
-        if (itemSyncRequest.getId() == null) {
-            itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
-        }
-        Optional<Item> item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemSyncRequest.getId());
-        if (item.isPresent()) {
-            item.get().updateFrom(context, itemSyncRequest);
-        } else {
-            item = Optional.of(Item.of(context, itemSyncRequest));
-        }
-        itemRepo.save(item.get());
+    // Post-process: tagType + tags không thể select trong JPQL constructor projection
+    // vì tags là List<String>. Query entity riêng để set trên DTO.
+    private void enrichTagInfo(RequestContext context, Map<Long, ItemDTO> dtoMap) {
+        if (dtoMap == null || dtoMap.isEmpty()) return;
+        List<Item> entities = itemRepo.findTagInfoByIds(context.getCompanyId(), dtoMap.keySet());
+        entities.forEach(entity -> {
+            ItemDTO dto = dtoMap.get(entity.getId());
+            if (dto != null) {
+                dto.setTagType(entity.getTagType());
+                dto.setTags(entity.getTags());
+                dto.setLotManaged(Boolean.TRUE.equals(entity.getLotManaged()));
+                dto.setUseManualLot(Boolean.TRUE.equals(entity.getUseManualLot()));
+                dto.setSerialRequired(Boolean.TRUE.equals(entity.getSerialRequired()));
+                dto.setSerialSupplierRequired(Boolean.TRUE.equals(entity.getSerialSupplierRequired()));
+            }
+        });
+    }
 
-        if (ObjectUtils.isNotEmpty(item.get().getGoodsTypeId())) {
-            Category category = categoryService.findById(context, item.get().getGoodsTypeId());
-            updateStockByGoodsType(context, category);
+    private void enrichItemDTOsByIds(RequestContext context, Collection<ItemDTO> items, Set<Long> itemIds) {
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(
+                context.getCompanyId(), itemIds)) {
+            exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
         }
-        if (ObjectUtils.isNotEmpty(item.get().getGoodsGroupId())) {
-            Category category = categoryService.findById(context, item.get().getGoodsGroupId());
-            updateAccountByGoodsGroup(context, category);
+        enrichItemDTOs(context, items, exchangeByItemCode);
+    }
+
+    private void enrichItemDTOsByCodes(RequestContext context, Collection<ItemDTO> items, Set<String> itemCodes) {
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(
+                context.getCompanyId(), itemCodes)) {
+            exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
         }
+        enrichItemDTOs(context, items, exchangeByItemCode);
+    }
+
+    @Transactional
+    public void syncMdItem(
+            RequestContext context,
+            ItemSyncRequest itemSyncRequest,
+            Set<String> providedFields
+    ) {
+        Set<String> syncFields = new HashSet<>(providedFields);
+        // Tương thích sự kiện MD cũ trong thời gian rollout. Entity, database và
+        // response chỉ dùng tên chuẩn serialSupplierRequired.
+        if (syncFields.remove("supplierSerialRequired")) {
+            syncFields.add("serialSupplierRequired");
+        }
+        normalizeSyncCode(itemSyncRequest);
+        acquireItemMutationLocks(context, itemSyncRequest.getId(), itemSyncRequest.getCode());
+
+        Optional<Item> item = Optional.empty();
+        if (StringUtils.isNotBlank(itemSyncRequest.getCode())) {
+            item = itemRepo.findByCompanyIdAndCode(
+                    context.getCompanyId(), itemSyncRequest.getCode());
+        }
+        if (item.isEmpty() && itemSyncRequest.getId() != null) {
+            item = itemRepo.findByCompanyIdAndId(
+                    context.getCompanyId(), itemSyncRequest.getId());
+        }
+
+        boolean changed;
+        boolean existing = item.isPresent();
+        BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
+        if (item.isPresent()) {
+            if (syncFields.contains("unit")) {
+                itemSyncRequest.setUnit(
+                        CodeValidator.validateAndNormalizeUnit(itemSyncRequest.getUnit()));
+                if (!Objects.equals(
+                        CodeValidator.normalizeUnit(item.get().getUnit()),
+                        itemSyncRequest.getUnit())) {
+                    throw new BusinessException(ValidationCode.item_validate_not_change_unit);
+                }
+            }
+            if (syncFields.contains("pricingMethod")) {
+                itemSyncRequest.setPricingMethod(
+                        CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
+                );
+                CodeValidator.validatePricingMethodNotChanged(
+                        item.get().getPricingMethod(), itemSyncRequest.getPricingMethod());
+            }
+            if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
+                validateCategories(context, itemSyncRequest);
+                if (syncFields.contains("goodsTypeId")) {
+                    syncFields.add("stock");
+                }
+            }
+            // MD sync có thể gửi patch từng trường. Giá không được gửi thì giữ cấu hình hiện tại,
+            // nhưng giá sau khi merge vẫn phải hợp lệ đối với STANDARD_COST.
+            String resolvedPricingMethod = syncFields.contains("pricingMethod")
+                    ? itemSyncRequest.getPricingMethod()
+                    : item.get().getPricingMethod();
+            BigDecimal resolvedStandardCost = syncFields.contains("standardCost")
+                    ? itemSyncRequest.getStandardCost()
+                    : item.get().getStandardCost();
+            validateRequiredStandardCost(resolvedPricingMethod, resolvedStandardCost);
+            normalizeAndValidateSyncSerialPolicy(item.get(), itemSyncRequest, syncFields);
+            changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
+        } else {
+            validateCategories(context, itemSyncRequest);
+            validateSyncCreate(context, itemSyncRequest);
+            if (itemSyncRequest.getId() == null) {
+                itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
+            }
+            item = Optional.of(Item.of(context, itemSyncRequest));
+            changed = true;
+        }
+        if (!changed) {
+            Item currentItem = item.get();
+            ItemDTO cacheItem = Optional.ofNullable(getExchange(context, currentItem))
+                    .orElseGet(currentItem::toItemDto);
+            afterCommit(() -> cacheSyncedItem(context, cacheItem));
+            return;
+        }
+
+        Item savedItem = itemRepo.save(item.get());
+        // MD chi quan ly du lieu Item va khong co hop dong item_exchange.
+        // SCM chi tao quy doi goc khi MD tao Item moi; cap nhat hoac xu ly lai
+        // su kien cua Item da co khong duoc thay doi bat ky quy doi nao.
+        if (!existing) {
+            itemExchangeService.ensureBaseExchange(
+                    context, savedItem, ItemExchangeHistorySource.MD_SYNC);
+        }
+        saveStandardCostHistory(
+                context,
+                savedItem,
+                oldStandardCost,
+                existing
+                        ? ItemStandardCostHistory.Source.MD_SYNC_UPDATE
+                        : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
+        ItemDTO cacheItem = Optional.ofNullable(getExchange(context, savedItem))
+                .orElseGet(savedItem::toItemDto);
+        afterCommit(() -> cacheSyncedItem(context, cacheItem));
+    }
+
+    private void normalizeSyncCode(ItemSyncRequest request) {
+        if (StringUtils.isBlank(request.getCode())) {
+            return;
+        }
+
+        String code = CodeValidator.validateAndNormalize(request.getCode());
+        request.setCode(TextSanitizer.clean(code));
+    }
+
+    private void acquireItemMutationLocks(RequestContext context, Long itemId, String itemCode) {
+        List<String> lockKeys = new ArrayList<>();
+        if (itemId != null) {
+            lockKeys.add(RedisLockService.LockKeyBuilder.itemId(context.getCompanyId(), itemId));
+        }
+        if (StringUtils.isNotBlank(itemCode)) {
+            lockKeys.add(RedisLockService.LockKeyBuilder.itemCode(
+                    context.getCompanyId(), itemCode.trim().toUpperCase(Locale.ROOT)));
+        }
+        redisLockService.acquireItemLocksUntilTransactionCompletion(
+                lockKeys.stream().distinct().sorted().toList());
+    }
+
+    private void acquireItemMutationLocks(
+            RequestContext context,
+            Collection<ItemLockIdentity> items
+    ) {
+        acquireItemMutationLocks(context, items, List.of());
+    }
+
+    private void acquireItemMutationLocks(
+            RequestContext context,
+            Collection<ItemLockIdentity> items,
+            Collection<String> itemCodes
+    ) {
+        List<String> lockKeys = new ArrayList<>();
+        for (ItemLockIdentity item : items) {
+            if (item.getId() != null) {
+                lockKeys.add(RedisLockService.LockKeyBuilder.itemId(
+                        context.getCompanyId(), item.getId()));
+            }
+            if (StringUtils.isNotBlank(item.getCode())) {
+                lockKeys.add(RedisLockService.LockKeyBuilder.itemCode(
+                        context.getCompanyId(), item.getCode()));
+            }
+        }
+        for (String itemCode : itemCodes) {
+            if (StringUtils.isNotBlank(itemCode)) {
+                lockKeys.add(RedisLockService.LockKeyBuilder.itemCode(
+                        context.getCompanyId(), itemCode.trim().toUpperCase(Locale.ROOT)));
+            }
+        }
+        redisLockService.acquireItemLocksUntilTransactionCompletion(
+                lockKeys.stream().distinct().sorted().toList());
+    }
+
+    private void validateSyncCreate(RequestContext context, ItemSyncRequest request) {
+        if (StringUtils.isBlank(request.getCode())) {
+            throw new BusinessException(ValidationCode.item_code_required);
+        }
+        if (StringUtils.isBlank(request.getName())) {
+            throw new BusinessException(ValidationCode.item_name_required);
+        }
+        if (StringUtils.isBlank(request.getUnit())) {
+            throw new BusinessException(ValidationCode.item_unit_required);
+        }
+        request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
+        validateKnownUnit(context, request.getUnit());
+        request.setPricingMethod(
+                CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
+        );
+        validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
+        validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
+    }
+
+    /**
+     * MD gửi patch theo field. Khi chỉ tắt serialRequired, supplier flag được hạ
+     * cùng để giữ invariant. Nếu MD chủ động gửi serialSupplierRequired=true trong
+     * khi trạng thái sau merge không quản lý serial, payload bị từ chối rõ ràng.
+     */
+    private void normalizeAndValidateSyncSerialPolicy(
+            Item current,
+            ItemSyncRequest request,
+            Set<String> syncFields
+    ) {
+        boolean serialProvided = syncFields.contains("serialRequired");
+        boolean supplierProvided = syncFields.contains("serialSupplierRequired");
+        boolean serialRequired = serialProvided
+                ? Boolean.TRUE.equals(request.getSerialRequired())
+                : Boolean.TRUE.equals(current.getSerialRequired());
+        boolean serialSupplierRequired = supplierProvided
+                ? Boolean.TRUE.equals(request.getSerialSupplierRequired())
+                : Boolean.TRUE.equals(current.getSerialSupplierRequired());
+
+        if (!serialRequired && serialSupplierRequired && serialProvided && !supplierProvided) {
+            request.setSerialSupplierRequired(false);
+            syncFields.add("serialSupplierRequired");
+            serialSupplierRequired = false;
+        }
+        validateSerialPolicy(serialRequired, serialSupplierRequired);
+    }
+
+    private void cacheSyncedItem(RequestContext context, ItemDTO item) {
+        try {
+            itemClient.putCache(context, List.of(item));
+        } catch (Exception e) {
+            log.error("Failed to cache Item after MD sync commit: {}", item.getId(), e);
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateCategoryReferencesAfterCommit(RequestContext context, Category category) {
+        updateStockByGoodsType(context, category);
+        updateAccountByGoodsGroup(context, category);
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
 
@@ -461,17 +828,76 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Map<Long, ItemSuggestResponse> getIdActiveByIds(RequestContext context, Set<Long> ids) {
-        return itemRepo.getIdActiveByIds(context.getCompanyId(), ids).collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
+        try (Stream<ItemSuggestResponse> stream = itemRepo.getIdActiveByIds(context.getCompanyId(), ids)) {
+            return stream.collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
+        }
     }
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggestions(RequestContext context, BasicSearch search, Pageable pageable) {
-        return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), pageable);
+        Set<Long> itemIds = new java.util.HashSet<>();
+        if (!org.springframework.util.ObjectUtils.isEmpty(search.getIds()) && !search.getIds().contains(-1L)) {
+            itemIds.addAll(search.getIds());
+        }
+        if (!org.springframework.util.ObjectUtils.isEmpty(search.getItemIds()) && !search.getItemIds().contains(-1L)) {
+            itemIds.addAll(search.getItemIds());
+        }
+        if (itemIds.isEmpty()) {
+            itemIds.add(-1L);
+        }
+        return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), itemIds, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<ItemDTO> search(RequestContext context, ItemSearch search, Pageable pageable) {
         return itemCustomRepo.search(context, search, pageable);
+    }
+
+    /**
+     * Tìm kiếm item phân trang theo mảng mã hàng hóa (keyWord/codes) hoặc mảng IDs.
+     */
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> searchByCodesOrIds(RequestContext context, BasicSearch request, Pageable pageable) {
+        // Lọc các mã hàng hóa hợp lệ (loại bỏ null, rỗng và sentinel "#")
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getKeyWord())) {
+            validCodes = request.getKeyWord().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        // Lọc các ID hợp lệ (loại bỏ null và sentinel <= 0 / -1L)
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+        // Gán sentinel values cho SQL query nếu tập hợp rỗng
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        Page<ItemDTO> page = itemRepo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status, pageable);
+        if (page.hasContent()) {
+            Set<String> resultCodes = page.getContent().stream()
+                    .map(ItemDTO::getCode)
+                    .filter(StringUtils::isNotBlank)
+                    .collect(Collectors.toSet());
+
+            Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+            try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), resultCodes)) {
+                exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+            }
+            enrichItemDTOs(context, page.getContent(), exchangeByItemCode);
+
+            Map<Long, ItemDTO> dtoMap = page.getContent().stream()
+                    .collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (a, b) -> a));
+            enrichTagInfo(context, dtoMap);
+        }
+        return page;
     }
 
     @Transactional(readOnly = true)
@@ -488,9 +914,39 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ItemSuggestResponse> getSuggestAll(RequestContext context, BasicSearch search, Pageable pageable) {
+        return getSuggestions(context, search, PageRequest.of(0, Integer.MAX_VALUE));
+    }
+
+    @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
-        return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getIds(), search.getKeyword(), pageable);
+        return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(),
+                search.getLocationId(), search.getItemIds(), search.getItemCode(), search.getKeyword(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByCodes(RequestContext context, ItemSearch search) {
+        Set<String> itemCodes = ObjectUtils.isEmpty(search.getItemCodes()) ? Set.of("#") : search.getItemCodes();
+        Set<String> siteCodes = ObjectUtils.isEmpty(search.getSiteCodes()) ? Set.of("#") : search.getSiteCodes();
+        Set<String> warehouseCodes = ObjectUtils.isEmpty(search.getWarehouseCodes()) ? Set.of("#") : search.getWarehouseCodes();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByCodes(
+                context.getCompanyId(), siteCodes, warehouseCodes, itemCodes)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByIds(RequestContext context, ItemSearch search) {
+        Set<Long> itemIds = ObjectUtils.isEmpty(search.getItemIds()) ? Set.of(-1L) : search.getItemIds();
+        Set<Long> siteIds = ObjectUtils.isEmpty(search.getSiteIds()) ? Set.of(-1L) : search.getSiteIds();
+        Set<Long> warehouseIds = ObjectUtils.isEmpty(search.getWarehouseIds()) ? Set.of(-1L) : search.getWarehouseIds();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByIds(
+                context.getCompanyId(), siteIds, warehouseIds, itemIds)) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -501,7 +957,9 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public List<ItemSuggestResponse> getAll(RequestContext context, BasicSearch search) {
-        return itemRepo.getAll(context.getCompanyId(), search.getKeyword()).toList();
+        try (Stream<ItemSuggestResponse> stream = itemRepo.getAll(context.getCompanyId(), search.getKeyword())) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -580,7 +1038,7 @@ public class ItemService {
             // Create parameters for pattern replacement
             Map<String, Object> params = categoryInfo.createPatternParams();
             Category category = categoryService.findById(context, request.getGoodsGroupId());
-            if (category == null || StringUtils.isBlank(category.getPrefix()) ) {
+            if (category == null || StringUtils.isBlank(category.getPrefix())) {
                 throw new BusinessException("Cannot found prefix");
             }
             params.put("PREFIX", category.getPrefix());
@@ -660,6 +1118,7 @@ public class ItemService {
         List<Item> insertList = new ArrayList<>();
         List<Item> updateList = new ArrayList<>();
         Set<Long> updatedIds = new HashSet<>();
+        Map<Long, BigDecimal> oldStandardCosts = new HashMap<>();
 
         // Preload Data
         Set<Long> categoryIds = new HashSet<>();
@@ -681,10 +1140,14 @@ public class ItemService {
             }
         }
 
-        Map<Long, List<ItemAttribute>> existAttrMap = update ? itemAttributeRepo
-                .findByItemCodes(context.getCompanyId(), itemCodes)
-                .collect(Collectors.groupingBy(ItemAttribute::getItemId))
-                : new HashMap<>();
+        Map<Long, List<ItemAttribute>> existAttrMap;
+        if (update) {
+            try (Stream<ItemAttribute> attrStream = itemAttributeRepo.findByItemCodes(context.getCompanyId(), itemCodes)) {
+                existAttrMap = attrStream.collect(Collectors.groupingBy(ItemAttribute::getItemId));
+            }
+        } else {
+            existAttrMap = new HashMap<>();
+        }
 
         // Danh muc tim qua Ids
         Map<Long, CategoryDTO> categoryMap = categoryService.getByIds(context, categoryIds)
@@ -699,8 +1162,16 @@ public class ItemService {
         Map<String, UnitInfo> unitMap = unitSharedService.getUnitByCompany(context.getCompanyId());
 
         Map<String, Item> existItems;
-        try (Stream<Item> stream = itemRepo.findItemByCodes(context.getCompanyId(), itemCodes)) {
-            existItems = stream.collect(Collectors.toMap(Item::getCode, Function.identity(), (existing, replacement) -> existing));
+        if (itemCodes.isEmpty()) {
+            existItems = new HashMap<>();
+        } else {
+            List<ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
+                    context.getCompanyId(), itemCodes);
+            acquireItemMutationLocks(context, identities, itemCodes);
+            existItems = itemRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)
+                    .stream()
+                    .collect(Collectors.toMap(
+                            Item::getCode, Function.identity(), (existing, replacement) -> existing));
         }
 
         Map<String, List<ItemExchange>> existExchangesMap = new HashMap<>();
@@ -744,11 +1215,19 @@ public class ItemService {
             code = TextSanitizer.clean(code);
             req.setCode(code);
 
+            // Mã tự sinh chưa nằm trong tập khóa preload nên phải khóa trước khi kiểm tra/tạo Item.
+            if (!itemCodes.contains(code)) {
+                acquireItemMutationLocks(context, null, code);
+            }
+
             setItemExchange(req);
+            itemExchangeService.normalizeAndValidateRequests(
+                    req.getExchanges(), Boolean.TRUE.equals(req.getSerialRequired()));
 
             Item item = existItems.get(code);
 
             if (ObjectUtils.isNotEmpty(item)) {
+                oldStandardCosts.put(item.getId(), item.getStandardCost());
                 item.update(context, req);
                 updateList.add(item);
                 updatedIds.add(item.getId());
@@ -779,33 +1258,36 @@ public class ItemService {
             // Xu ly ItemExchange cho item
             if (ObjectUtils.isNotEmpty(req.getExchanges())) {
                 List<ItemExchange> currentExchanges = existExchangesMap.getOrDefault(code, Collections.emptyList());
-                for (ItemExchangeRequest exReq : req.getExchanges()) {
-                    boolean alreadyExists = currentExchanges.stream().anyMatch(ex ->
-                            Objects.equals(ex.getFromUnit(), exReq.getFromUnit()) &&
-                            Objects.equals(ex.getToUnit(), exReq.getToUnit()));
-                    if (!alreadyExists) {
-                        Item tempItem = new Item();
-                        tempItem.setCode(code);
-                        tempItem.setCompanyId(context.getCompanyId());
-                        ItemExchange newExchange = ItemExchange.of(context, tempItem, exReq);
-                        exchangeList.add(newExchange);
-                    }
-                }
+                mergeImportedExchanges(context, item, req.getExchanges(), currentExchanges, exchangeList);
             }
         }
 
         // Update Data
         if (ObjectUtils.isNotEmpty(updateList)) {
-            itemRepo.saveAll(updateList);
+            List<Item> savedItems = itemRepo.saveAll(updateList);
+            savedItems.forEach(item -> saveStandardCostHistory(
+                    context,
+                    item,
+                    oldStandardCosts.get(item.getId()),
+                    ItemStandardCostHistory.Source.IMPORT_UPDATE));
         }
         // Insert Data
         if (ObjectUtils.isNotEmpty(insertList)) {
-            itemRepo.saveAll(insertList);
+            List<Item> savedItems = itemRepo.saveAll(insertList);
+            savedItems.forEach(item -> saveStandardCostHistory(
+                    context, item, null, ItemStandardCostHistory.Source.IMPORT_CREATE));
         }
+
         // Insert/Update ItemExchange
         if (ObjectUtils.isNotEmpty(exchangeList)) {
-            exchangeRepo.saveAll(exchangeList);
+            List<ItemExchange> savedExchanges = exchangeRepo.saveAll(exchangeList);
+            itemExchangeService.recordHistory(
+                    context, savedExchanges, ItemExchangeHistorySource.ITEM_IMPORT);
         }
+        itemExchangeService.ensureBaseExchanges(
+                context,
+                Stream.concat(insertList.stream(), updateList.stream()).toList(),
+                ItemExchangeHistorySource.ITEM_IMPORT);
         // Insert/Update ItemAttribute
         if (ObjectUtils.isNotEmpty(attributeList)) {
             itemAttributeRepo.saveAll(attributeList);
@@ -814,6 +1296,63 @@ public class ItemService {
         registerAfterCommit(context, insertList, updateList, updatedIds);
 
         return Map.of();
+    }
+
+    /**
+     * Doi chieu quy doi cua mot dong import voi du lieu da nap san cua Item.
+     * Khong truy van repository tai day de tranh truy van theo tung dong.
+     */
+    void mergeImportedExchanges(
+            RequestContext context,
+            Item item,
+            List<ItemExchangeRequest> requests,
+            List<ItemExchange> currentExchanges,
+            List<ItemExchange> changes
+    ) {
+        Map<String, ItemExchange> currentByKey = new HashMap<>();
+        for (ItemExchange exchange : currentExchanges) {
+            String key = importedExchangeKey(exchange.getFromUnit(), exchange.getToUnit());
+            if (currentByKey.putIfAbsent(key, exchange) != null) {
+                throw new BusinessException(
+                        ValidationCode.item_exchange_persisted_duplicate, key);
+            }
+        }
+
+        Set<String> requestKeys = new HashSet<>();
+        for (ItemExchangeRequest request : requests) {
+            String key = importedExchangeKey(request.getFromUnit(), request.getToUnit());
+            if (!requestKeys.add(key)) {
+                throw new BusinessException(ValidationCode.item_exchange_duplicate, key);
+            }
+
+            ItemExchange exchange = currentByKey.get(key);
+            if (exchange == null) {
+                changes.add(ItemExchange.of(context, item, request));
+                continue;
+            }
+
+            boolean changed = exchange.getRate() == null
+                    || exchange.getRate().compareTo(request.getRate()) != 0
+                    || !Objects.equals(Boolean.TRUE.equals(exchange.getWholeQuantityOnly()),
+                    Boolean.TRUE.equals(request.getWholeQuantityOnly()))
+                    || !Objects.equals(exchange.getStatus(), ApplicationConstants.ENTITY_ACTIVE)
+                    || (Boolean.TRUE.equals(request.getLock()) && !Boolean.TRUE.equals(exchange.getLock()));
+            if (!changed) {
+                continue;
+            }
+
+            exchange.updateFrom(context, request);
+            exchange.setStatus(ApplicationConstants.ENTITY_ACTIVE);
+            if (Boolean.TRUE.equals(request.getLock())) {
+                exchange.setLock(true);
+            }
+            changes.add(exchange);
+        }
+    }
+
+    private String importedExchangeKey(String fromUnit, String toUnit) {
+        return CodeValidator.validateAndNormalizeUnit(fromUnit)
+                + "->" + CodeValidator.validateAndNormalizeUnit(toUnit);
     }
 
     private void registerAfterCommit(
@@ -890,6 +1429,16 @@ public class ItemService {
 
         validateBusiness(item, error);
 
+        String code = StringUtils.trimToNull(item.getCode());
+        Item existingItem = code == null ? null : existItems.get(code);
+        if (update && existingItem != null && !error.containsKey("pricingMethod")) {
+            String pricingMethodChangeMessage = CodeValidator.checkPricingMethodNotChanged(
+                    existingItem.getPricingMethod(), item.getPricingMethod());
+            if (pricingMethodChangeMessage != null) {
+                error.put("pricingMethod", pricingMethodChangeMessage);
+            }
+        }
+
         validateUnit(item, unitMap, error);
 
         return error;
@@ -946,12 +1495,15 @@ public class ItemService {
     }
 
     private void validateBusiness(ItemRequest item, Map<String, Object> error) {
-        if (item.getPricingMethod() == null) {
-            error.put("pricingMethod", getMessage(ValidationCode.item_validate_required_pricing_method));
+        String pricingMethodMessage = CodeValidator.checkValidatePricingMethod(item.getPricingMethod());
+        if (pricingMethodMessage != null) {
+            error.put("pricingMethod", pricingMethodMessage);
+        } else {
+            item.setPricingMethod(CodeValidator.normalizePricingMethod(item.getPricingMethod()));
         }
 
-        if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
-                && (item.getStandardCost() == null || item.getStandardCost().compareTo(BigDecimal.ZERO) < 0)) {
+        if (ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
+                && (item.getStandardCost() == null || item.getStandardCost().compareTo(BigDecimal.ZERO) <= 0)) {
             error.put("standardCost", getMessage(ValidationCode.item_validate_required_standard_cost));
         }
 
@@ -959,6 +1511,12 @@ public class ItemService {
                 && item.getMaxOnHand() != null
                 && item.getMinOnHand() > item.getMaxOnHand()) {
             error.put("minOnHand", getMessage(ValidationCode.item_validate_equals_min_max_on_hand));
+        }
+
+        if (!Boolean.TRUE.equals(item.getSerialRequired())
+                && Boolean.TRUE.equals(item.getSerialSupplierRequired())) {
+            error.put("serialSupplierRequired",
+                    getMessage(ValidationCode.item_validate_serial_supplier_requires_serial));
         }
     }
 
@@ -971,8 +1529,69 @@ public class ItemService {
 
         if (unit == null) {
             error.put("unit", getMessage(ValidationCode.item_validate_required_unit));
-        } else if (!unitMap.containsKey(unit)) {
+            return;
+        }
+        String formatError = CodeValidator.checkValidateUnit(unit);
+        if (formatError != null) {
+            error.put("unit", formatError);
+            return;
+        }
+        String normalizedUnit = CodeValidator.normalizeUnit(unit);
+        item.setUnit(normalizedUnit);
+        if (!unitMap.containsKey(normalizedUnit)) {
             error.put("unit", getMessage(ValidationCode.item_validate_not_found_unit));
+        }
+        if (item.getExchanges() != null) {
+            item.getExchanges().stream()
+                    .flatMap(exchange -> Stream.of(exchange.getFromUnit(), exchange.getToUnit()))
+                    .map(CodeValidator::validateAndNormalizeUnit)
+                    .filter(exchangeUnit -> !unitMap.containsKey(exchangeUnit))
+                    .findFirst()
+                    .ifPresent(exchangeUnit -> error.put(
+                            "exchanges",
+                            getMessage(ValidationCode.item_validate_not_found_unit, exchangeUnit)));
+        }
+    }
+
+    private void validateKnownUnits(RequestContext context, ItemRequest request) {
+        Map<String, UnitInfo> unitMap = Optional.ofNullable(
+                unitSharedService.getUnitByCompany(context.getCompanyId()))
+                .orElseGet(Map::of);
+        Set<String> knownUnits = unitMap
+                .keySet()
+                .stream()
+                .map(CodeValidator::normalizeUnit)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        String baseUnit = CodeValidator.validateAndNormalizeUnit(request.getUnit());
+        if (!knownUnits.contains(baseUnit)) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit, baseUnit);
+        }
+        if (request.getExchanges() == null) {
+            return;
+        }
+        request.getExchanges().stream()
+                .flatMap(exchange -> Stream.of(exchange.getFromUnit(), exchange.getToUnit()))
+                .map(CodeValidator::validateAndNormalizeUnit)
+                .filter(unit -> !knownUnits.contains(unit))
+                .findFirst()
+                .ifPresent(unit -> {
+                    throw new BusinessException(ValidationCode.item_validate_not_found_unit, unit);
+                });
+    }
+
+    private void validateKnownUnit(RequestContext context, String unit) {
+        String normalized = CodeValidator.validateAndNormalizeUnit(unit);
+        Map<String, UnitInfo> unitMap = Optional.ofNullable(
+                unitSharedService.getUnitByCompany(context.getCompanyId()))
+                .orElseGet(Map::of);
+        boolean exists = unitMap
+                .keySet()
+                .stream()
+                .map(CodeValidator::normalizeUnit)
+                .anyMatch(normalized::equals);
+        if (!exists) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit, normalized);
         }
     }
 
@@ -1170,8 +1789,19 @@ public class ItemService {
     }
 
     private void validate(RequestContext context, ItemRequest request, Item entity) {
+        // Không gửi pricingMethod nghĩa là giữ nguyên, không phải tự chuyển về phương pháp mặc định.
+        if (entity != null && request.getPricingMethod() == null) {
+            request.setPricingMethod(entity.getPricingMethod());
+        }
+        if (entity != null && request.getStandardCost() == null) {
+            request.setStandardCost(entity.getStandardCost());
+        }
+
         validateCategories(context, request);
         validateBase(request);
+        validateKnownUnits(context, request);
+        validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
+        validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
 
         if (ObjectUtils.isNotEmpty(entity)) {
             if (!Objects.equals(entity.getCode(), request.getCode())) {
@@ -1180,6 +1810,21 @@ public class ItemService {
             if (!Objects.equals(entity.getUnit(), request.getUnit())) {
                 throw new BusinessException(ValidationCode.item_validate_not_change_unit);
             }
+            CodeValidator.validatePricingMethodNotChanged(
+                    entity.getPricingMethod(), request.getPricingMethod());
+        }
+    }
+
+    private void validateRequiredStandardCost(String pricingMethod, BigDecimal standardCost) {
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
+                && (standardCost == null || standardCost.compareTo(BigDecimal.ZERO) <= 0)) {
+            throw new BusinessException(ValidationCode.item_validate_required_standard_cost);
+        }
+    }
+
+    private void validateSerialPolicy(Boolean serialRequired, Boolean serialSupplierRequired) {
+        if (!Boolean.TRUE.equals(serialRequired) && Boolean.TRUE.equals(serialSupplierRequired)) {
+            throw new BusinessException(ValidationCode.item_validate_serial_supplier_requires_serial);
         }
     }
 
@@ -1197,6 +1842,7 @@ public class ItemService {
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
+        request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
         /*if (ObjectUtils.isEmpty(request.getAccountId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
         }*/
@@ -1216,7 +1862,14 @@ public class ItemService {
                     && (request.getMinOnHand() > request.getMaxOnHand())) {
                 throw new BusinessException(ValidationCode.item_validate_equals_min_max_on_hand);
             }
-            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod()).orElse(ApplicationConstants.PricingMethod.FIFO.name()));
+            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod())
+                    .orElse(ApplicationConstants.PricingMethod.FIFO.name()));
+        }
+
+        if (!isAsset || request.getPricingMethod() != null) {
+            request.setPricingMethod(
+                    CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
+            );
         }
     }
 
@@ -1289,6 +1942,31 @@ public class ItemService {
                 });
     }
 
+    /**
+     * Ghi lịch sử trong cùng transaction lưu Item; nếu lưu history lỗi thì thay đổi Item cũng rollback.
+     * So sánh bằng compareTo để không sinh bản ghi giả chỉ vì khác scale (10.0 và 10.000000).
+     */
+    private void saveStandardCostHistory(
+            RequestContext context,
+            Item item,
+            BigDecimal oldStandardCost,
+            ItemStandardCostHistory.Source source
+    ) {
+        BigDecimal newStandardCost = item.getStandardCost();
+        if (sameCost(oldStandardCost, newStandardCost)) {
+            return;
+        }
+        itemStandardCostHistoryRepo.save(
+                ItemStandardCostHistory.of(context, item, oldStandardCost, source));
+    }
+
+    private boolean sameCost(BigDecimal oldCost, BigDecimal newCost) {
+        if (oldCost == null || newCost == null) {
+            return oldCost == newCost;
+        }
+        return oldCost.compareTo(newCost) == 0;
+    }
+
     @Transactional
     public void updateStockByGoodsType(RequestContext context,
                                        Category category) {
@@ -1308,18 +1986,24 @@ public class ItemService {
         // Khong phai item → luon false
         boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
 
+        List<ItemLockIdentity> identities =
+                itemRepo.findLockIdentityByCompanyIdAndGoodsTypeId(
+                        context.getCompanyId(), category.getId());
+        if (ObjectUtils.isEmpty(identities)) return;
+
+        acquireItemMutationLocks(context, identities);
+        List<Item> items;
         try (Stream<Item> stream =
                      itemRepo.findItemByGoodsTypeId(context.getCompanyId(), category.getId())) {
+            items = stream.toList();
+        }
+        items.forEach(item -> {
+            item.setStock(stock);
+            item.setUpdateBy(context.getRequester());
+            item.setModifiedDate(Instant.now());
+        });
 
-            List<Item> items = stream
-                    .peek(item -> {
-                        item.setStock(stock);
-                        item.setUpdateBy(context.getRequester());
-                        item.setModifiedDate(Instant.now());
-                    })
-                    .toList();
-
-            if (ObjectUtils.isEmpty(items)) return;
+        if (ObjectUtils.isEmpty(items)) return;
 
             Set<Long> goodsGroupIds = items.stream()
                     .map(Item::getGoodsGroupId)
@@ -1372,9 +2056,8 @@ public class ItemService {
 
                     return itemDTO;
                 }).toList();
-                itemClient.putCache(context, itemDTOs);
+                afterCommit(() -> itemClient.putCache(context, itemDTOs));
             }
-        }
     }
 
     @Transactional
@@ -1416,6 +2099,37 @@ public class ItemService {
             Map<String, Object> payload = new HashMap<>();
             // Convert item to map
             Map<String, Object> itemInfo = MapUtils.toMap(item);
+            if (itemInfo != null) {
+                itemInfo.remove("itemCodeXML");
+                itemInfo.remove("itemNameXML");
+                itemInfo.remove("item_code_xml");
+                itemInfo.remove("item_name_xml");
+            }
+            // Enrich thuộc tính (item_attribute) — Item entity KHÔNG có field attributes (nằm ở bảng riêng) nên
+            // toMap không kèm → đồng bộ sang MDM thiếu. Pack {name: value} vào payload.item.attributes (jsonb);
+            // md-core ItemDTO.attributes (Map) + Item.of/updateFrom + màn Thông tin hàng hóa đã xử lý sẵn.
+            try (Stream<ItemAttribute> attrStream =
+                         itemAttributeRepo.findByCompanyIdAndItemId(context.getCompanyId(), item.getId())) {
+                Map<String, Object> attrMap = new LinkedHashMap<>();
+                attrStream.forEach(a -> {
+                    List<Object> vals = a.getValues();
+                    Object val = (vals == null || vals.isEmpty()) ? null : (vals.size() == 1 ? vals.get(0) : vals);
+                    String key = a.getName() != null ? a.getName() : a.getCode();
+                    if (key != null) attrMap.put(key, val);
+                });
+                if (!attrMap.isEmpty()) itemInfo.put("attributes", attrMap);
+            } catch (Exception ex) {
+                log.warn("sendItemEvent: enrich attributes lỗi item {}: {}", item.getId(), ex.getMessage());
+
+                commonSyncErrorLogRepo.save(CommonSyncErrorLog.builder()
+                        .syncType(action)
+                        .referenceId(String.valueOf(item.getId()))
+                        .referenceCode(item.getCode())
+                        .description("sendItemEvent: enrich attributes lỗi item")
+                        .errorMessage(ex.getMessage())
+                        .stackTrace(getStackTrace(ex))
+                        .build());
+            }
             payload.put("item", itemInfo);
             payload.put("action", action);
             payload.put("entity", "item");
@@ -1429,53 +2143,84 @@ public class ItemService {
             log.debug("Published item event: {} for item: {}", action, item.getId());
         } catch (Exception e) {
             log.error("Failed to send item event for item: {}", item.getId(), e);
+
+            commonSyncErrorLogRepo.save(CommonSyncErrorLog.builder()
+                    .syncType(action)
+                    .referenceId(String.valueOf(item.getId()))
+                    .referenceCode(item.getCode())
+                    .description("Failed to send item event for item")
+                    .errorMessage(e.getMessage())
+                    .stackTrace(getStackTrace(e))
+                    .build());
             // Don't throw exception - event publishing should not break main flow
         }
     }
 
     /**
-     * update standCost ItemSite
-     *
-     * @param context
-     * @param requests
+     * Import giá cấu hình của Item. ItemSite và ItemSiteHistory chỉ được thay đổi bởi
+     * luồng tồn kho đi qua InvTransaction, không đồng bộ trực tiếp tại đây.
      */
+    @Transactional
     public void updateItemCost(RequestContext context, List<ItemCostRequest> requests) {
         if (requests == null || requests.isEmpty()) {
-            log.warn("No cost update requests provided");
             return;
         }
-        Integer batchSize = 1000;
-        TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
-        Connection connection = null;
-        try {
-            // Set tenant context
-            tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            connection = DataSourceUtils.getConnection(tenantManager.getCurrentDataSource());
-            connection.setAutoCommit(false);
-            log.info("Starting batch update cost for {} items", requests.size());
-            itemSiteCustomRepo.batchUpdateCostWithCommit(connection, context, requests, batchSize);
-            connection.commit();
-            log.info("Successfully updated cost for {} items", requests.size());
-        } catch (Exception e) {
-            log.error("Failed to update ItemSite cost", e);
 
-            // Rollback on error
-            if (connection != null) {
-                try {
-                    connection.rollback();
-                    log.info("Transaction rolled back");
-                } catch (Exception rollbackEx) {
-                    log.error("Failed to rollback transaction", rollbackEx);
-                }
+        Map<String, BigDecimal> requestedCostByCode = new LinkedHashMap<>();
+        for (ItemCostRequest request : requests) {
+            if (request == null || StringUtils.isBlank(request.getItemCode())) {
+                throw new BusinessException(ValidationCode.item_validate_not_found_detail, "");
+            }
+            String itemCode = request.getItemCode().trim().toUpperCase(Locale.ROOT);
+            if (requestedCostByCode.containsKey(itemCode)) {
+                throw new BusinessException(ValidationCode.item_code_exists, itemCode);
+            }
+            requestedCostByCode.put(itemCode, request.getStandardCost());
+        }
+
+        List<ItemLockIdentity> identities = itemRepo.findLockIdentityByCompanyIdAndCodeIn(
+                context.getCompanyId(), requestedCostByCode.keySet());
+        acquireItemMutationLocks(context, identities, requestedCostByCode.keySet());
+        List<Item> items = itemRepo.findByCompanyIdAndCodeIn(
+                context.getCompanyId(), requestedCostByCode.keySet());
+        Map<String, Item> itemByCode = items.stream()
+                .collect(Collectors.toMap(Item::getCode, Function.identity()));
+        for (String itemCode : requestedCostByCode.keySet()) {
+            if (!itemByCode.containsKey(itemCode)) {
+                throw new BusinessException(ValidationCode.item_validate_not_found_detail, itemCode);
+            }
+        }
+
+        List<Item> changedItems = new ArrayList<>();
+        List<ItemDTO> cacheItems = new ArrayList<>();
+        for (Item item : items) {
+            BigDecimal oldStandardCost = item.getStandardCost();
+            BigDecimal newStandardCost = requestedCostByCode.get(item.getCode());
+            validateRequiredStandardCost(item.getPricingMethod(), newStandardCost);
+            if (sameCost(oldStandardCost, newStandardCost)) {
+                continue;
             }
 
-            throw new BusinessException("Failed to update ItemSite cost: " + e.getMessage());
+            item.setStandardCost(newStandardCost);
+            item.setUpdateBy(context.getRequester());
+            item.setModifiedDate(context.getRequestTime());
+            itemRepo.save(item);
+            saveStandardCostHistory(
+                    context,
+                    item,
+                    oldStandardCost,
+                    ItemStandardCostHistory.Source.COST_IMPORT_UPDATE);
+            changedItems.add(item);
+            cacheItems.add(item.toItemDto());
+            publisher.publishEvent(new ItemChangeEvent(this, item));
+        }
 
-        } finally {
-            // Release connection
-            if (connection != null) {
-                DataSourceUtils.releaseConnection(connection, tenantManager.getCurrentDataSource());
-            }
+        if (!changedItems.isEmpty()) {
+            afterCommit(() -> {
+                itemClient.putCache(context, cacheItems);
+                changedItems.forEach(item ->
+                        sendItemEvent(context, item, ApplicationConstants.CMD_UPDATE));
+            });
         }
     }
 
@@ -1499,6 +2244,21 @@ public class ItemService {
         return itemRepo.getListBaseItem(context.getCompanyId());
     }
 
+    /**
+     * Lấy item theo mã nhóm hàng hóa (goodsGroupCode, join sang Category qua goodsGroupId),
+     * kèm lọc thêm theo loại hàng hóa (goodsTypeId), phương pháp tính giá (pricingMethod), đơn vị tính (unit).
+     * goodsTypeId = -1, pricingMethod/unit = "#": bỏ qua filter tương ứng.
+     * status = -1: lấy cả active + inactive.
+     */
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> findByGoodsGroupCode(RequestContext context, String goodsGroupCode,
+                                               Long goodsTypeId, String pricingMethod, String unit,
+                                               Integer status, String keyword, Pageable pageable) {
+        return itemRepo.findByCompanyIdAndGoodsGroupCode(context.getCompanyId(), goodsGroupCode,
+                        goodsTypeId, pricingMethod, unit, status, keyword, pageable)
+                .map(Item::toItemDto);
+    }
+
     @Transactional
     public long syncCouchDB(Long cid) {
         // return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid), Item.class.getSimpleName(), 100);
@@ -1513,6 +2273,12 @@ public class ItemService {
         Set<Long> itemIds = itemWarehouses.stream().map(ItemWarehouse::getItemId).collect(Collectors.toSet());
 
         return itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds);
+    }
+
+    private String getStackTrace(Exception e) {
+        StringWriter sw = new StringWriter();
+        e.printStackTrace(new PrintWriter(sw));
+        return sw.toString();
     }
 
 }

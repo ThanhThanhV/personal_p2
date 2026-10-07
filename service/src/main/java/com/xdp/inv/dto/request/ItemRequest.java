@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -57,6 +58,16 @@ public class ItemRequest implements Serializable {
 
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
+
+    @Builder.Default
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot")
+    Boolean lotManaged = false;
+
+    @Builder.Default
+    @Schema(description = "Bật để bắt buộc chọn mã lô trong danh mục khi nhập kho; "
+            + "tắt để hệ thống tự sinh mã lô như hiện tại. Có thể thay đổi tự do và không ảnh hưởng dữ liệu đã duyệt.",
+            defaultValue = "false")
+    Boolean useManualLot = false;
 
     @Schema(description = "Vật tư/hàng hóa loại")
     String itemType;
@@ -126,8 +137,29 @@ public class ItemRequest implements Serializable {
     @Schema(name = "vendorId", description = "ID nha cung cap")
     Long vendorId;
 
+    @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
+    String vendorItemCode;
+
+    @Schema(name = "itemCodeXML", description = "Mã hàng hoá theo XML (không bắt buộc, không đồng bộ MDM)", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    String itemCodeXML;
+
+    @Schema(name = "itemNameXML", description = "Tên hàng hoá theo XML (không bắt buộc, không đồng bộ MDM)", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    String itemNameXML;
+
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
+
+    @Builder.Default
+    @Schema(description = "Bật quản lý từng đơn vị hàng hóa bằng serial. "
+            + "Khi false, serialSupplierRequired bắt buộc phải false.", defaultValue = "false")
+    Boolean serialRequired = false;
+
+    @Builder.Default
+    @JsonAlias("supplierSerialRequired")
+    @Schema(description = "Bắt buộc nhập serial vật lý của nhà cung cấp/người dùng. "
+            + "Chỉ được bật khi serialRequired=true; false nghĩa là hệ thống tự sinh serial vật lý.",
+            defaultValue = "false")
+    Boolean serialSupplierRequired = false;
 
     List<ItemAttributeRequest> attributes;
 
@@ -137,6 +169,12 @@ public class ItemRequest implements Serializable {
 
     @Schema(description = "Exchanges")
     List<ItemExchangeRequest> exchanges;
+
+    @Schema(description = "Hình thức hàng hoá (code Category type=form)")
+    String tagType;
+
+    @Schema(description = "Tags nội bộ/khách hàng (list code Category type=form)")
+    List<String> tags;
 
     public String getCode() {
         if (this.code != null) {

@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.inv.service.ManualLotReceiptResolver.PendingBinding;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -36,6 +37,9 @@ public class CalculationResult {
     List<LotMasterDTO> lots = new ArrayList<>();
 
     @Builder.Default
+    List<PendingBinding> lotBindings = new ArrayList<>();
+
+    @Builder.Default
     List<LotHistoryDTO> lotHistories = new ArrayList<>();
 
     @Builder.Default
@@ -49,6 +53,9 @@ public class CalculationResult {
 
     @Builder.Default
     Map<Long, ItemWarehouseAllocationDTO> giAllocationMap = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, List<ItemWarehouseAllocationDTO>> giAllocationGroupMap = new HashMap<>();
 
     @Builder.Default
     Map<Long, ItemWarehouseAllocationDTO> doAllocationMap = new HashMap<>();

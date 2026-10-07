@@ -5,6 +5,7 @@ import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.LotAssignmentPolicyService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -48,6 +49,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         return StaticContextAccessor.getBean(EntityReferenceResolver.class);
     }
 
+    protected LotAssignmentPolicyService lotAssignmentPolicyService() {
+        return StaticContextAccessor.getBean(LotAssignmentPolicyService.class);
+    }
+
     @Override
     protected void processRecord(
             RequestContext context,
@@ -73,11 +78,14 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         String oldUnit = null;
         BigDecimal oldQuantity = BigDecimal.ZERO;
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(itemCode);
-        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+        ItemDTO itemDTO = ValidateUtils.resolveByCodeThenId(
+                itemCode, record.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
+        if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
-                    ApplicationConstants.ValidationCode.item_validate_not_found
+                    ApplicationConstants.ValidationCode.item_validate_not_found_detail,
+                    ValidateUtils.referenceValue(itemCode, record.getItemId())
             );
             return;
         }
@@ -86,8 +94,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.item_validate_check_with_stock);
             return;
         }
+        record.setItemId(itemDTO.getId());
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
+        record.setStandardCost(itemDTO.getStandardCost());
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService().resolve(context, header.getTransaction(), record);
@@ -97,14 +107,26 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Resolve siteCode
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
+        // Cho phep chi truyen siteId; khong tra map bang ma null.
+        SiteDTO siteDTO = ValidateUtils.resolveByCodeThenId(
+                record.getSiteCode(), record.getSiteId(),
+                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
         if (siteDTO != null) {
             record.setSiteCode(siteDTO.getCode());
         }
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
         entityReferenceResolver().resolve(record, refResponse);
 
-        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+        ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService()
+                .applyDraftPolicy(context, header.getTransDate(), record);
+        if (lotPolicyError != null) {
+            handleInfoMessages(showError, infoMessages, checkId,
+                    "selectedLotCatalogId", lotPolicyError);
+            return;
+        }
+
+        // Dong tao moi khong co ID; snapshot runtime khong cho phep get(null).
+        InvTransactionDTO transaction = id == null ? null : refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
             record.setInvHeaderId(header.getId());
@@ -127,7 +149,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Xu ly tai khoan
-        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
+        if (!invAccountingService().processInvAccounting(
+                context, header, transaction, refResponse, showError, infoMessages)) {
+            return;
+        }
 
         // Goi hook de lop con xu ly them
         afterProcess(

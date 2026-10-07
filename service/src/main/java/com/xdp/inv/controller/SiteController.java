@@ -141,7 +141,7 @@ public class SiteController {
     }
 
     @PostMapping("find-by-codes")
-    @Operation(summary = "Find item by Codes")
+    @Operation(summary = "Find site by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -150,6 +150,69 @@ public class SiteController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(siteService.findByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-map-by-codes")
+    @Operation(summary = "Find map site by Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.findMapByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-by-ids")
+    @Operation(summary = "Find site by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.findByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-map-by-ids")
+    @Operation(summary = "Find map site by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.findMapByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping({"/search-by-codes-or-ids"})
+    @Operation(
+            summary = "Search sites by codes or ids with paging",
+            description = "Tìm kiếm phân trang nhà máy/chi nhánh theo mảng mã site codes hoặc mảng IDs. Nhận thông qua payload RequestBody. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByCodesOrIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search (codes, ids)") @RequestBody(required = false) BasicSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.searchByCodesOrIds(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -199,6 +262,35 @@ public class SiteController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(siteService.siteSearch(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/get-all")
+    @Operation(summary = "Get all sites with current user role (admin/member/none)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAllWithRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.getAllSitesWithRole(RequestContext.of(cid, uid)));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/check-role")
+    @Operation(summary = "Check user role on given list of siteIds, throws exception if user has no role in any site")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> checkRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "List of Site IDs to check") @RequestBody Set<Long> siteIds
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.checkSiteRole(RequestContext.of(cid, uid), siteIds));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

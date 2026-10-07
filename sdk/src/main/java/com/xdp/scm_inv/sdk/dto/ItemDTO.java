@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.scm_inv.sdk.cache.CacheId;
@@ -75,15 +76,25 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
 
+    @Builder.Default
+    @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot")
+    Boolean lotManaged = false;
+
+    @Builder.Default
+    @Schema(description = "Có bắt buộc chọn mã lô từ danh mục khi nhập kho hay không. "
+            + "false: hệ thống tự sinh lô như hiện tại; true: người dùng chọn lô thủ công.",
+            defaultValue = "false")
+    Boolean useManualLot = false;
+
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
     @Schema(description = "Giá tiêu chuẩn")
     BigDecimal standardCost;
 
     @Schema(description = "Last giá vốn")
-    Double lastCost;
+    BigDecimal lastCost;
 
     @Schema(description = "Average giá vốn")
-    Double averageCost;
+    BigDecimal averageCost;
 
     // So ngay mua toi thieu cua hang hoa don vi tinh ngay
     @Schema(description = "Lead time")
@@ -144,8 +155,34 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "vendorId", description = "ID nha cung cap")
     Long vendorId;
 
+    @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
+    String vendorItemCode;
+
+    @Schema(name = "itemCodeXML", description = "Mã hàng hoá theo XML")
+    String itemCodeXML;
+
+    @Schema(name = "itemNameXML", description = "Tên hàng hoá theo XML")
+    String itemNameXML;
+
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
+
+    @Schema(description = "Item có quản lý từng đơn vị bằng serial hay không", defaultValue = "false")
+    @Builder.Default
+    Boolean serialRequired = false;
+
+    @Schema(description = "Bắt buộc nhập serial vật lý của nhà cung cấp/người dùng. "
+            + "Chỉ có ý nghĩa khi serialRequired=true; false dùng serial vật lý do hệ thống sinh.",
+            defaultValue = "false")
+    @Builder.Default
+    @JsonAlias("supplierSerialRequired")
+    Boolean serialSupplierRequired = false;
+
+    @Schema(description = "Hình thức hàng hoá (code Category type=form)")
+    String tagType;
+
+    @Schema(description = "Tags nội bộ/khách hàng (list code Category type=form)")
+    List<String> tags;
 
     @Schema(description = "Converted quantities")
     Map<String, Double> convertedQuantities;
@@ -164,6 +201,12 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                 .code(response.getCode())
                 .name(response.getName())
                 .unit(response.getUnit())
+                .itemCodeXML(response.getItemCodeXML())
+                .itemNameXML(response.getItemNameXML())
+                .lotManaged(Boolean.TRUE.equals(response.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(response.getUseManualLot()))
+                .serialRequired(Boolean.TRUE.equals(response.getSerialRequired()))
+                .serialSupplierRequired(Boolean.TRUE.equals(response.getSerialSupplierRequired()))
                 .stockUnits(stockUnits)
                 .build();
     }
@@ -174,7 +217,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    String pricingMethod, BigDecimal standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
-                   Long vendorId, Long orgId,
+                   Long vendorId, String vendorItemCode, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -201,10 +244,47 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.cogsAccount = cogsAccount;
         this.revenueAccount = revenueAccount;
         this.vendorId = vendorId;
+        this.vendorItemCode = vendorItemCode;
         this.orgId = orgId;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    /** Projection constructor including both independent lot flags. */
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot, BigDecimal standardCost,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
+                   Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, standardCost, leadTime, safetyStock, stock, shelfLife,
+                minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount, vendorId, vendorItemCode, orgId,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.lotManaged = Boolean.TRUE.equals(lotManaged);
+        this.useManualLot = Boolean.TRUE.equals(useManualLot);
+    }
+
+    /** Projection constructor including lot and serial policies. */
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot,
+                   Boolean serialRequired, Boolean serialSupplierRequired,
+                   BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
+                   Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, lotManaged, useManualLot, standardCost, leadTime,
+                safetyStock, stock, shelfLife, minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount,
+                vendorId, vendorItemCode, orgId, companyId, createDate, createBy, modifiedDate, updateBy,
+                version, status);
+        this.serialRequired = Boolean.TRUE.equals(serialRequired);
+        this.serialSupplierRequired = Boolean.TRUE.equals(serialSupplierRequired);
     }
 
     // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
@@ -215,7 +295,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
                    String cogsAccount, Double grossWeight, String weightUnit, String size, Double netWeight,
                    String oldMaterialNumber,
-                   Long vendorId, Long orgId,
+                   Long vendorId, String vendorItemCode, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -248,10 +328,70 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.netWeight = netWeight;
         this.oldMaterialNumber = oldMaterialNumber;
         this.vendorId = vendorId;
+        this.vendorItemCode = vendorItemCode;
         this.orgId = orgId;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    /** Extended projection constructor including both independent lot flags. */
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot, BigDecimal standardCost,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand,
+                   Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Double grossWeight, String weightUnit, String size, Double netWeight, String oldMaterialNumber,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, standardCost, leadTime, safetyStock, stock, shelfLife,
+                minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount, grossWeight, weightUnit, size, netWeight,
+                oldMaterialNumber, vendorId, vendorItemCode, orgId,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.lotManaged = Boolean.TRUE.equals(lotManaged);
+        this.useManualLot = Boolean.TRUE.equals(useManualLot);
+    }
+
+    /** Extended projection constructor including lot and serial policies. */
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot,
+                   Boolean serialRequired, Boolean serialSupplierRequired,
+                   BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
+                   Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Double grossWeight, String weightUnit, String size, Double netWeight, String oldMaterialNumber,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, lotManaged, useManualLot, standardCost, leadTime,
+                safetyStock, stock, shelfLife, minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount,
+                grossWeight, weightUnit, size, netWeight, oldMaterialNumber, vendorId, vendorItemCode, orgId,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.serialRequired = Boolean.TRUE.equals(serialRequired);
+        this.serialSupplierRequired = Boolean.TRUE.equals(serialSupplierRequired);
+    }
+
+    // 40-arg constructor: 38 gốc + tagType + tags (dùng cho JPQL projection getItemDTOByIds)
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock,
+                   Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
+                   String cogsAccount, Double grossWeight, String weightUnit, String size, Double netWeight,
+                   String oldMaterialNumber,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status,
+                   String tagType, List<String> tags) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, standardCost, leadTime, safetyStock, stock, shelfLife,
+                minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount, grossWeight, weightUnit, size, netWeight,
+                oldMaterialNumber, vendorId, vendorItemCode, orgId,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.tagType = tagType;
+        this.tags = tags;
     }
 
     public ItemDTO(Long id, String code, String name, String goodsGroupCode) {

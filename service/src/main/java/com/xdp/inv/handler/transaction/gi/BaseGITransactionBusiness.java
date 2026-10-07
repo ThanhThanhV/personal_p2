@@ -90,10 +90,13 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         String oldUnit = null;
         String oldItemCode = null;
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
-        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+        ItemDTO itemDTO = ValidateUtils.resolveByCodeThenId(
+                itemCode, record.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
+        if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
-                    ApplicationConstants.ValidationCode.item_validate_not_found);
+                    ApplicationConstants.ValidationCode.item_validate_not_found_detail,
+                    ValidateUtils.referenceValue(itemCode, record.getItemId()));
             return;
         }
         if (Boolean.FALSE.equals(itemDTO.getStock())) {
@@ -101,10 +104,12 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.item_validate_check_with_stock);
             return;
         }
+        record.setItemId(itemDTO.getId());
         record.setItemCode(itemDTO.getCode());
 
         String pricingMethod = itemDTO.getPricingMethod();
         record.setPricingMethod(pricingMethod);
+        record.setStandardCost(itemDTO.getStandardCost());
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService().resolve(context, header.getTransaction(), record);
@@ -114,7 +119,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Resolve siteCode and lotCode
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
+        // Cho phep chi truyen siteId; khong tra map bang ma null.
+        SiteDTO siteDTO = ValidateUtils.resolveByCodeThenId(
+                record.getSiteCode(), record.getSiteId(),
+                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
         if (siteDTO != null) {
             record.setSiteCode(siteDTO.getCode());
         }
@@ -126,13 +134,15 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             }
         }
 
-        boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
+        boolean isMethodLot = ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod);
+        boolean isManualSpecificCost = ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod);
         boolean ignoreUpdateLot = false;
 
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
         entityReferenceResolver().resolve(record, refResponse);
 
-        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+        // Dong tao moi khong co ID; snapshot runtime khong cho phep get(null).
+        InvTransactionDTO transaction = id == null ? null : refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
             record.setInvHeaderId(header.getId());
@@ -151,7 +161,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         transaction.setCheckId(checkId);
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
-        if (Objects.equals(record.getQuantity(), transaction.getQuantity())
+        if (!isManualSpecificCost
+                && Objects.equals(record.getQuantity(), transaction.getQuantity())
                 && !Objects.equals(record.getUnitCost(), transaction.getUnitCost())) {
             return;
         }
@@ -187,8 +198,17 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             // ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
-        // Xu ly lo (Thay doi thong tin khi cap nhap thi moi xu ly lai LOT)
-        if (isMethodLot) {
+        // GI tham chiếu Picking đã được kiểm tồn vật lý tại item_location.
+        // Ở bước lưu chỉ dựng lot transaction/giá để sinh tài khoản, không kiểm lại
+        // availability của LotMaster hoặc ItemWarehouse như GI trực tiếp.
+        boolean pickingReference = header.isWmsRequestSource()
+                && record.getPickingExecutionId() != null;
+        if (pickingReference) {
+            processPickedLot(
+                    context, showError, infoMessages,
+                    transaction, record, baseQuantity, baseUnit, header, refResponse
+            );
+        } else if (isMethodLot) {
             if (!ignoreUpdateLot) {
                 lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
                         header, transaction, record.getLotMasterDTOs(), refResponse);
@@ -197,13 +217,16 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             BigDecimal remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
                     transaction, pricingMethod, baseQuantity, header, refResponse);
             if (remainQuantity.compareTo(BigDecimal.ZERO) > 0) {
-                handleInfoMessages(showError, infoMessages, id, "remainQuantity",
+                handleInfoMessages(showError, infoMessages, checkId, "remainQuantity",
                         ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
             }
         }
 
         // Xu ly tai khoan
-        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
+        if (!invAccountingService().processInvAccounting(
+                context, header, transaction, refResponse, showError, infoMessages)) {
+            return;
+        }
 
         // Goi hook de lop con xu ly them
         afterProcess(
@@ -217,6 +240,50 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         // Cong lai so tien
         BigDecimal totalAmount = Optional.ofNullable(transaction.getTotalAmount()).orElse(BigDecimal.ZERO);
         refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
+    }
+
+    private void processPickedLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            InvTransactionDTO transaction,
+            InvTransactionDTO record,
+            BigDecimal baseQuantity,
+            String baseUnit,
+            InvHeader header,
+            RefTransactionResponse refResponse
+    ) {
+        LotMasterDTO lot = refResponse.getLotMasterDTOs().stream()
+                .filter(candidate -> Objects.equals(candidate.getId(), record.getLotId())
+                        || Objects.equals(candidate.getCode(), record.getLotCode()))
+                .findFirst()
+                .orElse(null);
+        if (lot == null) {
+            handleInfoMessages(
+                    showError, infoMessages, record.getCheckId(), "lotId",
+                    ApplicationConstants.ValidationCode.lot_master_validate_not_found
+            );
+            return;
+        }
+
+        BigDecimal quantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
+        BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
+        transaction.setLotId(lot.getId());
+        transaction.setUnitCost(unitCost);
+        transaction.setTotalAmount(unitCost.multiply(quantity));
+
+        LotTransactionDTO lotTransaction = LotTransactionDTO.create(
+                context,
+                header.getId(),
+                header.getTransCode(),
+                header.getTransaction(),
+                transaction,
+                lot,
+                quantity
+        );
+        lotTransaction.setUnitBase(baseUnit);
+        lotTransaction.setTotalAmount(transaction.getTotalAmount());
+        refResponse.getLotTransactionDTOMap().put(lotTransaction.getId(), lotTransaction);
     }
 
     protected abstract String generateCode(RequestContext context, InvHeader header);

@@ -1,11 +1,12 @@
 package com.xdp.inv.handler.sync.adjust;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.CoElementService;
-import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -35,9 +36,9 @@ import java.util.*;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
-    final ItemExchangeService itemExchangeService;
     final LotService lotService;
     final CoElementService coElementService;
+    final SerialFacade serialFacade;
 
     public static JsonObject getPeriod(RequestContext context, Instant date) throws Exception {
         return StaticContextAccessor.getBean(MasterDataService.class).fetchPeriod(context, date);
@@ -99,7 +100,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         }
         headerDTO.setTotalAmount(totalAmount);
 
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, itemIds);
+        Map<Long, ItemDTO> itemDTOByMap = itemService.getMapByIds(context, itemIds);
 
         Map<Long, LotMasterDTO> lotMasterDTOByMap = ObjectUtils.isNotEmpty(lotIds)
                 ? lotService.getLotMasterDTOByIds(context, lotIds)
@@ -109,6 +110,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
         // Lay thong tin tai khoan tu ERP
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "InvoiceAdjustSyncHandler.processSync");
 
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
@@ -116,39 +119,33 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
             }
             transaction.setItemCode(itemDTO.getCode());
+            transaction.setPricingMethod(itemDTO.getPricingMethod());
+            transaction.setStandardCost(itemDTO.getStandardCost());
 
-            BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
-                    .orElse(BigDecimal.ZERO);
-
-            String baseUnit = transaction.getUnit();
-
-            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit())
-                    && baseQuantity.compareTo(BigDecimal.ZERO) > 0) {
-
-                baseQuantity = itemExchangeService.convertQuantity(
-                        context,
-                        transaction.getItemId(),
-                        transaction.getUnit(),
-                        itemDTO.getUnit(),
-                        baseQuantity
-                );
-
-                baseUnit = itemDTO.getUnit();
-            }
+            String baseUnit = transaction.getUnitBase();
+            BigDecimal baseQuantity = transaction.getBaseQuantity();
 
             lotService.processUpdateLotForInvoice(
                     context, transaction, baseUnit, baseQuantity, headerDTO,
                     lotMasterDTOByMap, lotTransactionDTOByMap
             );
 
+            // Luôn tạo biến động lô bằng giá thực tế trước, sau đó mới định giá chứng từ theo giá chuẩn.
+            CalculationBusiness.validateStandardCostSnapshot(transaction);
+
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
+            invAccountingService.validateTransactionPostingAccounts(
+                    context, transaction, postableAccountCodes, "InvoiceAdjustSyncHandler.transaction");
         });
 
+        headerDTO.setTransactions(invTransactionDTOs);
+        headerDTO.setLotTransactions(lotTransactionDTOByMap.values().stream().toList());
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)
                 .invAccountings(invAccountingDTOs)
+                .postableAccountCodes(postableAccountCodes)
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
@@ -158,6 +155,11 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         if ("error".equals(result.get("status"))) {
             return result;
         }
+
+        // Sync thu cong tao DRAFT; sync tu dong tao va duyet trong cung transaction.
+        // Vi du hoa don ADJ-OUT quantity=2 se giu dung 2 serial truoc khi commit.
+        processSerialAfterSync(context, headerDTO, syncAuto);
+
         List<CoElement> elements = new ArrayList<>();
         List<Long> invAccountIds = new ArrayList<>();
         if (!invAccountingDTOs.isEmpty()) {
@@ -166,9 +168,24 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
         List<InvAccounting> invAccountingS = invAccountingService.getByIds(context, invAccountIds);
         // Day du lieu tai khoan sang GL
-        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
 
         return result;
+    }
+
+    /** Hoan tat serial dieu chinh sau khi du lieu chung tu da duoc ghi. */
+    void processSerialAfterSync(
+            RequestContext context,
+            InvHeaderDTO header,
+            boolean syncAuto
+    ) {
+        serialFacade.create(context, header);
+        if (syncAuto) {
+            // Sync tu dong khong qua start-request nen can dong bang cau hinh
+            // serial truoc khi approve trong cung transaction.
+            serialFacade.prepareForSubmission(context, header);
+            serialFacade.approve(context, header);
+        }
     }
 
 }

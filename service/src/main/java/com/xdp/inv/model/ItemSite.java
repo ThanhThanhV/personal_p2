@@ -47,21 +47,31 @@ public class ItemSite extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long itemId;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal lastCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal averageCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal standardCost;
 
     String unit;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal available;
 
     String type; // Type từ lot (available, po, so, etc.)
 
     String description;
+
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
 
     public static ItemSite of(RequestContext context, Long siteId, Long itemId, String unit) {
         return ItemSite.builder()
@@ -75,6 +85,7 @@ public class ItemSite extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.STATUS_APPROVED)
+                .isNew(true)
                 .build();
     }
 

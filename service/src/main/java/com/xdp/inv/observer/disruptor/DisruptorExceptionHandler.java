@@ -1,3 +1,7 @@
+/**
+ * MA NGUON CU DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG KHONG CON KHOI TAO HOAC SU DUNG LUONG NAY.
+ *
 package com.xdp.inv.observer.disruptor;
 
 import com.lmax.disruptor.ExceptionHandler;
@@ -23,3 +27,4 @@ public class DisruptorExceptionHandler<T extends Event> implements ExceptionHand
         log.error("exception on shutdown", ex);
     }
 }
+ */

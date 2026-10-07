@@ -12,22 +12,18 @@ import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.wms.request.service.WmsRequestService;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,8 +34,8 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static com.xdp.inv.utils.ValidateUtils.addMessage;
 
@@ -69,13 +65,13 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ConfigService configService;
 
     @Autowired
-    protected ItemClient itemClient;
+    protected ItemService itemService;
 
     @Autowired
-    protected SiteClient siteClient;
+    protected SiteService siteService;
 
     @Autowired
-    protected WarehouseClient warehouseClient;
+    protected WarehouseService warehouseService;
 
     @Autowired
     protected InvAccountingService invAccountingService;
@@ -84,7 +80,10 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
-    protected LogSyncDataService logSyncDataService;
+    protected ItemExchangeService itemExchangeService;
+
+    // @Autowired
+    // protected LogSyncDataService logSyncDataService;
 
     @Autowired
     protected IntegrationService integrationService;
@@ -93,10 +92,19 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ExecuteErpMdService executeErpMdService;
 
     @Autowired
+    protected AccountUsageValidator accountUsageValidator;
+
+    @Autowired
     protected SharedGrTransactionAPI sharedGrTransactionAPI;
 
     @Autowired
     protected CoElementService coElementService;
+
+    @Autowired
+    protected WmsEnrichmentService wmsEnrichmentService;
+
+    @Autowired
+    protected WmsRequestService wmsRequestService;
 
     protected CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
@@ -114,7 +122,20 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
-        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        try {
+            integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        } catch (Exception e) {
+            log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
+        }
+    }
+
+    protected void syncErpGL(
+            RequestContext context, InvHeaderDTO invHeaderDTO,
+            List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements,
+            Set<String> postableAccountCodes
+    ) {
+        integrationService.syncErpGL(
+                context, invHeaderDTO, invAccountingDTOs, elements, postableAccountCodes);
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
@@ -125,7 +146,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
         header.setId(SnowflakeId.getInstance().nextId());
         header.setCode(isKeepCode ? header.getCode() : generateCode(context, header));
-        header.setDocumentNo(generateDocumentNo(context));
+        header.setDocumentNo(generateDocumentNo(context, header.getTransDate(), header.getTransaction()));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? BigDecimal.ONE : header.getExchangeRate());
         header.setNew(true);
@@ -136,9 +157,17 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setModifiedDate(context.getRequestTime());
         header.setUpdateBy(uid);
         header.setStatus(header.getSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
+        log.info("---> BaseSyncHandler.copyHeader() → id={} code={} docNo={} status={} application={}",
+                header.getId(), header.getCode(), header.getDocumentNo(), header.getStatus(), header.getApplication());
     }
 
     protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, String refHeaderCode, boolean keepRef) {
+        if (ApplicationConstants.AdjustmentType.fromCode(header.getTransaction()).isPresent()) {
+            // ADJ su dung LotMaster thuc te, khong mang snapshot catalog cua GR.
+            transaction.setUseManualLot(false);
+            transaction.setSelectedLotCatalogId(null);
+            transaction.setSelectedLotCatalogCode(null);
+        }
         if (!keepRef) {
             transaction.setRefId(transaction.getId());
             transaction.setRefCode(transaction.getCode());
@@ -169,7 +198,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected void validateTransactionIds(RequestContext context, List<InvTransactionDTO> transactions) {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
         for (InvTransactionDTO transaction : transactions) {
+            validateAndNormalizeUnit(transaction);
             if (transaction.getItemId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_item_id);
             }
@@ -179,14 +210,39 @@ public abstract class BaseSyncHandler implements SyncHandler {
             if (transaction.getWarehouseId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_warehouse_id);
             }
+            itemIds.add(transaction.getItemId());
             siteIds.add(transaction.getSiteId());
             warehouseIds.add(transaction.getWarehouseId());
         }
 
-        Map<Long, SiteDTO> sites = siteClient.getMapByID(context, siteIds);
-        Map<Long, WarehouseDTO> warehouses = warehouseClient.getMapByID(context, warehouseIds);
+        Map<Long, SiteDTO> sites = siteService.getMapByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = warehouseService.getMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> items = itemExchangeService.getItemMapWithExchanges(context, itemIds);
 
         for (InvTransactionDTO transaction : transactions) {
+            ItemDTO item = items.get(transaction.getItemId());
+            if (item == null || item.getUnit() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+            String itemBaseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
+            if (transaction.getUnitBase() != null
+                    && !Objects.equals(transaction.getUnitBase(), itemBaseUnit)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.transaction_validate_sync_base_unit_mismatch);
+            }
+
+            BigDecimal calculatedBaseQuantity = itemExchangeService.convertQuantity(
+                    item.getId(), transaction.getUnit(), itemBaseUnit,
+                    transaction.getQuantity(), item);
+            if (transaction.getBaseQuantity() != null
+                    && transaction.getBaseQuantity().compareTo(calculatedBaseQuantity) != 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.transaction_validate_sync_base_quantity_mismatch);
+            }
+
+            // Chi ghi snapshot sau khi du lieu nguon da duoc doi chieu thanh cong.
+            transaction.setUnitBase(itemBaseUnit);
+            transaction.setBaseQuantity(calculatedBaseQuantity);
             SiteDTO site = sites.get(transaction.getSiteId());
             if (site == null || !Objects.equals(site.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.site_validate_not_found_id);
@@ -203,6 +259,24 @@ public abstract class BaseSyncHandler implements SyncHandler {
             // missing or stale, while the IDs are the authoritative references.
             transaction.setSiteCode(site.getCode());
             transaction.setWarehouseCode(warehouse.getCode());
+        }
+    }
+
+    /**
+     * Chuan hoa va validate unit cua mot dong sync ngay trong vong lap xu ly hien co.
+     */
+    protected void validateAndNormalizeUnit(InvTransactionDTO transaction) {
+        if (transaction == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        if (ObjectUtils.isEmpty(transaction.getUnit())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_blank_unit);
+        }
+        transaction.setUnit(CodeValidator.validateAndNormalizeUnit(transaction.getUnit()));
+        if (transaction.getUnitBase() != null) {
+            transaction.setUnitBase(
+                    CodeValidator.validateAndNormalizeUnit(transaction.getUnitBase())
+            );
         }
     }
 
@@ -227,20 +301,22 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     private String generateCode(RequestContext context, InvHeaderDTO dto) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 null,
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType()),
+                dto.getTransDate()
         );
     }
 
-    private String generateDocumentNo(RequestContext context) {
-        return supportService.generateCode(
+    private String generateDocumentNo(RequestContext context, Instant transDate, String transaction) {
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "document_no",
-                null
+                Map.of(ApplicationConstants.GenCodeType.INV.getValue(), Optional.ofNullable(transaction).orElse(ApplicationConstants.GenCodeType.INV.getValue())),
+                transDate
         );
     }
 
@@ -250,6 +326,20 @@ public abstract class BaseSyncHandler implements SyncHandler {
             TransactionType transactionType,
             HeaderRequest request
     ) {
+        // 1. Enrich code fields in DTOs before hạch toán to save correct codes to core tables
+        try {
+            if (wmsEnrichmentService != null) {
+                if (request.getInvTransactions() != null) {
+                    wmsEnrichmentService.enrichTransactionDTOs(context, request.getInvTransactions());
+                }
+                if (request.getLotTransactions() != null) {
+                    wmsEnrichmentService.enrichLotTransactionDTOs(context, request.getLotTransactions());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to enrich DTO codes in sync pipeline: {}", e.getMessage());
+        }
+
         Map<String, Object> result = new HashMap<>();
         result.put("status", "success");
 
@@ -270,31 +360,67 @@ public abstract class BaseSyncHandler implements SyncHandler {
             }
         }
 
+        // 2. Trigger WMS planning / operations generation if sync succeeded
+        if ("success".equals(result.get("status")) || !result.containsKey("status")) {
+            try {
+                if (wmsRequestService != null) {
+                    wmsRequestService.processWmsSync(context, request.getHeader(), request.getInvTransactions());
+                }
+            } catch (Exception e) {
+                log.error("Failed to process WMS sync records: {}", e.getMessage(), e);
+            }
+        }
+
         return result;
     }
 
     protected void saveBatchAll(RequestContext context, HeaderRequest request) {
+        log.info("---> BaseSyncHandler.saveBatchAll() → invHeader={} txCount={} accountingCount={} lotTxCount={} itemWarehouseCount={}",
+                request.getHeader().getCode(),
+                request.getInvTransactions() != null ? request.getInvTransactions().size() : 0,
+                request.getInvAccountings() != null ? request.getInvAccountings().size() : 0,
+                request.getLotTransactions() != null ? request.getLotTransactions().size() : 0,
+                request.getItemWarehouses() != null ? request.getItemWarehouses().size() : 0);
         DataSource dataSource = null;
         Connection connection = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             // Luu du lieu Giao dich
+            log.info("---> BaseSyncHandler.saveBatchAll() → [1] save {} inv_transactions", request.getInvTransactions().size());
             invTransactionCustomRepo.processSaveAll(connection, context, request.getInvTransactions());
 
             // Luu du lieu Tai khoan
+            log.info("---> BaseSyncHandler.saveBatchAll() → [2] save {} inv_accountings", request.getInvAccountings().size());
             invAccountingCustomRepo.processSaveAll(connection, context, request.getInvAccountings());
 
             // Luu du lieu Phieu
+            log.info("---> BaseSyncHandler.saveBatchAll() → [3] save inv_header id={} code={} status={}",
+                    request.getHeader().getId(), request.getHeader().getCode(), request.getHeader().getStatus());
             invHeaderCustomRepo.processSave(connection, context, request.getHeader());
 
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, request);
 
-            connection.commit();
+            if (localTransaction) {
+                connection.commit();
+            }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackException) {
+                    log.error("Khong the rollback batch dong bo giao dich: {}", rollbackException.getMessage(), rollbackException);
+                }
+            }
+
             log.error("---> {}.calculate() ---> Catch: {}", GrSyncHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
@@ -302,6 +428,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         }
 
         // Luu InvHeader
+        log.info("---> BaseSyncHandler.saveBatchAll() → [4] updateTotalAmount invHeaderId={}", request.getHeader().getId());
         invHeaderRepo.updateTotalAmount(context.getCompanyId(), request.getHeader().getId());
     }
 

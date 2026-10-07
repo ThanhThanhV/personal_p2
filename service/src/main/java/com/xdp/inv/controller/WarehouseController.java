@@ -8,9 +8,15 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.WarehouseReferenceSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.vertx.core.json.JsonObject;
 import jakarta.validation.Valid;
@@ -32,7 +38,7 @@ import java.util.Set;
 @RequestMapping("/warehouse")
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Tag(name = "WarehouseController", description = "Warehouse Controller")
+@Tag(name = "Kho", description = "Quản lý và tra cứu kho")
 public class WarehouseController {
 
     final WarehouseService warehouseService;
@@ -145,7 +151,7 @@ public class WarehouseController {
     }
 
     @PostMapping("find-by-codes")
-    @Operation(summary = "Find item by Codes")
+    @Operation(summary = "Find warehouse by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -154,6 +160,51 @@ public class WarehouseController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(warehouseService.findByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-map-by-codes")
+    @Operation(summary = "Find map warehouse by Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findMapByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-by-ids")
+    @Operation(summary = "Find warehouse by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findDTOByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("find-map-by-ids")
+    @Operation(summary = "Find map warehouse by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findMapByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -223,6 +274,25 @@ public class WarehouseController {
         }
     }
 
+    @PostMapping({"/search/by-codes-or-ids"})
+    @Operation(
+            summary = "Search warehouses by keyWord (codes) or ids with paging",
+            description = "Tìm kiếm phân trang theo mảng mã kho (keyWord/codes) hoặc mảng IDs. Nhận thông qua payload RequestBody. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByCodesOrIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search (keyWord, ids)") @RequestBody(required = false) BasicSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.searchByCodesOrIds(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/list/search")
     @Operation(summary = "Get all warehouses with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -276,6 +346,91 @@ public class WarehouseController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(warehouseService.getAll(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/search-by-role")
+    @Operation(summary = "Search warehouses by site codes or IDs with role-based permission filter (paging)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchBySiteCodesWithRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody WarehouseSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.searchBySiteCodesWithRole(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/by-user")
+    @Operation(summary = "Get warehouses belonging to sites where current user is admin or member")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getWarehouseByUser(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseByUser(RequestContext.of(cid, uid)));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping({"/by-site-codes-with-role", "/by-sites-with-role"})
+    @Operation(summary = "Get warehouses by site codes or IDs with permission filtering (admin/member + READ_GROUP/READ_ONLY)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getWarehouseBySiteCodesWithRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Site codes or IDs") @RequestBody WarehouseSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseBySiteCodesWithRole(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/list-by-sites-and-locations")
+    @Operation(summary = "Danh sách kho theo site và ID hoặc mã vị trí",
+            description = "Yêu cầu siteIds và ít nhất một trong locationIds hoặc locationCodes. Trả về danh sách gồm ID, mã, tên của site, kho và vị trí. isPermission mặc định false; khi true áp dụng quyền site của người dùng.")
+    @ApiResponse(responseCode = "200", description = "Danh sách kho kèm ID, mã, tên site và vị trí trong trường data của phản hồi",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = WarehouseReferenceDTO.class))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> listBySitesAndLocations(
+            @Parameter(description = "ID công ty") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người dùng") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Bộ lọc danh sách kho")
+            @Valid @RequestBody WarehouseReferenceSearch request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    warehouseService.listBySitesAndLocations(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/list-by-locations")
+    @Operation(summary = "Danh sách kho theo ID hoặc mã vị trí",
+            description = "Yêu cầu ít nhất một trong locationIds hoặc locationCodes. Trả về danh sách gồm ID, mã, tên của site, kho và vị trí. isPermission mặc định false; khi true áp dụng quyền site của người dùng.")
+    @ApiResponse(responseCode = "200", description = "Danh sách kho kèm ID, mã, tên site và vị trí trong trường data của phản hồi",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = WarehouseReferenceDTO.class))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> listByLocations(
+            @Parameter(description = "ID công ty") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người dùng") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Bộ lọc danh sách kho")
+            @Valid @RequestBody WarehouseReferenceSearch request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    warehouseService.listByLocations(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -7,6 +7,9 @@ import io.vertx.core.json.JsonObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.HashSet;
+import java.util.Set;
+
 @Component
 public class ItemSync implements MDSync {
 
@@ -23,8 +26,9 @@ public class ItemSync implements MDSync {
         JsonObject data = payload.getJsonObject("data");
         if (data == null || data.isEmpty())
             return;
+        Set<String> providedFields = new HashSet<>(data.fieldNames());
         ItemSyncRequest itemSyncRequest = data.mapTo(ItemSyncRequest.class);
         RequestContext context = RequestContext.of(itemSyncRequest.getCompanyId(), itemSyncRequest.getUpdateBy());
-        itemService.syncMdItem(context, itemSyncRequest);
+        itemService.syncMdItem(context, itemSyncRequest, providedFields);
     }
 }

@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -35,9 +36,33 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/site/get-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
+    }
+
+    public List<SiteDTO> findByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/find-by-ids")
+                .toUriString();
+        return exchangeList(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, SiteDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/find-map-by-ids")
+                .toUriString();
+        return exchangeMap(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        return findMapByIds(context, ids);
     }
 
     public List<SiteDTO> getByCodes(RequestContext context, Set<String> codes) {
@@ -45,7 +70,7 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/site/get-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -55,7 +80,36 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/site/find-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<String, SiteDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/find-map-by-codes")
+                .toUriString();
+        return exchangeMap(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<String, SiteDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+        return findMapByCodes(context, codes);
+    }
+
+    /**
+     * Check role of current user on given siteIds.
+     * Returns map of siteId → role ("admin"/"member").
+     * Throws exception from scm-inv-service if user has no role on any site.
+     */
+    public Map<Long, String> checkSiteRole(RequestContext context, Set<Long> siteIds) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/check-role")
+                .toUriString();
+        return exchangeMap(url, HttpMethod.POST, siteIds, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }

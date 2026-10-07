@@ -45,6 +45,12 @@ public interface ItemTransactionResponse {
      */
     String getItemPricingMethod();
 
+    @Schema(description = "Item có bắt buộc quản lý từng đơn vị bằng serial hay không")
+    Boolean getItemSerialRequired();
+
+    @Schema(description = "Item dùng serial vật lý của nhà cung cấp/người dùng hay không")
+    Boolean getItemSerialSupplierRequired();
+
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long getSiteId();
 
@@ -54,6 +60,18 @@ public interface ItemTransactionResponse {
     Long getWarehouseId();
 
     String getWarehouseCode();
+
+    Long getToSiteId();
+
+    String getToSiteCode();
+
+    Long getToWarehouseId();
+
+    String getToWarehouseCode();
+
+    Long getToLocationId();
+
+    String getToLocationCode();
 
     /**
      * Lấy ID của site nguồn
@@ -93,6 +111,15 @@ public interface ItemTransactionResponse {
     @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
     Long getLotId();
 
+    @Schema(description = "Snapshot cách cấp lô của dòng: true dùng Catalog thủ công, false tự sinh")
+    Boolean getUseManualLot();
+
+    @Schema(description = "ID Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    Long getSelectedLotCatalogId();
+
+    @Schema(description = "Mã Lot Catalog đã chọn; chỉ có với dòng MANUAL")
+    String getSelectedLotCatalogCode();
+
     @Schema(description = "Chart-of-accounts ID used for accounting classification")
     Long getCoaId();
 
@@ -131,6 +158,8 @@ public interface ItemTransactionResponse {
      * Lấy tổng tiền (unitCost * quantity)
      */
     BigDecimal getTotalAmount();
+
+    BigDecimal getCostVarianceAmount();
 
     // Gia tri chenh lech dung cho Dieu chinh
     BigDecimal getAdjustDiffAmount();

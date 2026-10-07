@@ -53,10 +53,14 @@ public class PeriodicCostTransaction {
     public PeriodicCostTransaction(
             Long transactionId,
             String warehouseCode,
+            Long warehouseId,
             String lotCode,
+            Long lotId,
             String description,
             String itemCode,
+            Long itemId,
             String siteCode,
+            Long siteId,
             String unit,
             BigDecimal quantity,
             BigDecimal totalAmount,
@@ -74,6 +78,10 @@ public class PeriodicCostTransaction {
         this.amount = totalAmount;
         this.transDate = transDate;
         this.transType = type;
+        this.warehouseId = warehouseId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.lotId = lotId;
     }
 
     public PeriodicCostTransaction(LotTransaction tx) {

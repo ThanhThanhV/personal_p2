@@ -17,11 +17,20 @@ import java.math.BigDecimal;
 // Ty le quy doi
 public class InfoExchangeDTO {
 
+    @Schema(description = "ID vật tư / hàng hóa")
+    Long itemId;
+
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "ID kho hàng")
+    Long warehouseId;
+
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
+
+    @Schema(description = "ID nhà máy / chi nhánh")
+    Long siteId;
 
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;

@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
 @Data
@@ -26,7 +27,7 @@ public class InvAccountDTO {
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     private String type;
     @Schema(description = "Số tiền/giá trị")
-    private Double amount;
+    private BigDecimal amount;
     @Schema(description = "Mã vật tư / hàng hóa")
     private String itemCode;
     @Schema(description = "Tên vật tư / hàng hóa")

@@ -9,6 +9,16 @@ public interface ItemAuditDetail {
 
     Long getAuditId();
 
+    Long getSiteId();
+    String getSiteCode();
+    String getSiteName();
+    Long getWarehouseId();
+    String getWarehouseCode();
+    String getWarehouseName();
+    Long getLocationId();
+    String getLocationCode();
+    String getLocationName();
+
     String getAuditCode();
 
     Long getItemId();
@@ -25,11 +35,11 @@ public interface ItemAuditDetail {
 
     String getLotCode();
 
-    Double getAuditQuantity();
+    BigDecimal getAuditQuantity();
 
-    Double getAvailable();
+    BigDecimal getAvailable();
 
-    Double getDiscrepancy();
+    BigDecimal getDiscrepancy();
 
     String getReason();
 
@@ -40,7 +50,7 @@ public interface ItemAuditDetail {
 
     BigDecimal getTotalAmount();
 
-    Double getUnitCost();
+    BigDecimal getUnitCost();
 
     Integer getStatus();
 

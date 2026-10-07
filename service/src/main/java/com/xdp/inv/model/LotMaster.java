@@ -17,6 +17,7 @@ import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -43,64 +44,99 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
         @Index(name = "lot_master_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "lot_master_idx_location_id", columnList = "companyId, locationId"),
         @Index(name = "lot_master_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_master_idx_audit_scope",
+                columnList = "companyId, siteId, warehouseId, status, locationId, id"),
         @Index(name = "lot_master_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
         @Index(name = "lot_master_idx_status", columnList = "companyId, status"),
         @Index(name = "lot_master_idx_expired_date", columnList = "companyId, expiredDate"),
         @Index(name = "lot_master_idx_receiver_date", columnList = "companyId, receiverDate"),
         @Index(name = "lot_master_idx_item_warehouse_status_id", columnList = "companyId, itemId, warehouseId, status"),
+        @Index(name = "lot_master_idx_lot_catalog", columnList = "companyId, lotCatalogId"),
+        @Index(name = "lot_master_uq_manual_binding",
+                columnList = "companyId, lotBindingId", unique = true),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(name = "LotMaster", description = "Lô tồn kho hiện tại của hàng hóa tại nhà máy, kho và vị trí")
 public class LotMaster extends PersistableEntity<Long> {
 
     @Id
     // @IdSnowflake
+    @Schema(description = "Định danh lô", example = "1000000000001", accessMode = Schema.AccessMode.READ_ONLY)
     Long id;
 
+    @Schema(description = "Mã lô", example = "LOT-20260918-001")
     String code;
 
+    @Schema(description = "Mã chứng từ phát sinh lô", example = "GR-20260918-001")
     String transCode;
 
+    @Schema(description = "Loại giao dịch phát sinh lô", example = "GR")
     String transType;
 
+    @Schema(description = "Loại lô", example = "AUTO")
     String type;
 
+    @Schema(description = "Định danh chứng từ kho", example = "1000000000101")
     Long invHeaderId;
 
+    @Schema(description = "Định danh dòng giao dịch kho", example = "1000000000201")
     Long invTransactionId;
 
+    /** Catalog nguồn của lô thủ công; null với lô AUTO/legacy. */
+    @Column(name = "lot_catalog_id")
+    @Schema(description = "Định danh danh mục lô thủ công", example = "1000000000301", nullable = true)
+    Long lotCatalogId;
+
+    /** Binding Warehouse hoặc Location độc lập định danh lô thủ công; null với AUTO/legacy. */
+    @Column(name = "lot_binding_id")
+    @Schema(description = "Định danh liên kết lô thủ công", example = "1000000000401", nullable = true)
+    Long lotBindingId;
+
+    @Schema(description = "Thứ tự lô trong giao dịch", example = "0")
     Long index;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh hàng hóa", example = "1000000000501", requiredMode = Schema.RequiredMode.REQUIRED)
     Long itemId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh nhà máy", example = "1000000000601", requiredMode = Schema.RequiredMode.REQUIRED)
     Long siteId;
 
     @Column(nullable = false)
+    @Schema(description = "Định danh kho", example = "1000000000701", requiredMode = Schema.RequiredMode.REQUIRED)
     Long warehouseId;
 
     // Ngày nhập hàng default = ngày giao dịch của inv header
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
+    @Schema(description = "Thời điểm nhập kho", example = "2026-09-18T08:30:00Z")
     Instant receiverDate;
 
     // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
+    @Schema(description = "Thời điểm hết hạn", example = "2027-09-18T08:30:00Z", nullable = true)
     Instant expiredDate;
 
     // ID Vi tri trong Kho
+    @Schema(description = "Định danh vị trí kho", example = "1000000000801", nullable = true)
     Long locationId;
 
     // Loai Vi tri trong Kho
+    @Schema(description = "Loại vị trí kho", example = "STORAGE", nullable = true)
     String locationType;
 
     // Tong so hang nhap ve
     @Builder.Default
+    @Column(precision = 38, scale = 6)
+    @Schema(description = "Tổng số lượng nhập vào lô", example = "100.000000")
     BigDecimal quantity = BigDecimal.ZERO;
 
     // So luong con lai
     @Builder.Default
+    @Column(precision = 38, scale = 6)
+    @Schema(description = "Số lượng còn khả dụng", example = "80.000000")
     BigDecimal available = BigDecimal.ZERO;
 
     // Hang giu cho
@@ -108,20 +144,27 @@ public class LotMaster extends PersistableEntity<Long> {
     // BigDecimal allocated = 0D;
 
     // Đơn vị tính
+    @Schema(description = "Đơn vị tính", example = "CAI")
     String unit;
 
     // Giá
     @Builder.Default
+    @Column(precision = 38, scale = 6)
+    @Schema(description = "Đơn giá của lô", example = "125000.000000")
     BigDecimal unitCost = BigDecimal.ZERO;
 
     // Total amount = unitCost * quantity
+    @Column(precision = 38, scale = 6)
+    @Schema(description = "Tổng giá trị tồn của lô", example = "10000000.000000")
     BigDecimal totalAmount;
 
     @Column(columnDefinition = "TEXT")
+    @Schema(description = "Mô tả lô", example = "Lô nhập tháng 09/2026", nullable = true)
     String description;
 
     @Transient
     @Builder.Default
+    @Schema(description = "Số lượng khả dụng trước khi xử lý", example = "100.000000", accessMode = Schema.AccessMode.READ_ONLY)
     BigDecimal oldAvailable = BigDecimal.ZERO;
 
     public void setAvailable(BigDecimal available) {

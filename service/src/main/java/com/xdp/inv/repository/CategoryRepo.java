@@ -19,6 +19,9 @@ import java.util.stream.Stream;
 @Repository
 public interface CategoryRepo extends BaseRepo<Category, Long> {
 
+    @Query(value = "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))", nativeQuery = true)
+    void acquireSyncLock(@Param("lockKey") String lockKey);
+
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
@@ -87,6 +90,8 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
 
     Optional<Category> findByCompanyIdAndTypeAndCode(Long cid, String type, String code);
 
+    List<Category> findByCompanyIdAndCode(Long cid, String code);
+
     @Query("select c.code from Category  c where c.companyId= :companyId and c.type= :type and c.code in :codes")
     List<String> getCode(@Param("companyId") Long companyId, @Param("type") String type, @Param("codes") Set<String> codes);
 
@@ -112,6 +117,28 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             Pageable pageable
     );
 
+    @Query(value = """
+            SELECT c FROM Category c
+            WHERE c.companyId = :companyId
+              AND c.type = :type
+              AND (-1 = :status OR c.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (c.code IN :codes)
+                  OR (c.id IN :ids)
+              )
+            ORDER BY c.createDate DESC
+            """)
+    List<Category> searchByCodesOrIdsAndType(
+            @Param("companyId") Long companyId,
+            @Param("type") String type,
+            @Param("codes") Set<String> codes,
+            @Param("ids") Set<Long> ids,
+            @Param("status") Integer status
+    );
+
+    Stream<Category> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
+
     List<Category> findByCompanyIdAndType(Long cid, String type);
 
     @Query("SELECT c FROM Category c" +
@@ -125,6 +152,32 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             @Param("status") Integer status
     );
 
+
+    @Query(value = """
+            WITH RECURSIVE selected_category(id, parent_id) AS (
+                SELECT c.id, c.parent_id
+                FROM {h-schema}category c
+                WHERE c.company_id = :companyId
+                  AND c.type = :type
+                  AND (:status = -1 OR c.status = :status)
+                  AND (:keyword = '#' OR LOWER(COALESCE(c.code, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(COALESCE(c.name, '')) LIKE CONCAT('%', LOWER(:keyword), '%'))
+                UNION
+                SELECT parent.id, parent.parent_id
+                FROM {h-schema}category parent
+                JOIN selected_category child ON child.parent_id = parent.id
+                WHERE parent.company_id = :companyId AND parent.type = :type
+            )
+            SELECT c.*
+            FROM {h-schema}category c
+            WHERE c.id IN (SELECT id FROM selected_category)
+              AND c.company_id = :companyId AND c.type = :type
+            ORDER BY c.code, c.id
+            """, nativeQuery = true)
+    List<Category> findTreeRowsByType(@Param("companyId") Long companyId,
+                                      @Param("type") String type,
+                                      @Param("keyword") String keyword,
+                                      @Param("status") Integer status);
 
     @Query("SELECT c FROM Category c" +
             "    WHERE c.companyId = :companyId " +
@@ -154,7 +207,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
                        AND (i.parent_id IS NULL)
                        AND (i.status = 1)
                     UNION ALL
-                    
+            
                     SELECT child.id, child.company_id, child.type, child.parent_id, ih.level + 1
                     FROM {h-schema}category child
                     JOIN item_hierarchy ih ON child.parent_id = ih.id
@@ -171,4 +224,13 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     List<Category> findAllByIdInAndCompanyIdAndTypeIn(Set<Long> ids, Long companyId, List<String> types);
 
     List<Category> findByCompanyId(Long companyId);
+
+    @Query("SELECT c FROM Category c" +
+            "    WHERE c.companyId = :companyId " +
+            "       AND (-1 = :status OR c.status = :status) " +
+            "    ORDER BY c.createDate DESC ")
+    List<Category> getList(
+            @Param("companyId") Long companyId,
+            @Param("status") Integer status
+    );
 }

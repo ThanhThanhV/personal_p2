@@ -140,6 +140,7 @@ public class InvHeaderBatch implements Serializable {
                 .refHeaderCode(response.getRefHeaderCode())
                 .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
+                .pricingMethod(response.getItemPricingMethod())
                 .siteId(response.getSiteId())
                 .siteCode(response.getSiteCode())
                 .warehouseId(response.getWarehouseId())
@@ -156,6 +157,7 @@ public class InvHeaderBatch implements Serializable {
                 .unit(response.getUnit())
                 .unitCost(response.getUnitCost())
                 .totalAmount(response.getTotalAmount())
+                .costVarianceAmount(response.getCostVarianceAmount())
                 .state(response.getState())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();

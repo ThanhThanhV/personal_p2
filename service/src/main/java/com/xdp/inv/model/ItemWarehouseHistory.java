@@ -36,6 +36,10 @@ import java.util.Map;
                         columnList = "companyId, itemId, transDate"
                 ),
                 @Index(
+                        name = "item_warehouse_history_idx_latest_stock",
+                        columnList = "companyId, itemWarehouseId, transDate, id"
+                ),
+                @Index(
                         name = "item_warehouse_history_idx_warehouse",
                         columnList = "companyId, warehouseId, transDate"
                 ),
@@ -101,23 +105,29 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant transDate;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
     // Ton kho thuc te = onHand - allocated
+    @Column(precision = 38, scale = 6)
     BigDecimal available;
 
     // So luong hang thuc te
+    @Column(precision = 38, scale = 6)
     BigDecimal onHand;
 
     // So luong giu
+    @Column(precision = 38, scale = 6)
     BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // Chung tu huy

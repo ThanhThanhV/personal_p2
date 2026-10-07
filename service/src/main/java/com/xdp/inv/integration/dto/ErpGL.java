@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.ArrayList;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 public class ErpGL extends GlTransHeaderDTO {
@@ -93,7 +94,7 @@ public class ErpGL extends GlTransHeaderDTO {
                 .recordType(recordType.getValue())
                 .localAmount(dto.getAmount())
                 .transactionAmount(dto.getAmount())
-                .referenceItemId(dto.getId())
+                .referenceItemId(dto.getItemId())
                 .segments(segments)
                 .secondaryCostElementId(dto.getSecondaryCostElementId())
                 .build();
@@ -168,8 +169,18 @@ public class ErpGL extends GlTransHeaderDTO {
 
         }
         Long secondaryCostElementId = null;
+
         if (invAccountingS != null && !invAccountingS.isEmpty()) {
-            secondaryCostElementId = invAccountingS.stream().filter(e -> CompareUtil.compare(e.getId(), accountResponse.getId())).map(InvAccounting::getSecondaryCostElementId).findFirst().orElse(null);
+            secondaryCostElementId = invAccountingS.stream()
+                    .filter(e -> CompareUtil.compare(e.getId(), accountResponse.getId()))
+                    .map(InvAccounting::getSecondaryCostElementId)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (accountResponse.getItemId() == null) {
+            log.warn("[ErpGL] AccountResponse has NULL itemId! accountResponseId={}, accounting={}, invTransId={}, lotTransId={}",
+                    accountResponse.getId(), accountResponse.getAccounting(), accountResponse.getInvTransactionId(), accountResponse.getLotTransactionId());
         }
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
                 localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getItemId()).segments(segments).

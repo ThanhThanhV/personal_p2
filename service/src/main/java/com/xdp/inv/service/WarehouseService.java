@@ -22,8 +22,11 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.WarehouseReferenceSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -31,9 +34,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,10 +59,82 @@ public class WarehouseService {
 
     final SiteService siteService;
 
+    final InvolveService involveService;
+
     final WarehouseClient warehouseClient;
 
     final WarehouseLocationRepo warehouseLocationRepo;
     final EntityReferenceResolver entityReferenceResolver;
+
+    @Transactional(readOnly = true)
+    public List<WarehouseReferenceDTO> listBySitesAndLocations(
+            RequestContext context, WarehouseReferenceSearch request
+    ) {
+        return findWarehouseSiteLocations(context, request, true);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseReferenceDTO> listByLocations(
+            RequestContext context, WarehouseReferenceSearch request
+    ) {
+        return findWarehouseSiteLocations(context, request, false);
+    }
+
+    private List<WarehouseReferenceDTO> findWarehouseSiteLocations(
+            RequestContext context, WarehouseReferenceSearch request, boolean requireSites
+    ) {
+        if (request == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_locations_required);
+        }
+
+        Set<Long> siteIds = requireSites ? CommonUtils.normalizePositiveIds(request.getSiteIds()) : Set.of();
+        Set<Long> locationIds = CommonUtils.normalizePositiveIds(request.getLocationIds());
+        Set<String> locationCodes = CommonUtils.normalizeReferenceCodes(request.getLocationCodes());
+
+        if (siteIds.size() > 200 || locationIds.size() > 200 || locationCodes.size() > 200) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_limit_exceeded);
+        }
+        if (requireSites && siteIds.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_sites_required);
+        }
+        if (locationIds.isEmpty() && locationCodes.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_locations_required);
+        }
+
+        Set<Long> querySiteIds = siteIds.isEmpty() ? Set.of(-1L) : siteIds;
+        Set<Long> queryLocationIds = locationIds.isEmpty() ? Set.of(-1L) : locationIds;
+        Set<String> queryLocationCodes = locationCodes.isEmpty() ? Set.of("#") : locationCodes;
+        PageRequest limit = PageRequest.of(0, 401);
+
+        List<WarehouseReferenceDTO> results = new ArrayList<>(repo.findWarehouseSiteLocations(
+                context.getCompanyId(), context.getRequester(),
+                querySiteIds,
+                queryLocationIds,
+                queryLocationCodes,
+                request.isPermission(), limit
+        ));
+        if (results.size() > 400) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_limit_exceeded);
+        }
+
+        // The existing location reference also treats a warehouse as its own location.
+        results.addAll(repo.findWarehouseReferences(
+                context.getCompanyId(), context.getRequester(),
+                querySiteIds,
+                queryLocationIds,
+                queryLocationCodes,
+                request.isPermission(), limit
+        ));
+        if (results.size() > 400) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_reference_limit_exceeded);
+        }
+        return results.stream().distinct()
+                .sorted(Comparator.comparing((WarehouseReferenceDTO row) ->
+                                StringUtils.defaultString(row.siteCode()))
+                        .thenComparing(row -> StringUtils.defaultString(row.warehouseCode()))
+                        .thenComparing(row -> StringUtils.defaultString(row.locationCode())))
+                .toList();
+    }
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
@@ -98,7 +176,7 @@ public class WarehouseService {
     }
 
     private void validateConfigSite(WarehouseDTO dto, Site site) {
-        if (!Boolean.TRUE.equals(site.getIsLocation())) {
+        if (Boolean.FALSE.equals(site.getIsLocation())) {
             if (StringUtils.isNotEmpty(dto.getMaxLocationType())) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse
@@ -250,7 +328,10 @@ public class WarehouseService {
             return results;
         }
 
-        List<WarehouseDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
+        List<WarehouseDTO> missDTOs;
+        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds))) {
+            missDTOs = stream.toList();
+        }
         if (ObjectUtils.isNotEmpty(missDTOs)) {
             warehouseClient.putCache(context, missDTOs);
             missDTOs.forEach(dto -> results.put(dto.getCode(), dto));
@@ -260,9 +341,54 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
-        List<WarehouseDTO> list = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyList();
+        }
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            list = stream.toList();
+        }
         fillSiteNames(context, list);
         return list;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, WarehouseDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            list = stream.toList();
+        }
+        fillSiteNames(context, list);
+        return list.stream().collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> findDTOByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            list = stream.toList();
+        }
+        fillSiteNames(context, list);
+        return list;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, WarehouseDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            list = stream.toList();
+        }
+        fillSiteNames(context, list);
+        return list.stream().collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (existing, replacement) -> existing));
     }
 
     @Transactional(readOnly = true)
@@ -290,6 +416,47 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public Page<Warehouse> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    }
+
+    /**
+     * Tìm kiếm warehouse phân trang theo mảng mã kho (keyWord/codes) hoặc mảng IDs.
+     */
+    @Transactional(readOnly = true)
+    public Page<WarehouseDTO> searchByCodesOrIds(RequestContext context, BasicSearch request, Pageable pageable) {
+        // Lọc các mã kho hợp lệ (loại bỏ null, rỗng và sentinel "#")
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getKeyWord())) {
+            validCodes = request.getKeyWord().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+        if (validCodes.isEmpty() && request != null && ObjectUtils.isNotEmpty(request.getWarehouseCodes())) {
+            validCodes = request.getWarehouseCodes().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        // Lọc các ID hợp lệ (loại bỏ null và sentinel <= 0 / -1L)
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+
+        // Gán sentinel values cho SQL query nếu tập hợp rỗng
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        Page<WarehouseDTO> page = repo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status, pageable);
+        if (page.hasContent()) {
+            fillSiteNames(context, page.getContent());
+        }
+        return page;
     }
 
     @Transactional(readOnly = true)
@@ -335,28 +502,98 @@ public class WarehouseService {
         }
     }
 
+    @Transactional
+    public void syncFromMasterData(RequestContext context, WarehouseDTO dto) {
+        Optional<Warehouse> existingWarehouse = Optional.empty();
+        if (StringUtils.isNotBlank(dto.getCode())) {
+            existingWarehouse = repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode());
+        }
+        if (existingWarehouse.isEmpty() && dto.getId() != null) {
+            existingWarehouse = repo.findByCompanyIdAndId(context.getCompanyId(), dto.getId());
+        }
+
+        Warehouse warehouse;
+        if (existingWarehouse.isPresent()) {
+            warehouse = existingWarehouse.get();
+            Long siteId = warehouse.getSiteId();
+
+            if (dto.getSiteId() != null || StringUtils.isNotBlank(dto.getSiteCode())) {
+                Site site = StringUtils.isNotBlank(dto.getSiteCode())
+                        ? siteService.findByCode(context, dto.getSiteCode())
+                        : siteService.findById(context, dto.getSiteId());
+                siteId = site.getId();
+                dto.setSiteId(site.getId());
+                dto.setSiteCode(site.getCode());
+
+                if (dto.getMaxLocationType() == null) {
+                    dto.setMaxLocationType(warehouse.getMaxLocationType());
+                }
+                validateConfigSite(dto, site);
+            }
+
+            if (!warehouse.updateSyncMD(context, dto, siteId)) {
+                return;
+            }
+        } else {
+            // Khong co entity cu de merge: khong cho tao kho moi tu payload partial.
+            if (StringUtils.isNotBlank(dto.getSiteCode())) {
+                Site site = siteService.findByCode(context, dto.getSiteCode());
+                dto.setSiteId(site.getId());
+            }
+            Site site = valid(context, dto);
+            warehouse = Warehouse.syncFromMD(context, dto, site.getId());
+        }
+
+        repo.save(warehouse);
+        WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
+        warehouseClient.putCache(context, List.of(warehouseDTO));
+    }
+
     private void sendWareHouseEvent(RequestContext context, Warehouse warehouse, String action) {
+        EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+        Map<String, Object> payload = new HashMap<>();
+
+        Map<String, Object> warehouseInfo = MapUtils.toMap(warehouse);
+        payload.put("warehouse", warehouseInfo);
+        payload.put("action", action);
+        payload.put("entity", "warehouse");
+        payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
+
+        eventRequest.setPayload(payload);
+        eventRequest.setCompanyId(context.getCompanyId());
+        eventRequest.setEvent("sync-entity");
+
+        afterCommit(() -> publishWarehouseEvent(context, warehouse.getId(), action, eventRequest));
+    }
+
+    private void publishWarehouseEvent(
+            RequestContext context,
+            Long warehouseId,
+            String action,
+            EventRequest<Map<String, Object>> eventRequest
+    ) {
         try {
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            Map<String, Object> payload = new HashMap<>();
-
-            Map<String, Object> siteInfo = MapUtils.toMap(warehouse);
-            payload.put("warehouse", siteInfo);
-            payload.put("action", action);
-            payload.put("entity", "warehouse");
-            payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
-
-            eventRequest.setPayload(payload);
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent("sync-entity");
-
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);
 
-            log.debug("Published warehouse event: {} for warehouse: {}", action, warehouse.getId());
+            log.debug("Published warehouse event: {} for warehouse: {}", action, warehouseId);
         } catch (Exception e) {
-            log.error("Failed to send warehouse event for warehouse: {}", warehouse.getId(), e);
+            log.error("Failed to send warehouse event for warehouse: {}", warehouseId, e);
         }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     @Transactional(readOnly = true)
@@ -547,6 +784,57 @@ public class WarehouseService {
         }
 
         return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<WarehouseDTO> searchBySiteCodesWithRole(RequestContext context, WarehouseSearch search, Pageable pageable) {
+        Set<String> siteCodes = search.resolveSiteCodes();
+        Set<Long> siteIds = search.resolveSiteIds().stream()
+                .filter(Objects::nonNull)
+                .filter(id -> id != -1L)
+                .collect(Collectors.toSet());
+        if (siteIds.isEmpty()) siteIds = Set.of(-1L);
+        if (siteCodes.isEmpty()) siteCodes = Set.of("#");
+
+        return repo.searchBySiteReferencesWithRole(
+                context.getCompanyId(),
+                context.getRequester(),
+                siteIds,
+                siteCodes,
+                search.getKeyword(),
+                search.getStatus(),
+                pageable
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getWarehouseByUser(RequestContext context) {
+        return repo.searchBySiteReferencesWithRole(
+                context.getCompanyId(),
+                context.getRequester(),
+                Set.of(-1L),
+                Set.of("#"),
+                "#",
+                -1,
+                Pageable.unpaged()
+        ).getContent();
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getWarehouseBySiteCodesWithRole(RequestContext context, WarehouseSearch search) {
+        Set<String> siteCodes = search.resolveSiteCodes();
+        Set<Long> siteIds = search.resolveSiteIds().stream()
+                .filter(Objects::nonNull)
+                .filter(id -> id != -1L)
+                .collect(Collectors.toSet());
+        if (siteIds.isEmpty() && siteCodes.isEmpty()) return Collections.emptyList();
+        if (siteIds.isEmpty()) siteIds = Set.of(-1L);
+        if (siteCodes.isEmpty()) siteCodes = Set.of("#");
+
+        return repo.searchBySiteReferencesWithRole(
+                context.getCompanyId(), context.getRequester(), siteIds, siteCodes,
+                "#", -1, Pageable.unpaged()
+        ).getContent();
     }
 
     public void fillSiteNames(RequestContext context, List<WarehouseDTO> dtos) {

@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto;
 // import com.fasterxml.jackson.annotation.JsonFormat;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -45,8 +46,19 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Mã tham chiếu")
     String refCode;
 
+    @Schema(description = "Trường tương thích cấu trúc cũ, không dùng để chọn nguồn điều chỉnh kiểm kê. Với type=AUDIT, truyền refType=AUDIT, refHeaderCode và refId trên từng dòng item.transactions; không truyền auditId/refCode ở header.", deprecated = true)
+    Long auditId;
+
     @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
+
+    @Schema(description = "Id lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    @Deprecated(since = "2026-09", forRemoval = true)
+    Long productionOrderId;
+
+    @Schema(description = "Mã lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    @Deprecated(since = "2026-09", forRemoval = true)
+    String productionOrderCode;
 
     // Ma giao dich
     @Schema(description = "Mã đối tượng / Mã giao dịch")
@@ -66,6 +78,20 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Loai: IN/OUT/TRANSFER
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
+
+    @Schema(
+            description = """
+                    Nguồn nghiệp vụ của phiếu Inventory.
+                    DIRECT: không claim dòng từ WMS Request; phiếu vẫn có thể phải Put-away/Picking
+                    nếu execution policy xác định LOCAL_WMS.
+                    WMS_REQUEST: phiếu tham chiếu REQ-GR/REQ-GI, backend kiểm tra refId, số lượng còn
+                    lại và cập nhật lifecycle requested/claimed/issued.
+                    """,
+            allowableValues = {"DIRECT", "WMS_REQUEST"},
+            defaultValue = "DIRECT",
+            example = "WMS_REQUEST"
+    )
+    String requestSourceType;
 
     // Ky hach toan
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
@@ -141,6 +167,10 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tự động đồng bộ tính toán kho")
     Boolean syncAuto = true;
 
+    @Builder.Default
+    @Schema(description = "Tự động tìm và ánh xạ lô phù hợp ở kho đích khi điều chuyển (TRANSFER)")
+    Boolean autoFindTargetLot = false;
+
     // Nguoi phu trach
     @Schema(description = "ID người chịu trách nhiệm")
     String responsibleId;
@@ -166,6 +196,10 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Danh sách các dòng giao dịch chi tiết")
     List<InvTransactionDTO> transactions;
 
+    @Builder.Default
+    @Schema(description = "Danh sách serial gửi kèm chứng từ. GR/ADJ-IN supplier có thể import mã mới hoặc gán mã đã có trong cùng lần lưu; item system được backend tự sinh. GI/ADJ-OUT/TRANSFER dùng danh sách để chọn đích danh serial; TRANSFER kiểm tra theo bucket SOURCE")
+    List<SerialDTO> serials = new ArrayList<>();
+
     // Danh sach du lieu giao dich lo
     @Builder.Default
     @Schema(description = "Danh sách giao dịch lô chi tiết")
@@ -175,6 +209,15 @@ public class InvHeaderDTO extends XDPBaseDTO {
         return ObjectUtils.isEmpty(transDate)
                 ? Instant.now()
                 : transDate;
+    }
+
+    /**
+     * Trả đúng giá trị client truyền để các biên import/validation phân biệt
+     * được ngày giao dịch bị thiếu với fallback hiện hữu của getTransDate().
+     */
+    @JsonIgnore
+    public Instant getNullableTransDate() {
+        return transDate;
     }
 
     public void buildConfigWorkflow() {
@@ -193,7 +236,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         String documentNo, Instant documentDate, BigDecimal totalAmount, Instant expiredDate, String description,
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status, Boolean cancelable
+                        String updateBy, Long version, Integer status, Boolean cancelable,
+                        String requestSourceType,  Long productionOrderId, String productionOrderCode
     ) {
         this.id = id;
         this.code = code;
@@ -218,6 +262,11 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.description = description;
         this.data = data;
         this.cancelable = cancelable;
+        this.requestSourceType = requestSourceType != null
+                ? requestSourceType
+                : ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
+        this.productionOrderId = productionOrderId;
+        this.productionOrderCode = productionOrderCode;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

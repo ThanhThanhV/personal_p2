@@ -1,11 +1,13 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.DbSanitizer;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -13,17 +15,33 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.dao.DataAccessResourceFailureException;
 
+import javax.sql.DataSource;
 import java.sql.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvTransactionCustomRepo extends AbstractSqlProvider {
+
+    private static final List<String> INSERT_COLUMNS = List.of(
+            "company_id", "create_by", "create_date", "modified_date", "status", "update_by", "version",
+            "id", "code", "inv_header_id", "lot_id", "use_manual_lot", "selected_lot_catalog_id",
+            "item_id", "pricing_method", "site_id", "warehouse_id",
+            "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
+            "ref_id", "ref_code", "ref_header_code", "ref_type", "prd_ord_id", "prd_ord_code",
+            "quantity", "unit", "base_quantity", "base_unit", "item_packaging_id",
+            "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
+            "adjust_diff_amount", "state", "description"
+    );
 
     public String getName() {
         return InvTransactionCustomRepo.class.getSimpleName();
@@ -32,13 +50,10 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(35, "?") + ")";
-        sql.append("INSERT INTO {db_schema}.inv_transaction( \n");
-        sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, code, inv_header_id, lot_id, item_id, site_id, warehouse_id, \n");
-        sql.append("credit, debit, coa_id, sob_id, location_id, location_path, location_type, ref_id, ref_code, ref_header_code, quantity, \n");
-        sql.append("unit, item_packaging_id, packaging_code, packaging_barcode, packaging_selection_source, \n");
-        sql.append("unit_cost, total_amount, adjust_diff_amount, state, description) \n");
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(INSERT_COLUMNS.size(), "?") + ")";
+        sql.append("INSERT INTO {db_schema}.inv_transaction(")
+                .append(String.join(", ", INSERT_COLUMNS))
+                .append(") \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -48,12 +63,15 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     public StringBuilder getUpdateSql() {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
-                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?, \s
+                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?,
+                use_manual_lot = ?, selected_lot_catalog_id = ?, item_id = ?,
+                pricing_method = COALESCE(?, pricing_method), \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, \s
-                location_id = ?, location_path = ?, location_type = ?, \s
-                ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?,
+                location_id = ?, to_site_id = ?, to_warehouse_id = ?, to_location_id = ?, location_path = ?, location_type = ?, \s
+                ref_id = ?, ref_code = ?, ref_header_code = ?, ref_type = ?, prd_ord_id = ?, prd_ord_code = ?,
+                quantity = ?, unit = ?, base_quantity = ?, base_unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
-                total_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
+                standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -72,94 +90,224 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records) {
+        processSaveAll(connection, context, records, null);
+    }
+
+    /** Gán lifecycle ngay trong lượt bind batch hiện có, không duyệt riêng danh sách. */
+    public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records,
+                               Integer workflowStatus) {
+        validatePricingMethodSnapshots(records);
         XDPBaseBatchSaver.processSaveAll(
                 connection,
                 context,
                 records,
                 getName(),
                 this,
-                this::insertPrePared,
-                this::updatePrePared,
+                (statement, requestContext, record) -> {
+                    applyWorkflowStatus(record, workflowStatus);
+                    insertPrePared(statement, requestContext, record);
+                },
+                (statement, requestContext, record) -> {
+                    applyWorkflowStatus(record, workflowStatus);
+                    updatePrePared(statement, requestContext, record);
+                },
                 InvTransactionDTO::isNew, // Kiem tra dieu kien tao moi
-                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
+                record -> record.setId(Optional.ofNullable(record.getId()).orElseGet(snowflakeId::nextId))  // Chỉ sinh ID khi dòng chưa có ID
         );
     }
 
-    private void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    /**
+     * Luu snapshot cau hinh serial cua cac transaction bang mot JDBC batch.
+     * Method bat buoc tham gia transaction hien tai de snapshot va reservation
+     * cung commit hoac cung rollback.
+     */
+    public int updateSerialPolicySnapshots(
+            RequestContext context,
+            List<InvTransaction> transactions
+    ) {
+        if (ObjectUtils.isEmpty(transactions)) {
+            return 0;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.serial_validate_transaction_required.getMsg()));
+        }
+        DataSource dataSource = getDataSource(context);
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        String sql = """
+                UPDATE %s.inv_transaction
+                SET data = ?, update_by = ?, modified_date = NOW(), version = version + 1
+                WHERE company_id = ? AND id = ?
+                """.formatted(getDBSchema());
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (InvTransaction transaction : transactions) {
+                JdbcParameterBinder.bind(
+                        statement,
+                        toJson(transaction.getData()),
+                        DbSanitizer.clean(context.getRequester()),
+                        context.getCompanyId(),
+                        transaction.getId());
+                statement.addBatch();
+            }
+            int affected = 0;
+            for (int count : statement.executeBatch()) {
+                if (count == Statement.SUCCESS_NO_INFO) {
+                    affected++;
+                } else if (count > 0) {
+                    affected += count;
+                }
+            }
+            return affected;
+        } catch (SQLException exception) {
+            throw new DataAccessResourceFailureException(
+                    MessageContext.getMessage(ApplicationConstants.ValidationCode
+                            .serial_validate_persistence_update_failed.getMsg()), exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    /**
+     * Giao dịch mới bắt buộc phải lưu snapshot phương pháp tính giá của Item.
+     * Dữ liệu cũ khi update vẫn được phép thiếu để bảo đảm tương thích; SQL update sẽ không xóa snapshot hiện có.
+     */
+    static void validatePricingMethodSnapshots(List<InvTransactionDTO> records) {
+        if (ObjectUtils.isEmpty(records)) {
+            return;
+        }
+        // Một lượt kiểm tra cho toàn bộ snapshot, trước khi bắt đầu ghi JDBC.
+        boolean missingPricingMethod = false;
+        boolean missingStandardCost = false;
+        for (InvTransactionDTO dto : records) {
+            if (!dto.isNew()) continue;
+            if (ObjectUtils.isEmpty(dto.getPricingMethod())) {
+                missingPricingMethod = true;
+                continue;
+            }
+            dto.setPricingMethod(CodeValidator.validateAndNormalizePricingMethod(dto.getPricingMethod()));
+            if (ApplicationConstants.PricingMethod.isStandardCost(dto.getPricingMethod())
+                    && (dto.getStandardCost() == null
+                    || dto.getStandardCost().compareTo(java.math.BigDecimal.ZERO) <= 0)) {
+                missingStandardCost = true;
+            }
+        }
+        // Giữ thứ tự ưu tiên lỗi cũ: mã không hợp lệ, thiếu phương pháp, thiếu giá chuẩn.
+        if (missingPricingMethod) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method);
+        }
+        if (missingStandardCost) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
+        }
+    }
+
+    private static void applyWorkflowStatus(InvTransactionDTO record, Integer workflowStatus) {
+        if (workflowStatus != null && !Objects.equals(record.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
+            record.setStatus(workflowStatus);
+        }
+    }
+
+    void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        ps.setObject(1, context.getCompanyId());
-        ps.setObject(2, DbSanitizer.clean(Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester())));
-        ps.setObject(3, createdAt, Types.TIMESTAMP);
-        ps.setObject(4, updatedAt, Types.TIMESTAMP);
-        ps.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        ps.setObject(6, DbSanitizer.clean(Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester())));
-        ps.setObject(7, 0);
-        ps.setObject(8, dto.getId());
-        ps.setObject(9, DbSanitizer.clean(dto.getCode()));
-        ps.setObject(10, dto.getInvHeaderId());
-        ps.setObject(11, dto.getLotId());
-        ps.setObject(12, dto.getItemId());
-        ps.setObject(13, dto.getSiteId());
-        ps.setObject(14, dto.getWarehouseId());
-        ps.setObject(15, DbSanitizer.clean(dto.getCredit()));
-        ps.setObject(16, DbSanitizer.clean(dto.getDebit()));
-        ps.setObject(17, dto.getCoaId());
-        ps.setObject(18, dto.getSobId());
-        ps.setObject(19, dto.getLocationId());
-        ps.setObject(20, DbSanitizer.clean(dto.getLocationPath()));
-        ps.setObject(21, DbSanitizer.clean(dto.getLocationType()));
-        ps.setObject(22, dto.getRefId());
-        ps.setObject(23, DbSanitizer.clean(dto.getRefCode()));
-        ps.setObject(24, DbSanitizer.clean(dto.getRefHeaderCode()));
-        ps.setObject(25, dto.getQuantity());
-        ps.setObject(26, DbSanitizer.clean(dto.getUnit()));
-        ps.setObject(27, dto.getItemPackagingId());
-        ps.setObject(28, DbSanitizer.clean(dto.getPackagingCode()));
-        ps.setObject(29, DbSanitizer.clean(dto.getPackagingBarcode()));
-        ps.setObject(30, DbSanitizer.clean(dto.getPackagingSelectionSource()));
-        ps.setObject(31, dto.getUnitCost());
-        ps.setObject(32, dto.getTotalAmount());
-        ps.setObject(33, dto.getAdjustDiffAmount());
-        ps.setObject(34, DbSanitizer.clean(dto.getState()));
-        ps.setObject(35, DbSanitizer.clean(dto.getDescription()));
+        JdbcParameterBinder.bind(ps,
+                context.getCompanyId(),
+                DbSanitizer.clean(Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester())),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                DbSanitizer.clean(Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester())),
+                0,
+                dto.getId(),
+                DbSanitizer.clean(dto.getCode()),
+                dto.getInvHeaderId(),
+                dto.getLotId(),
+                Boolean.TRUE.equals(dto.getUseManualLot()),
+                dto.getSelectedLotCatalogId(),
+                dto.getItemId(),
+                DbSanitizer.clean(dto.getPricingMethod()),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                DbSanitizer.clean(dto.getCredit()),
+                DbSanitizer.clean(dto.getDebit()),
+                dto.getCoaId(),
+                dto.getSobId(),
+                dto.getLocationId(),
+                dto.getToSiteId(),
+                dto.getToWarehouseId(),
+                dto.getToLocationId(),
+                DbSanitizer.clean(dto.getLocationPath()),
+                DbSanitizer.clean(dto.getLocationType()),
+                dto.getRefId(),
+                DbSanitizer.clean(dto.getRefCode()),
+                DbSanitizer.clean(dto.getRefHeaderCode()),
+                DbSanitizer.clean(dto.getRefType()),
+                 dto.getPrdOrdId(),
+                 DbSanitizer.clean(dto.getPrdOrdCode()),
+                 dto.getQuantity(),
+                 DbSanitizer.clean(dto.getUnit()),
+                 dto.getBaseQuantity(),
+                 DbSanitizer.clean(dto.getUnitBase()),
+                dto.getItemPackagingId(),
+                DbSanitizer.clean(dto.getPackagingCode()),
+                DbSanitizer.clean(dto.getPackagingBarcode()),
+                DbSanitizer.clean(dto.getPackagingSelectionSource()),
+                dto.getUnitCost(),
+                dto.getStandardCost(),
+                dto.getTotalAmount(),
+                dto.getCostVarianceAmount(),
+                dto.getAdjustDiffAmount(),
+                DbSanitizer.clean(dto.getState()),
+                DbSanitizer.clean(dto.getDescription()));
     }
 
-    private void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
-
-        ps.setObject(1, DbSanitizer.clean(context.getRequester()));
-        ps.setObject(2, now, Types.TIMESTAMP);
-        ps.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        ps.setObject(4, dto.getStatus());
-        ps.setObject(5, dto.getLotId());
-        ps.setObject(6, dto.getItemId());
-        ps.setObject(7, dto.getSiteId());
-        ps.setObject(8, dto.getWarehouseId());
-        ps.setObject(9, DbSanitizer.clean(dto.getCredit()));
-        ps.setObject(10, DbSanitizer.clean(dto.getDebit()));
-        ps.setObject(11, dto.getCoaId());
-        ps.setObject(12, dto.getSobId());
-        ps.setObject(13, dto.getLocationId());
-        ps.setObject(14, DbSanitizer.clean(dto.getLocationPath()));
-        ps.setObject(15, DbSanitizer.clean(dto.getLocationType()));
-        ps.setObject(16, dto.getRefId());
-        ps.setObject(17, DbSanitizer.clean(dto.getRefCode()));
-        ps.setObject(18, DbSanitizer.clean(dto.getRefHeaderCode()));
-        ps.setObject(19, dto.getQuantity());
-        ps.setObject(20, DbSanitizer.clean(dto.getUnit()));
-        ps.setObject(21, dto.getItemPackagingId());
-        ps.setObject(22, DbSanitizer.clean(dto.getPackagingCode()));
-        ps.setObject(23, DbSanitizer.clean(dto.getPackagingBarcode()));
-        ps.setObject(24, DbSanitizer.clean(dto.getPackagingSelectionSource()));
-        ps.setObject(25, dto.getUnitCost());
-        ps.setObject(26, dto.getTotalAmount());
-        ps.setObject(27, dto.getAdjustDiffAmount());
-        ps.setObject(28, DbSanitizer.clean(dto.getState()));
-        ps.setObject(29, DbSanitizer.clean(dto.getDescription()));
-        ps.setObject(30, context.getCompanyId());
-        ps.setObject(31, dto.getId());
+        JdbcParameterBinder.bind(ps,
+                DbSanitizer.clean(context.getRequester()),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                dto.getLotId(),
+                Boolean.TRUE.equals(dto.getUseManualLot()),
+                dto.getSelectedLotCatalogId(),
+                dto.getItemId(),
+                DbSanitizer.clean(dto.getPricingMethod()),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                DbSanitizer.clean(dto.getCredit()),
+                DbSanitizer.clean(dto.getDebit()),
+                dto.getCoaId(),
+                dto.getSobId(),
+                dto.getLocationId(),
+                dto.getToSiteId(),
+                dto.getToWarehouseId(),
+                dto.getToLocationId(),
+                DbSanitizer.clean(dto.getLocationPath()),
+                DbSanitizer.clean(dto.getLocationType()),
+                dto.getRefId(),
+                DbSanitizer.clean(dto.getRefCode()),
+                DbSanitizer.clean(dto.getRefHeaderCode()),
+                DbSanitizer.clean(dto.getRefType()),
+                 dto.getPrdOrdId(),
+                 DbSanitizer.clean(dto.getPrdOrdCode()),
+                 dto.getQuantity(),
+                 DbSanitizer.clean(dto.getUnit()),
+                 dto.getBaseQuantity(),
+                 DbSanitizer.clean(dto.getUnitBase()),
+                dto.getItemPackagingId(),
+                DbSanitizer.clean(dto.getPackagingCode()),
+                DbSanitizer.clean(dto.getPackagingBarcode()),
+                DbSanitizer.clean(dto.getPackagingSelectionSource()),
+                dto.getUnitCost(),
+                dto.getStandardCost(),
+                dto.getTotalAmount(),
+                dto.getCostVarianceAmount(),
+                dto.getAdjustDiffAmount(),
+                DbSanitizer.clean(dto.getState()),
+                DbSanitizer.clean(dto.getDescription()),
+                context.getCompanyId(),
+                dto.getId());
     }
 
     public StringBuilder getUpdateSqlByLot() {
@@ -173,6 +321,12 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public void processUpdateByLot(Connection connection, RequestContext context, List<InvTransactionDTO> records) {
+        processUpdateByLot(connection, context, records, null);
+    }
+
+    /** Duyệt GR-PO: đổi trạng thái cùng lượt cập nhật lot, giữ nguyên batch size. */
+    public void processUpdateByLot(Connection connection, RequestContext context, List<InvTransactionDTO> records,
+                                   Integer workflowStatus) {
         if (ObjectUtils.isEmpty(records)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save);
         }
@@ -185,6 +339,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 int batchSize = 3500;
 
                 for (InvTransactionDTO dto : records) {
+                    applyWorkflowStatus(dto, workflowStatus);
                     updateLotPrePared(psUpdate, context, dto);
                     psUpdate.addBatch();
                     count++;
@@ -210,16 +365,17 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         }
     }
 
-    private void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getLotId());
-        preparedStatement.setObject(6, context.getCompanyId());
-        preparedStatement.setObject(7, dto.getId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                dto.getLotId(),
+                context.getCompanyId(),
+                dto.getId());
     }
 
 }

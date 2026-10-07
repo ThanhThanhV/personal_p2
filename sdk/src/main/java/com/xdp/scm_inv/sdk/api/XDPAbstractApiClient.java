@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClient;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 public abstract class XDPAbstractApiClient {
@@ -102,6 +103,37 @@ public abstract class XDPAbstractApiClient {
                 throw new RuntimeException(getErrorMessage(e.getMessage()), e);
             }
             return Collections.emptyList();
+        }
+    }
+
+    protected <K, V> Map<K, V> exchangeMap(
+            String url,
+            HttpMethod method,
+            Object body,
+            HttpHeaders headers,
+            ParameterizedTypeReference<BaseResponse<Map<K, V>>> typeRef,
+            boolean isThrow
+    ) {
+        try {
+            BaseResponse<Map<K, V>> base = restClient
+                    .method(method)
+                    .uri(url)
+                    .headers(h -> h.addAll(headers))
+                    .body(body)
+                    .retrieve()
+                    .body(typeRef);
+
+            if (ObjectUtils.isEmpty(base) || ObjectUtils.isEmpty(base.getData())) {
+                return Collections.emptyMap();
+            }
+
+            return base.getData();
+        } catch (Exception e) {
+            logError(url, e);
+            if (isThrow) {
+                throw new RuntimeException(getErrorMessage(e.getMessage()), e);
+            }
+            return Collections.emptyMap();
         }
     }
 

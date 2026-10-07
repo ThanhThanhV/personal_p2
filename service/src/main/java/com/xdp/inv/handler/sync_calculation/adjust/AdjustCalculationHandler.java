@@ -5,6 +5,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -17,6 +18,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -34,6 +36,9 @@ public class AdjustCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
 
+    @Autowired
+    private SerialFacade serialFacade;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.ADJ.name();
@@ -43,8 +48,10 @@ public class AdjustCalculationHandler
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         Map<String, Object> validate = CalculationValidator.validate(
-                header, prevStatus, getType(), checkApprovedStatuses, isThrow
+                header, prevStatus, isAuditAdjustment(header) ? header.getTransaction() : getType(), checkApprovedStatuses, isThrow
         );
+        // Guard kiểm kê dùng transaction thực tế; DIRECT/INVOICE giữ contract validation hiện hành.
+        if ("error".equals(validate.get("status"))) return validate;
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
@@ -66,6 +73,9 @@ public class AdjustCalculationHandler
         // Save
         super.saveBatchAll(context, header, result, false);
 
+        // Serial va ton kho cung transaction; serial loi thi rollback ca lan phe duyet.
+        serialFacade.approve(context, header);
+
         return validate;
     }
 
@@ -80,6 +90,7 @@ public class AdjustCalculationHandler
         Map<String, Object> validate = CalculationValidator.validate(
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
+        if ("error".equals(validate.get("status"))) return validate;
 
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
@@ -105,7 +116,7 @@ public class AdjustCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -114,10 +125,10 @@ public class AdjustCalculationHandler
 
         Map<String, Object> validate = result.getValidate();
         List<LotTransactionDTO> lotTransactions = result.getLotTransactions();
+        boolean auditAdjustment = isAuditAdjustment(header);
 
         if (ObjectUtils.isEmpty(lotTransactions)) {
-            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-            result.setValidate(validate);
+            result.setValidate(ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow));
             return;
         }
 
@@ -133,7 +144,7 @@ public class AdjustCalculationHandler
                 .contains(header.getType());
 
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
-        Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
+        Map<String, List<LotTransactionDTO>> lotTransactionMap = new HashMap<>();
         Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
@@ -154,6 +165,13 @@ public class AdjustCalculationHandler
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            Map<String, Object> unitValidation =
+                    validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                result.setValidate(unitValidation);
+                return;
+            }
+
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
@@ -175,6 +193,10 @@ public class AdjustCalculationHandler
                         tranDTO.getUnitBase(), tranDTO.getQuantity());
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);
+            } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
+                itemExchangeService.convertQuantity(
+                        context, tranDTO.getItemId(), tranDTO.getUnit(),
+                        tranDTO.getUnitBase(), tranDTO.getQuantity());
             }
 
             // Group by unit + itemId + siteId
@@ -192,7 +214,12 @@ public class AdjustCalculationHandler
 
             // Map theo lotId + itemId + siteId + warehouseId + locationId
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(tranDTO);
-            lotTransactionMap.put(lotTransactionKey, tranDTO);
+            if (auditAdjustment) {
+                lotTransactionMap.computeIfAbsent(lotTransactionKey, ignored -> new ArrayList<>()).add(tranDTO);
+            } else {
+                // Chưa thay đổi policy nhiều movement của DIRECT/INVOICE trong bản sửa kiểm kê.
+                lotTransactionMap.put(lotTransactionKey, List.of(tranDTO));
+            }
         }
 
         // Lay danh sach va Map ItemWarehouse
@@ -208,9 +235,38 @@ public class AdjustCalculationHandler
                 new ArrayList<>(lotService.getLotMasterDTOByIds(context, lotIds).values());
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
-            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
-            result.setValidate(validate);
+            result.setValidate(ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow));
             return;
+        }
+
+        // Phải resolve đủ mọi movement: không duyệt một phần rồi trừ toàn bộ quantity ở ItemSite.
+        Set<String> resolvedLotKeys = new HashSet<>();
+        lotMasterDTOs.forEach(lot -> resolvedLotKeys.add(CalculationBusiness.buildKeyLotMaster(lot)));
+        if (auditAdjustment && !resolvedLotKeys.containsAll(lotTransactionMap.keySet())) {
+            result.setValidate(ValidateUtils.handleError(validate,
+                    ApplicationConstants.ValidationCode.lot_master_validate_not_found, isThrow));
+            return;
+        }
+
+        if (auditAdjustment && !increase) {
+            // Cộng tất cả lô cùng bucket trước khi kiểm tra, tránh từng dòng đủ nhưng tổng phiếu vượt tồn.
+            // Điều chỉnh kiểm kê không tiêu thụ reservation của phiếu khác: allocated phải được giữ nguyên.
+            Map<String, BigDecimal> requiredByWarehouse = new HashMap<>();
+            for (LotTransactionDTO row : lotTransactions) {
+                requiredByWarehouse.merge(CalculationBusiness.buildKeyItemWarehouse(row),
+                        MapUtils.safe(row.getQuantity()), BigDecimal::add);
+            }
+            for (Map.Entry<String, BigDecimal> entry : requiredByWarehouse.entrySet()) {
+                ItemWarehouseDTO warehouse = itemWareHouseDTOByMap.get(entry.getKey());
+                BigDecimal onHand = warehouse == null ? BigDecimal.ZERO : MapUtils.safe(warehouse.getOnHand());
+                BigDecimal allocated = warehouse == null ? BigDecimal.ZERO : MapUtils.safe(warehouse.getAllocated());
+                if (warehouse == null || onHand.subtract(entry.getValue()).signum() < 0
+                        || onHand.subtract(allocated).subtract(entry.getValue()).signum() < 0) {
+                    result.setValidate(ValidateUtils.handleError(validate,
+                            ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough, isThrow));
+                    return;
+                }
+            }
         }
 
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
@@ -220,68 +276,74 @@ public class AdjustCalculationHandler
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
 
         // Xu ly tung Lot
-        lotMasterDTOs.forEach(dto -> {
+        for (LotMasterDTO dto : lotMasterDTOs) {
             String key = CalculationBusiness.buildKeyLotMaster(dto);
-            LotTransactionDTO tranDTO = lotTransactionMap.get(key);
-            if (ObjectUtils.isEmpty(tranDTO)) {
-                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
+            List<LotTransactionDTO> movements = lotTransactionMap.get(key);
+            if (ObjectUtils.isEmpty(movements)) {
+                result.setValidate(ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow));
                 return;
             }
 
-            // Tao ra du lieu cu
-            LotMasterDTO oldDTO = LotMasterDTO.copy(dto);
+            // Một lô có thể có nhiều dòng điều chỉnh: tính tuần tự và giữ lịch sử từng movement.
+            for (LotTransactionDTO tranDTO : movements) {
+                // Tao ra du lieu cu
+                LotMasterDTO oldDTO = LotMasterDTO.copy(dto);
 
-            // Dieu chinh So luong
-            BigDecimal adjustQty = Optional.ofNullable(tranDTO.getQuantity())
-                    .orElse(BigDecimal.ZERO);
+                // Dieu chinh So luong
+                BigDecimal adjustQty = Optional.ofNullable(tranDTO.getQuantity())
+                        .orElse(BigDecimal.ZERO);
 
-            // Dieu chinh Don gia
-            BigDecimal adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
-                    .orElse(BigDecimal.ZERO);
+                // Dieu chinh Don gia
+                BigDecimal adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
+                        .orElse(BigDecimal.ZERO);
 
-            if (adjustUnitCost.compareTo(BigDecimal.ZERO) > 0) {
-                dto.setUnitCost(adjustUnitCost);
+                // Điều chỉnh tăng cập nhật lớp giá bằng đúng giá thực tế của chứng từ.
+                if (increase && adjustUnitCost.compareTo(BigDecimal.ZERO) > 0) {
+                    dto.setUnitCost(adjustUnitCost);
+                }
+
+                BigDecimal available = increase
+                        ? MapUtils.safe(dto.getAvailable()).add(adjustQty)
+                        : MapUtils.safe(dto.getAvailable()).subtract(adjustQty);
+
+                if (available.compareTo(BigDecimal.ZERO) > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
+                    dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
+                } else if (available.compareTo(BigDecimal.ZERO) == 0) {
+                    dto.setStatus(ApplicationConstants.STATUS_INACTIVE);
+                } else if (available.compareTo(BigDecimal.ZERO) < 0) {
+                    log.error("---> LotAdjustCalculationStrategy().processCalculation() ---> key: {}, available: {}", key, available);
+                    result.setValidate(ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow));
+                    return;
+                }
+
+                // dto.setQuantity(quantity);
+                dto.setAvailable(available);
+                dto.setTotalAmount(
+                        MapUtils.safe(dto.getAvailable())
+                                .multiply(MapUtils.safe(dto.getUnitCost()))
+                );
+
+                // Tao lich su
+                processLotHistories.add(LotHistoryDTO.buildHistory(dto, oldDTO, header, tranDTO, command));
+
+                // Xu ly ItemWarehouse
+                BigDecimal adjustQuantity = allowAdjust ? adjustQty : MapUtils.safe(dto.getAvailable());
+                String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
+                ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
+                        itemWarehouseKey, header, dto, tranDTO, adjustQuantity, itemWareHouseDTOByMap,
+                        processItemWarehouseHistories, increase
+                );
+                itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
 
-            BigDecimal available = increase
-                    ? MapUtils.safe(dto.getAvailable()).add(adjustQty)
-                    : MapUtils.safe(dto.getAvailable()).subtract(adjustQty);
-
-            if (available.compareTo(BigDecimal.ZERO) > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
-                dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
-            } else if (available.compareTo(BigDecimal.ZERO) == 0) {
-                dto.setStatus(ApplicationConstants.STATUS_INACTIVE);
-            } else if (available.compareTo(BigDecimal.ZERO) < 0) {
-                log.error("---> LotAdjustCalculationStrategy().processCalculation() ---> key: {}, available: {}", key, available);
-                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
-                return;
-            }
-
-            // dto.setQuantity(quantity);
-            dto.setAvailable(available);
-            dto.setTotalAmount(
-                    MapUtils.safe(dto.getAvailable())
-                            .multiply(MapUtils.safe(dto.getUnitCost()))
-            );
+            // Chỉ lưu master một lần theo số dư cuối; không cộng lặp số dư lô vào ItemSite.
             processLotMasters.add(dto);
-
-            // Tao lich su
-            processLotHistories.add(LotHistoryDTO.buildHistory(dto, oldDTO, header, tranDTO, command));
-
-            // Xu ly ItemWarehouse
-            BigDecimal adjustQuantity = allowAdjust ? adjustQty : MapUtils.safe(dto.getAvailable());
-            String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
-            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
-                    itemWarehouseKey, header, dto, tranDTO, adjustQuantity, itemWareHouseDTOByMap,
-                    processItemWarehouseHistories, increase
-            );
-            itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
             // Update totalAvailableByMap
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
             BigDecimal newAvailable = MapUtils.safe(dto.getAvailable());
             totalAvailableByMap.merge(itemSiteKey, newAvailable, BigDecimal::add);
-        });
+        }
 
         // Du lieu ItemWarehouse can xu ly
         List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
@@ -301,6 +363,7 @@ public class AdjustCalculationHandler
                     increase,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost,
+                    LotTransactionDTO::getUnitCostAtTime,
                     LotTransactionDTO::getTotalAmount,
                     LotTransactionDTO::getStandardCost,
                     LotTransactionDTO::getInvTransactionId
@@ -324,18 +387,22 @@ public class AdjustCalculationHandler
         result.setLotTransactions(lotTransactions);
     }
 
+    private static boolean isAuditAdjustment(InvHeaderDTO header) {
+        return header != null && ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(header.getType());
+    }
+
     @Override
     public void saveBatchOptionAll(
             Connection connection,
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
         // Luu du lieu Ton kho
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-        if (isSync) {
+        if (isSourceOther) {
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 

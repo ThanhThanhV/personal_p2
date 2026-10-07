@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.export.gi;
 
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.model.InvHeader;
@@ -103,6 +104,9 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         if (ObjectUtils.isNotEmpty(transaction.getDebit())) {
             idCollector.addAccountCode(transaction.getDebit());
         }
+        if (ObjectUtils.isNotEmpty(transaction.getLocationCode())) {
+            idCollector.addLocationCode(transaction.getLocationCode());
+        }
     }
 
     @Override
@@ -124,29 +128,62 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
 
         // Mo ta
         data.put("description", header.getDescription());
+
+        // Location path name cho Header tu dong dau tien
+        List<InvTransactionDTO> transactions = getTransactions(header);
+        if (ObjectUtils.isNotEmpty(transactions)) {
+            InvTransactionDTO firstTrans = transactions.get(0);
+            if (ObjectUtils.isNotEmpty(firstTrans.getLocationCode())) {
+                WarehouseResponse warehouseResponse = safeGet(response.getWarehousePathMap(), firstTrans.getLocationCode(), () -> null);
+                if (warehouseResponse != null && ObjectUtils.isNotEmpty(warehouseResponse.getPathName())) {
+                    data.put("siteAddress", warehouseResponse.getPathName());
+                    data.put("location", warehouseResponse.getPathName());
+                    data.put("locationPathName", warehouseResponse.getPathName());
+                }
+            }
+        }
     }
 
     @Override
     protected void bindInfoBusinessTransaction(RequestContext context, Map<String, Object> data, InvHeaderDTO header, InvTransactionDTO transaction, ExportResponse<InvHeaderDTO> response) {
         // Tai khoan ghi no
-        AccountRefDTO debitDTO = safeGet(response.getAccountDTOMap(), transaction.getDebit(), AccountRefDTO::new);
+        AccountRefDTO debitDTO = safeGet(response.getAccountDTOMap(), transaction.getDebit(), () -> null);
         data.put("accountDebitNo", transaction.getDebit());
-        data.put("accountDebitName", debitDTO != null ? String.format("%s - %s", debitDTO.getAccountCode(), debitDTO.getAccountName()) : null);
+        data.put("accountDebitName", debitDTO != null && ObjectUtils.isNotEmpty(debitDTO.getAccountName())
+                ? String.format("%s - %s", debitDTO.getAccountCode(), debitDTO.getAccountName())
+                : (debitDTO != null ? debitDTO.getAccountCode() : null));
 
         // Tai khoan ghi co
-        AccountRefDTO creditDTO = safeGet(response.getAccountDTOMap(), transaction.getCredit(), AccountRefDTO::new);
+        AccountRefDTO creditDTO = safeGet(response.getAccountDTOMap(), transaction.getCredit(), () -> null);
         data.put("accountCreditNo", transaction.getCredit());
-        data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
+        data.put("accountCreditName", creditDTO != null && ObjectUtils.isNotEmpty(creditDTO.getAccountName())
+                ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName())
+                : (creditDTO != null ? creditDTO.getAccountCode() : null));
 
         // Tham chieu
-        DoTransactionDTO doTransactionDTO = safeGet(response.getDoTransactionDTOMap(), transaction.getRefId(), DoTransactionDTO::new);
-        data.put("refQuantity", doTransactionDTO.getQuantity());
+        DoTransactionDTO doTransactionDTO = safeGet(
+                response.getDoTransactionDTOMap(),
+                transaction.getRefId(),
+                () -> null
+        );
+        data.put("refQuantity", doTransactionDTO != null ? doTransactionDTO.getQuantity() : null);
+
+        String locationCode = transaction.getLocationCode();
+        data.put("locationCode", locationCode);
+
+        WarehouseResponse warehouseResponse = safeGet(
+                response.getWarehousePathMap(),
+                locationCode,
+                () -> null
+        );
+        data.put("locationPathCode", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathCode() : StringUtils.EMPTY);
+        data.put("locationPathName", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathName() : StringUtils.EMPTY);
 
         // Don gia
-        data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
+        data.put("unitCost", transaction.getUnitCost());
 
         // Thanh tien
-        data.put("totalAmount", MoneyUtils.format(transaction.getTotalAmount()));
+        data.put("totalAmount", transaction.getTotalAmount());
 
         // Mo ta
         data.put("description", transaction.getDescription());
@@ -158,7 +195,10 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         response.setAccountDTOMap(executeErpMdService.getAccountByMap(context, idCollector.getAccountCodes()));
 
         // REF TRANSACTION GI-DO
-        response.setDoTransactionDTOMap(referenceLoader.getDoTransactionMap(context, idCollector));
+        response.setDoTransactionDTOMap(getDoTransactionMap(context, idCollector));
+
+        // WAREHOUSE
+        response.setWarehousePathMap(getWarehousePathMap(context, idCollector));
     }
 
 }

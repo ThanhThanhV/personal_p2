@@ -18,6 +18,7 @@ import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -39,16 +40,14 @@ public class GiImportHandler extends AbstractImportHandler {
         Long checkId = transaction.getCheckId();
 
         // Phuong phap tinh gia dich danh
-        boolean isMethodLot = Objects.equals(transaction.getPricingMethod(), ApplicationConstants.PricingMethod.LOT.name());
+        boolean isMethodLot = ApplicationConstants.PricingMethod.isSpecificLotSelection(
+                transaction.getPricingMethod());
 
         // Quy doi sang don vi co ban
-        BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal baseQuantity = Optional.ofNullable(transaction.getBaseQuantity())
+                .orElseGet(() -> Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO));
         String baseUnit = transaction.getUnitBase();
-        String unit = transaction.getUnit();
         BigDecimal quantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
-        if (!Objects.equals(transaction.getUnit(), transaction.getUnitBase()) && ObjectUtils.isNotEmpty(baseQuantity)) {
-            baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemCode(), unit, baseUnit, quantity);
-        }
         transaction.setUnitBase(baseUnit);
 
         if (ObjectUtils.isNotEmpty(quantity)
@@ -61,7 +60,7 @@ public class GiImportHandler extends AbstractImportHandler {
         }
 
         // Ghi nhan tru vao kho
-        /*Map<String, Double> diffQuantityByMap = new HashMap<>();
+        /*Map<String, BigDecimal> diffQuantityByMap = new HashMap<>();
         String itemWarehouseKey = itemWarehouseService.buildItemWarehouseKey(transaction);
         diffQuantityByMap.put(itemWarehouseKey, baseQuantity);
         ItemWarehouseService.adjustAllocatedItemWarehouse(response.getItemWarehouseDTOMap(), diffQuantityByMap, true);*/
@@ -86,6 +85,14 @@ public class GiImportHandler extends AbstractImportHandler {
             errors.addTransactionErrors(infoMessages);
         }
 
+        try {
+            itemWarehouseService.validateAndConsumeAvailableInMemory(
+                    response.getItemWarehouseDTOMap(), transaction, baseQuantity);
+        } catch (com.xdp.lib.exceptions.BusinessException e) {
+            errors.addTransaction(checkId, "available",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+        }
+
         // Co loi thi dung lai
         if (errors.hasError()) {
             return;
@@ -108,7 +115,8 @@ public class GiImportHandler extends AbstractImportHandler {
         // Build du lieu tai khoan
         invAccountingService.buildInvAccounting(
                 context, header, transaction, itemDTO,
-                transCoaDTO, response.getInvAccountingDTOs(), errors
+                transCoaDTO, response.getInvAccountingDTOs(), errors,
+                response.getPostableAccountCodes()
         );
     }
 
@@ -132,11 +140,15 @@ public class GiImportHandler extends AbstractImportHandler {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationCodes)
-                ? warehouseLocationService
-                .findWarehouseByCodes(context, locationCodes)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a))
-                : new HashMap<>();
+        Map<String, WarehouseResponse> warehouseResponseByMap;
+        if (ObjectUtils.isNotEmpty(locationCodes)) {
+            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
+                warehouseResponseByMap = stream.collect(
+                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a));
+            }
+        } else {
+            warehouseResponseByMap = new HashMap<>();
+        }
 
         Set<String> warehouseCodes = new HashSet<>();
 
@@ -184,16 +196,21 @@ public class GiImportHandler extends AbstractImportHandler {
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         response.setItemSiteDTOMap(new HashMap<>(itemSiteByMap));
 
+        // Import chỉ kiểm tra/trừ tạm available trong response; chưa giữ kho ở DB.
+        response.setItemWarehouseDTOMap(new HashMap<>(
+                itemWarehouseService.getItemWarehouseDTOByMap(
+                        context, siteCodes, warehouseCodes, itemCodes)));
+
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getByCodes(context, warehouseCodes).stream()
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findByCodes(context, warehouseCodes).stream()
                     .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
+            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.findMapByCodes(context, locationCodes);
             response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }

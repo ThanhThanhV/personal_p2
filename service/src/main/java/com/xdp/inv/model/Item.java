@@ -9,14 +9,20 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
 @Entity
 @Data
@@ -25,6 +31,8 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        // Các truy vấn tenant luôn kiểm tra company_id cùng định danh item.
+        @Index(name = "item_uq_company_id_id", columnList = "companyId, id", unique = true),
         @Index(name = "item_code_idx", columnList = "companyId, code", unique = true),
         @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId"),
         @Index(name = "item_status_idx", columnList = "companyId, status"),
@@ -37,10 +45,33 @@ import java.util.List;
         @Index(name = "item_unit_idx", columnList = "companyId, unit"),
         @Index(name = "item_account_idx", columnList = "companyId, accountId"),
         @Index(name = "item_name_idx", columnList = "companyId, name"),
+        @Index(name = "item_code_xml_idx", columnList = "companyId, itemCodeXML"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Item extends PersistableEntity<Long> implements CouchDbEntity {
+
+    private static final Set<String> MD_UPDATABLE_FIELDS =
+            Set.of(
+                    "name",
+                    "description",
+                    "status",
+                    "stock",
+                    "goodsTypeId",
+                    "goodsGroupId",
+                    "lotManaged",
+                    "useManualLot",
+                    "serialRequired",
+                    "serialSupplierRequired",
+                    "pricingMethod",
+                    "standardCost",
+                    "unit",
+                    "netWeight",
+                    "tagType",
+                    "tags",
+                    "vendorItemCode",
+                    "orgId"
+            );
 
     @Id
     // @IdSnowflake
@@ -71,6 +102,19 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Phuong thuc tinh gia
     String pricingMethod;
 
+    @Column(name = "lot_managed", nullable = false)
+    @Builder.Default
+    Boolean lotManaged = false;
+
+    /**
+     * Cách cấp mã lô cho nghiệp vụ nhập kho.
+     * false giữ nguyên cơ chế tự sinh; true bắt buộc chọn mã trong danh mục lô.
+     * Trường này độc lập với lotManaged đang được luồng điều chuyển sử dụng.
+     */
+    @Column(name = "use_manual_lot", nullable = false)
+    @Builder.Default
+    Boolean useManualLot = false;
+
     // So ngay mua toi thieu cua Hang hoa (Don vi tinh theo Ngay)
     Integer leadTime;
 
@@ -89,8 +133,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Tai khoan hoach toan
     String accountId;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal lastCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal standardCost;
 
     // Hang hoa luu kho (Mac dinh la False)
@@ -113,22 +159,79 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     Long vendorId;
 
+    String vendorItemCode;
+
+    @Column(name = "item_code_xml")
+    String itemCodeXML;
+
+    @Column(name = "item_name_xml")
+    String itemNameXML;
+
     Long orgId;
+
+    /**
+     * Bật quản lý serial cho từng đơn vị hàng hóa. Khi tắt, serialSupplierRequired
+     * luôn phải tắt; database cũng bảo vệ cùng bất biến này.
+     */
+    @Column(
+            name = "serial_required",
+            nullable = false
+    )
+    @Builder.Default
+    Boolean serialRequired = false;
+
+    /**
+     * Bắt buộc nhập mã serial vật lý của nhà cung cấp/người dùng. Chỉ được bật
+     * khi serialRequired=true; serialCode nội bộ vẫn luôn do MD GenCode cấp.
+     */
+    @Column(
+            name = "serial_supplier_required",
+            nullable = false
+    )
+    @Builder.Default
+    private Boolean serialSupplierRequired = false;
+
+    // Hình thức hàng hoá — code của Category type=form (map sang MDM tagType)
+    @Column(name = "tag_type")
+    String tagType;
+
+    // Tags nội bộ/khách hàng — value code từ Category type=form (map sang MDM tags text[])
+    // SQL:2003 "text ARRAY" — cả Postgres (prod) và H2 PostgreSQL mode (test) đều parse OK
+    @Type(ListArrayType.class)
+    @Convert(disableConversion = true)
+    @Column(name = "tags", columnDefinition = "text ARRAY")
+    List<String> tags;
 
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
+
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
 
     public static Item of(RequestContext context, ItemSyncRequest request) {
         return Item.builder()
                 .id(request.getId())
                 .companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
                 .stock(request.getStock())
-                .pricingMethod(request.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()))
+                .lotManaged(Boolean.TRUE.equals(request.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(request.getUseManualLot()))
+                .standardCost(request.getStandardCost())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
-                .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus()).build();
+                .vendorItemCode(request.getVendorItemCode())
+                .orgId(request.getOrgId())
+                .tagType(request.getTagType())
+                .tags(request.getTags())
+                .serialRequired(Boolean.TRUE.equals(request.getSerialRequired()))
+                .serialSupplierRequired(Boolean.TRUE.equals(request.getSerialSupplierRequired()))
+                .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
+                .isNew(true)
+                .build();
     }
 
     public static Item of(RequestContext context, ItemRequest dto) {
@@ -152,7 +255,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsGroupId(dto.getGoodsGroupId())
                 .goodsPropertyId(dto.getGoodsPropertyId())
                 .goodsOriginId(dto.getGoodsOriginId())
-                .pricingMethod(dto.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
+                .lotManaged(Boolean.TRUE.equals(dto.getLotManaged()))
+                .useManualLot(Boolean.TRUE.equals(dto.getUseManualLot()))
                 //
                 .grossWeight(dto.getGrossWeight())
                 .weightUnit(dto.getWeightUnit())
@@ -160,7 +265,14 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .netWeight(dto.getNetWeight())
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
+                .vendorItemCode(dto.getVendorItemCode())
+                .itemCodeXML(dto.getItemCodeXML())
+                .itemNameXML(dto.getItemNameXML())
                 .orgId(dto.getOrgId())
+                .serialSupplierRequired(Boolean.TRUE.equals(dto.getSerialSupplierRequired()))
+                .tagType(dto.getTagType())
+                .tags(dto.getTags())
+                .serialRequired(Boolean.TRUE.equals(dto.getSerialRequired()))
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -168,6 +280,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
     }
 
@@ -179,11 +292,101 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setStatus(request.getStatus());
         this.setUnit(request.getUnit());
+        this.setVendorItemCode(request.getVendorItemCode());
+        this.setOrgId(request.getOrgId());
         this.setUpdateBy(request.getUpdateBy());
         this.setModifiedDate(request.getModifiedDate());
         // khong update code,sku
         //this.setCode(request.getCode());
         //this.setSku(request.getSku());
+    }
+
+    public boolean updateFrom(
+            RequestContext context,
+            ItemSyncRequest request,
+            Set<String> providedFields
+    ) {
+        Set<String> mdFields = new HashSet<>(providedFields);
+        mdFields.retainAll(MD_UPDATABLE_FIELDS);
+
+        String nextName = mdFields.contains("name") ? request.getName() : name;
+        String nextDescription = mdFields.contains("description")
+                ? request.getDescription() : description;
+        Integer nextStatus = mdFields.contains("status") ? request.getStatus() : getStatus();
+        Boolean nextStock = mdFields.contains("stock") ? request.getStock() : stock;
+        Long nextGoodsTypeId = mdFields.contains("goodsTypeId")
+                ? request.getGoodsTypeId() : goodsTypeId;
+        Long nextGoodsGroupId = mdFields.contains("goodsGroupId")
+                ? request.getGoodsGroupId() : goodsGroupId;
+        String nextPricingMethod = mdFields.contains("pricingMethod")
+                ? request.getPricingMethod() : pricingMethod;
+        Boolean nextLotManaged = mdFields.contains("lotManaged")
+                ? Boolean.TRUE.equals(request.getLotManaged()) : lotManaged;
+        Boolean nextUseManualLot = mdFields.contains("useManualLot")
+                ? Boolean.TRUE.equals(request.getUseManualLot()) : useManualLot;
+        Boolean nextSerialRequired = mdFields.contains("serialRequired")
+                ? Boolean.TRUE.equals(request.getSerialRequired()) : getSerialRequired();
+        Boolean nextSerialSupplierRequired = mdFields.contains("serialSupplierRequired")
+                ? Boolean.TRUE.equals(request.getSerialSupplierRequired())
+                : getSerialSupplierRequired();
+        // MD có thể chỉ gửi patch serialRequired=false. Tắt quản lý serial đồng
+        // nghĩa cờ yêu cầu serial nhà cung cấp không còn hiệu lực và phải được hạ theo.
+        if (!nextSerialRequired && mdFields.contains("serialRequired")
+                && !mdFields.contains("serialSupplierRequired")) {
+            nextSerialSupplierRequired = false;
+        }
+        BigDecimal nextStandardCost = mdFields.contains("standardCost")
+                ? request.getStandardCost() : standardCost;
+        String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
+        Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
+        String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
+        List<String> nextTags = mdFields.contains("tags") ? request.getTags() : tags;
+        String nextVendorItemCode = mdFields.contains("vendorItemCode")
+                ? request.getVendorItemCode() : vendorItemCode;
+        Long nextOrgId = mdFields.contains("orgId") ? request.getOrgId() : orgId;
+
+        if (Objects.equals(name, nextName)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(getStatus(), nextStatus)
+                && Objects.equals(stock, nextStock)
+                && Objects.equals(goodsTypeId, nextGoodsTypeId)
+                && Objects.equals(goodsGroupId, nextGoodsGroupId)
+                && Objects.equals(pricingMethod, nextPricingMethod)
+                && Objects.equals(lotManaged, nextLotManaged)
+                && Objects.equals(useManualLot, nextUseManualLot)
+                && Objects.equals(getSerialRequired(), nextSerialRequired)
+                && Objects.equals(getSerialSupplierRequired(), nextSerialSupplierRequired)
+                && Objects.equals(standardCost, nextStandardCost)
+                && Objects.equals(unit, nextUnit)
+                && Objects.equals(netWeight, nextNetWeight)
+                && Objects.equals(tagType, nextTagType)
+                && Objects.equals(tags, nextTags)
+                && Objects.equals(vendorItemCode, nextVendorItemCode)
+                && Objects.equals(orgId, nextOrgId)) {
+            return false;
+        }
+
+        this.setName(nextName);
+        this.setDescription(nextDescription);
+        this.setStatus(nextStatus);
+        this.setStock(nextStock);
+        this.setGoodsTypeId(nextGoodsTypeId);
+        this.setGoodsGroupId(nextGoodsGroupId);
+        this.setPricingMethod(nextPricingMethod);
+        this.setLotManaged(nextLotManaged);
+        this.setUseManualLot(nextUseManualLot);
+        this.setSerialRequired(nextSerialRequired);
+        this.setSerialSupplierRequired(nextSerialSupplierRequired);
+        this.setStandardCost(nextStandardCost);
+        this.setUnit(nextUnit);
+        this.setNetWeight(nextNetWeight);
+        this.setTagType(nextTagType);
+        this.setTags(nextTags);
+        this.setVendorItemCode(nextVendorItemCode);
+        this.setOrgId(nextOrgId);
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        return true;
     }
 
     public void update(RequestContext context, ItemRequest request) {
@@ -206,6 +409,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setSafetyStock(request.getSafetyStock());
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());
+        this.setLotManaged(Boolean.TRUE.equals(request.getLotManaged()));
+        this.setUseManualLot(Boolean.TRUE.equals(request.getUseManualLot()));
         //
         this.setGrossWeight(request.getGrossWeight());
         this.setWeightUnit(request.getWeightUnit());
@@ -213,7 +418,14 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setNetWeight(request.getNetWeight());
         this.setOldMaterialNumber(request.getOldMaterialNumber());
         this.setVendorId(request.getVendorId());
+        this.setVendorItemCode(request.getVendorItemCode());
+        this.setItemCodeXML(request.getItemCodeXML());
+        this.setItemNameXML(request.getItemNameXML());
         this.setOrgId(request.getOrgId());
+        this.setSerialSupplierRequired(Boolean.TRUE.equals(request.getSerialSupplierRequired()));
+        this.setTagType(request.getTagType());
+        this.setTags(request.getTags());
+        this.setSerialRequired(Boolean.TRUE.equals(request.getSerialRequired()));
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -246,6 +458,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsGroupId(getGoodsGroupId())
                 .goodsPropertyId(getGoodsPropertyId())
                 .pricingMethod(getPricingMethod())
+                .lotManaged(getLotManaged())
+                .useManualLot(getUseManualLot())
                 .standardCost(getStandardCost())
                 .leadTime(getLeadTime())
                 .safetyStock(getSafetyStock())
@@ -261,7 +475,14 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .netWeight(getNetWeight())
                 .oldMaterialNumber(getOldMaterialNumber())
                 .vendorId(getVendorId())
+                .vendorItemCode(getVendorItemCode())
+                .itemCodeXML(getItemCodeXML())
+                .itemNameXML(getItemNameXML())
                 .orgId(getOrgId())
+                .serialSupplierRequired(getSerialSupplierRequired())
+                .tagType(getTagType())
+                .tags(getTags())
+                .serialRequired(getSerialRequired())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())
@@ -287,6 +508,14 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Override
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
+    }
+
+    public Boolean getSerialSupplierRequired() {
+        return this.serialSupplierRequired != null ? serialSupplierRequired : false;
+    }
+
+    public Boolean getSerialRequired() {
+        return this.serialRequired != null ? serialRequired : false;
     }
 
 }

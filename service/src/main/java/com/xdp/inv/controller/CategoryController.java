@@ -1,6 +1,8 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.dto.request.CategoryTreeRequest;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -9,6 +11,10 @@ import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +29,6 @@ import java.util.Set;
 @RestController
 @RequestMapping("/category")
 @RequiredArgsConstructor
-
 public class CategoryController {
 
     @Autowired
@@ -201,6 +206,29 @@ public class CategoryController {
         }
     }
 
+    @PostMapping("/tree/{type}")
+    @Operation(summary = "Lấy danh sách phẳng danh mục theo loại để dựng cây, không phân trang",
+            description = "Trả đầy đủ trường Category, gồm parentId, dưới dạng danh sách phẳng. Không có keyword: lấy toàn bộ type. Có keyword: tìm theo mã hoặc tên, không phân biệt hoa thường; lấy nút khớp và toàn bộ tổ tiên. status mặc định -1 (mọi trạng thái); tổ tiên vẫn được giữ dù khác status.")
+    @ApiResponse(responseCode = "200", description = "Danh sách phẳng các danh mục trong trường data của phản hồi",
+            content = @Content(array = @ArraySchema(schema = @Schema(implementation = Category.class))))
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTreeByType(
+            @Parameter(description = "ID công ty") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "ID người dùng") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Loại danh mục cần dựng cây, ví dụ goods-group") @PathVariable String type,
+            @Parameter(description = "Bộ lọc cây; bỏ body hoặc gửi {} để lấy toàn bộ danh mục của loại này")
+            @Valid @RequestBody(required = false) CategoryTreeRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    categoryService.getTreeByType(RequestContext.of(cid, uid), type,
+                            request == null ? null : request.getKeyword(),
+                            request == null ? null : request.getStatus()));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @PostMapping("/list/search/{type}")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -212,6 +240,25 @@ public class CategoryController {
             Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(categoryService.searchByType(RequestContext.of(cid, uid), type, search, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping({"/search-by-codes-or-ids/{type}"})
+    @Operation(
+            summary = "Search categories by type and keyWord (codes) or ids with paging",
+            description = "Tìm kiếm phân trang theo loại danh mục (vd: goods-group, unit...) theo mảng mã danh mục (keyWord/codes) hoặc mảng IDs. Nhận thông qua payload RequestBody. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByCodesOrIdsAndType(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Type (vd: goods-group, goods-type, ...)") @PathVariable("type") String type,
+            @Parameter(description = "Payload Search (keyWord, ids)") @RequestBody(required = false) BasicSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.searchByCodesOrIdsAndType(RequestContext.of(cid, uid), type, search));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -299,6 +346,18 @@ public class CategoryController {
             return ResponseUtils.handlerSuccess(
                     categoryService.getByLevel(RequestContext.of(cid, uid), type, level)
             );
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/list")
+    public ResponseEntity<?> getList(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestParam(name = "status", defaultValue = "-1") Integer status) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.getList(RequestContext.of(companyId, requester), status));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

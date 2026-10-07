@@ -20,7 +20,7 @@ public class TransactionTypeMappingDTO extends XDPBaseDTO {
     @Schema(description = "Loại tham chiếu")
     String refType;
 
-    // Type GR, GI, ADJ, TRN,...
+    // Type GR, GI, ADJ, TRANSFER,...
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 

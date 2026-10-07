@@ -38,6 +38,7 @@ public class DoHeader extends PersistableEntity<Long> {
     private Date deliReqDate;
     private Integer doStage;
     private Long soType;
+    private String soTypeCode;
     private Integer module;
     private Integer funcType;
     private Long refId;
@@ -46,6 +47,7 @@ public class DoHeader extends PersistableEntity<Long> {
     private String paymentMethodCode;
     private String accountNumber;
     private String description;
+    @Column(precision = 38, scale = 6)
     private BigDecimal totalPrice;
     private Long centerId;
     private Integer objectType;
@@ -62,9 +64,13 @@ public class DoHeader extends PersistableEntity<Long> {
     private String paymentStatus;   // trạng thái xử lý ar payment
     private String bomStatus;       // trạng thái xử lý bom
 
+    @Column(columnDefinition = "TEXT")
     private String warehouseErrors; // lỗi xử lý phiếu xuất kho
+    @Column(columnDefinition = "TEXT")
     private String invoiceErrors;   // lỗi xử lý hóa đơn
+    @Column(columnDefinition = "TEXT")
     private String paymentErrors;   // lỗi xử lý thanh toán (AR)
+    @Column(columnDefinition = "TEXT")
     private String bomErrors;       // lỗi xử lý bom
 
 
@@ -89,6 +95,7 @@ public class DoHeader extends PersistableEntity<Long> {
                 .deliReqDate(doHeaderDTO.getDeliReqDate())
                 .doStage(doHeaderDTO.getDoStage())
                 .soType(doHeaderDTO.getSoType())
+                .soTypeCode(doHeaderDTO.getSoTypeCode())
                 .module(doHeaderDTO.getModule())
                 .funcType(doHeaderDTO.getFuncType())
                 .refId(doHeaderDTO.getRefId())

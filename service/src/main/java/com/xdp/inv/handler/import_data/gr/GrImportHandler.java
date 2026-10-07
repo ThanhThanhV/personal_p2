@@ -22,6 +22,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -39,6 +40,13 @@ public class GrImportHandler extends AbstractImportHandler {
                                               RefTransactionResponse response,
                                               ImportErrors errors
     ) {
+        ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService
+                .applyImportDraftPolicy(context, header.getTransDate(), transaction);
+        if (lotPolicyError != null) {
+            errors.addTransaction(transaction.getCheckId(), "selectedLotCatalogId", lotPolicyError);
+            return;
+        }
+
         String locationCode = transaction.getLocationCode();
         if (ObjectUtils.isNotEmpty(locationCode)) {
             WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationCode);
@@ -69,7 +77,8 @@ public class GrImportHandler extends AbstractImportHandler {
         // Build du lieu tai khoan
         invAccountingService.buildInvAccounting(
                 context, header, transaction, itemDTO,
-                transCoaDTO, response.getInvAccountingDTOs(), errors
+                transCoaDTO, response.getInvAccountingDTOs(), errors,
+                response.getPostableAccountCodes()
         );
     }
 
@@ -89,11 +98,15 @@ public class GrImportHandler extends AbstractImportHandler {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationCodes)
-                ? new ConcurrentHashMap<>(
-                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a)))
-                : new HashMap<>();
+        Map<String, WarehouseResponse> warehouseResponseByMap;
+        if (ObjectUtils.isNotEmpty(locationCodes)) {
+            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
+                warehouseResponseByMap = new ConcurrentHashMap<>(stream.collect(
+                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a)));
+            }
+        } else {
+            warehouseResponseByMap = new HashMap<>();
+        }
 
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
 
@@ -113,14 +126,14 @@ public class GrImportHandler extends AbstractImportHandler {
 
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getByCodes(context, warehouseCodes).stream()
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findByCodes(context, warehouseCodes).stream()
                     .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
+            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.findMapByCodes(context, locationCodes);
             response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }

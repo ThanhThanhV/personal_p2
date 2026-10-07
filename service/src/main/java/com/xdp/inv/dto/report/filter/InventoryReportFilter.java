@@ -36,13 +36,18 @@ public class InventoryReportFilter {
     @Schema(description = "To ngày")
     private LocalDateTime toDate;
 
-    @Schema(description = "Danh sách mã kho hàng")
-    private List<String> warehouseCodeList;
-    @Schema(description = "Danh sách mã vật tư / hàng hóa")
-    private List<String> itemCodeList;
+    @Schema(description = "Danh sách id kho hàng")
+    private List<Long> warehouseIdList;
+    @Schema(description = "Danh sách id vật tư / hàng hóa")
+    private List<Long> itemIdList;
+    @Schema(description = "Danh sách id nhà máy / chi nhánh")
+    private List<Long> siteIdList;
     @Schema(description = "Danh sách tên vật tư / hàng hóa")
     private List<String> itemNameList;
-    @Schema(description = "Danh sách mã nhà máy / chi nhánh")
-    private List<String> siteCodeList;
 
+    @Schema(description = "Danh sách mã kho hàng")
+    private List<String> warehouseCodes;
+
+    @Schema(description = "Danh sách kỳ báo cáo (yyyyMM, ví dụ: 2026-07)")
+    private List<String> periods;
 }

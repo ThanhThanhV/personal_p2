@@ -79,6 +79,10 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.goods_group_id,
                         it.goods_origin_id,
                         it.pricing_method,
+                        COALESCE(it.lot_managed, FALSE) AS lot_managed,
+                        COALESCE(it.use_manual_lot, FALSE) AS use_manual_lot,
+                        COALESCE(it.serial_required, FALSE) AS serial_required,
+                        COALESCE(it.serial_supplier_required, FALSE) AS serial_supplier_required,
                         it.standard_cost,
                         cgg.account_id,
                         it.status,
@@ -87,6 +91,9 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.update_by,
                         it.modified_date,
                         it.vendor_id,
+                        it.vendor_item_code,
+                        it.item_code_xml,
+                        it.item_name_xml,
                         it.org_id
                     FROM {{schema}}.item it
                     LEFT JOIN {{schema}}.category cgg
@@ -236,6 +243,10 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             dto.setAccountId(rs.getString("account_id"));
 
             dto.setPricingMethod(rs.getString("pricing_method"));
+            dto.setLotManaged(rs.getBoolean("lot_managed"));
+            dto.setUseManualLot(rs.getBoolean("use_manual_lot"));
+            dto.setSerialRequired(rs.getBoolean("serial_required"));
+            dto.setSerialSupplierRequired(rs.getBoolean("serial_supplier_required"));
             dto.setStandardCost(rs.getBigDecimal("standard_cost"));
 
             dto.setStatus(rs.getInt("status"));
@@ -260,6 +271,9 @@ public class ItemCustomRepo extends AbstractSqlProvider {
 
             long vendorId = rs.getLong("vendor_id");
             dto.setVendorId(rs.wasNull() ? null : vendorId);
+            dto.setVendorItemCode(rs.getString("vendor_item_code"));
+            dto.setItemCodeXML(rs.getString("item_code_xml"));
+            dto.setItemNameXML(rs.getString("item_name_xml"));
 
             long orgId = rs.getLong("org_id");
             dto.setOrgId(rs.wasNull() ? null : orgId);

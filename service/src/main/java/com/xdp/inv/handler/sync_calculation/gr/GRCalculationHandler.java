@@ -1,14 +1,20 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
 import com.xdp.inv.handler.ref_usage.RefUsagePoProcessor;
-import com.xdp.inv.dto.integration.RefUsagePoIdDTO;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.ManualLotReceiptResolver;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.WmsTaskService;
+import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -20,6 +26,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -44,6 +52,21 @@ public class GRCalculationHandler
     @Autowired
     private RefUsagePoProcessor refUsagePoProcessor;
 
+    @Autowired
+    private WmsTaskService wmsTaskService;
+
+    @Autowired
+    private WmsConfigService wmsConfigService;
+
+    @Autowired
+    private WmsInboundRequestExecutionService inboundRequestExecutionService;
+
+    @Autowired
+    private SerialFacade serialFacade;
+
+    @Autowired
+    private ManualLotReceiptResolver manualLotReceiptResolver;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GR.name();
@@ -59,6 +82,7 @@ public class GRCalculationHandler
         List<InvTransactionDTO> transactions = invTransactionRepo
                 .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
                 .toList();
+        applyStoredBaseSnapshots(context, header.getId(), transactions);
 
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
@@ -72,10 +96,41 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        // Save
+        // Kiểm tra tham chiếu và cập nhật tiến độ REQ-GR trước ranh giới commit JDBC batch.
+        inboundRequestExecutionService.validateAndUpdateProgress(context, header, transactions);
+
         super.saveBatchAll(context, header, result, false);
 
+        // Xu ly serial
+        serialFacade.approve(context, header);
+
+        processWarehouseLogisticsAfterApproval(context, header, transactions);
+
         return validate;
+    }
+
+    /**
+     * Nap snapshot quy doi bang mot truy van theo lo. Neu du lieu cu thieu mot
+     * trong hai truong thi bo ca cap de buoc tinh toan fallback theo Item hien tai.
+     */
+    private void applyStoredBaseSnapshots(
+            RequestContext context,
+            Long headerId,
+            List<InvTransactionDTO> transactions
+    ) {
+        Map<Long, InvTransaction> snapshots = invTransactionRepo
+                .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), Set.of(headerId))
+                .stream()
+                .collect(Collectors.toMap(InvTransaction::getId, transaction -> transaction));
+
+        transactions.forEach(transaction -> {
+            InvTransaction snapshot = snapshots.get(transaction.getId());
+            boolean complete = snapshot != null
+                    && snapshot.getBaseQuantity() != null
+                    && ObjectUtils.isNotEmpty(snapshot.getBaseUnit());
+            transaction.setBaseQuantity(complete ? snapshot.getBaseQuantity() : null);
+            transaction.setUnitBase(complete ? snapshot.getBaseUnit() : null);
+        });
     }
 
     @Override
@@ -104,16 +159,73 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
+        // Luồng đồng bộ vẫn dùng cùng quy tắc REQ-GR như luồng duyệt thông thường.
+        inboundRequestExecutionService.validateAndUpdateProgress(
+                context,
+                header,
+                invTransactions
+        );
+
         super.saveBatchAll(context, header, result, true);
 
+        processWarehouseLogisticsAfterApproval(context, header, invTransactions);
+
         return validate;
+    }
+
+    private void processWarehouseLogisticsAfterApproval(
+            RequestContext context,
+            InvHeaderDTO header,
+            List<InvTransactionDTO> transactions
+    ) {
+        TenantWmsConfig config = resolveWmsConfig(context, header);
+        if (config == null || !config.isEnableWarehouseLogistics()) {
+            return;
+        }
+
+        ApplicationConstants.PutAwayCreationMode creationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(config.getPutAwayCreationMode());
+        if (creationMode == ApplicationConstants.PutAwayCreationMode.AUTO_CREATE) {
+            autoCompletePutAwayAfterCommit(context, header.getCode());
+        } else {
+            log.info("Skipped auto-generating Put Away Task for GR code {} because mode is MANUAL",
+                    header.getCode());
+        }
+    }
+
+    private void autoCompletePutAwayAfterCommit(RequestContext context, String grCode) {
+        Runnable action = () -> {
+            try {
+                wmsTaskService.autoCompletePutAwayAfterGrApproval(context, grCode);
+                log.info("Auto-generated and completed Put Away Task for GR code: {}", grCode);
+            } catch (RuntimeException exception) {
+                log.error("Cannot auto-complete Put Away Task for approved GR code: {}", grCode, exception);
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    private TenantWmsConfig resolveWmsConfig(RequestContext context, InvHeaderDTO header) {
+        return header.getData() != null
+                && header.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? wmsConfigService.getWmsConfig(context, header.getData(), header.getDocumentDate())
+                : wmsConfigService.getWmsConfig(context);
     }
 
     private void processCalculation(
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -136,7 +248,10 @@ public class GRCalculationHandler
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
+        List<LotMasterDTO> receiptLotMovements = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
+        Map<Long, LotMasterDTO> manualMastersByBinding = new LinkedHashMap<>();
+        Map<Long, ManualLotReceiptResolver.PendingBinding> manualBindingsByCatalog = new LinkedHashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -149,7 +264,6 @@ public class GRCalculationHandler
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
-        Map<Long, Long> lotWithTransactionByMap = new HashMap<>();
 
         Set<Long> filterItemIds = invTransactions.stream()
                 .filter(Objects::nonNull)
@@ -159,19 +273,39 @@ public class GRCalculationHandler
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, filterItemIds);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
+            Map<String, Object> unitValidation =
+                    validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                result.setValidate(unitValidation);
+                return;
+            }
+
             Optional.ofNullable(tranDTO.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getLocationId()).ifPresent(locationIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
-            String lotCode = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
+            boolean manualLot = Boolean.TRUE.equals(tranDTO.getUseManualLot());
+            String lotCode = manualLot
+                    ? null
+                    : generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = LotMasterDTO.build(header, tranDTO, lotCode);
+
+            log.debug("---> [GR][lot] after build: lotCode={} itemId={} qty={} available={} unit='{}' unitCost={}",
+                    lotCode, tranDTO.getItemId(), tranDTO.getQuantity(), lotMasterDTO.getAvailable(),
+                    tranDTO.getUnit(), tranDTO.getUnitCost());
 
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
-            String unitBase = itemDTO.getUnit();
-            String pricingMethod = itemDTO.getPricingMethod();
+            boolean useStoredSnapshot = tranDTO.getBaseQuantity() != null
+                    && ObjectUtils.isNotEmpty(tranDTO.getUnitBase());
+            String unitBase = useStoredSnapshot ? tranDTO.getUnitBase() : itemDTO.getUnit();
+            String pricingMethod = resolvePricingMethod(tranDTO, itemDTO);
+            tranDTO.setPricingMethod(pricingMethod);
+            if (tranDTO.getStandardCost() == null) {
+                tranDTO.setStandardCost(itemDTO.getStandardCost());
+            }
 
             if (ObjectUtils.isEmpty(unitBase)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, isThrow);
@@ -182,9 +316,20 @@ public class GRCalculationHandler
                 continue;
             }
 
-            if (!Objects.equals(unitBase, tranDTO.getUnit())) {
-                BigDecimal baseQuantity = itemExchangeService.convertQuantity(
-                        context, tranDTO.getItemId(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
+            BigDecimal originalQuantity = tranDTO.getQuantity();
+            String originalUnit = tranDTO.getUnit();
+            BigDecimal baseQuantity = resolveBaseQuantity(
+                    context, tranDTO, itemDTO.getUnit(), true);
+            unitBase = tranDTO.getUnitBase();
+
+            boolean converted = !Objects.equals(unitBase, originalUnit)
+                    || originalQuantity == null
+                    || baseQuantity.compareTo(originalQuantity) != 0;
+            BigDecimal calculationUnitCost = tranDTO.getUnitCost();
+            if (converted) {
+                log.debug("---> [GR][lot] use base quantity: itemId={} from='{}' to='{}' qty={} baseQty={} snapshot={}",
+                        tranDTO.getItemId(), originalUnit, unitBase, originalQuantity,
+                        baseQuantity, useStoredSnapshot);
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
                 lotMasterDTO.setUnit(unitBase);
@@ -196,40 +341,68 @@ public class GRCalculationHandler
                         );
 
                 lotMasterDTO.setUnitCost(amount);
-                // Gan cho TransactionDTO
-                tranDTO.setUnit(unitBase);
-                tranDTO.setQuantity(baseQuantity);
-                tranDTO.setUnitCost(amount);
+                calculationUnitCost = amount;
+            } else {
+                lotMasterDTO.setQuantity(baseQuantity);
+                lotMasterDTO.setAvailable(baseQuantity);
+                lotMasterDTO.setUnit(unitBase);
             }
 
+            // Ban tinh ton dung don vi goc; transaction nguon van giu unit/quantity
+            // ban dau de doi soat, ref usage va huy chung tu sau nay.
+            InvTransactionDTO calculationTransaction = baseCalculationView(
+                    tranDTO, unitBase, baseQuantity, calculationUnitCost);
+
             lotMasterDTO.setInvHeaderId(header.getId());
-            processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(
-                    LotHistoryDTO.buildHistory(
-                            lotMasterDTO, header, tranDTO,
-                            ApplicationConstants.Command.INCREASE.name()
-                    ));
+            LotMasterDTO persistedLot = lotMasterDTO;
+            LotMasterDTO previousLot = null;
+            if (manualLot) {
+                ManualLotReceiptResolver.ResolvedReceipt resolved = manualLotReceiptResolver.resolve(
+                        context, header, calculationTransaction, lotMasterDTO, manualMastersByBinding, manualBindingsByCatalog);
+                persistedLot = resolved.master();
+                previousLot = resolved.previous();
+                lotMasterDTO = resolved.movement();
+                LotHistoryDTO receiptHistory = LotHistoryDTO.buildHistory(
+                        persistedLot, previousLot, header, calculationTransaction,
+                        lotMasterDTO.getAvailable(),
+                        ApplicationConstants.Command.INCREASE.name());
+                // History lưu giá của movement nhập, còn persistedLot giữ WAC của
+                // toàn bộ số dư MANUAL dùng chung.
+                receiptHistory.setUnitCost(lotMasterDTO.getUnitCost());
+                receiptHistory.setTotalAmount(lotMasterDTO.getTotalAmount());
+                processLotHistories.add(receiptHistory);
+            } else {
+                processLotMasters.add(persistedLot);
+                processLotHistories.add(LotHistoryDTO.buildHistory(
+                        persistedLot, header, calculationTransaction,
+                        ApplicationConstants.Command.INCREASE.name()));
+            }
+            receiptLotMovements.add(lotMasterDTO);
 
             // Group by unit + itemId + siteId
-            String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
+            String itemSiteKey = CalculationBusiness.buildKeyItemSite(
+                    isCompany, calculationTransaction);
 
             // Gom group theo key
             invTransactionDTOGroupByMap
                     .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
-                    .add(tranDTO);
+                    .add(calculationTransaction);
 
             // Lay pricing method
             pricingMethodByMap.put(itemSiteKey, pricingMethod);
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
+            lastInvTransactionDTOByMap.put(itemSiteKey, calculationTransaction);
 
-            // Gan LotCode cho Transaction
-            tranDTO.setLotCode(lotMasterDTO.getCode());
-
-            // Map ID lot voi Transaction
-            lotWithTransactionByMap.put(lotMasterDTO.getId(), tranDTO.getId());
+            // Gan LotId va LotCode cho Transaction
+            tranDTO.setLotId(persistedLot.getId());
+            tranDTO.setLotCode(persistedLot.getCode());
         }
+
+        // Mỗi binding MANUAL chỉ ghi một trạng thái cuối của LotMaster, kể cả khi
+        // trong cùng phiếu có nhiều dòng cùng mã lô.
+        processLotMasters.addAll(manualMastersByBinding.values());
+        result.setLotBindings(new ArrayList<>(manualBindingsByCatalog.values()));
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
@@ -240,11 +413,11 @@ public class GRCalculationHandler
                 itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
 
         // Xu ly du lieu Tu LotMaster
-        processLotMasters.forEach(dto -> {
+        receiptLotMovements.forEach(dto -> {
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
             ItemWarehouseDTO itemWarehouseDTO = ItemWarehouseDTO.buildHistory(
                     itemWarehouseKey, header,
-                    dto, lotWithTransactionByMap, itemWareHouseDTOByMap,
+                    dto, Map.of(dto.getId(), dto.getInvTransactionId()), itemWareHouseDTOByMap,
                     processItemWarehouseHistories, false
             );
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
@@ -279,6 +452,50 @@ public class GRCalculationHandler
             return;
         }
 
+        // WAC và lot_master ở phía trên vẫn dùng giá nhập thực tế. Sau khi tính xong,
+        // transaction STANDARD_COST được định giá bằng giá chuẩn để nhập/xuất và báo cáo cùng một mặt bằng.
+        // Kiểm tra giá chuẩn và lập map cùng một lượt trên transaction.
+        Map<Long, InvTransactionDTO> txById = new HashMap<>();
+        for (InvTransactionDTO transaction : invTransactions) {
+            CalculationBusiness.validateStandardCostSnapshot(transaction);
+            if (transaction.getId() != null) {
+                txById.putIfAbsent(transaction.getId(), transaction);
+            }
+        }
+
+        // Build lot_transaction cho từng lot_master vừa tạo (GR_PO nhập → +qty)
+
+        List<LotTransactionDTO> processLotTransactions = new ArrayList<>();
+        for (LotMasterDTO lot : receiptLotMovements) {
+            InvTransactionDTO matchedTx = txById.get(lot.getInvTransactionId());
+            if (matchedTx == null) {
+                log.warn("---> [GR] lot_transaction: SKIP lotId={} code={} transactionId={} — không tìm thấy inv_transaction tương ứng",
+                        lot.getId(), lot.getCode(), lot.getInvTransactionId());
+                continue;
+            }
+            LotTransactionDTO lt = LotTransactionDTO.create(
+                    context,
+                    header.getId(),
+                    header.getTransCode(),
+                    header.getTransaction(),
+                    matchedTx,
+                    lot,
+                    lot.getAvailable()
+            );
+            processLotTransactions.add(lt);
+        }
+
+        log.info("---> [GR][processCalculation] lots={} lotTransactions={} lotHistories={} invTx={}",
+                processLotMasters.size(), processLotTransactions.size(),
+                processLotHistories.size(), invTransactions.size());
+        // Không duyệt các danh sách chỉ để ghi log khi DEBUG đang tắt.
+        if (log.isDebugEnabled()) {
+            processLotMasters.forEach(l -> log.debug("---> [GR] lot_master: id={} code={} itemId={} available={} unitCost={}",
+                    l.getId(), l.getCode(), l.getItemId(), l.getAvailable(), l.getUnitCost()));
+            processLotTransactions.forEach(lt -> log.debug("---> [GR] lot_transaction: id={} lotId={} qty={} unitCost={}",
+                    lt.getId(), lt.getLotId(), lt.getQuantity(), lt.getUnitCost()));
+        }
+
         result.setValidate(validate);
         result.setItemWarehouses(processItemWarehouses);
         result.setItemWarehouseHistories(processItemWarehouseHistories);
@@ -286,8 +503,28 @@ public class GRCalculationHandler
         result.setItemSiteHistories(processItemSiteHistories);
         result.setLots(processLotMasters);
         result.setLotHistories(processLotHistories);
+        result.setLotTransactions(processLotTransactions);
         result.setInvTransactions(invTransactions);
         result.setRefHeaderCodes(refHeaderCodes);
+    }
+
+    static String resolvePricingMethod(InvTransactionDTO transaction, ItemDTO item) {
+        return ObjectUtils.isNotEmpty(transaction.getPricingMethod())
+                ? transaction.getPricingMethod()
+                : item.getPricingMethod();
+    }
+
+    static InvTransactionDTO baseCalculationView(
+            InvTransactionDTO source,
+            String baseUnit,
+            BigDecimal baseQuantity,
+            BigDecimal baseUnitCost
+    ) {
+        InvTransactionDTO calculation = MapperUtils.copy(source, new InvTransactionDTO());
+        calculation.setUnit(baseUnit);
+        calculation.setQuantity(baseQuantity);
+        calculation.setUnitCost(baseUnitCost);
+        return calculation;
     }
 
     private void processQuantityGRPO(
@@ -302,7 +539,7 @@ public class GRCalculationHandler
                 ApplicationConstants.Application.scm_po_service,
                 this::validRefUsage,
                 dto -> {
-                    return RefUsagePoIdDTO.builder()
+                    return RefUsagePoDTO.builder()
                             // Nguon du lieu
                             .sourceType(ApplicationConstants.TransactionType.GR.getValue())
                             .sourceCode(dto.getRefHeaderCode())
@@ -328,16 +565,35 @@ public class GRCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
+        // Repo gán lifecycle cùng lượt bind INSERT/UPDATE, không quét lại DTO.
+        Integer workflowStatus = ApplicationConstants.TransactionType.GR_PO.getValue().equals(header.getTransType())
+                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType())
+                ? header.getStatus() : null;
         // Luu du lieu Ton kho
+        log.info("---> [GR][SAVE-OPT][6a] item_warehouse: save {} records", rs.getItemWarehouses() != null ? rs.getItemWarehouses().size() : 0);
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-        if (isSync) {
+        if (isSourceOther) {
             // Luu du lieu Giao dich
-            invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
+            log.info("---> [GR][SAVE-OPT][6b] inv_transaction: save {} records (isSourceOther=true → INSERT mới)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
+            if (workflowStatus != null) {
+                invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions(), workflowStatus);
+            } else {
+                invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
+            }
+
+            // Luu du lieu Giao dich Lot
+            log.info("---> [GR][SAVE-OPT][6b2] lot_transaction: save {} records", rs.getLotTransactions() != null ? rs.getLotTransactions().size() : 0);
+            if (rs.getLotTransactions() != null && !rs.getLotTransactions().isEmpty()) {
+                lotTransactionCustomRepo.processSaveAll(connection, context, rs.getLotTransactions());
+            } else {
+                log.warn("---> [GR][SAVE-OPT][6b2] lot_transaction: EMPTY → không có biến động lô nào được ghi nhận!");
+            }
 
             // Luu di lieu Tai khoan
+            log.info("---> [GR][SAVE-OPT][6c] inv_accounting: save {} records", rs.getInvAccountings() != null ? rs.getInvAccountings().size() : 0);
             invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
 
             // Tong tien
@@ -348,16 +604,26 @@ public class GRCalculationHandler
             header.setTotalAmount(totalAmount);
 
             // Luu du lieu Phieu
+            log.info("---> [GR][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
+                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {
-            // Cap nhap lai Lot cho Giao dich
-            invTransactionCustomRepo.processUpdateByLot(connection, context, rs.getInvTransactions());
+            // Cap nhap lai Lot cho Giao dich (approve manual)
+            log.info("---> [GR][SAVE-OPT][6b] inv_transaction: UPDATE lot_id cho {} records (approve manual)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
+            if (workflowStatus != null) {
+                invTransactionCustomRepo.processUpdateByLot(connection, context, rs.getInvTransactions(), workflowStatus);
+            } else {
+                invTransactionCustomRepo.processUpdateByLot(connection, context, rs.getInvTransactions());
+            }
 
             // Cap nhap trang thai Phieu
+            log.info("---> [GR][SAVE-OPT][6c] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
-        // Luu du lieu ghi nhan So luong
+        // Luu du lieu ghi nhan So luong (sync ref_usage sang PO)
+        log.info("---> [GR][SAVE-OPT][6e] processQuantityGRPO() → sync ref_usage sang PO | {} transactions", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
+        // tạm ẩn để test các phần khác trước
         processQuantityGRPO(context, header, rs.getInvTransactions());
     }
 

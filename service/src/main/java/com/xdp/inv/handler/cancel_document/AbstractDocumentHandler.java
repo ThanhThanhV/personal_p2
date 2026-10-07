@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.cancel_document;
 
+/**
+ * LUONG HUY CHUNG TU V1 DA DUOC VO HIEU HOA TOAN BO.
+ * HE THONG CHI SU DUNG LUONG HUY CHUNG TU PHIEN BAN 2.
+ *
+ *
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.dto.response.BasicInfoResponse;
 import com.xdp.inv.integration.IntegrationService;
@@ -39,8 +44,14 @@ import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+/**
+ * @deprecated Luồng hủy cũ tổng hợp dữ liệu theo code qua {@code BasicInfoResponse}
+ * và tự ghi/cập nhật snapshot. Dùng {@link com.xdp.inv.handler.cancel_document.process.AbstractDocumentHandlerV2}.
+ * /
 @Slf4j
+@Deprecated
 public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Autowired
@@ -96,6 +107,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Autowired
     protected IntegrationService integrationService;
+
+    @Autowired
+    protected AccountUsageValidator accountUsageValidator;
 
     @Autowired
     protected PoReceivingBalanceService poReceivingBalanceService;
@@ -190,6 +204,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             Optional.ofNullable(headerDTO.getTransCode()).ifPresent(transCodes::add);
         });
 
+        log.info("---> CancelDocument.create() ---> Start | type={} companyId={} action={} " +
+                        "sourceHeaderIds={} sourceHeaderCodes={}",
+                getType(), context.getCompanyId(), action, ids, codes);
+
         List<InvTransactionDTO> transactions = getInvTransactionService().getListDTOByHeaderIds(context, ids);
 
         if (ObjectUtils.isEmpty(transactions)) {
@@ -200,7 +218,17 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
         DocumentResult result = processBuild(context, headerDTOs, resp);
 
-        saveAll(result);
+        log.info("---> CancelDocument.create() ---> Built | type={} companyId={} cancelHeaders={} " +
+                        "cancelTransactions={} accountings={} lotTransactions={}",
+                getType(), context.getCompanyId(), result.getHeaders().size(),
+                result.getTransactions().size(), result.getAccountings().size(),
+                result.getLotTransactions().size());
+
+        saveAll(context, result);
+        log.info("---> CancelDocument.create() ---> Saved | type={} companyId={} cancelHeaderIds={} cancelHeaderCodes={}",
+                getType(), context.getCompanyId(),
+                result.getHeaders().stream().map(InvHeader::getId).toList(),
+                result.getHeaders().stream().map(InvHeader::getCode).toList());
     }
 
     protected void validateIds(Set<Long> ids) {
@@ -382,7 +410,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.request_required);
         }
 
-        if(!"repost".equalsIgnoreCase(action)){
+        if (!"repost".equalsIgnoreCase(action)) {
             boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
                     context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
             );
@@ -423,14 +451,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 transactionDTOs.stream().collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
 
         // Thong tin tai khoan
-        Map<Long, List<AccountResponse>> accountGroupMap = getInvAccountingService()
-                .getAccountByTransactionIds(context, transactionIds)
-                .collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
+        Map<Long, List<AccountResponse>> accountGroupMap;
+        try (Stream<AccountResponse> stream = getInvAccountingService()
+                .getAccountByTransactionIds(context, transactionIds)) {
+            accountGroupMap = stream.collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
+        }
 
         // Thong tin giao dich Lo
-        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap = lotTransactionRepo
-                .findTransactionByLotCodes(context.getCompanyId(), lotCodes)
-                .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap;
+        try (Stream<LotTransactionDTO> stream = lotTransactionRepo
+                .findTransactionByLotCodes(context.getCompanyId(), lotCodes)) {
+            lotTransactionGroupMap = stream.collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        }
 
         // Thong tin ton kho
         Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()
@@ -540,6 +572,20 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .lotCodes(lotCodes)
                 .build();
 
+        log.info("---> CancelDocument.buildBasicInfoResponse() ---> type={} companyId={} " +
+                        "headerCount={} transactionCount={} lotTransactionCount={} itemCount={} " +
+                        "lotCount={} itemWarehouseCount={} itemSiteCount={}",
+                getType(), context.getCompanyId(), headerMap.size(), transactions.size(),
+                lotTransactionGroupHeaderMap.values().stream().mapToInt(List::size).sum(),
+                resp.getItemMap().size(), resp.getLotMasterMap().size(),
+                resp.getItemWarehouseMap().size(), resp.getItemSiteMap().size());
+
+        if (resp.getItemWarehouseMap().isEmpty() && !transactions.isEmpty()) {
+            log.warn("---> CancelDocument.buildBasicInfoResponse() ---> No active item warehouse loaded | " +
+                            "type={} companyId={} headerIds={} itemCodes={} siteCodes={} warehouseCodes={}",
+                    getType(), context.getCompanyId(), headerIds, itemCodes, siteCodes, warehouseCodes);
+        }
+
         // Load them thong tin can thiet
         buildBasicInfoResponse(context, resp);
 
@@ -602,8 +648,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         ItemWarehouseDTO itemWarehouseDTO = resp.getItemWarehouseMap().get(key);
 
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+            logMissingItemWarehouse(context, transaction, resp, key, "update-stock");
             throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
         }
+
+        logItemWarehouseLookup(context, transaction, itemWarehouseDTO, key, "update-stock");
 
         BigDecimal newAvailable = applyMovement(itemWarehouseDTO.getAvailable(), qty);
 
@@ -624,6 +673,63 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         return oldItemWarehouseDTO;
     }
 
+    protected <T extends BaseTransactionDTO> void logItemWarehouseLookup(
+            RequestContext context,
+            T transaction,
+            ItemWarehouseDTO itemWarehouse,
+            String lookupKey,
+            String phase
+    ) {
+        log.info("---> CancelDocument.itemWarehouseLookup() ---> phase={} type={} companyId={} " +
+                        "transactionId={} headerId={} itemId={} unitBase={} siteId={} warehouseId={} " +
+                        "locationId={} lookupKey={} itemWarehouseId={} available={} onHand={}",
+                phase, getType(), context.getCompanyId(), transaction.getId(), transaction.getHeaderId(),
+                transaction.getItemId(), transaction.getUnitBase(), transaction.getSiteId(),
+                transaction.getWarehouseId(), transaction.getLocationId(), lookupKey,
+                itemWarehouse.getId(), itemWarehouse.getAvailable(), itemWarehouse.getOnHand());
+    }
+
+    /**
+     * Log the complete inventory identity only on a failed lookup. This is kept in
+     * one place so GR and GI cancellation failures can be compared consistently
+     * in production without logging the whole inventory map.
+     * /
+    protected <T extends BaseTransactionDTO> void logMissingItemWarehouse(
+            RequestContext context,
+            T transaction,
+            BasicInfoResponse resp,
+            String lookupKey,
+            String phase
+    ) {
+        Map<String, ItemWarehouseDTO> itemWarehouseMap = Optional
+                .ofNullable(resp.getItemWarehouseMap())
+                .orElse(Collections.emptyMap());
+
+        List<String> candidates = itemWarehouseMap.values().stream()
+                .filter(Objects::nonNull)
+                .filter(iw -> Objects.equals(iw.getItemId(), transaction.getItemId()))
+                .filter(iw -> Objects.equals(iw.getSiteId(), transaction.getSiteId()))
+                .filter(iw -> Objects.equals(iw.getWarehouseId(), transaction.getWarehouseId()))
+                .limit(10)
+                .map(iw -> StringUtils.buildKey(
+                        iw.getUnit(), iw.getItemId(), iw.getSiteId(),
+                        iw.getWarehouseId(), iw.getLocationId()))
+                .toList();
+
+        log.warn("---> CancelDocument.itemWarehouseNotFound() ---> " +
+                        "phase={} companyId={} transactionType={} transactionId={} headerId={} headerCode={} " +
+                        "itemId={} itemCode={} unit={} unitBase={} siteId={} siteCode={} " +
+                        "warehouseId={} warehouseCode={} locationId={} locationCode={} " +
+                        "lookupKey={} loadedInventoryCount={} candidateKeys={}",
+                phase, context.getCompanyId(), getType(), transaction.getId(),
+                transaction.getHeaderId(), transaction.getHeaderCode(),
+                transaction.getItemId(), transaction.getItemCode(), transaction.getUnit(), transaction.getUnitBase(),
+                transaction.getSiteId(), transaction.getSiteCode(),
+                transaction.getWarehouseId(), transaction.getWarehouseCode(),
+                transaction.getLocationId(), transaction.getLocationCode(),
+                lookupKey, itemWarehouseMap.size(), candidates);
+    }
+
     protected BigDecimal applyMovement(
             BigDecimal current,
             BigDecimal qty
@@ -636,20 +742,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             InvTransactionDTO transaction,
             ItemDTO itemDTO
     ) {
-        String unitBase = itemDTO.getUnit();
-        transaction.setUnitBase(unitBase);
-
-        if (ObjectUtils.isEmpty(unitBase)) {
+        String currentBaseUnit = itemDTO.getUnit();
+        if (ObjectUtils.isEmpty(currentBaseUnit)) {
             throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
         }
-
-        if (Objects.equals(unitBase, transaction.getUnit())) {
-            return transaction.getQuantity();
-        }
-
-        return getItemExchangeService().convertQuantity(
-                context, transaction.getItemCode(), transaction.getUnit(), unitBase, transaction.getQuantity()
-        );
+        return resolveHistoricalBaseQuantity(context, transaction, currentBaseUnit);
     }
 
     protected BigDecimal getBaseQuantity(
@@ -663,15 +760,78 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.item_validate_not_found);
         }
 
-        String unitBase = itemDTO.getUnit();
-        if (ObjectUtils.isEmpty(unitBase)) {
+        String currentBaseUnit = itemDTO.getUnit();
+        if (ObjectUtils.isEmpty(currentBaseUnit)) {
             throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
         }
+        return resolveHistoricalBaseQuantity(context, tx, currentBaseUnit);
+    }
 
-        return Objects.equals(unitBase, tx.getUnit())
-                ? tx.getQuantity()
-                : getItemExchangeService().convertQuantity(context, tx.getItemCode(), tx.getUnit(), unitBase, tx.getQuantity()
-        );
+    /**
+     * Uu tien snapshot cua giao dich goc. Chi du lieu legacy thieu snapshot moi
+     * duoc phep quy doi lai theo cau hinh hien tai.
+     * /
+    protected BigDecimal resolveHistoricalBaseQuantity(
+            RequestContext context,
+            InvTransactionDTO transaction,
+            String currentBaseUnit
+    ) {
+        if (transaction.getQuantity() == null
+                || transaction.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ValidationCode.transaction_validate_quantity_not_positive);
+        }
+        if (transaction.getBaseQuantity() != null) {
+            if (transaction.getBaseQuantity().compareTo(BigDecimal.ZERO) <= 0
+                    || ObjectUtils.isEmpty(transaction.getUnitBase())) {
+                throw new BusinessException(ValidationCode.transaction_validate_not_blank_base_quantity);
+            }
+            validateLotMovementSnapshot(transaction, transaction.getBaseQuantity());
+            return transaction.getBaseQuantity();
+        }
+
+        String storedBaseUnit = ObjectUtils.isNotEmpty(transaction.getUnitBase())
+                ? transaction.getUnitBase() : currentBaseUnit;
+        transaction.setUnitBase(storedBaseUnit);
+        if (Objects.equals(storedBaseUnit, transaction.getUnit())) {
+            transaction.setBaseQuantity(transaction.getQuantity());
+            return transaction.getQuantity();
+        }
+
+        BigDecimal converted = getItemExchangeService().convertQuantity(
+                context,
+                transaction.getItemCode(),
+                transaction.getUnit(),
+                storedBaseUnit,
+                transaction.getQuantity());
+        validateLotMovementSnapshot(transaction, converted);
+        transaction.setBaseQuantity(converted);
+        log.warn("Cancel legacy transaction missing base snapshot; recalculated with current exchange: "
+                        + "companyId={}, transactionId={}, itemCode={}, quantity={}, unit={}, baseQuantity={}, baseUnit={}",
+                context.getCompanyId(), transaction.getId(), transaction.getItemCode(),
+                transaction.getQuantity(), transaction.getUnit(), converted, storedBaseUnit);
+        return converted;
+    }
+
+    private void validateLotMovementSnapshot(
+            InvTransactionDTO transaction,
+            BigDecimal baseQuantity
+    ) {
+        List<LotTransactionDTO> movements = Optional.ofNullable(
+                transaction.getLotTransactions()).orElse(List.of());
+        if (movements.isEmpty()) {
+            return;
+        }
+        BigDecimal movementQuantity = movements.stream()
+                .map(LotTransactionDTO::getQuantity)
+                .filter(Objects::nonNull)
+                .map(BigDecimal::abs)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (movementQuantity.compareTo(BigDecimal.ZERO) > 0
+                && movementQuantity.compareTo(baseQuantity.abs()) != 0) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_cancel_snapshot_mismatch,
+                    transaction.getId(), transaction.getRefId());
+        }
     }
 
     protected Map<String, TransactionTypeDTO> getTransactionTypeMap(
@@ -680,10 +840,13 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         return supportService.getTransactionTypeMap(context, transCodes);
     }
 
-    protected void saveAll(DocumentResult result) {
+    protected void saveAll(RequestContext context, DocumentResult result) {
         if (ObjectUtils.isEmpty(result)) {
             throw new BusinessException(ValidationCode.not_found_data_save);
         }
+
+        accountUsageValidator.validateEntities(
+                context, result.getAccountings(), "CancelDocument.create");
 
         invHeaderRepo.saveAll(result.getHeaders());
         invTransactionRepo.saveAll(result.getTransactions());
@@ -707,7 +870,20 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         DataSource dataSource = null;
         Connection connection = null;
         try {
+            log.info("---> CancelDocument.saveBatchAll() ---> Start | type={} companyId={} headerIds={} " +
+                            "itemSites={} itemSiteHistories={} itemWarehouses={} itemWarehouseHistories={} " +
+                            "lots={} lotHistories={}",
+                    getType(), context.getCompanyId(), headerIds,
+                    result.getItemSites().size(), result.getItemSiteHistories().size(),
+                    result.getItemWarehouses().size(), result.getItemWarehouseHistories().size(),
+                    result.getLotMasters().size(), result.getLotHistories().size());
+
             dataSource = getDataSource(context);
+            if (dataSource == null) {
+                log.error("---> CancelDocument.saveBatchAll() ---> Tenant datasource not found | " +
+                                "type={} companyId={} headerIds={}",
+                        getType(), context.getCompanyId(), headerIds);
+            }
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
@@ -736,9 +912,13 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             saveBatchOtherAll(context, headerIds, headers, result);
 
             connection.commit();
+            log.info("---> CancelDocument.saveBatchAll() ---> Commit success | type={} companyId={} headerIds={}",
+                    getType(), context.getCompanyId(), headerIds);
         } catch (Exception e) {
             success = false;
-            log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> CancelDocument.saveBatchAll() ---> Error before completion | type={} companyId={} " +
+                            "headerIds={} connectionCreated={} message={}",
+                    getType(), context.getCompanyId(), headerIds, connection != null, e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
@@ -746,7 +926,13 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             if (success) {
                 // Dong bo du lieu sang ERP-GL
                 headers.forEach(header -> {
+                    log.info("---> CancelDocument.syncCancelErpGL() ---> Start | type={} companyId={} " +
+                                    "headerId={} headerCode={}",
+                            getType(), context.getCompanyId(), header.getId(), header.getCode());
                     integrationService.syncCancelErpGL(context, header);
+                    log.info("---> CancelDocument.syncCancelErpGL() ---> Success | type={} companyId={} " +
+                                    "headerId={} headerCode={}",
+                            getType(), context.getCompanyId(), header.getId(), header.getCode());
                 });
             }
         }
@@ -803,4 +989,30 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         );
     }
 
+    /**
+     * Validate giao dịch không được có hóa đơn AP đã liên kết.
+     * Dùng chung cho GRDocumentHandler (hủy phiếu nhập) và GIDocumentHandler (hủy phiếu GI_RET).
+     * Key tra cứu: refHeaderCode + refId (ID giao dịch gốc bên GR).
+     * /
+    protected void validateTransactionInvoice(
+            int count,
+            InvTransactionDTO invTransactionDTO,
+            BasicInfoResponse resp
+    ) {
+        String refKey = StringUtils.buildMultiKey(
+                invTransactionDTO.getRefHeaderCode(),
+                invTransactionDTO.getRefId()
+        );
+
+        ApInvoiceTransactionDTO apInvoice = resp.getApInvoiceTransactionMap().get(refKey);
+        if (ObjectUtils.isNotEmpty(apInvoice)) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_has_invoice_ap,
+                    count, refKey
+            );
+        }
+    }
+
 }
+
+ */

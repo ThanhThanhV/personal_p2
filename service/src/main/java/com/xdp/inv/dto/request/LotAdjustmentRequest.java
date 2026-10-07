@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
+
 /**
  * Request DTO cho việc điều chỉnh số lượng lot
  */
@@ -25,7 +27,7 @@ public class LotAdjustmentRequest {
      * Số lượng điều chỉnh (dương = tăng, âm = giảm)
      */
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     /**
      * Lý do điều chỉnh

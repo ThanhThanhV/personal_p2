@@ -85,74 +85,76 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
-        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, dto.getInvHeaderId());
-        preparedStatement.setObject(10, dto.getInvTransactionId());
-        preparedStatement.setObject(11, dto.getLotId());
-        preparedStatement.setObject(12, dto.getItemId());
-        preparedStatement.setObject(13, dto.getSiteId());
-        preparedStatement.setObject(14, dto.getWarehouseId());
-        preparedStatement.setObject(15, dto.getLocationId());
-        preparedStatement.setObject(16, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(17, DateUtils.toTimestamp(dto.getTransDate()));
-        preparedStatement.setObject(18, DbSanitizer.clean(dto.getTransCode()));
-        preparedStatement.setObject(19, DbSanitizer.clean(dto.getTransType()));
-        preparedStatement.setObject(20, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
-        preparedStatement.setObject(21, DbSanitizer.clean(dto.getAction()));
-        preparedStatement.setObject(22, DbSanitizer.clean(dto.getCommand()));
-        preparedStatement.setObject(23, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(24, DbSanitizer.clean(dto.getDescription()));
-        preparedStatement.setObject(25, dto.getParentId());
-        preparedStatement.setObject(26, DbSanitizer.clean(dto.getParentType()));
-        preparedStatement.setObject(27, dto.getQuantity());
-        preparedStatement.setObject(28, dto.getAvailable());
-        preparedStatement.setObject(29, DbSanitizer.clean(dto.getTransactionRef()));
-        preparedStatement.setObject(30, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(31, dto.getUnitCost());
-        preparedStatement.setObject(32, dto.getTotalAmount());
-        preparedStatement.setObject(33, toJson(dto.getOldData()));
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getCompanyId(),
+                Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()),
+                0,
+                dto.getId(),
+                dto.getInvHeaderId(),
+                dto.getInvTransactionId(),
+                dto.getLotId(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId(),
+                DbSanitizer.clean(dto.getLocationType()),
+                DateUtils.toTimestamp(dto.getTransDate()),
+                DbSanitizer.clean(dto.getTransCode()),
+                DbSanitizer.clean(dto.getTransType()),
+                Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()),
+                DbSanitizer.clean(dto.getAction()),
+                DbSanitizer.clean(dto.getCommand()),
+                DbSanitizer.clean(dto.getType()),
+                DbSanitizer.clean(dto.getDescription()),
+                dto.getParentId(),
+                DbSanitizer.clean(dto.getParentType()),
+                dto.getQuantity(),
+                dto.getAvailable(),
+                DbSanitizer.clean(dto.getTransactionRef()),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getUnitCost(),
+                dto.getTotalAmount(),
+                toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotHistoryDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getInvHeaderId());
-        preparedStatement.setObject(6, dto.getInvTransactionId());
-        preparedStatement.setObject(7, dto.getLotId());
-        preparedStatement.setObject(8, dto.getItemId());
-        preparedStatement.setObject(9, dto.getSiteId());
-        preparedStatement.setObject(10, dto.getWarehouseId());
-        preparedStatement.setObject(11, dto.getLocationId());
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(13, DateUtils.toTimestamp(dto.getTransDate()));
-        preparedStatement.setObject(14, DbSanitizer.clean(dto.getTransCode()));
-        preparedStatement.setObject(15, DbSanitizer.clean(dto.getTransType()));
-        preparedStatement.setObject(16, DbSanitizer.clean(dto.getAction()));
-        preparedStatement.setObject(17, DbSanitizer.clean(dto.getCommand()));
-        preparedStatement.setObject(18, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(19, DbSanitizer.clean(dto.getDescription()));
-        preparedStatement.setObject(20, dto.getParentId());
-        preparedStatement.setObject(21, DbSanitizer.clean(dto.getParentType()));
-        preparedStatement.setObject(22, dto.getQuantity());
-        preparedStatement.setObject(23, dto.getAvailable());
-        preparedStatement.setObject(24, DbSanitizer.clean(dto.getTransactionRef()));
-        preparedStatement.setObject(25, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(26, dto.getUnitCost());
-        preparedStatement.setObject(27, dto.getTotalAmount());
-        preparedStatement.setObject(28, toJson(dto.getOldData()));
-        preparedStatement.setObject(29, context.getCompanyId());
-        preparedStatement.setObject(30, dto.getId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                dto.getInvHeaderId(),
+                dto.getInvTransactionId(),
+                dto.getLotId(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId(),
+                DbSanitizer.clean(dto.getLocationType()),
+                DateUtils.toTimestamp(dto.getTransDate()),
+                DbSanitizer.clean(dto.getTransCode()),
+                DbSanitizer.clean(dto.getTransType()),
+                DbSanitizer.clean(dto.getAction()),
+                DbSanitizer.clean(dto.getCommand()),
+                DbSanitizer.clean(dto.getType()),
+                DbSanitizer.clean(dto.getDescription()),
+                dto.getParentId(),
+                DbSanitizer.clean(dto.getParentType()),
+                dto.getQuantity(),
+                dto.getAvailable(),
+                DbSanitizer.clean(dto.getTransactionRef()),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getUnitCost(),
+                dto.getTotalAmount(),
+                toJson(dto.getOldData()),
+                context.getCompanyId(),
+                dto.getId());
     }
 
 }

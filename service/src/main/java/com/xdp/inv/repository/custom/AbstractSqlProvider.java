@@ -40,7 +40,9 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            return tenantManager.getCurrentDataSource();
+            // Dung cung RoutingDataSource voi Spring de JDBC tham gia transaction dang luu phieu.
+            // Lay pool truc tiep se mo connection khac, khong thay dong chua commit va co the ghi ngoai transaction.
+            return tenantManager.getMultiTenantDataSource();
         } catch (Exception e) {
             log.error("---> AbstractSqlProvider.getDataSource() ---> Error: {}", e.getMessage(), e);
         }
@@ -93,8 +95,7 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
     }
 
     protected void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
+        JdbcParameterBinder.bind(ps, context.getCompanyId(), id);
     }
 
     protected String toJson(Object value) throws SQLException {

@@ -17,17 +17,20 @@ dependencies {
     implementation "com.xdp:user-share"
     implementation "com.xdp:workflow-sdk"
     // Lib Business
+    implementation "com.xdp:mrp-sdk"
     implementation "com.xdp:scm-po-sdk"
     implementation "com.xdp:scm-so-sdk"
     implementation "com.xdp:scm-invoice-sdk"
-    implementation "com.xdp.erp:accounting-share-v2"
+    implementation("com.xdp.erp:accounting-share-v2") {
+        exclude group: 'org.hibernate', module: 'hibernate-envers'
+    }
     //
     implementation project(":sdk")
     implementation project(":report")
 
     // Spring Boot
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-    implementation 'org.springframework.boot:spring-boot-starter-webflux'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
     // implementation 'org.springframework.boot:spring-boot-starter-quartz'
     implementation "org.springframework.boot:spring-boot-kafka"
     implementation 'org.springframework.kafka:spring-kafka'
@@ -36,40 +39,39 @@ dependencies {
     implementation "org.apache.httpcomponents.client5:httpclient5"
 
     // Hibernate Types
-    implementation "io.hypersistence:hypersistence-utils-hibernate-71"
+    implementation "io.hypersistence:hypersistence-utils-hibernate-73"
 
     implementation "org.hibernate.orm:hibernate-envers"
 
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
-    // OpenTelemetry for both JVM and Native
-//    implementation "io.opentelemetry:opentelemetry-api:${opentelemetryVersion}"
-//    implementation "io.opentelemetry:opentelemetry-sdk:${opentelemetryVersion}"
-//    implementation "io.opentelemetry:opentelemetry-exporter-otlp:${opentelemetryVersion}"
-//    // implementation 'io.opentelemetry:opentelemetry-semconv:1.32.0-alpha'
-//    implementation "io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:${opentelemetryVersion}"
-//    implementation "io.opentelemetry:opentelemetry-exporter-jaeger:${opentelemetryVersion}"
-//
-//    // Spring Boot 3.x OTel Instrumentation
-//    implementation "io.micrometer:micrometer-tracing-bridge-otel:${micrometerVersion}"
-
     // JDBC
     runtimeOnly 'org.postgresql:postgresql'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-data-jpa-test'
+    testRuntimeOnly 'com.h2database:h2'
 }
 
 tasks.withType(JavaCompile) {
     options.compilerArgs << "-parameters"
 }
 
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-configurations {
-    implementation {
-        exclude group: 'org.apache.logging.log4j'
-    }
+configurations.configureEach {
+    exclude group: 'org.springframework.boot', module: 'spring-boot-starter-webflux'
+    exclude group: 'org.springframework.boot', module: 'spring-boot-starter-reactor-netty'
+    exclude group: 'org.springframework', module: 'spring-webflux'
+    exclude group: 'org.springframework.boot', module: 'spring-boot-starter-undertow'
+    exclude group: 'io.undertow'
+    exclude group: 'org.jboss.xnio'
 }
 
 bootBuildImage {

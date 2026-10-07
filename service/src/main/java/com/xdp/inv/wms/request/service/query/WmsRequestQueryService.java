@@ -1,0 +1,59 @@
+package com.xdp.inv.wms.request.service.query;
+
+import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
+import com.xdp.inv.wms.request.dto.WmsRequestSearch;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class WmsRequestQueryService {
+
+    private final WmsRequestHeaderRepo requestHeaderRepo;
+
+    @Transactional(readOnly = true)
+    public Page<WmsRequestHeaderDTO> search(
+            RequestContext context, WmsRequestSearch search, Pageable pageable) {
+        WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
+        Page<WmsRequestHeaderProjection> page = criteria.getSafeStatusWork() == -1
+                ? requestHeaderRepo.searchAll(context.getCompanyId(), context.getRequester(),
+                criteria.getSafeKeyword(), criteria.getTypes(), criteria.getResolvedModesSet(),
+                criteria.getStatuses(), criteria.getFromDate(), criteria.getToDate(), pageable)
+                : requestHeaderRepo.searchWithTask(context.getCompanyId(), context.getRequester(),
+                criteria.getSafeKeyword(), criteria.getTypes(), criteria.getResolvedModesSet(),
+                criteria.getStatuses(), criteria.getSafeStatusWork(),
+                criteria.getFromDate(), criteria.getToDate(), pageable);
+        return page.map(WmsRequestHeaderProjection::toDTO);
+    }
+
+    @Transactional(readOnly = true)
+    public TaskCountResponse count(RequestContext context, String type) {
+        Set<String> types = StringUtils.isNotEmpty(type) ? Set.of(type.trim()) : Set.of("#");
+        return requestHeaderRepo.countTaskSummary(
+                context.getCompanyId(), context.getRequester(), types);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WmsRequestHeaderDTO> export(RequestContext context, WmsRequestSearch search) {
+        WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
+        List<WmsRequestHeaderProjection> rows = criteria.getSafeStatusWork() == -1
+                ? requestHeaderRepo.searchAll(context.getCompanyId(), context.getRequester(),
+                criteria.getSafeKeyword(), criteria.getTypes(), criteria.getResolvedModesSet(),
+                criteria.getStatuses())
+                : requestHeaderRepo.searchWithTask(context.getCompanyId(), context.getRequester(),
+                criteria.getSafeKeyword(), criteria.getTypes(), criteria.getResolvedModesSet(),
+                criteria.getStatuses(), criteria.getSafeStatusWork());
+        return rows.stream().map(WmsRequestHeaderProjection::toDTO).toList();
+    }
+}

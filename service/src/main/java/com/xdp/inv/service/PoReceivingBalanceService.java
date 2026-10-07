@@ -18,6 +18,7 @@ import com.xdp.scm_po.sdk.dto.PoGrInvUsageDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -33,6 +34,7 @@ import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class PoReceivingBalanceService {
 
@@ -59,9 +61,20 @@ public class PoReceivingBalanceService {
             return;
         }
 
+        long totalStartedAt = System.nanoTime();
         // Lay snapshot moi nhat tu PO
+        long poApiStartedAt = System.nanoTime();
+        log.info("[PERF][PO_BALANCE] PO_API getPoGrInvUsages START | companyId={} | codeCount={}",
+                context.getCompanyId(), grHeaderCodes.size());
         List<PoGrInvUsageDTO> usageDTOs = sharedRefUsagePoAPI.getPoGrInvUsages(context, grHeaderCodes);
+        logPerformance("PO_API getPoGrInvUsages", poApiStartedAt,
+                "companyId=" + context.getCompanyId() + ", codeCount=" + grHeaderCodes.size()
+                        + ", resultCount=" + sizeOf(usageDTOs));
+
         processUsageDTOs(context, usageDTOs);
+        logPerformance("syncFromGrHeaderCodes TOTAL", totalStartedAt,
+                "companyId=" + context.getCompanyId() + ", codeCount=" + grHeaderCodes.size()
+                        + ", usageCount=" + sizeOf(usageDTOs));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -70,6 +83,7 @@ public class PoReceivingBalanceService {
             return;
         }
 
+        long totalStartedAt = System.nanoTime();
         String sql = """
                 SELECT pt.id AS po_transaction_id, ph.code AS po_header_code,
                        pt.item_id AS po_item_id, pt.site_id AS po_site_id,
@@ -92,6 +106,7 @@ public class PoReceivingBalanceService {
                 WHERE pt.company_id = :companyId AND pt.id IN (:poTxIds)
                 """.formatted(poSchema);
 
+        long poQueryStartedAt = System.nanoTime();
         List<PoGrInvUsageDTO> usageDTOs = jdbcTemplate.query(sql,
                 Map.of("companyId", context.getCompanyId(), "poTxIds", poTransactionIds),
                 (rs, rowNum) -> PoGrInvUsageDTO.builder()
@@ -105,7 +120,14 @@ public class PoReceivingBalanceService {
                         .grQuantity(rs.getBigDecimal("gr_quantity"))
                         .invQuantity(rs.getBigDecimal("inv_quantity"))
                         .build());
+        logPerformance("PO_DB load usages by transaction ids", poQueryStartedAt,
+                "companyId=" + context.getCompanyId() + ", transactionCount=" + poTransactionIds.size()
+                        + ", resultCount=" + sizeOf(usageDTOs));
+
         processUsageDTOs(context, usageDTOs);
+        logPerformance("syncFromPoTransactionIds TOTAL", totalStartedAt,
+                "companyId=" + context.getCompanyId() + ", transactionCount=" + poTransactionIds.size()
+                        + ", usageCount=" + sizeOf(usageDTOs));
     }
 
     private void processUsageDTOs(RequestContext context, List<PoGrInvUsageDTO> usageDTOs) {
@@ -113,6 +135,7 @@ public class PoReceivingBalanceService {
             return;
         }
 
+        long totalStartedAt = System.nanoTime();
         Long cid = context.getCompanyId();
 
         Set<Long> siteIds = new HashSet<>();
@@ -132,23 +155,50 @@ public class PoReceivingBalanceService {
         }
 
         // Load du lieu cu
+        long stageStartedAt = System.nanoTime();
         Map<Long, PoReceivingBalance> oldBalanceMap = loadBalanceMap(cid, poTransactionIds);
+        logPerformance("DB load PoReceivingBalance", stageStartedAt,
+                "companyId=" + cid + ", transactionCount=" + poTransactionIds.size()
+                        + ", resultCount=" + oldBalanceMap.size());
 
+        stageStartedAt = System.nanoTime();
+        log.info("[PERF][PO_BALANCE] MD_API load sites START | companyId={} | idCount={}", cid, siteIds.size());
         Map<Long, SiteDTO> siteDTOMap = siteClient.getMapByID(context, siteIds);
+        logPerformance("MD_API load sites", stageStartedAt,
+                "companyId=" + cid + ", idCount=" + siteIds.size() + ", resultCount=" + siteDTOMap.size());
+
+        stageStartedAt = System.nanoTime();
+        log.info("[PERF][PO_BALANCE] MD_API load warehouses START | companyId={} | idCount={}", cid, warehouseIds.size());
         Map<Long, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByID(context, warehouseIds);
+        logPerformance("MD_API load warehouses", stageStartedAt,
+                "companyId=" + cid + ", idCount=" + warehouseIds.size() + ", resultCount=" + warehouseDTOMap.size());
+
+        stageStartedAt = System.nanoTime();
+        log.info("[PERF][PO_BALANCE] MD_API load items START | companyId={} | idCount={}", cid, itemIds.size());
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
+        logPerformance("MD_API load items", stageStartedAt,
+                "companyId=" + cid + ", idCount=" + itemIds.size() + ", resultCount=" + itemDTOMap.size());
 
         // Load ton kho
+        stageStartedAt = System.nanoTime();
         Map<String, ItemWarehouse> itemWarehouseMap =
                 itemWarehouseService.getItemWarehouseByIdsMap(cid, itemIds, warehouseIds, siteIds);
+        logPerformance("DB load ItemWarehouse", stageStartedAt,
+                "companyId=" + cid + ", itemCount=" + itemIds.size() + ", warehouseCount=" + warehouseIds.size()
+                        + ", siteCount=" + siteIds.size() + ", resultCount=" + itemWarehouseMap.size());
 
         if (ObjectUtils.isEmpty(itemWarehouseMap)) {
+            logPerformance("processUsageDTOs TOTAL - no ItemWarehouse", totalStartedAt,
+                    "companyId=" + cid + ", usageCount=" + usageDTOs.size());
             return;
         }
 
         List<PoReceivingBalance> balances = new ArrayList<>();
         Map<String, ItemWarehouse> updatedWarehouseMap = new HashMap<>();
+        long conversionElapsedNanos = 0L;
+        int conversionCount = 0;
 
+        stageStartedAt = System.nanoTime();
         for (PoGrInvUsageDTO dto : usageDTOs) {
             if (dto.getPoTransactionId() == null) {
                 continue;
@@ -167,7 +217,10 @@ public class PoReceivingBalanceService {
             BigDecimal oldQuantity = oldBalance != null ? MapUtils.safe(oldBalance.getQuantity()) : BigDecimal.ZERO;
 
             // PO tu PO service la quantity/unit goc => quy doi ve item.unit
+            long conversionStartedAt = System.nanoTime();
             BigDecimal poQuantity = convertPoQuantity(context, dto, item);
+            conversionElapsedNanos += System.nanoTime() - conversionStartedAt;
+            conversionCount++;
 
             // GR/INV tu PO service da la so da quy doi
             BigDecimal grQuantity = MapUtils.safe((dto.getGrQuantity()));
@@ -195,14 +248,42 @@ public class PoReceivingBalanceService {
                 );
             }
         }
+        logPerformance("PROCESS build balances", stageStartedAt,
+                "companyId=" + cid + ", usageCount=" + usageDTOs.size() + ", balanceCount=" + balances.size()
+                        + ", warehouseUpdateCount=" + updatedWarehouseMap.size());
+        log.info("[PERF][PO_BALANCE] UNIT_CONVERSION aggregate | companyId={} | count={} | elapsedMs={} | elapsedSeconds={}",
+                cid, conversionCount,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(conversionElapsedNanos),
+                conversionElapsedNanos / 1_000_000_000.0);
 
         if (ObjectUtils.isNotEmpty(balances)) {
+            stageStartedAt = System.nanoTime();
             poReceivingBalanceRepo.saveAll(balances);
+            logPerformance("DB save PoReceivingBalance", stageStartedAt,
+                    "companyId=" + cid + ", recordCount=" + balances.size());
         }
 
         if (ObjectUtils.isNotEmpty(updatedWarehouseMap)) {
+            stageStartedAt = System.nanoTime();
             itemWarehouseRepo.saveAll(updatedWarehouseMap.values());
+            logPerformance("DB save ItemWarehouse", stageStartedAt,
+                    "companyId=" + cid + ", recordCount=" + updatedWarehouseMap.size());
         }
+        logPerformance("processUsageDTOs TOTAL", totalStartedAt,
+                "companyId=" + cid + ", usageCount=" + usageDTOs.size());
+    }
+
+    private void logPerformance(String stage, long startedAt, String details) {
+        long elapsedNanos = System.nanoTime() - startedAt;
+        log.info("[PERF][PO_BALANCE] {} | {} | elapsedMs={} | elapsedSeconds={}",
+                stage,
+                details,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(elapsedNanos),
+                elapsedNanos / 1_000_000_000.0);
+    }
+
+    private int sizeOf(Collection<?> values) {
+        return values == null ? 0 : values.size();
     }
 
     private Map<Long, PoReceivingBalance> loadBalanceMap(
@@ -263,8 +344,8 @@ public class PoReceivingBalanceService {
         BigDecimal converted = itemExchangeService.convertQuantity(
                 context,
                 item.getCode(),
-                item.getUnit(),
                 dto.getPoUnit(),
+                item.getUnit(),
                 quantity
         );
 

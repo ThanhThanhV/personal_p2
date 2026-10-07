@@ -62,21 +62,21 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     String unit;
 
     // PO sau quy sau khi quy doi item.unit
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 38, scale = 6)
     BigDecimal poQuantity;
 
     // GR da duoc quy doi
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 38, scale = 6)
     BigDecimal grQuantity;
 
     // INV-GR da quy doi
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 38, scale = 6)
     BigDecimal invQuantity;
 
     // So PO con treo o kho theo cong thuc hien tai
     // Vi sao khong dung grQuantity de tinh, vi invQuantity co the dung =< grQuantity, neu dung grQuantity se bi lech so
     // balanceQuantity = poQuantity - invQuantity
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 38, scale = 6)
     BigDecimal quantity;
 
     /*@JsonFormat(

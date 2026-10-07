@@ -7,6 +7,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -62,6 +63,12 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long itemId;
 
+    /**
+     * Lô nguồn được giữ cho nghiệp vụ có quản lý lot, hiện dùng cho REQ-TRANSFER/TRANSFER.
+     * REQ-GI cũ có thể để trống vì allocation được tách theo tồn kho và picking.
+     */
+    Long lotId;
+
     // SO / GI / TRANSFER ...
     @Column(name = "type", nullable = false, length = 20)
     String type;
@@ -75,16 +82,16 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     Long transactionId;
 
     // So luong giu ban dau
-    @Column(name = "reserved_quantity", nullable = false)
+    @Column(name = "reserved_quantity", nullable = false, precision = 38, scale = 6)
     BigDecimal reservedQuantity;
 
     // So luong da su dung
-    @Column(name = "executed_quantity", nullable = false)
+    @Column(name = "executed_quantity", nullable = false, precision = 38, scale = 6)
     @Builder.Default
     BigDecimal executedQuantity = BigDecimal.ZERO;
 
     // So luong con lai
-    @Column(name = "remaining_quantity", nullable = false)
+    @Column(name = "remaining_quantity", nullable = false, precision = 38, scale = 6)
     BigDecimal remainingQuantity;
 
     // HOLD / CONFIRMED / RELEASED
@@ -144,6 +151,80 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 quantity,
                 ApplicationConstants.AllocationState.HOLD.name()
         );
+    }
+
+    public static ItemWarehouseAllocation ofRequestGI(
+            RequestContext context,
+            ItemWarehouse stock,
+            WmsRequestLine line,
+            BigDecimal quantity
+    ) {
+        return base(
+                context,
+                stock.getId(),
+                line.getItemId(),
+                line.getWarehouseId(),
+                stock.getLocationId(),
+                stock.getLocationType(),
+                line.getSiteId(),
+                ApplicationConstants.AllocationType.REQ_GI.getValue(),
+                line.getHeaderId(),
+                line.getId(),
+                quantity,
+                ApplicationConstants.AllocationState.HOLD.name()
+        );
+    }
+
+    /** Giữ tồn nguồn cho một dòng yêu cầu điều chuyển. */
+    public static ItemWarehouseAllocation ofRequestTransfer(
+            RequestContext context,
+            ItemWarehouse stock,
+            WmsRequestLine line,
+            BigDecimal quantity
+    ) {
+        ItemWarehouseAllocation allocation = base(
+                context,
+                stock.getId(),
+                line.getItemId(),
+                line.getWarehouseId(),
+                line.getLocationId(),
+                stock.getLocationType(),
+                line.getSiteId(),
+                ApplicationConstants.AllocationType.REQ_TRANSFER.getValue(),
+                line.getHeaderId(),
+                line.getId(),
+                quantity,
+                ApplicationConstants.AllocationState.HOLD.name()
+        );
+        allocation.setLotId(line.getLotId());
+        return allocation;
+    }
+
+    /** Chuyển quyền giữ từ REQ-TRANSFER sang vế nguồn của chứng từ TRANSFER V2. */
+    public static ItemWarehouseAllocation ofTransfer(
+            RequestContext context,
+            ItemWarehouseAllocation parent,
+            InvHeader header,
+            LotTransaction source,
+            BigDecimal quantity
+    ) {
+        ItemWarehouseAllocation allocation = base(
+                context,
+                parent.getItemWarehouseId(),
+                source.getItemId(),
+                source.getWarehouseId(),
+                source.getLocationId(),
+                source.getLocationType(),
+                source.getSiteId(),
+                ApplicationConstants.AllocationType.TRANSFER.getValue(),
+                header.getId(),
+                source.getId(),
+                quantity,
+                ApplicationConstants.AllocationState.HOLD.name()
+        );
+        allocation.setLotId(source.getLotId());
+        allocation.setRefId(parent.getId());
+        return allocation;
     }
 
     public static ItemWarehouseAllocation ofSO(

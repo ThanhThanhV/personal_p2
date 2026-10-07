@@ -128,36 +128,62 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
 
         // Mo ta
         data.put("description", header.getDescription());
+
+        // Location path name cho Header tu dong dau tien
+        List<InvTransactionDTO> transactions = getTransactions(header);
+        if (ObjectUtils.isNotEmpty(transactions)) {
+            InvTransactionDTO firstTrans = transactions.get(0);
+            if (ObjectUtils.isNotEmpty(firstTrans.getLocationCode())) {
+                WarehouseResponse warehouseResponse = safeGet(response.getWarehousePathMap(), firstTrans.getLocationCode(), () -> null);
+                if (warehouseResponse != null && ObjectUtils.isNotEmpty(warehouseResponse.getPathName())) {
+                    data.put("siteAddress", warehouseResponse.getPathName());
+                    data.put("location", warehouseResponse.getPathName());
+                    data.put("locationPathName", warehouseResponse.getPathName());
+                }
+            }
+        }
     }
 
     @Override
     protected void bindInfoBusinessTransaction(RequestContext context, Map<String, Object> data, InvHeaderDTO header, InvTransactionDTO transaction, ExportResponse<InvHeaderDTO> response) {
         // Tai khoan ghi no
-        AccountRefDTO debitDTO = safeGet(response.getAccountDTOMap(), transaction.getDebit(), AccountRefDTO::new);
+        AccountRefDTO debitDTO = safeGet(response.getAccountDTOMap(), transaction.getDebit(), () -> null);
         data.put("accountDebitNo", transaction.getDebit());
-        data.put("accountDebitName", debitDTO != null ? String.format("%s - %s", debitDTO.getAccountCode(), debitDTO.getAccountName()) : null);
+        data.put("accountDebitName", debitDTO != null && ObjectUtils.isNotEmpty(debitDTO.getAccountName())
+                ? String.format("%s - %s", debitDTO.getAccountCode(), debitDTO.getAccountName())
+                : (debitDTO != null ? debitDTO.getAccountCode() : null));
 
         // Tai khoan ghi co
-        AccountRefDTO creditDTO = safeGet(response.getAccountDTOMap(), transaction.getCredit(), AccountRefDTO::new);
+        AccountRefDTO creditDTO = safeGet(response.getAccountDTOMap(), transaction.getCredit(), () -> null);
         data.put("accountCreditNo", transaction.getCredit());
-        data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
+        data.put("accountCreditName", creditDTO != null && ObjectUtils.isNotEmpty(creditDTO.getAccountName())
+                ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName())
+                : (creditDTO != null ? creditDTO.getAccountCode() : null));
 
         // Tham chieu
-        GrTransactionDTO grTransactionDTO = safeGet(response.getGrTransactionDTOMap(), transaction.getRefId(), GrTransactionDTO::new);
-        data.put("refQuantity", grTransactionDTO.getQuantity());
+        GrTransactionDTO grTransactionDTO = safeGet(
+                response.getGrTransactionDTOMap(),
+                transaction.getRefId(),
+                () -> null
+        );
+        data.put("refQuantity", grTransactionDTO != null ? grTransactionDTO.getQuantity() : null);
 
         String locationCode = transaction.getLocationCode();
         data.put("locationCode", locationCode);
 
-        WarehouseResponse warehouseResponse = response.getWarehousePathMap().get(locationCode);
+        WarehouseResponse warehouseResponse = safeGet(
+                response.getWarehousePathMap(),
+                locationCode,
+                () -> null
+        );
         data.put("locationPathCode", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathCode() : StringUtils.EMPTY);
         data.put("locationPathName", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathName() : StringUtils.EMPTY);
 
         // Don gia
-        data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
+        data.put("unitCost", transaction.getUnitCost());
 
         // Thanh tien
-        data.put("totalAmount", MoneyUtils.format(transaction.getTotalAmount()));
+        data.put("totalAmount", transaction.getTotalAmount());
 
         // Mo ta
         data.put("description", transaction.getDescription());
@@ -169,10 +195,10 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         response.setAccountDTOMap(executeErpMdService.getAccountByMap(context, idCollector.getAccountCodes()));
 
         // WAREHOUSE
-        response.setWarehousePathMap(referenceLoader.getWarehousePathMap(context, idCollector));
+        response.setWarehousePathMap(getWarehousePathMap(context, idCollector));
 
         // REF TRANSACTION GR-PO
-        response.setGrTransactionDTOMap(referenceLoader.getGrTransactionMap(context, idCollector));
+        response.setGrTransactionDTOMap(getGrTransactionMap(context, idCollector));
     }
 
 }

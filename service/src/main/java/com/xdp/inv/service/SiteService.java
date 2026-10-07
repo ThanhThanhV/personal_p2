@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.BaseResponse;
+import com.xdp.inv.mobile.dto.response.SiteMobileResponse;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
@@ -10,7 +11,6 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
@@ -24,9 +24,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -75,8 +78,7 @@ public class SiteService {
 
         Site site = Site.of(context, dto);
 
-        // Xu ly cau hinh kho
-        normalizeWarehouseConfig(site);
+        removeLegacyWarehouseConfig(site);
 
         Site saveSite = repo.save(site);
         // Luu du lieu Thanh vien tham gia
@@ -96,8 +98,7 @@ public class SiteService {
         validate(request);
         site.update(context, request);
 
-        // Xu ly cau hinh kho
-        normalizeWarehouseConfig(site);
+        removeLegacyWarehouseConfig(site);
 
         Site updatedSite = repo.save(site);
         // Luu du lieu Thanh vien tham gia
@@ -203,7 +204,10 @@ public class SiteService {
             return results;
         }
 
-        List<SiteDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
+        List<SiteDTO> missDTOs;
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds))) {
+            missDTOs = stream.toList();
+        }
         siteClient.putCache(context, missDTOs);
         results.addAll(missDTOs);
         return results;
@@ -211,12 +215,81 @@ public class SiteService {
 
     @Transactional(readOnly = true)
     public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
-        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyList();
+        }
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, SiteDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            return stream.collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<SiteDTO> findByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, SiteDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (existing, replacement) -> existing));
+        }
     }
 
     @Transactional(readOnly = true)
     public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), search.isPermission(), pageable);
+    }
+
+    /**
+     * Tìm kiếm site (nhà máy/chi nhánh) phân trang theo mảng mã site (keyWord/codes/siteCodes) hoặc mảng IDs.
+     * <p>
+     * Contract & Filter Rules:
+     * - IDs hợp lệ: id != null && id > 0 (tự động loại bỏ sentinel -1L hoặc <= 0 nếu bị trộn lẫn).
+     * - Mã site hợp lệ: không null, không rỗng, không phải "#" (tự động loại bỏ "#").
+     * - Nếu cả codes và ids đều rỗng sau khi lọc -> trả về toàn bộ site theo status.
+     * - Nếu có codes và/hoặc ids hợp lệ -> lọc các site có code thuộc codes HOẶC id thuộc ids.
+     */
+    @Transactional(readOnly = true)
+    public List<SiteDTO> searchByCodesOrIds(RequestContext context, BasicSearch request) {
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getCodes())) {
+            validCodes = request.getCodes().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        return repo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status);
     }
 
     @Transactional(readOnly = true)
@@ -225,34 +298,22 @@ public class SiteService {
     }
 
     /*@Transactional(readOnly = true)
+    public Page<SiteMobileResponse> siteMobileSearch(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable)
+                .map(site -> new SiteMobileResponse(
+                        site.getId(),
+                        site.getCode(),
+                        site.getName(),
+                        site.getAddress()
+                ));
+    }*/
+
+    /*@Transactional(readOnly = true)
     public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
         try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), ids)) {
             return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity()));
         }
     }*/
-
-    @Deprecated
-    @Transactional(readOnly = true)
-    public String getConfigWarehouse(RequestContext context, Long siteId) {
-        Site site = findById(context, siteId);
-        Map<String, Object> config = site.getConfig();
-        return Optional.ofNullable(config.get("warehouseConfig"))
-                .map(m -> (Map<?, ?>) m)
-                .map(m -> m.get("maxType"))
-                .map(Object::toString)
-                .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
-    }
-
-    @Transactional(readOnly = true)
-    public String getConfigWarehouse(RequestContext context, String siteCode) {
-        Site site = findByCode(context, siteCode);
-        Map<String, Object> config = site.getConfig();
-        return Optional.ofNullable(config.get("warehouseConfig"))
-                .map(m -> (Map<?, ?>) m)
-                .map(m -> m.get("maxType"))
-                .map(Object::toString)
-                .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
-    }
 
     @Deprecated
     @Transactional(readOnly = true)
@@ -294,83 +355,152 @@ public class SiteService {
                 .anyMatch(type::equals);
     }
 
+    @Transactional(readOnly = true)
+    public List<SiteDTO> getAllSitesWithRole(RequestContext context) {
+        List<Site> sites = repo.findByCompanyId(context.getCompanyId());
+        if (sites.isEmpty()) return Collections.emptyList();
+
+        Set<Long> siteIds = sites.stream().map(Site::getId).collect(Collectors.toSet());
+        Map<Long, String> roleMap = buildRoleMap(siteIds, context);
+
+        return sites.stream().map(site -> {
+            SiteDTO dto = site.toDTO();
+            dto.setRole(roleMap.getOrDefault(site.getId(), "none"));
+            return dto;
+        }).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, String> checkSiteRole(RequestContext context, Set<Long> siteIds) {
+        if (ObjectUtils.isEmpty(siteIds)) return Collections.emptyMap();
+
+        Map<Long, String> roleMap = buildRoleMap(siteIds, context);
+
+        List<Long> unauthorized = siteIds.stream()
+                .filter(id -> !roleMap.containsKey(id))
+                .toList();
+
+        if (!unauthorized.isEmpty()) {
+            Map<Long, String> codeMap = repo.findAllByCompanyIdAndIdIn(context.getCompanyId(), new HashSet<>(unauthorized))
+                    .stream()
+                    .collect(Collectors.toMap(Site::getId, site -> ObjectUtils.defaultIfNull(site.getCode(), site.getId().toString())));
+
+            StringBuilder msg = new StringBuilder("Tài khoản của bạn chưa được gắn vào quyền trong tổng kho/nhà máy sau: ");
+            for (int i = 0; i < unauthorized.size(); i++) {
+                if (i > 0) msg.append(", ");
+                msg.append(codeMap.getOrDefault(unauthorized.get(i), unauthorized.get(i).toString()));
+            }
+            throw new BusinessException(msg.toString());
+        }
+
+        return roleMap;
+    }
+
+    private Map<Long, String> buildRoleMap(Set<Long> siteIds, RequestContext context) {
+        List<Involve> involves = involveService.findSiteRolesByUid(siteIds, context);
+        Map<Long, String> roleMap = new HashMap<>();
+        for (Involve inv : involves) {
+            // admin wins over member if duplicate
+            roleMap.merge(inv.getEntityId(), inv.getRole(), (existing, incoming) ->
+                    "admin".equals(existing) ? existing : incoming);
+        }
+        return roleMap;
+    }
+
     @Transactional
     public void syncFromMasterData(RequestContext context, SiteDTO siteDTO) {
-        // Lookup theo code (natural key SAP) — id snowflake md-service ≠ scm-inv nên không dùng id để match
-        Site site = repo.findByCompanyIdAndCode(context.getCompanyId(), siteDTO.getCode())
-                .map(existing -> {
-                    existing.updateSyncMD(context, siteDTO);
-                    return existing;
-                })
-                .orElseGet(() -> Site.syncFromMD(context, siteDTO));
+        removeLegacyWarehouseConfig(siteDTO);
+
+        // Code la natural key; fallback theo id cho cac event echo giu nguyen id cua INV.
+        Optional<Site> existingSite = Optional.empty();
+        if (StringUtils.isNotBlank(siteDTO.getCode())) {
+            existingSite = repo.findByCompanyIdAndCode(context.getCompanyId(), siteDTO.getCode());
+        }
+        if (existingSite.isEmpty() && siteDTO.getId() != null) {
+            existingSite = repo.findByCompanyIdAndId(context.getCompanyId(), siteDTO.getId());
+        }
+
+        if (existingSite.isPresent() && !existingSite.get().updateSyncMD(context, siteDTO)) {
+            return;
+        }
+
+        Site site;
+        if (existingSite.isPresent()) {
+            site = existingSite.get();
+        } else {
+            // Khong co entity cu de merge: khong cho tao record moi tu payload partial.
+            validate(siteDTO);
+            site = Site.syncFromMD(context, siteDTO);
+        }
+
+        removeLegacyWarehouseConfig(site);
         repo.save(site);
 
         // Put vao cache
         siteClient.putCache(context, List.of(site.toDTO()));
     }
 
-    public static Map<String, Object> normalizeWarehouseConfig(Site site) {
-        Map<String, Object> defaultWarehouseConfig = new HashMap<>();
-        defaultWarehouseConfig.put("maxType", ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
-
-        return normalizeConfigField(
-                site,
-                "warehouseConfig",
-                defaultWarehouseConfig
-        );
+    private static void removeLegacyWarehouseConfig(Site site) {
+        if (site.getConfig() != null) {
+            site.getConfig().remove("warehouseConfig");
+        }
     }
 
-    @SuppressWarnings("unchecked")
-    public static Map<String, Object> normalizeConfigField(
-            Site site,
-            String field,
-            Map<String, Object> defaultValue
-    ) {
-        if (site.getConfig() == null) {
-            site.setConfig(new HashMap<>());
+    private static void removeLegacyWarehouseConfig(SiteDTO site) {
+        if (site.getConfig() != null) {
+            Map<String, Object> config = new HashMap<>(site.getConfig());
+            config.remove("warehouseConfig");
+            site.setConfig(config);
         }
-
-        Map<String, Object> config = site.getConfig();
-
-        Map<String, Object> fieldConfig = (Map<String, Object>) config.get(field);
-
-        if (fieldConfig == null) {
-            fieldConfig = new HashMap<>(defaultValue);
-            config.put(field, fieldConfig);
-            return fieldConfig;
-        }
-
-        defaultValue.forEach(fieldConfig::putIfAbsent);
-
-        return fieldConfig;
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {
+        EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+        Map<String, Object> payload = new HashMap<>();
+
+        // Tao snapshot payload trong transaction, chi publish sau khi commit thanh cong.
+        Map<String, Object> siteInfo = MapUtils.toMap(site);
+        payload.put("site", siteInfo);
+        payload.put("action", action);
+        payload.put("entity", "site");
+        payload.put("uid", site.getCreateBy() != null ? site.getCreateBy() : "system");
+
+        eventRequest.setPayload(payload);
+        eventRequest.setCompanyId(context.getCompanyId());
+        eventRequest.setEvent("sync-entity");
+
+        afterCommit(() -> publishSiteEvent(context, site.getId(), action, eventRequest));
+    }
+
+    private void publishSiteEvent(
+            RequestContext context,
+            Long siteId,
+            String action,
+            EventRequest<Map<String, Object>> eventRequest
+    ) {
         try {
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            Map<String, Object> payload = new HashMap<>();
-
-            // Convert site to map
-            Map<String, Object> siteInfo = MapUtils.toMap(site);
-            payload.put("site", siteInfo);
-            payload.put("action", action);
-            payload.put("entity", "site");
-            payload.put("uid", site.getCreateBy() != null ? site.getCreateBy() : "system");
-
-            eventRequest.setPayload(payload);
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent("sync-entity");
-
-            // Publish event
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);
 
-            log.debug("Published site event: {} for item: {}", action, site.getId());
-
+            log.debug("Published site event: {} for site: {}", action, siteId);
         } catch (Exception e) {
-            log.error("Failed to send site event for item: {}", site.getId(), e);
+            log.error("Failed to send site event for site: {}", siteId, e);
             // Don't throw exception - event publishing should not break main flow
         }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
 }

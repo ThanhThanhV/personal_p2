@@ -16,17 +16,15 @@ public interface WarehouseMonthlyQtyProjection {
 
     Long getLocationId();
 
-    String getLocationCode();
-
     String getLocationType();
 
     Long getItemId();
-
-    String getItemCode();
 
     String getUnit();
 
     BigDecimal getImportQty();
 
     BigDecimal getExportQty();
+
+    BigDecimal getFixedExportQty();
 }

@@ -1,5 +1,8 @@
 package com.xdp.inv.repository;
 
+import java.math.BigDecimal;
+import com.xdp.inv.dto.response.TransferWarehouseBalanceResponse;
+import com.xdp.inv.dto.response.TransferSourceCandidateResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.lib.repo.BaseRepo;
@@ -10,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -17,6 +21,198 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
+    @Query("""
+            SELECT DISTINCT iw
+            FROM ItemWarehouse iw
+            JOIN WmsRequestLine line
+              ON line.companyId = iw.companyId
+             AND line.itemId = iw.itemId
+             AND line.siteId = iw.siteId
+             AND line.warehouseId = iw.warehouseId
+             AND ((line.locationId IS NULL AND iw.locationId IS NULL)
+                  OR line.locationId = iw.locationId)
+            WHERE iw.companyId = :cid
+              AND line.headerId = :headerId
+              AND iw.status = 1
+            ORDER BY iw.id
+            """)
+    List<ItemWarehouse> findForOutboundReservation(
+            @Param("cid") Long cid,
+            @Param("headerId") Long headerId
+    );
+
+    @Query("""
+            SELECT DISTINCT iw
+            FROM ItemWarehouse iw
+            JOIN WmsRequestLine line
+              ON line.companyId = iw.companyId
+             AND line.itemId = iw.itemId
+             AND line.siteId = iw.siteId
+             AND line.warehouseId = iw.warehouseId
+             AND ((line.locationId IS NULL AND iw.locationId IS NULL)
+                  OR line.locationId = iw.locationId)
+            WHERE iw.companyId = :cid
+              AND line.headerId = :headerId
+              AND iw.status = 1
+            ORDER BY iw.id
+            """)
+    Stream<ItemWarehouse> streamForOutboundReservation(
+            @Param("cid") Long cid,
+            @Param("headerId") Long headerId
+    );
+
+    @Query(value = """
+            SELECT DISTINCT
+                source.item_id AS "itemId",
+                source.warehouse_id AS "warehouseId",
+                CASE
+                    WHEN site.is_location = TRUE THEN NULLIF(source.location_id, 0)
+                    ELSE NULL
+                END AS "locationId"
+            FROM (
+                SELECT
+                    iw.item_id,
+                    iw.site_id,
+                    iw.warehouse_id,
+                    COALESCE(iw.location_id, 0) AS location_id
+                FROM {h-schema}item_warehouse iw
+                WHERE iw.company_id = :companyId
+                  AND iw.status = :status
+                  AND (
+                        COALESCE(iw.on_hand, 0) > 0
+                        OR COALESCE(iw.available, 0) > 0
+                        OR COALESCE(iw.allocated, 0) > 0
+                  )
+
+                UNION
+
+                SELECT
+                    lot.item_id,
+                    lot.site_id,
+                    lot.warehouse_id,
+                    COALESCE(lot.location_id, 0) AS location_id
+                FROM {h-schema}lot_master lot
+                WHERE lot.company_id = :companyId
+                  AND lot.status = :status
+                  AND COALESCE(lot.available, 0) > 0
+            ) source
+            JOIN {h-schema}item item
+              ON item.id = source.item_id
+             AND item.company_id = :companyId
+             AND item.status = :status
+             AND item.stock = TRUE
+            JOIN {h-schema}warehouse warehouse
+              ON warehouse.id = source.warehouse_id
+             AND warehouse.company_id = :companyId
+             AND warehouse.status = :status
+            JOIN {h-schema}site site
+              ON site.id = source.site_id
+             AND site.id = warehouse.site_id
+             AND site.company_id = :companyId
+             AND site.status = :status
+            LEFT JOIN {h-schema}warehouse_location location
+              ON location.id = NULLIF(source.location_id, 0)
+             AND location.company_id = :companyId
+            WHERE (:itemId IS NULL OR source.item_id = :itemId)
+              AND EXISTS (
+                  SELECT 1 FROM {h-schema}lot_master visible_lot
+                  JOIN {h-schema}involve access ON access.entity_id = visible_lot.site_id
+                  WHERE visible_lot.company_id = :companyId
+                    AND visible_lot.item_id = source.item_id
+                    AND visible_lot.site_id = source.site_id
+                    AND visible_lot.warehouse_id = source.warehouse_id
+                    AND COALESCE(visible_lot.location_id, 0) = source.location_id
+                    AND visible_lot.status = :status AND visible_lot.available > 0
+                    AND access.company_id = :companyId AND access.entity = 'Site'
+                    AND access.involve_id = :uid
+                    AND (access.role = 'admin' OR (access.role = 'member'
+                        AND (site.permission = 'READ_GROUP' OR (site.permission = 'READ_ONLY'
+                            AND (visible_lot.create_by = :uid OR visible_lot.create_by = 'system')))))
+              )
+              AND (:siteId IS NULL OR source.site_id = :siteId)
+              AND (:warehouseId IS NULL OR source.warehouse_id = :warehouseId)
+              AND (
+                    :locationId IS NULL
+                    OR (site.is_location = TRUE AND NULLIF(source.location_id, 0) = :locationId)
+              )
+              AND (
+                    (COALESCE(site.is_location, FALSE) = FALSE
+                        AND source.location_id = 0)
+                    OR (site.is_location = TRUE
+                        AND source.location_id <> 0
+                        AND location.status = :status
+                        AND location.is_leaf = TRUE)
+              )
+            ORDER BY 1, 2, 3
+            """, nativeQuery = true)
+    List<TransferSourceCandidateResponse> findTransferSourceCandidates(
+            @Param("companyId") Long companyId,
+            @Param("uid") String uid,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT
+                COALESCE(SUM(iw.onHand), 0) AS onHand,
+                COALESCE(SUM(iw.allocated), 0) AS allocated,
+                COALESCE(SUM(iw.allocatedSo), 0) AS allocatedSo,
+                COALESCE(SUM(iw.allocatedGi), 0) AS allocatedGi,
+                COALESCE(SUM(iw.available), 0) AS available
+            FROM ItemWarehouse iw
+            WHERE iw.companyId = :companyId
+              AND iw.itemId = :itemId
+              AND iw.siteId = :siteId
+              AND iw.warehouseId = :warehouseId
+              AND iw.unit = :unit
+              AND iw.status = :status
+              AND (
+                    (:locationId IS NULL AND (iw.locationId IS NULL OR iw.locationId = 0))
+                    OR (:locationId IS NOT NULL AND iw.locationId = :locationId)
+              )
+            """)
+    TransferWarehouseBalanceResponse getBalanceForTransfer(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("unit") String unit,
+            @Param("status") Integer status
+    );
+
+    /**
+     * Đọc tồn cho nhiều nguồn TRANSFER trong một query. Các tập ID chỉ là miền
+     * ứng viên; service ghép lại đúng tuple item/site/warehouse/location để
+     * tránh Cartesian input và hỗ trợ site quản lý theo kho có dữ liệu vị trí cũ.
+     */
+    @Query("""
+            SELECT iw
+            FROM ItemWarehouse iw
+            JOIN Site site ON site.id = iw.siteId
+            WHERE iw.companyId = :companyId
+              AND iw.itemId IN :itemIds
+              AND iw.siteId IN :siteIds
+              AND iw.warehouseId IN :warehouseIds
+              AND iw.status = :status
+              AND (
+                    (COALESCE(site.isLocation, FALSE) = FALSE
+                        AND (iw.locationId IS NULL OR iw.locationId = 0))
+                    OR (site.isLocation = TRUE
+                        AND iw.locationId IS NOT NULL AND iw.locationId <> 0)
+              )
+            """)
+    List<ItemWarehouse> findTransferBalancesBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
@@ -72,6 +268,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
+                        iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
                     
@@ -203,6 +400,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
+                        iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
                     
@@ -305,6 +503,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
+                        iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
                     
@@ -448,6 +647,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 base.available,
                 base.allocated,
                 base.allocated_gi   AS allocatedGi,
+                base.allocated_transfer AS allocatedTransfer,
                 base.allocated_so   AS allocatedSo,
                 base.quantity_po    AS quantityPo,
                 base.quantity_pp    AS quantityPp,
@@ -584,6 +784,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId,
                     warehouse.code, location.code, iwh.locationType, site.code, item.code,
                     iwh.unit, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
+                    iwh.allocatedTransfer,
                     iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -612,7 +813,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     lc.code, lc.type, lc.name,
                     st.code, st.name, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
-                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
+                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi, iwh.allocatedTransfer,
                     iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -638,7 +839,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     lc.code, lc.type, lc.name,
                     st.code, st.name, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
-                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
+                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi, iwh.allocatedTransfer,
                     iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -649,12 +850,12 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
                 LEFT JOIN WarehouseLocation lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
-              AND (it.code IN :itemCodes)
+              AND (iwh.itemId IN :itemIds)
               AND (iwh.status = 1)
             """)
     Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("itemCodes") Set<String> itemCodes
+            @Param("itemIds") Set<Long> itemIds
     );
 
     @Query("""
@@ -692,6 +893,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 iw.allocated        AS allocated,
                 iw.allocated_so     AS allocatedSo,
                 iw.allocated_gi     AS allocatedGi,
+                iw.allocated_transfer AS allocatedTransfer,
                 iw.quantity_po      AS quantityPo,
                 iw.quantity_pp      AS quantityPp,
                 NULL                AS lastCost,

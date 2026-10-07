@@ -15,9 +15,13 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,18 +39,53 @@ public class IntegrationController {
     @Autowired
     ItemClient itemClient;
 
+    @Value("${nspace.service.erp.gl.sync.batch-key:}")
+    String batchSecretKey;
+
     @PostMapping("/erp/gl/{headerId}")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestHeader(name = "X-Batch-Key", required = false) String batchKey,
             @Parameter(description = "headerId") @PathVariable("headerId") Long headerId) {
+        if (!isBatchKeyValid(batchKey)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Access denied");
+        }
         try {
-            integrationService.syncErpGL(RequestContext.of(cid, uid), headerId);
+            return ResponseUtils.handlerSuccess(
+                    integrationService.syncErpGL(RequestContext.of(cid, uid), headerId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/erp/gl/batch")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> createBatch(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestHeader(name = "X-Batch-Key", required = false) String batchKey,
+            @RequestBody List<Long> headerIds) {
+//        if (!isBatchKeyValid(batchKey)) {
+//            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Access denied");
+//        }
+        try {
+            integrationService.syncErpGLBatch(RequestContext.of(cid, uid), headerIds);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
+    }
+
+    boolean isBatchKeyValid(String providedKey) {
+        if (batchSecretKey == null || batchSecretKey.isBlank()
+                || providedKey == null || providedKey.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                batchSecretKey.getBytes(StandardCharsets.UTF_8),
+                providedKey.getBytes(StandardCharsets.UTF_8));
     }
 
     @PostMapping("/test")

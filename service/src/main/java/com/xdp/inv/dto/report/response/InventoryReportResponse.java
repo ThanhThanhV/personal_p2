@@ -5,6 +5,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Setter
 @Getter
@@ -20,6 +21,8 @@ public class InventoryReportResponse {
     private String siteName;
     @Schema(description = "Kho tên")
     private String warehouseName;
+    @Schema(description = "Kho id")
+    private Long warehouseId;
     @Schema(description = "Mã vật tư / hàng hóa")
     private String itemCode;
     @Schema(description = "Tên vật tư / hàng hóa")
@@ -36,5 +39,8 @@ public class InventoryReportResponse {
     private String refCode;
     @Schema(description = "Loại tham chiếu")
     private String refType;
+
+    @Schema(description = "Danh sách kho con (chỉ có khi báo cáo theo site)")
+    private List<InventoryReportResponse> warehouses;
 
 }

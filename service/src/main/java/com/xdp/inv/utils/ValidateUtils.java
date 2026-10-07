@@ -15,6 +15,14 @@ import java.util.*;
 
 public class ValidateUtils {
 
+    /** Lay message da quoc ngu tu ma validation dung chung. */
+    public static String resolveMessage(
+            ApplicationConstants.ValidationCode code,
+            Object... args
+    ) {
+        return MessageContext.getMessage(code.getMsg(), args);
+    }
+
     public static void validateStatus(Integer status) {
         Set<Integer> allowed = Set.of(
                 ApplicationConstants.STATUS_NEW,
@@ -88,19 +96,35 @@ public class ValidateUtils {
             ApplicationConstants.ValidationCode validationCode,
             Object... args
     ) {
-        if (showError) {
-            InfoMessageDTO infoMessageDTO = InfoMessageDTO.builder()
-                    .field(field)
-                    .message(MessageContext.getMessage(validationCode.getMsg(), args))
-                    .build();
+        handleInfoMessageText(
+                showError, infoMessages, id, field,
+                MessageContext.getMessage(validationCode.getMsg(), args)
+        );
+    }
 
-            // computeIfAbsent de thread-safe khi tao list
-            infoMessages.computeIfAbsent(id, k -> Collections.synchronizedList(new ArrayList<>()))
-                    .add(infoMessageDTO);
-
-        } else {
-            throw new BusinessException(MessageContext.getMessage(validationCode.getMsg(), args));
+    /**
+     * Xu ly message da duoc resolve san cho hai luong validate:
+     * ghi loi theo row khi showError=true, hoac throw khi showError=false.
+     */
+    public static void handleInfoMessageText(
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long id,
+            String field,
+            String message
+    ) {
+        if (!showError) {
+            throw new BusinessException(message);
         }
+
+        InfoMessageDTO infoMessageDTO = InfoMessageDTO.builder()
+                .field(field)
+                .message(message)
+                .build();
+
+        // computeIfAbsent de thread-safe khi tao list
+        infoMessages.computeIfAbsent(id, k -> Collections.synchronizedList(new ArrayList<>()))
+                .add(infoMessageDTO);
     }
 
     @SuppressWarnings("unchecked")
@@ -212,7 +236,8 @@ public class ValidateUtils {
                 refResponse.getWarehouseDTOMap(), refResponse.getWarehouseDTOByIdMap());
         if (hasWarehouseInput && requestedWarehouseDTO == null) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found_detail,
+                    referenceValue(inputWarehouseCode, record.getWarehouseId()));
             return;
         }
 
@@ -230,7 +255,7 @@ public class ValidateUtils {
                             && Objects.equals(requestedWarehouseDTO.getCode(), locationWarehouseDTO.getCode()));
             if (!sameWarehouse) {
                 handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                        ApplicationConstants.ValidationCode.invalid_request);
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
                 return;
             }
         }
@@ -261,7 +286,8 @@ public class ValidateUtils {
                 refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
         if (hasSiteInput && requestedSiteDTO == null) {
             handleInfoMessages(showError, infoMessages, checkId, "site",
-                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site_detail,
+                    referenceValue(requestedSiteCode, record.getSiteId()));
             return;
         }
 
@@ -335,11 +361,19 @@ public class ValidateUtils {
                 (locationDTO.getWarehouseId() != null && warehouseDTO.getId() != null
                         && Objects.equals(locationDTO.getWarehouseId(), warehouseDTO.getId()))
                 || Objects.equals(locationDTO.getWarehouseCode(), warehouseDTO.getCode());
-        if (!locationMatchesWarehouse
-                || (ObjectUtils.isNotEmpty(locationDTO.getSiteCode())
-                    && !Objects.equals(locationDTO.getSiteCode(), siteDTO.getCode()))) {
+        boolean locationMatchesSite =
+                locationDTO.getSiteId() != null && siteDTO.getId() != null
+                        ? Objects.equals(locationDTO.getSiteId(), siteDTO.getId())
+                        : ObjectUtils.isNotEmpty(locationDTO.getSiteCode())
+                        && Objects.equals(locationDTO.getSiteCode(), siteDTO.getCode());
+        if (!locationMatchesWarehouse) {
             handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                    ApplicationConstants.ValidationCode.invalid_request);
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
+            return;
+        }
+        if (!locationMatchesSite) {
+            handleInfoMessages(showError, infoMessages, checkId, fieldName,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_equals_site_id);
             return;
         }
 
@@ -446,11 +480,15 @@ public class ValidateUtils {
                 realLocation ? location.getCode() : locationCode);
     }
 
-    private static <T> T resolveByCodeThenId(
+    public static <T> T resolveByCodeThenId(
             String code, Long id, Map<String, T> byCode, Map<Long, T> byId
     ) {
         T result = byCode != null && ObjectUtils.isNotEmpty(code) ? byCode.get(code) : null;
         return result != null || byId == null || id == null ? result : byId.get(id);
+    }
+
+    public static String referenceValue(String code, Long id) {
+        return ObjectUtils.isNotEmpty(code) ? code : String.valueOf(id);
     }
 
     private static final class StorageReference {

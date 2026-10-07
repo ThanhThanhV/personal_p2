@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.model;
 
 import com.xdp.inv.dto.report.request.TransactionRequest;
@@ -60,3 +61,4 @@ public class Summary {
                 .subtract(MergedLotReduced);
     }
 }
+*/

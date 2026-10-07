@@ -37,11 +37,13 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: none
+      ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         default_schema: ${DB_SCHEMA}
+        hbm2ddl:
+          schema_filter_provider: com.xdp.inv.config.InventorySchemaFilterProvider
   datasource:
     driver-class-name: org.postgresql.Driver
     url: ${DB_URL}
@@ -80,10 +82,6 @@ eventuatelocal:
       string: ${ZOOKEEPER_URL}
 
 management:
-  otlp:
-    metrics:
-      export:
-        enabled: false
   endpoints:
     enabled-by-default: false
     web:
@@ -132,10 +130,9 @@ nspace:
     defaults:
       enabled: true
       timezone: Asia/Ho_Chi_Minh
-      use-companies: [ ]
+      use-companies: [ 8399145768051712 ]
       lock:
         wait-time-seconds: 0
-        lease-time-seconds: 1800
         retry-attempts: 3
         retry-delay-ms: 2000
       retry:
@@ -151,6 +148,8 @@ nspace:
       warehouse-monthly-summary:
         cron: "0 0 1 1 * *"
         # cron: "0 31 18 * * *"
+      partition-create:
+        cron: "0 5 0 1 * *"
       job-log-cleanup:
         cron: "0 0 2 * * *"
         retry:
@@ -165,11 +164,11 @@ nspace:
   sync-handler:
     topic-sync:
       inventory:
-        po: 'scm-inv-service-sync-po-test'
-        so: 'scm-inv-service-sync-so-test'
-        gl: 'scm-inv-service-sync-gl-test'
-        invoice: 'scm-inv-service-sync-invoice-test'
-        invoice-allocation: 'scm-inv-service-sync-invoice-allocation-test'
+        po: 'scm-inv-service-sync-po'
+        so: 'scm-inv-service-sync-so'
+        gl: 'scm-inv-service-sync-gl'
+        invoice: 'scm-inv-service-sync-invoice'
+        invoice-allocation: 'scm-inv-service-sync-invoice-allocation'
   error:
     prefix: SCM-INV
   zip-expiry:
@@ -301,17 +300,6 @@ nspace:
       cache:
         expires: 5
         expiresAfter: write
-
-otel:
-  service:
-    name: ${APP_NAME}
-  exporter:
-    otlp:
-      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
-      metrics:
-        enabled: false
-    jaeger:
-      endpoint: http://jaeger:14250
 
 springdoc:
   api-docs:

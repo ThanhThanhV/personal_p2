@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.custom.*;
@@ -35,6 +36,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -67,6 +69,7 @@ public class SyncInvoiceService {
     final ItemSiteService itemSiteService;
     final ConfigService configService;
     final RedisLockService redisLockService;
+    final AccountUsageValidator accountUsageValidator;
 
     final SiteClient siteClient;
     final WarehouseClient warehouseClient;
@@ -184,6 +187,8 @@ public class SyncInvoiceService {
                 .itemWarehouseMap(itemWarehouseMap)
                 .itemSiteMap(itemSiteMap)
                 .transCoaMap(transCoaMap)
+                .postableAccountCodes(accountUsageValidator.loadPostableAccountCodes(
+                        context, "SyncInvoiceService.prepareData"))
                 .isCompany(isCompany)
                 // errors
                 .errors(new HashMap<>())
@@ -249,6 +254,8 @@ public class SyncInvoiceService {
             if (item != null) {
                 tran.setItemId(item.getId());
                 tran.setItemCode(item.getCode());
+                // Snapshot theo Item tại thời điểm phát sinh giao dịch.
+                tran.setPricingMethod(item.getPricingMethod());
             }
             if (site != null) {
                 tran.setSiteId(site.getId());
@@ -314,6 +321,9 @@ public class SyncInvoiceService {
                                 context, request, header, tran, itemDTO, transCoa,
                                 invAccountings, isThrow
                         );
+                        invAccountingService.validateTransactionPostingAccounts(
+                                context, tran, request.getPostableAccountCodes(),
+                                "SyncInvoiceService.transaction");
 
                         invTransactions.add(tran);
 
@@ -679,10 +689,14 @@ public class SyncInvoiceService {
         // CALC TOTAL
         BigDecimal totalAdjustAmount = BigDecimal.ZERO;
         BigDecimal totalAdjustQty = BigDecimal.ZERO;
+        boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
+                pricingMethodByMap.get(key));
 
         for (LotTransactionDTO r : transactions) {
             BigDecimal qty = ObjectUtils.getIfNull(r.getQuantity(), BigDecimal.ZERO);
-            BigDecimal cost = ObjectUtils.getIfNull(r.getUnitCost(), BigDecimal.ZERO);
+            BigDecimal cost = !increase && standardCostMethod
+                    ? ObjectUtils.getIfNull(r.getUnitCostAtTime(), BigDecimal.ZERO)
+                    : ObjectUtils.getIfNull(r.getUnitCost(), BigDecimal.ZERO);
 
             if (Set.of(ApplicationConstants.AdjustType.IN.getValue(),
                             ApplicationConstants.AdjustType.AUDIT.getValue())
@@ -737,7 +751,6 @@ public class SyncInvoiceService {
                 : newAmount.divide(newQty, MathContext.DECIMAL128);
 
         itemSiteDTO.setAverageCost(avgCost);
-        itemSiteDTO.setStandardCost(avgCost);
         itemSiteDTO.setAvailable(newQty);
 
         // COST METHOD
@@ -749,13 +762,16 @@ public class SyncInvoiceService {
                 itemSiteDTO.setLastCost(lastTran.getUnitCost());
             }
 
-            if (increase && ApplicationConstants.PricingMethod.SC.name().equals(pricingMethod)) {
-                itemSiteDTO.setStandardCost(lastTran.getStandardCost());
-            }
+        }
+
+        if (standardCostMethod) {
+            itemSiteDTO.setStandardCost(CalculationBusiness.requireStandardCost(
+                    lastTran == null ? null : lastTran.getStandardCost()));
+        } else {
+            itemSiteDTO.setStandardCost(avgCost);
         }
 
         if (isNoCost(pricingMethodByMap, itemKey)) {
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
         }
 
@@ -829,7 +845,7 @@ public class SyncInvoiceService {
         if (!isKeepCode) {
             header.setCode(generateCode(context, header));
         }
-        header.setDocumentNo(generateDocumentCode(context));
+        header.setDocumentNo(generateDocumentCode(context, header.getTransDate()));
     }
 
     private void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO tran, String refHeaderCode, boolean keepRef) {
@@ -940,7 +956,20 @@ public class SyncInvoiceService {
             invHeaderCustomRepo.processSaveAll(conn, context, req.getHeaders());
 
             // Process Sync GL
-            syncGL(context, header, req.getInvAccountings());
+            if (header != null) {
+                if (ObjectUtils.isNotEmpty(req.getInvTransactions())) {
+                    header.setTransactions(req.getInvTransactions());
+                }
+                if (ObjectUtils.isNotEmpty(req.getLotTransactions())) {
+                    header.setLotTransactions(req.getLotTransactions());
+                }
+            }
+            syncGL(
+                    context,
+                    header,
+                    req.getInvAccountings(),
+                    req.getPostableAccountCodes()
+            );
 
             conn.commit();
         } catch (Exception e) {
@@ -956,7 +985,10 @@ public class SyncInvoiceService {
         }
     }
 
-    public void syncGL(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> invAccountings) {
+    public void syncGL(
+            RequestContext context, InvHeaderDTO header,
+            List<InvAccountingDTO> invAccountings, Set<String> postableAccountCodes
+    ) {
         Map<Boolean, List<InvAccountingDTO>> partitioned = invAccountings.stream()
                 .collect(Collectors.partitioningBy(acc ->
                         Objects.equals(ApplicationConstants.ItemAccountType.COGS.getValue(), acc.getRefType())
@@ -965,11 +997,14 @@ public class SyncInvoiceService {
         List<InvAccountingDTO> cogsAccounts = partitioned.get(true);
         List<InvAccountingDTO> normalAccounts = partitioned.get(false);
 
-        syncByType(context, header, normalAccounts);
-        syncByType(context, header, cogsAccounts);
+        syncByType(context, header, normalAccounts, postableAccountCodes);
+        syncByType(context, header, cogsAccounts, postableAccountCodes);
     }
 
-    private void syncByType(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> accounts) {
+    private void syncByType(
+            RequestContext context, InvHeaderDTO header,
+            List<InvAccountingDTO> accounts, Set<String> postableAccountCodes
+    ) {
         if (accounts == null || accounts.isEmpty()) return;
 
         List<Long> ids = accounts.stream()
@@ -978,7 +1013,7 @@ public class SyncInvoiceService {
 
         List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
 
-        integrationService.syncErpGL(context, header, accounts, elements);
+        integrationService.syncErpGL(context, header, accounts, elements, postableAccountCodes);
     }
 
     public DataSource getDataSource(RequestContext context) {
@@ -993,16 +1028,17 @@ public class SyncInvoiceService {
     }
 
     private String generateCode(RequestContext context, InvHeaderDTO dto) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 null,
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType()),
+                dto.getTransDate()
         );
     }
 
-    private String generateDocumentCode(RequestContext context) {
-        return supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no", null);
+    private String generateDocumentCode(RequestContext context, Instant transDate) {
+        return supportService.generateCodeDate(context, ApplicationConstants.EntityType.inv_header, "document_no", null, transDate);
     }
 
 }

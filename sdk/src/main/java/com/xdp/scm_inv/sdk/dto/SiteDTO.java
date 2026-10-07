@@ -12,7 +12,6 @@ import lombok.experimental.SuperBuilder;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @Setter
 @Getter
@@ -39,7 +38,10 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
     Map<String, List<String>> involves;
 
     @Schema(description = "Permission")
-     String permission;
+    String permission;
+
+    @Schema(description = "Role of current user in this site (admin/member/none)")
+    String role;
 
     @Schema(description = "Bắt buộc nhập số lô trên giao dịch thuộc site này")
     @Builder.Default
@@ -86,15 +88,6 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
-    }
-
-    @Deprecated
-    public String getConfigWarehouse() {
-        return Optional.ofNullable(config.get("warehouseConfig"))
-                .map(m -> (Map<?, ?>) m)
-                .map(m -> m.get("maxType"))
-                .map(Object::toString)
-                .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
     }
 
     public String getWarehouseOrLocation() {

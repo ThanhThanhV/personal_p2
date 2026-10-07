@@ -9,6 +9,10 @@ public interface InvAuditResponse {
 
     Long getId();
 
+    Long getLocationId();
+
+    String getLocationCode();
+
     String getCode();
 
     String getName();

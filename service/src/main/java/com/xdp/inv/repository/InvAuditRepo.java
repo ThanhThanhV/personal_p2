@@ -2,6 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.mobile.dto.response.InvAuditMobileResponse;
 import com.xdp.inv.model.InvAudit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,11 +12,19 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 import java.util.Set;
 
 @Repository
 public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
+
+    List<InvAudit> findByCompanyIdAndCode(Long companyId, String code);
+
+    List<InvAudit> findByCompanyIdAndCodeIn(Long companyId, Collection<String> codes);
+
+    List<InvAudit> findByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
 
     /**
      * Tìm kiếm InvStatistic theo companyId và các điều kiện lọc
@@ -26,6 +35,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.code AS code,
                     ia.name AS name,
                     ia.period AS period,
+                    ia.location_id AS locationId,
+                    location.code AS locationCode,
                     ia.from_date AS fromDate,
                     ia.to_date AS toDate,
                     warehouse.code AS warehouseCode,
@@ -42,9 +53,11 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.modified_date AS modifiedDate
                 FROM {h-schema}inv_audit ia
                 INNER JOIN {h-schema}site site
-                    ON site.id = ia.site_id
+                    ON site.id = ia.site_id AND site.company_id = ia.company_id
                 INNER JOIN {h-schema}warehouse warehouse
-                    ON warehouse.id = ia.warehouse_id
+                    ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+                LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
                 LEFT JOIN {h-schema}involve i
                     ON i.entity_id = ia.site_id
                    AND i.entity = 'Site'
@@ -83,6 +96,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                         -1 = :warehouseId
                         OR ia.warehouse_id = :warehouseId
                   )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
                   AND (
                         '#' IN (:creators)
                         OR ia.create_by IN (:creators)
@@ -152,6 +166,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("code") String code,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -166,6 +181,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.code AS code,
                     ia.name AS name,
                     ia.period AS period,
+                    ia.location_id AS locationId,
+                    location.code AS locationCode,
                     ia.from_date AS fromDate,
                     ia.to_date AS toDate,
                     warehouse.code AS warehouseCode,
@@ -182,9 +199,11 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.modified_date AS modifiedDate
                 FROM {h-schema}inv_audit ia
                 INNER JOIN {h-schema}site site
-                    ON site.id = ia.site_id
+                    ON site.id = ia.site_id AND site.company_id = ia.company_id
                 INNER JOIN {h-schema}warehouse warehouse
-                    ON warehouse.id = ia.warehouse_id
+                    ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+                LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
                 LEFT JOIN {h-schema}involve i
                     ON i.entity_id = ia.site_id
                    AND i.entity = 'Site'
@@ -223,6 +242,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                         -1 = :warehouseId
                         OR ia.warehouse_id = :warehouseId
                   )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
                   AND (
                         '#' IN (:creators)
                         OR ia.create_by IN (:creators)
@@ -297,6 +317,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("code") String code,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -516,5 +537,275 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
               )
             """, nativeQuery = true)
     long countPending(Long cid, String createBy);
+
+    @Query(value = """
+        SELECT DISTINCT
+            ia.id AS id,
+            ia.status AS status,
+            ia.code AS code,
+            site.id AS siteId,
+            warehouse.id AS warehouseId,
+            ia.location_id AS locationId,
+            location.code AS locationCode,
+            ia.from_date AS fromDate,
+            ia.to_date AS toDate,
+            ia.create_date
+        FROM {h-schema}inv_audit ia
+        INNER JOIN {h-schema}site site
+            ON site.id = ia.site_id AND site.company_id = ia.company_id
+        INNER JOIN {h-schema}warehouse warehouse
+            ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+        LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
+                LEFT JOIN {h-schema}involve i
+            ON i.entity_id = ia.site_id
+           AND i.entity = 'Site'
+           AND i.company_id = ia.company_id
+           AND i.role = 'admin'
+        WHERE ia.company_id = :cid
+          AND (
+                COALESCE(:keyword, '#') = '#'
+                OR ia.code LIKE CONCAT(
+                    '%',
+                    COALESCE(:keyword, ''),
+                    '%'
+                )
+                OR site.code LIKE CONCAT(
+                    '%',
+                    COALESCE(:keyword, ''),
+                    '%'
+                )
+                OR warehouse.code LIKE CONCAT(
+                    '%',
+                    COALESCE(:keyword, ''),
+                    '%'
+                )
+          )
+          AND (
+                CAST(:fromDate AS timestamp) IS NULL
+                OR ia.from_date >= :fromDate
+          )
+          AND (
+                CAST(:toDate AS timestamp) IS NULL
+                OR ia.to_date <= :toDate
+          )
+          AND (
+                -1 = :siteId
+                OR ia.site_id = :siteId
+          )
+          AND (
+                -1 = :warehouseId
+                OR ia.warehouse_id = :warehouseId
+          )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
+          AND (
+                -1 = :status
+                OR ia.status = :status
+          )
+          AND (
+                EXISTS (
+                    SELECT 1
+                    FROM {h-schema}involve si
+                    INNER JOIN {h-schema}site s
+                        ON s.id = si.entity_id
+                    WHERE si.company_id = :cid
+                      AND si.entity = 'Site'
+                      AND s.id = ia.site_id
+                      AND si.involve_id = :uid
+                      AND (
+                            si.role = 'admin'
+                            OR (
+                                si.role = 'member'
+                                AND (
+                                    (
+                                        s.permission = 'READ_ONLY'
+                                        AND ia.create_by = :uid
+                                    )
+                                    OR s.permission = 'READ_GROUP'
+                                )
+                            )
+                      )
+                )
+                OR ia.create_by = :uid
+                OR EXISTS (
+                    SELECT 1
+                    FROM {h-schema}workflow_task wt
+                    INNER JOIN {h-schema}workflow_task_involve wi
+                        ON wt.id = wi.task_id
+                    WHERE wt.root_id = ia.id
+                      AND wi.involve_type = 'user'
+                      AND wi.role = 'responsible'
+                      AND wi.involve_id = :uid
+                )
+                OR EXISTS (
+                    SELECT 1
+                    FROM {h-schema}workflow_task wt
+                    INNER JOIN {h-schema}workflow_task_involve wi
+                        ON wt.id = wi.task_id
+                    INNER JOIN {h-schema}workflow_group wg
+                        ON wi.involve_id = wg.code
+                       AND wg.company_id = :cid
+                    WHERE wt.root_id = ia.id
+                      AND wi.involve_type = 'group'
+                      AND wi.role = 'responsible'
+                      AND array_position(
+                            wg.involve_ids,
+                            :uid
+                          ) IS NOT NULL
+                )
+          )
+        ORDER BY ia.create_date DESC
+        """,
+            nativeQuery = true)
+    Page<InvAuditMobileResponse> searchMobile(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("status") Integer status,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+    @Query(value = """
+        SELECT DISTINCT
+            ia.id AS id,
+            ia.status AS status,
+            ia.code AS code,
+            site.id AS siteId,
+            warehouse.id AS warehouseId,
+            ia.location_id AS locationId,
+            location.code AS locationCode,
+            ia.from_date AS fromDate,
+            ia.to_date AS toDate,
+            ia.create_date
+        FROM {h-schema}inv_audit ia
+        INNER JOIN {h-schema}site site
+            ON site.id = ia.site_id AND site.company_id = ia.company_id
+        INNER JOIN {h-schema}warehouse warehouse
+            ON warehouse.id = ia.warehouse_id AND warehouse.company_id = ia.company_id
+        LEFT JOIN {h-schema}warehouse_location location
+                    ON location.id = ia.location_id AND location.company_id = ia.company_id
+                LEFT JOIN {h-schema}involve i
+            ON i.entity_id = ia.site_id
+           AND i.entity = 'Site'
+           AND i.company_id = ia.company_id
+           AND i.role = 'admin'
+        WHERE ia.company_id = :cid
+          AND (
+                COALESCE(:keyword, '#') = '#'
+                OR ia.code LIKE CONCAT(
+                    '%',
+                    COALESCE(:keyword, ''),
+                    '%'
+                )
+                OR site.code LIKE CONCAT(
+                    '%',
+                    COALESCE(:keyword, ''),
+                    '%'
+                )
+                OR warehouse.code LIKE CONCAT(
+                    '%',
+                    COALESCE(:keyword, ''),
+                    '%'
+                )
+          )
+          AND (
+                CAST(:fromDate AS timestamp) IS NULL
+                OR ia.from_date >= :fromDate
+          )
+          AND (
+                CAST(:toDate AS timestamp) IS NULL
+                OR ia.to_date <= :toDate
+          )
+          AND (
+                -1 = :siteId
+                OR ia.site_id = :siteId
+          )
+          AND (
+                -1 = :warehouseId
+                OR ia.warehouse_id = :warehouseId
+          )
+                  AND (:locationId = -1 OR ia.location_id = :locationId)
+          AND (
+                -1 = :status
+                OR ia.status = :status
+          )
+          AND (
+                (
+                    :statusWork = 0
+                    AND ia.create_by = :uid
+                )
+                OR (
+                    :statusWork IN (1, 2)
+                    AND (
+                        EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi
+                                ON wt.id = wi.task_id
+                            WHERE wt.root_id = ia.id
+                              AND wi.involve_type = 'user'
+                              AND wi.role = 'responsible'
+                              AND wi.involve_id = :uid
+                              AND (
+                                    (
+                                        :statusWork = 1
+                                        AND wt.status IN (0, 1)
+                                    )
+                                    OR (
+                                        :statusWork = 2
+                                        AND wt.status IN (2, 3)
+                                    )
+                              )
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi
+                                ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg
+                                ON wi.involve_id = wg.code
+                               AND wg.company_id = :cid
+                            WHERE wt.root_id = ia.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(
+                                    wg.involve_ids,
+                                    :uid
+                                  ) IS NOT NULL
+                              AND (
+                                    (
+                                        :statusWork = 1
+                                        AND wt.status IN (0, 1)
+                                    )
+                                    OR (
+                                        :statusWork = 2
+                                        AND wt.status IN (2, 3)
+                                    )
+                              )
+                        )
+                    )
+                )
+          )
+        ORDER BY ia.create_date DESC
+        """,
+            nativeQuery = true)
+    Page<InvAuditMobileResponse> searchWithTaskMobile(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("status") Integer status,
+            @Param("statusWork") Integer statusWork,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
 
 }

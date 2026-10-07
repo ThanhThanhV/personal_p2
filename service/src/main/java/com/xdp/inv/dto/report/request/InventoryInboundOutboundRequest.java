@@ -17,7 +17,6 @@ import java.util.Optional;
 public class InventoryInboundOutboundRequest {
 
     @Schema(description = "ID vật tư / hàng hóa")
-    @Deprecated
     Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
@@ -30,21 +29,18 @@ public class InventoryInboundOutboundRequest {
     LocalDateTime transDate; // ngay giao dich
 
     @Schema(description = "ID lô hàng")
-    @Deprecated
     Long lotId;
 
     @Schema(description = "Mã số lô hàng")
     String lotCode;
 
     @Schema(description = "ID nhà máy / chi nhánh")
-    @Deprecated
     Long siteId;
 
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
     @Schema(description = "ID kho hàng")
-    @Deprecated
     Long warehouseId;
 
     @Schema(description = "Mã kho hàng")
@@ -75,17 +71,13 @@ public class InventoryInboundOutboundRequest {
     String refType; // loai tham chieu (neu co)
 
     public InventoryInboundOutboundRequest(InvHeaderResponse response) {
-        this.itemId = null;
-        this.itemCode = response.getItemCode();
+        this.itemId = response.getItemId();
         this.codeTransaction = response.getTransactionCode();
         this.documentNumber = response.getDocumentNo();
         this.transDate = response.getTransDate();
-        this.lotId = null;
-        this.lotCode = response.getLotCode();
-        this.siteId = null;
-        this.siteCode = response.getSiteCode();
-        this.warehouseId = null;
-        this.warehouseCode = response.getWarehouseCode();
+        this.lotId = response.getLotId();
+        this.siteId = response.getSiteId();
+        this.warehouseId = response.getWarehouseId();
         this.quantity = response.getQuantity();
         this.unitCost = Optional.ofNullable(response.getUnitCost()).orElse(BigDecimal.ZERO);
         this.amount = response.getTotalAmount();

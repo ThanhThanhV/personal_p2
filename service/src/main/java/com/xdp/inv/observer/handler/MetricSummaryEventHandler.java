@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.observer.handler;
 
 import com.xdp.inv.observer.disruptor.AbstractEventHandler;
@@ -30,4 +31,4 @@ public class MetricSummaryEventHandler extends AbstractEventHandler<MetricSummar
         return MetricSummaryEvent.class;
     }
 
-}
+}*/

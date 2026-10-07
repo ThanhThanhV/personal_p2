@@ -47,14 +47,7 @@ public class TransactionSRequest {
             dto.setTransactionCode((String) row[1]);
             dto.setDocumentNumber((String) row[2]);
 
-            Object transDateObj = row[3];
-            if (transDateObj instanceof java.sql.Timestamp) {
-                dto.setTransDate(((java.sql.Timestamp) transDateObj).toLocalDateTime());
-            } else if (transDateObj instanceof LocalDateTime) {
-                dto.setTransDate((LocalDateTime) transDateObj);
-            } else {
-                dto.setTransDate(null);
-            }
+            dto.setTransDate(com.xdp.inv.utils.RowMapperUtils.getDateTime(row, 3));
 
             dto.setLotCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 4));
             dto.setSiteCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 5));

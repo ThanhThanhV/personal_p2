@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -18,6 +19,103 @@ import java.util.stream.Stream;
 
 @Repository
 public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
+
+    String WAREHOUSE_SITE_ROLE_PREDICATE = """
+                      EXISTS (
+                          SELECT 1 FROM Involve i
+                          WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                            AND i.involveId = :uid AND i.role = 'admin'
+                      )
+                      OR (
+                          EXISTS (
+                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
+                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                                AND i.involveId = :uid AND i.role = 'member'
+                                AND s.permission = 'READ_GROUP'
+                          )
+                          AND EXISTS (
+                              SELECT 1 FROM Involve i2
+                              WHERE i2.entity = 'Site' AND i2.entityId = w.siteId
+                                AND i2.role IN ('admin', 'member') AND i2.involveId = w.createBy
+                          )
+                      )
+                      OR (
+                          EXISTS (
+                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
+                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                                AND i.involveId = :uid AND i.role = 'member'
+                                AND s.permission = 'READ_ONLY'
+                          )
+                          AND w.createBy = :uid
+                      )
+            """;
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO(
+                s.id, s.code, s.name,
+                w.id, w.code, w.name,
+                location.id, location.code, location.name
+            )
+            FROM Warehouse w
+            JOIN WarehouseLocation location ON location.warehouseId = w.id
+            JOIN Site s ON s.id = w.siteId
+            WHERE location.companyId = :cid
+              AND w.companyId = :cid
+              AND s.companyId = :cid
+              AND (-1 IN :siteIds OR s.id IN :siteIds)
+              AND (location.id IN :locationIds OR (location.code <> '#' AND location.code IN :locationCodes))
+              AND (:isPermission = false OR (
+              """ + WAREHOUSE_SITE_ROLE_PREDICATE + """
+              ))
+            ORDER BY s.code, w.code, location.code
+            """)
+    List<WarehouseReferenceDTO> findWarehouseSiteLocations(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("locationCodes") Set<String> locationCodes,
+            @Param("isPermission") boolean isPermission,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO(
+                s.id, s.code, s.name,
+                w.id, w.code, w.name,
+                w.id, w.code, w.name
+            )
+            FROM Warehouse w
+            JOIN Site s ON s.id = w.siteId
+            WHERE w.companyId = :cid
+              AND s.companyId = :cid
+              AND (-1 IN :siteIds OR s.id IN :siteIds)
+              AND ((w.id IN :locationIds
+                    AND NOT EXISTS (
+                        SELECT 1 FROM WarehouseLocation actualById
+                        WHERE actualById.companyId = :cid
+                          AND actualById.id = w.id
+                    ))
+                   OR (w.code <> '#' AND w.code IN :locationCodes
+                       AND NOT EXISTS (
+                           SELECT 1 FROM WarehouseLocation actualByCode
+                           WHERE actualByCode.companyId = :cid
+                             AND actualByCode.code = w.code
+                       )))
+              AND (:isPermission = false OR (
+              """ + WAREHOUSE_SITE_ROLE_PREDICATE + """
+              ))
+            ORDER BY s.code, w.code
+            """)
+    List<WarehouseReferenceDTO> findWarehouseReferences(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("locationCodes") Set<String> locationCodes,
+            @Param("isPermission") boolean isPermission,
+            Pageable pageable
+    );
 
     Optional<Warehouse> findByCompanyIdAndCode(Long cid, String code);
 
@@ -210,6 +308,42 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("codes") Set<String> codes
     );
 
+    @Query(value = """
+            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
+                wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                wh.updateBy, wh.version, wh.status
+            )
+            FROM Warehouse wh
+            LEFT JOIN Site s ON s.id = wh.siteId
+            WHERE wh.companyId = :companyId
+              AND (-1 = :status OR wh.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (wh.code IN :codes)
+                  OR (wh.id IN :ids)
+              )
+            ORDER BY wh.createDate DESC
+            """,
+            countQuery = """
+            SELECT COUNT(DISTINCT wh.id)
+            FROM Warehouse wh
+            WHERE wh.companyId = :companyId
+              AND (-1 = :status OR wh.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (wh.code IN :codes)
+                  OR (wh.id IN :ids)
+              )
+            """)
+    Page<WarehouseDTO> searchByCodesOrIds(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes,
+            @Param("ids") Set<Long> ids,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
@@ -219,7 +353,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 FROM Warehouse wh
                 INNER JOIN Site s ON wh.siteId = s.id
                 WHERE wh.companyId = :cid
-                  AND (s.id IN :siteIds)
+                  AND wh.siteId IN :siteIds
                 ORDER BY wh.createDate ASC
             """)
     Stream<WarehouseDTO> getBySiteIds(
@@ -262,9 +396,62 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("types") Set<String> types
     );
 
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    w.id, w.code, w.name, w.type, w.siteId, s.code, s.name, w.maxLocationType, w.description,
+                    w.companyId, w.createDate, w.createBy, w.modifiedDate,
+                    w.updateBy, w.version, w.status
+                )
+                FROM Warehouse w
+                JOIN Site s ON s.id = w.siteId
+                WHERE w.companyId = :cid
+                  AND s.companyId = :cid
+                  AND (
+                      ('#' IN :siteCodes AND -1 IN :siteIds)
+                      OR w.siteId IN :siteIds
+                      OR s.code IN :siteCodes
+                  )
+                  AND (
+                  """ + WAREHOUSE_SITE_ROLE_PREDICATE + """
+                  )
+                  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(w.code,''), COALESCE(w.name,'')))
+                        LIKE CONCAT('%', LOWER(:keyword), '%'))
+                  AND (-1 = :status OR w.status = :status)
+                ORDER BY w.createDate DESC
+            """)
+    Page<WarehouseDTO> searchBySiteReferencesWithRole(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
+                    wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                    wh.updateBy, wh.version, wh.status
+                )
+                FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
+                WHERE wh.companyId = :cid
+                  AND wh.siteId IN :siteIds
+                  AND wh.createBy IN :createBys
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getBySiteIdsAndCreateByIn(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("createBys") Set<String> createBys
+    );
+
     List<Warehouse> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
 
     List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    Stream<Warehouse> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
     List<Warehouse> findByCompanyId(Long companyId);
 
