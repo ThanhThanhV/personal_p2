@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -7,6 +8,7 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Deprecated(forRemoval = true)
 @Setter
 @Getter
 public class InventoryByAccountResponse {
@@ -53,3 +55,4 @@ public class InventoryByAccountResponse {
     Boolean canceled; // đã bị hủy hay chưa
 
 }
+ */

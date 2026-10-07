@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -8,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+@Deprecated(forRemoval = true)
 @Data
 @Builder
 @NoArgsConstructor
@@ -38,3 +40,4 @@ public class InputItemsResponse {
     @Schema(description = "Gt ton cuoi")
     private BigDecimal gtTonCuoi;
 }
+ */

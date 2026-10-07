@@ -1,3 +1,4 @@
+/**
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -9,6 +10,7 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.util.List;
 
+@Deprecated(forRemoval = true)
 @Data
 @Builder
 @NoArgsConstructor
@@ -25,3 +27,4 @@ public class InputWarehouseResponse {
     @Schema(description = "Input items")
     private List<InputItemsResponse> inputItems;
 }
+ */

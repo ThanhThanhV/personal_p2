@@ -7,6 +7,9 @@ import lombok.experimental.FieldDefaults;
 import java.math.BigDecimal;
 import java.util.List;
 
+/**
+ * Shared with inventory-report-by-site; keep when removing deprecated report components.
+ */
 @Setter
 @Getter
 @AllArgsConstructor

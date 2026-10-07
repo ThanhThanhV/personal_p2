@@ -14,10 +14,16 @@ import java.time.Instant;
 public class ClosingStockV2Request extends InventoryBalanceReportRequest {
 
     @NotNull
-    @Schema(description = "Thời điểm bắt đầu kỳ (inclusive)", example = "2026-08-07T00:00:00+07:00", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(
+        description = "Thời điểm bắt đầu kỳ (inclusive)",
+        example = "2026-08-07T00:00:00+07:00",
+        requiredMode = Schema.RequiredMode.REQUIRED)
     private Instant fromDate;
 
     @NotNull
-    @Schema(description = "Thời điểm kết thúc kỳ (inclusive, hệ thống tự lấy đến hết ngày)", example = "2026-08-15T23:59:59+07:00", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(
+        description = "Thời điểm kết thúc kỳ (inclusive, hệ thống tự lấy đến hết ngày)",
+        example = "2026-08-15T23:59:59+07:00",
+        requiredMode = Schema.RequiredMode.REQUIRED)
     private Instant toDate;
 }

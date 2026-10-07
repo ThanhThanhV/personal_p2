@@ -1,11 +1,15 @@
 package com.xdp.inv.service.external;
 
+/**
 import com.xdp.inv.dto.md.AccountDTO;
 import com.xdp.lib.dto.BaseResponse;
+ */
 import com.xdp.lib.dto.RequestContext;
+/**
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.HttpUtils;
 import com.xdp.lib.utils.MapperUtils;
+ */
 import com.xdp.scm_inv.sdk.dto.erp.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -16,10 +20,14 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+/**
 import org.springframework.http.HttpEntity;
+ */
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+/**
 import org.springframework.http.MediaType;
+ */
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -41,7 +49,9 @@ public class ExecuteErpMdService extends AbstractExternalService {
     public String uri;
     @Value("${nspace.service.md.headers}")
     public String headersConfig;
+    /**
     private static final String ERP_ACCOUNT_PATH = "/erp/account";
+     */
 
     public ExecuteErpMdService(RedissonClient redissonClient) {
         super(redissonClient);
@@ -401,6 +411,8 @@ public class ExecuteErpMdService extends AbstractExternalService {
         return accounts;
     }
 
+    /**
+    @Deprecated(forRemoval = true)
     public List<AccountDTO> getAllErpAccountByCompany(Long cid, String uid) {
         try {
             HttpHeaders headers = this.createHeader(cid, uid);
@@ -429,6 +441,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
             throw new BusinessException("Error get erp account", ex);
         }
     }
+     */
 
     protected HttpHeaders createHeader(Long cid, String userId) {
         HttpHeaders headers = new HttpHeaders();

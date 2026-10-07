@@ -2088,6 +2088,13 @@ public class ApplicationConstants extends Constants {
         inventory_movement_summary_report_from_date_required("14021", "inventory_movement_summary_report.from_date.required", "inventory_movement_summary_report.from_date.required"),
         inventory_movement_summary_report_to_date_required("14022", "inventory_movement_summary_report.to_date.required", "inventory_movement_summary_report.to_date.required"),
 
+        // Shift Handover V2 Report
+        shift_handover_report_company_required("14026", "shift_handover_report.company.required", "shift_handover_report.company.required"),
+        shift_handover_report_period_required("14027", "shift_handover_report.period.required", "shift_handover_report.period.required"),
+        shift_handover_report_period_invalid("14028", "shift_handover_report.period.invalid", "shift_handover_report.period.invalid"),
+        shift_handover_report_paging_invalid("14029", "shift_handover_report.paging.invalid", "shift_handover_report.paging.invalid"),
+        shift_handover_report_sort_direction_invalid("14030", "shift_handover_report.sort.direction.invalid", "shift_handover_report.sort.direction.invalid"),
+
         // Stock Card Report
         stock_card_report_request_required("14023", "stock_card_report.request.required", "stock_card_report.request.required"),
         stock_card_report_from_date_required("14024", "stock_card_report.from_date.required", "stock_card_report.from_date.required"),

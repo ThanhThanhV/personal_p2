@@ -23,14 +23,15 @@ public class ClosingStockV2Controller {
 
     @PostMapping("/closing-stock")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Tồn cuối kỳ: SL từ inv_transaction, giá trung bình từ PricingPeriodBalance")
+    @Operation(
+            summary = "Tồn cuối kỳ: SL từ inv_transaction, giá trung bình từ PricingPeriodBalance")
     public ResponseEntity<?> closingStock(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Valid @RequestBody(required = false) ClosingStockV2Request request
-    ) {
+            @Valid @RequestBody(required = false) ClosingStockV2Request request) {
         try {
-            return ResponseUtils.handlerSuccess(service.searchByInvTx(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(
+                    service.searchByInvTx(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -42,10 +43,10 @@ public class ClosingStockV2Controller {
     public ResponseEntity<?> closingStockTest(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Valid @RequestBody(required = false) ClosingStockV2Request request
-    ) {
+            @Valid @RequestBody(required = false) ClosingStockV2Request request) {
         try {
-            return ResponseUtils.handlerSuccess(service.search(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(
+                    service.search(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

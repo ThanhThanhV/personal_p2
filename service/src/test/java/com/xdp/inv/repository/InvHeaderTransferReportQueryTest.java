@@ -5,15 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InvHeaderTransferReportQueryTest {
 
     @Test
-    void legacyReportQuerySupportsBothTransferTypesWithoutTransactionLotCrossJoin() throws Exception {
-        String sql = InvHeaderRepo.class.getMethod("loadTransfer", Long.class)
-                .getAnnotation(Query.class).value();
-
-        assertTransferContract(sql);
+    void unfilteredLegacyReportQueryIsNoLongerExposed() {
+        assertThatThrownBy(() -> InvHeaderRepo.class.getMethod("loadTransfer", Long.class))
+                .isInstanceOf(NoSuchMethodException.class);
     }
 
     @Test

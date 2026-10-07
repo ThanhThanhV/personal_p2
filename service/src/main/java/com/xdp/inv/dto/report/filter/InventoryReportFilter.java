@@ -9,6 +9,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Shared with inventory-report-by-site; keep when removing deprecated report components.
+ */
 @Setter
 @Getter
 @AllArgsConstructor

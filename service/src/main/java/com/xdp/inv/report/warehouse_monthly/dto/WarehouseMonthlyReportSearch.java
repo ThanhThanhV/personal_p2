@@ -13,10 +13,10 @@ import java.util.List;
 public class WarehouseMonthlyReportSearch extends WarehouseMonthlySummarySearch {
 
     @Schema(
-            description = "Các chiều nhóm: MONTH, SITE, WAREHOUSE, LOCATION, ITEM. "
-                    + "Mặc định SITE,WAREHOUSE,ITEM và cộng toàn khoảng tháng; thêm MONTH khi cần tách từng tháng. "
-                    + "Đơn vị tính luôn được tách riêng.",
-            example = "[\"SITE\",\"WAREHOUSE\",\"ITEM\"]"
-    )
+        description =
+            "Các chiều nhóm: MONTH, SITE, WAREHOUSE, LOCATION, ITEM. "
+        + "Mặc định SITE,WAREHOUSE,ITEM và cộng toàn khoảng tháng; thêm MONTH khi cần tách từng tháng. "
+        + "Đơn vị tính luôn được tách riêng.",
+        example = "[\"SITE\",\"WAREHOUSE\",\"ITEM\"]")
     private List<String> groupBy;
 }
