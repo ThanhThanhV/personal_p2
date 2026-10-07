@@ -4,7 +4,7 @@ DB_HOST: 172.16.128.90
 DB_PORT: 5432
 DB_USERNAME: xdp
 DB_PASSWORD: 78UWK2xOZRT5ePk5FlgmtR0HfYaWQjjwkwzO
-DB_NAME: sph #nspace #smartfarm #sph #maruni
+DB_NAME: spp #nspace #smartfarm #sph #spp #maruni
 DB_URL: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}?stringtype=unspecified&characterEncoding=UTF-8
 DATE_FORMAT: "yyyy-MM-dd'T'HH:mm:ssXXX"
 TZ: "Asia/Ho_Chi_Minh"
@@ -204,7 +204,12 @@ nspace:
     allow:
       header: domain,authorization,Accept-Encoding,Content-Transfer-Encoding, key, provider, cid, uid, Content-Type, Accept, X-Requested-With, remember-me, TZ
   tenant:
-    default: true
+    migrate:
+      strategy: both
+    hibernate:
+      action: update
+    flyway:
+      locations: classpath:db/migration
   token: 1
   policy: false
   cache:
