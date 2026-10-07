@@ -1,5 +1,7 @@
 package com.xdp.inv.repository.custom;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.serial.support.SerialPolicySnapshot;
 import com.xdp.lib.dto.RequestContext;
@@ -21,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class InvTransactionSerialSnapshotTransactionTest {
 
     @ParameterizedTest

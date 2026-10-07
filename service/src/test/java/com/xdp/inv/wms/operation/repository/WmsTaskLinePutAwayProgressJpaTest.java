@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.operation.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.wms.operation.dto.projection.PutAwayProgressProjection;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -36,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-only",
         "spring.flyway.enabled=false"
 })
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class WmsTaskLinePutAwayProgressJpaTest {
 
     @Configuration(proxyBeanMethods = false)

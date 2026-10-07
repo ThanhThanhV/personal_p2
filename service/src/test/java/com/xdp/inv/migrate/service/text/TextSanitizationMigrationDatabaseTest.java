@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.text;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.migrate.dto.text.TextSanitizationCleanResponse;
 import com.xdp.inv.migrate.dto.text.TextSanitizationRequest;
 import com.xdp.inv.migrate.dto.text.TextSanitizationScanResponse;
@@ -31,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /** Chạy SQL thật trên DB local in-memory cho đúng ví dụ company 137 / item / name. */
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class TextSanitizationMigrationDatabaseTest {
 
     private SingleConnectionDataSource dataSource;

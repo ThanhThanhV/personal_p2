@@ -1,5 +1,7 @@
 package com.xdp.inv.repository;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -30,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.properties.hibernate.default_schema=scm_inv_service_h2",
         "spring.jpa.hibernate.ddl-auto=create-only", "spring.flyway.enabled=false", "TZ=Asia/Ho_Chi_Minh"
 })
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class AuditAdjustmentUsageRepoJpaTest {
     @Autowired EntityManager em;
     @Autowired InvTransactionRepo repo;

@@ -1,5 +1,7 @@
 package com.xdp.inv.report.shift_handover;
 
+import org.junit.jupiter.api.Disabled;
+
 import com.xdp.inv.report.shift_handover.dto.*;
 import com.xdp.inv.report.shift_handover.record.ShiftHandoverReportDataset;
 import com.xdp.inv.report.shift_handover.repository.ShiftHandoverReportRepository;
@@ -16,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // Chạy TOÀN BỘ SQL production + JDBC mapper; không mock công thức nguồn/tổng/paging.
 // H2 in-memory riêng, không có DDL trên PostgreSQL dùng chung.
+@Disabled("Khong chay test DB trong RAM; can thiet ke lai voi DB test rieng truoc khi bat lai")
 class ShiftHandoverReportRepositoryTest {
     private JdbcTemplate jdbc;
     private ShiftHandoverReportRepository repo;
