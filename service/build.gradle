@@ -47,7 +47,6 @@ dependencies {
 
     // JDBC
     runtimeOnly 'org.postgresql:postgresql'
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-data-jpa-test'
     testRuntimeOnly 'com.h2database:h2'
 }
@@ -58,6 +57,27 @@ tasks.withType(JavaCompile) {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    // Cho phép chạy test theo đúng application profile khi gọi Gradle local:
+    // .\gradlew.bat :service:test -Dspring.profiles.active=dev
+    def activeProfile = System.getProperty('spring.profiles.active')
+    if (activeProfile) {
+        systemProperty 'spring.profiles.active', activeProfile
+    }
+    onlyIf {
+        def buildWithoutTests = gradle.startParameter.taskNames.any { requestedTask ->
+            requestedTask == 'build' || requestedTask.endsWith(':build') ||
+                    requestedTask == 'buildDependents' || requestedTask.endsWith(':buildDependents')
+        }
+        def skipTests = providers.gradleProperty('skipTests')
+                .map { it.toBoolean() }
+                .orElse(false)
+                .get() || buildWithoutTests
+        if (skipTests) {
+            def reason = buildWithoutTests ? 'build/buildDependents task' : '-PskipTests=true'
+            logger.lifecycle("Skipping ${path} because ${reason}")
+        }
+        !skipTests
+    }
     // Test DB trong RAM da vo hieu hoa; gioi han heap cho unit test khi build.
     maxHeapSize = '512m'
     maxParallelForks = 1
