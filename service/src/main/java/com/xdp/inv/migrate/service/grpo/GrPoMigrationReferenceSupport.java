@@ -2,7 +2,7 @@ package com.xdp.inv.migrate.service.grpo;
 
 import com.xdp.inv.handler.sync.gr.GrSyncHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -55,7 +55,7 @@ public class GrPoMigrationReferenceSupport {
     private final SharedGrHeaderAPI headers;
     private final SharedGrTransactionAPI transactions;
     private final SharedRefUsagePoAPI usages;
-    private final GrPoReferenceService references;
+    private final GrPoRefService references;
     private final GrSyncHandler syncHandler;
     private final NamedParameterJdbcTemplate jdbc;
 

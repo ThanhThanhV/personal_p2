@@ -5,7 +5,7 @@ import com.xdp.inv.handler.sync.SyncHandlerFactory;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
-import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.inv.service.SyncTransactionService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
@@ -30,7 +30,7 @@ import static org.mockito.Mockito.*;
 /** Retry khong ghi de nhap da sua, khong tinh ton hoac ghi usage lan hai. */
 class GrPoSyncIdempotencyTest {
     private final RequestContext context = RequestContext.of(137L, "test");
-    private final GrPoReferenceService references = mock(GrPoReferenceService.class);
+    private final GrPoRefService references = mock(GrPoRefService.class);
     private final InvHeaderRepo headers = mock(InvHeaderRepo.class);
     private final GrSyncHandler handler = new GrSyncHandler(references);
 
@@ -64,7 +64,7 @@ class GrPoSyncIdempotencyTest {
         assertThat(incoming.getId()).isEqualTo(99L);
         assertThat(incoming.getStatus()).isEqualTo(status);
         assertThat(stored.getData()).containsEntry(GR_PO_SYNC_AUTO, false);
-        var order = inOrder(references, headers);
+        org.mockito.InOrder order = inOrder(references, headers);
         for (int retry = 0; retry < 2; retry++) {
             order.verify(references).lock(context);
             order.verify(headers).findByCompanyIdAndCode(137L, "GR-1");

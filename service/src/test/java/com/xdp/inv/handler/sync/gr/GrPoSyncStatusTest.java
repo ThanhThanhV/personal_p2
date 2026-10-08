@@ -25,7 +25,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.exceptions.BusinessException;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -34,7 +34,7 @@ import static org.mockito.Mockito.*;
 class GrPoSyncStatusTest {
     @Test
     void thieuCoAutoHoacDongNhapPhaiDungTruocKhiLuu() {
-        GrSyncHandler handler = new GrSyncHandler(org.mockito.Mockito.mock(GrPoReferenceService.class));
+        GrSyncHandler handler = new GrSyncHandler(org.mockito.Mockito.mock(GrPoRefService.class));
         RequestContext context = RequestContext.of(137L, "gr-test");
         InvHeaderDTO header = InvHeaderDTO.builder().transaction("GR").transType("GR-PO").syncAuto(null).build();
         assertThatThrownBy(() -> handler.processSync(context, header, new JsonArray().add(new JsonObject())))
@@ -88,7 +88,7 @@ class GrPoSyncStatusTest {
         int glCalls;
 
         TestHandler() {
-            super(mock(GrPoReferenceService.class));
+            super(mock(GrPoRefService.class));
             invHeaderRepo = mock(InvHeaderRepo.class);
             supportService = mock(SupportService.class);
             itemService = mock(ItemService.class);

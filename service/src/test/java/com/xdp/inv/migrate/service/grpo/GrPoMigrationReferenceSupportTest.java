@@ -1,7 +1,7 @@
 package com.xdp.inv.migrate.service.grpo;
 
 import com.xdp.inv.handler.sync.gr.GrSyncHandler;
-import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -33,7 +33,7 @@ class GrPoMigrationReferenceSupportTest {
     private final SharedGrHeaderAPI headers = mock(SharedGrHeaderAPI.class);
     private final SharedGrTransactionAPI transactions = mock(SharedGrTransactionAPI.class);
     private final SharedRefUsagePoAPI usages = mock(SharedRefUsagePoAPI.class);
-    private final GrPoReferenceService references = mock(GrPoReferenceService.class);
+    private final GrPoRefService references = mock(GrPoRefService.class);
     private final GrSyncHandler syncHandler = mock(GrSyncHandler.class);
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
     private final GrPoMigrationReferenceSupport service = new GrPoMigrationReferenceSupport(

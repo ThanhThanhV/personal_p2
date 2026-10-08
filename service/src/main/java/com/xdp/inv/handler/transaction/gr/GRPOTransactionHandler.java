@@ -3,7 +3,7 @@ package com.xdp.inv.handler.transaction.gr;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
@@ -28,9 +28,9 @@ import java.util.Set;
 @Component
 public class GRPOTransactionHandler extends BaseGRTransactionHandler {
 
-    private final GrPoReferenceService references;
+    private final GrPoRefService references;
 
-    public GRPOTransactionHandler(GrPoReferenceService references) {
+    public GRPOTransactionHandler(GrPoRefService references) {
         this.references = references;
     }
 
