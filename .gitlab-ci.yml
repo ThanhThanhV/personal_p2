@@ -3,6 +3,8 @@ include:
     file: ['SpringBoot_v3.yaml']
     ref: 'prod' # Hoặc branch/tag
 variables:
+  # Build/deploy jobs only: test chạy ở pipeline kiểm thử riêng khi cần.
+  ORG_GRADLE_PROJECT_skipTests: "true"
   TAG: xdp-v2
   # Tên dự án  
   PROJECT_NAME: "scm-inv-service-v3"
