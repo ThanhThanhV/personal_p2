@@ -51,7 +51,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     properties:
       hibernate:
         default_schema: ${DB_SCHEMA}
@@ -360,3 +360,9 @@ couchdb:
   username: ${COUCHDB_USERNAME:admin}
   password: ${COUCHDB_PASSWORD:admin}
   application: ${APP_NAME}
+
+# Mặc định tắt test. Bật enabled: true để test riêng; thêm on-build: true để test trước đóng JAR.
+scm-build:
+  tests:
+    enabled: false
+    on-build: false
