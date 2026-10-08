@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 // API báo cáo biến động kho trong ca, hỗ trợ lọc, phân trang và xuất dữ liệu chi tiết.
 // Context cid/uid theo convention chung, filter không có trường companyId để đổi tenant từ body.
 @RestController
+@Slf4j
 @RequiredArgsConstructor
 @Validated
 @RequestMapping("/report-v2")
@@ -60,6 +62,9 @@ public class ShiftHandoverReportController {
             return ResponseUtils.handlerSuccess(service.search(RequestContext.of(companyId, requester),
                     request, page, size, sort, direction));
         } catch (Exception exception) {
+            log.error("Shift handover API failed: operation=search, companyId={}, fromDate={}, toDate={}, "
+                            + "page={}, size={}, sort={}, direction={}",
+                    companyId, request.getFromDate(), request.getToDate(), page, size, sort, direction, exception);
             return ResponseUtils.handlerException(exception);
         }
     }
@@ -92,6 +97,9 @@ public class ShiftHandoverReportController {
             return ResponseUtils.handlerSuccess(service.export(RequestContext.of(companyId, requester),
                     request, sort, direction));
         } catch (Exception exception) {
+            log.error("Shift handover API failed: operation=export, companyId={}, fromDate={}, toDate={}, "
+                            + "sort={}, direction={}",
+                    companyId, request.getFromDate(), request.getToDate(), sort, direction, exception);
             return ResponseUtils.handlerException(exception);
         }
     }

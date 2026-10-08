@@ -1,6 +1,6 @@
 spring:
   profiles:
-    active: ${PROFILE:beta}
+    active: ${PROFILE:dev}
 
 nspace:
   tenant:
