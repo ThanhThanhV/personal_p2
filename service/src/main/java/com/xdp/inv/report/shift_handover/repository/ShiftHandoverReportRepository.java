@@ -62,7 +62,11 @@ public class ShiftHandoverReportRepository {
                     this::map
             );
         } catch (DataAccessException exception) {
-            log.error("Cannot query shift handover report for company {}", companyId, exception);
+            log.error("Shift handover search failed: companyId={}, schema={}, fromDate={}, toDate={}, "
+                            + "page={}, size={}, sort={}, direction={}, sqlResource={}, sqlHash={}",
+                    companyId, schema, request.getFromDate(), request.getToDate(), page, size, sort,
+                    direction, SQL_RESOURCE, Integer.toHexString(REPORT_SQL.hashCode()));
+            logDatabaseFailure("search", exception);
             throw reportFailure(ValidationCode.shift_handover_report_query_failed, exception);
         }
 
@@ -102,7 +106,9 @@ public class ShiftHandoverReportRepository {
                     )
             );
         } catch (DataAccessException exception) {
-            log.error("Cannot query shift handover locations for company {}", companyId, exception);
+            log.error("Shift handover locations failed: companyId={}, schema={}, warehouseCount={}",
+                    companyId, schema, warehouseIds.size());
+            logDatabaseFailure("locations", exception);
             throw reportFailure(ValidationCode.shift_handover_report_query_failed, exception);
         }
     }
@@ -269,10 +275,28 @@ public class ShiftHandoverReportRepository {
 
     private static String load(String resource) {
         try {
-            return new ClassPathResource(resource).getContentAsString(StandardCharsets.UTF_8);
+            var sqlResource = new ClassPathResource(resource);
+            String sql = sqlResource.getContentAsString(StandardCharsets.UTF_8);
+            // Log nguồn đang được JVM nạp để phân biệt SQL trong build/classes và JAR cũ.
+            log.debug("Loaded shift handover SQL: resource={}, url={}, sqlHash={}",
+                    resource, sqlResource.getURL(), Integer.toHexString(sql.hashCode()));
+            return sql;
         } catch (IOException exception) {
             log.error("Cannot load shift handover SQL resource {}", resource, exception);
             throw reportFailure(ValidationCode.shift_handover_report_sql_unavailable, exception);
+        }
+    }
+
+    private static void logDatabaseFailure(String operation, DataAccessException exception) {
+        Throwable root = exception.getMostSpecificCause();
+        if (root instanceof SQLException sqlException) {
+            log.error("Shift handover database failure: operation={}, sqlState={}, vendorCode={}, "
+                            + "rootCause={}, databaseMessage={}",
+                    operation, sqlException.getSQLState(), sqlException.getErrorCode(),
+                    root.getClass().getName(), sqlException.getMessage(), exception);
+        } else {
+            log.error("Shift handover database failure: operation={}, rootCause={}, rootMessage={}",
+                    operation, root.getClass().getName(), root.getMessage(), exception);
         }
     }
 
