@@ -52,10 +52,66 @@ class GrPoSyncCallbackTest {
         verify(po).updateInventorySync(any(), eq("GR-1"), eq(false));
     }
 
-    @Test void dongBoThanhCongCallbackTrue() {
+    @Test void dongBoDaDuyetThanhCongCallbackTrue() {
         when(handler.processSync(any(RequestContext.class), any(InvHeaderDTO.class), any(JsonArray.class)))
-                .thenReturn(new HashMap<>(Map.of("status", "success")));
+                .thenAnswer(call -> {
+                    InvHeaderDTO header = call.getArgument(1);
+                    header.setStatus(ApplicationConstants.STATUS_APPROVED);
+                    return new HashMap<>(Map.of("status", "success"));
+                });
         service.processSync(record);
         verify(po).updateInventorySync(any(), eq("GR-1"), eq(true));
+    }
+
+    @Test void nhanNhapThanhCongVanCallbackFalse() {
+        when(handler.processSync(any(RequestContext.class), any(InvHeaderDTO.class), any(JsonArray.class)))
+                .thenAnswer(call -> {
+                    InvHeaderDTO header = call.getArgument(1);
+                    header.setStatus(ApplicationConstants.STATUS_NEW);
+                    return new HashMap<>(Map.of("status", "success"));
+                });
+        service.processSync(record);
+        verify(po).updateInventorySync(any(), eq("GR-1"), eq(false));
+        verify(logs).save(argThat((LogSyncData log) -> "SUCCESS".equals(log.getState())));
+    }
+
+    @Test void callbackLoiPhaiDanhDauFalseVaChoPhepGuiLai() {
+        when(handler.processSync(any(RequestContext.class), any(InvHeaderDTO.class), any(JsonArray.class)))
+                .thenAnswer(call -> {
+                    InvHeaderDTO header = call.getArgument(1);
+                    header.setStatus(ApplicationConstants.STATUS_APPROVED);
+                    return new HashMap<>(Map.of("status", "success"));
+                });
+        doThrow(new IllegalStateException("callback unavailable"))
+                .doNothing().when(po).updateInventorySync(any(), eq("GR-1"), eq(true));
+
+        service.processSync(record);
+        service.processSync(record);
+
+        verify(po, times(2)).updateInventorySync(any(), eq("GR-1"), eq(true));
+        verify(po).updateInventorySync(any(), eq("GR-1"), eq(false));
+        verify(logs).save(argThat((LogSyncData log) -> "ERROR".equals(log.getState())));
+        verify(logs).save(argThat((LogSyncData log) -> "SUCCESS".equals(log.getState())));
+    }
+
+    @Test void payloadSaiNgayPhaiCallbackFalseTruocKhiVaoHandler() {
+        when(record.getPayload()).thenReturn(Map.of("header", Map.of(
+                "code", "GR-1", "transType", "GR-PO", "syncAuto", true, "transDate", "invalid-date"),
+                "transactions", List.of()));
+
+        service.processSync(record);
+
+        verify(handler, never()).processSync(any(RequestContext.class), any(InvHeaderDTO.class), any(JsonArray.class));
+        verify(po).updateInventorySync(any(), eq("GR-1"), eq(false));
+        verify(logs).save(argThat((LogSyncData log) -> "ERROR".equals(log.getState())));
+    }
+
+    @Test void payloadThieuHeaderKhongDuocGhiLogDbThieuDinhDanh() {
+        when(record.getPayload()).thenReturn(Map.of("transactions", List.of()));
+
+        service.processSync(record);
+
+        verify(handler, never()).processSync(any(RequestContext.class), any(InvHeaderDTO.class), any(JsonArray.class));
+        verifyNoInteractions(po, logs);
     }
 }

@@ -47,13 +47,39 @@ public class GrSyncHandler extends BaseSyncHandler {
     public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         Boolean syncAuto = headerDTO.getSyncAuto();
         String refHeaderCode = headerDTO.getCode();
-        if (TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())) references.lock(context);
-
         if (syncAuto == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_sync_auto);
         }
         if (jsonArray == null || jsonArray.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
+        }
+
+        if (TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())) {
+            if (refHeaderCode == null || refHeaderCode.isBlank()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.not_blank_code);
+            }
+            // Kiem tra sau khoa de hai request cung nguon khong cung tao phieu.
+            // Dat tai handler de runtime va migrate cung duoc bao ve.
+            references.lock(context);
+            Optional<InvHeader> existing = invHeaderRepo.findByCompanyIdAndCode(
+                    context.getCompanyId(), refHeaderCode);
+            if (existing.isPresent()) {
+                InvHeader receipt = existing.get();
+                boolean sameSource = TransactionType.GR_PO.getValue().equals(receipt.getTransType())
+                        && ApplicationConstants.Application.scm_po_service.getValue().equals(receipt.getApplication())
+                        && refHeaderCode.equals(references.sourceCode(receipt));
+                if (!sameSource || Boolean.TRUE.equals(receipt.getCanceled()) || receipt.getStatus() == null
+                        || !List.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING,
+                                ApplicationConstants.STATUS_REJECTED, ApplicationConstants.STATUS_APPROVED)
+                                .contains(receipt.getStatus())) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_exists_code, refHeaderCode);
+                }
+                // Retry chi xac nhan phieu da nhan, khong ghi de nhap da sua hay nhap kho lan hai.
+                // Tra lifecycle hien tai de callback khong bao da sync cho phieu chua duyet.
+                headerDTO.setStatus(receipt.getStatus());
+                return new HashMap<>(Map.of("status", "success"));
+            }
         }
 
         // ══════════════════════════════════════════════════

@@ -2,6 +2,7 @@ package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.model.CoElement;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
@@ -88,6 +89,7 @@ class GrPoSyncStatusTest {
 
         TestHandler() {
             super(mock(GrPoReferenceService.class));
+            invHeaderRepo = mock(InvHeaderRepo.class);
             supportService = mock(SupportService.class);
             itemService = mock(ItemService.class);
             executeErpMdService = mock(ExecuteErpMdService.class);
