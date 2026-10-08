@@ -21,7 +21,9 @@ dependencies {
     implementation "com.xdp:scm-po-sdk"
     implementation "com.xdp:scm-so-sdk"
     implementation "com.xdp:scm-invoice-sdk"
-    implementation "com.xdp.erp:accounting-share-v2"
+    implementation("com.xdp.erp:accounting-share-v2") {
+        exclude group: 'org.hibernate', module: 'hibernate-envers'
+    }
     //
     implementation project(":sdk")
 
@@ -40,16 +42,17 @@ dependencies {
 
     implementation "org.hibernate.orm:hibernate-envers"
 
-    testImplementation "org.springframework.boot:spring-boot-starter-test"
-    testImplementation "org.springframework.boot:spring-boot-data-jpa-test"
-    testImplementation "org.springframework.boot:spring-boot-jdbc-test"
-
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
     // JDBC
     runtimeOnly 'org.postgresql:postgresql'
+    // Giữ thư viện test trên classpath riêng: thiếu starter-test sẽ lỗi import JUnit/Mockito/AssertJ.
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-data-jpa-test'
+    testImplementation 'org.springframework.boot:spring-boot-jdbc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // Dependency cho source test cũ; các test H2 đang @Disabled vẫn giữ nguyên theo governance.
     testRuntimeOnly 'com.h2database:h2'
 }
 
@@ -57,40 +60,13 @@ tasks.withType(JavaCompile) {
     options.compilerArgs << "-parameters"
 }
 
-tasks.withType(Test).configureEach {
-    useJUnitPlatform()
-    // Cho phép chạy test theo đúng application profile khi gọi Gradle local:
-    // .\gradlew.bat :service:test -Dspring.profiles.active=dev
-    def activeProfile = System.getProperty('spring.profiles.active')
-    if (activeProfile) {
-        systemProperty 'spring.profiles.active', activeProfile
-    }
-    onlyIf {
-        def buildWithoutTests = gradle.startParameter.taskNames.any { requestedTask ->
-            requestedTask == 'build' || requestedTask.endsWith(':build') ||
-                    requestedTask == 'buildDependents' || requestedTask.endsWith(':buildDependents')
-        }
-        def skipTests = providers.gradleProperty('skipTests')
-                .map { it.toBoolean() }
-                .orElse(false)
-                .get() || buildWithoutTests
-        if (skipTests) {
-            def reason = buildWithoutTests ? 'build/buildDependents task' : '-PskipTests=true'
-            logger.lifecycle("Skipping ${path} because ${reason}")
-        }
-        !skipTests
-    }
-    // Test DB trong RAM da vo hieu hoa; gioi han heap cho unit test khi build.
-    maxHeapSize = '512m'
-    maxParallelForks = 1
-    // Tạo JVM mới sau 20 lớp để giải phóng cache parser, mock và context tích lũy trong toàn suite.
-    forkEvery = 20
-    systemProperty 'spring.test.context.cache.maxSize', '4'
-}
-
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
+
+// Mặc định bỏ toàn bộ test. Muốn bật, chỉnh scm-build.tests.enabled trong application được chọn.
+// Script dùng chung xử lý cả compileTestJava, task test và quan hệ test trước bootJar khi on-build=true.
+apply from: rootProject.file('gradle/testing.gradle')
 
 configurations.configureEach {
     exclude group: 'org.springframework.boot', module: 'spring-boot-starter-webflux'

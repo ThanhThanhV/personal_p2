@@ -3,8 +3,6 @@ include:
     file: ['SpringBoot_v3.yaml']
     ref: 'prod' # Hoặc branch/tag
 variables:
-  # Build/deploy jobs only: test chạy ở pipeline kiểm thử riêng khi cần.
-  ORG_GRADLE_PROJECT_skipTests: "true"
   TAG: xdp-v2
   # Tên dự án  
   PROJECT_NAME: "scm-inv-service-v3"
@@ -15,6 +13,8 @@ variables:
   QAS_TAG: 1.0.0 
   #Build jdk/native
   DEV_BUILD: jdk
+  # Gradle chọn policy test từ file *_APPLICATION tương ứng với nhánh CI.
+  # Các nhánh dùng application-prod.yml cần bật test trong chính file đó khi muốn kiểm thử.
   DEV_APPLICATION: application-prod.yml
   QAS_BUILD: jdk
   QAS_APPLICATION: application-prod.yml
