@@ -2,6 +2,25 @@ spring:
   profiles:
     active: ${PROFILE:dev}
 
+# Gradle đọc phần này trước khi biên dịch test; ứng dụng khởi động không tự chạy JUnit.
+# Không cấu hình hoặc enabled: false thì bỏ test. Bật ở đúng application profile được chọn.
+scm-build:
+  tests:
+    enabled: false
+    # enabled: true cho phép test riêng; thêm on-build: true để test cả lúc build/đóng JAR.
+    on-build: false
+    # RAM/số JVM của test độc lập với org.gradle.jvmargs và heap ứng dụng.
+    max-heap: 512m
+    max-parallel-forks: 1
+    fork-every: 20
+    context-cache-max-size: 4
+    # Danh sách tên class/method theo pattern Gradle; rỗng là không giới hạn nhóm test.
+    include-patterns: []
+    exclude-patterns: []
+    # Chỉ dùng cờ @EnabledIfEnvironmentVariable hiện có; credential giữ ở environment/CI secret.
+    # Ví dụ bật benchmark trong map này: ITEM_EXCHANGE_BENCHMARK: true
+    smoke-tests: {}
+
 nspace:
   tenant:
     migrate:

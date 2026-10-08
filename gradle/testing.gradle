@@ -1,0 +1,215 @@
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+
+/*
+ * Chính sách test dùng chung cho module service, đọc từ scm-build.tests trong application YAML.
+ * Không khai báo enabled hoặc enabled: false: bỏ cả biên dịch và chạy test, kể cả task test riêng.
+ * enabled: true: cho phép chạy test riêng; thêm on-build: true để chạy trước khi đóng JAR.
+ * Các điều kiện @Disabled/@ActiveProfiles và cờ smoke của từng test vẫn có hiệu lực.
+ * Script chỉ cấu hình Gradle; ứng dụng khởi động không tự chạy JUnit.
+ */
+buildscript {
+    repositories { mavenCentral() }
+    dependencies {
+        // Parser chỉ nằm trên classpath của build để đọc YAML trước bước compileTestJava.
+        classpath 'org.yaml:snakeyaml:2.6'
+    }
+}
+
+// Dùng parser an toàn, từ chối key trùng; không khởi động Spring hay nạp credential vào log.
+def readYaml = { File source ->
+    if (!source.isFile()) {
+        throw new GradleException("Test configuration file does not exist: ${source}")
+    }
+    def options = new LoaderOptions()
+    options.allowDuplicateKeys = false
+    def document = source.withReader('UTF-8') { reader ->
+        new Yaml(new SafeConstructor(options)).load(reader)
+    }
+    if (!(document instanceof Map)) {
+        throw new GradleException("Test configuration must be a YAML mapping: ${source}")
+    }
+    document
+}
+
+def resourcesDir = file('src/main/resources')
+def commonFile = new File(resourcesDir, 'application.yml')
+def common = readYaml(commonFile)
+// File chỉ định bằng testApplication được ưu tiên khi chọn policy.
+// Profile lấy từ JVM, SPRING_PROFILES_ACTIVE, rồi PROFILE; nếu chưa có mới xét nhánh CI.
+def activeProfiles = System.getProperty('spring.profiles.active') ?:
+        System.getenv('SPRING_PROFILES_ACTIVE') ?: System.getenv('PROFILE')
+def selectedFile = providers.gradleProperty('testApplication').orNull
+
+// Đối chiếu biến <ENV>_APPLICATION của template CI, kể cả nhánh dạng hieuboy/beta.
+// DEV/QAS/BETA hiện có thể cùng chọn application-prod.yml theo .gitlab-ci.yml.
+if (!selectedFile && !activeProfiles) {
+    def branch = System.getenv('CI_COMMIT_REF_NAME')?.tokenize('/')?.last()?.toUpperCase(Locale.ROOT)
+    if (branch in ['DEV', 'QAS', 'BETA', 'PROD', 'STAVIAN']) {
+        selectedFile = System.getenv("${branch}_APPLICATION")
+    }
+}
+if (!activeProfiles && !selectedFile) {
+    def configuredProfiles = common.spring?.profiles?.active ?: 'dev'
+    // Hỗ trợ quy ước ${PROFILE:dev}; các placeholder DB/Redis/Kafka không được resolve ở đây.
+    def placeholder = configuredProfiles.toString() =~ /^\$\{([A-Z_]+):([^}]+)\}$/
+    activeProfiles = placeholder.matches() ?
+            (System.getenv(placeholder.group(1)) ?: placeholder.group(2)) : configuredProfiles.toString()
+}
+
+def configFiles = [commonFile]
+if (selectedFile) {
+    def candidate = new File(resourcesDir, selectedFile)
+    if (!candidate.isFile()) {
+        candidate = rootProject.file(selectedFile)
+    }
+    configFiles << candidate
+    if (!activeProfiles) {
+        def profileName = candidate.name =~ /^application-(.+)\.ya?ml$/
+        if (profileName.matches()) {
+            activeProfiles = profileName.group(1)
+        }
+    }
+} else {
+    activeProfiles.split(',').each { profile ->
+        profile = profile.trim()
+        if (!(profile ==~ /[A-Za-z0-9_-]+/)) {
+            throw new GradleException("Invalid test profile: ${profile}")
+        }
+        configFiles << new File(resourcesDir, "application-${profile}.yml")
+    }
+}
+
+def policy = [:]
+// Đọc cấu hình chung trước, profile sau; key của profile ghi đè key tương ứng ở file chung.
+// List/map là giá trị nguyên khối: muốn thêm cờ smoke phải khai báo đủ map trong profile đó.
+configFiles.unique().each { source ->
+    def buildConfig = readYaml(source)['scm-build'] ?: [:]
+    if (!(buildConfig instanceof Map) ||
+            (buildConfig.tests != null && !(buildConfig.tests instanceof Map))) {
+        throw new GradleException("scm-build.tests must be a mapping in ${source}")
+    }
+    policy.putAll(buildConfig.tests ?: [:])
+}
+def supportedKeys = ['enabled', 'on-build', 'max-heap', 'max-parallel-forks',
+                     'fork-every', 'context-cache-max-size', 'include-patterns', 'exclude-patterns', 'smoke-tests']
+def unknownKeys = policy.keySet() - supportedKeys
+// Báo lỗi sớm nếu viết sai key/kiểu YAML, tránh build âm thầm chạy sai chế độ test.
+if (unknownKeys) {
+    throw new GradleException("Unknown scm-build.tests keys: ${unknownKeys}")
+}
+def booleanSetting = { String key, boolean fallback ->
+    def value = policy.containsKey(key) ? policy[key] : fallback
+    if (!(value instanceof Boolean)) {
+        throw new GradleException("scm-build.tests.${key} must be true or false")
+    }
+    value
+}
+def positiveInteger = { String key, int fallback, int minimum ->
+    def value = policy.containsKey(key) ? policy[key] : fallback
+    if (!(value instanceof Integer) || value < minimum) {
+        throw new GradleException("scm-build.tests.${key} must be an integer >= ${minimum}")
+    }
+    value
+}
+def patterns = { String key ->
+    def value = policy.containsKey(key) ? policy[key] : []
+    if (!(value instanceof List) || value.any { !(it instanceof String) || it.trim().isEmpty() }) {
+        throw new GradleException("scm-build.tests.${key} must be a list of test class patterns")
+    }
+    value
+}
+
+// Chỉ application YAML được bật test; gọi task test riêng không vượt qua enabled: false.
+def testsEnabled = booleanSetting('enabled', false)
+def onBuild = booleanSetting('on-build', false)
+def requestedTasks = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
+def buildRequested = requestedTasks.any {
+    it in ['build', 'buildDependents', 'buildNeeded', 'assemble', 'bootJar', 'bootBuildImage']
+}
+def runTests = testsEnabled && (!buildRequested || onBuild || 'test' in requestedTasks)
+def skipOverride = providers.gradleProperty('skipTests').orNull
+if (skipOverride != null) {
+    if (!(skipOverride in ['true', 'false'])) {
+        throw new GradleException('skipTests must be true or false')
+    }
+    // skipTests=true chỉ có thể tắt; skipTests=false không tự bật hoặc vượt qua on-build: false.
+    if (skipOverride == 'true') {
+        runTests = false
+    }
+}
+// JVM test có heap riêng với Gradle daemon/app; giới hạn fork để tránh cộng dồn RAM.
+// fork-every tạo JVM mới sau N class nhằm giải phóng mock/parser/context tích lũy; 0 là không đổi JVM.
+def heap = policy['max-heap'] ?: '512m'
+if (!(heap instanceof String) || !(heap ==~ /[1-9][0-9]*[mMgG]/)) {
+    throw new GradleException('scm-build.tests.max-heap must be a size such as 512m or 1g')
+}
+def forks = positiveInteger('max-parallel-forks', 1, 1)
+def restartEvery = positiveInteger('fork-every', 20, 0)
+def cacheSize = positiveInteger('context-cache-max-size', 4, 1)
+def includes = patterns('include-patterns')
+def excludes = patterns('exclude-patterns')
+def smokeTests = policy.containsKey('smoke-tests') ? policy['smoke-tests'] : [:]
+if (!(smokeTests instanceof Map) || smokeTests.any { key, value ->
+    !(key instanceof String) || !(value instanceof Boolean)
+}) {
+    throw new GradleException('scm-build.tests.smoke-tests must map opt-in environment flag names to true/false')
+}
+// Chỉ nhận tên cờ đã có trong @EnabledIfEnvironmentVariable của source test.
+// YAML ghi đè cờ môi trường; cờ không khai báo giữ giá trị môi trường, mặc định false.
+// Theo dõi cờ như input để Gradle không dùng kết quả test cache cũ khi cờ đổi.
+def smokeEnvironment = [:]
+fileTree('src/test/java').matching { include '**/*.java' }.each { source ->
+    def matches = source.getText('UTF-8') =~ /@EnabledIfEnvironmentVariable\(named\s*=\s*"([A-Z_]+)"/
+    matches.each { match ->
+        def flag = match[1]
+        smokeEnvironment[flag] = smokeTests.containsKey(flag) ?
+                smokeTests[flag].toString() : (System.getenv(flag) ?: 'false')
+    }
+}
+def unknownSmokeFlags = smokeTests.keySet() - smokeEnvironment.keySet()
+if (unknownSmokeFlags) {
+    throw new GradleException("Unknown smoke test flags: ${unknownSmokeFlags}")
+}
+
+logger.lifecycle("Test policy: files=${configFiles*.name.unique()}, profiles=${activeProfiles ?: '(application default)'}, run=${runTests}, on-build=${onBuild}, heap=${heap}, forks=${forks}")
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    enabled = runTests
+    if (!runTests) {
+        // Chỉ skip hành động test vẫn có thể kéo compileTestJava; bỏ cả dependency khai báo.
+        setDependsOn([])
+    }
+    maxHeapSize = heap
+    maxParallelForks = forks
+    forkEvery = restartEvery
+    systemProperty 'spring.test.context.cache.maxSize', cacheSize.toString()
+    if (activeProfiles) {
+        // Cấp profile cho JVM test; cấu hình riêng của từng class test vẫn được Spring áp dụng.
+        systemProperty 'spring.profiles.active', activeProfiles
+    }
+    filter {
+        // Pattern là tên class/method của Gradle, không phải đường dẫn file; list rỗng không lọc.
+        includes.each { includeTestsMatching(it) }
+        excludes.each { excludeTestsMatching(it) }
+    }
+    inputs.files(configFiles).withPropertyName('testApplicationConfiguration')
+    environment smokeEnvironment
+    inputs.property('smokeTestSwitches', smokeEnvironment)
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
+}
+['compileTestJava', 'processTestResources'].each { taskName ->
+    // Các task này vẫn có thể được gọi trực tiếp hoặc đi theo dependency ngầm của source set.
+    tasks.named(taskName).configure { enabled = runTests }
+}
+
+// bootJar mặc định không phụ thuộc check/test. Khi bật test cho build, bắt buộc test trước đóng JAR.
+// Test thất bại sẽ chặn build theo hành vi Gradle chuẩn, không bỏ qua assertion/lỗi test.
+if (runTests && buildRequested) {
+    tasks.named('bootJar').configure { dependsOn tasks.named('test') }
+}
