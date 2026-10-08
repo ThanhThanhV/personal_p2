@@ -96,6 +96,7 @@ public class ShiftHandoverReportRepository {
                             resultSet.getLong("id"),
                             resultSet.getLong("warehouse_id"),
                             nullableLong(resultSet, "parent_id"),
+                            resultSet.getString("code"),
                             resultSet.getString("name"),
                             resultSet.getString("type")
                     )
@@ -141,6 +142,16 @@ public class ShiftHandoverReportRepository {
         params.addValue("refHeaderCodes", ReportFilterUtils.upperText(request.getRefHeaderCodes()));
         params.addValue("units", ReportFilterUtils.upperText(request.getUnits()));
         params.addValue("creatorIds", ReportFilterUtils.text(request.getCreatorIds()));
+        params.addValue("zoneIds", ReportFilterUtils.ids(request.getZoneIds()));
+        params.addValue("zoneCodes", ReportFilterUtils.upperText(request.getZoneCodes()));
+        params.addValue("rackIds", ReportFilterUtils.ids(request.getRackIds()));
+        params.addValue("rackCodes", ReportFilterUtils.upperText(request.getRackCodes()));
+        params.addValue("rowIds", ReportFilterUtils.ids(request.getRowIds()));
+        params.addValue("rowCodes", ReportFilterUtils.upperText(request.getRowCodes()));
+        params.addValue("cellIds", ReportFilterUtils.ids(request.getCellIds()));
+        params.addValue("cellCodes", ReportFilterUtils.upperText(request.getCellCodes()));
+        params.addValue("statuses", request.getStatuses() == null || request.getStatuses().isEmpty()
+                ? List.of(-1) : request.getStatuses());
         return params;
     }
 
@@ -179,6 +190,7 @@ public class ShiftHandoverReportRepository {
         row.setHeaderId(nullableLong(rs, "header_id"));
         row.setHeaderCode(rs.getString("header_code"));
         row.setInvTransactionId(nullableLong(rs, "inv_transaction_id"));
+        row.setInvTransactionCode(rs.getString("inv_transaction_code"));
 
         row.setSiteId(nullableLong(rs, "site_id"));
         row.setSiteCode(rs.getString("site_code"));
@@ -186,6 +198,23 @@ public class ShiftHandoverReportRepository {
         row.setWarehouseId(nullableLong(rs, "warehouse_id"));
         row.setWarehouseCode(rs.getString("warehouse_code"));
         row.setWarehouse(rs.getString("warehouse"));
+        row.setWarehouseName(rs.getString("warehouse"));
+        row.setStatus(rs.getObject("status", Integer.class));
+        row.setZoneId(nullableLong(rs, "zone_id"));
+        row.setZoneCode(rs.getString("zone_code"));
+        row.setZoneName(rs.getString("zone_name"));
+        row.setRackId(nullableLong(rs, "rack_id"));
+        row.setRackCode(rs.getString("rack_code"));
+        row.setRackName(rs.getString("rack_name"));
+        row.setRowId(nullableLong(rs, "row_id"));
+        row.setRowCode(rs.getString("row_code"));
+        row.setRowName(rs.getString("row_name"));
+        row.setCellId(row.getRowId());
+        row.setCellCode(row.getRowCode());
+        row.setCellName(row.getRowName());
+        row.setZone(row.getZoneName());
+        row.setRack(row.getRackName());
+        row.setCell(row.getRowName());
 
         row.setLocationId(nullableLong(rs, "location_id"));
         row.setLocationCode(rs.getString("location_code"));

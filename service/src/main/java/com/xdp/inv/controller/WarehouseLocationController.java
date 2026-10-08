@@ -1,6 +1,13 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.warehouse_location.dto.*;
+import com.xdp.inv.warehouse_location.service.WarehouseLocationOptionsService;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import org.springframework.validation.annotation.Validated;
+import io.swagger.v3.oas.annotations.responses.*;
+import io.swagger.v3.oas.annotations.media.*;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -23,6 +30,7 @@ import java.util.Set;
 
 @Slf4j
 @RestController
+@Validated
 @RequestMapping("/warehouse-location")
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -30,6 +38,7 @@ import java.util.Set;
 public class WarehouseLocationController {
 
     final WarehouseLocationService service;
+    final WarehouseLocationOptionsService optionsService;
 
     @PostMapping
     @Operation(summary = "Create new warehouse location")
@@ -214,6 +223,33 @@ public class WarehouseLocationController {
             return ResponseUtils.handlerSuccess(service.getByCodes(RequestContext.of(cid, uid), codes));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/options/{level}")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    @Operation(summary = "Chọn nhiều khu vực, kệ hoặc hàng vị trí",
+            description = "ZONE: truyền warehouseIds/Codes; RACK: truyền zoneIds/Codes; CELL (hoặc ROW): truyền rackIds/Codes. "
+                    + "Có thể kết hợp nhà máy/kho/khu/kệ; rỗng không lọc. Dữ liệu cùng công ty, phân trang từ 0.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Trang danh mục gồm content, page, pageSize và total",
+                    content = @Content(schema = @Schema(implementation = com.xdp.lib.dto.PageResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Cấp vị trí hoặc phân trang không hợp lệ")
+    })
+    public ResponseEntity<?> locationOptions(
+            @Parameter(description = "ID công ty", required = true) @RequestHeader("cid") Long companyId,
+            @Parameter(description = "Người thực hiện") @RequestHeader(name = "uid", defaultValue = "system") String requester,
+            @Parameter(description = "ZONE=khu vực, RACK=kệ, CELL=ô/hàng vị trí; ROW cùng cấp")
+            @PathVariable("level") WarehouseLocationLevel level,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(500) int size,
+            @Valid @RequestBody WarehouseLocationOptionsRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(optionsService.locationOptions(
+                    RequestContext.of(companyId, requester), level, request, page, size));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
         }
     }
 

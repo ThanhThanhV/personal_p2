@@ -266,16 +266,28 @@ public class ShiftHandoverReportService {
                     case ZONE -> {
                         if (row.getZone() == null) {
                             row.setZone(node.name());
+                            row.setZoneId(node.id());
+                            row.setZoneCode(node.code());
+                            row.setZoneName(node.name());
                         }
                     }
                     case RACK -> {
                         if (row.getRack() == null) {
                             row.setRack(node.name());
+                            row.setRackId(node.id());
+                            row.setRackCode(node.code());
+                            row.setRackName(node.name());
                         }
                     }
                     case ROW -> {
                         if (row.getCell() == null) {
                             row.setCell(node.name());
+                            row.setCellId(node.id());
+                            row.setCellCode(node.code());
+                            row.setCellName(node.name());
+                            row.setRowId(node.id());
+                            row.setRowCode(node.code());
+                            row.setRowName(node.name());
                         }
                     }
                     case WAREHOUSE -> {

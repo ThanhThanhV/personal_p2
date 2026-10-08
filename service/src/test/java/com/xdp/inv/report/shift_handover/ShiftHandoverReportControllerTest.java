@@ -99,4 +99,45 @@ class ShiftHandoverReportControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isOk());
         verify(service).export(any(), any(), eq(ShiftHandoverReportSort.TRANSACTION_DATE), eq("ASC"));
     }
+    @Test
+    void bindsMultipleHierarchyFiltersAndReturnsCodeNameColumns() throws Exception {
+        var row = ShiftHandoverReportRow.builder().siteCode("S1").siteName("Nhà máy 1")
+                .warehouseCode("W1").warehouseName("Kho 1")
+                .zoneId(1L).zoneCode("Z1").zoneName("Khu 1")
+                .rackId(2L).rackCode("K1").rackName("Kệ 1")
+                .rowId(3L).rowCode("R1").rowName("Hàng 1")
+                .cellId(3L).cellCode("R1").cellName("Hàng 1")
+                .itemCode("I1").itemName("Vật tư 1").refHeaderCode("AUD-1").status(1).build();
+        when(service.search(any(), any(), anyInt(), anyInt(), any(), anyString())).thenReturn(
+                new ShiftHandoverReportResponse(Instant.EPOCH, Instant.EPOCH, List.of(row),
+                        new ShiftHandoverReportTotal(null, null, null, null, null, null, null, true), 1, 0, 50, 1));
+        mvc.perform(post(URL).header("cid", "100").contentType(MediaType.APPLICATION_JSON)
+                .content(BODY.replace("\"refHeaderCodes\"", "\"zoneIds\":[1,2],\"rackIds\":[3,4],\"rowCodes\":[\"R1\",\"R2\"],\"cellIds\":[3,4],\"cellCodes\":[\"R1\",\"R2\"],\"statuses\":[1],\"refHeaderCodes\"")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].siteCode").value("S1"))
+                .andExpect(jsonPath("$.data.content[0].siteName").value("Nhà máy 1"))
+                .andExpect(jsonPath("$.data.content[0].warehouseCode").value("W1"))
+                .andExpect(jsonPath("$.data.content[0].warehouseName").value("Kho 1"))
+                .andExpect(jsonPath("$.data.content[0].itemCode").value("I1"))
+                .andExpect(jsonPath("$.data.content[0].itemName").value("Vật tư 1"))
+                .andExpect(jsonPath("$.data.content[0].cellCode").value("R1"))
+                .andExpect(jsonPath("$.data.content[0].cellName").value("Hàng 1"))
+                .andExpect(jsonPath("$.data.content[0].refHeaderCode").value("AUD-1"))
+                .andExpect(jsonPath("$.data.content[0].zoneCode").value("Z1"))
+                .andExpect(jsonPath("$.data.content[0].zoneName").value("Khu 1"))
+                .andExpect(jsonPath("$.data.content[0].rackCode").value("K1"))
+                .andExpect(jsonPath("$.data.content[0].rackName").value("Kệ 1"))
+                .andExpect(jsonPath("$.data.content[0].rowCode").value("R1"))
+                .andExpect(jsonPath("$.data.content[0].rowName").value("Hàng 1"))
+                .andExpect(jsonPath("$.data.content[0].status").value(1));
+        var request = ArgumentCaptor.forClass(ShiftHandoverReportRequest.class);
+        verify(service).search(any(), request.capture(), eq(0), eq(50), any(), anyString());
+        assertThat(request.getValue().getZoneIds()).containsExactly(1L, 2L);
+        assertThat(request.getValue().getRackIds()).containsExactly(3L, 4L);
+        assertThat(request.getValue().getRowCodes()).containsExactly("R1", "R2");
+        assertThat(request.getValue().getCellIds()).containsExactly(3L, 4L);
+        assertThat(request.getValue().getCellCodes()).containsExactly("R1", "R2");
+        assertThat(request.getValue().getStatuses()).containsExactly(1);
+    }
+
 }
