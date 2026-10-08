@@ -1,4 +1,4 @@
-package com.xdp.inv.report.shift_handover.dto;
+package com.xdp.inv.warehouse_location.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
@@ -9,8 +9,8 @@ import java.util.List;
 // Danh sách khác cấp kết hợp bằng AND; nhiều giá trị cùng cấp kết hợp bằng OR.
 @Getter
 @Setter
-@Schema(description = "Bộ lọc danh mục vị trí bàn giao ca; không cần khoảng ngày, rỗng không lọc")
-public class ShiftHandoverLocationOptionsRequest {
+@Schema(description = "Bộ lọc danh mục vị trí dùng chung; không cần khoảng ngày, rỗng không lọc")
+public class WarehouseLocationOptionsRequest {
     @Schema(description = "Danh sách ID nhà máy; chọn nhiều, rỗng không lọc")
     private List<Long> siteIds;
 

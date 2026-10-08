@@ -140,24 +140,4 @@ class ShiftHandoverReportControllerTest {
         assertThat(request.getValue().getStatuses()).containsExactly(1);
     }
 
-    @Test
-    void locationOptionsSupportsAllThreeLevelsAndMultipleParents() throws Exception {
-        when(service.locationOptions(any(), any(), any(), anyInt(), anyInt()))
-                .thenReturn(org.springframework.data.domain.Page.empty(org.springframework.data.domain.PageRequest.of(0, 50)));
-        for (var level : ShiftHandoverLocationLevel.values()) {
-            mvc.perform(post(URL + "/options/" + level).header("cid", "100")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"warehouseIds\":[10,11],\"zoneIds\":[1,2],\"rackIds\":[3,4]}"))
-                    .andExpect(status().isOk());
-            var request = ArgumentCaptor.forClass(ShiftHandoverLocationOptionsRequest.class);
-            verify(service).locationOptions(any(), eq(level), request.capture(), eq(0), eq(50));
-            assertThat(request.getValue().getWarehouseIds()).containsExactly(10L, 11L);
-            assertThat(request.getValue().getZoneIds()).containsExactly(1L, 2L);
-            assertThat(request.getValue().getRackIds()).containsExactly(3L, 4L);
-        }
-        mvc.perform(post(URL + "/options/INVALID").header("cid", "100")
-                .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isBadRequest());
-    }
-
 }
