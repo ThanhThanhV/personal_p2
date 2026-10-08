@@ -2100,9 +2100,7 @@ public class ItemService {
             // Convert item to map
             Map<String, Object> itemInfo = MapUtils.toMap(item);
             if (itemInfo != null) {
-                itemInfo.remove("itemCodeXML");
                 itemInfo.remove("itemNameXML");
-                itemInfo.remove("item_code_xml");
                 itemInfo.remove("item_name_xml");
             }
             // Enrich thuộc tính (item_attribute) — Item entity KHÔNG có field attributes (nằm ở bảng riêng) nên

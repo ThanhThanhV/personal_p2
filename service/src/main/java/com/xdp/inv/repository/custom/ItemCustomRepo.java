@@ -92,7 +92,6 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.modified_date,
                         it.vendor_id,
                         it.vendor_item_code,
-                        it.item_code_xml,
                         it.item_name_xml,
                         it.org_id
                     FROM {{schema}}.item it
@@ -272,7 +271,6 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             long vendorId = rs.getLong("vendor_id");
             dto.setVendorId(rs.wasNull() ? null : vendorId);
             dto.setVendorItemCode(rs.getString("vendor_item_code"));
-            dto.setItemCodeXML(rs.getString("item_code_xml"));
             dto.setItemNameXML(rs.getString("item_name_xml"));
 
             long orgId = rs.getLong("org_id");
