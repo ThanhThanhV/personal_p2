@@ -1,9 +1,9 @@
-package com.xdp.inv.report.shift_handover.dto;
+package com.xdp.inv.warehouse_location.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Một lựa chọn vị trí; dùng ID tránh trùng mã giữa các kho")
-public record ShiftHandoverLocationOption(
+public record WarehouseLocationOption(
         @Schema(description = "ID vị trí") Long id,
         @Schema(description = "Mã vị trí") String code,
         @Schema(description = "Tên vị trí") String name,

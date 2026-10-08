@@ -2,9 +2,6 @@ package com.xdp.inv.report.shift_handover.service;
 
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportRequest;
-import com.xdp.inv.report.shift_handover.dto.ShiftHandoverLocationOption;
-import com.xdp.inv.report.shift_handover.dto.ShiftHandoverLocationLevel;
-import com.xdp.inv.report.shift_handover.dto.ShiftHandoverLocationOptionsRequest;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportResponse;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportRow;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportSort;
@@ -20,7 +17,6 @@ import com.xdp.user.share.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.data.domain.Page;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -69,24 +65,6 @@ public class ShiftHandoverReportService {
     ) {
         validate(context, request, 0, 1);
         return load(context, request, 0, Integer.MAX_VALUE, sort, direction).content();
-    }
-
-    // Một API dùng ba cấp, không cần tải cả cây danh mục xuống trình duyệt.
-    public Page<ShiftHandoverLocationOption> locationOptions(
-            RequestContext context,
-            ShiftHandoverLocationLevel level,
-            ShiftHandoverLocationOptionsRequest request,
-            int page, int size
-    ) {
-        if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0) {
-            throw new BusinessException(ValidationCode.shift_handover_report_company_required);
-        }
-        if (page < 0 || size < 1 || size > 500) {
-            throw new BusinessException(ValidationCode.shift_handover_report_paging_invalid);
-        }
-        Objects.requireNonNull(level, "Location level is required");
-        Objects.requireNonNull(request, "Location options request is required");
-        return repository.locationOptions(context.getCompanyId(), level, request, page, size);
     }
 
     private ShiftHandoverReportResponse load(
