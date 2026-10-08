@@ -265,7 +265,9 @@ public class InvHeader extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.STATUS_NEW)
-                .application(Optional.ofNullable(dto.getApplication()).orElse(ApplicationConstants.Application.scm_inv_service.getValue()))
+                .application(TransactionType.GR_PO.getValue().equals(dto.getTransType())
+                        ? ApplicationConstants.Application.scm_po_service.getValue()
+                        : Optional.ofNullable(dto.getApplication()).orElse(ApplicationConstants.Application.scm_inv_service.getValue()))
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .productionOrderId(dto.getProductionOrderId())
@@ -289,7 +291,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
-                .data(dto.getData())
+                .data(manualGrPoData(dto))
                 .autoFindTargetLot(dto.getAutoFindTargetLot())
                 .build();
     }
@@ -358,6 +360,13 @@ public class InvHeader extends PersistableEntity<Long> {
     }
 
     public void update(RequestContext context, InvHeaderDTO dto) {
+        if (TransactionType.GR_PO.getValue().equals(this.transType)
+                && (!TransactionType.GR_PO.getValue().equals(dto.getTransType())
+                    || !java.util.Objects.equals(this.code, dto.getCode())
+                    || !java.util.Objects.equals(this.refType, dto.getRefType()))) {
+            throw new com.xdp.lib.exceptions.BusinessException(ApplicationConstants.ValidationCode.gr_po_reference_invalid);
+        }
+        Map<String, Object> oldData = this.data;
         String transType = dto.getTransType().toUpperCase();
         String requestedTransaction = ObjectUtils.isNotEmpty(dto.getTransaction())
                 ? dto.getTransaction() : this.transaction;
@@ -389,10 +398,28 @@ public class InvHeader extends PersistableEntity<Long> {
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
         this.data = dto.getData();
+        if (TransactionType.GR_PO.getValue().equals(this.transType)) {
+            this.application = ApplicationConstants.Application.scm_po_service.getValue();
+            this.data = manualGrPoData(dto);
+            if (oldData != null && oldData.containsKey(ApplicationConstants.GR_PO_SOURCE_CODE)) {
+                this.data.put(ApplicationConstants.GR_PO_SOURCE_CODE, oldData.get(ApplicationConstants.GR_PO_SOURCE_CODE));
+                this.data.put(ApplicationConstants.GR_PO_SYNC_AUTO, oldData.get(ApplicationConstants.GR_PO_SYNC_AUTO));
+            }
+        }
 
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
+    }
+
+    private static Map<String, Object> manualGrPoData(InvHeaderDTO dto) {
+        Map<String, Object> metadata = dto.getData() == null ? new java.util.HashMap<>() : new java.util.HashMap<>(dto.getData());
+        if (TransactionType.GR_PO.getValue().equals(dto.getTransType())) {
+            metadata.remove(ApplicationConstants.GR_PO_SOURCE_CODE);
+            metadata.remove(ApplicationConstants.GR_PO_SYNC_AUTO);
+            metadata.put(ApplicationConstants.GR_PO_MANUAL, true);
+        }
+        return metadata;
     }
 
     /** Mã Master Data INV_TRN/INV-TRN chỉ là cấu hình; phiếu kho luôn lưu TRANSFER. */

@@ -3,10 +3,13 @@ package com.xdp.inv.handler.transaction.gr;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.GrPoReferenceService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
@@ -14,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Connection;
 import java.util.List;
@@ -24,6 +28,27 @@ import java.util.Set;
 @Component
 public class GRPOTransactionHandler extends BaseGRTransactionHandler {
 
+    private final GrPoReferenceService references;
+
+    public GRPOTransactionHandler(GrPoReferenceService references) {
+        this.references = references;
+    }
+
+    @Override
+    @Transactional
+    public Map<Long, List<InfoMessageDTO>> processSave(
+            RequestContext context, InvHeader header, TransactionRequest<InvTransactionDTO> request
+    ) {
+        references.lock(context);
+        return super.processSave(context, header, request);
+    }
+
+    @Override
+    protected void validateBeforeCommit(RequestContext context, Connection connection, InvHeader header,
+                                        RefTransactionResponse response, Set<Long> deleteIds) throws Exception {
+        references.validate(connection, context, header, references.receiptLines(connection, context, header.getId()));
+    }
+
     @Autowired
     SharedGrTransactionAPI sharedGrTransactionAPI;
 
@@ -33,7 +58,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
 
     @Override
     public List<String> getTypes() {
-        return List.of("GR-PO");
+        return List.of(TransactionType.GR_PO.getValue());
     }
 
     @Override

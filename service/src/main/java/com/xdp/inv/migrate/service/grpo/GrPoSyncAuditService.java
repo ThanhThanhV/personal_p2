@@ -1,177 +1,149 @@
 package com.xdp.inv.migrate.service.grpo;
 
-import com.xdp.inv.migrate.constant.MigrationConstants;
-
 import com.xdp.inv.migrate.dto.grpo.GrPoSyncAuditRequest;
-
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Tra soat truc tiep GR da duyet o PO voi du lieu va log xu ly o INV. */
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.*;
+
+/** Tra soat PO qua API, chi doc phieu va log thuoc schema INV. */
 @Service
 @RequiredArgsConstructor
 public class GrPoSyncAuditService {
-
     static final String NOT_IN_INV = "NOT_IN_INV";
     static final String SYNC_ERROR = "SYNC_ERROR";
     static final String SYNCED = "SYNCED";
-    private static final String SOURCE_APPLICATION = MigrationConstants.Application.PO_SERVICE;
     private static final Set<String> VALID_STATES = Set.of(NOT_IN_INV, SYNC_ERROR, SYNCED);
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
-
-    @Value("${migrate.po-schema:scm_po_service}")
-    private String poSchema;
+    private final GrPoMigrationReferenceSupport referenceSupport;
 
     public Map<String, Object> search(RequestContext context, GrPoSyncAuditRequest request) {
-        GrPoSyncAuditRequest filter = request == null
-                ? new GrPoSyncAuditRequest() : request;
+        GrPoSyncAuditRequest filter = request == null ? new GrPoSyncAuditRequest() : request;
         int page = filter.getPage() == null ? 0 : Math.max(0, filter.getPage());
         int size = filter.getSize() == null ? 50 : Math.max(1, Math.min(500, filter.getSize()));
         if (filter.getFromDate() != null && filter.getToDate() != null
                 && filter.getFromDate().isAfter(filter.getToDate())) {
-            throw new IllegalArgumentException("fromDate must not be after toDate");
+            throw new IllegalArgumentException("Ngày bắt đầu không được lớn hơn ngày kết thúc.");
         }
         List<String> states = normalizeStates(filter.getStates());
-
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("companyId", context.getCompanyId())
-                .addValue("sourceApplication", SOURCE_APPLICATION)
-                .addValue("limit", size)
-                .addValue("offset", (long) page * size);
-
-        String baseSql = buildBaseSql(filter, states, params);
-        Long total = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM (" + baseSql + ") audit_count", params, Long.class);
-
-        String dataSql = "SELECT * FROM (" + baseSql + ") audit_data "
-                + "ORDER BY document_date DESC NULLS LAST, po_id DESC LIMIT :limit OFFSET :offset";
-        List<Map<String, Object>> content = jdbcTemplate.queryForList(dataSql, params);
-
-        long totalElements = total == null ? 0 : total;
-        Map<String, Long> summary = loadSummary(context.getCompanyId(), filter);
+        // Nguon PO chi doc qua SDK; receipt va log chi doc trong schema INV.
+        List<Map<String, Object>> sources = referenceSupport.sourceHeaders(context.getCompanyId(), filter.getCodes())
+                .stream().filter(row -> matches(row, filter)).toList();
+        Map<String, Map<String, Object>> receipts = new HashMap<>();
+        Map<String, Map<String, Object>> logs = new HashMap<>();
+        List<String> codes = sources.stream().map(row -> (String) row.get("code")).toList();
+        // Ghep theo batch de khong query receipt/log cho tung GR.
+        for (int start = 0; start < codes.size(); start += 200) {
+            Map<String, Object> params = Map.of("cid", context.getCompanyId(),
+                    "codes", codes.subList(start, Math.min(start + 200, codes.size())),
+                    "app", Application.scm_po_service.getValue(), "type", TransactionType.GR_PO.getValue(),
+                    "inactive", STATUS_INACTIVE);
+            jdbcTemplate.queryForList("""
+                    SELECT DISTINCT ON (code) code, id AS inv_header_id, status AS inv_status,
+                        create_date AS inv_create_date FROM scm_inv_service.inv_header
+                    WHERE company_id=:cid AND application=:app AND trans_type=:type AND status<>:inactive
+                      AND code IN (:codes) AND COALESCE(data->>'grPoManual','false')<>'true'
+                      AND (data->>'grPoSourceCode' IS NULL OR data->>'grPoSourceCode'=code)
+                    ORDER BY code, create_date DESC NULLS LAST, id DESC
+                    """, params).forEach(row -> receipts.put((String) row.get("code"), row));
+            jdbcTemplate.queryForList("""
+                    SELECT DISTINCT ON (code) code, id AS log_id, state AS log_state, method AS log_method,
+                        start_date AS log_start_date, end_date AS log_end_date, message_error, stack_trace
+                    FROM scm_inv_service.log_sync_data
+                    WHERE company_id=:cid AND code IN (:codes) AND type IN ('GR-PO','GR_PO')
+                    ORDER BY code, COALESCE(end_date,start_date,create_date) DESC, id DESC
+                    """, params).forEach(row -> logs.put((String) row.get("code"), row));
+        }
+        // Summary tinh truoc loc states; content loc truoc phan trang.
+        Map<String, Long> summary = new LinkedHashMap<>();
+        VALID_STATES.forEach(state -> summary.put(state, 0L));
+        List<Map<String, Object>> content = new ArrayList<>();
+        for (Map<String, Object> source : sources) {
+            String code = (String) source.get("code");
+            Map<String, Object> receipt = receipts.getOrDefault(code, Map.of());
+            Map<String, Object> log = logs.getOrDefault(code, Map.of());
+            boolean failed = Set.of("ERROR", "FAILED")
+                    .contains(String.valueOf(log.get("log_state")).toUpperCase(Locale.ROOT));
+            // SYNCED chi co nghia da co receipt; inv_status va marker PO van duoc tra rieng.
+            String state = failed ? SYNC_ERROR : receipt.isEmpty() ? NOT_IN_INV : SYNCED;
+            summary.merge(state, 1L, Long::sum);
+            if (states.isEmpty() ? SYNCED.equals(state) : !states.contains(state)) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("po_id", source.get("id"));
+            for (String key : List.of("code", "trans_code", "document_date", "trans_date")) {
+                row.put(key, source.get(key));
+            }
+            row.put("po_total_amount", source.get("total_amount"));
+            row.put("po_sync_marker", source.get("inventory_synced"));
+            row.put("sync_auto", source.get("sync_auto"));
+            row.putAll(receipt);
+            row.putAll(log);
+            row.put("sync_state", state);
+            row.put("can_sync_again", receipt.isEmpty());
+            row.put("suggested_action", receipt.isEmpty() ? "RETRY_SYNC" : failed ? "INSPECT_AND_RESYNC" : null);
+            content.add(row);
+        }
+        // Phan trang sau khi loc trang thai de totalElements va summary khong lech nhau.
+        content.sort(Comparator.<Map<String, Object>, Date>comparing(row -> (Date) row.get("document_date"),
+                Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(row -> ((Number) row.get("po_id")).longValue(), Comparator.reverseOrder()));
+        long total = content.size();
+        int from = (int) Math.min(total, (long) page * size);
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("content", content);
+        result.put("content", content.subList(from, (int) Math.min(total, (long) from + size)));
         result.put("summary", summary);
         result.put("page", page);
         result.put("size", size);
-        result.put("totalElements", totalElements);
-        result.put("totalPages", totalElements == 0 ? 0 : (totalElements + size - 1) / size);
+        result.put("totalElements", total);
+        result.put("totalPages", (total + size - 1) / size);
         return result;
     }
 
-    private String buildBaseSql(GrPoSyncAuditRequest filter, List<String> states,
-                                MapSqlParameterSource params) {
-        StringBuilder where = new StringBuilder(" WHERE gh.company_id = :companyId AND gh.status = 1");
-        addSourceFilters(where, filter, params);
-
-        String classified = "CASE "
-                + "WHEN UPPER(COALESCE(ls.state, '')) IN ('ERROR', 'FAILED') THEN 'SYNC_ERROR' "
-                + "WHEN ih.id IS NULL THEN 'NOT_IN_INV' ELSE 'SYNCED' END";
-        if (states.isEmpty()) {
-            where.append(" AND (").append(classified).append(") <> 'SYNCED'");
-        } else {
-            where.append(" AND (").append(classified).append(") IN (:auditStates)");
-            params.addValue("auditStates", states);
+    private boolean matches(Map<String, Object> source, GrPoSyncAuditRequest filter) {
+        String keyword = filter.getKeyword() == null ? "" : filter.getKeyword().trim().toLowerCase(Locale.ROOT);
+        if (!keyword.isEmpty() && !String.valueOf(source.get("code")).toLowerCase(Locale.ROOT).contains(keyword)
+                && !String.valueOf(source.get("trans_code")).toLowerCase(Locale.ROOT).contains(keyword)) {
+            return false;
         }
-
-        return "SELECT gh.id AS po_id, gh.code, gh.trans_code, gh.document_date, gh.trans_date, "
-                + "gh.total_amount AS po_total_amount, gh.is_synced AS po_sync_marker, "
-                + "ih.id AS inv_header_id, ih.status AS inv_status, ih.create_date AS inv_create_date, "
-                + "ls.id AS log_id, ls.state AS log_state, ls.method AS log_method, "
-                + "ls.start_date AS log_start_date, ls.end_date AS log_end_date, "
-                + "ls.message_error, ls.stack_trace, " + classified + " AS sync_state, "
-                + "CASE WHEN ih.id IS NULL THEN true ELSE false END AS can_sync_again, "
-                + "CASE WHEN ih.id IS NULL THEN 'RETRY_SYNC' "
-                + "WHEN UPPER(COALESCE(ls.state, '')) IN ('ERROR', 'FAILED') THEN 'INSPECT_AND_RESYNC' "
-                + "ELSE NULL END AS suggested_action "
-                + "FROM " + poSchema + ".gr_header gh "
-                + "LEFT JOIN LATERAL (SELECT h.id, h.status, h.create_date "
-                + "FROM scm_inv_service.inv_header h WHERE h.company_id = gh.company_id "
-                + "AND h.code = gh.code AND h.application = :sourceApplication "
-                + "ORDER BY h.create_date DESC NULLS LAST, h.id DESC LIMIT 1) ih ON true "
-                + "LEFT JOIN LATERAL (SELECT l.id, l.state, l.method, l.start_date, l.end_date, "
-                + "l.message_error, l.stack_trace FROM scm_inv_service.log_sync_data l "
-                + "WHERE l.company_id = gh.company_id AND l.code = gh.code "
-                + "AND (l.type = 'GR-PO' OR l.type = 'GR_PO') "
-                + "ORDER BY COALESCE(l.end_date, l.start_date, l.create_date) DESC, l.id DESC LIMIT 1) ls ON true"
-                + where;
-    }
-
-    private Map<String, Long> loadSummary(Long companyId, GrPoSyncAuditRequest filter) {
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("companyId", companyId)
-                .addValue("sourceApplication", SOURCE_APPLICATION);
-        StringBuilder where = new StringBuilder(" WHERE gh.company_id = :companyId AND gh.status = 1");
-        addSourceFilters(where, filter, params);
-        String state = "CASE WHEN UPPER(COALESCE(ls.state, '')) IN ('ERROR', 'FAILED') THEN 'SYNC_ERROR' "
-                + "WHEN ih.id IS NULL THEN 'NOT_IN_INV' ELSE 'SYNCED' END";
-        String sql = "SELECT " + state + " AS sync_state, COUNT(*) AS total FROM " + poSchema + ".gr_header gh "
-                + "LEFT JOIN LATERAL (SELECT h.id FROM scm_inv_service.inv_header h "
-                + "WHERE h.company_id = gh.company_id AND h.code = gh.code "
-                + "AND h.application = :sourceApplication ORDER BY h.create_date DESC NULLS LAST, h.id DESC LIMIT 1) ih ON true "
-                + "LEFT JOIN LATERAL "
-                + "(SELECT l.state FROM scm_inv_service.log_sync_data l WHERE l.company_id = gh.company_id "
-                + "AND l.code = gh.code AND (l.type = 'GR-PO' OR l.type = 'GR_PO') "
-                + "ORDER BY COALESCE(l.end_date, l.start_date, l.create_date) DESC, l.id DESC LIMIT 1) ls ON true"
-                + where + " GROUP BY 1";
-        Map<String, Long> summary = new LinkedHashMap<>();
-        summary.put(NOT_IN_INV, 0L);
-        summary.put(SYNC_ERROR, 0L);
-        summary.put(SYNCED, 0L);
-        for (Map<String, Object> row : jdbcTemplate.queryForList(sql, params)) {
-            summary.put(String.valueOf(row.get("sync_state")), ((Number) row.get("total")).longValue());
-        }
-        return summary;
-    }
-
-    private void addSourceFilters(StringBuilder where, GrPoSyncAuditRequest filter,
-                                  MapSqlParameterSource params) {
-        if (filter.getCodes() != null && !filter.getCodes().isEmpty()) {
-            List<String> codes = filter.getCodes().stream().filter(s -> s != null && !s.isBlank()).toList();
-            if (!codes.isEmpty()) {
-                where.append(" AND gh.code IN (:codes)");
-                params.addValue("codes", codes);
-            }
-        }
-        if (filter.getKeyword() != null && !filter.getKeyword().isBlank()) {
-            where.append(" AND (LOWER(gh.code) LIKE :keyword OR LOWER(COALESCE(gh.trans_code, '')) LIKE :keyword)");
-            params.addValue("keyword", "%" + filter.getKeyword().trim().toLowerCase(Locale.ROOT) + "%");
-        }
-        LocalDate fromDate = filter.getFromDate();
-        LocalDate toDate = filter.getToDate();
-        if (fromDate != null) {
-            where.append(" AND COALESCE(gh.document_date, gh.trans_date) >= :fromDate");
-            params.addValue("fromDate", fromDate);
-        }
-        if (toDate != null) {
-            where.append(" AND COALESCE(gh.document_date, gh.trans_date) < :toDateExclusive");
-            params.addValue("toDateExclusive", toDate.plusDays(1));
-        }
+        Date date = (Date) (source.get("document_date") == null ? source.get("trans_date") : source.get("document_date"));
+        LocalDate day = date == null ? null : date.toInstant().atZone(DateUtils.DEFAULT_ZONE_ID).toLocalDate();
+        return (filter.getFromDate() == null || day != null && !day.isBefore(filter.getFromDate()))
+                && (filter.getToDate() == null || day != null && !day.isAfter(filter.getToDate()));
     }
 
     private List<String> normalizeStates(List<String> requested) {
-        if (requested == null || requested.isEmpty()) return List.of();
+        if (requested == null || requested.isEmpty()) {
+            return List.of();
+        }
         List<String> result = new ArrayList<>();
         for (String value : requested) {
-            if (value == null || value.isBlank()) continue;
+            if (value == null || value.isBlank()) {
+                continue;
+            }
             String state = value.trim().toUpperCase(Locale.ROOT);
             if (!VALID_STATES.contains(state)) {
-                throw new IllegalArgumentException("Unsupported sync state: " + value);
+                throw new IllegalArgumentException("Trạng thái đồng bộ không hợp lệ: " + value);
             }
-            if (!result.contains(state)) result.add(state);
+            if (!result.contains(state)) {
+                result.add(state);
+            }
         }
         return result;
     }
