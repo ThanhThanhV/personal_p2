@@ -114,7 +114,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            return tenantManager.getCurrentDataSource();
+            // Dung cung RoutingDataSource voi Spring de batch nhap tham gia transaction
+            // dang giu khoa GR-PO; target DataSource se tao connection ngoai transaction.
+            return StaticContextAccessor.getBean(DataSource.class);
         } catch (Exception e) {
             log.error("---> BaseSyncHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
         }

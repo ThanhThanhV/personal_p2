@@ -2,6 +2,9 @@ package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -26,6 +29,12 @@ import java.util.*;
 @Component
 public class GrSyncHandler extends BaseSyncHandler {
 
+    private final GrPoReferenceService references;
+
+    public GrSyncHandler(GrPoReferenceService references) {
+        this.references = references;
+    }
+
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
         // GR_PO: Lenh nhap hang ben PO
@@ -38,12 +47,39 @@ public class GrSyncHandler extends BaseSyncHandler {
     public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         Boolean syncAuto = headerDTO.getSyncAuto();
         String refHeaderCode = headerDTO.getCode();
-
         if (syncAuto == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_sync_auto);
         }
         if (jsonArray == null || jsonArray.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
+        }
+
+        if (TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())) {
+            if (refHeaderCode == null || refHeaderCode.isBlank()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.not_blank_code);
+            }
+            // Kiem tra sau khoa de hai request cung nguon khong cung tao phieu.
+            // Dat tai handler de runtime va migrate cung duoc bao ve.
+            references.lock(context);
+            Optional<InvHeader> existing = invHeaderRepo.findByCompanyIdAndCode(
+                    context.getCompanyId(), refHeaderCode);
+            if (existing.isPresent()) {
+                InvHeader receipt = existing.get();
+                boolean sameSource = TransactionType.GR_PO.getValue().equals(receipt.getTransType())
+                        && ApplicationConstants.Application.scm_po_service.getValue().equals(receipt.getApplication())
+                        && refHeaderCode.equals(references.sourceCode(receipt));
+                if (!sameSource || Boolean.TRUE.equals(receipt.getCanceled()) || receipt.getStatus() == null
+                        || !List.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING,
+                                ApplicationConstants.STATUS_REJECTED, ApplicationConstants.STATUS_APPROVED)
+                                .contains(receipt.getStatus())) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_exists_code, refHeaderCode);
+                }
+                // Retry chi xac nhan phieu da nhan, khong ghi de nhap da sua hay nhap kho lan hai.
+                // Tra lifecycle hien tai de callback khong bao da sync cho phieu chua duyet.
+                headerDTO.setStatus(receipt.getStatus());
+                return new HashMap<>(Map.of("status", "success"));
+            }
         }
 
         // ══════════════════════════════════════════════════
@@ -64,6 +100,16 @@ public class GrSyncHandler extends BaseSyncHandler {
             headerDTO.setTransaction(ApplicationConstants.TransactionType.GR.getValue());
         }
         copyHeader(context, headerDTO, true);
+        if (TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())) {
+            // Scope nguon do backend gan, giu bat bien trong suot vong doi phieu.
+            Map<String, Object> metadata = headerDTO.getData() == null
+                    ? new HashMap<>() : new HashMap<>(headerDTO.getData());
+            metadata.put(ApplicationConstants.GR_PO_SOURCE_CODE, refHeaderCode);
+            metadata.put(ApplicationConstants.GR_PO_SYNC_AUTO, syncAuto);
+            metadata.remove(ApplicationConstants.GR_PO_MANUAL);
+            headerDTO.setData(metadata);
+            headerDTO.setApplication(ApplicationConstants.Application.scm_po_service.getValue());
+        }
         log.info("---> [B3-GR] [B3a] → id={} code={} status={} application={}",
                 headerDTO.getId(), headerDTO.getCode(), headerDTO.getStatus(), headerDTO.getApplication());
 
@@ -79,6 +125,7 @@ public class GrSyncHandler extends BaseSyncHandler {
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
             validateAndNormalizeGrTransaction(data, transaction);
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
+            transaction.setHeaderCode(headerDTO.getCode());
             if (isGrPo) {
                 // Trạng thái PO không phải trạng thái phiếu kho: auto duyệt = 1,
                 // thủ công = nháp 5, cả đầu phiếu và dòng phải dùng cùng lifecycle.
@@ -135,6 +182,9 @@ public class GrSyncHandler extends BaseSyncHandler {
         log.info("---> [B3-GR] [B3e] → {} accounting entries built", invAccountingDTOs.size());
 
         headerDTO.setTransactions(invTransactionDTOs);
+        if (isGrPo) {
+            references.validate(context, MapperUtils.copy(headerDTO, new InvHeader()), invTransactionDTOs);
+        }
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)
