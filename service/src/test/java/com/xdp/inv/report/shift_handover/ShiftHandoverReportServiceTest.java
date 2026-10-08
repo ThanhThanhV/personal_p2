@@ -156,16 +156,4 @@ class ShiftHandoverReportServiceTest {
                 .totalAmount(new BigDecimal("7.125")).totalUnitCost(new BigDecimal("1.425"))
                 .inventoryAmount(BigDecimal.ZERO).costVarianceAmount(new BigDecimal("7.125")).build();
     }
-    @Test
-    void optionsValidatesTenantAndPagingBeforeQuery() {
-        var options = new ShiftHandoverLocationOptionsRequest();
-        assertThatThrownBy(() -> service.locationOptions(null, ShiftHandoverLocationLevel.ZONE, options, 0, 50))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.locationOptions(context, ShiftHandoverLocationLevel.ROW, options, 0, 501))
-                .isInstanceOf(BusinessException.class);
-        verifyNoInteractions(repo);
-        service.locationOptions(context, ShiftHandoverLocationLevel.RACK, options, 2, 25);
-        verify(repo).locationOptions(100L, ShiftHandoverLocationLevel.RACK, options, 2, 25);
-    }
-
 }

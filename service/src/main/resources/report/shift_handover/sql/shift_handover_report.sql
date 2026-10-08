@@ -70,7 +70,7 @@ transaction_parts AS (
         CASE WHEN lt.id IS NOT NULL THEN lt.location_id ELSE it.location_id END location_id,
         COALESCE(lt.lot_id, it.lot_id) lot_id,
         UPPER(COALESCE(NULLIF(TRIM(lt.unit), ''), NULLIF(TRIM(it.unit), ''), NULLIF(TRIM(i.unit), ''))) unit,
-        COALESCE(lt.quantity, it.quantity, 0) q, COALESCE(lt.unit_cost, it.unit_cost, 0) cost,
+        COALESCE(lt.quantity, it.quantity, 0) q, COALESCE(lt.unit_cost, it.unit_cost, 0) AS source_unit_cost,
         COALESCE(lt.unit_cost_at_time, lt.unit_cost, it.unit_cost, 0) original_cost,
         COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost, 0) standard_cost,
         COALESCE(it.pricing_method, i.pricing_method) pricing_method,
@@ -106,9 +106,9 @@ transaction_parts AS (
 -- Không có tiền transaction thì dùng q×cost. GI đã phân lô dùng giá xuất của từng lô.
 allocated AS (
     SELECT p.*,
-        CASE WHEN stored_amount IS NULL THEN q * cost
+        CASE WHEN stored_amount IS NULL THEN q * source_unit_cost
             WHEN transaction = 'GI' AND lot_transaction_id IS NOT NULL
-                AND SUM(q) OVER (PARTITION BY inv_transaction_id) <> 0 THEN q * cost
+                AND SUM(q) OVER (PARTITION BY inv_transaction_id) <> 0 THEN q * source_unit_cost
             WHEN SUM(q) OVER (PARTITION BY inv_transaction_id) = 0
                 THEN CASE WHEN ROW_NUMBER() OVER (PARTITION BY inv_transaction_id ORDER BY movement_id) = 1
                     THEN stored_amount ELSE 0 END
@@ -314,7 +314,7 @@ numbered AS (
         CASE WHEN :sort = 'TRANSACTION_CODE' AND :direction = 'ASC' THEN transaction_code END ASC NULLS LAST,
         CASE WHEN :sort = 'TRANSACTION_CODE' AND :direction = 'DESC' THEN transaction_code END DESC NULLS LAST,
         trans_date DESC, header_id, inv_transaction_id NULLS FIRST, item_id, warehouse_id,
-        location_id NULLS FIRST, lot_id NULLS FIRST, movement_source, movement_sign, movement_id, row_key) no
+        location_id NULLS FIRST, lot_id NULLS FIRST, movement_source, movement_sign, movement_id, row_key) AS no
     FROM filtered e
 ),
 paged AS (

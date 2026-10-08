@@ -1,6 +1,8 @@
 package com.xdp.inv.report.shift_handover;
 
 import com.xdp.inv.report.shift_handover.dto.*;
+import com.xdp.inv.warehouse_location.dto.*;
+import com.xdp.inv.warehouse_location.repository.WarehouseLocationOptionsRepository;
 import com.xdp.inv.report.shift_handover.repository.ShiftHandoverReportRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -52,6 +54,19 @@ class ShiftHandoverReportPostgresTest {
                 assertThat(all.totalElements()).isEqualTo(3);
                 assertThat(all.totals().quantity()).isEqualByComparingTo("3");
                 assertThat(all.totals().amount()).isEqualByComparingTo("26");
+                // Query thật PostgreSQL phải parse đủ alias và sort, kể cả kỳ không có phát sinh.
+                var byDate = repository.search(100L, request, 0, 50,
+                        ShiftHandoverReportSort.TRANSACTION_DATE, "DESC");
+                assertThat(byDate.totalElements()).isEqualTo(3);
+                assertThat(byDate.rows()).extracting(r -> r.getTransDate()).isSortedAccordingTo(java.util.Comparator.reverseOrder());
+                var emptyPeriod = new ShiftHandoverReportRequest();
+                emptyPeriod.setFromDate(Instant.parse("2026-10-07T17:00:00.000Z"));
+                emptyPeriod.setToDate(Instant.parse("2026-10-08T16:59:59.999Z"));
+                var empty = repository.search(100L, emptyPeriod, 0, 50,
+                        ShiftHandoverReportSort.TRANSACTION_DATE, "DESC");
+                assertThat(empty.rows()).isEmpty();
+                assertThat(empty.totalElements()).isZero();
+                assertThat(empty.totals().amount()).isEqualByComparingTo("0");
                 var row = all.rows().stream().filter(r -> Long.valueOf(102).equals(r.getLocationId())).findFirst().orElseThrow();
                 assertThat(row.getInvTransactionCode()).isEqualTo("T1");
                 assertThat(row.getSiteCode()).isEqualTo("S1");
@@ -95,24 +110,26 @@ class ShiftHandoverReportPostgresTest {
                 request.setStatuses(List.of(0));
                 assertThat(repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isZero();
 
-                var options = new ShiftHandoverLocationOptionsRequest();
+                var optionsRepository = new WarehouseLocationOptionsRepository(jdbc);
+                ReflectionTestUtils.setField(optionsRepository, "schema", "scm_inv_service");
+                var options = new WarehouseLocationOptionsRequest();
                 options.setWarehouseIds(List.of(10L, 11L));
-                assertThat(repository.locationOptions(100L, ShiftHandoverLocationLevel.ZONE, options, 0, 50).getContent())
-                        .extracting(ShiftHandoverLocationOption::code).containsExactly("Z1", "Z2");
+                assertThat(optionsRepository.locationOptions(100L, WarehouseLocationLevel.ZONE, options, 0, 50).getContent())
+                        .extracting(WarehouseLocationOption::code).containsExactly("Z1", "Z2");
                 options.setZoneIds(List.of(100L, 200L));
-                assertThat(repository.locationOptions(100L, ShiftHandoverLocationLevel.RACK, options, 0, 50).getContent())
-                        .extracting(ShiftHandoverLocationOption::code).containsExactly("K1", "K2");
+                assertThat(optionsRepository.locationOptions(100L, WarehouseLocationLevel.RACK, options, 0, 50).getContent())
+                        .extracting(WarehouseLocationOption::code).containsExactly("K1", "K2");
                 options.setRackIds(List.of(101L, 201L));
-                assertThat(repository.locationOptions(100L, ShiftHandoverLocationLevel.ROW, options, 0, 50).getContent())
-                        .extracting(ShiftHandoverLocationOption::code).containsExactly("R1", "R2");
-                assertThat(repository.locationOptions(100L, ShiftHandoverLocationLevel.CELL, options, 0, 50).getContent())
-                        .extracting(ShiftHandoverLocationOption::code).containsExactly("R1", "R2");
-                var emptyPage = repository.locationOptions(100L, ShiftHandoverLocationLevel.ROW, options, 99, 1);
+                assertThat(optionsRepository.locationOptions(100L, WarehouseLocationLevel.ROW, options, 0, 50).getContent())
+                        .extracting(WarehouseLocationOption::code).containsExactly("R1", "R2");
+                assertThat(optionsRepository.locationOptions(100L, WarehouseLocationLevel.CELL, options, 0, 50).getContent())
+                        .extracting(WarehouseLocationOption::code).containsExactly("R1", "R2");
+                var emptyPage = optionsRepository.locationOptions(100L, WarehouseLocationLevel.ROW, options, 99, 1);
                 assertThat(emptyPage.getContent()).isEmpty();
                 assertThat(emptyPage.getTotalElements()).isEqualTo(2);
                 options.setWarehouseIds(List.of(10L));
                 options.setZoneIds(List.of(200L));
-                assertThat(repository.locationOptions(100L, ShiftHandoverLocationLevel.ROW, options, 0, 50).getTotalElements()).isZero();
+                assertThat(optionsRepository.locationOptions(100L, WarehouseLocationLevel.ROW, options, 0, 50).getTotalElements()).isZero();
                 assertThat(db.isReadOnly()).isTrue();
             } finally {
                 db.rollback();
