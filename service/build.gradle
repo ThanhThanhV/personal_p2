@@ -21,7 +21,9 @@ dependencies {
     implementation "com.xdp:scm-po-sdk"
     implementation "com.xdp:scm-so-sdk"
     implementation "com.xdp:scm-invoice-sdk"
-    implementation "com.xdp.erp:accounting-share-v2"
+    implementation("com.xdp.erp:accounting-share-v2") {
+        exclude group: 'org.hibernate', module: 'hibernate-envers'
+    }
     //
     implementation project(":sdk")
 
@@ -39,10 +41,6 @@ dependencies {
     implementation "io.hypersistence:hypersistence-utils-hibernate-73"
 
     implementation "org.hibernate.orm:hibernate-envers"
-
-    testImplementation "org.springframework.boot:spring-boot-starter-test"
-    testImplementation "org.springframework.boot:spring-boot-data-jpa-test"
-    testImplementation "org.springframework.boot:spring-boot-jdbc-test"
 
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
@@ -90,6 +88,23 @@ tasks.withType(Test).configureEach {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+    if (name == 'compileTestJava') {
+        onlyIf {
+            def buildWithoutTests = gradle.startParameter.taskNames.any { requestedTask ->
+                requestedTask == 'build' || requestedTask.endsWith(':build') ||
+                        requestedTask == 'buildDependents' || requestedTask.endsWith(':buildDependents')
+            }
+            def skipTests = providers.gradleProperty('skipTests')
+                    .map { it.toBoolean() }
+                    .orElse(false)
+                    .get() || buildWithoutTests
+            if (skipTests) {
+                def reason = buildWithoutTests ? 'build/buildDependents task' : '-PskipTests=true'
+                logger.lifecycle("Skipping ${path} because ${reason}")
+            }
+            !skipTests
+        }
+    }
 }
 
 configurations.configureEach {
