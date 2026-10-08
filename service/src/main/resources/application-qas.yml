@@ -341,3 +341,9 @@ springdoc:
     enabled: ${SPRING_DOC_ENABLE:true}
     path: /swagger-ui.html
     disable-swagger-default-url: true
+
+# Mặc định tắt test. Bật enabled: true để test riêng; thêm on-build: true để test trước đóng JAR.
+scm-build:
+  tests:
+    enabled: false
+    on-build: false
