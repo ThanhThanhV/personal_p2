@@ -9,7 +9,7 @@ import java.math.BigDecimal;
         + "availableQuantity da bao gom phan cua chinh phieu dang sua, UI khong cong ownQuantity lan nua.")
 public record GrPoLineResponse(
         @Schema(description = "Giao dich GR nguon. Map id vao refId, headerCode vao refHeaderCode, "
-                + "code vao refCode cua giao dich kho.")
+                + "code vao refCode cua giao dich kho. Item/site/warehouse co ID/code/name.")
         GrTransactionDTO source,
 
         @Schema(description = "Luong usage chinh thuc cua phieu kho KHAC, gom gui duyet va da duyet; "

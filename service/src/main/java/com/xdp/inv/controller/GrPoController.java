@@ -95,6 +95,7 @@ public class GrPoController {
                     + "null/rong/# la tao moi. Phieu PO day khong duoc chon GR khac nguon. "
                     + "Chon nhieu GR bang cach goi endpoint cho tung grCode. "
                     + "Cac luong theo source.unit; availableQuantity da bao gom ownQuantity. "
+                    + "source gom item/site/warehouse ID/code/name; "
                     + "page bat dau 0, size 1..200 (mac dinh 20), thu tu ID dong nguon; "
                     + "khong ho tro sort tuy chon. Response: data.content la GrPoLineResponse[], "
                     + "data.page, data.pageSize, data.total.",
