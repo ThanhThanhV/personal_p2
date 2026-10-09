@@ -365,6 +365,17 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
                 AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
                 AND (-1 IN (:statuses) OR ih.status IN (:statuses))
+                AND (:hasDetailFilter = FALSE OR EXISTS (
+                    SELECT 1
+                    FROM {h-schema}inv_transaction it
+                    LEFT JOIN {h-schema}item itm ON itm.id = it.item_id AND itm.company_id = :cid
+                    WHERE it.company_id = :cid
+                        AND it.inv_header_id = ih.id
+                        AND (-1 IN (:siteIds) OR it.site_id IN (:siteIds))
+                        AND (-1 IN (:warehouseIds) OR it.warehouse_id IN (:warehouseIds))
+                        AND (-1 IN (:itemCodeIds) OR it.item_id IN (:itemCodeIds))
+                        AND ('#' IN (:itemCodes) OR itm.code IN (:itemCodes))
+                ))
                 AND (
                   (:statusWork = 0 AND ih.create_by = :uid)
                    OR (:statusWork IN (1, 2)
@@ -414,6 +425,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses,
             @Param("statusWork") Integer statusWork,
+            @Param("hasDetailFilter") boolean hasDetailFilter,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemCodeIds") Set<Long> itemCodeIds,
+            @Param("itemCodes") Set<String> itemCodes,
             Pageable pageable
     );
 
@@ -480,6 +496,17 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
                 AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
                 AND (-1 IN (:statuses) OR ih.status IN (:statuses))
+                AND (:hasDetailFilter = FALSE OR EXISTS (
+                    SELECT 1
+                    FROM {h-schema}inv_transaction it
+                    LEFT JOIN {h-schema}item itm ON itm.id = it.item_id AND itm.company_id = :cid
+                    WHERE it.company_id = :cid
+                        AND it.inv_header_id = ih.id
+                        AND (-1 IN (:siteIds) OR it.site_id IN (:siteIds))
+                        AND (-1 IN (:warehouseIds) OR it.warehouse_id IN (:warehouseIds))
+                        AND (-1 IN (:itemCodeIds) OR it.item_id IN (:itemCodeIds))
+                        AND ('#' IN (:itemCodes) OR itm.code IN (:itemCodes))
+                ))
                 AND (
                        (EXISTS (
                             SELECT 1
@@ -559,6 +586,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("checkFromDate") boolean checkFromDate,
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses,
+            @Param("hasDetailFilter") boolean hasDetailFilter,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemCodeIds") Set<Long> itemCodeIds,
+            @Param("itemCodes") Set<String> itemCodes,
             Pageable pageable
     );
 
