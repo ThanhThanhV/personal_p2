@@ -239,7 +239,7 @@ public class GrPoRefService {
         Map<Long, GrTransactionDTO> sources = transactions.inventoryLines(context, codes).stream()
                 .filter(source -> ids.contains(source.getId()))
                 .collect(Collectors.toMap(GrTransactionDTO::getId, t -> t));
-        Map<String, GrHeaderDTO> sourceHeaders = headers.getByCodes(context, codes).stream()
+        Map<String, GrHeaderDTO> sourceHeaders = headers.getByCodes(context, codes, true).stream()
                 .collect(Collectors.toMap(GrHeaderDTO::getCode, h -> h));
         for (InvTransactionDTO line : lines) {
             GrTransactionDTO source = sources.get(line.getRefId());

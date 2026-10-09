@@ -55,7 +55,7 @@ class GrPoRefDataTest {
         jdbc.execute("CREATE TABLE grpo_test.inv_transaction(id bigint primary key, company_id bigint, inv_header_id bigint, ref_id bigint, ref_header_code varchar, item_id bigint, site_id bigint, warehouse_id bigint, quantity decimal, unit varchar, status int)");
         header(1L, 137L, "INV-1", 5, "{\"grPoSourceCode\":\"GR-1\",\"grPoSyncAuto\":false}");
         line(100L, 137L, 1L, "GR-1", "10", 5);
-        when(headers.getByCodes(eq(context), anySet())).thenReturn(List.of(GrHeaderDTO.builder().code("GR-1").status(1).build()));
+        when(headers.getByCodes(eq(context), anySet(), eq(true))).thenReturn(List.of(GrHeaderDTO.builder().code("GR-1").status(1).build()));
         when(transactions.inventoryLines(eq(context), anySet())).thenReturn(List.of(source));
         doAnswer(call -> {
             List<RefUsagePoDTO> refs = call.getArgument(1);
