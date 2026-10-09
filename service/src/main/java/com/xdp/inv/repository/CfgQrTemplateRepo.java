@@ -38,7 +38,7 @@ public interface CfgQrTemplateRepo extends BaseRepo<CfgQrTemplate, Long> {
             Pageable pageable);
 
     @Modifying
-    @Query("UPDATE CfgQrTemplate t SET t.isDefault = false WHERE t.companyId = :companyId AND t.businessType = :businessType AND t.id <> :excludeId")
+    @Query("UPDATE CfgQrTemplate t SET t.isDefault = false WHERE t.companyId = :companyId AND t.businessType = :businessType AND (:excludeId IS NULL OR t.id <> :excludeId)")
     void unsetOtherDefaults(
             @Param("companyId") Long companyId,
             @Param("businessType") String businessType,

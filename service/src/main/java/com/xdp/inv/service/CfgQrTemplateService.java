@@ -171,11 +171,10 @@ public class CfgQrTemplateService {
                 .modifiedDate(now)
                 .build();
 
-        if (Boolean.TRUE.equals(entity.getIsDefault())) {
-            repo.unsetOtherDefaults(cid, entity.getBusinessType(), entity.getId());
-        }
-
         CfgQrTemplate saved = repo.save(entity);
+        if (Boolean.TRUE.equals(saved.getIsDefault())) {
+            repo.unsetOtherDefaults(cid, saved.getBusinessType(), saved.getId());
+        }
         return toDTO(saved);
     }
 
