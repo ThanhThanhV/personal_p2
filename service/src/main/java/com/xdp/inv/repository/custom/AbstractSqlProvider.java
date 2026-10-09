@@ -3,13 +3,17 @@ package com.xdp.inv.repository.custom;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.tenant.TenantNotFoundException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
@@ -30,6 +34,13 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
 
     static final ObjectMapper MAPPER = new ObjectMapper();
 
+    private DataSource springDataSource;
+
+    @Autowired
+    public void setSpringDataSource(DataSource springDataSource) {
+        this.springDataSource = springDataSource;
+    }
+
     public String getDBSchema() {
         return dbSchema;
     }
@@ -40,13 +51,14 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            // Dung cung RoutingDataSource voi Spring de JDBC tham gia transaction dang luu phieu.
-            // Lay pool truc tiep se mo connection khac, khong thay dong chua commit va co the ghi ngoai transaction.
-            return tenantManager.getMultiTenantDataSource();
-        } catch (Exception e) {
-            log.error("---> AbstractSqlProvider.getDataSource() ---> Error: {}", e.getMessage(), e);
+            // Spring bind connection theo bean DataSource (co the la LazyConnectionDataSourceProxy).
+            // Router goc cua TenantManager la resource khac, khong thay dong vua luu chua commit.
+            return springDataSource;
+        } catch (TenantNotFoundException e) {
+            BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(e);
+            throw failure;
         }
-        return null;
     }
 
     protected String withSchema(String sql) {

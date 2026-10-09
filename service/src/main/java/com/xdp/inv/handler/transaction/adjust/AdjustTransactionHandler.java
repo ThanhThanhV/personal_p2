@@ -193,7 +193,9 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             throw e;
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage(), e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

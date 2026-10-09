@@ -15,7 +15,9 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.tenant.TenantNotFoundException;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -37,7 +39,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -129,6 +130,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
     @Autowired
     protected TenantManager tenantManager;
 
+    private DataSource springDataSource;
+
+    @Autowired
+    public void setSpringDataSource(DataSource springDataSource) {
+        this.springDataSource = springDataSource;
+    }
+
     @Autowired
     @Qualifier("ioPool")
     protected ExecutorService IO_POOL;
@@ -146,13 +154,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     public DataSource getDataSource(RequestContext context) {
         try {
-            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            return tenantManager.getCurrentDataSource();
-        } catch (Exception e) {
-            log.error("---> AbstractImportHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
+            return springDataSource;
+        } catch (TenantNotFoundException e) {
+            BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(e);
+            throw failure;
         }
-        return null;
     }
 
     public static JsonObject getPeriod(RequestContext context, Instant date) throws Exception {
@@ -209,6 +217,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 }
             } catch (Exception e) {
                 log.error("---> Error resolving site from warehouse codes: ", e);
+                throw e;
             }
         }
         return warehouseMap;
@@ -243,11 +252,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             }
 
             // Validate header
-            try {
-                validateHeader(header, response, errors);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
+            validateHeader(header, response, errors);
 
             if (errors.getHeaders().containsKey(header.getCheckId())) {
                 continue;
@@ -309,8 +314,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         ImportErrors serialErrors = createSerialDrafts(context, headers);
         if (serialErrors.hasError()) {
-            // Serial loi phai rollback cung header/transaction/lot nhung van tra message cho FE.
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            // InvHeaderService danh dau rollback tren TransactionTemplate khi nhan ket qua loi.
             errors.merge(serialErrors);
             return ImportResult.errors(successCount, errors);
         }
@@ -330,10 +334,16 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 if (result != null && !result.isSuccess() && result.getErrors() != null) {
                     errors.merge(result.getErrors());
                 }
-            } catch (RuntimeException exception) {
+            } catch (BusinessException exception) {
+                if (Objects.equals(exception.getCode(), ValidationCode.inv_header_validate_persistence_failed.getCode())
+                        || Objects.equals(exception.getCode(), ValidationCode.inv_header_validate_datasource_unavailable.getCode())
+                        || Objects.equals(exception.getCode(), ValidationCode.inv_header_validate_transaction_required.getCode())) {
+                    throw exception;
+                }
                 Long headerId = header == null ? null
                         : (header.getCheckId() != null ? header.getCheckId() : header.getId());
-                errors.addHeaderText(headerId, "serial", exception.getMessage());
+                errors.addHeaderText(headerId, "serial",
+                        MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
             }
         });
         return errors;
@@ -631,8 +641,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
             response.setCompany(configService.isCompany(context));
 
             return response;
-        } catch (Exception e) {
-            throw new BusinessException("---> Failed to load reference data", e);
+        } catch (TenantNotFoundException e) {
+            BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(e);
+            throw failure;
         }
     }
 
@@ -1008,6 +1020,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         DataSource dataSource = getDataSource(context);
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
+            if (!DataSourceUtils.isConnectionTransactional(connection, dataSource)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_transaction_required);
+            }
 
             // Luu du lieu Giao dich
             savePrimaryRecords(connection, context, response);
@@ -1021,18 +1036,20 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, response);
 
+            invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getHeaderIds());
+
         } catch (Exception e) {
             log.error("---> {}.calculate() ---> Catch: {}", AbstractImportHandler.class.getSimpleName(), e.getMessage(), e);
             if (e instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
-            throw new BusinessException(ValidationCode.invalid_request);
+            BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
 
-        // Luu InvHeader
-        invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getHeaderIds());
     }
 
     protected void savePrimaryRecords(

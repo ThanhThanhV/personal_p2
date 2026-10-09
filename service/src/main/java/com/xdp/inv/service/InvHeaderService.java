@@ -86,6 +86,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -2688,9 +2689,15 @@ public class InvHeaderService {
     }
 
     public ImportResult importData(RequestContext context, ImportRequest request) {
+        Supplier<ImportResult> importAction = () -> transactionTemplate.execute(status -> {
+            ImportResult result = getImportHandlerFactory().importData(context, request);
+            if (!result.isSuccess()) {
+                status.setRollbackOnly();
+            }
+            return result;
+        });
         if (!isProductionImport(request)) {
-            return transactionTemplate.execute(
-                    status -> getImportHandlerFactory().importData(context, request));
+            return importAction.get();
         }
 
         // Import Excel chi bat buoc ma LSX. Resolve ID truoc khi tao khoa de
@@ -2704,13 +2711,11 @@ public class InvHeaderService {
         }
         List<String> lockKeys = productionOrderImportLockKeys(context, request);
         if (lockKeys.isEmpty()) {
-            return transactionTemplate.execute(
-                    status -> getImportHandlerFactory().importData(context, request));
+            return importAction.get();
         }
         return redisLockService.executeMultiLock(
                 lockKeys,
-                () -> transactionTemplate.execute(
-                        status -> getImportHandlerFactory().importData(context, request)),
+                importAction,
                 2,
                 100
         );

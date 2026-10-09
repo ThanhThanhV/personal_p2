@@ -94,31 +94,14 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(invHeader.getRefType())
                 ? invHeader.getStatus() : null;
 
-        // TX STRATEGY:
-        // - getDataSource() trả về Spring RoutingDataSource (cùng instance với JpaTransactionManager).
-        // - DataSourceUtils.getConnection() sẽ TÁI SỬ DỤNG connection đang bị bind bởi Spring TX hiện tại
-        //   (nếu có), thay vì tạo connection mới.
-        // - isConnectionTransactional() = true  → đang nằm trong Spring TX bên ngoài (caller có @Transactional)
-        //                                         → localTransaction = false → KHÔNG setAutoCommit / commit thủ công,
-        //                                           để Spring TX quản lý commit/rollback cho toàn bộ unit of work.
-        // - isConnectionTransactional() = false → KHÔNG có Spring TX bên ngoài (gọi trực tiếp, không qua proxy)
-        //                                         → localTransaction = true  → tự quản lý commit/rollback thủ công.
-        //
-        // LÝ DO PHẢI LÀM VẬY:
-        // Code cũ hardcode setAutoCommit(false) + connection.commit() → persistAll() luôn commit ngay lập tức,
-        // độc lập với TX bên ngoài. Hậu quả trong luồng BOM (processBomCreate @Transactional):
-        //   B2 (GR TP) gọi persistAll() → commit Spring TX connection ngay → step 1 + step 2 data ra DB thật
-        //   → nếu B3 (GI TP) lỗi sau đó, không thể rollback B1/B2 → dữ liệu kho không nhất quán.
+        // Chi tiet, tong tien va serial cung commit/rollback trong transaction cua processSave.
         Connection connection = null;
         DataSource dataSource = null;
-        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
-
-            if (localTransaction) {
-                connection.setAutoCommit(false);
+            if (!DataSourceUtils.isConnectionTransactional(connection, dataSource)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_transaction_required);
             }
 
             // Xoa du lieu Giao dich
@@ -152,27 +135,15 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
-            if (localTransaction) {
-                connection.commit();
-            }
-        } catch (Exception e) {
-            if (localTransaction && connection != null) {
-                try {
-                    connection.rollback();
-                } catch (Exception rollbackEx) {
-                    log.error("---> {}.persistAll() ---> Rollback failed: {}", BaseGRTransactionHandler.class.getSimpleName(), rollbackEx.getMessage());
-                }
-            }
-            log.error("---> {}.persistAll() ---> Catch: {}", BaseGRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
-            // Giu nguyen ma loi, message key va tham so cua validation nghiep vu.
-            // Neu boc lai bang ma 1997, cac placeholder {0}, {1}... se mat gia tri khi i18n.
-            if (e instanceof BusinessException businessException) {
-                throw businessException;
-            }
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("---> {}.persistAll() ---> Catch: {}", BaseGRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
+        } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }

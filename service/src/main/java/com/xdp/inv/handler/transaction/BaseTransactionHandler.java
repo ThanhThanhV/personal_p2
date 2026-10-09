@@ -13,6 +13,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.tenant.TenantNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -123,10 +124,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
             return springDataSource;
-        } catch (Exception e) {
-            log.error("---> BaseTransactionHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
+        } catch (TenantNotFoundException e) {
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(e);
+            throw failure;
         }
-        return null;
     }
 
     // Entry point xu ly giao dich chung
@@ -251,7 +253,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         } catch (CompletionException e) {
             Throwable root = e.getCause() != null ? e.getCause() : e;
             log.error("---> BaseTransactionHandler.loadReferences() ---> FAILED: ", root);
-            throw new BusinessException("Load reference data failed: " + root.getMessage());
+            if (root instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw e;
         }
     }
 

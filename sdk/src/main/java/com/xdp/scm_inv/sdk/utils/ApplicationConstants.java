@@ -1626,6 +1626,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_update_invalid("8604", "inv_header.validate.update.invalid", "inv_header.validate.update.invalid"),
         inv_header_validate_update_failed("8605", "inv_header.validate.update.failed", "inv_header.validate.update.failed"),
         inv_header_validate_transaction_required("8606", "inv_header.validate.transaction.required", "inv_header.validate.transaction.required"),
+        inv_header_validate_persistence_failed("8607", "inv_header.validate.persistence.failed", "inv_header.validate.persistence.failed"),
+        inv_header_validate_datasource_unavailable("8608", "inv_header.validate.datasource.unavailable", "inv_header.validate.datasource.unavailable"),
         inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
         inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
 
@@ -1947,6 +1949,7 @@ public class ApplicationConstants extends Constants {
         serial_validate_transformation_already_linked("15096", "serial.validate.transformation.already_linked", "serial.validate.transformation.already_linked"),
         // Snapshot cau hinh Item
         serial_validate_policy_concurrent_changed("15097", "serial.validate.policy.concurrent.changed", "serial.validate.policy.concurrent.changed"),
+        serial_validate_policy_snapshot_update_failed("15101", "serial.validate.policy.snapshot.update.failed", "serial.validate.policy.snapshot.update.failed"),
         // Dinh danh bat buoc khi duyet nhap kho
         serial_validate_receipt_system_code_required("15099", "serial.validate.receipt.system_code.required", "serial.validate.receipt.system_code.required"),
         // Dinh dang ma hang hoa trong import supplier

@@ -17,7 +17,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.dao.DataAccessResourceFailureException;
 
 import javax.sql.DataSource;
 import java.sql.*;
@@ -131,8 +130,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             return 0;
         }
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException(MessageContext.getMessage(
-                    ApplicationConstants.ValidationCode.serial_validate_transaction_required.getMsg()));
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_transaction_required);
         }
         DataSource dataSource = getDataSource(context);
         Connection connection = DataSourceUtils.getConnection(dataSource);
@@ -161,9 +159,9 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             }
             return affected;
         } catch (SQLException exception) {
-            throw new DataAccessResourceFailureException(
-                    MessageContext.getMessage(ApplicationConstants.ValidationCode
-                            .serial_validate_persistence_update_failed.getMsg()), exception);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(exception);
+            throw failure;
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

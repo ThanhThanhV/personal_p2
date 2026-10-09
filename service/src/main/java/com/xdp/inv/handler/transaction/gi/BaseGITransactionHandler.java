@@ -133,30 +133,14 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
-        // TX STRATEGY:
-        // - getDataSource() trả về Spring RoutingDataSource (cùng instance với JpaTransactionManager).
-        // - DataSourceUtils.getConnection() sẽ TÁI SỬ DỤNG connection đang bị bind bởi Spring TX hiện tại
-        //   (nếu có), thay vì tạo connection mới.
-        // - isConnectionTransactional() = true  → đang nằm trong Spring TX bên ngoài (caller có @Transactional)
-        //                                         → localTransaction = false → KHÔNG setAutoCommit / commit thủ công,
-        //                                           để Spring TX quản lý commit/rollback cho toàn bộ unit of work.
-        // - isConnectionTransactional() = false → KHÔNG có Spring TX bên ngoài (gọi trực tiếp, không qua proxy)
-        //                                         → localTransaction = true  → tự quản lý commit/rollback thủ công.
-        //
-        // LÝ DO PHẢI LÀM VẬY:
-        // Trước đây code hardcode setAutoCommit(false) + connection.commit() → persistAll() luôn commit
-        // ngay lập tức, độc lập với TX bên ngoài. Hậu quả: nếu caller rollback (exception sau persistAll),
-        // inv_transaction / lot_transaction đã commit rồi không thể hoàn tác → dữ liệu không nhất quán.
+        // Chi tiet, tong tien va serial cung commit/rollback trong transaction cua processSave.
         DataSource dataSource = null;
         Connection connection = null;
-        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
-
-            if (localTransaction) {
-                connection.setAutoCommit(false);
+            if (!DataSourceUtils.isConnectionTransactional(connection, dataSource)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_transaction_required);
             }
 
             if (ObjectUtils.isNotEmpty(deleteIds)) {
@@ -205,22 +189,15 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
-            if (localTransaction) {
-                connection.commit();
-            }
-        } catch (Exception e) {
-            if (localTransaction && connection != null) {
-                try {
-                    connection.rollback();
-                } catch (Exception rollbackEx) {
-                    log.error("---> {}.persistAll() ---> Rollback failed: {}", this.getClass().getSimpleName(), rollbackEx.getMessage());
-                }
-            }
-            log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
+        } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }

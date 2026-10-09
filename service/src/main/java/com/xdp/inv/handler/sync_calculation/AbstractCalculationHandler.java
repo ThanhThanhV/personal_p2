@@ -11,6 +11,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.tenant.TenantNotFoundException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
@@ -244,16 +245,13 @@ public abstract class AbstractCalculationHandler {
     public DataSource getDataSource(RequestContext context) {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
-            // Set tenant context để RoutingDataSource biết route đúng tenant
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            // Trả về Spring primary DataSource (RoutingDataSource) — cùng instance với JpaTransactionManager
-            // KHÔNG dùng tenantManager.getCurrentDataSource() vì nó trả về target DS đã resolved (khác instance)
-            // → DataSourceUtils.getConnection(targetDs) sẽ tạo connection mới ngoài TX → data mất sau commit
             return springDataSource;
-        } catch (Exception e) {
-            log.error("---> AbstractCalculationStrategy.getDataSource() ---> Error: {}", e.getMessage(), e);
+        } catch (TenantNotFoundException e) {
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(e);
+            throw failure;
         }
-        return null;
     }
 
     protected <T, R> void processRefUsage(
