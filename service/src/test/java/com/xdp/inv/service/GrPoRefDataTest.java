@@ -1,9 +1,9 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.request.GrPoRefRequest;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
-import com.xdp.inv.dto.request.GrPoReferenceRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -22,16 +22,18 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
+
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.*;
 
 /** SQL that chay tren H2 rieng; khong mo ket noi database service/tenant dung chung. */
-class GrPoReferenceDataTest {
+class GrPoRefDataTest {
     final RequestContext context = RequestContext.of(137L, "test");
     final DriverManagerDataSource dataSource = new DriverManagerDataSource("jdbc:h2:mem:grpo_" + UUID.randomUUID()
             + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
@@ -40,12 +42,13 @@ class GrPoReferenceDataTest {
     final SharedGrTransactionAPI transactions = mock(SharedGrTransactionAPI.class);
     final SharedRefUsagePoAPI usages = mock(SharedRefUsagePoAPI.class);
     final InvTransactionCustomRepo local = new InvTransactionCustomRepo();
-    final GrPoReferenceService service = new GrPoReferenceService(headers, transactions, usages, local, dataSource);
+    final GrPoRefService service = new GrPoRefService(headers, transactions, usages, local, dataSource);
     final GrTransactionDTO source = GrTransactionDTO.builder().id(10L).headerCode("GR-1").itemId(20L)
             .siteId(30L).warehouseId(40L).quantity(BigDecimal.TEN).unit("EA").build();
     BigDecimal official = BigDecimal.ZERO;
 
-    @BeforeEach void schema() {
+    @BeforeEach
+    void schema() {
         ReflectionTestUtils.setField(local, "dbSchema", "grpo_test");
         jdbc.execute("CREATE SCHEMA grpo_test");
         jdbc.execute("CREATE TABLE grpo_test.inv_header(id bigint primary key, company_id bigint, code varchar, trans_type varchar, status int, data varchar, application varchar)");
@@ -53,7 +56,7 @@ class GrPoReferenceDataTest {
         header(1L, 137L, "INV-1", 5, "{\"grPoSourceCode\":\"GR-1\",\"grPoSyncAuto\":false}");
         line(100L, 137L, 1L, "GR-1", "10", 5);
         when(headers.getByCodes(eq(context), anySet())).thenReturn(List.of(GrHeaderDTO.builder().code("GR-1").status(1).build()));
-        when(transactions.getByIds(eq(context), anySet())).thenReturn(List.of(source));
+        when(transactions.inventoryLines(eq(context), anySet())).thenReturn(List.of(source));
         doAnswer(call -> {
             List<RefUsagePoDTO> refs = call.getArgument(1);
             BigDecimal total = refs.stream().map(RefUsagePoDTO::getQuantity).reduce(official, BigDecimal::add);
@@ -62,7 +65,8 @@ class GrPoReferenceDataTest {
         }).when(usages).validateOther(eq(context), anyList());
     }
 
-    @Test void nhapMuoiChinMuoiVaMuoiMotGiuScopeKhongGhiUsage() throws Exception {
+    @Test
+    void nhapMuoiChinMuoiVaMuoiMotGiuScopeKhongGhiUsage() throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             for (String quantity : List.of("10", "9", "10")) {
                 jdbc.update("UPDATE grpo_test.inv_transaction SET quantity=? WHERE id=100", new BigDecimal(quantity));
@@ -75,7 +79,8 @@ class GrPoReferenceDataTest {
         verify(usages, never()).processSaveOther(any(), any());
     }
 
-    @Test void phieuKhacBiChanKhiNguonConNhapHoacPendingVaKeoMotSauDuyetChin() throws Exception {
+    @Test
+    void phieuKhacBiChanKhiNguonConNhapHoacPendingVaKeoMotSauDuyetChin() throws Exception {
         header(2L, 137L, "INV-2", 5, "{}");
         line(200L, 137L, 2L, "GR-1", "1", 5);
         InvHeader manual = InvHeader.builder().id(2L).code("INV-2").transType("GR-PO").build();
@@ -95,7 +100,8 @@ class GrPoReferenceDataTest {
         }
     }
 
-    @Test void nhapKhacCungNguonCongGopTenantKhacKhongTinh() throws Exception {
+    @Test
+    void nhapKhacCungNguonCongGopTenantKhacKhongTinh() throws Exception {
         jdbc.update("UPDATE grpo_test.inv_header SET data='{}' WHERE id=1");
         jdbc.update("UPDATE grpo_test.inv_transaction SET quantity=6 WHERE id=100");
         header(2L, 137L, "INV-2", 5, "{}");
@@ -112,12 +118,14 @@ class GrPoReferenceDataTest {
         }
     }
 
-    @Test void guiDuyetGhiUsageHuyGoVaRollbackGoiAPIBu() throws Exception {
+    @Test
+    void guiDuyetGhiUsageHuyGoVaRollbackGoiAPIBu() throws Exception {
         TransactionSynchronizationManager.initSynchronization();
         try (Connection connection = dataSource.getConnection()) {
             service.submit(connection, context, pushed());
             verify(usages).processSaveOther(eq(context), anyList());
-            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            TransactionSynchronizationManager.getSynchronizations().forEach(
+                    sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
             verify(usages).releaseOther(eq(context), anyList());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -127,19 +135,21 @@ class GrPoReferenceDataTest {
         try (Connection connection = dataSource.getConnection()) {
             service.release(connection, context, pushed());
             verify(usages).releaseOther(eq(context), anyList());
-            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+            TransactionSynchronizationManager.getSynchronizations().forEach(
+                    sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
             verify(usages).processSaveOther(eq(context), anyList());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
 
-    @Test void apiScopeMaSaiKhongFallbackVaPhieuGocChiThayNguonCuaNo() {
+    @Test
+    void apiScopeMaSaiKhongFallbackVaPhieuGocChiThayNguonCuaNo() {
         InvHeaderRepo repo = mock(InvHeaderRepo.class);
         ItemService items = mock(ItemService.class);
-        GrPoReferenceQueryService query = new GrPoReferenceQueryService(repo, headers, transactions, usages, service, items, dataSource);
+        GrPoRefQueryService query = new GrPoRefQueryService(repo, headers, transactions, service, items, dataSource);
         when(repo.findByCompanyIdAndCode(137L, "INV-1")).thenReturn(Optional.of(pushed()));
-        GrPoReferenceRequest request = new GrPoReferenceRequest();
+        GrPoRefRequest request = new GrPoRefRequest();
         request.setReceiptCode("BAD");
         assertThatThrownBy(() -> query.refs(context, request, PageRequest.of(0, 20))).isInstanceOf(BusinessException.class);
         request.setReceiptCode("INV-1");
@@ -148,7 +158,8 @@ class GrPoReferenceDataTest {
         verify(headers, never()).inventoryReferences(any(), any(), any(), anyInt(), anyInt());
     }
 
-    @Test void partialPOReferenceBiChanConGRKhongPOHopLe() throws Exception {
+    @Test
+    void partialPOReferenceBiChanConGRKhongPOHopLe() throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             service.validate(connection, context, pushed(), service.receiptLines(connection, context, 1L));
             source.setRefId(99L);
@@ -157,40 +168,26 @@ class GrPoReferenceDataTest {
         }
     }
 
-    @Test void manTaoMoiBoQuaPhieuHetLuongVaChoChonNhieuGrConLuong() {
-        jdbc.update("UPDATE grpo_test.inv_header SET status=0 WHERE id=1");
-        InvHeaderRepo repo = mock(InvHeaderRepo.class);
-        ItemService items = mock(ItemService.class);
-        var query = new GrPoReferenceQueryService(repo, headers, transactions, usages, service, items, dataSource);
-        var second = GrTransactionDTO.builder().id(11L).headerCode("GR-2").itemId(20L)
-                .siteId(30L).warehouseId(40L).quantity(BigDecimal.TEN).unit("EA").build();
-        var third = GrTransactionDTO.builder().id(12L).headerCode("GR-3").itemId(20L)
-                .siteId(30L).warehouseId(40L).quantity(BigDecimal.TEN).unit("EA").build();
-        when(headers.inventoryReferences(eq(context), any(), any(), eq(0), eq(200))).thenReturn(List.of(
-                GrHeaderDTO.builder().code("GR-1").inventorySynced(true).build(),
-                GrHeaderDTO.builder().code("GR-2").syncAuto(true).inventorySynced(true).build(),
-                GrHeaderDTO.builder().code("GR-3").syncAuto(false).build()));
-        when(transactions.inventoryLines(eq(context), anySet())).thenAnswer(call -> {
-            Set<String> codes = call.getArgument(1);
-            return List.of(source, second, third).stream().filter(s -> codes.contains(s.getHeaderCode())).toList();
-        });
-        when(usages.inventoryUsages(eq(context), anySet())).thenReturn(List.of(
-                RefUsagePoDTO.builder().sourceTransId(10L).targetCode("INV-OLD").quantity(BigDecimal.TEN).unit("EA").build()));
-        when(items.getMapByIds(eq(context), anySet())).thenReturn(Map.of());
-        for (String code : Arrays.asList(null, "", "#")) {
-            var request = new GrPoReferenceRequest();
-            request.setReceiptCode(code);
-            var page = query.refs(context, request, PageRequest.of(0, 1));
-            assertThat(page.getTotalElements()).isEqualTo(2);
-            assertThat(page.getContent()).extracting(GrHeaderDTO::getCode).containsExactly("GR-2");
-            request.setGrCode("GR-3");
-            assertThat(query.lines(context, request, PageRequest.of(0, 20)).getContent())
-                    .singleElement().satisfies(line -> assertThat(line.availableQuantity()).isEqualByComparingTo("10"));
+    @Test
+    void snapshotAllNhapChiDocTenantVaKhongCongTrungPending() throws Exception {
+        header(2L, 137L, "INV-2", 5, "{\"grPoManual\":true}");
+        line(200L, 137L, 2L, "GR-2", "4", 5);
+        header(3L, 138L, "INV-OTHER", 5, "{}");
+        line(300L, 138L, 3L, "GR-2", "100", 5);
+        header(4L, 137L, "INV-PENDING", 2, "{\"grPoManual\":true}");
+        line(400L, 137L, 4L, "GR-2", "100", 2);
+        Set<String> reserved = new HashSet<>();
+        try (Connection connection = dataSource.getConnection()) {
+            List<RefUsagePoDTO> snapshot = service.otherDrafts(connection, context, null, null, reserved, false);
+            assertThat(snapshot).hasSize(2);
+            assertThat(snapshot).extracting(RefUsagePoDTO::getTargetCode).containsExactlyInAnyOrder("INV-1", "INV-2");
+            assertThat(reserved).containsExactly("GR-1");
         }
     }
 
-    @Test void legacyPushedScopeVaCallbackThuTatCaNguonKeCaMotNguonLoi() {
-        var legacy = InvHeader.builder().id(1L).code("GR-1").transType("GR-PO")
+    @Test
+    void legacyPushedScopeVaCallbackThuTatCaNguonKeCaMotNguonLoi() {
+        InvHeader legacy = InvHeader.builder().id(1L).code("GR-1").transType("GR-PO")
                 .application(Application.scm_po_service.getValue()).build();
         service.preserveOrigin(legacy);
         assertThat(legacy.getData()).containsEntry(GR_PO_SOURCE_CODE, "GR-1");
@@ -212,9 +209,11 @@ class GrPoReferenceDataTest {
         return InvHeader.builder().id(1L).code("INV-1").transType("GR-PO").status(5)
                 .data(Map.of(GR_PO_SOURCE_CODE, "GR-1", GR_PO_SYNC_AUTO, false)).build();
     }
+
     void header(Long id, Long cid, String code, int status, String data) {
         jdbc.update("INSERT INTO grpo_test.inv_header VALUES(?,?,?,'GR-PO',?,?,'scm-po-service')", id, cid, code, status, data);
     }
+
     void line(Long id, Long cid, Long headerId, String gr, String quantity, int status) {
         jdbc.update("INSERT INTO grpo_test.inv_transaction VALUES(?,?,?,10,?,20,30,40,?,'EA',?)", id, cid, headerId, gr, new BigDecimal(quantity), status);
     }

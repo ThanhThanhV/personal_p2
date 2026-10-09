@@ -6,7 +6,7 @@ import com.xdp.inv.handler.cancel_document.process.CancellationSourceData;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.PoReceivingBalanceService;
-import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -33,9 +33,9 @@ import java.util.stream.Collectors;
 @Component
 public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
 
-    private final GrPoReferenceService references;
+    private final GrPoRefService references;
 
-    public GRDocumentHandlerV2(GrPoReferenceService references) {
+    public GRDocumentHandlerV2(GrPoRefService references) {
         this.references = references;
     }
 

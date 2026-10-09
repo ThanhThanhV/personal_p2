@@ -1,0 +1,184 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.dto.request.GrPoRefRequest;
+import com.xdp.inv.dto.response.GrPoLineResponse;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.lib.dto.PageResponse;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
+import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
+import com.xdp.scm_po.sdk.dto.GrHeaderDTO;
+import com.xdp.scm_po.sdk.dto.GrInvLineDTO;
+import com.xdp.scm_po.sdk.dto.GrInvRefSearch;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
+import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.sql.DataSource;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+
+/** Kho xac dinh scope/nhap; PO query nguon/usage va phan trang truoc khi tra du lieu. */
+@Service
+@RequiredArgsConstructor
+public class GrPoRefQueryService {
+
+    private final InvHeaderRepo localHeaders;
+    private final SharedGrHeaderAPI headers;
+    private final SharedGrTransactionAPI transactions;
+    private final GrPoRefService references;
+    private final ItemService items;
+    private final DataSource dataSource;
+
+    @Transactional(readOnly = true)
+    public Page<GrHeaderDTO> refs(RequestContext context, GrPoRefRequest request, Pageable pageable) {
+        checkPage(pageable);
+
+        InvHeader receipt = resolve(context, request.getReceiptCode());
+        String bound = receipt == null ? null : references.sourceCode(receipt);
+        GrInvRefSearch search = snapshot(context, receipt, request, bound);
+        PageResponse<GrHeaderDTO> result = headers.inventoryReferencePage(
+                context, search, pageable.getPageNumber(), pageable.getPageSize());
+
+        // PO da loc kha dung truoc COUNT/phan trang; kho giu nguyen content va total.
+        return new PageImpl<>(result.getContent(), pageable, result.getTotal());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<GrPoLineResponse> lines(RequestContext context, GrPoRefRequest request, Pageable pageable) {
+        checkPage(pageable);
+
+        InvHeader receipt = resolve(context, request.getReceiptCode());
+        String bound = receipt == null ? null : references.sourceCode(receipt);
+        String code = request.getGrCode() == null ? null : request.getGrCode().trim();
+        if (code == null || code.isBlank() || "#".equals(code)) {
+            throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+        }
+
+        // Scope lay tu phieu kho da luu; client khong duoc doi sang GR khac cua phieu PO day.
+        if (bound != null && !bound.equals(code)) {
+            throw new BusinessException(ValidationCode.gr_po_reference_scope, bound);
+        }
+
+        GrInvRefSearch search = snapshot(context, receipt, request, code);
+        PageResponse<GrInvLineDTO> result = transactions.inventoryLinePage(
+                context, search, pageable.getPageNumber(), pageable.getPageSize());
+
+        // Available da loai usage/nhap cua chinh phieu. Own chi de hien thi, khong tru lan nua.
+        Map<Long, List<RefUsagePoDTO>> ownBySource = own(context, receipt).stream()
+                .collect(Collectors.groupingBy(RefUsagePoDTO::getSourceTransId));
+        Set<Long> convertedIds = result.getContent().stream()
+                .filter(line -> ownBySource.getOrDefault(line.source().getId(), List.of()).stream()
+                        .anyMatch(ref -> !Objects.equals(ref.getUnit(), line.source().getUnit())))
+                .map(line -> line.source().getItemId())
+                .collect(Collectors.toSet());
+        Map<Long, ItemDTO> itemMap = convertedIds.isEmpty() ? Map.of() : items.getMapByIds(context, convertedIds);
+        List<GrPoLineResponse> rows = result.getContent().stream()
+                .map(line -> new GrPoLineResponse(
+                        line.source(),
+                        line.usedQuantity(),
+                        line.draftQuantity(),
+                        ownQuantity(itemMap.get(line.source().getItemId()), line.source(),
+                                ownBySource.getOrDefault(line.source().getId(), List.of())),
+                        line.availableQuantity()))
+                .toList();
+
+        return new PageImpl<>(rows, pageable, result.getTotal());
+    }
+
+    private GrInvRefSearch snapshot(
+            RequestContext context,
+            InvHeader receipt,
+            GrPoRefRequest request,
+            String sourceCode
+    ) {
+        GrInvRefSearch search = new GrInvRefSearch();
+        search.setReceiptCode(receipt == null ? null : receipt.getCode());
+        search.setGrCode(sourceCode);
+        search.setKeyword(sourceCode == null ? request.getKeyword() : null);
+        search.setSiteId(request.getSiteId());
+
+        Set<String> reserved = new HashSet<>();
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            // Chi doc nhap tai kho. PO tinh usage/available theo snapshot qua API, khong query cheo DB.
+            search.setDrafts(references.otherDrafts(connection, context, receipt == null ? null : receipt.getId(),
+                    sourceCode == null ? null : Set.of(sourceCode), reserved, false));
+            search.setReservedCodes(reserved);
+        } catch (SQLException error) {
+            throw new DataAccessResourceFailureException("GR-PO draft snapshot query failed", error);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+
+        return search;
+    }
+
+    private List<RefUsagePoDTO> own(RequestContext context, InvHeader receipt) {
+        if (receipt == null) {
+            return List.of();
+        }
+
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            return references.toUsages(references.receiptLines(connection, context, receipt.getId()));
+        } catch (SQLException error) {
+            throw new DataAccessResourceFailureException("GR-PO own quantity query failed", error);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    private BigDecimal ownQuantity(ItemDTO item, GrTransactionDTO source, List<RefUsagePoDTO> own) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (RefUsagePoDTO ref : own) {
+            BigDecimal quantity = Objects.equals(ref.getUnit(), source.getUnit()) ? ref.getQuantity()
+                    : UnitConverter.convertAll(item, ref.getUnit(), ref.getQuantity()).get(source.getUnit());
+            if (quantity == null) {
+                throw new BusinessException(ValidationCode.transaction_validate_not_found_quantity_exchange);
+            }
+            total = total.add(quantity);
+        }
+        return total;
+    }
+
+    private InvHeader resolve(RequestContext context, String code) {
+        if (code == null || code.isBlank() || "#".equals(code.trim())) {
+            return null;
+        }
+
+        InvHeader receipt = localHeaders.findByCompanyIdAndCode(context.getCompanyId(), code.trim())
+                .orElseThrow(() -> new BusinessException(ValidationCode.inv_header_validate_not_found));
+        if (!references.supports(receipt)) {
+            throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+        }
+        return receipt;
+    }
+
+    private void checkPage(Pageable page) {
+        if (page.isUnpaged() || page.getPageSize() > 200 || page.getOffset() > Integer.MAX_VALUE) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
+    }
+}

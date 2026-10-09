@@ -127,7 +127,7 @@ public class InvHeaderService {
     final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
     final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
     final AdjustAuditTransactionBusiness adjustAuditTransactionBusiness;
-    final GrPoReferenceService grPoReferences;
+    final GrPoRefService grPoRefs;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -425,7 +425,7 @@ public class InvHeaderService {
         // Cap nhap Site
         // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
 
-        if (TransactionType.GR_PO.getValue().equals(entity.getTransType())) grPoReferences.preserveOrigin(entity);
+        if (TransactionType.GR_PO.getValue().equals(entity.getTransType())) grPoRefs.preserveOrigin(entity);
         entity.update(context, dto);
 
         // Tao ma chung tu neu chua co
@@ -471,7 +471,7 @@ public class InvHeaderService {
         // Cap nhap Site
         // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
 
-        if (TransactionType.GR_PO.getValue().equals(entity.getTransType())) grPoReferences.preserveOrigin(entity);
+        if (TransactionType.GR_PO.getValue().equals(entity.getTransType())) grPoRefs.preserveOrigin(entity);
         entity.update(context, dto);
 
         // Tao ma chung tu neu chua co
@@ -1416,7 +1416,7 @@ public class InvHeaderService {
         // Ghi usage truoc workflow; neu transaction kho loi thi go usage qua API PO.
         if (TransactionType.GR_PO.getValue().equals(invHeader.getTransType())
                 && !RefType.DOCUMENT_CANCEL.getValue().equals(invHeader.getRefType())) {
-            grPoReferences.submit(context, invHeader);
+            grPoRefs.submit(context, invHeader);
         }
         workflowService.startRequest(context, invHeader.getId(), entity, rootType, invHeader.getCode(), variables);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
@@ -1621,7 +1621,7 @@ public class InvHeaderService {
         if (TransactionType.GR_PO.getValue().equals(entity.getTransType())
                 && !RefType.DOCUMENT_CANCEL.getValue().equals(entity.getRefType())
                 && Objects.equals(prevStatus, ApplicationConstants.STATUS_PENDING)) {
-            grPoReferences.release(context, entity);
+            grPoRefs.release(context, entity);
         }
 
         // ADJ chưa hỗ trợ đảo tồn sau ghi sổ. Không chỉ đổi trạng thái phiếu đã duyệt
@@ -2007,7 +2007,7 @@ public class InvHeaderService {
         if (Objects.equals(status, ApplicationConstants.STATUS_APPROVED)
                 && TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())
                 && !RefType.DOCUMENT_CANCEL.getValue().equals(headerDTO.getRefType())) {
-            grPoReferences.reportApprovalResult(context, findByIdInternal(context, id));
+            grPoRefs.reportApprovalResult(context, findByIdInternal(context, id));
         }
         if (adjustAuditTransactionBusiness != null && AdjustAuditTransactionBusiness.isAudit(headerDTO.getType(), headerDTO.getTransaction())) {
             AdjustAuditTransactionBusiness.validateCompletionStatus(status);
@@ -2097,7 +2097,7 @@ public class InvHeaderService {
         if (TransactionType.GR_PO.getValue().equals(rejected.getTransType())
                 && !RefType.DOCUMENT_CANCEL.getValue().equals(rejected.getRefType())
                 && Objects.equals(prevStatus, ApplicationConstants.STATUS_PENDING)) {
-            grPoReferences.release(context, rejected);
+            grPoRefs.release(context, rejected);
         }
         rejected.setStatus(status);
         rejected.setUpdateBy(context.getRequester());

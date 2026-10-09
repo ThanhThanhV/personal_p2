@@ -3,7 +3,7 @@ package com.xdp.inv.handler.sync.gr;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.service.GrPoReferenceService;
+import com.xdp.inv.service.GrPoRefService;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -29,9 +29,9 @@ import java.util.*;
 @Component
 public class GrSyncHandler extends BaseSyncHandler {
 
-    private final GrPoReferenceService references;
+    private final GrPoRefService references;
 
-    public GrSyncHandler(GrPoReferenceService references) {
+    public GrSyncHandler(GrPoRefService references) {
         this.references = references;
     }
 
