@@ -21,6 +21,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -46,7 +48,7 @@ class ItemExchangeServiceTest {
         when(exchangeRepo.findItemLockIdentities(anyLong(), anySet())).thenAnswer(invocation -> {
             java.util.Set<Long> ids = invocation.getArgument(1);
             return ids.stream().sorted().map(id -> {
-                var identity = mock(ItemLockIdentity.class);
+                ItemLockIdentity identity = mock(ItemLockIdentity.class);
                 when(identity.getId()).thenReturn(id);
                 when(identity.getCode()).thenReturn("ITEM" + id);
                 return identity;
@@ -83,13 +85,148 @@ class ItemExchangeServiceTest {
                 .isEqualTo(Propagation.MANDATORY);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void explicitBaseChangeReplacesOldRulesAndWritesHistory(boolean previousConversionLocked) {
+        RequestContext context = RequestContext.of(7L, "user");
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchange oldBase = persisted(101L, "EA", "EA", "1", true);
+        ItemExchange conversion = persisted(102L, "BOX", "EA", "10", previousConversionLocked);
+        List<ItemExchange> rows = new java.util.ArrayList<>(List.of(oldBase, conversion));
+        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenAnswer(invocation -> new java.util.ArrayList<>(rows));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(invocation -> {
+            java.util.Collection<ItemExchange> saved = invocation.getArgument(0);
+            for (ItemExchange row : saved) {
+                if (rows.stream().noneMatch(existing -> existing.getId().equals(row.getId()))) {
+                    rows.add(row);
+                }
+            }
+            return List.copyOf(saved);
+        });
+        List<ItemExchangeRequest> planned = service.prepareBaseUnitChange(context, item, "KG", false, List.of());
+        verify(exchangeRepo, never()).save(any());
+        verifyNoInteractions(historyRepo);
+
+        item.setUnit("KG");
+        service.replaceAfterBaseUnitChange(context, item, "EA", planned, ItemExchangeHistorySource.UI_API);
+
+        assertThat(oldBase.getStatus()).isZero();
+        assertThat(oldBase.getLock()).isFalse();
+        assertThat(conversion.getStatus()).isZero();
+        assertThat(conversion.getLock()).isFalse();
+        assertThat(rows.stream().filter(row -> row.getStatus() == 1)).singleElement()
+                .satisfies(base -> {
+                    assertThat(base.getFromUnit()).isEqualTo("KG");
+                    assertThat(base.getToUnit()).isEqualTo("KG");
+                    assertThat(base.getRate()).isEqualByComparingTo(BigDecimal.ONE);
+                    assertThat(base.getLock()).isTrue();
+                });
+        verify(historyRepo).saveAll(argThat(histories -> java.util.stream.StreamSupport.stream(histories.spliterator(), false).count() == 3));
+        verify(exchangeRepo, never()).save(any());
+    }
+
+    @Test
+    void multipleBaseChangesUseOneConfigurationReadAndOneExchangeAndHistoryBatchWrite() {
+        RequestContext context = RequestContext.of(7L, "tester");
+        Item first = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("KG").build();
+        Item second = Item.builder().id(20L).companyId(7L).code("ITEM20").unit("BOX").build();
+        ItemExchange firstBase = persisted(101L, "EA", "EA", "1", true);
+        ItemExchange secondBase = persisted(201L, "EA", "EA", "1", true);
+        secondBase.setItemId(20L);
+        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L, 20L)))
+                .thenReturn(List.of(firstBase, secondBase));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
+
+        java.util.Map<Long, List<ItemExchange>> result = service.replaceAfterBaseUnitChanges(context,
+                List.of(first, second), java.util.Map.of(10L, "EA", 20L, "EA"),
+                java.util.Map.of(10L, List.of(), 20L, List.of()), ItemExchangeHistorySource.ITEM_IMPORT);
+
+        assertThat(firstBase.getStatus()).isZero();
+        assertThat(secondBase.getStatus()).isZero();
+        assertThat(result.get(10L)).singleElement().satisfies(row -> {
+            assertThat(row.getFromUnit()).isEqualTo("KG");
+            assertThat(row.getToUnit()).isEqualTo("KG");
+            assertThat(row.getLock()).isTrue();
+        });
+        assertThat(result.get(20L)).singleElement().satisfies(row -> {
+            assertThat(row.getFromUnit()).isEqualTo("BOX");
+            assertThat(row.getToUnit()).isEqualTo("BOX");
+            assertThat(row.getLock()).isTrue();
+        });
+        verify(exchangeRepo).findConfigurationBatch(7L, java.util.Set.of(10L, 20L));
+        verify(exchangeRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 4));
+        verify(exchangeRepo, never()).save(any());
+        verify(historyRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 4));
+        verify(historyRepo, never()).save(any());
+        verify(unitSharedService).getUnitByCompany(7L);
+    }
+
+    @Test
+    void invalidLaterItemPreventsEveryBatchWrite() {
+        RequestContext context = RequestContext.of(7L, "tester");
+        Item first = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("KG").build();
+        Item second = Item.builder().id(20L).companyId(7L).code("ITEM20").unit("BOX").build();
+        ItemExchangeRequest disconnected = ItemExchangeRequest.builder().fromUnit("EA").toUnit("KG")
+                .rate(BigDecimal.TEN).wholeQuantityOnly(false).build();
+
+        assertThatThrownBy(() -> service.replaceAfterBaseUnitChanges(context, List.of(first, second),
+                java.util.Map.of(10L, "EA", 20L, "EA"), java.util.Map.of(10L, List.of(), 20L, List.of(disconnected)),
+                ItemExchangeHistorySource.ITEM_IMPORT)).isInstanceOf(BusinessException.class);
+
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verify(exchangeRepo, never()).save(any());
+        verifyNoInteractions(historyRepo);
+    }
+
+    @Test
+    void disconnectedReplacementFailsBeforeWritesEvenIfOldRulesCouldConnectIt() {
+        RequestContext context = RequestContext.of(7L, "user");
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchangeRequest disconnected = ItemExchangeRequest.builder()
+                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(false).build();
+
+        assertThatThrownBy(() -> service.prepareBaseUnitChange(context, item, "KG", false, List.of(disconnected)))
+                .isInstanceOf(BusinessException.class);
+        verify(exchangeRepo, never()).save(any());
+        verifyNoInteractions(historyRepo);
+        assertThat(item.getUnit()).isEqualTo("EA");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.0000000000001", "100000000000000000000000000"})
+    void replacementRateMustFitDatabaseWithoutRounding(String rate) {
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchangeRequest request = ItemExchangeRequest.builder()
+                .fromUnit("BOX").toUnit("KG").rate(new BigDecimal(rate)).wholeQuantityOnly(false).build();
+
+        assertThatThrownBy(() -> service.prepareBaseUnitChange(
+                RequestContext.of(7L, "user"), item, "KG", false, List.of(request)))
+                .isInstanceOf(BusinessException.class);
+        verify(exchangeRepo, never()).save(any());
+        verifyNoInteractions(historyRepo);
+    }
+
+    @Test
+    void invalidBaseChangeDoesNotWriteExchangeOrHistory() {
+        RequestContext context = RequestContext.of(7L, "user");
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
+                persisted(101L, "EA", "EA", "1", true), persisted(102L, "BOX", "EA", "10", false)));
+
+        assertThatThrownBy(() -> service.prepareBaseUnitChange(context, item, "KG", false, null))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(item.getUnit()).isEqualTo("EA");
+        verify(exchangeRepo, never()).save(any());
+        verifyNoInteractions(historyRepo);
+    }
     @Test
     void exchangeRepositoryUsesRedisInsteadOfDatabaseLocks() {
-        for (var method : ItemExchangeRepo.class.getDeclaredMethods()) {
+        for (java.lang.reflect.Method method : ItemExchangeRepo.class.getDeclaredMethods()) {
             assertThat(method.getAnnotation(org.springframework.data.jpa.repository.Lock.class))
                     .as(method.getName())
                     .isNull();
-            var query = method.getAnnotation(org.springframework.data.jpa.repository.Query.class);
+            org.springframework.data.jpa.repository.Query query = method.getAnnotation(org.springframework.data.jpa.repository.Query.class);
             if (query != null) {
                 assertThat(query.value().toUpperCase(java.util.Locale.ROOT))
                         .as(method.getName())
@@ -488,7 +625,7 @@ class ItemExchangeServiceTest {
                 context, List.of(item), ItemExchangeHistorySource.ITEM_IMPORT);
 
         verify(exchangeRepo, times(1)).saveAll(argThat(exchanges -> {
-            var iterator = exchanges.iterator();
+            java.util.Iterator<ItemExchange> iterator = exchanges.iterator();
             if (!iterator.hasNext()) {
                 return false;
             }
@@ -521,12 +658,12 @@ class ItemExchangeServiceTest {
         when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(item(false)));
         when(exchangeRepo.save(any(ItemExchange.class))).thenReturn(reverse);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(forward, reverse));
-        var request = ItemExchangeRequest.builder().itemId(10L).fromUnit("EA").toUnit("BOX")
+        ItemExchangeRequest request = ItemExchangeRequest.builder().itemId(10L).fromUnit("EA").toUnit("BOX")
                 .rate(new BigDecimal("0.2")).wholeQuantityOnly(true).build();
         assertThatThrownBy(() -> service.create(context, request)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(historyRepo);
         verify(itemClient, never()).removeCache(any(), anySet());
-        var order = inOrder(exchangeRepo, redisLockService);
+        org.mockito.InOrder order = inOrder(exchangeRepo, redisLockService);
         order.verify(exchangeRepo).findByUnique(7L, 10L, "EA", "BOX");
         order.verify(exchangeRepo).save(any(ItemExchange.class));
     }
@@ -539,11 +676,11 @@ class ItemExchangeServiceTest {
         ItemExchange base = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
                 .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).wholeQuantityOnly(true)
                 .lock(true).status(1).build();
-        var ids = java.util.Set.of(10L, 20L);
+        java.util.Set<Long> ids = java.util.Set.of(10L, 20L);
         when(exchangeRepo.findConfigurationBatch(7L, ids)).thenReturn(List.of(base));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(invocation -> List.copyOf(invocation.getArgument(0)));
         service.ensureBaseExchanges(context, List.of(second, first, first), ItemExchangeHistorySource.ITEM_IMPORT);
-        var order = inOrder(exchangeRepo, redisLockService);
+        org.mockito.InOrder order = inOrder(exchangeRepo, redisLockService);
         order.verify(exchangeRepo).findItemLockIdentities(7L, ids);
         order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(List.of(
                 "lock:item:company:7:code:ITEM10", "lock:item:company:7:code:ITEM20",
@@ -601,7 +738,7 @@ class ItemExchangeServiceTest {
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                 persisted(99L, "EA", "EA", "1", true), existing));
         service.changeStatus(context, 100L, 0);
-        var order = inOrder(exchangeRepo, redisLockService);
+        org.mockito.InOrder order = inOrder(exchangeRepo, redisLockService);
         order.verify(exchangeRepo).findItemIdByCompanyIdAndId(7L, 100L);
         order.verify(exchangeRepo).findItemLockIdentities(7L, java.util.Set.of(10L));
         order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(List.of(
@@ -631,7 +768,7 @@ class ItemExchangeServiceTest {
     }
 
     @Test void uiPagingRejectsInvalidBoundsAndStatusBeforeQuerying() {
-        var context = RequestContext.of(7L, "tester");
+        RequestContext context = RequestContext.of(7L, "tester");
         assertThatThrownBy(() -> service.findConfigurationPage(context, 10L, null, -1, 20)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.findConfigurationPage(context, 10L, null, 0, 101)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.findConfigurationPage(context, 10L, 2, 0, 20)).isInstanceOf(BusinessException.class);
@@ -640,8 +777,8 @@ class ItemExchangeServiceTest {
         verify(historyRepo, never()).findByCompanyIdAndItemExchangeId(anyLong(), anyLong(), any());
     }
     @Test void historySearchUsesPageableSortWithStableIdAndRejectsUnknownFields() {
-        var context = RequestContext.of(7L, "tester");
-        var requested = org.springframework.data.domain.PageRequest.of(2, 10,
+        RequestContext context = RequestContext.of(7L, "tester");
+        org.springframework.data.domain.PageRequest requested = org.springframework.data.domain.PageRequest.of(2, 10,
                 org.springframework.data.domain.Sort.by("createDate").ascending());
         when(historyRepo.findByCompanyIdAndItemExchangeId(anyLong(), anyLong(), any()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
@@ -661,7 +798,7 @@ class ItemExchangeServiceTest {
     @Test void bidirectionalConversionIsRestrictedToConfiguredCompanies() {
         service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService,
                 redisLockService, conversionProperties(true, 7L));
-        var dto = item(false, exchange("BOX", "EA", "10", "1"), exchange("EA", "EA", "1", "1"));
+        ItemDTO dto = item(false, exchange("BOX", "EA", "10", "1"), exchange("EA", "EA", "1", "1"));
         assertThat(service.isBidirectionalEnabled(7L)).isTrue();
         assertThat(service.isBidirectionalEnabled(8L)).isFalse();
         assertThat(service.isBidirectionalEnabled(null)).isFalse();
@@ -679,7 +816,7 @@ class ItemExchangeServiceTest {
     }
 
     private static com.xdp.inv.config.ScmProperties conversionProperties(boolean enabled, Long... companies) {
-        var properties = new com.xdp.inv.config.ScmProperties();
+        com.xdp.inv.config.ScmProperties properties = new com.xdp.inv.config.ScmProperties();
         properties.getItemExchange().setBidirectionalEnabled(enabled);
         properties.getItemExchange().setUseCompanies(new java.util.HashSet<>(List.of(companies)));
         return properties;

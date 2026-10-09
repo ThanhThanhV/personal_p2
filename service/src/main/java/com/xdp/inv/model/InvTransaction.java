@@ -138,7 +138,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     BigDecimal baseQuantity;
 
     @Column(name = "base_unit")
-    String unitBase;
+    String unitBase; // Base Unit
 
     /** Compatibility accessor for callers using the database-oriented name. */
     public String getBaseUnit() {
