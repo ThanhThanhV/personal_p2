@@ -60,6 +60,9 @@ class GrPoControllerTest {
     void linesTraDuSoLuongVaNhanMaGRTheoPayload() throws Exception {
         GrPoRefQueryService service = mock(GrPoRefQueryService.class);
         GrTransactionDTO source = GrTransactionDTO.builder().id(10L).headerCode("GR-1")
+                .itemId(20L).itemCode("ITEM-1").itemName("Hang mau")
+                .siteId(30L).siteCode("SITE-1").siteName("Nha may 1")
+                .warehouseId(40L).warehouseCode("WH-1").warehouseName("Kho 1")
                 .quantity(BigDecimal.TEN).unit("EA").build();
         when(service.lines(any(), any(), any())).thenReturn(new PageImpl<>(List.of(
                 new GrPoLineResponse(source, new BigDecimal("6"), BigDecimal.ONE,
@@ -71,6 +74,15 @@ class GrPoControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"grCode\":\"GR-1\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].source.id").value(10))
+                .andExpect(jsonPath("$.data.content[0].source.itemId").value(20))
+                .andExpect(jsonPath("$.data.content[0].source.itemCode").value("ITEM-1"))
+                .andExpect(jsonPath("$.data.content[0].source.itemName").value("Hang mau"))
+                .andExpect(jsonPath("$.data.content[0].source.siteId").value(30))
+                .andExpect(jsonPath("$.data.content[0].source.siteCode").value("SITE-1"))
+                .andExpect(jsonPath("$.data.content[0].source.siteName").value("Nha may 1"))
+                .andExpect(jsonPath("$.data.content[0].source.warehouseId").value(40))
+                .andExpect(jsonPath("$.data.content[0].source.warehouseCode").value("WH-1"))
+                .andExpect(jsonPath("$.data.content[0].source.warehouseName").value("Kho 1"))
                 .andExpect(jsonPath("$.data.content[0].usedQuantity").value(6))
                 .andExpect(jsonPath("$.data.content[0].draftQuantity").value(1))
                 .andExpect(jsonPath("$.data.content[0].ownQuantity").value(2))

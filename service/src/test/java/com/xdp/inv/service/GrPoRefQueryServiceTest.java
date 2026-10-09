@@ -118,6 +118,34 @@ class GrPoRefQueryServiceTest {
     }
 
     @Test
+    void linesGiuThongTinItemSiteWarehouseVaSoLuongTotal() {
+        GrTransactionDTO source = GrTransactionDTO.builder().id(10L).headerCode("GR-1")
+                .itemId(20L).itemCode("ITEM-1").itemName("Hang mau")
+                .siteId(30L).siteCode("SITE-1").siteName("Nha may 1")
+                .warehouseId(40L).warehouseCode("WH-1").warehouseName("Kho 1")
+                .quantity(BigDecimal.TEN).unit("EA").build();
+        when(transactions.inventoryLinePage(eq(context), any(), eq(0), eq(20)))
+                .thenReturn(new PageResponse<>(new PageImpl<>(List.of(
+                        new GrInvLineDTO(source, new BigDecimal("6"), BigDecimal.ONE, new BigDecimal("3"))),
+                        PageRequest.of(0, 20), 25)));
+        GrPoRefRequest request = new GrPoRefRequest();
+        request.setGrCode("GR-1");
+
+        Page<GrPoLineResponse> result = query.lines(context, request, PageRequest.of(0, 20));
+        assertThat(result.getTotalElements()).isEqualTo(25);
+        assertThat(result.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.source()).isSameAs(source);
+            assertThat(row.source().getItemName()).isEqualTo("Hang mau");
+            assertThat(row.source().getSiteName()).isEqualTo("Nha may 1");
+            assertThat(row.source().getWarehouseName()).isEqualTo("Kho 1");
+            assertThat(row.availableQuantity()).isEqualByComparingTo("3");
+            assertThat(row.usedQuantity()).isEqualByComparingTo("6");
+            assertThat(row.draftQuantity()).isEqualByComparingTo("1");
+            assertThat(row.ownQuantity()).isEqualByComparingTo("0");
+        });
+    }
+
+    @Test
     void bodyRongKhongTheLayDongKhiChuaChonGR() {
         assertThatThrownBy(() -> query.lines(context, new GrPoRefRequest(), PageRequest.of(0, 20)))
                 .isInstanceOf(BusinessException.class);
