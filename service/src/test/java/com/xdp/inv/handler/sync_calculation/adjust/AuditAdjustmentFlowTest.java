@@ -9,6 +9,7 @@ import com.xdp.inv.service.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.inv.service.ItemService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -301,6 +302,7 @@ class AuditAdjustmentFlowTest {
             ItemWarehouseService warehouses = mock(ItemWarehouseService.class);
             ItemSiteService sites = mock(ItemSiteService.class);
             ItemExchangeService exchange = mock(ItemExchangeService.class);
+            ReflectionTestUtils.setField(handler, "itemService", mock(ItemService.class));
             ReflectionTestUtils.setField(handler, "configService", config);
             ReflectionTestUtils.setField(handler, "lotService", lots);
             ReflectionTestUtils.setField(handler, "itemWarehouseService", warehouses);

@@ -82,9 +82,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
         // Lay du lieu Warehouse
         if (ObjectUtils.isNotEmpty(warehouseCodes)) {
-            warehouseService.getByCodes(context, warehouseCodes).forEach(w -> {
-                refResponse.getWarehouseDTOMap().put(w.getCode(), w);
-            });
+            refResponse.getWarehouseDTOMap().putAll(warehouseService.findMapByCodes(context, warehouseCodes));
         }
     }
 

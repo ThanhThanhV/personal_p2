@@ -195,7 +195,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         transaction.setTotalAmount(quantity.multiply(unitCost));
     }
 
-    protected void validateTransactionIds(RequestContext context, List<InvTransactionDTO> transactions) {
+    protected Map<Long, ItemDTO> validateTransactionIds(RequestContext context, List<InvTransactionDTO> transactions) {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -215,14 +215,17 @@ public abstract class BaseSyncHandler implements SyncHandler {
             warehouseIds.add(transaction.getWarehouseId());
         }
 
-        Map<Long, SiteDTO> sites = siteService.getMapByIds(context, siteIds);
-        Map<Long, WarehouseDTO> warehouses = warehouseService.getMapByIds(context, warehouseIds);
-        Map<Long, ItemDTO> items = itemExchangeService.getItemMapWithExchanges(context, itemIds);
+        Map<Long, SiteDTO> sites = siteService.findMapByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = warehouseService.findMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
 
         for (InvTransactionDTO transaction : transactions) {
             ItemDTO item = items.get(transaction.getItemId());
             if (item == null || item.getUnit() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+            if (Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_inactive, item.getCode());
             }
             String itemBaseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
             if (transaction.getUnitBase() != null
@@ -260,6 +263,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
             transaction.setSiteCode(site.getCode());
             transaction.setWarehouseCode(warehouse.getCode());
         }
+        return items;
     }
 
     /**

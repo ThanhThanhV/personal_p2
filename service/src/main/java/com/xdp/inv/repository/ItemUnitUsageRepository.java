@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.math.BigDecimal;
 
 /** Một query cho cả tập Item: phiếu kho đầu tiên và bảy cờ tồn tại dữ liệu kho. */
 @Repository
@@ -28,6 +29,47 @@ public class ItemUnitUsageRepository {
             """;
 
     private static final String USAGE_QUERY = buildUsageQuery();
+
+    public Map<Long, StockBalance> findBlockingStock(Long companyId, Set<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Object[]> rows = entityManager.createQuery("""
+                SELECT i.id,
+                    (SELECT w.code FROM ItemWarehouse r LEFT JOIN Warehouse w
+                        ON w.companyId = r.companyId AND w.id = r.warehouseId
+                        WHERE r.companyId = i.companyId AND r.itemId = i.id AND r.onHand <> 0
+                        ORDER BY r.id LIMIT 1),
+                    (SELECT r.onHand FROM ItemWarehouse r
+                        WHERE r.companyId = i.companyId AND r.itemId = i.id AND r.onHand <> 0
+                        ORDER BY r.id LIMIT 1),
+                    (SELECT r.allocated FROM ItemWarehouse r
+                        WHERE r.companyId = i.companyId AND r.itemId = i.id AND r.onHand <> 0
+                        ORDER BY r.id LIMIT 1),
+                    (SELECT l.code FROM LotMaster l
+                        WHERE l.companyId = i.companyId AND l.itemId = i.id AND l.available <> 0
+                        ORDER BY l.id LIMIT 1),
+                    (SELECT l.available FROM LotMaster l
+                        WHERE l.companyId = i.companyId AND l.itemId = i.id AND l.available <> 0
+                        ORDER BY l.id LIMIT 1)
+                FROM Item i WHERE i.companyId = :companyId AND i.id IN :itemIds
+                """, Object[].class)
+                .setParameter("companyId", companyId)
+                .setParameter("itemIds", itemIds)
+                .getResultList();
+        Map<Long, StockBalance> result = new LinkedHashMap<>();
+        for (Object[] row : rows) {
+            if (row[2] != null || row[5] != null) {
+                result.put((Long) row[0], new StockBalance((String) row[1], (BigDecimal) row[2],
+                        (BigDecimal) row[3], (String) row[4], (BigDecimal) row[5]));
+            }
+        }
+        return result;
+    }
+
+    public record StockBalance(String warehouseCode, BigDecimal onHand, BigDecimal allocated,
+                               String lotCode, BigDecimal available) {
+    }
 
     public Map<Long, Usage> findUsage(Long companyId, Set<Long> itemIds, Set<Long> unitItemIds) {
         if (itemIds.isEmpty()) {

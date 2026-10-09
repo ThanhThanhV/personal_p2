@@ -119,7 +119,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                         context, siteCodes, warehouseCodes, itemCodes)));
 
         // Load Warehouse
-        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
+        Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findMapByCodes(context, warehouseCodes);
         refResponse.setWarehouseDTOMap(warehouseDTOMap);
 
         // Load WarehouseLocation

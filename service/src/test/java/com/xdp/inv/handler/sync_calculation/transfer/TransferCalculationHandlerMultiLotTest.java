@@ -14,6 +14,7 @@ import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.inv.service.ItemService;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -217,6 +218,7 @@ class TransferCalculationHandlerMultiLotTest {
                 ItemSiteService siteService,
                 SupportService supportService
         ) {
+            this.itemService = mock(ItemService.class);
             this.configService = configService;
             this.lotService = lotService;
             this.itemWarehouseService = warehouseService;

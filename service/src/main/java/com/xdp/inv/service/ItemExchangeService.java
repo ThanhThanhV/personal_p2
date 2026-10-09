@@ -9,6 +9,7 @@ import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.model.ItemExchangeHistory;
 import com.xdp.inv.repository.ItemExchangeHistoryRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
+import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.service.support.ItemExchangeBidirectionalGraph;
 import com.xdp.inv.service.support.ItemExchangeConversionEngine;
 import com.xdp.inv.service.support.ItemExchangeGraphValidator;
@@ -51,6 +52,7 @@ public class ItemExchangeService {
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemExchangeHistoryRepo itemExchangeHistoryRepo;
     private final ItemClient itemClient;
+    private final ItemRepo itemRepo;
     private final UnitSharedService unitSharedService;
     private final RedisLockService redisLockService;
 
@@ -62,6 +64,7 @@ public class ItemExchangeService {
             ItemExchangeRepo itemExchangeRepo,
             ItemExchangeHistoryRepo itemExchangeHistoryRepo,
             ItemClient itemClient,
+            ItemRepo itemRepo,
             UnitSharedService unitSharedService,
             RedisLockService redisLockService,
             ScmProperties scmProperties
@@ -69,6 +72,7 @@ public class ItemExchangeService {
         this.itemExchangeRepo = itemExchangeRepo;
         this.itemExchangeHistoryRepo = itemExchangeHistoryRepo;
         this.itemClient = itemClient;
+        this.itemRepo = itemRepo;
         this.unitSharedService = unitSharedService;
         this.redisLockService = redisLockService;
         this.itemExchangeProperties = scmProperties.getItemExchange();
@@ -206,15 +210,13 @@ public class ItemExchangeService {
             return Collections.emptyMap();
         }
 
-        Map<Long, ItemDTO> itemsById = itemClient.getMapByIds(context, itemIds)
-                .values()
-                .stream()
-                .filter(item -> item.getId() != null)
-                .collect(Collectors.toMap(
-                        ItemDTO::getId,
-                        java.util.function.Function.identity(),
-                        (first, ignored) -> first
-                ));
+        Map<Long, ItemDTO> itemsById;
+        // ItemService uses this service for exchange writes; read the repository here
+        // to keep DB metadata current without a circular service dependency.
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), itemIds)) {
+            itemsById = stream.collect(Collectors.toMap(
+                    ItemDTO::getId, java.util.function.Function.identity(), (first, ignored) -> first));
+        }
 
         Map<Long, List<ItemExchangeDTO>> exchangesByItemId = findMapByItemIds(
                 context,
@@ -248,11 +250,14 @@ public class ItemExchangeService {
     }
 
     /**
-     * Lay Item kem cau hinh quy doi tu bo nho dem.
+     * Lay Item kem cau hinh quy doi truc tiep tu DB.
      */
     @Transactional(readOnly = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, Long itemId) {
-        return itemClient.getById(context, itemId);
+        if (itemId == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(getItemMapWithExchanges(context, Set.of(itemId)).get(itemId));
     }
 
     private Optional<ItemDTO> resolveItem(
@@ -270,8 +275,14 @@ public class ItemExchangeService {
 
     @Transactional(readOnly = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, String itemCode) {
-        List<ItemDTO> list = itemClient.getByCode(context, Set.of(itemCode));
-        return list.isEmpty() ? Optional.empty() : Optional.of(list.getFirst());
+        if (ObjectUtils.isEmpty(itemCode)) {
+            return Optional.empty();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), Set.of(itemCode))) {
+            Optional<ItemDTO> item = stream.findFirst();
+            item.ifPresent(dto -> dto.setExchanges(findByItemIds(context, Set.of(dto.getId()))));
+            return item;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -354,7 +365,8 @@ public class ItemExchangeService {
                         itemDTO.getCode(),
                         transactionUnit,
                         baseUnit,
-                        invTransaction.getQuantity()
+                        invTransaction.getQuantity(),
+                        itemDTO
                 );
 
                 if (convertedQuantity == null || convertedQuantity.compareTo(BigDecimal.ZERO) <= 0) {
@@ -468,7 +480,7 @@ public class ItemExchangeService {
      */
     @Transactional(readOnly = true)
     public List<String> getAvailableUnits(RequestContext context, Long itemId) {
-        Optional<ItemDTO> itemOpt = itemClient.getById(context, itemId);
+        Optional<ItemDTO> itemOpt = getItemWithExchanges(context, itemId);
         if (itemOpt.isEmpty()) {
             return List.of();
         }
@@ -513,17 +525,17 @@ public class ItemExchangeService {
             BigDecimal quantity,
             String fromUnit
     ) {
-        List<ItemDTO> itemDTOs = itemClient.getByCode(context, itemCode);
-        if (ObjectUtils.isEmpty(itemDTOs)) {
+        Optional<ItemDTO> itemOpt = getItemWithExchanges(context, itemCode);
+        if (itemOpt.isEmpty()) {
             return Map.of();
         }
+        ItemDTO item = itemOpt.get();
         if (isBidirectionalEnabled(context.getCompanyId())) {
-            ItemDTO item = itemDTOs.getFirst();
             String source = fromUnit == null || fromUnit.isBlank() ? item.getUnit() : fromUnit;
             return ItemExchangeBidirectionalGraph.compile(item).convertToAll(source, quantity);
         }
         return ItemExchangeConversionEngine.convertToAll(
-                itemDTOs.getFirst(), quantity, fromUnit);
+                item, quantity, fromUnit);
     }
 
     @Transactional(readOnly = true)

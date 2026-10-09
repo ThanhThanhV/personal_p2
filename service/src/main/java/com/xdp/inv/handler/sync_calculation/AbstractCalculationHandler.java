@@ -13,10 +13,10 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
@@ -69,7 +69,7 @@ public abstract class AbstractCalculationHandler {
     protected InvTransactionRepo invTransactionRepo;
 
     @Autowired
-    protected ItemClient itemClient;
+    protected ItemService itemService;
 
     @Autowired
     protected ItemSiteCustomRepo itemSiteCustomRepo;
@@ -179,7 +179,7 @@ public abstract class AbstractCalculationHandler {
     protected BigDecimal resolveBaseQuantity(
             RequestContext context,
             BaseTransactionDTO transaction,
-            String itemBaseUnit,
+            ItemDTO item,
             boolean preferStoredSnapshot
     ) {
         boolean hasCompleteSnapshot = preferStoredSnapshot
@@ -194,18 +194,18 @@ public abstract class AbstractCalculationHandler {
             return transaction.getBaseQuantity();
         }
 
-        if (ObjectUtils.isEmpty(itemBaseUnit)) {
+        if (item == null || ObjectUtils.isEmpty(item.getUnit())) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.item_validate_not_found_unit_base);
         }
 
-        String normalizedBaseUnit = CodeValidator.validateAndNormalizeUnit(itemBaseUnit);
+        String normalizedBaseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
         BigDecimal baseQuantity = itemExchangeService.convertQuantity(
-                context,
                 transaction.getItemId(),
                 transaction.getUnit(),
                 normalizedBaseUnit,
-                transaction.getQuantity()
+                transaction.getQuantity(),
+                item
         );
         if (baseQuantity == null || baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(

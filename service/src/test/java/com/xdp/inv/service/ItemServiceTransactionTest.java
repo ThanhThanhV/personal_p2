@@ -21,6 +21,7 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.AfterEach;
@@ -901,6 +902,123 @@ class ItemServiceTransactionTest {
         org.assertj.core.api.Assertions.assertThat(transactional).isNotNull();
         org.assertj.core.api.Assertions.assertThat(transactional.propagation())
                 .isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    @Test
+    void detailByIdAndCodeReadsActiveDatabaseStatusAndTagsWithoutCache() {
+        ItemDTO dto = ItemDTO.builder()
+                .id(100L).code("ITEM-01").unit("EA").status(1).build();
+        when(itemRepo.getItemDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.of(dto));
+        when(itemRepo.getItemDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.of(dto));
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.empty());
+        when(itemExchangeRepo.getItemExchangeDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.empty());
+        RequestContext context = RequestContext.of(10L, "api-user");
+        when(itemRepo.findTagInfoByIds(10L, Set.of(100L))).thenReturn(List.of(
+                Item.builder().id(100L).tagType("CUSTOM").tags(List.of("persisted-tag")).build()));
+
+        assertThat(service.getById(context, 100L).getStatus()).isEqualTo(1);
+        assertThat(dto.getTags()).containsExactly("persisted-tag");
+        dto.setTags(null);
+        assertThat(service.getByCode(context, "ITEM-01").getStatus()).isEqualTo(1);
+        assertThat(dto.getTags()).containsExactly("persisted-tag");
+        verify(itemRepo, times(2)).findTagInfoByIds(10L, Set.of(100L));
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void detailGettersReturnNullWhenActiveDatabaseQueriesFindNoItem() {
+        RequestContext context = RequestContext.of(10L, "api-user");
+        when(itemRepo.getItemDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.empty());
+        when(itemRepo.getItemDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.empty());
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.empty());
+        when(itemExchangeRepo.getItemExchangeDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.empty());
+
+        assertThat(service.getById(context, 100L)).isNull();
+        assertThat(service.getByCode(context, "ITEM-01")).isNull();
+        verify(itemRepo).getItemDTOByIds(10L, Set.of(100L));
+        verify(itemRepo).getItemDTOByCodes(10L, Set.of("ITEM-01"));
+        verifyNoMoreInteractions(itemRepo);
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void validationBatchReadersPreserveInactiveAndActiveDatabaseStatusWithoutCache() {
+        RequestContext context = RequestContext.of(10L, "api-user");
+        Set<Long> ids = Set.of(100L, 101L, 102L);
+        Set<String> codes = Set.of("ITEM-01", "ITEM-02", "MISSING");
+        ItemDTO inactive = ItemDTO.builder().id(100L).code("ITEM-01").unit("EA").status(0).build();
+        ItemDTO active = ItemDTO.builder().id(101L).code("ITEM-02").unit("EA").status(1).build();
+        when(itemRepo.findItemDTOByIds(10L, ids)).thenAnswer(call -> Stream.of(inactive, active));
+        when(itemRepo.findItemDTOByCodes(10L, codes)).thenAnswer(call -> Stream.of(inactive, active));
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, ids)).thenAnswer(call -> Stream.empty());
+        when(itemExchangeRepo.getItemExchangeDTOByCodes(10L, codes)).thenAnswer(call -> Stream.empty());
+
+        Map<Long, ItemDTO> byIds = service.findMapByIds(context, ids);
+        Map<String, ItemDTO> byCodes = service.findMapByCodes(context, codes);
+        assertThat(byIds).containsOnlyKeys(100L, 101L);
+        assertThat(byCodes).containsOnlyKeys("ITEM-01", "ITEM-02");
+        assertThat(byIds.get(100L).getStatus()).isZero();
+        assertThat(byIds.get(101L).getStatus()).isEqualTo(1);
+        assertThat(byCodes.get("ITEM-01").getStatus()).isZero();
+        assertThat(byCodes.get("ITEM-02").getStatus()).isEqualTo(1);
+        assertThat(service.findDTOByIds(context, ids)).containsExactly(inactive, active);
+        assertThat(service.findByCodes(context, codes)).containsExactly(inactive, active);
+        verify(itemRepo, times(2)).findItemDTOByIds(10L, ids);
+        verify(itemRepo, times(2)).findItemDTOByCodes(10L, codes);
+        verify(itemExchangeRepo, times(2)).getItemExchangeDTOByIds(10L, ids);
+        verify(itemExchangeRepo, times(2)).getItemExchangeDTOByCodes(10L, codes);
+        verifyNoMoreInteractions(itemRepo, itemExchangeRepo);
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void disableStopsBeforeChangingItemSavingOrPublishingWhenStockGuardRejects() {
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA").status(1).build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        doThrow(new BusinessException("6404", "Remaining stock"))
+                .when(itemMutationPolicy).validateStatus(any(), eq(existing), eq(0));
+
+        assertThatThrownBy(() -> service.disable(RequestContext.of(10L, "api-user"), 100L))
+                .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getCode()).isEqualTo("6404"));
+        assertThat(existing.getStatus()).isEqualTo(1);
+        verify(itemRepo, never()).save(any());
+        verifyNoInteractions(itemClient, publisher, itemExchangeService);
+    }
+
+    @Test
+    void updateStopsBeforeMutatingManagedItemWhenStockGuardRejects() {
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Item")
+                .unit("EA").pricingMethod("FIFO").status(1).build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        doThrow(new BusinessException("6404", "Remaining stock"))
+                .when(itemMutationPolicy).validateStatus(any(), eq(existing), eq(0));
+        ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Changed")
+                .unit("EA").itemType("item").pricingMethod("FIFO").status(0).build();
+
+        assertThatThrownBy(() -> service.update(RequestContext.of(10L, "api-user"), 100L, request))
+                .isInstanceOf(BusinessException.class);
+        assertThat(existing.getStatus()).isEqualTo(1);
+        assertThat(existing.getName()).isEqualTo("Item");
+        verify(itemRepo, never()).save(any());
+        verifyNoInteractions(itemClient, publisher, itemExchangeService);
+    }
+
+    @Test
+    void mdSyncStopsBeforeMutatingManagedItemWhenStockGuardRejects() {
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA").status(1).build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        doThrow(new BusinessException("6404", "Remaining stock"))
+                .when(itemMutationPolicy).validateStatus(any(), eq(existing), eq(0));
+        ItemSyncRequest request = newItemRequest();
+        request.setStatus(0);
+
+        assertThatThrownBy(() -> service.syncMdItem(RequestContext.of(10L, "md-user"), request, Set.of("status")))
+                .isInstanceOf(BusinessException.class);
+        assertThat(existing.getStatus()).isEqualTo(1);
+        verify(itemRepo, never()).save(any());
+        verifyNoInteractions(itemClient, publisher, itemExchangeService);
     }
 
     private static ItemSyncRequest newItemRequest() {

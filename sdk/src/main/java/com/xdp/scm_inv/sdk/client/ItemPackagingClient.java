@@ -13,9 +13,13 @@ import java.util.Set;
 
 /**
  * Cache client quy cách đóng gói theo ID và barcode.
+ *
+ * @deprecated Legacy cache client scheduled for phased removal. Use the corresponding
+ * Inventory service for local reads or {@link SharedItemPackagingAPI} for remote calls.
  */
 @Service
 @RequiredArgsConstructor
+@Deprecated(since = "2026-10", forRemoval = true)
 public class ItemPackagingClient extends AnnotationCacheService<Long, ItemPackagingDTO> {
 
     private static final String CACHE_PREFIX = "scm:inventory:item-packaging";

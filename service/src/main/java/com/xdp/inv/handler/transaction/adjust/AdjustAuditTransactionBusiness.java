@@ -364,6 +364,10 @@ public class AdjustAuditTransactionBusiness {
             InvAuditDetail detail = row.getRefId() == null ? null : snapshot.byId.get(row.getRefId());
             LotMaster lot = detail == null ? null : snapshot.lots.get(detail.getLotId());
             Item item = detail == null ? null : snapshot.items.get(detail.getItemId());
+            if (item != null && Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+                error(showError, errors, row, "item", item_validate_inactive, item.getCode());
+                continue;
+            }
             // Bao ro sai chieu thay vi gop vao loi tham chieu hang/lo/kho chung.
             if (detail != null && detail.getDiscrepancy() != null && detail.getDiscrepancy().signum() != 0
                     && ("ADJ-IN".equals(direction) != (detail.getDiscrepancy().signum() > 0))) {

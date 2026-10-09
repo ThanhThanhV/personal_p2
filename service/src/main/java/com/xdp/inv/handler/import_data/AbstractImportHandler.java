@@ -942,6 +942,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "item", ValidationCode.item_validate_not_found);
             return;
         }
+        if (Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+            errors.addTransaction(checkId, "item", ValidationCode.item_validate_inactive, itemDTO.getCode());
+            return;
+        }
         if (Boolean.FALSE.equals(itemDTO.getStock())) {
             errors.addTransaction(checkId, "item", ValidationCode.item_validate_check_with_stock);
             return;

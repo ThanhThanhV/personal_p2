@@ -120,9 +120,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         });
 
         if (ObjectUtils.isNotEmpty(warehouseCodes)) {
-            warehouseService.getByCodes(context, warehouseCodes).forEach(w -> {
-                refResponse.getWarehouseDTOMap().put(w.getCode(), w);
-            });
+            refResponse.getWarehouseDTOMap().putAll(warehouseService.findMapByCodes(context, warehouseCodes));
         }
 
         // Load ItemSite
