@@ -864,13 +864,18 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public Page<InvHeaderDTO> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
+        boolean hasDetailFilter = search.hasDetailFilter();
+        Set<Long> siteIds = search.getDetailSiteIds();
+        Set<Long> warehouseIds = search.getDetailWarehouseIds();
+        Set<Long> itemCodeIds = search.getDetailItemCodeIds();
+        Set<String> itemCodes = search.getDetailItemCodes();
         if (CompareUtil.compare(search.getStatusWork(), -1)) {
             return repo.searchAll(
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.getCheckFromDate(), search.getCheckToDate(),
-                    search.getStatuses(), pageable
+                    search.getStatuses(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, itemCodes, pageable
             ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
         }
         return repo.searchWithTask(
@@ -878,7 +883,7 @@ public class InvHeaderService {
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.getCheckFromDate(), search.getCheckToDate(),
-                search.getStatuses(), search.getStatusWork(), pageable
+                search.getStatuses(), search.getStatusWork(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, itemCodes, pageable
         ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
     }
 
