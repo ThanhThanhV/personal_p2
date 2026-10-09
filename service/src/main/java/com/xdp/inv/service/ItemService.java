@@ -56,6 +56,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -100,6 +101,7 @@ public class ItemService {
     private final RedisLockService redisLockService;
     private final ItemAttributeRepo itemAttributeRepo;
     private final ApplicationEventPublisher publisher;
+    private final ItemMutationPolicy itemMutationPolicy;
     // private final SyncCouchDB itemSyncCouchDB;
 
     BiFunction<ValidationCode, Object[], String> message = (c, args) -> MessageContext.getMessage(c.getMsg(), args);
@@ -222,6 +224,15 @@ public class ItemService {
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         BigDecimal oldStandardCost = existingItem.getStandardCost();
         validate(context, request, existingItem);
+        String oldUnit = existingItem.getUnit();
+        boolean baseUnitChanged = !Objects.equals(CodeValidator.normalizeUnit(oldUnit), request.getUnit());
+        if (baseUnitChanged) {
+            // Kiểm tra toàn bộ cấu hình thay thế trước khi sửa managed entity;
+            // giữ đơn vị cũ để ngừng dùng identity cũ và ghi lịch sử chính xác.
+            request.setExchanges(itemExchangeService.prepareBaseUnitChange(
+                    context, existingItem, request.getUnit(), Boolean.TRUE.equals(request.getSerialRequired()),
+                    request.getExchanges()));
+        }
         // Update item properties
         existingItem.update(context, request);
         itemRepo.save(existingItem);
@@ -229,7 +240,10 @@ public class ItemService {
                 context, existingItem, oldStandardCost, ItemStandardCostHistory.Source.API_UPDATE);
 
         List<ItemExchange> itemExchanges = null;
-        if (request.getExchanges() != null) {
+        if (baseUnitChanged) {
+            itemExchanges = itemExchangeService.replaceAfterBaseUnitChange(
+                    context, existingItem, oldUnit, request.getExchanges(), ItemExchangeHistorySource.UI_API);
+        } else if (request.getExchanges() != null) {
             setItemExchange(request);
             itemExchanges = createExchange(context, existingItem, request.getExchanges());
         } else {
@@ -612,24 +626,23 @@ public class ItemService {
 
         boolean changed;
         boolean existing = item.isPresent();
+        boolean unitChanged = false;
         BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
         if (item.isPresent()) {
             if (syncFields.contains("unit")) {
                 itemSyncRequest.setUnit(
                         CodeValidator.validateAndNormalizeUnit(itemSyncRequest.getUnit()));
-                if (!Objects.equals(
-                        CodeValidator.normalizeUnit(item.get().getUnit()),
-                        itemSyncRequest.getUnit())) {
-                    throw new BusinessException(ValidationCode.item_validate_not_change_unit);
-                }
+                unitChanged = !Objects.equals(CodeValidator.normalizeUnit(item.get().getUnit()),
+                        itemSyncRequest.getUnit());
             }
             if (syncFields.contains("pricingMethod")) {
                 itemSyncRequest.setPricingMethod(
                         CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
                 );
-                CodeValidator.validatePricingMethodNotChanged(
-                        item.get().getPricingMethod(), itemSyncRequest.getPricingMethod());
             }
+            itemMutationPolicy.validateChanges(context, item.get(),
+                    syncFields.contains("unit") ? itemSyncRequest.getUnit() : null,
+                    syncFields.contains("pricingMethod") ? itemSyncRequest.getPricingMethod() : null);
             if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
                 validateCategories(context, itemSyncRequest);
                 if (syncFields.contains("goodsTypeId")) {
@@ -646,6 +659,12 @@ public class ItemService {
                     : item.get().getStandardCost();
             validateRequiredStandardCost(resolvedPricingMethod, resolvedStandardCost);
             normalizeAndValidateSyncSerialPolicy(item.get(), itemSyncRequest, syncFields);
+            if (unitChanged) {
+                // MD không gửi bộ quy đổi thay thế. Không suy ra tỷ lệ hoặc giữ
+                // cấu hình cũ: trả lỗi để đổi đơn vị qua API có exchanges đầy đủ.
+                throw new BusinessException(ValidationCode.item_exchange_base_change_config_required,
+                        item.get().getUnit(), itemSyncRequest.getUnit());
+            }
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
             validateCategories(context, itemSyncRequest);
@@ -665,9 +684,8 @@ public class ItemService {
         }
 
         Item savedItem = itemRepo.save(item.get());
-        // MD chi quan ly du lieu Item va khong co hop dong item_exchange.
-        // SCM chi tao quy doi goc khi MD tao Item moi; cap nhat hoac xu ly lai
-        // su kien cua Item da co khong duoc thay doi bat ky quy doi nao.
+        // MD không sở hữu quy đổi. Chỉ tạo identity khi tạo Item mới;
+        // cập nhật/replay Item hiện có không sửa cấu hình quy đổi.
         if (!existing) {
             itemExchangeService.ensureBaseExchange(
                     context, savedItem, ItemExchangeHistorySource.MD_SYNC);
@@ -1146,11 +1164,13 @@ public class ItemService {
         );
 
         if (ObjectUtils.isNotEmpty(errors)) {
-            return Map.of("errors", errors);
+            return importErrors(errors);
         }
 
         List<ItemAttribute> attributeList = new ArrayList<>();
         List<ItemExchange> exchangeList = new ArrayList<>();
+        Map<Long, String> previousBaseUnits = new HashMap<>();
+        Map<Long, List<ItemExchangeRequest>> changedBaseRules = new HashMap<>();
 
         for (ItemRequest req : items) {
             String code = ObjectUtils.isNotEmpty(req.getCode())
@@ -1173,11 +1193,19 @@ public class ItemService {
                 acquireItemMutationLocks(context, null, code);
             }
 
+            Item item = existItems.get(code);
+            boolean baseUnitChanged = item != null
+                    && !Objects.equals(CodeValidator.normalizeUnit(item.getUnit()), req.getUnit());
+            if (baseUnitChanged) {
+                previousBaseUnits.put(item.getId(), item.getUnit());
+                req.setExchanges(itemExchangeService.prepareBaseUnitChangeFromPreloadedUnits(
+                        context, item, req.getUnit(), Boolean.TRUE.equals(req.getSerialRequired()),
+                        req.getExchanges(), unitMap.keySet()));
+                changedBaseRules.put(item.getId(), req.getExchanges());
+            }
             setItemExchange(req);
             itemExchangeService.normalizeAndValidateRequests(
                     req.getExchanges(), Boolean.TRUE.equals(req.getSerialRequired()));
-
-            Item item = existItems.get(code);
 
             if (ObjectUtils.isNotEmpty(item)) {
                 oldStandardCosts.put(item.getId(), item.getStandardCost());
@@ -1199,7 +1227,7 @@ public class ItemService {
             }
 
             if (ObjectUtils.isNotEmpty(errors)) {
-                return Map.of("errors", errors);
+                return importErrors(errors);
             }
 
             // Xu ly attributes cho item
@@ -1209,7 +1237,7 @@ public class ItemService {
             );
 
             // Xu ly ItemExchange cho item
-            if (ObjectUtils.isNotEmpty(req.getExchanges())) {
+            if (!baseUnitChanged && ObjectUtils.isNotEmpty(req.getExchanges())) {
                 List<ItemExchange> currentExchanges = existExchangesMap.getOrDefault(code, Collections.emptyList());
                 mergeImportedExchanges(context, item, req.getExchanges(), currentExchanges, exchangeList);
             }
@@ -1218,17 +1246,20 @@ public class ItemService {
         // Update Data
         if (ObjectUtils.isNotEmpty(updateList)) {
             List<Item> savedItems = itemRepo.saveAll(updateList);
-            savedItems.forEach(item -> saveStandardCostHistory(
-                    context,
-                    item,
-                    oldStandardCosts.get(item.getId()),
-                    ItemStandardCostHistory.Source.IMPORT_UPDATE));
+            // Đổi gốc là replace toàn bộ cấu hình đã validate, không merge theo
+            // từng cạnh: merge sẽ giữ các cạnh cũ bị loại bỏ trong payload mới.
+            List<Item> changedBaseItems = savedItems.stream()
+                    .filter(item -> changedBaseRules.containsKey(item.getId())).toList();
+            if (!changedBaseItems.isEmpty()) {
+                itemExchangeService.replaceAfterBaseUnitChanges(context, changedBaseItems,
+                        previousBaseUnits, changedBaseRules, ItemExchangeHistorySource.ITEM_IMPORT);
+            }
+            saveStandardCostHistories(context, savedItems, oldStandardCosts, ItemStandardCostHistory.Source.IMPORT_UPDATE);
         }
         // Insert Data
         if (ObjectUtils.isNotEmpty(insertList)) {
             List<Item> savedItems = itemRepo.saveAll(insertList);
-            savedItems.forEach(item -> saveStandardCostHistory(
-                    context, item, null, ItemStandardCostHistory.Source.IMPORT_CREATE));
+            saveStandardCostHistories(context, savedItems, Map.of(), ItemStandardCostHistory.Source.IMPORT_CREATE);
         }
 
         // Insert/Update ItemExchange
@@ -1249,6 +1280,18 @@ public class ItemService {
         registerAfterCommit(context, insertList, updateList, updatedIds);
 
         return Map.of();
+    }
+
+    /**
+     * Import trả lỗi theo dòng thay vì ném exception. Các Item đã preload là
+     * managed entity, nên chỉ trả Map lỗi vẫn có thể khiến Hibernate flush các
+     * dòng đã sửa trước đó. Đánh dấu rollback để Item và quy đổi cùng nguyên tử.
+     */
+    private Map<String, Object> importErrors(Map<Long, Object> errors) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        }
+        return Map.of("errors", errors);
     }
 
     /**
@@ -1347,6 +1390,8 @@ public class ItemService {
             Map<String, UnitInfo> unitMap
     ) {
         Map<Long, Object> errors = new HashMap<>();
+        Map<Long, Map<String, Object>> errorsByRow = new LinkedHashMap<>();
+        List<ItemMutationPolicy.Change> changes = new ArrayList<>();
 
         for (ItemRequest item : items) {
             Map<String, Object> error = validateItem(
@@ -1355,12 +1400,26 @@ public class ItemService {
                     attributeCategoryMap,
                     unitMap
             );
-
+            errorsByRow.put(item.getId(), error);
+            Item existingItem = existItems.get(StringUtils.trimToNull(item.getCode()));
+            if (update && existingItem != null) {
+                changes.add(new ItemMutationPolicy.Change(existingItem,
+                        error.containsKey("unit") ? null : item.getUnit(),
+                        error.containsKey("pricingMethod") ? null : item.getPricingMethod()));
+            }
+        }
+        // Toàn bộ check DB/PO nằm ngoài loop validate từng dòng.
+        Map<Long, Map<String, String>> usageErrors = itemMutationPolicy.checkChangesBatch(context, changes);
+        for (ItemRequest item : items) {
+            Map<String, Object> error = errorsByRow.get(item.getId());
+            Item existingItem = existItems.get(StringUtils.trimToNull(item.getCode()));
+            if (existingItem != null) {
+                usageErrors.getOrDefault(existingItem.getId(), Map.of()).forEach(error::putIfAbsent);
+            }
             if (!error.isEmpty()) {
                 errors.put(item.getId(), error);
             }
         }
-
         return errors;
     }
 
@@ -1380,18 +1439,12 @@ public class ItemService {
 
         validateCategory(item, categoryMap, error);
 
-        validateBusiness(item, error);
-
         String code = StringUtils.trimToNull(item.getCode());
         Item existingItem = code == null ? null : existItems.get(code);
-        if (update && existingItem != null && !error.containsKey("pricingMethod")) {
-            String pricingMethodChangeMessage = CodeValidator.checkPricingMethodNotChanged(
-                    existingItem.getPricingMethod(), item.getPricingMethod());
-            if (pricingMethodChangeMessage != null) {
-                error.put("pricingMethod", pricingMethodChangeMessage);
-            }
+        if (update && existingItem != null && item.getPricingMethod() == null) {
+            item.setPricingMethod(existingItem.getPricingMethod());
         }
-
+        validateBusiness(item, error);
         validateUnit(item, unitMap, error);
 
         return error;
@@ -1760,11 +1813,7 @@ public class ItemService {
             if (!Objects.equals(entity.getCode(), request.getCode())) {
                 throw new BusinessException(ValidationCode.item_validate_not_change_code);
             }
-            if (!Objects.equals(entity.getUnit(), request.getUnit())) {
-                throw new BusinessException(ValidationCode.item_validate_not_change_unit);
-            }
-            CodeValidator.validatePricingMethodNotChanged(
-                    entity.getPricingMethod(), request.getPricingMethod());
+            itemMutationPolicy.validateChanges(context, entity, request.getUnit(), request.getPricingMethod());
         }
     }
 
@@ -1911,6 +1960,19 @@ public class ItemService {
         }
         itemStandardCostHistoryRepo.save(
                 ItemStandardCostHistory.of(context, item, oldStandardCost, source));
+    }
+
+    private void saveStandardCostHistories(
+            RequestContext context, Collection<Item> items,
+            Map<Long, BigDecimal> oldCosts, ItemStandardCostHistory.Source source
+    ) {
+        List<ItemStandardCostHistory> histories = items.stream()
+                .filter(item -> !sameCost(oldCosts.get(item.getId()), item.getStandardCost()))
+                .map(item -> ItemStandardCostHistory.of(context, item, oldCosts.get(item.getId()), source))
+                .toList();
+        if (!histories.isEmpty()) {
+            itemStandardCostHistoryRepo.saveAll(histories);
+        }
     }
 
     private boolean sameCost(BigDecimal oldCost, BigDecimal newCost) {

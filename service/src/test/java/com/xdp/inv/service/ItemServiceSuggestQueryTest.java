@@ -51,7 +51,8 @@ class ItemServiceSuggestQueryTest {
             mock(ItemSiteCustomRepo.class),
             mock(RedisLockService.class),
             mock(ItemAttributeRepo.class),
-            mock(ApplicationEventPublisher.class)
+            mock(ApplicationEventPublisher.class),
+            mock(ItemMutationPolicy.class)
     );
 
     private final RequestContext context = RequestContext.of(137L, "query-test");
