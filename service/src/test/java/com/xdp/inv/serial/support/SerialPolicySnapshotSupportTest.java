@@ -7,15 +7,24 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -66,6 +75,47 @@ class SerialPolicySnapshotSupportTest {
                 .contains(new SerialPolicySnapshot(
                         1, true, SerialSourceType.SUPPLIER.getValue(), true));
         verify(fixture.entityManager).detach(transaction);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void capNhatThieuSnapshotPhaiBaoDungLoiVaChanLuuPhieu(int affected) {
+        Fixture fixture = fixture();
+        InvTransaction first = InvTransaction.builder().id(11L).itemId(21L).build();
+        InvTransaction second = InvTransaction.builder().id(12L).itemId(21L).build();
+        List<InvTransaction> rows = List.of(first, second);
+        Item item = Item.builder().id(21L).serialRequired(true)
+                .serialSupplierRequired(false).build();
+        when(fixture.transactionSupport.loadTransactions(137L, 1L)).thenReturn(rows);
+        when(fixture.transactionSupport.loadItems(137L, rows)).thenReturn(Map.of(21L, item));
+        when(fixture.transactionSupport.requireItem(first, Map.of(21L, item))).thenReturn(item);
+        when(fixture.transactionSupport.requireItem(second, Map.of(21L, item))).thenReturn(item);
+        when(fixture.customRepository.updateSerialPolicySnapshots(
+                org.mockito.ArgumentMatchers.any(), anyList())).thenReturn(affected);
+
+        assertThatThrownBy(() -> fixture.support.captureCurrent(
+                RequestContext.of(137L, "test"), 1L, false))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo(
+                                ValidationCode.serial_validate_policy_snapshot_update_failed.getCode()));
+    }
+
+    @Test
+    void loiSnapshotCoMaSoVaThongBaoSoDongBangBaNgonNgu() throws Exception {
+        ValidationCode code = ValidationCode.serial_validate_policy_snapshot_update_failed;
+        assertThat(code.getCode()).matches("\\d+");
+        for (String resource : List.of("language/message.properties",
+                "language/message_vi.properties", "language/message_lo.properties")) {
+            Properties messages = new Properties();
+            try (var stream = getClass().getClassLoader().getResourceAsStream(resource)) {
+                assertThat(stream).as(resource).isNotNull();
+                messages.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            }
+            String template = messages.getProperty(code.getMsg());
+            assertThat(template).as(resource).isNotBlank().contains("{0}", "{1}");
+            assertThat(MessageFormat.format(template, 1, 2)).as(resource)
+                    .contains("1/2").doesNotContain("{0}", "{1}");
+        }
     }
 
     @Test

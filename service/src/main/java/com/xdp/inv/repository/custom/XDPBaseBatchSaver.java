@@ -2,7 +2,6 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -12,7 +11,6 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -39,7 +37,7 @@ public class XDPBaseBatchSaver {
         if (ObjectUtils.isEmpty(records)) {
             log.error("---> {}.processSaveAll() ---> not_found_data_save", label);
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.not_found_data_save_with.getMsg(),
+                    ApplicationConstants.ValidationCode.not_found_data_save_with,
                     label
             );
         }
@@ -104,20 +102,10 @@ public class XDPBaseBatchSaver {
             );
 
         } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-
-            String messageDetail = MessageContext.getMessage(
-                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(),
-                    new Object[]{message}
-            );
-
-            log.error("---> {}.processSaveAll() ---> Error: {}", label, messageDetail, e);
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(),
-                    message
-            );
+            log.error("---> {}.processSaveAll() ---> JDBC batch failed", label, e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
         }
     }
 
@@ -154,12 +142,10 @@ public class XDPBaseBatchSaver {
             log.info("---> {}.processDeleteAll() ---> Count: {}", label, count);
 
         } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
-            log.error("---> {}.processDeleteAll() ---> Error: {}", label, messageDetail);
-            throw new BusinessException("1997", messageDetail, e);
+            log.error("---> {}.processDeleteAll() ---> JDBC batch failed", label, e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
         }
     }
 
@@ -200,12 +186,10 @@ public class XDPBaseBatchSaver {
             log.info("---> {}.processDeleteAllOther() ---> Count: {}", label, count);
 
         } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
-            log.error("---> {}.processDeleteAll() ---> Error: {}", label, messageDetail);
-            throw new BusinessException("1997", messageDetail, e);
+            log.error("---> {}.processDeleteAllOther() ---> JDBC batch failed", label, e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
         }
     }
 

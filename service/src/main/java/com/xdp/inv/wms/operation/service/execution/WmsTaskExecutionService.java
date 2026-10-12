@@ -4,6 +4,7 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
@@ -43,6 +44,7 @@ public class WmsTaskExecutionService {
     private final WmsConfigService wmsConfigService;
     private final WmsTaskQueryService taskQueryService;
     private final List<WmsTaskProcessSaveHandler> handlers;
+    private final ItemService itemService;
 
     public WmsTaskDTO execute(RequestContext context, Long taskId,
                               List<WmsTaskExecutionDTO> requestedExecutions) {
@@ -61,6 +63,9 @@ public class WmsTaskExecutionService {
             return taskQueryService.getTaskDetails(context, taskId);
         }
         validateState(task);
+        itemService.validateActiveItems(context, executions.stream()
+                .map(execution -> lineById.get(execution.getTaskLineId())).filter(Objects::nonNull)
+                .map(WmsTaskLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         handler.validate(context, task, lines, executions);
         handler.preProcess(context, task, lines, executions);
 

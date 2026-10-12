@@ -23,6 +23,21 @@ import static org.mockito.Mockito.*;
 class ItemUnitUsageRepositoryTest {
 
     @Test
+    void gettersOnlyReturnActiveItemsAndValidationReadersKeepActualStatus() throws Exception {
+        for (String method : List.of("getItemDTOByIds", "getItemDTOByCodes")) {
+            String hql = ItemRepo.class.getMethod(method, Long.class, Set.class)
+                    .getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
+            assertThat(hql).contains("it.companyId = :companyId", "it.status = 1");
+        }
+        for (String method : List.of("findItemDTOByIds", "findItemDTOByCodes")) {
+            String hql = ItemRepo.class.getMethod(method, Long.class, Set.class)
+                    .getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
+            assertThat(hql).contains("it.companyId = :companyId", "it.status")
+                    .doesNotContain("it.status = 1");
+        }
+    }
+
+    @Test
     void oneQueryParsesRealMappingsAndReturnsBoundedDocumentAndSevenFlagsForMultipleItems() {
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
                 .applySetting("hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect")
@@ -80,5 +95,60 @@ class ItemUnitUsageRepositoryTest {
         EntityManager manager = mock(EntityManager.class);
         assertThat(new ItemUnitUsageRepository(manager).findUsage(10L, Set.of(), Set.of())).isEmpty();
         verifyNoInteractions(manager);
+    }
+
+    @Test
+    void stockQueryParsesTenantScopedMappingsAndKeepsWarehouseAndLotBalancesSeparate() {
+        StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
+                .applySetting("hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect")
+                .applySetting("hibernate.boot.allow_jdbc_metadata_access", false)
+                .applySetting("hibernate.hbm2ddl.auto", "none").build();
+        try {
+            MetadataSources metadata = new MetadataSources(registry);
+            for (Class<?> entity : List.of(Item.class, ItemWarehouse.class, LotMaster.class, Warehouse.class)) {
+                metadata.addAnnotatedClass(entity);
+            }
+            try (SessionFactory factory = metadata.buildMetadata().buildSessionFactory();
+                 Session session = factory.openSession()) {
+                EntityManager manager = mock(EntityManager.class);
+                when(manager.createQuery(anyString(), eq(Object[].class))).thenAnswer(invocation -> {
+                    String hql = invocation.getArgument(0);
+                    assertThat(hql).contains("i.companyId = :companyId", "i.id IN :itemIds",
+                            "r.companyId = i.companyId", "l.companyId = i.companyId",
+                            "w.companyId = r.companyId", "r.onHand <> 0", "SELECT r.allocated",
+                            "l.available <> 0", "LIMIT 1")
+                            .doesNotContain("SUM(", "COUNT(", "r.status", "l.status");
+                    TypedQuery<Object[]> real = session.createQuery(hql, Object[].class);
+                    return mock(TypedQuery.class, call -> {
+                        if (call.getMethod().getName().equals("getResultList")) {
+                            assertThat(real.getParameterValue("companyId")).isEqualTo(10L);
+                            assertThat(new java.util.HashSet<>((java.util.Collection<?>) real.getParameterValue("itemIds")))
+                                    .isEqualTo(Set.of(100L, 101L, 102L));
+                            return List.of(new Object[]{100L, "WH-01", new java.math.BigDecimal("-2"),
+                                            new java.math.BigDecimal("1.250000"),
+                                            "LOT-01", new java.math.BigDecimal("3")},
+                                    new Object[]{101L, null, null, null, null, null},
+                                    new Object[]{102L, null, null, null, "LOT-02", java.math.BigDecimal.ONE});
+                        }
+                        if (call.getMethod().getName().equals("setParameter")) {
+                            call.getMethod().invoke(real, call.getArguments());
+                            return call.getMock();
+                        }
+                        return call.getMethod().invoke(real, call.getArguments());
+                    });
+                });
+                var balances = new ItemUnitUsageRepository(manager)
+                        .findBlockingStock(10L, Set.of(100L, 101L, 102L));
+                assertThat(balances).containsOnlyKeys(100L, 102L);
+                assertThat(balances.get(100L).onHand()).isEqualByComparingTo("-2");
+                assertThat(balances.get(100L).allocated()).isEqualByComparingTo("1.250000");
+                assertThat(balances.get(100L).available()).isEqualByComparingTo("3");
+                assertThat(balances.get(102L).lotCode()).isEqualTo("LOT-02");
+                assertThat(balances.get(102L).allocated()).isNull();
+                verify(manager, times(1)).createQuery(anyString(), eq(Object[].class));
+            }
+        } finally {
+            StandardServiceRegistryBuilder.destroy(registry);
+        }
     }
 }

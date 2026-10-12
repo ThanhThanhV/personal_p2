@@ -9,6 +9,7 @@ import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.wms.operation.dto.WmsPickingPlanLineRequest;
 import com.xdp.inv.wms.operation.dto.WmsPickingPlanRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
@@ -62,6 +63,7 @@ public class WmsPickingTaskService {
     private final ItemLocationRepo itemLocationRepo;
     private final WarehouseLocationRepo warehouseLocationRepo;
     private final ItemClient itemClient;
+    private final ItemService itemService;
     private final SiteClient siteClient;
     private final WarehouseClient warehouseClient;
     private final WarehouseLocationClient warehouseLocationClient;
@@ -173,9 +175,12 @@ public class WmsPickingTaskService {
             );
         }
 
+        Set<Long> itemIds = new HashSet<>();
         Set<Long> requestLineIds = requestLines.stream()
+                .peek(line -> { if (line.getItemId() != null) itemIds.add(line.getItemId()); })
                 .map(WmsRequestLine::getId)
                 .collect(Collectors.toSet());
+        itemService.validateActiveItems(context, itemIds);
         List<ItemWarehouseAllocation> allocations;
         try (Stream<ItemWarehouseAllocation> stream = itemWarehouseAllocationRepo.findData(
                 context.getCompanyId(),

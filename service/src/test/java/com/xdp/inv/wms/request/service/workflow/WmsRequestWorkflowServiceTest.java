@@ -1,32 +1,39 @@
 package com.xdp.inv.wms.request.service.workflow;
 
-import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
-import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
-
+import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
+import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Supplier;
-
+import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class WmsRequestWorkflowServiceTest {
@@ -43,6 +50,8 @@ class WmsRequestWorkflowServiceTest {
     private TransactionTemplate transactionTemplate;
     @Mock
     private WmsAutomaticPickingService automaticPickingService;
+    @Mock
+    private ItemService itemService;
 
     private WmsRequestWorkflowService service;
     private RequestContext context;
@@ -55,7 +64,8 @@ class WmsRequestWorkflowServiceTest {
                 lineRepo,
                 redisLockService,
                 transactionTemplate,
-                automaticPickingService
+                automaticPickingService,
+                itemService
         );
         context = RequestContext.of(1L, "approver");
         when(redisLockService.execute(anyString(), any())).thenAnswer(invocation ->
@@ -84,5 +94,38 @@ class WmsRequestWorkflowServiceTest {
         verify(automaticPickingService).ensureAfterApproval(context, approved);
         verify(handler, never()).onApprove(context, approved);
         verify(headerRepo, never()).save(approved);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REQ-GR", "REQ-GI", "REQ-TRANSFER"})
+    void inactiveItemBlocksSubmissionAndApprovalBeforeWorkflowOrAllocation(String type) {
+        WmsRequestHeader header = WmsRequestHeader.builder().id(10L).companyId(1L)
+                .code(type + "-001").type(type).status(ApplicationConstants.STATUS_NEW).build();
+        when(handler.supports(header)).thenReturn(true);
+        ItemRepo itemRepo = mock(ItemRepo.class);
+        ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
+        doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(20L));
+        when(itemRepo.findItemDTOByIds(1L, Set.of(20L))).thenAnswer(call -> Stream.of(
+                ItemDTO.builder().id(20L).code("ITEM-20").status(0).build()));
+        when(lineRepo.findByCompanyIdAndHeaderId(1L, 10L)).thenReturn(List.of(
+                WmsRequestLine.builder().itemId(20L).build(),
+                WmsRequestLine.builder().itemId(20L).build()));
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                service, "startLocked", context, header))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("6403"));
+        header.setStatus(ApplicationConstants.STATUS_PENDING);
+        when(headerRepo.findFirstByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(header));
+        assertThatThrownBy(() -> service.approve(context, 10L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("6403"));
+        assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_PENDING);
+        verify(itemRepo, times(2)).findItemDTOByIds(1L, Set.of(20L));
+        verify(handler, never()).onStartRequest(any(), any());
+        verify(handler, never()).startWorkflow(any(), any());
+        verify(handler, never()).onApprove(any(), any());
+        verify(headerRepo, never()).save(any());
+        verifyNoInteractions(automaticPickingService);
     }
 }

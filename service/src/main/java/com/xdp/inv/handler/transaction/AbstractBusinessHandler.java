@@ -61,8 +61,9 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             }
             try {
                 if (validateCommon(header, record, showError, infoMessages)) {
-                    validateQuantityPolicy(context, record, refResponse);
-                    processRecord(context, header, record, refResponse, showError, infoMessages);
+                    if (validateQuantityPolicy(context, record, refResponse, showError, infoMessages)) {
+                        processRecord(context, header, record, refResponse, showError, infoMessages);
+                    }
                 }
             } catch (BusinessException e) {
                 throw e;
@@ -70,19 +71,25 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         }
     }
 
-    private void validateQuantityPolicy(
+    private boolean validateQuantityPolicy(
             RequestContext context,
             H record,
-            RefTransactionResponse refResponse
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        if (record.getQuantity() == null || record.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
-            return;
-        }
         ItemDTO item = ValidateUtils.resolveByCodeThenId(
                 record.getItemCode(), record.getItemId(),
                 refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
-        if (item == null || item.getUnit() == null) {
-            return;
+        if (item != null && java.util.Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+            handleInfoMessages(showError, infoMessages,
+                    record.getCheckId() != null ? record.getCheckId() : record.getId(), "item",
+                    ApplicationConstants.ValidationCode.item_validate_inactive, item.getCode());
+            return false;
+        }
+        if (item == null || item.getUnit() == null || record.getQuantity() == null
+                || record.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
+            return true;
         }
         String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
         // Giao dich tao truc tiep trong Inventory duoc phep bo unit. Khi do BE
@@ -96,6 +103,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             record.setBaseQuantity(quantityPolicyService.convertQuantity(
                     item.getId(), record.getUnit(), baseUnit, record.getQuantity(), item));
         }
+        return true;
     }
 
     protected abstract void processRecord(

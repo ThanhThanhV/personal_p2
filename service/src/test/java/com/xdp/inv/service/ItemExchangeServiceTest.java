@@ -7,6 +7,7 @@ import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.model.ItemExchangeHistory;
 import com.xdp.inv.repository.ItemExchangeHistoryRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
+import com.xdp.inv.repository.ItemRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -37,10 +38,11 @@ class ItemExchangeServiceTest {
     private final ItemExchangeRepo exchangeRepo = mock(ItemExchangeRepo.class);
     private final ItemExchangeHistoryRepo historyRepo = mock(ItemExchangeHistoryRepo.class);
     private final ItemClient itemClient = mock(ItemClient.class);
+    private final ItemRepo itemRepo = mock(ItemRepo.class);
     private final UnitSharedService unitSharedService = mock(UnitSharedService.class);
     private final RedisLockService redisLockService = mock(RedisLockService.class);
     private ItemExchangeService service = new ItemExchangeService(
-            exchangeRepo, historyRepo, itemClient, unitSharedService, redisLockService, conversionProperties(false, 7L));
+            exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(false, 7L));
 
     @BeforeEach
     void setUpUnits() {
@@ -83,6 +85,30 @@ class ItemExchangeServiceTest {
         assertThat(transactionPropagation("recordHistory", RequestContext.class,
                 java.util.Collection.class, ItemExchangeHistorySource.class))
                 .isEqualTo(Propagation.MANDATORY);
+    }
+
+    @Test
+    void batchMetadataKeepsActiveGetterContractAndReadsExchangesWithoutCacheOrPerItemQueries() {
+        RequestContext context = RequestContext.of(7L, "tester");
+        java.util.Set<Long> ids = java.util.Set.of(10L, 20L, 30L);
+        ItemDTO first = ItemDTO.builder().id(10L).code("ITEM-10").unit("EA").status(1).build();
+        ItemDTO active = ItemDTO.builder().id(20L).code("ITEM-20").unit("EA").status(1).build();
+        ItemExchangeDTO conversion = exchange("BOX", "EA", "10", "1");
+        conversion.setItemId(10L);
+        when(itemRepo.getItemDTOByIds(7L, ids)).thenAnswer(call -> java.util.stream.Stream.of(first, active));
+        when(exchangeRepo.getItemExchangeDTOByIds(7L, ids)).thenAnswer(call -> java.util.stream.Stream.of(conversion));
+
+        java.util.Map<Long, ItemDTO> result = service.getItemMapWithExchanges(context, ids);
+
+        assertThat(result).containsOnlyKeys(10L, 20L);
+        assertThat(result.get(10L).getStatus()).isEqualTo(1);
+        assertThat(result.get(10L).getExchanges()).containsExactly(conversion);
+        assertThat(result.get(20L).getStatus()).isEqualTo(1);
+        assertThat(result.get(20L).getExchanges()).isEmpty();
+        verify(itemRepo).getItemDTOByIds(7L, ids);
+        verify(exchangeRepo).getItemExchangeDTOByIds(7L, ids);
+        verifyNoMoreInteractions(itemRepo, exchangeRepo);
+        verifyNoInteractions(itemClient);
     }
 
     @ParameterizedTest
@@ -179,17 +205,54 @@ class ItemExchangeServiceTest {
     }
 
     @Test
-    void disconnectedReplacementFailsBeforeWritesEvenIfOldRulesCouldConnectIt() {
+    void disconnectedReplacementFailsBeforeWrites() {
         RequestContext context = RequestContext.of(7L, "user");
         Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
         ItemExchangeRequest disconnected = ItemExchangeRequest.builder()
-                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(false).build();
+                .fromUnit("BOX").toUnit("PACK").rate(BigDecimal.TEN).wholeQuantityOnly(false).build();
 
         assertThatThrownBy(() -> service.prepareBaseUnitChange(context, item, "KG", false, List.of(disconnected)))
                 .isInstanceOf(BusinessException.class);
         verify(exchangeRepo, never()).save(any());
         verifyNoInteractions(historyRepo);
         assertThat(item.getUnit()).isEqualTo("EA");
+    }
+
+    @Test
+    void unusedTpsItemAutomaticallyReplacesOldIdentityBeforeChangingBase() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        Item item = Item.builder().id(692382142928896L).companyId(137L)
+                .code("TPS-000389").unit("ML").serialRequired(false).build();
+        when(unitSharedService.getUnitByCompany(137L)).thenReturn(java.util.Map.of(
+                "ML", mock(UnitInfo.class), "BINH", mock(UnitInfo.class)));
+        ItemExchange oldBase = ItemExchange.builder().id(101L).companyId(137L).itemId(item.getId())
+                .fromUnit("ML").toUnit("ML").rate(BigDecimal.ONE).wholeQuantityOnly(false)
+                .lock(true).status(1).build();
+        when(exchangeRepo.findConfigurationBatch(137L, java.util.Set.of(item.getId())))
+                .thenReturn(List.of(oldBase));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+
+        List<ItemExchangeRequest> planned = service.prepareBaseUnitChange(context, item, "BINH", false,
+                List.of(ItemExchangeRequest.builder().fromUnit("ML").toUnit("ML")
+                        .rate(BigDecimal.ONE).wholeQuantityOnly(false).lock(true).build()));
+        assertThat(item.getUnit()).isEqualTo("ML");
+        assertThat(planned).hasSize(1);
+        assertThat(planned.getFirst().getFromUnit()).isEqualTo("BINH");
+        item.setUnit("BINH");
+        List<ItemExchange> saved = service.replaceAfterBaseUnitChange(
+                context, item, "ML", planned, ItemExchangeHistorySource.UI_API);
+
+        assertThat(oldBase.getStatus()).isZero();
+        assertThat(oldBase.getLock()).isFalse();
+        assertThat(saved).anySatisfy(rule -> {
+            assertThat(rule.getFromUnit()).isEqualTo("BINH");
+            assertThat(rule.getToUnit()).isEqualTo("BINH");
+            assertThat(rule.getRate()).isEqualByComparingTo("1");
+            assertThat(rule.getLock()).isTrue();
+            assertThat(rule.getStatus()).isEqualTo(1);
+        });
+        verify(historyRepo).saveAll(anyCollection());
+        verifyNoInteractions(itemClient);
     }
 
     @ParameterizedTest
@@ -249,9 +312,8 @@ class ItemExchangeServiceTest {
                 .build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
-                        .serialRequired(false).build()));
+        stubItemById(10L, ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
+                        .serialRequired(false).build());
         when(exchangeRepo.save(existing)).thenReturn(existing);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                 persisted(99L, "EA", "EA", "1", true), existing));
@@ -280,9 +342,8 @@ class ItemExchangeServiceTest {
                 .lock(false).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
-                        .serialRequired(false).build()));
+        stubItemById(10L, ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
+                        .serialRequired(false).build());
 
         ItemExchange result = service.update(context, 100L, request);
 
@@ -305,9 +366,8 @@ class ItemExchangeServiceTest {
                 .lock(false).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
-        when(itemClient.getById(context, 20L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(20L).code("ITEM-20").unit("EA")
-                        .serialRequired(false).build()));
+        stubItemById(20L, ItemDTO.builder().id(20L).code("ITEM-20").unit("EA")
+                        .serialRequired(false).build());
         assertThatThrownBy(() -> service.update(context, 100L, request))
                 .isInstanceOf(BusinessException.class);
         verify(exchangeRepo, never()).save(any(ItemExchange.class));
@@ -330,9 +390,8 @@ class ItemExchangeServiceTest {
                     .lock(false).build();
             when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                     .thenReturn(java.util.Optional.of(existing));
-            when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
-                    ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
-                            .serialRequired(false).build()));
+            stubItemById(10L, ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
+                            .serialRequired(false).build());
             when(exchangeRepo.save(existing)).thenReturn(existing);
             when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                     persisted(99L, "EA", "EA", "1", true), existing));
@@ -360,9 +419,8 @@ class ItemExchangeServiceTest {
                 .lock(false).status(1).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
-                        .serialRequired(false).build()));
+        stubItemById(10L, ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
+                        .serialRequired(false).build());
         when(exchangeRepo.save(existing)).thenReturn(existing);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                 persisted(99L, "EA", "EA", "1", true), existing));
@@ -467,9 +525,8 @@ class ItemExchangeServiceTest {
                 .build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(existing));
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
-                        .serialRequired(false).build()));
+        stubItemById(10L, ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
+                        .serialRequired(false).build());
 
         assertThatThrownBy(() -> service.update(context, 100L, request))
                 .isInstanceOf(BusinessException.class);
@@ -504,7 +561,7 @@ class ItemExchangeServiceTest {
         ItemDTO item = ItemDTO.builder().id(10L).code("ITEM-10").unit("KG")
                 .serialRequired(false).build();
         ItemExchange disconnected = persisted(101L, "CAI", "KH", "2", false);
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(item));
+        stubItemById(10L, item);
         when(exchangeRepo.save(any(ItemExchange.class))).thenReturn(disconnected);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                 persisted(99L, "KG", "KG", "1", true), disconnected));
@@ -527,7 +584,7 @@ class ItemExchangeServiceTest {
         ItemDTO item = ItemDTO.builder().id(10L).code("ITEM-10").unit("KG")
                 .serialRequired(false).build();
         ItemExchange created = persisted(102L, "CAI", "KH", "2", false);
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(item));
+        stubItemById(10L, item);
         when(exchangeRepo.save(any(ItemExchange.class))).thenReturn(created);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                 persisted(99L, "KG", "KG", "1", true),
@@ -547,9 +604,8 @@ class ItemExchangeServiceTest {
         ItemExchange bridge = persisted(100L, "KH", "KG", "5", false);
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L))
                 .thenReturn(java.util.Optional.of(bridge));
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(10L).code("ITEM-10").unit("KG")
-                        .serialRequired(false).build()));
+        stubItemById(10L, ItemDTO.builder().id(10L).code("ITEM-10").unit("KG")
+                        .serialRequired(false).build());
         when(exchangeRepo.save(bridge)).thenReturn(bridge);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                 persisted(99L, "KG", "KG", "1", true),
@@ -638,24 +694,27 @@ class ItemExchangeServiceTest {
 
     @Test
     void bidirectionalReleaseFlagEnablesReverseForAllConversionEntrypoints() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
         ItemDTO dto = item(false, exchange("BOX", "EA", "10", "1"), exchange("EA", "EA", "1", "0.001"));
         assertThat(service.convertQuantity(10L, "EA", "BOX", BigDecimal.TEN, dto)).isEqualByComparingTo("1");
         assertThat(service.convertQuantities(dto, BigDecimal.TEN).get("BOX")).isEqualByComparingTo("1");
         RequestContext context = RequestContext.of(7L, "tester");
-        when(itemClient.getByCode(context, "ITEM-10")).thenReturn(List.of(dto));
+        when(itemRepo.getItemDTOByCodes(7L, java.util.Set.of("ITEM-10")))
+                .thenAnswer(call -> java.util.stream.Stream.of(dto));
+        when(exchangeRepo.getItemExchangeDTOByIds(7L, java.util.Set.of(10L)))
+                .thenAnswer(call -> dto.getExchanges().stream());
         assertThat(service.convertToAllUnits(context, "ITEM-10", BigDecimal.TEN, "EA").get("BOX"))
                 .isEqualByComparingTo("1");
     }
     @Test
     void conflictingReverseWriteFailsBeforeHistoryOrCacheEviction() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
         RequestContext context = RequestContext.of(7L, "tester");
         ItemExchange forward = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true).status(1).build();
         ItemExchange reverse = ItemExchange.builder().id(101L).companyId(7L).itemId(10L)
                 .fromUnit("EA").toUnit("BOX").rate(new BigDecimal("0.2")).wholeQuantityOnly(true).status(1).build();
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(item(false)));
+        stubItemById(10L, item(false));
         when(exchangeRepo.save(any(ItemExchange.class))).thenReturn(reverse);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(forward, reverse));
         ItemExchangeRequest request = ItemExchangeRequest.builder().itemId(10L).fromUnit("EA").toUnit("BOX")
@@ -669,7 +728,7 @@ class ItemExchangeServiceTest {
     }
     @Test
     void bidirectionalBatchAcquiresRedisOnceAndValidatesPreloadedRowsIncludingNewBase() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
         RequestContext context = RequestContext.of(7L, "tester");
         Item first = Item.builder().id(10L).companyId(7L).code("FIRST").unit("EA").serialRequired(false).build();
         Item second = Item.builder().id(20L).companyId(7L).code("SECOND").unit("EA").serialRequired(true).build();
@@ -694,7 +753,7 @@ class ItemExchangeServiceTest {
 
     @Test
     void unchangedBidirectionalBatchStillRejectsConflictsWithoutPerItemReads() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
         RequestContext context = RequestContext.of(7L, "tester");
         Item item = Item.builder().id(10L).companyId(7L).unit("EA").serialRequired(false).build();
         ItemExchange base = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
@@ -715,7 +774,7 @@ class ItemExchangeServiceTest {
 
     @Test
     void batchFailsClosedIfAnyParentItemIsMissingBeforeExchangeWrites() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService, redisLockService, conversionProperties(true, 7L));
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, conversionProperties(true, 7L));
         RequestContext context = RequestContext.of(7L, "tester");
         Item item = Item.builder().id(10L).companyId(7L).unit("EA").build();
         when(exchangeRepo.findItemLockIdentities(7L, java.util.Set.of(10L))).thenReturn(List.of());
@@ -731,9 +790,8 @@ class ItemExchangeServiceTest {
         ItemExchange existing = ItemExchange.builder().id(100L).companyId(7L).itemId(10L)
                 .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(true).status(1).build();
         when(exchangeRepo.findByCompanyIdAndId(7L, 100L)).thenReturn(java.util.Optional.of(existing));
-        when(itemClient.getById(context, 10L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
-                        .serialRequired(false).build()));
+        stubItemById(10L, ItemDTO.builder().id(10L).code("ITEM-10").unit("EA")
+                        .serialRequired(false).build());
         when(exchangeRepo.save(existing)).thenReturn(existing);
         when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
                 persisted(99L, "EA", "EA", "1", true), existing));
@@ -756,6 +814,14 @@ class ItemExchangeServiceTest {
         verify(exchangeRepo, never()).save(any());
         verifyNoInteractions(historyRepo);
     }
+    private void stubItemById(Long itemId, ItemDTO dto) {
+        when(itemRepo.getItemDTOByIds(7L, java.util.Set.of(itemId)))
+                .thenAnswer(call -> java.util.stream.Stream.of(dto));
+        when(exchangeRepo.getItemExchangeDTOByIds(7L, java.util.Set.of(itemId)))
+                .thenAnswer(call -> dto.getExchanges() == null
+                        ? java.util.stream.Stream.empty() : dto.getExchanges().stream());
+    }
+
     private static ItemDTO item(boolean serial, ItemExchangeDTO... exchanges) {
         return ItemDTO.builder()
                 .id(10L)
@@ -796,7 +862,7 @@ class ItemExchangeServiceTest {
         verifyNoInteractions(historyRepo);
     }
     @Test void bidirectionalConversionIsRestrictedToConfiguredCompanies() {
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService,
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
                 redisLockService, conversionProperties(true, 7L));
         ItemDTO dto = item(false, exchange("BOX", "EA", "10", "1"), exchange("EA", "EA", "1", "1"));
         assertThat(service.isBidirectionalEnabled(7L)).isTrue();
@@ -810,9 +876,40 @@ class ItemExchangeServiceTest {
         assertThatThrownBy(() -> service.convertQuantity(10L, "EA", "BOX", BigDecimal.TEN, dto))
                 .isInstanceOf(BusinessException.class);
         assertThat(service.convertQuantities(dto, BigDecimal.TEN)).doesNotContainKey("BOX");
-        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, unitSharedService,
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
                 redisLockService, conversionProperties(true));
         assertThat(service.isBidirectionalEnabled(7L)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void changingBaseInBidirectionalModeDoesNotPersistAnInexactReciprocal(boolean serial) {
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true, 7L));
+        Item original = Item.builder().id(10L).companyId(7L).code("ITEM10")
+                .unit("EA").serialRequired(serial).build();
+        List<ItemExchangeRequest> requested = List.of(
+                ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                        .wholeQuantityOnly(serial).lock(true).build(),
+                ItemExchangeRequest.builder().fromUnit("BOX").toUnit("PACK").rate(new BigDecimal("2"))
+                        .wholeQuantityOnly(serial).build(),
+                ItemExchangeRequest.builder().fromUnit("PACK").toUnit("EA").rate(new BigDecimal("3"))
+                        .wholeQuantityOnly(serial).build());
+        RequestContext context = RequestContext.of(7L, "tester");
+
+        List<ItemExchangeRequest> prepared = service.prepareBaseUnitChangeFromPreloadedUnits(
+                context, original, "BOX", serial, requested, java.util.Set.of("EA", "BOX", "PACK"));
+
+        assertThat(prepared).hasSize(4);
+        assertThat(prepared).noneMatch(rule -> "EA".equals(rule.getFromUnit()) && "BOX".equals(rule.getToUnit()));
+        ItemDTO updated = ItemDTO.builder().id(10L).companyId(7L).code("ITEM10").unit("BOX")
+                .serialRequired(serial).exchanges(prepared.stream()
+                        .map(com.xdp.inv.service.support.ItemBaseUnitChangePlanner::toDto).toList()).build();
+        assertThat(service.convertQuantity(context, "ITEM10", "EA", "BOX", new BigDecimal("6"), updated))
+                .isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(original.getUnit()).isEqualTo("EA");
+        assertThat(requested.getFirst().getLock()).isTrue();
+        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, itemClient, redisLockService);
     }
 
     private static com.xdp.inv.config.ScmProperties conversionProperties(boolean enabled, Long... companies) {
@@ -820,6 +917,21 @@ class ItemExchangeServiceTest {
         properties.getItemExchange().setBidirectionalEnabled(enabled);
         properties.getItemExchange().setUseCompanies(new java.util.HashSet<>(List.of(companies)));
         return properties;
+    }
+
+    @Test
+    void changingBaseOutsideBidirectionalCompanyAllowlistKeepsDirectedValidation() {
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true, 7L));
+        Item original = Item.builder().id(10L).companyId(8L).code("ITEM10").unit("EA").build();
+        List<ItemExchangeRequest> rules = List.of(
+                ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).build(),
+                ItemExchangeRequest.builder().fromUnit("BOX").toUnit("EA").rate(new BigDecimal("3")).build());
+
+        assertThatThrownBy(() -> service.prepareBaseUnitChangeFromPreloadedUnits(
+                RequestContext.of(8L, "tester"), original, "BOX", false, rules, java.util.Set.of("EA", "BOX")))
+                .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getCode()).isEqualTo("6523"));
+        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, itemClient, redisLockService);
     }
     private static Propagation transactionPropagation(String method, Class<?>... parameterTypes)
             throws NoSuchMethodException {

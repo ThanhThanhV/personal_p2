@@ -151,6 +151,35 @@ class AbstractBusinessHandlerUnitValidationTest {
         assertThat(handler.processed).isTrue();
     }
 
+    @Test
+    void inactiveItemStopsBeforeConversionInBothValidationModesIncludingZeroQuantity() {
+        for (boolean showError : List.of(true, false)) {
+            TestBusinessHandler handler = new TestBusinessHandler();
+            ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+            ReflectionTestUtils.setField(handler, "quantityPolicyService", exchangeService);
+            InvTransactionDTO row = validRow("EA");
+            row.setQuantity(BigDecimal.ZERO);
+            RefTransactionResponse refs = new RefTransactionResponse();
+            refs.setItemDTOMap(Map.of("ITEM01", ItemDTO.builder()
+                    .id(20L).code("ITEM01").unit("EA").status(0).build()));
+            InvHeader header = InvHeader.builder().transaction("ADJ-IN").build();
+            TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()
+                    .showError(showError).transactions(List.of(row)).build();
+            Map<Long, List<InfoMessageDTO>> errors = new HashMap<>();
+            if (showError) {
+                handler.processBusiness(null, header, request, refs, errors);
+                assertThat(errors.get(10L)).singleElement()
+                        .satisfies(error -> assertThat(error.getField()).isEqualTo("item"));
+            } else {
+                assertThatThrownBy(() -> handler.processBusiness(null, header, request, refs, errors))
+                        .isInstanceOfSatisfying(BusinessException.class,
+                                error -> assertThat(error.getCode()).isEqualTo("6403"));
+            }
+            assertThat(handler.processed).isFalse();
+            org.mockito.Mockito.verifyNoInteractions(exchangeService);
+        }
+    }
+
     private Map<Long, List<InfoMessageDTO>> process(
             TestBusinessHandler handler,
             InvTransactionDTO row,

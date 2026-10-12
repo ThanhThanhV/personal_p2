@@ -1479,14 +1479,16 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_attribute("6308", "item.validate.not_found.attribute", "item.validate.not_found.attribute"),
         item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
         item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
-        item_unit_inventory_usage("ITEM_UNIT_INV_USAGE", "item.validate.unit.inventory_usage", "item.validate.unit.inventory_usage"),
-        item_unit_storage_usage("ITEM_UNIT_STORAGE_USAGE", "item.validate.unit.storage_usage", "item.validate.unit.storage_usage"),
-        item_unit_usage_batch_limit("ITEM_UNIT_USAGE_BATCH_LIMIT", "item.validate.unit.usage_batch_limit", "item.validate.unit.usage_batch_limit"),
-        item_pricing_inventory_usage("ITEM_PRICING_INV_USAGE", "item.validate.pricing_method.inventory_usage", "item.validate.pricing_method.inventory_usage"),
-        item_unit_po_usage("ITEM_UNIT_PO_USAGE", "item.validate.unit.po_usage", "item.validate.unit.po_usage"),
-        item_unit_usage_check_failed("ITEM_UNIT_USAGE_CHECK_FAILED", "item.validate.unit.usage_check_failed", "item.validate.unit.usage_check_failed"),
-        item_mutation_blocked("ITEM_MUTATION_BLOCKED", "item.validate.mutation.blocked", "item.validate.mutation.blocked"),
-        item_exchange_base_change_config_required("ITEM_BASE_CHANGE_CONFIG_REQUIRED", "item_exchange.validate.base_change.config_required", "item_exchange.validate.base_change.config_required"),
+        item_validate_inactive("6403", "item.validate.inactive", "item.validate.inactive"),
+        item_validate_inactive_stock("6404", "item.validate.inactive.stock", "item.validate.inactive.stock"),
+        item_unit_inventory_usage("6405", "item.validate.unit.inventory_usage", "item.validate.unit.inventory_usage"),
+        item_unit_storage_usage("6406", "item.validate.unit.storage_usage", "item.validate.unit.storage_usage"),
+        item_unit_usage_batch_limit("6407", "item.validate.unit.usage_batch_limit", "item.validate.unit.usage_batch_limit"),
+        item_pricing_inventory_usage("6408", "item.validate.pricing_method.inventory_usage", "item.validate.pricing_method.inventory_usage"),
+        item_unit_po_usage("6409", "item.validate.unit.po_usage", "item.validate.unit.po_usage"),
+        item_unit_usage_check_failed("6410", "item.validate.unit.usage_check_failed", "item.validate.unit.usage_check_failed"),
+        item_mutation_blocked("6411", "item.validate.mutation.blocked", "item.validate.mutation.blocked"),
+        item_exchange_base_change_config_required("6412", "item_exchange.validate.base_change.config_required", "item_exchange.validate.base_change.config_required"),
         item_validate_not_change_pricing_method("6402", "item.validate.not_change.pricing_method", "item.validate.not_change.pricing_method"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
@@ -1522,7 +1524,7 @@ public class ApplicationConstants extends Constants {
         item_exchange_paging_invalid("6525", "item_exchange.validate.paging.invalid", "item_exchange.validate.paging.invalid"),
         item_exchange_sort_invalid("6526", "item_exchange.validate.sort.invalid", "item_exchange.validate.sort.invalid"),
         item_exchange_serial_decimal_invalid("6527", "item_exchange.validate.serial_decimal.invalid", "item_exchange.validate.serial_decimal.invalid"),
-        item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.missing", "item_exchange.validate.base_path.missing"),
+        item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.title", "item_exchange.validate.base_path.missing"),
 
         // Item Material
         item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),
@@ -1633,6 +1635,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_update_invalid("8604", "inv_header.validate.update.invalid", "inv_header.validate.update.invalid"),
         inv_header_validate_update_failed("8605", "inv_header.validate.update.failed", "inv_header.validate.update.failed"),
         inv_header_validate_transaction_required("8606", "inv_header.validate.transaction.required", "inv_header.validate.transaction.required"),
+        inv_header_validate_persistence_failed("8607", "inv_header.validate.persistence.failed", "inv_header.validate.persistence.failed"),
+        inv_header_validate_datasource_unavailable("8608", "inv_header.validate.datasource.unavailable", "inv_header.validate.datasource.unavailable"),
         inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
         inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
 
@@ -1954,6 +1958,7 @@ public class ApplicationConstants extends Constants {
         serial_validate_transformation_already_linked("15096", "serial.validate.transformation.already_linked", "serial.validate.transformation.already_linked"),
         // Snapshot cau hinh Item
         serial_validate_policy_concurrent_changed("15097", "serial.validate.policy.concurrent.changed", "serial.validate.policy.concurrent.changed"),
+        serial_validate_policy_snapshot_update_failed("15101", "serial.validate.policy.snapshot.update.failed", "serial.validate.policy.snapshot.update.failed"),
         // Dinh danh bat buoc khi duyet nhap kho
         serial_validate_receipt_system_code_required("15099", "serial.validate.receipt.system_code.required", "serial.validate.receipt.system_code.required"),
         // Dinh dang ma hang hoa trong import supplier
