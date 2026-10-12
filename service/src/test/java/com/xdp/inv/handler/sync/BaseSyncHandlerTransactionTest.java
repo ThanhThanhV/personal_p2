@@ -5,7 +5,6 @@ import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -36,6 +35,7 @@ class BaseSyncHandlerTransactionTest {
             .invTransactions(List.of()).invAccountings(List.of()).build();
 
     private TransactionTemplate transaction() throws Exception {
+        handler.setSpringDataSource(springDataSource);
         when(springDataSource.getConnection()).thenReturn(connection);
         when(connection.getAutoCommit()).thenReturn(true);
         return new TransactionTemplate(new DataSourceTransactionManager(springDataSource));
@@ -46,7 +46,6 @@ class BaseSyncHandlerTransactionTest {
         TransactionTemplate transaction = transaction();
         try (var accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(TenantManager.class)).thenReturn(tenants);
-            accessor.when(() -> StaticContextAccessor.getBean(DataSource.class)).thenReturn(springDataSource);
             transaction.executeWithoutResult(status -> {
                 handler.save(context, request);
                 assertThatCode(() -> {
@@ -68,7 +67,6 @@ class BaseSyncHandlerTransactionTest {
         TransactionTemplate transaction = transaction();
         try (var accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(TenantManager.class)).thenReturn(tenants);
-            accessor.when(() -> StaticContextAccessor.getBean(DataSource.class)).thenReturn(springDataSource);
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
                 handler.save(context, request);
                 // Gia lap loi sau khi da ghi phieu: transaction ngoai phai dao toan bo.
@@ -84,13 +82,13 @@ class BaseSyncHandlerTransactionTest {
     @Test
     void loiRepositoryPhaiRollbackBangCungConnection() throws Exception {
         TransactionTemplate transaction = transaction();
-        doThrow(new IllegalStateException("header insert failed"))
+        IllegalStateException original = new IllegalStateException("header insert failed");
+        doThrow(original)
                 .when(handler.invHeaderCustomRepo).processSave(any(), any(), any());
         try (var accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(TenantManager.class)).thenReturn(tenants);
-            accessor.when(() -> StaticContextAccessor.getBean(DataSource.class)).thenReturn(springDataSource);
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> handler.save(context, request)))
-                    .isInstanceOf(BusinessException.class);
+                    .isSameAs(original);
         }
 
         verify(handler.invTransactionCustomRepo).processSaveAll(connection, context, request.getInvTransactions());

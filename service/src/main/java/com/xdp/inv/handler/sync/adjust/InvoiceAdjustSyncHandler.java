@@ -71,7 +71,6 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
-        Set<Long> itemIds = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
@@ -94,13 +93,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             invTransactionDTOs.add(transaction);
 
         }
-        validateTransactionIds(context, invTransactionDTOs);
-        for (InvTransactionDTO transaction : invTransactionDTOs) {
-            itemIds.add(transaction.getItemId());
-        }
+        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs);
         headerDTO.setTotalAmount(totalAmount);
-
-        Map<Long, ItemDTO> itemDTOByMap = itemService.getMapByIds(context, itemIds);
 
         Map<Long, LotMasterDTO> lotMasterDTOByMap = ObjectUtils.isNotEmpty(lotIds)
                 ? lotService.getLotMasterDTOByIds(context, lotIds)

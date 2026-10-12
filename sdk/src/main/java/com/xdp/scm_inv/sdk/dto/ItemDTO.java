@@ -199,6 +199,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                 .code(response.getCode())
                 .name(response.getName())
                 .unit(response.getUnit())
+                .status(response.getStatus())
                 .itemNameXML(response.getItemNameXML())
                 .lotManaged(Boolean.TRUE.equals(response.getLotManaged()))
                 .useManualLot(Boolean.TRUE.equals(response.getUseManualLot()))
@@ -396,6 +397,11 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.code = code;
         this.name = name;
         this.goodsGroupCode = goodsGroupCode;
+    }
+
+    public ItemDTO(Long id, String code, String name, String goodsGroupCode, Integer status) {
+        this(id, code, name, goodsGroupCode);
+        this.status = status;
     }
 
     @Override

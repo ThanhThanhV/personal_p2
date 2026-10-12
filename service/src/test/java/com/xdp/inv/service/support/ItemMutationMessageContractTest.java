@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,18 +28,21 @@ class ItemMutationMessageContractTest {
                 ValidationCode.item_unit_po_usage,
                 ValidationCode.item_unit_usage_check_failed,
                 ValidationCode.item_unit_usage_batch_limit,
+                ValidationCode.item_validate_inactive,
+                ValidationCode.item_validate_inactive_stock,
                 ValidationCode.item_mutation_blocked);
         for (String file : List.of("message.properties", "message_vi.properties", "message_lo.properties")) {
             Properties localized = messages(file);
             for (ValidationCode code : codes) {
                 String key = code.getMsg();
+                assertThat(code.getCode()).matches("\\d+");
                 assertThat(key).startsWith("item.validate.").isEqualTo(key.toLowerCase(Locale.ROOT));
                 assertThat(localized.getProperty(key)).isNotBlank();
                 assertThat(placeholders(localized.getProperty(key)))
                         .containsExactlyInAnyOrderElementsOf(placeholders(english.getProperty(key)));
                 String rendered = new MessageFormat(localized.getProperty(key), Locale.ROOT)
-                        .format(new Object[]{"ITEM-01", "GR-001", 5});
-                assertThat(rendered).doesNotContain("{0}", "{1}", "{2}");
+                        .format(new Object[]{"ITEM-01", "WH-01", "5", "1", "LOT-01", "2"});
+                assertThat(rendered).doesNotContain("{0}", "{1}", "{2}", "{3}", "{4}", "{5}");
                 if (!file.equals("message.properties") && code != ValidationCode.item_mutation_blocked) {
                     assertThat(localized.getProperty(key)).isNotEqualTo(english.getProperty(key));
                 }
@@ -53,6 +57,22 @@ class ItemMutationMessageContractTest {
             assertThat(localized.stringPropertyNames()).noneMatch(key ->
                     key.startsWith("item.unit.") || key.startsWith("item.pricing.")
                             || key.startsWith("item.usage.") || key.equals("item.mutation.blocked"));
+        }
+    }
+
+    @Test
+    void deactivationMessagesDistinguishWarehouseHeldQuantityFromLotStockInEveryLanguage() throws Exception {
+        Map<String, String> heldDetails = Map.of(
+                "message.properties", "with 3.000000 reserved",
+                "message_vi.properties", "đang bị giữ 3.000000",
+                "message_lo.properties", "ຈຳນວນທີ່ຖືກຈອງ 3.000000");
+        for (var entry : heldDetails.entrySet()) {
+            String template = messages(entry.getKey()).getProperty(ValidationCode.item_validate_inactive_stock.getMsg());
+            assertThat(placeholders(template)).containsExactly("{0}", "{1}", "{2}", "{3}", "{4}", "{5}");
+            String rendered = new MessageFormat(template, Locale.ROOT).format(
+                    new Object[]{"ITEM-01", "WH-01", "10.000000", "3.000000", "LOT-01", "7.000000"});
+            assertThat(rendered).contains("ITEM-01", "WH-01", "10.000000", entry.getValue(), "LOT-01", "7.000000")
+                    .doesNotContain("{0}", "{1}", "{2}", "{3}", "{4}", "{5}");
         }
     }
 

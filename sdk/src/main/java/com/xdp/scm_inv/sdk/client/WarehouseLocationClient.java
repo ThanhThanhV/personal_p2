@@ -19,10 +19,14 @@ import java.util.Set;
  * <p>
  * Indexes are automatically discovered from @CacheIndex annotations in WarehouseLocationDTO:
  * - "code" index (priority 10)
+ *
+ * @deprecated Legacy cache client scheduled for phased removal. Use the corresponding
+ * Inventory service for local reads or {@link SharedWarehouseLocationAPI} for remote calls.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Deprecated(since = "2026-10", forRemoval = true)
 public class WarehouseLocationClient extends AnnotationCacheService<Long, WarehouseLocationDTO> {
 
     @Autowired

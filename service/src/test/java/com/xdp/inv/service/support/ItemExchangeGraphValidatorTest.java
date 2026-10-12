@@ -3,10 +3,13 @@ package com.xdp.inv.service.support;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
-import org.junit.jupiter.api.Test;
-
 import java.math.BigDecimal;
+import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -62,6 +65,26 @@ class ItemExchangeGraphValidatorTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(error -> assertThat(((BusinessException) error).getCode())
                         .isEqualTo("6518"));
+    }
+
+    @Test
+    void errorUsesItemCodeOrUnformattedIdInAllLocales() {
+        for (String code : Arrays.asList("TPS-000389", null)) {
+            ItemDTO item = item(rule("KG", "KG", "1"), rule("ML", "ML", "1"));
+            item.setId(692382142928896L);
+            item.setCode(code);
+            BusinessException error = org.junit.jupiter.api.Assertions.assertThrows(BusinessException.class,
+                    () -> ItemExchangeGraphValidator.validate(item, false));
+            String reference = code != null ? code : "692382142928896";
+            assertThat(error.getArgs()).containsExactly(reference, "ML", "KG");
+            for (Locale locale : List.of(Locale.ENGLISH,
+                    Locale.forLanguageTag("vi"), Locale.forLanguageTag("lo"))) {
+                var messages = ResourceBundle.getBundle("language/message", locale);
+                assertThat(new MessageFormat(messages.getString("item_exchange.validate.base_path.missing"), locale)
+                        .format(error.getArgs())).contains(reference).doesNotContain("{0}", "{1}", "{2}");
+                assertThat(messages.getString("item_exchange.validate.base_path.title")).doesNotContain("{");
+            }
+        }
     }
 
     private static ItemDTO item(ItemExchangeDTO... rules) {

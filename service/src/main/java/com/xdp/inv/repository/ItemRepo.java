@@ -70,7 +70,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Stream<Item> findByCompanyIdAndIds(@Param("companyId") Long cid,
                                        @Param("ids") Set<Long> ids);
 
-    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit, "
+    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit, i.status as status, "
             + "COALESCE(i.useManualLot, false) as useManualLot, COALESCE(i.lotManaged, false) as lotManaged, "
             + "COALESCE(i.serialRequired, false) as serialRequired, COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired "
             + "FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
@@ -133,6 +133,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.pricingMethod as pricingMethod,
                 i.code as code,
                 i.name as name,
+                i.status AS status,
                 i.unit as unit,
                 COALESCE(i.useManualLot, false) as useManualLot,
                 COALESCE(i.lotManaged, false) as lotManaged,
@@ -147,7 +148,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 inner join Category  c on c.id=i.goodsGroupId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
+            GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
                 i.serialRequired, i.serialSupplierRequired, i.pricingMethod, i.companyId,
                 c.accountId, c.revenueAccount, c.cogsAccount
             ORDER BY i.name DESC
@@ -162,6 +163,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.pricingMethod as pricingMethod,
                 i.code as code,
                 i.name as name,
+                i.status AS status,
                 i.unit as unit,
                 COALESCE(i.useManualLot, false) as useManualLot,
                 COALESCE(i.lotManaged, false) as lotManaged,
@@ -171,7 +173,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
+            GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
                 i.serialRequired, i.serialSupplierRequired, i.pricingMethod, i.companyId
             ORDER BY i.name DESC
             """)
@@ -222,7 +224,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
-    @Query("""
+    String ITEM_DTO_BY_IDS_QUERY = """
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
@@ -240,10 +242,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
-              AND (it.status = 1)
-            ORDER BY it.createDate DESC
-            """)
+            """;
+
+    @Query(ITEM_DTO_BY_IDS_QUERY + " AND it.status = 1 ORDER BY it.createDate DESC")
     Stream<ItemDTO> getItemDTOByIds(
+            @Param("companyId") Long companyId,
+            @Param("ids") Set<Long> ids
+    );
+
+    // Validation must see inactive items without changing the active-only getter contract.
+    @Query(ITEM_DTO_BY_IDS_QUERY + " ORDER BY it.createDate DESC")
+    Stream<ItemDTO> findItemDTOByIds(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids
     );
@@ -255,7 +264,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("ids") Set<Long> ids
     );
 
-    @Query("""
+    String ITEM_DTO_BY_CODES_QUERY = """
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
@@ -273,10 +282,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
-              AND (it.status = 1)
-            ORDER BY it.createDate DESC
-            """)
+            """;
+
+    @Query(ITEM_DTO_BY_CODES_QUERY + " AND it.status = 1 ORDER BY it.createDate DESC")
     Stream<ItemDTO> getItemDTOByCodes(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes
+    );
+
+    // Validation must see inactive items without changing the active-only getter contract.
+    @Query(ITEM_DTO_BY_CODES_QUERY + " ORDER BY it.createDate DESC")
+    Stream<ItemDTO> findItemDTOByCodes(
             @Param("companyId") Long companyId,
             @Param("codes") Set<String> codes
     );
@@ -328,6 +344,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.id        AS id,
                 i.code      AS code,
                 i.name      AS name,
+                i.status AS status,
                 i.unit      AS unit,
                 i.item_name_xml AS itemNameXML,
                 COALESCE(i.use_manual_lot, FALSE) AS useManualLot,
@@ -378,7 +395,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 AND (-1 IN (:itemIds) OR i.id IN (:itemIds))
             
             GROUP BY
-                i.id, i.code, i.name, i.unit, i.item_name_xml, i.use_manual_lot, i.lot_managed,
+                i.id, i.status, i.code, i.name, i.unit, i.item_name_xml, i.use_manual_lot, i.lot_managed,
                 i.serial_required, i.serial_supplier_required
             
             ORDER BY i.code DESC;
@@ -398,6 +415,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.revenue_account            AS revenueAccount,
                 i.code                       AS code,
                 i.name                       AS name,
+                i.status AS status,
                 i.unit                       AS unit,
                 COALESCE(i.use_manual_lot, FALSE) AS useManualLot,
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
@@ -424,7 +442,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (i.id IN :itemIds OR -1 IN :itemIds)
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name,
+            GROUP BY i.id, i.status, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name,
                 i.unit, i.use_manual_lot, i.lot_managed, i.serial_required,
                 i.serial_supplier_required, ct.item_type
             ORDER BY i.code DESC
@@ -961,6 +979,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.cogs_account               AS cogsAccount,
                 i.code                       AS code,
                 i.name                       AS name,
+                i.status AS status,
                 i.unit                       AS unit,
                 COALESCE(i.use_manual_lot, FALSE) AS useManualLot,
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
@@ -1041,7 +1060,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("keyword") String keyword
     );
 
-    @Query(value = "select new com.xdp.scm_inv.sdk.dto.ItemDTO(i.id,i.code,i.name,c.code) " +
+    @Query(value = "select new com.xdp.scm_inv.sdk.dto.ItemDTO(i.id,i.code,i.name,c.code,i.status) " +
             "from Item i " +
             "LEFT JOIN Category c on i.goodsGroupId = c.id " +
             "where i.companyId = :cid")

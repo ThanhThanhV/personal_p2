@@ -54,13 +54,59 @@ class ItemBaseUnitChangePlannerTest {
     }
 
     @Test
-    void retainedOldIdentityLosesBaseLockWithoutMutatingCaller() {
+    void oldIdentityBecomesNewBaseWithoutMutatingCaller() {
         ItemExchangeRequest previousIdentity = ItemExchangeRequest.builder()
                 .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).lock(true).build();
         List<ItemExchangeRequest> planned = ItemBaseUnitChangePlanner.prepare(item, "BOX", List.of(previousIdentity));
 
-        assertThat(planned.getFirst().getLock()).isFalse();
+        assertThat(planned.getFirst().getFromUnit()).isEqualTo("BOX");
+        assertThat(planned.getFirst().getToUnit()).isEqualTo("BOX");
         assertThat(previousIdentity.getLock()).isTrue();
+        assertThat(previousIdentity.getFromUnit()).isEqualTo("EA");
+    }
+
+    @Test
+    void renamingUnusedBasePreservesMultiStepRatesAndPolicies() {
+        List<ItemExchangeRequest> planned = ItemBaseUnitChangePlanner.prepare(item, "KG", List.of(
+                rule("EA", "EA", "1"), rule("BOX", "EA", "10"), rule("PACK", "BOX", "2")));
+        assertThat(planned).extracting(ItemExchangeRequest::getToUnit).containsExactly("KG", "KG", "BOX");
+        assertThat(planned).extracting(ItemExchangeRequest::getRate)
+                .containsExactly(BigDecimal.ONE, BigDecimal.TEN, new BigDecimal("2"));
+    }
+
+    @Test
+    void existingNewUnitGetsExactBridgeForMultiStepConversion() {
+        List<ItemExchangeRequest> planned = ItemBaseUnitChangePlanner.prepare(item, "BOX", List.of(
+                rule("EA", "EA", "1"), rule("BOX", "PACK", "2"), rule("PACK", "EA", "5")));
+        assertThat(planned).hasSize(4);
+        assertThat(planned.getLast().getFromUnit()).isEqualTo("EA");
+        assertThat(planned.getLast().getToUnit()).isEqualTo("BOX");
+        assertThat(planned.getLast().getRate()).isEqualByComparingTo("0.1");
+        assertThat(planned.getFirst().getLock()).isFalse();
+    }
+
+    @Test
+    void alreadySubmittedNewIdentityRemovesObsoleteUnreferencedIdentity() {
+        List<ItemExchangeRequest> planned = ItemBaseUnitChangePlanner.prepare(item, "BOX", List.of(
+                rule("EA", "EA", "1"), rule("BOX", "BOX", "1")));
+        assertThat(planned).hasSize(1);
+        assertThat(planned.getFirst().getFromUnit()).isEqualTo("BOX");
+    }
+
+    @Test
+    void cannotSilentlyRoundReciprocalOrChooseConflictingPath() {
+        assertThatThrownBy(() -> ItemBaseUnitChangePlanner.prepare(item, "BOX", List.of(
+                rule("EA", "EA", "1"), rule("BOX", "EA", "3"))))
+                .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getCode()).isEqualTo("6523"));
+        assertThatThrownBy(() -> ItemBaseUnitChangePlanner.prepare(item, "BOX", List.of(
+                rule("EA", "EA", "1"), rule("BOX", "EA", "10"),
+                rule("BOX", "PACK", "2"), rule("PACK", "EA", "4"))))
+                .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getCode()).isEqualTo("6519"));
+    }
+
+    private static ItemExchangeRequest rule(String from, String to, String rate) {
+        return ItemExchangeRequest.builder().fromUnit(from).toUnit(to).rate(new BigDecimal(rate))
+                .wholeQuantityOnly(false).lock(from.equals(to)).build();
     }
 
     @Test

@@ -134,7 +134,8 @@ public class SerialPolicySnapshotSupport {
                 context, transactions);
         if (affected != transactions.size()) {
             throw new BusinessException(
-                    ValidationCode.serial_validate_persistence_update_failed);
+                    ValidationCode.serial_validate_policy_snapshot_update_failed,
+                    affected, transactions.size());
         }
     }
 }

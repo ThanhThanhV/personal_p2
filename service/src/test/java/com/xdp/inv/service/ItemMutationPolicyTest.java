@@ -4,6 +4,8 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemUnitUsageRepository;
 import com.xdp.inv.repository.ItemUnitUsageRepository.Source;
 import com.xdp.inv.repository.ItemUnitUsageRepository.Usage;
+import com.xdp.inv.repository.ItemUnitUsageRepository.StockBalance;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
@@ -19,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -43,6 +47,74 @@ class ItemMutationPolicyTest {
     void unchangedNormalizedValuesDoNotQueryUsage() {
         assertThat(policy.checkChanges(context, item, " ea ", "fifo")).isEmpty();
         verifyNoInteractions(repository, po);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3.250000", "-1.000000"})
+    void nonzeroWarehouseStockBlocksDeactivationWithNumericCode(String quantity) {
+        when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of(100L,
+                new StockBalance("WH-01", new BigDecimal(quantity), null, null, null)));
+
+        assertThatThrownBy(() -> policy.validateStatus(context, item, 0))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo(ValidationCode.item_validate_inactive_stock.getCode()));
+        verify(repository).findBlockingStock(10L, Set.of(100L));
+        verifyNoInteractions(po);
+    }
+
+    @Test
+    void lotStockAloneBlocksDeactivationAndBatchReturnsStatusField() {
+        when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of(100L,
+                new StockBalance(null, null, null, "LOT-01", new BigDecimal("2"))));
+        assertThat(policy.checkChangesBatch(context,
+                List.of(new ItemMutationPolicy.Change(item, "EA", "FIFO", 0))).get(100L))
+                .containsOnlyKeys("status");
+        verify(repository, times(1)).findBlockingStock(10L, Set.of(100L));
+        verify(repository, never()).findUsage(any(), anySet(), anySet());
+        verifyNoInteractions(po);
+    }
+
+    @Test
+    void activationAndUnchangedActiveStatusDoNotReadStock() {
+        policy.validateStatus(context, item, 1);
+        policy.validateStatus(context, item, null);
+        verifyNoInteractions(repository, po);
+    }
+
+    @Test
+    void zeroStockAllowsDeactivation() {
+        when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of());
+        policy.validateStatus(context, item, 0);
+        verifyNoInteractions(po);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"0.000000", "1.250000", "-1.000000"})
+    void warehouseHeldQuantityAndLotDetailsAreIncludedForSingleAndBatchValidation(String allocated) {
+        StockBalance balance = new StockBalance("WH-01", new BigDecimal("3.250000"),
+                allocated == null ? null : new BigDecimal(allocated),
+                "LOT-01", new BigDecimal("2.000000"));
+        when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of(100L, balance));
+        try (MockedStatic<MessageContext> messages = mockStatic(MessageContext.class)) {
+            messages.when(() -> MessageContext.getMessage(eq(ValidationCode.item_validate_inactive_stock.getMsg()),
+                    any(Object[].class))).thenAnswer(invocation -> {
+                        assertThat((Object[]) invocation.getArgument(1))
+                                .containsExactly("ITEM-01", "WH-01", "3.250000",
+                                        allocated == null ? "0" : allocated, "LOT-01", "2.000000");
+                        return "stock details";
+                    });
+            assertThat(policy.checkChangesBatch(context,
+                    List.of(new ItemMutationPolicy.Change(item, "EA", "FIFO", 0))).get(100L))
+                    .containsEntry("status", "stock details");
+            assertThatThrownBy(() -> policy.validateStatus(context, item, 0))
+                    .isInstanceOfSatisfying(BusinessException.class, error -> {
+                        assertThat(error.getCode()).isEqualTo("6404");
+                        assertThat(error.getMessage()).isEqualTo("stock details");
+                    });
+        }
+        verify(repository, times(2)).findBlockingStock(10L, Set.of(100L));
+        verifyNoInteractions(po);
     }
 
     @Test

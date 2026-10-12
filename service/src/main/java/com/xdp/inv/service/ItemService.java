@@ -286,6 +286,7 @@ public class ItemService {
         acquireItemMutationLocks(context, identity.getId(), identity.getCode());
         Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
+        itemMutationPolicy.validateStatus(context, item, status);
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
         itemExchangeService.ensureBaseExchange(
@@ -358,22 +359,9 @@ public class ItemService {
 
         Set<Long> finds = new HashSet<>(ids);
 
-        Map<Long, ItemDTO> cached = itemClient.getCacheByIds(context, finds);
-
         Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
         try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), finds)) {
             exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
-        }
-
-        if (ObjectUtils.isNotEmpty(cached)) {
-            enrichItemDTOs(context, cached.values(), exchangeByItemCode);
-
-            results.putAll(cached);
-            finds.removeAll(cached.keySet());
-        }
-
-        if (finds.isEmpty()) {
-            return results;
         }
 
         Map<Long, ItemDTO> miss;
@@ -388,7 +376,6 @@ public class ItemService {
         enrichItemDTOs(context, miss.values(), exchangeByItemCode);
         enrichTagInfo(context, miss);
 
-        itemClient.putCache(context, new ArrayList<>(miss.values()));
         results.putAll(miss);
 
         return results;
@@ -399,7 +386,7 @@ public class ItemService {
         if (ObjectUtils.isEmpty(codes)) {
             return Collections.emptyList();
         }
-        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
+        try (Stream<ItemDTO> stream = itemRepo.findItemDTOByCodes(context.getCompanyId(), codes)) {
             List<ItemDTO> items = stream.toList();
             enrichItemDTOsByCodes(context, items, codes);
             return items;
@@ -411,7 +398,7 @@ public class ItemService {
         if (ObjectUtils.isEmpty(codes)) {
             return Collections.emptyMap();
         }
-        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
+        try (Stream<ItemDTO> stream = itemRepo.findItemDTOByCodes(context.getCompanyId(), codes)) {
             Map<String, ItemDTO> items = stream.collect(Collectors.toMap(
                     ItemDTO::getCode,
                     Function.identity(),
@@ -427,7 +414,7 @@ public class ItemService {
         if (ObjectUtils.isEmpty(ids)) {
             return Collections.emptyList();
         }
-        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+        try (Stream<ItemDTO> stream = itemRepo.findItemDTOByIds(context.getCompanyId(), ids)) {
             List<ItemDTO> items = stream.toList();
             enrichItemDTOsByIds(context, items, ids);
             return items;
@@ -439,7 +426,7 @@ public class ItemService {
         if (ObjectUtils.isEmpty(ids)) {
             return Collections.emptyMap();
         }
-        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+        try (Stream<ItemDTO> stream = itemRepo.findItemDTOByIds(context.getCompanyId(), ids)) {
             Map<Long, ItemDTO> items = stream.collect(Collectors.toMap(
                     ItemDTO::getId,
                     Function.identity(),
@@ -447,6 +434,19 @@ public class ItemService {
             ));
             enrichItemDTOsByIds(context, items.values(), ids);
             return items;
+        }
+    }
+
+    /** Chỉ đọc trạng thái DB; caller có thể gom lỗi vào InfoResponse, không nạp quy đổi/tag. */
+    @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
+    public void validateActiveItems(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) return;
+        try (Stream<ItemDTO> stream = itemRepo.findItemDTOByIds(context.getCompanyId(), ids)) {
+            stream.forEach(item -> {
+                if (Objects.equals(item.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
+                    throw new BusinessException(ValidationCode.item_validate_inactive, item.getCode());
+                }
+            });
         }
     }
 
@@ -476,35 +476,25 @@ public class ItemService {
 
         Set<String> finds = new HashSet<>(codes);
 
-        Map<String, ItemDTO> cached = itemClient.getMapByCodes(context, finds);
-        if (ObjectUtils.isNotEmpty(cached)) {
-            results.addAll(cached.values());
-            finds.removeAll(cached.keySet());
-        }
-
-        if (finds.isEmpty()) {
-            return results;
-        }
-
         Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
         try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), finds)) {
             exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
         }
 
-        List<ItemDTO> miss;
+        Map<Long, ItemDTO> miss;
         try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), finds)) {
-            miss = stream.toList();
+            miss = stream.collect(Collectors.toMap(ItemDTO::getId, Function.identity(),
+                    (existing, replacement) -> existing));
         }
 
         if (miss.isEmpty()) {
             return results;
         }
 
-        enrichItemDTOs(context, miss, exchangeByItemCode);
+        enrichItemDTOs(context, miss.values(), exchangeByItemCode);
+        enrichTagInfo(context, miss);
 
-        itemClient.putCache(context, miss);
-
-        results.addAll(miss);
+        results.addAll(miss.values());
         return results;
     }
 
@@ -550,10 +540,10 @@ public class ItemService {
                 );
             }
 
-            CategoryDTO goodsType = categoryMap.get(dto.getGoodsTypeId());
+            CategoryDTO goodsType = dto.getGoodsTypeId() == null ? null : categoryMap.get(dto.getGoodsTypeId());
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
 
-            CategoryDTO goodsGroup = categoryMap.get(dto.getGoodsGroupId());
+            CategoryDTO goodsGroup = dto.getGoodsGroupId() == null ? null : categoryMap.get(dto.getGoodsGroupId());
             if (goodsGroup != null) {
                 dto.setGoodsGroupCode(goodsGroup.getCode());
                 dto.setAccountId(goodsGroup.getAccountId());
@@ -629,6 +619,9 @@ public class ItemService {
         boolean unitChanged = false;
         BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
         if (item.isPresent()) {
+            if (syncFields.contains("status")) {
+                itemMutationPolicy.validateStatus(context, item.get(), itemSyncRequest.getStatus());
+            }
             if (syncFields.contains("unit")) {
                 itemSyncRequest.setUnit(
                         CodeValidator.validateAndNormalizeUnit(itemSyncRequest.getUnit()));
@@ -1452,7 +1445,8 @@ public class ItemService {
             if (update && existingItem != null) {
                 changes.add(new ItemMutationPolicy.Change(existingItem,
                         error.containsKey("unit") ? null : item.getUnit(),
-                        error.containsKey("pricingMethod") ? null : item.getPricingMethod()));
+                        error.containsKey("pricingMethod") ? null : item.getPricingMethod(),
+                        item.getStatus() == null ? ApplicationConstants.ENTITY_INACTIVE : item.getStatus()));
             }
         }
         // Toàn bộ check DB/PO nằm ngoài loop validate từng dòng.
@@ -1857,6 +1851,8 @@ public class ItemService {
         validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
 
         if (ObjectUtils.isNotEmpty(entity)) {
+            itemMutationPolicy.validateStatus(context, entity,
+                    request.getStatus() == null ? ApplicationConstants.ENTITY_INACTIVE : request.getStatus());
             if (!Objects.equals(entity.getCode(), request.getCode())) {
                 throw new BusinessException(ValidationCode.item_validate_not_change_code);
             }

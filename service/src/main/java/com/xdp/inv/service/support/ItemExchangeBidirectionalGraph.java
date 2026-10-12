@@ -20,7 +20,8 @@ public final class ItemExchangeBidirectionalGraph {
 
     private ItemExchangeBidirectionalGraph(ItemDTO item) {
         serial = Boolean.TRUE.equals(item.getSerialRequired());
-        itemReference = item.getId() == null ? item.getCode() : item.getId();
+        itemReference = item.getCode() != null && !item.getCode().isBlank() ? item.getCode()
+                : Objects.toString(item.getId(), null);
         Set<List<String>> configured = new HashSet<>();
         for (ItemExchangeDTO rule : item.getExchanges()) {
             if (rule == null || !Objects.equals(rule.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) continue;

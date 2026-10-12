@@ -150,19 +150,19 @@ public abstract class TransferCalculationHandler
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
 
-        List<LotTransactionDTO> targetTransactions = lotTransactions.stream()
-                .filter(this::isTargetTransaction)
-                .toList();
-
-        Map<String, LotTransactionDTO> targetTransactionByRefCode = targetTransactions.stream()
-                .collect(Collectors.toMap(
-                        LotTransactionDTO::getRefCode,
-                        Function.identity()
-                ));
-
-        List<LotTransactionDTO> sourceTransactions = lotTransactions.stream()
-                .filter(this::isSourceTransaction)
-                .toList();
+        Map<String, LotTransactionDTO> targetTransactionByRefCode = new HashMap<>();
+        List<LotTransactionDTO> sourceTransactions = new ArrayList<>();
+        for (LotTransactionDTO transaction : lotTransactions) {
+            if (isTargetTransaction(transaction)) {
+                targetTransactionByRefCode.put(transaction.getRefCode(), transaction);
+            } else if (isSourceTransaction(transaction)) {
+                sourceTransactions.add(transaction);
+                LotTransactionTransferDTO target = transaction.getLotTransactionTransferDTO();
+                if (target != null && target.getItemId() != null) itemIds.add(target.getItemId());
+            }
+            if (transaction.getItemId() != null) itemIds.add(transaction.getItemId());
+        }
+        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
 
         // Helper Xu ly Source va Target
         Function<LotTransactionDTO, String> putTransactionToMap = dto -> {
@@ -178,6 +178,12 @@ public abstract class TransferCalculationHandler
         };
 
         for (LotTransactionDTO sourceDTO : sourceTransactions) {
+            ItemDTO item = items.get(sourceDTO.getItemId());
+            if (item != null && Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+                result.setValidate(ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.item_validate_inactive, isThrow, item.getCode()));
+                return;
+            }
             Map<String, Object> unitValidation =
                     validateAndNormalizeCalculationUnit(sourceDTO, validate, isThrow);
             if ("error".equals(unitValidation.get("status"))) {
@@ -189,14 +195,14 @@ public abstract class TransferCalculationHandler
             if (!Objects.equals(sourceDTO.getUnitBase(), sourceDTO.getUnit())) {
                 // Gan cho TransactionDTO
                 BigDecimal baseQuantity = itemExchangeService.convertQuantity(
-                        context, sourceDTO.getItemId(), sourceDTO.getUnit(),
-                        sourceDTO.getUnitBase(), sourceDTO.getQuantity());
+                        sourceDTO.getItemId(), sourceDTO.getUnit(),
+                        sourceDTO.getUnitBase(), sourceDTO.getQuantity(), item);
                 sourceDTO.setUnit(sourceDTO.getUnitBase());
                 sourceDTO.setQuantity(baseQuantity);
             } else if (sourceDTO.getUnitBase() != null && itemExchangeService != null) {
                 itemExchangeService.convertQuantity(
-                        context, sourceDTO.getItemId(), sourceDTO.getUnit(),
-                        sourceDTO.getUnitBase(), sourceDTO.getQuantity());
+                        sourceDTO.getItemId(), sourceDTO.getUnit(),
+                        sourceDTO.getUnitBase(), sourceDTO.getQuantity(), item);
             }
 
             LotTransactionDTO targetDTO = resolveTargetTransaction(sourceDTO, targetTransactionByRefCode);
@@ -206,6 +212,12 @@ public abstract class TransferCalculationHandler
                 continue;
             }
 
+            ItemDTO targetItem = items.get(targetDTO.getItemId());
+            if (targetItem != null && Objects.equals(targetItem.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+                result.setValidate(ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.item_validate_inactive, isThrow, targetItem.getCode()));
+                return;
+            }
             unitValidation = validateAndNormalizeCalculationUnit(targetDTO, validate, isThrow);
             if ("error".equals(unitValidation.get("status"))) {
                 result.setValidate(unitValidation);

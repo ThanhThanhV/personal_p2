@@ -60,7 +60,9 @@ public final class ItemExchangeConversionEngine {
                     ApplicationConstants.ValidationCode.serial_validate_invalid_quantity_integer);
         }
 
-        ConversionPath path = findShortestDirectedPath(itemReference, source, target, exchanges);
+        ConversionPath path = findShortestDirectedPath(
+                item.getCode() != null && !item.getCode().isBlank() ? item.getCode() : Objects.toString(itemReference, null),
+                source, target, exchanges);
         validateWholeQuantity(
                 quantity,
                 Boolean.TRUE.equals(path.firstEdge().getWholeQuantityOnly()),
@@ -132,7 +134,7 @@ public final class ItemExchangeConversionEngine {
             }
             try {
                 ConversionPath path = findShortestDirectedPath(
-                        item.getId() != null ? item.getId() : item.getCode(),
+                        item.getCode() != null && !item.getCode().isBlank() ? item.getCode() : Objects.toString(item.getId(), null),
                         sourceUnit,
                         target,
                         exchanges);
