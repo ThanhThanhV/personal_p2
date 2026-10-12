@@ -120,9 +120,9 @@ class AbstractCalculationHandlerUnitValidationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GR,true", "GR,false", "GI,true", "GI,false",
-            "ADJ-IN,true", "ADJ-IN,false", "TRANSFER,true", "TRANSFER,false"})
-    void inactiveItemBlocksEveryCalculationBeforeStockChangesEvenWithCompleteSnapshot(String type, boolean isThrow) {
+    @org.junit.jupiter.params.provider.MethodSource("inventoryItemCases")
+    void invalidItemBlocksEveryCalculationBeforeStockChangesEvenWithCompleteSnapshot(
+            String type, boolean isThrow, int status, String itemType, String code) {
         AbstractCalculationHandler calculation = switch (type) {
             case "GR" -> new GRCalculationHandler();
             case "GI" -> new GICalculationHandler();
@@ -143,7 +143,7 @@ class AbstractCalculationHandlerUnitValidationTest {
         ReflectionTestUtils.setField(calculation, "itemWarehouseService", warehouses);
         ReflectionTestUtils.setField(calculation, "itemExchangeService", exchanges);
         when(itemService.findMapByIds(context, Set.of(10L))).thenReturn(Map.of(10L,
-                ItemDTO.builder().id(10L).code("ITEM-01").unit("EA").status(0).build()));
+                ItemDTO.builder().id(10L).code("ITEM-01").unit("EA").status(status).itemType(itemType).build()));
         InvTransactionDTO transaction = InvTransactionDTO.builder().id(1L).itemId(10L).itemCode("ITEM-01")
                 .unit("EA").unitBase("EA").quantity(BigDecimal.ONE).baseQuantity(BigDecimal.ONE)
                 .pricingMethod("FIFO").build();
@@ -162,7 +162,7 @@ class AbstractCalculationHandlerUnitValidationTest {
             assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(calculation, "processCalculation",
                     context, header, result, false, true))
                     .isInstanceOfSatisfying(BusinessException.class,
-                            error -> assertThat(error.getCode()).isEqualTo("6403"));
+                            error -> assertThat(error.getCode()).isEqualTo(code));
         } else {
             ReflectionTestUtils.invokeMethod(calculation, "processCalculation", context, header, result, false, false);
             assertThat(result.getValidate().get("status")).isEqualTo("error");
@@ -171,9 +171,19 @@ class AbstractCalculationHandlerUnitValidationTest {
         verifyNoInteractions(warehouses, exchanges);
     }
 
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> inventoryItemCases() {
+        return java.util.stream.Stream.of("GR", "GI", "ADJ-IN", "TRANSFER")
+                .flatMap(type -> java.util.stream.Stream.of(true, false).flatMap(isThrow ->
+                        java.util.stream.Stream.of(
+                                org.junit.jupiter.params.provider.Arguments.of(type, isThrow, 0, "item", "6403"),
+                                org.junit.jupiter.params.provider.Arguments.of(type, isThrow, 1, "service", "6413"),
+                                org.junit.jupiter.params.provider.Arguments.of(type, isThrow, 1, "asset", "6413"))));
+    }
+
     @ParameterizedTest
-    @CsvSource({"false,true", "false,false", "true,true", "true,false"})
-    void inactiveTransferTargetIsLoadedInSameBatchAndBlocksStockChanges(boolean nestedTarget, boolean isThrow) {
+    @org.junit.jupiter.params.provider.MethodSource("transferTargetCases")
+    void invalidTransferTargetIsLoadedInSameBatchAndBlocksStockChanges(
+            boolean nestedTarget, boolean isThrow, int status, String type, String code) {
         TransferV2CalculationHandler calculation = new TransferV2CalculationHandler();
         RequestContext context = RequestContext.of(10L, "test");
         ItemService items = mock(ItemService.class);
@@ -187,7 +197,7 @@ class AbstractCalculationHandlerUnitValidationTest {
         ReflectionTestUtils.setField(calculation, "itemSiteService", sites);
         ReflectionTestUtils.setField(calculation, "lotService", lots);
         ItemDTO sourceItem = ItemDTO.builder().id(10L).code("SOURCE-ITEM").unit("EA").status(1).build();
-        ItemDTO targetItem = ItemDTO.builder().id(20L).code("TARGET-ITEM").unit("EA").status(0).build();
+        ItemDTO targetItem = ItemDTO.builder().id(20L).code("TARGET-ITEM").unit("EA").status(status).itemType(type).build();
         when(items.findMapByIds(context, Set.of(10L))).thenReturn(Map.of(10L, sourceItem));
         when(items.findMapByIds(context, Set.of(10L, 20L))).thenReturn(Map.of(10L, sourceItem, 20L, targetItem));
         LotTransactionDTO source = LotTransactionDTO.builder().id(1L).itemId(10L)
@@ -208,16 +218,25 @@ class AbstractCalculationHandlerUnitValidationTest {
             assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(calculation, "processCalculation",
                     context, header, result, nestedTarget, true))
                     .isInstanceOfSatisfying(BusinessException.class,
-                            error -> assertThat(error.getCode()).isEqualTo("6403"));
+                            error -> assertThat(error.getCode()).isEqualTo(code));
         } else {
             ReflectionTestUtils.invokeMethod(calculation, "processCalculation", context, header, result, nestedTarget, false);
             assertThat(result.getValidate().get("status")).isEqualTo("error");
             assertThat(result.getValidate().get("messages")).asList()
-                    .contains(MessageContext.getMessage("item.validate.inactive", new Object[]{"TARGET-ITEM"}));
+                    .contains(MessageContext.getMessage(status == 0 ? "item.validate.inactive"
+                            : "item.validate.non_inventory_type", new Object[]{"TARGET-ITEM"}));
         }
         verify(items).findMapByIds(context, Set.of(10L, 20L));
         verifyNoMoreInteractions(items);
         verifyNoInteractions(warehouses, sites, lots);
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> transferTargetCases() {
+        return java.util.stream.Stream.of(true, false).flatMap(nested ->
+                java.util.stream.Stream.of(true, false).flatMap(isThrow -> java.util.stream.Stream.of(
+                        org.junit.jupiter.params.provider.Arguments.of(nested, isThrow, 0, "item", "6403"),
+                        org.junit.jupiter.params.provider.Arguments.of(nested, isThrow, 1, "service", "6413"),
+                        org.junit.jupiter.params.provider.Arguments.of(nested, isThrow, 1, "asset", "6413"))));
     }
 
     private static class ExposedCalculationHandler extends AbstractCalculationHandler {

@@ -572,6 +572,58 @@ class AdjustAuditTransactionBusinessTest {
         verify(transactions).findAuditAdjustmentUsage(eq(137L), anyCollection(), eq(90L));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"service", "asset"})
+    void serviceVaAssetBiChanKhiLuuGuiDuyetVaDuyetDieuChinhKiemKe(String type) {
+        when(exchanges.getItemMapWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
+                ItemDTO.builder().id(1L).code("ITEM").unit("KG").status(1).itemType(type).build()));
+        InvRequest input = request(List.of(row(11L, "AUDIT-10", 1)));
+        assertThat(business.prepare(context, input, null)).containsKey(-1L);
+        InvTransaction saved = InvTransaction.builder().id(100L).refType("AUDIT").refId(11L)
+                .refHeaderCode("AUDIT-10").itemId(1L).lotId(4L).siteId(2L).warehouseId(3L)
+                .quantity(BigDecimal.ONE).unit("KG").unitCost(new BigDecimal("9500"))
+                .totalAmount(new BigDecimal("9500")).debit("EXP").credit("INV").status(5).build();
+        when(transactions.findByCompanyIdAndInvHeaderId(137L, 90L)).thenAnswer(call -> List.of(saved).stream());
+        for (int status : List.of(5, 2)) {
+            assertThatThrownBy(() -> business.validatePersisted(context, InvHeader.builder().id(90L)
+                    .type("AUDIT").transaction("ADJ-OUT").status(status).build()))
+                    .isInstanceOfSatisfying(BusinessException.class, error ->
+                            assertThat(error.getCode()).isEqualTo("6413"));
+        }
+        verify(exchanges, times(3)).getItemMapWithExchanges(eq(context), anySet());
+        verify(exchanges, never()).convertQuantity(anyLong(), any(), any(), any(), any(ItemDTO.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"service", "asset"})
+    void loiLoaiHangDungMaTuDtoKhiMapEntityThieuItem(String type) {
+        when(items.findByCompanyIdAndIds(eq(137L), anySet())).thenAnswer(call -> java.util.stream.Stream.empty());
+        when(exchanges.getItemMapWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
+                ItemDTO.builder().id(1L).code("ITEM").unit("KG").status(1).itemType(type).build()));
+
+        InvRequest input = request(List.of(row(11L, "AUDIT-10", 1)));
+        input.getItem().setShowError(false);
+        var bundle = ResourceBundle.getBundle("language/message_vi");
+        String expected = MessageFormat.format(bundle.getString(
+                ApplicationConstants.ValidationCode.item_validate_non_inventory_type.getMsg()), "ITEM");
+        try (var messages = mockStatic(MessageContext.class)) {
+            messages.when(() -> MessageContext.getMessage(anyString(), any(Object[].class)))
+                    .thenAnswer(call -> MessageFormat.format(bundle.getString(call.getArgument(0)),
+                            (Object[]) call.getArgument(1)));
+            assertThatThrownBy(() -> business.prepare(context, input, null))
+                    .isInstanceOfSatisfying(BusinessException.class, error -> {
+                        assertThat(error.getCode()).isEqualTo("6413");
+                        assertThat(error.getMessage()).isEqualTo(expected);
+                    });
+            input.getItem().setShowError(true);
+            assertThat(business.prepare(context, input, null).get(-1L)).singleElement().satisfies(message -> {
+                assertThat(message.getField()).isEqualTo("item");
+                assertThat(message.getMessage()).isEqualTo(expected);
+            });
+        }
+        verify(exchanges, times(2)).getItemMapWithExchanges(eq(context), eq(Set.of(1L)));
+    }
+
     private InvRequest request(List<InvTransactionDTO> rows) {
         return InvRequest.builder().header(InvHeaderDTO.builder().type("AUDIT").transType("ADJ-OUT")
                 .transCode("IN008").build()).item(TransactionRequest.<InvTransactionDTO>builder()

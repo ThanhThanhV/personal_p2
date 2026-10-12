@@ -81,10 +81,11 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         ItemDTO item = ValidateUtils.resolveByCodeThenId(
                 record.getItemCode(), record.getItemId(),
                 refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
-        if (item != null && java.util.Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+        ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
+        if (itemError != null) {
             handleInfoMessages(showError, infoMessages,
                     record.getCheckId() != null ? record.getCheckId() : record.getId(), "item",
-                    ApplicationConstants.ValidationCode.item_validate_inactive, item.getCode());
+                    itemError, item.getCode());
             return false;
         }
         if (item == null || item.getUnit() == null || record.getQuantity() == null

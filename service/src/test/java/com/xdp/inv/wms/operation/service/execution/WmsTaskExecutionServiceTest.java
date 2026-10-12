@@ -90,8 +90,11 @@ class WmsTaskExecutionServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PUT_AWAY", "PICKING", "TRANSFER"})
-    void inactiveItemStopsExecutionBeforeHandlerOrStockChanges(String type) {
+    @org.junit.jupiter.params.provider.CsvSource({
+            "PUT_AWAY,0,item,6403", "PICKING,0,item,6403", "TRANSFER,0,item,6403",
+            "PUT_AWAY,1,service,6413", "PICKING,1,service,6413", "TRANSFER,1,service,6413",
+            "PUT_AWAY,1,asset,6413", "PICKING,1,asset,6413", "TRANSFER,1,asset,6413"})
+    void invalidItemStopsExecutionBeforeHandlerOrStockChanges(String type, int status, String itemType, String code) {
         var context = RequestContext.of(137L, "tester");
         var taskRepo = mock(WmsTaskRepo.class);
         var lineRepo = mock(WmsTaskLineRepo.class);
@@ -102,7 +105,7 @@ class WmsTaskExecutionServiceTest {
         ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
         doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(6L));
         when(itemRepo.findItemDTOByIds(137L, Set.of(6L))).thenAnswer(call ->
-                Stream.of(ItemDTO.builder().id(6L).code("ITEM-6").status(0).build()));
+                Stream.of(ItemDTO.builder().id(6L).code("ITEM-6").status(status).itemType(itemType).build()));
         var config = new TenantWmsConfig();
         config.setEnableWarehouseLogistics(true);
         when(configService.getWmsConfig(context)).thenReturn(config);
@@ -120,7 +123,7 @@ class WmsTaskExecutionServiceTest {
 
         var error = assertThrows(BusinessException.class,
                 () -> executionService.execute(context, 20L, executions));
-        assertEquals("6403", error.getCode());
+        assertEquals(code, error.getCode());
         verify(handler, never()).validate(
                 any(), any(),
                 any(), any());

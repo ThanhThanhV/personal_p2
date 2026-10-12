@@ -5,7 +5,6 @@ package com.xdp.inv.dto.md;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -53,8 +52,7 @@ public class ItemSyncRequest {
     String createBy;
     @Schema(description = "Người cập nhật bản ghi")
     String updateBy;
-    @Builder.Default
-    String pricingMethod = ApplicationConstants.PricingMethod.LIFO.name();
+    String pricingMethod;
     @Builder.Default
     @Schema(description = "Cờ quản lý lô hiện hữu dùng cho điều chuyển; độc lập với useManualLot")
     Boolean lotManaged = false;

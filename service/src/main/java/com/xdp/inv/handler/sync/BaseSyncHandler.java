@@ -11,6 +11,7 @@ import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.request.service.WmsRequestService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
@@ -230,8 +231,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
             if (item == null || item.getUnit() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
-            if (Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_inactive, item.getCode());
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
+            if (itemError != null) {
+                throw new BusinessException(itemError, item.getCode());
             }
             String itemBaseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
             if (transaction.getUnitBase() != null

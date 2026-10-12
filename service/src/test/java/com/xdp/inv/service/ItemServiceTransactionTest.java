@@ -174,6 +174,135 @@ class ItemServiceTransactionTest {
                 eq(ItemExchangeHistorySource.UI_API));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"service,", "asset,", "service,'   '", "asset,'   '"})
+    void categoryServiceOrAssetAllowsApiCreateWithoutPricingAndKeepsTypeInResponse(String type, String pricing) {
+        RequestContext context = RequestContext.of(10L, "api-user");
+        ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Item").unit("EA")
+                .goodsTypeId(1L).goodsGroupId(2L).itemType("item").pricingMethod(pricing).build();
+        when(categoryService.getByIds(context, Set.of(1L, 2L))).thenReturn(List.of(
+                CategoryDTO.builder().id(1L).itemType(type).build(),
+                CategoryDTO.builder().id(2L).code("GROUP").build()));
+        when(itemRepo.save(any(Item.class))).thenAnswer(call -> call.getArgument(0));
+
+        Item item = service.create(context, request);
+        assertThat(item.getPricingMethod()).isNullOrEmpty();
+        assertThat(request.getItemType()).isEqualTo(type);
+        commitRegisteredSynchronizations();
+        verify(itemClient).putCache(eq(context), argThat((List<ItemDTO> dtos) ->
+                dtos.size() == 1 && type.equals(dtos.getFirst().getItemType())));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"item", "raw_material", "semi_finished", "finished_goods", "tools_equipment"})
+    void otherCategoryTypesRequirePricingEvenWhenPayloadClaimsService(String type) {
+        RequestContext context = RequestContext.of(10L, "api-user");
+        ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Item").unit("EA")
+                .goodsTypeId(1L).itemType("service").build();
+        when(categoryService.getByIds(context, Set.of(1L))).thenReturn(List.of(
+                CategoryDTO.builder().id(1L).itemType(type).build()));
+        assertThatThrownBy(() -> service.create(context, request))
+                .isInstanceOfSatisfying(BusinessException.class, error ->
+                        assertThat(error.getCode()).isEqualTo("6208"));
+        verify(itemRepo, never()).save(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"service", "asset"})
+    void importResolvesCategoryTypeBeforeCheckingOptionalPricing(String type) {
+        ItemRequest request = ItemRequest.builder().id(100L).code("ITEM-01").name("Item").unit("EA")
+                .goodsTypeId(1L).goodsGroupId(2L).itemType("item").build();
+        Map<Long, Object> errors = service.validateItems(RequestContext.of(10L, "import"), false, false,
+                List.of(request), Map.of(), Map.of(
+                        1L, CategoryDTO.builder().id(1L).itemType(type).build(),
+                        2L, CategoryDTO.builder().id(2L).build()), Map.of(), Map.of("EA", mock(UnitInfo.class)));
+        assertThat(errors).isEmpty();
+        assertThat(request.getItemType()).isEqualTo(type);
+        assertThat(request.getPricingMethod()).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"service", "asset"})
+    void mdCreateAllowsCategoryServiceOrAssetWithoutPricing(String type) {
+        RequestContext context = RequestContext.of(10L, "md-sync");
+        ItemSyncRequest request = newItemRequest();
+        request.setGoodsTypeId(1L);
+        request.setPricingMethod(null);
+        when(categoryService.getByIds(context, Set.of(1L))).thenReturn(List.of(
+                CategoryDTO.builder().id(1L).itemType(type).build()));
+        when(itemRepo.save(any(Item.class))).thenAnswer(call -> call.getArgument(0));
+        service.syncMdItem(context, request, Set.of("code", "name", "unit", "goodsTypeId", "status"));
+        verify(itemRepo).save(argThat(item -> item.getPricingMethod() == null));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"service,", "asset,", "service,'   '", "asset,'   '"})
+    void mdCanClearSpecialTypePricingWithoutUsage(String type, String pricing) {
+        RequestContext context = RequestContext.of(10L, "md-sync");
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA")
+                .goodsTypeId(1L).pricingMethod("FIFO").build();
+        ItemSyncRequest request = ItemSyncRequest.builder().code("ITEM-01").pricingMethod(pricing).build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(categoryService.getByIds(context, Set.of(1L))).thenReturn(List.of(
+                CategoryDTO.builder().id(1L).itemType(type).build()));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        ItemUnitUsageRepository usage = mock(ItemUnitUsageRepository.class);
+        com.xdp.inv.service.external.PoItemUsageClient po = mock(com.xdp.inv.service.external.PoItemUsageClient.class);
+        when(usage.findUsage(10L, Set.of(100L), Set.of())).thenReturn(Map.of(100L,
+                new ItemUnitUsageRepository.Usage(null, null, List.of())));
+        ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po));
+
+        service.syncMdItem(context, request, Set.of("pricingMethod"));
+
+        assertThat(existing.getPricingMethod()).isEmpty();
+        assertThat(existing.getGoodsTypeId()).isEqualTo(1L);
+        verify(usage, times(1)).findUsage(10L, Set.of(100L), Set.of());
+        verifyNoInteractions(po);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"service,1", "service,2", "service,5", "asset,1", "asset,2", "asset,5"})
+    void mdCannotClearSpecialTypePricingWhenInventoryUsageExists(String type, int status) {
+        RequestContext context = RequestContext.of(10L, "md-sync");
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA")
+                .goodsTypeId(1L).pricingMethod("FIFO").build();
+        ItemSyncRequest request = ItemSyncRequest.builder().code("ITEM-01").pricingMethod(null).build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(categoryService.getByIds(context, Set.of(1L))).thenReturn(List.of(
+                CategoryDTO.builder().id(1L).itemType(type).build()));
+        ItemUnitUsageRepository usage = mock(ItemUnitUsageRepository.class);
+        com.xdp.inv.service.external.PoItemUsageClient po = mock(com.xdp.inv.service.external.PoItemUsageClient.class);
+        when(usage.findUsage(10L, Set.of(100L), Set.of())).thenReturn(Map.of(100L,
+                new ItemUnitUsageRepository.Usage("GR-001", status, List.of())));
+        ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po));
+
+        assertThatThrownBy(() -> service.syncMdItem(context, request, Set.of("pricingMethod")))
+                .isInstanceOfSatisfying(BusinessException.class, error ->
+                        assertThat(error.getCode()).isEqualTo("6411"));
+        assertThat(existing.getPricingMethod()).isEqualTo("FIFO");
+        verify(itemRepo, never()).save(any(Item.class));
+        verifyNoInteractions(po);
+    }
+
+    @Test
+    void mdChangingToInventoryCategoryRequiresEffectivePricingBeforeUpdatingEntity() {
+        RequestContext context = RequestContext.of(10L, "md-sync");
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA")
+                .goodsTypeId(1L).pricingMethod(null).build();
+        ItemSyncRequest request = ItemSyncRequest.builder().code("ITEM-01").goodsTypeId(2L).build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(categoryService.getByIds(context, Set.of(2L))).thenReturn(List.of(
+                CategoryDTO.builder().id(2L).itemType("item").build()));
+
+        assertThatThrownBy(() -> service.syncMdItem(context, request, Set.of("goodsTypeId")))
+                .isInstanceOfSatisfying(BusinessException.class, error ->
+                        assertThat(error.getCode()).isEqualTo("6208"));
+        assertThat(existing.getGoodsTypeId()).isEqualTo(1L);
+        assertThat(existing.getPricingMethod()).isNull();
+        verify(itemRepo, never()).save(any(Item.class));
+        verifyNoInteractions(itemMutationPolicy);
+    }
+
     @Test
     void apiCreateForSerialDoesNotSilentlyCorrectExplicitDecimalPolicy() {
         ItemExchangeRequest box = ItemExchangeRequest.builder()
@@ -1074,6 +1203,7 @@ class ItemServiceTransactionTest {
                 .code("ITEM-01")
                 .name("Item")
                 .unit("EA")
+                .pricingMethod("LIFO")
                 .status(1)
                 .build();
     }

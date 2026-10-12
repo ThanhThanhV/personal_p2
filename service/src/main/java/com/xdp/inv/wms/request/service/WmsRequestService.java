@@ -469,11 +469,15 @@ public class WmsRequestService {
         try {
             itemService.validateActiveItems(context, retainedItemIds);
         } catch (BusinessException error) {
-            if (showError || !ApplicationConstants.ValidationCode.item_validate_inactive.getCode().equals(error.getCode())) {
+            ApplicationConstants.ValidationCode itemError =
+                    ApplicationConstants.ValidationCode.item_validate_non_inventory_type.getCode().equals(error.getCode())
+                            ? ApplicationConstants.ValidationCode.item_validate_non_inventory_type
+                            : ApplicationConstants.ValidationCode.item_validate_inactive;
+            if (showError || !itemError.getCode().equals(error.getCode())) {
                 throw error;
             }
             handleInfoMessages(true, infoMessages, 0L, "itemCode",
-                    ApplicationConstants.ValidationCode.item_validate_inactive, error.getArgs());
+                    itemError, error.getArgs());
             return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
         }
 

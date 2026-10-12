@@ -77,6 +77,15 @@ class InvHeaderSubmissionItemStatusTest {
             beans.when(() -> StaticContextAccessor.getBean(InvAccountingRepo.class)).thenReturn(accounts);
             assertThatCode(() -> ReflectionTestUtils.invokeMethod(service, "validateTransaction", context, header))
                     .doesNotThrowAnyException();
+            for (String itemType : List.of("service", "asset")) {
+                when(itemRepo.findItemDTOByIds(137L, Set.of(20L))).thenAnswer(call -> Stream.of(
+                        ItemDTO.builder().id(20L).code("TPS-000389").status(1).itemType(itemType).build()));
+                assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "validateTransaction", context, header))
+                        .isInstanceOfSatisfying(BusinessException.class, error -> {
+                            assertThat(error.getCode()).isEqualTo("6413");
+                            assertThat(error.getArgs()).containsExactly("TPS-000389");
+                        });
+            }
             when(itemRepo.findItemDTOByIds(137L, Set.of(20L))).thenAnswer(call -> Stream.of(
                     ItemDTO.builder().id(20L).code("TPS-000389").status(0).build()));
             assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "validateTransaction", context, header))
@@ -85,7 +94,7 @@ class InvHeaderSubmissionItemStatusTest {
                         assertThat(error.getArgs()).containsExactly("TPS-000389");
                     });
         }
-        verify(itemRepo, times(2)).findItemDTOByIds(137L, Set.of(20L));
+        verify(itemRepo, times(4)).findItemDTOByIds(137L, Set.of(20L));
         verifyNoMoreInteractions(itemRepo);
     }
 

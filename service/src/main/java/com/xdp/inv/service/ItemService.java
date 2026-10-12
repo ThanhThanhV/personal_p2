@@ -133,18 +133,15 @@ public class ItemService {
         // Send event notification
         ItemDTO itemDTO = savedItem.toItemDto();
 
-        // Gan du lieu cho DTO
-        itemDTO.setItemType(request.getItemType());
+        if (request.getExchanges() != null) {
+            List<ItemExchange> exchanges = createExchange(context, item, request.getExchanges());
+            itemDTO = savedItem.toItemDto(exchanges);
+        }
         itemDTO.setItemType(request.getItemType());
         itemDTO.setGoodsGroupCode(request.getGoodsGroupCode());
         itemDTO.setAccountId(request.getAccountId());
         itemDTO.setRevenueAccount(request.getRevenueAccount());
         itemDTO.setCogsAccount(request.getCogsAccount());
-
-        if (request.getExchanges() != null) {
-            List<ItemExchange> exchanges = createExchange(context, item, request.getExchanges());
-            itemDTO = savedItem.toItemDto(exchanges);
-        }
 
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         ItemDTO cacheItem = itemDTO;
@@ -437,14 +434,15 @@ public class ItemService {
         }
     }
 
-    /** Chỉ đọc trạng thái DB; caller có thể gom lỗi vào InfoResponse, không nạp quy đổi/tag. */
+    /** Đọc trạng thái và loại Item từ DB; không nạp quy đổi/tag. */
     @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
     public void validateActiveItems(RequestContext context, Set<Long> ids) {
         if (ObjectUtils.isEmpty(ids)) return;
         try (Stream<ItemDTO> stream = itemRepo.findItemDTOByIds(context.getCompanyId(), ids)) {
             stream.forEach(item -> {
-                if (Objects.equals(item.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
-                    throw new BusinessException(ValidationCode.item_validate_inactive, item.getCode());
+                ValidationCode error = com.xdp.inv.utils.ValidateUtils.inventoryItemError(item);
+                if (error != null) {
+                    throw new BusinessException(error, item.getCode());
                 }
             });
         }
@@ -628,20 +626,28 @@ public class ItemService {
                 unitChanged = !Objects.equals(CodeValidator.normalizeUnit(item.get().getUnit()),
                         itemSyncRequest.getUnit());
             }
-            if (syncFields.contains("pricingMethod")) {
-                itemSyncRequest.setPricingMethod(
-                        CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
-                );
-            }
-            itemMutationPolicy.validateChanges(context, item.get(),
-                    syncFields.contains("unit") ? itemSyncRequest.getUnit() : null,
-                    syncFields.contains("pricingMethod") ? itemSyncRequest.getPricingMethod() : null);
-            if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
-                validateCategories(context, itemSyncRequest);
+            if (syncFields.contains("pricingMethod") || syncFields.contains("goodsTypeId")
+                    || syncFields.contains("goodsGroupId")) {
+                if (!syncFields.contains("goodsTypeId")) {
+                    itemSyncRequest.setGoodsTypeId(item.get().getGoodsTypeId());
+                }
+                String itemType = validateCategories(context, itemSyncRequest);
+                String pricingMethod = syncFields.contains("pricingMethod")
+                        ? itemSyncRequest.getPricingMethod() : item.get().getPricingMethod();
+                if (!ApplicationConstants.ItemType.isNonInventory(itemType) && StringUtils.isBlank(pricingMethod)) {
+                    throw new BusinessException(ValidationCode.item_validate_required_pricing_method);
+                }
+                if (syncFields.contains("pricingMethod")) {
+                    itemSyncRequest.setPricingMethod(StringUtils.isBlank(pricingMethod) ? ""
+                            : CodeValidator.validateAndNormalizePricingMethod(pricingMethod));
+                }
                 if (syncFields.contains("goodsTypeId")) {
                     syncFields.add("stock");
                 }
             }
+            itemMutationPolicy.validateChanges(context, item.get(),
+                    syncFields.contains("unit") ? itemSyncRequest.getUnit() : null,
+                    syncFields.contains("pricingMethod") ? itemSyncRequest.getPricingMethod() : null);
             // MD sync có thể gửi patch từng trường. Giá không được gửi thì giữ cấu hình hiện tại,
             // nhưng giá sau khi merge vẫn phải hợp lệ đối với STANDARD_COST.
             String resolvedPricingMethod = syncFields.contains("pricingMethod")
@@ -660,8 +666,8 @@ public class ItemService {
             }
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
-            validateCategories(context, itemSyncRequest);
-            validateSyncCreate(context, itemSyncRequest);
+            String itemType = validateCategories(context, itemSyncRequest);
+            validateSyncCreate(context, itemSyncRequest, itemType);
             if (itemSyncRequest.getId() == null) {
                 itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
             }
@@ -750,7 +756,7 @@ public class ItemService {
                 lockKeys.stream().distinct().sorted().toList());
     }
 
-    private void validateSyncCreate(RequestContext context, ItemSyncRequest request) {
+    private void validateSyncCreate(RequestContext context, ItemSyncRequest request, String itemType) {
         if (StringUtils.isBlank(request.getCode())) {
             throw new BusinessException(ValidationCode.item_code_required);
         }
@@ -762,9 +768,12 @@ public class ItemService {
         }
         request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
         validateKnownUnit(context, request.getUnit());
-        request.setPricingMethod(
-                CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
-        );
+        if (!ApplicationConstants.ItemType.isNonInventory(itemType) && StringUtils.isBlank(request.getPricingMethod())) {
+            throw new BusinessException(ValidationCode.item_validate_required_pricing_method);
+        }
+        if (!StringUtils.isBlank(request.getPricingMethod())) {
+            request.setPricingMethod(CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod()));
+        }
         validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
         validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
     }
@@ -1539,14 +1548,27 @@ public class ItemService {
         validateOptionalCategory(error, item.getGoodsPropertyId(),
                 "goodsProperty", ValidationCode.item_validate_not_found_property,
                 categoryMap);
+        CategoryDTO goodsType = item.getGoodsTypeId() == null ? null : categoryMap.get(item.getGoodsTypeId());
+        // Loai hang lay tu danh muc, khong tin itemType gui tu client/import.
+        item.setItemType(goodsType == null ? null : goodsType.getItemType());
     }
 
     private void validateBusiness(ItemRequest item, Map<String, Object> error) {
-        String pricingMethodMessage = CodeValidator.checkValidatePricingMethod(item.getPricingMethod());
+        String pricingMethodMessage = null;
+        if (StringUtils.isBlank(item.getPricingMethod())) {
+            if (!ApplicationConstants.ItemType.isNonInventory(item.getItemType())) {
+                pricingMethodMessage = getMessage(ValidationCode.item_validate_required_pricing_method);
+            }
+        } else {
+            pricingMethodMessage = CodeValidator.checkValidatePricingMethod(item.getPricingMethod());
+        }
         if (pricingMethodMessage != null) {
             error.put("pricingMethod", pricingMethodMessage);
         } else {
-            item.setPricingMethod(CodeValidator.normalizePricingMethod(item.getPricingMethod()));
+            // Giu blank de usage guard nhan ra yeu cau xoa phuong phap hien co.
+            if (!StringUtils.isBlank(item.getPricingMethod())) {
+                item.setPricingMethod(CodeValidator.normalizePricingMethod(item.getPricingMethod()));
+            }
         }
 
         if (ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
@@ -1874,7 +1896,7 @@ public class ItemService {
     }
 
     private void validateBase(ItemRequest request) {
-        boolean isAsset = Set.of("asset", "service").contains(request.getItemType());
+        boolean isAsset = ApplicationConstants.ItemType.isNonInventory(request.getItemType());
 
         String name = request.getName();
         if (StringUtils.isEmpty(name)) {
@@ -1907,11 +1929,12 @@ public class ItemService {
                     && (request.getMinOnHand() > request.getMaxOnHand())) {
                 throw new BusinessException(ValidationCode.item_validate_equals_min_max_on_hand);
             }
-            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod())
-                    .orElse(ApplicationConstants.PricingMethod.FIFO.name()));
         }
 
-        if (!isAsset || request.getPricingMethod() != null) {
+        if (!isAsset && StringUtils.isBlank(request.getPricingMethod())) {
+            throw new BusinessException(ValidationCode.item_validate_required_pricing_method);
+        }
+        if (!StringUtils.isBlank(request.getPricingMethod())) {
             request.setPricingMethod(
                     CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
             );
@@ -1919,6 +1942,7 @@ public class ItemService {
     }
 
     private void validateCategories(RequestContext context, ItemRequest request) {
+        request.setItemType(null);
         // Validate that referenced categories exist and are active
         Set<Long> categoryIds = Stream.of(
                 request.getGoodsTypeId(),
@@ -1955,21 +1979,22 @@ public class ItemService {
         }
     }
 
-    public void validateCategories(RequestContext context, ItemSyncRequest request) {
+    public String validateCategories(RequestContext context, ItemSyncRequest request) {
         // Validate that referenced categories exist and are active
         Set<Long> categoryIds = Stream.of(
                 request.getGoodsTypeId(),
                 request.getGoodsGroupId()
         ).filter(Objects::nonNull).collect(Collectors.toSet());
 
+        String itemType = null;
         if (!categoryIds.isEmpty()) {
             List<CategoryDTO> categories = categoryService.getByIds(context, categoryIds);
             Map<Long, CategoryDTO> found = categories.stream().collect(Collectors.toMap(CategoryDTO::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
                 CategoryDTO category = found.get(request.getGoodsTypeId());
+                itemType = category.getItemType();
                 Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
-                        ? new JsonObject(category.getProps()).getBoolean("stock", false)
-                        : false;
+                        ? new JsonObject(category.getProps()).getBoolean("stock", false) : false;
                 request.setStock(stock);
             }
             categoryIds.removeAll(found.keySet());
@@ -1978,6 +2003,7 @@ public class ItemService {
                 throw new BusinessException(ValidationCode.category_type_required);
             }
         }
+        return itemType;
     }
 
     private void checkCodeExists(RequestContext context, ItemRequest request) {

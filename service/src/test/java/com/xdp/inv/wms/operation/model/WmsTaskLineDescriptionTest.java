@@ -1,6 +1,5 @@
 package com.xdp.inv.wms.operation.model;
 
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
@@ -33,7 +32,7 @@ class WmsTaskLineDescriptionTest {
                 RequestContext.of(1L, "tester"),
                 90L,
                 request,
-                Item.builder().id(50L).build(),
+                ItemDTO.builder().id(50L).build(),
                 null,
                 null,
                 null
@@ -56,7 +55,7 @@ class WmsTaskLineDescriptionTest {
                 RequestContext.of(1L, "tester"),
                 90L,
                 request,
-                Item.builder().id(50L).build(),
+                ItemDTO.builder().id(50L).build(),
                 null,
                 null,
                 null
@@ -79,7 +78,7 @@ class WmsTaskLineDescriptionTest {
                 .refId(40L)
                 .description("Lấy đúng handling unit đã chỉ định")
                 .build();
-        Item item = Item.builder().id(50L).build();
+        ItemDTO item = ItemDTO.builder().id(50L).build();
         LotMaster lot = LotMaster.builder().id(60L).code("LOT-001").build();
         WarehouseLocation from = WarehouseLocation.builder()
                 .id(70L)

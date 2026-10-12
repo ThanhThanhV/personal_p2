@@ -113,12 +113,14 @@ class AbstractImportHandlerUnitValidationTest {
         verify(facade).createForImport(context, transfer);
     }
 
-    @Test
-    void inactiveItemProducesItemErrorAndStopsBeforeSnapshotMutation() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item", "1,service", "1,asset"})
+    void invalidInventoryItemProducesItemErrorAndStopsBeforeSnapshotMutation(int status, String type) {
         ExposedImportHandler handler = new ExposedImportHandler();
         InvTransactionDTO row = validRow("KG");
         RefTransactionResponse refs = references();
-        refs.getItemDTOMap().get("ITEM01").setStatus(ApplicationConstants.ENTITY_INACTIVE);
+        refs.getItemDTOMap().get("ITEM01").setStatus(status);
+        refs.getItemDTOMap().get("ITEM01").setItemType(type);
         ImportErrors errors = new ImportErrors();
 
         handler.validate(row, refs, errors);

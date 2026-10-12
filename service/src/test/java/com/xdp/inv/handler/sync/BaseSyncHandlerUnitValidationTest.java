@@ -112,15 +112,17 @@ class BaseSyncHandlerUnitValidationTest {
         verify(fixture.exchangeService(), never()).getItemMapWithExchanges(any(), anySet());
     }
 
-    @Test
-    void inactiveItemIsRejectedBeforeConversionAndSnapshotMutation() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
+    void invalidInventoryItemIsRejectedBeforeConversionAndSnapshotMutation(int status, String type, String code) {
         SyncFixture fixture = fixture();
-        fixture.item().setStatus(ApplicationConstants.ENTITY_INACTIVE);
+        fixture.item().setStatus(status);
+        fixture.item().setItemType(type);
         InvTransactionDTO row = transaction("BOX", null, null);
 
         assertThatThrownBy(() -> handler.validateTransactions(fixture.context(), List.of(row)))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        error -> assertThat(error.getCode()).matches("\\d+"));
+                        error -> assertThat(error.getCode()).isEqualTo(code));
         assertThat(row.getUnitBase()).isNull();
         assertThat(row.getBaseQuantity()).isNull();
         verify(fixture.exchangeService(), never()).convertQuantity(

@@ -148,8 +148,11 @@ class WmsTaskServicePickingTest {
     private RequestContext context;
 
     @ParameterizedTest
-    @ValueSource(strings = {"PUT_AWAY", "PICKING", "TRANSFER"})
-    void inactiveItemsBlockTaskSubmissionAndApprovalBeforeSourceOrStockChanges(String type) {
+    @org.junit.jupiter.params.provider.CsvSource({
+            "PUT_AWAY,0,item,6403", "PICKING,0,item,6403", "TRANSFER,0,item,6403",
+            "PUT_AWAY,1,service,6413", "PICKING,1,service,6413", "TRANSFER,1,service,6413",
+            "PUT_AWAY,1,asset,6413", "PICKING,1,asset,6413", "TRANSFER,1,asset,6413"})
+    void invalidItemsBlockTaskSubmissionAndApprovalBeforeSourceOrStockChanges(String type, int status, String itemType, String code) {
         WmsTask task = WmsTask.builder().id(20L).companyId(1L).taskType(type)
                 .status(ApplicationConstants.STATUS_NEW).state(ApplicationConstants.WmsTaskState.NEW.getCode()).build();
         when(taskRepo.findFirstByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(task));
@@ -159,15 +162,15 @@ class WmsTaskServicePickingTest {
         ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
         doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(6L));
         when(itemRepo.findItemDTOByIds(1L, Set.of(6L))).thenAnswer(call -> Stream.of(
-                ItemDTO.builder().id(6L).code("ITEM-01").status(0).build()));
+                ItemDTO.builder().id(6L).code("ITEM-01").status(status).itemType(itemType).build()));
 
         BusinessException submitError = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
                 service, "startRequestLocked", context, 20L));
-        assertEquals("6403", submitError.getCode());
+        assertEquals(code, submitError.getCode());
         task.setStatus(ApplicationConstants.STATUS_PENDING);
         BusinessException approvalError = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
                 service, "approveAndAutoExecutePlannedTask", context, 20L));
-        assertEquals("6403", approvalError.getCode());
+        assertEquals(code, approvalError.getCode());
         assertEquals(ApplicationConstants.STATUS_PENDING, task.getStatus());
         verify(itemRepo, times(2)).findItemDTOByIds(1L, Set.of(6L));
         verifyNoInteractions(transitionService, putAwayLotService,
@@ -198,8 +201,8 @@ class WmsTaskServicePickingTest {
     @Test
     void partialTaskUpdateChecksRetainedLinesAndSkipsItemsBeingReplaced() {
         WmsTaskLineDTO dto = WmsTaskLineDTO.builder().id(30L).itemCode("ACTIVE").build();
-        when(itemRepo.streamAllByCompanyIdAndCodeIn(1L, Set.of("ACTIVE")))
-                .thenReturn(Stream.of(Item.builder().id(7L).code("ACTIVE").status(1).build()));
+        when(itemService.findMapByCodes(context, Set.of("ACTIVE")))
+                .thenReturn(Map.of("ACTIVE", ItemDTO.builder().id(7L).code("ACTIVE").status(1).build()));
         Object references = ReflectionTestUtils.invokeMethod(service, "loadTaskLineReferences", context, List.of(dto));
         ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
         doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(6L));
@@ -218,18 +221,19 @@ class WmsTaskServicePickingTest {
         verifyNoInteractions(itemClient);
     }
 
-    @Test
-    void taskSaveChecksStatusOfItemAlreadyResolvedByCode() {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
+    void taskSaveChecksItemAlreadyResolvedByCode(int status, String type, String code) {
         WmsTaskLineDTO dto = WmsTaskLineDTO.builder().itemCode("ITEM-01").unit("EA")
                 .quantity(BigDecimal.ONE).build();
-        when(itemRepo.streamAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-01")))
-                .thenReturn(Stream.of(Item.builder().id(6L).code("ITEM-01").status(0).build()));
+        when(itemService.findMapByCodes(context, Set.of("ITEM-01")))
+                .thenReturn(Map.of("ITEM-01", ItemDTO.builder().id(6L).code("ITEM-01").status(status).itemType(type).build()));
         Object references = ReflectionTestUtils.invokeMethod(service, "loadTaskLineReferences", context, List.of(dto));
 
         BusinessException error = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
                 service, "validateTaskLineInputs", context, List.of(dto), references, Map.of()));
-        assertEquals("6403", error.getCode());
-        verify(itemRepo).streamAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-01"));
+        assertEquals(code, error.getCode());
+        verify(itemService).findMapByCodes(context, Set.of("ITEM-01"));
         verifyNoInteractions(itemClient);
     }
 
@@ -844,8 +848,8 @@ class WmsTaskServicePickingTest {
                 .thenReturn(List.of(grTransaction));
         when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
                 .thenReturn(Stream.of(grHeader));
-        when(itemRepo.streamAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-01")))
-                .thenReturn(Stream.of(item));
+        when(itemService.findMapByCodes(context, Set.of("ITEM-01")))
+                .thenReturn(Map.of("ITEM-01", item.toItemDto()));
         when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-01")))
                 .thenReturn(Stream.of(warehouse));
         when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("TARGET")))
