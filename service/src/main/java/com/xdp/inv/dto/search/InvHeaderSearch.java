@@ -105,6 +105,23 @@ public class InvHeaderSearch {
     Set<Long> ids = Set.of();
 
     @Builder.Default
+    @Schema(description = "Danh sách mã hàng hóa")
+    Set<String> itemCodes = null;
+
+    @Builder.Default
+    @Schema(description = "Danh sách ID hàng hóa")
+    Set<Long> itemCodeIds = null;
+
+    @Builder.Default
+    @Schema(description = "Danh sách ID nhà máy")
+    Set<Long> siteIds = null;
+
+    @Builder.Default
+    @Schema(description = "Danh sách ID kho hàng")
+    Set<Long> warehouseIds = null;
+
+
+    @Builder.Default
     @Schema(description = "Check from ngày")
     Boolean checkFromDate = false;
 
@@ -167,5 +184,53 @@ public class InvHeaderSearch {
     public void setIds(Set<Long> ids) {
         this.ids = ObjectUtils.isEmpty(ids) ? Set.of() : ids;
     }
+
+    public void setWareHouseIds(Set<Long> wareHouseIds) {
+        this.warehouseIds = (wareHouseIds == null || wareHouseIds.isEmpty()) ? null : wareHouseIds;
+    }
+
+    public Set<Long> getWareHouseIds() {
+        return this.warehouseIds;
+    }
+
+    public void setWarehouseIds(Set<Long> warehouseIds) {
+        this.warehouseIds = (warehouseIds == null || warehouseIds.isEmpty()) ? null : warehouseIds;
+    }
+
+    public void setSiteIds(Set<Long> siteIds) {
+        this.siteIds = (siteIds == null || siteIds.isEmpty()) ? null : siteIds;
+    }
+
+    public void setItemCodes(Set<String> itemCodes) {
+        this.itemCodes = (itemCodes == null || itemCodes.isEmpty()) ? null : itemCodes;
+    }
+
+    public void setItemCodeIds(Set<Long> itemCodeIds) {
+        this.itemCodeIds = (itemCodeIds == null || itemCodeIds.isEmpty()) ? null : itemCodeIds;
+    }
+
+    public boolean hasDetailFilter() {
+        return (itemCodes != null && !itemCodes.isEmpty())
+                || (itemCodeIds != null && !itemCodeIds.isEmpty())
+                || (siteIds != null && !siteIds.isEmpty())
+                || (warehouseIds != null && !warehouseIds.isEmpty());
+    }
+
+    public Set<String> getDetailItemCodes() {
+        return (itemCodes == null || itemCodes.isEmpty()) ? DEFAULT_STRING_SET : itemCodes;
+    }
+
+    public Set<Long> getDetailItemCodeIds() {
+        return (itemCodeIds == null || itemCodeIds.isEmpty()) ? DEFAULT_LONG_SET : itemCodeIds;
+    }
+
+    public Set<Long> getDetailSiteIds() {
+        return (siteIds == null || siteIds.isEmpty()) ? DEFAULT_LONG_SET : siteIds;
+    }
+
+    public Set<Long> getDetailWarehouseIds() {
+        return (warehouseIds == null || warehouseIds.isEmpty()) ? DEFAULT_LONG_SET : warehouseIds;
+    }
+
 
 }

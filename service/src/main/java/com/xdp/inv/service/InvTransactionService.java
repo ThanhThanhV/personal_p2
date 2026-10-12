@@ -493,6 +493,18 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
+    public List<ItemTransactionResponseDTO> findByInvHeaders(RequestContext context, Set<Long> invHeaders) {
+        if (invHeaders == null || invHeaders.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ItemTransactionResponseDTO> list = invTransactionRepo.getByHeaders(context.getCompanyId(), invHeaders)
+                .map(ItemTransactionResponseDTO::of)
+                .toList();
+        enrichItemTransactionResponseDTOs(context, list);
+        return list;
+    }
+
+    @Transactional(readOnly = true)
     public Map<Long, List<ItemTransactionResponse>> getByHeaders(RequestContext context, Set<Long> invHeaders) {
         return invTransactionRepo.getByHeaders(context.getCompanyId(), invHeaders).collect(Collectors.groupingBy(ItemTransactionResponse::getInvHeaderId));
     }

@@ -1,5 +1,10 @@
 package com.xdp.inv.controller;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.PrdMatIssueQueryService;
 import com.xdp.inv.service.PrdMatCommitmentQueryService;
@@ -217,6 +222,22 @@ public class InvTransactionController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invTransactionService.findByInvHeader(RequestContext.of(cid, uid), invHeaderId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/by-headers")
+    @Operation(summary = "Get all item transactions by list of invoice headers")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByInvHeaders(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody List<Long> invHeaderIds
+    ) {
+        try {
+            Set<Long> headerSet = invHeaderIds != null ? new HashSet<>(invHeaderIds) : Collections.emptySet();
+            return ResponseUtils.handlerSuccess(invTransactionService.findByInvHeaders(RequestContext.of(cid, uid), headerSet));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
