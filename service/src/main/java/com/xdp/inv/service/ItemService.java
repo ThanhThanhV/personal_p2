@@ -437,6 +437,19 @@ public class ItemService {
         }
     }
 
+    /** Chỉ đọc trạng thái DB; caller có thể gom lỗi vào InfoResponse, không nạp quy đổi/tag. */
+    @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
+    public void validateActiveItems(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) return;
+        try (Stream<ItemDTO> stream = itemRepo.findItemDTOByIds(context.getCompanyId(), ids)) {
+            stream.forEach(item -> {
+                if (Objects.equals(item.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
+                    throw new BusinessException(ValidationCode.item_validate_inactive, item.getCode());
+                }
+            });
+        }
+    }
+
     @Transactional(readOnly = true)
     public Stream<Item> findItemByCodes(RequestContext context, Set<String> codes) {
         if (ObjectUtils.isEmpty(codes)) {

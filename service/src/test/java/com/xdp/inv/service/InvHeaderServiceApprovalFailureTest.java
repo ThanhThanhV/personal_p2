@@ -324,6 +324,7 @@ class InvHeaderServiceApprovalFailureTest {
                 InvTransaction.builder().id(20L).itemId(1L).siteId(2L).warehouseId(3L).status(5).build()));
         try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(InvTransactionService.class)).thenReturn(transactionService);
+            accessor.when(() -> StaticContextAccessor.getBean(ItemService.class)).thenReturn(mock(ItemService.class));
             ReflectionTestUtils.invokeMethod(service, "startRequestInTransaction", context, header.getId());
         }
         assertThat(header.getStatus()).isEqualTo(2);

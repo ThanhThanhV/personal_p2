@@ -1,9 +1,10 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.projection.ItemLockIdentity;
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.md.ItemSyncRequest;
-import com.xdp.inv.dto.request.ItemExchangeRequest;
+import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.request.ItemAttributeRequest;
+import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
@@ -23,25 +24,25 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
-import org.springframework.context.ApplicationEventPublisher;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.SimpleTransactionStatus;
-import org.springframework.transaction.interceptor.TransactionAspectSupport;
-
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.math.BigDecimal;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -841,6 +842,51 @@ class ItemServiceTransactionTest {
         order.verify(itemExchangeService).prepareBaseUnitChange(any(), eq(existing), eq("KG"), eq(false), anyList());
         order.verify(itemRepo).save(existing);
         order.verify(itemExchangeService).replaceAfterBaseUnitChange(any(), eq(existing), eq("EA"), anyList(), eq(ItemExchangeHistorySource.UI_API));
+    }
+
+    @Test
+    void putTpsItemChangesBaseAndReturnsCurrentStatusWithRealExchangeReplacement() {
+        long itemId = 692382142928896L;
+        RequestContext context = RequestContext.of(137L, "tester");
+        Item existing = Item.builder().id(itemId).companyId(137L).code("TPS-000389")
+                .name("TPS-000389").unit("ML").pricingMethod("FIFO").status(1).build();
+        ItemExchange oldIdentity = ItemExchange.builder().id(101L).companyId(137L).itemId(itemId)
+                .fromUnit("ML").toUnit("ML").rate(BigDecimal.ONE).wholeQuantityOnly(false)
+                .lock(true).status(1).build();
+        ItemExchangeRequest originalRule = ItemExchangeRequest.builder().fromUnit("ML").toUnit("ML")
+                .rate(BigDecimal.ONE).wholeQuantityOnly(false).lock(true).build();
+        ItemRequest request = ItemRequest.builder().code(existing.getCode()).name(existing.getName())
+                .unit("BINH").itemType("item").pricingMethod("FIFO").status(1)
+                .exchanges(List.of(originalRule)).build();
+        var historyRepo = mock(ItemExchangeHistoryRepo.class);
+        var exchanges = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo,
+                unitSharedService, redisLockService, new ScmProperties());
+        ReflectionTestUtils.setField(service, "itemExchangeService", exchanges);
+        when(unitSharedService.getUnitByCompany(137L)).thenReturn(Map.of(
+                "ML", mock(UnitInfo.class), "BINH", mock(UnitInfo.class)));
+        when(itemRepo.findLockIdentityByCompanyIdAndId(137L, itemId))
+                .thenReturn(Optional.of(lockIdentity(itemId, existing.getCode())));
+        when(itemRepo.findByCompanyIdAndId(137L, itemId)).thenReturn(Optional.of(existing));
+        when(exchangeRepo.findItemLockIdentities(137L, Set.of(itemId)))
+                .thenReturn(List.of(lockIdentity(itemId, existing.getCode())));
+        when(exchangeRepo.findConfigurationBatch(137L, Set.of(itemId))).thenReturn(List.of(oldIdentity));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+
+        ItemDTO result = service.update(context, itemId, request);
+
+        assertThat(result.getStatus()).isEqualTo(1);
+        assertThat(result.getUnit()).isEqualTo("BINH");
+        assertThat(result.getExchanges()).singleElement().satisfies(rule -> {
+            assertThat(rule.getFromUnit()).isEqualTo("BINH");
+            assertThat(rule.getToUnit()).isEqualTo("BINH");
+            assertThat(rule.getRate()).isEqualByComparingTo("1");
+            assertThat(rule.getLock()).isTrue();
+        });
+        assertThat(oldIdentity.getStatus()).isZero();
+        assertThat(oldIdentity.getLock()).isFalse();
+        assertThat(originalRule.getFromUnit()).isEqualTo("ML");
+        verify(historyRepo).saveAll(anyCollection());
+        verifyNoInteractions(itemClient);
     }
 
     @Test

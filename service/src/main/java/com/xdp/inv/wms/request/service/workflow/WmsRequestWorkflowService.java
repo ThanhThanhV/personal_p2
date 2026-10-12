@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.request.service.workflow;
 
 import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -35,6 +37,7 @@ public class WmsRequestWorkflowService {
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
     private final WmsAutomaticPickingService automaticPickingService;
+    private final ItemService itemService;
 
     public WmsRequestHeader start(RequestContext context, Long id) {
         WmsRequestHeader snapshot = requireHeader(context, id);
@@ -54,6 +57,9 @@ public class WmsRequestWorkflowService {
                     header.getStatus());
         }
         WmsRequestWorkflowHandler handler = getHandler(header);
+        itemService.validateActiveItems(context, requestLineRepo.findByCompanyIdAndHeaderId(
+                        context.getCompanyId(), header.getId()).stream()
+                .map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         handler.onStartRequest(context, header);
         boolean workflowStarted = false;
         try {
@@ -152,6 +158,10 @@ public class WmsRequestWorkflowService {
     private WmsRequestHeader approveLocked(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
+
+        itemService.validateActiveItems(context, requestLineRepo.findByCompanyIdAndHeaderId(
+                        context.getCompanyId(), header.getId()).stream()
+                .map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
 
         // Retrying approve is a supported recovery path when the request commit succeeded but
         // automatic Picking creation failed afterwards.

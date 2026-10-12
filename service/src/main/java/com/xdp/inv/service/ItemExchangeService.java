@@ -606,8 +606,9 @@ public class ItemExchangeService {
             List<ItemExchangeRequest> requestedRules,
             Set<String> knownUnits
     ) {
+        boolean bidirectional = isBidirectionalEnabled(context.getCompanyId());
         List<ItemExchangeRequest> rules = ItemBaseUnitChangePlanner.prepare(
-                item, newUnit, requestedRules);
+                item, newUnit, requestedRules, bidirectional);
         String normalizedNewUnit = CodeValidator.validateAndNormalizeUnit(newUnit);
         if (rules.stream().noneMatch(rule -> normalizedNewUnit.equals(rule.getFromUnit())
                 && normalizedNewUnit.equals(rule.getToUnit()))) {
@@ -643,7 +644,7 @@ public class ItemExchangeService {
                 .serialRequired(serialRequired)
                 .exchanges(rules.stream().map(ItemBaseUnitChangePlanner::toDto).toList())
                 .build(),
-                isBidirectionalEnabled(context.getCompanyId()));
+                bidirectional);
         return rules;
     }
 

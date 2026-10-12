@@ -205,17 +205,54 @@ class ItemExchangeServiceTest {
     }
 
     @Test
-    void disconnectedReplacementFailsBeforeWritesEvenIfOldRulesCouldConnectIt() {
+    void disconnectedReplacementFailsBeforeWrites() {
         RequestContext context = RequestContext.of(7L, "user");
         Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
         ItemExchangeRequest disconnected = ItemExchangeRequest.builder()
-                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN).wholeQuantityOnly(false).build();
+                .fromUnit("BOX").toUnit("PACK").rate(BigDecimal.TEN).wholeQuantityOnly(false).build();
 
         assertThatThrownBy(() -> service.prepareBaseUnitChange(context, item, "KG", false, List.of(disconnected)))
                 .isInstanceOf(BusinessException.class);
         verify(exchangeRepo, never()).save(any());
         verifyNoInteractions(historyRepo);
         assertThat(item.getUnit()).isEqualTo("EA");
+    }
+
+    @Test
+    void unusedTpsItemAutomaticallyReplacesOldIdentityBeforeChangingBase() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        Item item = Item.builder().id(692382142928896L).companyId(137L)
+                .code("TPS-000389").unit("ML").serialRequired(false).build();
+        when(unitSharedService.getUnitByCompany(137L)).thenReturn(java.util.Map.of(
+                "ML", mock(UnitInfo.class), "BINH", mock(UnitInfo.class)));
+        ItemExchange oldBase = ItemExchange.builder().id(101L).companyId(137L).itemId(item.getId())
+                .fromUnit("ML").toUnit("ML").rate(BigDecimal.ONE).wholeQuantityOnly(false)
+                .lock(true).status(1).build();
+        when(exchangeRepo.findConfigurationBatch(137L, java.util.Set.of(item.getId())))
+                .thenReturn(List.of(oldBase));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+
+        List<ItemExchangeRequest> planned = service.prepareBaseUnitChange(context, item, "BINH", false,
+                List.of(ItemExchangeRequest.builder().fromUnit("ML").toUnit("ML")
+                        .rate(BigDecimal.ONE).wholeQuantityOnly(false).lock(true).build()));
+        assertThat(item.getUnit()).isEqualTo("ML");
+        assertThat(planned).hasSize(1);
+        assertThat(planned.getFirst().getFromUnit()).isEqualTo("BINH");
+        item.setUnit("BINH");
+        List<ItemExchange> saved = service.replaceAfterBaseUnitChange(
+                context, item, "ML", planned, ItemExchangeHistorySource.UI_API);
+
+        assertThat(oldBase.getStatus()).isZero();
+        assertThat(oldBase.getLock()).isFalse();
+        assertThat(saved).anySatisfy(rule -> {
+            assertThat(rule.getFromUnit()).isEqualTo("BINH");
+            assertThat(rule.getToUnit()).isEqualTo("BINH");
+            assertThat(rule.getRate()).isEqualByComparingTo("1");
+            assertThat(rule.getLock()).isTrue();
+            assertThat(rule.getStatus()).isEqualTo(1);
+        });
+        verify(historyRepo).saveAll(anyCollection());
+        verifyNoInteractions(itemClient);
     }
 
     @ParameterizedTest
@@ -844,11 +881,57 @@ class ItemExchangeServiceTest {
         assertThat(service.isBidirectionalEnabled(7L)).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void changingBaseInBidirectionalModeDoesNotPersistAnInexactReciprocal(boolean serial) {
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true, 7L));
+        Item original = Item.builder().id(10L).companyId(7L).code("ITEM10")
+                .unit("EA").serialRequired(serial).build();
+        List<ItemExchangeRequest> requested = List.of(
+                ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                        .wholeQuantityOnly(serial).lock(true).build(),
+                ItemExchangeRequest.builder().fromUnit("BOX").toUnit("PACK").rate(new BigDecimal("2"))
+                        .wholeQuantityOnly(serial).build(),
+                ItemExchangeRequest.builder().fromUnit("PACK").toUnit("EA").rate(new BigDecimal("3"))
+                        .wholeQuantityOnly(serial).build());
+        RequestContext context = RequestContext.of(7L, "tester");
+
+        List<ItemExchangeRequest> prepared = service.prepareBaseUnitChangeFromPreloadedUnits(
+                context, original, "BOX", serial, requested, java.util.Set.of("EA", "BOX", "PACK"));
+
+        assertThat(prepared).hasSize(4);
+        assertThat(prepared).noneMatch(rule -> "EA".equals(rule.getFromUnit()) && "BOX".equals(rule.getToUnit()));
+        ItemDTO updated = ItemDTO.builder().id(10L).companyId(7L).code("ITEM10").unit("BOX")
+                .serialRequired(serial).exchanges(prepared.stream()
+                        .map(com.xdp.inv.service.support.ItemBaseUnitChangePlanner::toDto).toList()).build();
+        assertThat(service.convertQuantity(context, "ITEM10", "EA", "BOX", new BigDecimal("6"), updated))
+                .isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(original.getUnit()).isEqualTo("EA");
+        assertThat(requested.getFirst().getLock()).isTrue();
+        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, itemClient, redisLockService);
+    }
+
     private static com.xdp.inv.config.ScmProperties conversionProperties(boolean enabled, Long... companies) {
         com.xdp.inv.config.ScmProperties properties = new com.xdp.inv.config.ScmProperties();
         properties.getItemExchange().setBidirectionalEnabled(enabled);
         properties.getItemExchange().setUseCompanies(new java.util.HashSet<>(List.of(companies)));
         return properties;
+    }
+
+    @Test
+    void changingBaseOutsideBidirectionalCompanyAllowlistKeepsDirectedValidation() {
+        service = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService,
+                redisLockService, conversionProperties(true, 7L));
+        Item original = Item.builder().id(10L).companyId(8L).code("ITEM10").unit("EA").build();
+        List<ItemExchangeRequest> rules = List.of(
+                ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).build(),
+                ItemExchangeRequest.builder().fromUnit("BOX").toUnit("EA").rate(new BigDecimal("3")).build());
+
+        assertThatThrownBy(() -> service.prepareBaseUnitChangeFromPreloadedUnits(
+                RequestContext.of(8L, "tester"), original, "BOX", false, rules, java.util.Set.of("EA", "BOX")))
+                .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getCode()).isEqualTo("6523"));
+        verifyNoInteractions(exchangeRepo, historyRepo, itemRepo, itemClient, redisLockService);
     }
     private static Propagation transactionPropagation(String method, Class<?>... parameterTypes)
             throws NoSuchMethodException {

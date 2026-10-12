@@ -200,6 +200,14 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
 
             if (itemDTO != null) {
+                if (Objects.equals(itemDTO.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
+                    if (showError) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_inactive,
+                                itemDTO.getCode());
+                    }
+                    handleInfoMessages(true, infoMessagesMap, lineId, "itemCode",
+                            ApplicationConstants.ValidationCode.item_validate_inactive, itemDTO.getCode());
+                }
                 lineDTO.setItemId(itemDTO.getId());
                 lineDTO.setItemCode(itemDTO.getCode());
             }

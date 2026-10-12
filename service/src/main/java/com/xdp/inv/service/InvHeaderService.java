@@ -2766,6 +2766,7 @@ public class InvHeaderService {
         String transType = invHeader.getTransType();
         Long cid = context.getCompanyId();
         Long headerId = invHeader.getId();
+        Set<Long> itemIds = new HashSet<>();
 
         // Dieu kien nhom
         boolean isGRorGI =
@@ -2785,6 +2786,7 @@ public class InvHeaderService {
                 throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
             }
             invTransactions.forEach(tx -> {
+                if (tx.getItemId() != null) itemIds.add(tx.getItemId());
                 if (ObjectUtils.isEmpty(tx.getItemId())
                         || ObjectUtils.isEmpty(tx.getSiteId())
                         || ObjectUtils.isEmpty(tx.getWarehouseId())) {
@@ -2820,6 +2822,7 @@ public class InvHeaderService {
             }
             if (TransactionType.TRANSFER.getValue().equals(trans)) {
                 Set<Long> transactionIds = invTransactions.stream()
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .map(InvTransaction::getId)
                         .collect(Collectors.toSet());
                 List<InvAccounting> accountingRows;
@@ -2843,6 +2846,7 @@ public class InvHeaderService {
             if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(invHeader.getType())) {
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .toList();
 
                 if (ObjectUtils.isEmpty(lotTransactions)) {
@@ -2853,10 +2857,12 @@ public class InvHeaderService {
             } else {
                 List<InvTransaction> invTransactions = invTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .toList();
 
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .toList();
 
                 if (ObjectUtils.isEmpty(invTransactions)) {
@@ -2876,6 +2882,7 @@ public class InvHeaderService {
                 }
             }
         }
+        if (!itemIds.isEmpty()) getItemService().validateActiveItems(context, itemIds);
     }
 
     @Transactional(readOnly = true)
