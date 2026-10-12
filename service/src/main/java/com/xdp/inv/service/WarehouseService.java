@@ -807,8 +807,7 @@ public class WarehouseService {
         if (ObjectUtils.isEmpty(siteCodes)) {
             return;
         }
-        Map<String, SiteDTO> siteMap = siteService.getByCodes(context, siteCodes).stream()
-                .collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (a, b) -> a));
+        Map<String, SiteDTO> siteMap = siteService.findMapByCodes(context, siteCodes);
         dtos.forEach(dto -> {
             SiteDTO site = siteMap.get(dto.getSiteCode());
             if (site != null) {

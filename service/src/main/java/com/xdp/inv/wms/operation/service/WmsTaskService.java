@@ -1,10 +1,13 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.operation.dto.*;
@@ -87,6 +90,7 @@ public class WmsTaskService {
     private final LotMasterRepo lotMasterRepo;
     private final ItemLocationRepo itemLocationRepo;
     private final ItemRepo itemRepo;
+    private final ItemService itemService;
     private final WarehouseRepo warehouseRepo;
     private final WarehouseLocationRepo warehouseLocationRepo;
     private final SiteRepo siteRepo;
@@ -154,7 +158,7 @@ public class WmsTaskService {
 
         List<WmsTaskLine> details = new ArrayList<>();
         for (WmsTaskLineDTO dto : detailDTOs) {
-            Item item = refs.items().get(dto.getItemCode());
+            ItemDTO item = refs.items().get(dto.getItemCode());
             LotMaster lot = refs.lots().get(dto.getLotCode());
             WarehouseLocation fromLoc = refs.locations().get(dto.getFromLocationCode());
             WarehouseLocation toLoc = refs.locations().get(dto.getToLocationCode());
@@ -255,7 +259,7 @@ public class WmsTaskService {
             List<WmsTaskLine> toSave = new ArrayList<>();
             for (WmsTaskLineDTO dto : detailDTOs) {
                 WmsTaskLine dtl = dto.getId() != null ? existingMap.get(dto.getId()) : null;
-                Item item = refs.items().get(dto.getItemCode());
+                ItemDTO item = refs.items().get(dto.getItemCode());
                 LotMaster lot = refs.lots().get(dto.getLotCode());
                 WarehouseLocation fromLoc = refs.locations().get(dto.getFromLocationCode());
                 WarehouseLocation toLoc = refs.locations().get(dto.getToLocationCode());
@@ -299,6 +303,10 @@ public class WmsTaskService {
             }
             List<WmsTaskLine> savedLines = taskLineRepo.saveAll(toSave);
             pickingFulfillmentService.synchronize(context, savedTask, savedLines);
+        } else {
+            itemService.validateActiveItems(context, taskLineRepo.findByCompanyIdAndTaskId(
+                            context.getCompanyId(), savedTask.getId()).stream()
+                    .map(WmsTaskLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         }
 
         headerDTO.setId(savedTask.getId());
@@ -354,6 +362,8 @@ public class WmsTaskService {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), task.getId());
+        itemService.validateActiveItems(context, details.stream().map(WmsTaskLine::getItemId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
         putAwayLotService.ensureFromSource(context, task, details);
         validatePersistedPickingSources(context, task, details);
         // Gửi workflow không được ghi nhận execution hay di chuyển tồn vật lý.
@@ -458,6 +468,8 @@ public class WmsTaskService {
                 context.getCompanyId(),
                 id
         );
+        itemService.validateActiveItems(context, currentLines.stream().map(WmsTaskLine::getItemId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
         putAwayLotService.ensureFromSource(context, currentTask, currentLines);
         validatePersistedPickingSources(context, currentTask, currentLines);
 
@@ -910,14 +922,17 @@ public class WmsTaskService {
                     context.getCompanyId(), existing.getId()));
         }
 
+        Set<Long> itemIds = new HashSet<>();
         List<InvTransactionDTO> grTransactions;
         try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), grHeader.getId(), true)) {
-            grTransactions = stream.collect(Collectors.toList());
+            grTransactions = stream.peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                    .collect(Collectors.toList());
         }
         if (CollectionUtils.isEmpty(grTransactions)) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_validate_not_exists_source_lines, "GR", grCode);
         }
+        itemService.validateActiveItems(context, itemIds);
 
         Map<Long, BigDecimal> allocatedByTransaction = loadAllocatedPutAwayQuantityByIds(
                 context,
@@ -1056,6 +1071,7 @@ public class WmsTaskService {
                 .map(InvTransactionDTO::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+        itemService.validateActiveItems(context, itemIds);
 
         List<ItemLocation> physicalStocks;
         if (siteIds.isEmpty() || warehouseIds.isEmpty() || itemIds.isEmpty()) {
@@ -1262,18 +1278,20 @@ public class WmsTaskService {
             return mapToDTO(context, existing.get(), existingLines);
         }
 
+        Set<Long> itemIds = new HashSet<>();
         List<LotTransaction> transactions;
         try (Stream<LotTransaction> stream =
                      lotTransactionRepo.findByCompanyIdAndInvHeaderId(
                              context.getCompanyId(),
                              trnHeader.getId()
                      )) {
-            transactions = stream.toList();
+            transactions = stream.peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); }).toList();
         }
         if (CollectionUtils.isEmpty(transactions)) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_validate_not_exists_source_lines, "TRN", trnCode);
         }
+        itemService.validateActiveItems(context, itemIds);
         ApplicationConstants.ValidationCode pairValidation =
                 com.xdp.inv.handler.transaction.transfer.TransferPairValidator
                         .validateEntities(transactions);
@@ -1750,7 +1768,7 @@ public class WmsTaskService {
     }
 
     private record TaskLineReferences(
-            Map<String, Item> items,
+            Map<String, ItemDTO> items,
             Map<String, LotMaster> lots,
             Map<String, Warehouse> warehouses,
             Map<String, WarehouseLocation> locations
@@ -1765,12 +1783,7 @@ public class WmsTaskService {
                 .flatMap(line -> Stream.of(line.getFromLocationCode(), line.getToLocationCode()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<String, Item> items;
-        try (Stream<Item> stream = itemCodes.isEmpty()
-                ? Stream.empty()
-                : itemRepo.streamAllByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)) {
-            items = stream.collect(Collectors.toMap(Item::getCode, item -> item));
-        }
+        Map<String, ItemDTO> items = itemService.findMapByCodes(context, itemCodes);
         Map<String, LotMaster> lots;
         try (Stream<LotMaster> stream = lotCodes.isEmpty() ? Stream.empty() : lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
             lots = stream.collect(Collectors.toMap(LotMaster::getCode, lot -> lot));
@@ -1790,10 +1803,22 @@ public class WmsTaskService {
                                         List<WmsTaskLineDTO> lines,
                                         TaskLineReferences refs,
                                         Map<Long, WmsTaskLine> existingById) {
-        Set<Long> dtoIds = lines.stream().map(WmsTaskLineDTO::getId)
+        Set<Long> replacedItemLineIds = new HashSet<>();
+        Set<Long> dtoIds = lines.stream().peek(dto -> {
+                    if (dto.getId() != null && StringUtils.isNotBlank(dto.getItemCode())) {
+                        replacedItemLineIds.add(dto.getId());
+                    }
+                }).map(WmsTaskLineDTO::getId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> unchangedItemIds = new HashSet<>();
         List<WmsTaskLine> existingLines = existingById.values().stream()
+                .peek(line -> {
+                    if (!replacedItemLineIds.contains(line.getId()) && line.getItemId() != null) {
+                        unchangedItemIds.add(line.getItemId());
+                    }
+                })
                 .filter(line -> dtoIds.contains(line.getId())).toList();
+        itemService.validateActiveItems(context, unchangedItemIds);
 
         Set<Long> warehouseIds = lines.stream().map(WmsTaskLineDTO::getWarehouseId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
@@ -1876,6 +1901,12 @@ public class WmsTaskService {
                         ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_item_code,
                         dto.getId(),
                         dto.getItemCode());
+            }
+            ItemDTO requestedItem = refs.items().get(dto.getItemCode());
+            ApplicationConstants.ValidationCode itemError = com.xdp.inv.utils.ValidateUtils.inventoryItemError(requestedItem);
+            if (itemError != null) {
+                throw new BusinessException(itemError,
+                        requestedItem.getCode());
             }
 
             Warehouse warehouse = dto.getWarehouseCode() != null

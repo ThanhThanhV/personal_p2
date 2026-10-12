@@ -24,8 +24,9 @@ public final class ItemExchangeGraphValidator {
     }
 
     public static void validate(ItemDTO item, boolean bidirectional) {
-        Object itemReference = item == null ? null
-                : item.getId() == null ? item.getCode() : item.getId();
+        String itemReference = item == null ? null
+                : item.getCode() != null && !item.getCode().isBlank() ? item.getCode()
+                : Objects.toString(item.getId(), null);
         if (item == null || item.getExchanges() == null) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.item_exchange_item_config_missing,

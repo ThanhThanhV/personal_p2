@@ -7,6 +7,7 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
@@ -67,6 +68,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -78,6 +81,7 @@ public class WmsRequestService {
     private final WmsEnrichmentService wmsEnrichmentService;
     private final WmsGiExecutionPolicyService giExecutionPolicyService;
     private final SupportService supportService;
+    private final ItemService itemService;
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
     private final WmsRequestLineRepo requestLineRepo;
@@ -418,12 +422,6 @@ public class WmsRequestService {
                 header.getWmsConfigData(),
                 configEffectiveAt
         );
-        header.setWmsConfigData(configData);
-        header.setWmsConfigVersion(Objects.toString(
-                configData.get(WmsConfigService.SNAPSHOT_VERSION_KEY),
-                null
-        ));
-
         if (headerDTO == null || ApplicationConstants.WmsRequestType.fromCode(headerDTO.getType()) == null) {
             throw new BusinessException(
                     headerDTO == null
@@ -456,10 +454,37 @@ public class WmsRequestService {
             return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
         }
 
-        // Update Header fields
-        header.updateFromDTO(context, headerDTO);
-
         List<WmsRequestLine> existingLines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        Set<Long> updatedLineIds = CollectionUtils.isEmpty(lineDTOs) ? Set.of() : lineDTOs.stream()
+                .map(WmsRequestLineDTO::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> retainedItemIds = new HashSet<>();
+        Map<Long, WmsRequestLine> existingLineMap = CollectionUtils.isEmpty(existingLines) ? Map.of() : existingLines.stream()
+                .filter(line -> CollectionUtils.isEmpty(deleteIds) || !deleteIds.contains(line.getId()))
+                .peek(line -> {
+                    if (!updatedLineIds.contains(line.getId()) && line.getItemId() != null) {
+                        retainedItemIds.add(line.getItemId());
+                    }
+                })
+                .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
+        try {
+            itemService.validateActiveItems(context, retainedItemIds);
+        } catch (BusinessException error) {
+            ApplicationConstants.ValidationCode itemError =
+                    ApplicationConstants.ValidationCode.item_validate_non_inventory_type.getCode().equals(error.getCode())
+                            ? ApplicationConstants.ValidationCode.item_validate_non_inventory_type
+                            : ApplicationConstants.ValidationCode.item_validate_inactive;
+            if (showError || !itemError.getCode().equals(error.getCode())) {
+                throw error;
+            }
+            handleInfoMessages(true, infoMessages, 0L, "itemCode",
+                    itemError, error.getArgs());
+            return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
+        }
+
+        header.setWmsConfigData(configData);
+        header.setWmsConfigVersion(Objects.toString(
+                configData.get(WmsConfigService.SNAPSHOT_VERSION_KEY), null));
+        header.updateFromDTO(context, headerDTO);
 
         // Delete ONLY explicitly requested line IDs in deleteIds
         if (!CollectionUtils.isEmpty(deleteIds) && !CollectionUtils.isEmpty(existingLines)) {
@@ -471,9 +496,6 @@ public class WmsRequestService {
                 existingLines.removeAll(linesToDelete);
             }
         }
-
-        Map<Long, WmsRequestLine> existingLineMap = CollectionUtils.isEmpty(existingLines) ? Map.of() : existingLines.stream()
-                .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
 
         List<WmsRequestLine> linesToSave = new ArrayList<>();
         if (!CollectionUtils.isEmpty(lineDTOs)) {
@@ -675,8 +697,10 @@ public class WmsRequestService {
                 .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
 
         List<WmsRequestLine> linesToSave = new ArrayList<>();
+        Set<Long> updatedLineIds = new HashSet<>();
         if (!CollectionUtils.isEmpty(lineDTOs)) {
             for (WmsRequestLineDTO dto : lineDTOs) {
+                if (dto.getId() != null) updatedLineIds.add(dto.getId());
                 if (dto.getId() != null && existingLineMap.containsKey(dto.getId())) {
                     WmsRequestLine existing = existingLineMap.get(dto.getId());
                     existing.updateFromDTO(context, dto);
@@ -707,6 +731,9 @@ public class WmsRequestService {
             return infoMessages;
         }
 
+        itemService.validateActiveItems(context, existingLines.stream()
+                .filter(line -> !updatedLineIds.contains(line.getId()))
+                .map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         List<WmsRequestLine> savedLines = requestLineRepo.saveAll(linesToSave);
 
         if (processSaveHandler != null) {

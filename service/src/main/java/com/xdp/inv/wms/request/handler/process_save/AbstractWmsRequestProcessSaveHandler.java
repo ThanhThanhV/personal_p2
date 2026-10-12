@@ -5,6 +5,7 @@ import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.request.dto.WmsReference;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
@@ -200,6 +201,15 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
 
             if (itemDTO != null) {
+                ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(itemDTO);
+                if (itemError != null) {
+                    if (showError) {
+                        throw new BusinessException(itemError,
+                                itemDTO.getCode());
+                    }
+                    handleInfoMessages(true, infoMessagesMap, lineId, "itemCode",
+                            itemError, itemDTO.getCode());
+                }
                 lineDTO.setItemId(itemDTO.getId());
                 lineDTO.setItemCode(itemDTO.getCode());
             }

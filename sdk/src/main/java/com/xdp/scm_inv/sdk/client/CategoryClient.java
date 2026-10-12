@@ -14,9 +14,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * @deprecated Legacy cache client scheduled for phased removal. Use the corresponding
+ * Inventory service for local reads or {@link SharedCategoryAPI} for remote calls.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Deprecated(since = "2026-10", forRemoval = true)
 public class CategoryClient extends AnnotationCacheService<Long, CategoryDTO> {
 
     @Autowired

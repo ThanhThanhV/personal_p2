@@ -120,9 +120,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         });
 
         if (ObjectUtils.isNotEmpty(warehouseCodes)) {
-            warehouseService.getByCodes(context, warehouseCodes).forEach(w -> {
-                refResponse.getWarehouseDTOMap().put(w.getCode(), w);
-            });
+            refResponse.getWarehouseDTOMap().putAll(warehouseService.findMapByCodes(context, warehouseCodes));
         }
 
         // Load ItemSite
@@ -195,7 +193,9 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             throw e;
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage(), e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(e);
+            throw failure;
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

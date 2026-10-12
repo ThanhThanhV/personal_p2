@@ -15,6 +15,16 @@ import java.util.*;
 
 public class ValidateUtils {
 
+    /** Kiem tra tren Item da nap; khong query/cache hay quet lai danh sach giao dich. */
+    public static ApplicationConstants.ValidationCode inventoryItemError(ItemDTO item) {
+        if (item == null) return null;
+        if (Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+            return ApplicationConstants.ValidationCode.item_validate_inactive;
+        }
+        return ApplicationConstants.ItemType.isNonInventory(item.getItemType())
+                ? ApplicationConstants.ValidationCode.item_validate_non_inventory_type : null;
+    }
+
     /** Lay message da quoc ngu tu ma validation dung chung. */
     public static String resolveMessage(
             ApplicationConstants.ValidationCode code,
@@ -96,6 +106,10 @@ public class ValidateUtils {
             ApplicationConstants.ValidationCode validationCode,
             Object... args
     ) {
+        if (!showError) {
+            throw new BusinessException(validationCode.getCode(),
+                    MessageContext.getMessage(validationCode.getMsg(), args));
+        }
         handleInfoMessageText(
                 showError, infoMessages, id, field,
                 MessageContext.getMessage(validationCode.getMsg(), args)
@@ -130,9 +144,10 @@ public class ValidateUtils {
     @SuppressWarnings("unchecked")
     public static Map<String, Object> handleError(Map<String, Object> existingResult,
                                                   ApplicationConstants.ValidationCode code,
-                                                  boolean isThrow) {
+                                                  boolean isThrow,
+                                                  Object... args) {
         if (isThrow) {
-            throw new BusinessException(code);
+            throw new BusinessException(code.getCode(), MessageContext.getMessage(code.getMsg(), args));
         }
 
         // Nếu chưa có result thì tạo mới
@@ -140,7 +155,7 @@ public class ValidateUtils {
             Map<String, Object> result = new HashMap<>();
             result.put("status", "error");
             result.put("messages", new ArrayList<>(List.of(
-                    MessageContext.getMessage(code.getMsg())
+                    MessageContext.getMessage(code.getMsg(), args)
             )));
             return result;
         }
@@ -151,7 +166,7 @@ public class ValidateUtils {
             messages = new ArrayList<>();
             existingResult.put("messages", messages);
         }
-        messages.add(MessageContext.getMessage(code.getMsg()));
+        messages.add(MessageContext.getMessage(code.getMsg(), args));
 
         existingResult.put("status", "error");
         return existingResult;

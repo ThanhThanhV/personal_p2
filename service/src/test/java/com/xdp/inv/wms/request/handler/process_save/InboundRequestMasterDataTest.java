@@ -6,6 +6,7 @@ import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
@@ -13,18 +14,17 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import java.text.MessageFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.Locale;
-import java.util.ResourceBundle;
-import java.text.MessageFormat;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -109,6 +109,23 @@ class InboundRequestMasterDataTest {
         line.setUnit("INVALID");
         assertTrue(handler.validate(CONTEXT, header(), List.of(line), false).get(1L)
                 .stream().anyMatch(message -> "unit".equals(message.getField())));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
+    void invalidInventoryItemReturnsRowErrorOrNumericExceptionWithoutExtraLookups(int status, String type, String code) {
+        ItemDTO inactive = item();
+        inactive.setStatus(status);
+        inactive.setItemType(type);
+        stubIds(inactive);
+        assertTrue(handler.validate(CONTEXT, header(), List.of(line()), false).get(1L)
+                .stream().anyMatch(message -> "itemCode".equals(message.getField())));
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> handler.validate(CONTEXT, header(), List.of(line()), true));
+        assertEquals(code, error.getCode());
+        assertArrayEquals(new Object[]{inactive.getCode()}, error.getArgs());
+        verify(itemService, times(2)).findMapByIds(CONTEXT, Set.of(10L));
+        verifyNoInteractions(itemClient, siteClient, warehouseClient);
     }
 
     @Test

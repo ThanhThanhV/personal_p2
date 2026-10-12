@@ -270,7 +270,7 @@ public class GRCalculationHandler
                 .map(InvTransactionDTO::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, filterItemIds);
+        Map<Long, ItemDTO> itemDTOMap = itemService.findMapByIds(context, filterItemIds);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
             Map<String, Object> unitValidation =
@@ -286,6 +286,13 @@ public class GRCalculationHandler
             Optional.ofNullable(tranDTO.getLocationId()).ifPresent(locationIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
+            ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(itemDTO);
+            if (itemError != null) {
+                result.setValidate(ValidateUtils.handleError(validate,
+                        itemError, isThrow, itemDTO.getCode()));
+                return;
+            }
             boolean manualLot = Boolean.TRUE.equals(tranDTO.getUseManualLot());
             String lotCode = manualLot
                     ? null
@@ -297,7 +304,6 @@ public class GRCalculationHandler
                     tranDTO.getUnit(), tranDTO.getUnitCost());
 
             // Thong tin hang hoa
-            ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
             boolean useStoredSnapshot = tranDTO.getBaseQuantity() != null
                     && ObjectUtils.isNotEmpty(tranDTO.getUnitBase());
             String unitBase = useStoredSnapshot ? tranDTO.getUnitBase() : itemDTO.getUnit();
@@ -319,7 +325,7 @@ public class GRCalculationHandler
             BigDecimal originalQuantity = tranDTO.getQuantity();
             String originalUnit = tranDTO.getUnit();
             BigDecimal baseQuantity = resolveBaseQuantity(
-                    context, tranDTO, itemDTO.getUnit(), true);
+                    context, tranDTO, itemDTO, true);
             unitBase = tranDTO.getUnitBase();
 
             boolean converted = !Objects.equals(unitBase, originalUnit)

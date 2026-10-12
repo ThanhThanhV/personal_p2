@@ -19,10 +19,14 @@ import java.util.Set;
  * Indexes are automatically discovered from @CacheIndex annotations in ItemDTO:
  * - "code" index (priority 10)
  * - "sku" index (priority 5)
+ *
+ * @deprecated Legacy cache client scheduled for phased removal. Use the corresponding
+ * Inventory service for local reads or {@link SharedItemAPI} for remote calls.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Deprecated(since = "2026-10", forRemoval = true)
 public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
 
     @Autowired

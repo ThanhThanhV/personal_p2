@@ -11,6 +11,7 @@ import com.xdp.inv.dto.response.ItemExchangeHistoryResponse;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -341,7 +343,21 @@ public class ItemExchangeController {
 
     @PostMapping("/item/{itemId}/replace")
     @Operation(summary = "Lưu toàn bộ cấu hình quy đổi trong một transaction",
-            description = "Body là mảng cạnh cần giữ active, tối đa 2000. Cạnh không gửi sẽ bị tắt; rule khóa được giữ. Đơn vị gốc được bảo vệ. Lỗi rollback toàn bộ cấu hình/history.")
+            description = "Quyền UPDATE. Body là mảng cạnh cần giữ active, tối đa 2000; [] giữ các cạnh khóa và identity gốc. "
+                    + "Cạnh không gửi sẽ bị tắt, rule khóa được giữ. API này giữ nguyên đơn vị gốc; muốn đổi gốc dùng PUT /item/{id} "
+                    + "với unit và exchanges thay thế đầy đủ. Validate đơn vị cùng company, tỷ lệ dương, duplicate, precision và đồ thị "
+                    + "nối tới gốc; Item serial bắt buộc wholeQuantityOnly=true. Lỗi rollback toàn bộ cấu hình/history.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    description = "Danh sách đầy đủ cạnh cần giữ, không phải object exchanges; itemId/itemCode nếu có phải khớp Item trên URL",
+                    content = @Content(mediaType = "application/json",
+                            array = @ArraySchema(maxItems = 2000, schema = @Schema(implementation = ItemExchangeRequest.class)),
+                            examples = @ExampleObject(value = "[{\"fromUnit\":\"BOX\",\"toUnit\":\"EA\",\"rate\":10,\"wholeQuantityOnly\":false}]"))),
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "BaseResponse.data là danh sách cấu hình quy đổi sau khi thay thế",
+                            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class))),
+                    @ApiResponse(responseCode = "default", description = "Envelope lỗi ResponseUtils với message EN/VI/LO: Item không tồn tại, sai đơn vị, tỷ lệ, precision, duplicate hoặc đồ thị; rollback",
+                            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class)))
+            })
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> replaceConfiguration(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,

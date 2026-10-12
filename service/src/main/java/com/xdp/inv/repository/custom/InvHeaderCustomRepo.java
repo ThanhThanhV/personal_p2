@@ -5,7 +5,6 @@ import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -90,12 +89,7 @@ public class InvHeaderCustomRepo {
             }
 
         } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
-            log.error("---> InvHeaderCustomRepo.processSave() ---> Error: {}", messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
+            handleSqlError("InvHeaderCustomRepo.processSave", e);
         }
     }
 
@@ -124,12 +118,7 @@ public class InvHeaderCustomRepo {
             }
 
         } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
-            log.error("---> InvHeaderCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
+            handleSqlError("InvHeaderCustomRepo.processSaveAll", e);
         }
     }
 
@@ -310,12 +299,10 @@ public class InvHeaderCustomRepo {
     }
 
     private void handleSqlError(String source, SQLException e) {
-        String message = Optional.ofNullable(e.getNextException())
-                .map(SQLException::getMessage)
-                .orElse(e.getMessage());
-        String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
-        log.error("---> {} ---> Error: {}", source, messageDetail);
-        throw new BusinessException("1997", messageDetail, e.getMessage());
+        log.error("---> {} ---> JDBC update failed", source, e);
+        BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+        failure.initCause(e);
+        throw failure;
     }
 
     public void updateAmount(Connection connection, RequestContext context, InvHeader header) {
