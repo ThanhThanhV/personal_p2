@@ -37,6 +37,9 @@ class ItemSuggestPostgresDevSmokeTest {
     @Autowired
     private ItemRepo itemRepo;
 
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EntityScan(basePackages = "com.xdp.inv")
@@ -138,5 +141,29 @@ class ItemSuggestPostgresDevSmokeTest {
                 });
             }
         }
+    }
+
+    @Test
+    void itemUsageAndStockQueriesExecuteOnDev137WithoutWritingData() {
+        var page = itemRepo.findSearch(
+                COMPANY_ID, "#", Set.of(-1L), Set.of(-1L), Set.of(-1L), Set.of(-1L),
+                Set.of("#"), Set.of("#"), Set.of("#"), -1, PageRequest.of(0, 20));
+        assertThat(page.getContent()).isNotEmpty();
+        Set<Long> ids = page.getContent().stream().map(item -> item.getId())
+                .collect(java.util.stream.Collectors.toSet());
+        var repository = new ItemUnitUsageRepository(entityManager);
+
+        var unitUsage = repository.findUsage(COMPANY_ID, ids, ids);
+        var priceUsage = repository.findUsage(COMPANY_ID, ids, Set.of());
+        assertThat(unitUsage.keySet()).containsExactlyInAnyOrderElementsOf(ids);
+        assertThat(priceUsage.keySet()).containsExactlyInAnyOrderElementsOf(ids);
+        priceUsage.forEach((id, usage) -> {
+            assertThat(usage.storageSources()).isEmpty();
+            assertThat(usage.headerCode()).isEqualTo(unitUsage.get(id).headerCode());
+            assertThat(usage.status()).isEqualTo(unitUsage.get(id).status());
+        });
+        assertThat(repository.findBlockingStock(COMPANY_ID, ids).keySet()).isSubsetOf(ids);
+        assertThat(repository.findUsage(-1L, ids, ids)).isEmpty();
+        assertThat(repository.findBlockingStock(-1L, ids)).isEmpty();
     }
 }

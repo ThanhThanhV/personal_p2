@@ -68,6 +68,48 @@ class ItemExchangeServiceTest {
     }
 
     @Test
+    void syncedIdentityRenameUsesStoredActiveRulesAndPreviewDoesNotLockOrWrite() {
+        RequestContext context = RequestContext.of(7L, "md");
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchange identity = persisted(101L, "EA", "EA", "1", true);
+        ItemExchange inactive = persisted(102L, "BOX", "EA", "10", false);
+        inactive.setStatus(0);
+        when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(identity, inactive));
+
+        List<ItemExchangeRequest> result = service.previewSyncedBaseUnitChange(context, item, "KG", false);
+
+        assertThat(result).singleElement().satisfies(rule -> {
+            assertThat(rule.getFromUnit()).isEqualTo("KG");
+            assertThat(rule.getToUnit()).isEqualTo("KG");
+            assertThat(rule.getRate()).isEqualByComparingTo("1");
+        });
+        assertThat(identity.getFromUnit()).isEqualTo("EA");
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verifyNoInteractions(redisLockService, historyRepo, itemClient);
+    }
+
+    @Test
+    void syncedComplexConversionUsesExactStoredPathUnderItemLock() {
+        RequestContext context = RequestContext.of(7L, "md");
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        when(exchangeRepo.findByCompanyIdAndItemId(7L, 10L)).thenReturn(List.of(
+                persisted(101L, "EA", "EA", "1", true),
+                persisted(102L, "BOX", "PACK", "2", false),
+                persisted(103L, "PACK", "EA", "5", false)));
+
+        List<ItemExchangeRequest> result = service.prepareSyncedBaseUnitChange(context, item, "BOX", false);
+
+        assertThat(result).anySatisfy(rule -> {
+            assertThat(rule.getFromUnit()).isEqualTo("EA");
+            assertThat(rule.getToUnit()).isEqualTo("BOX");
+            assertThat(rule.getRate()).isEqualByComparingTo("0.1");
+        });
+        verify(redisLockService).acquireItemLocksUntilTransactionCompletion(anyList());
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verifyNoInteractions(historyRepo);
+    }
+
+    @Test
     void internalExchangeWritersRequireItemTransaction() throws Exception {
         assertThat(transactionPropagation("create", RequestContext.class,
                 ItemExchangeRequest.class)).isEqualTo(Propagation.REQUIRED);

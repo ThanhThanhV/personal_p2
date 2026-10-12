@@ -597,6 +597,50 @@ public class ItemExchangeService {
                 units == null ? Set.of() : units.keySet());
     }
 
+    /**
+     * MD chi gui Item, khong gui exchanges: nap cac canh active de lap bo quy doi moi.
+     * Caller da kiem tra usage va giu khoa Item; khoa cau hinh truoc khi doc quy doi.
+     * Chi chuan bi cau hinh, chua ghi Item, quy doi hoac history.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<ItemExchangeRequest> prepareSyncedBaseUnitChange(
+            RequestContext context,
+            Item item,
+            String newUnit,
+            boolean serialRequired
+    ) {
+        lockConfiguration(context, item.getId());
+        return previewSyncedBaseUnitChange(context, item, newUnit, serialRequired);
+    }
+
+    /**
+     * Preflight chi doc cac canh active cua Item trong company va dung planner chung.
+     * Khong khoa hoac ghi du lieu; consumer MD phai kiem tra lai duoi khoa truoc khi luu.
+     * Loi duong quy doi, ty le hoac policy serial duoc tra truoc khi sua Item.
+     */
+    @Transactional(readOnly = true)
+    public List<ItemExchangeRequest> previewSyncedBaseUnitChange(
+            RequestContext context,
+            Item item,
+            String newUnit,
+            boolean serialRequired
+    ) {
+        List<ItemExchangeRequest> rules = itemExchangeRepo.findByCompanyIdAndItemId(
+                        context.getCompanyId(), item.getId()).stream()
+                .filter(row -> Objects.equals(row.getStatus(), ApplicationConstants.ENTITY_ACTIVE))
+                .map(row -> ItemExchangeRequest.builder()
+                        .fromUnit(row.getFromUnit())
+                        .toUnit(row.getToUnit())
+                        .rate(row.getRate())
+                        .wholeQuantityOnly(row.getWholeQuantityOnly())
+                        .lock(row.getLock())
+                        .build())
+                .toList();
+        Map<String, ?> units = unitSharedService.getUnitByCompany(context.getCompanyId());
+        return prepareBaseUnitChangeFromPreloadedUnits(context, item, newUnit, serialRequired, rules,
+                units == null ? Set.of() : units.keySet());
+    }
+
     /** Import đã khóa Item và nạp danh mục đơn vị; method này không có DB/HTTP I/O. */
     public List<ItemExchangeRequest> prepareBaseUnitChangeFromPreloadedUnits(
             RequestContext context,
@@ -612,13 +656,18 @@ public class ItemExchangeService {
         String normalizedNewUnit = CodeValidator.validateAndNormalizeUnit(newUnit);
         if (rules.stream().noneMatch(rule -> normalizedNewUnit.equals(rule.getFromUnit())
                 && normalizedNewUnit.equals(rule.getToUnit()))) {
+            boolean baseWholeQuantityOnly = serialRequired || rules.stream()
+                    .filter(rule -> normalizedNewUnit.equals(rule.getFromUnit()))
+                    .findFirst()
+                    .map(rule -> Boolean.TRUE.equals(rule.getWholeQuantityOnly()))
+                    .orElse(false);
             rules.add(ItemExchangeRequest.builder()
                     .itemId(item.getId())
                     .itemCode(item.getCode())
                     .fromUnit(normalizedNewUnit)
                     .toUnit(normalizedNewUnit)
                     .rate(BigDecimal.ONE)
-                    .wholeQuantityOnly(serialRequired)
+                    .wholeQuantityOnly(baseWholeQuantityOnly)
                     .lock(true)
                     .build());
         }

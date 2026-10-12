@@ -146,7 +146,7 @@ public class ItemService {
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         ItemDTO cacheItem = itemDTO;
         afterCommit(() -> {
-            itemClient.putCache(context, List.of(cacheItem));
+            cacheItemsAfterCommit(context, List.of(cacheItem));
             sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
         });
         publisher.publishEvent(new ItemChangeEvent(this, item));
@@ -268,7 +268,7 @@ public class ItemService {
         log.info("Updated item: {}", id);
         ItemDTO cacheItem = itemDTO;
         afterCommit(() -> {
-            itemClient.putCache(context, List.of(cacheItem));
+            cacheItemsAfterCommit(context, List.of(cacheItem));
             sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
         });
         publisher.publishEvent(new ItemChangeEvent(this, existingItem));
@@ -295,7 +295,7 @@ public class ItemService {
         }
         ItemDTO cacheItem = itemDTO;
         afterCommit(() -> {
-            itemClient.putCache(context, cacheItem);
+            cacheItemsAfterCommit(context, List.of(cacheItem));
             sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
         });
         publisher.publishEvent(new ItemChangeEvent(this, updatedItem));
@@ -587,6 +587,10 @@ public class ItemService {
         enrichItemDTOs(context, items, exchangeByItemCode);
     }
 
+    /**
+     * Dong bo thong tin Item tu MD, kiem tra usage truoc khi sua don vi hoac phuong phap tinh gia.
+     * MD khong gui exchanges; neu doi don vi thi kho tu lap va luu bo quy doi trong cung transaction.
+     */
     @Transactional
     public void syncMdItem(
             RequestContext context,
@@ -607,7 +611,7 @@ public class ItemService {
             item = itemRepo.findByCompanyIdAndCode(
                     context.getCompanyId(), itemSyncRequest.getCode());
         }
-        if (item.isEmpty() && itemSyncRequest.getId() != null) {
+        if (item.isEmpty() && StringUtils.isBlank(itemSyncRequest.getCode()) && itemSyncRequest.getId() != null) {
             item = itemRepo.findByCompanyIdAndId(
                     context.getCompanyId(), itemSyncRequest.getId());
         }
@@ -615,6 +619,8 @@ public class ItemService {
         boolean changed;
         boolean existing = item.isPresent();
         boolean unitChanged = false;
+        String oldUnit = item.map(Item::getUnit).orElse(null);
+        List<ItemExchangeRequest> syncedRules = null;
         BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
         if (item.isPresent()) {
             if (syncFields.contains("status")) {
@@ -659,18 +665,22 @@ public class ItemService {
             validateRequiredStandardCost(resolvedPricingMethod, resolvedStandardCost);
             normalizeAndValidateSyncSerialPolicy(item.get(), itemSyncRequest, syncFields);
             if (unitChanged) {
-                // MD không gửi bộ quy đổi thay thế. Không suy ra tỷ lệ hoặc giữ
-                // cấu hình cũ: trả lỗi để đổi đơn vị qua API có exchanges đầy đủ.
-                throw new BusinessException(ValidationCode.item_exchange_base_change_config_required,
-                        item.get().getUnit(), itemSyncRequest.getUnit());
+                syncedRules = itemExchangeService.prepareSyncedBaseUnitChange(
+                        context,
+                        item.get(),
+                        itemSyncRequest.getUnit(),
+                        syncFields.contains("serialRequired")
+                                ? Boolean.TRUE.equals(itemSyncRequest.getSerialRequired())
+                                : Boolean.TRUE.equals(item.get().getSerialRequired()));
             }
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
             String itemType = validateCategories(context, itemSyncRequest);
             validateSyncCreate(context, itemSyncRequest, itemType);
-            if (itemSyncRequest.getId() == null) {
-                itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
-            }
+            // MD dung lai ID giua cac company, Inventory so huu PK toan cuc.
+            // Tao ID kho rieng de tranh va cham khi hai company dong bo cung luc.
+            itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
+            acquireItemMutationLocks(context, itemSyncRequest.getId(), itemSyncRequest.getCode());
             item = Optional.of(Item.of(context, itemSyncRequest));
             changed = true;
         }
@@ -678,14 +688,16 @@ public class ItemService {
             Item currentItem = item.get();
             ItemDTO cacheItem = Optional.ofNullable(getExchange(context, currentItem))
                     .orElseGet(currentItem::toItemDto);
-            afterCommit(() -> cacheSyncedItem(context, cacheItem));
+            afterCommit(() -> cacheItemsAfterCommit(context, List.of(cacheItem)));
             return;
         }
 
         Item savedItem = itemRepo.save(item.get());
-        // MD không sở hữu quy đổi. Chỉ tạo identity khi tạo Item mới;
-        // cập nhật/replay Item hiện có không sửa cấu hình quy đổi.
-        if (!existing) {
+        // Chi thay bo quy doi khi doi goc. Replay/cap nhat truong khac giu nguyen cau hinh.
+        if (unitChanged) {
+            itemExchangeService.replaceAfterBaseUnitChange(context, savedItem, oldUnit, syncedRules,
+                    ItemExchangeHistorySource.MD_SYNC);
+        } else if (!existing) {
             itemExchangeService.ensureBaseExchange(
                     context, savedItem, ItemExchangeHistorySource.MD_SYNC);
         }
@@ -698,7 +710,7 @@ public class ItemService {
                         : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
         ItemDTO cacheItem = Optional.ofNullable(getExchange(context, savedItem))
                 .orElseGet(savedItem::toItemDto);
-        afterCommit(() -> cacheSyncedItem(context, cacheItem));
+        afterCommit(() -> cacheItemsAfterCommit(context, List.of(cacheItem)));
     }
 
     private void normalizeSyncCode(ItemSyncRequest request) {
@@ -805,11 +817,12 @@ public class ItemService {
         validateSerialPolicy(serialRequired, serialSupplierRequired);
     }
 
-    private void cacheSyncedItem(RequestContext context, ItemDTO item) {
+    private void cacheItemsAfterCommit(RequestContext context, List<ItemDTO> items) {
         try {
-            itemClient.putCache(context, List.of(item));
+            itemClient.putCache(context, items);
         } catch (Exception e) {
-            log.error("Failed to cache Item after MD sync commit: {}", item.getId(), e);
+            // DB da commit; loi cache khong duoc chan buoc gui Item sang MD.
+            log.error("Failed to cache {} Items after commit", items.size(), e);
         }
     }
 
@@ -2140,7 +2153,7 @@ public class ItemService {
 
                     return itemDTO;
                 }).toList();
-                afterCommit(() -> itemClient.putCache(context, itemDTOs));
+                afterCommit(() -> cacheItemsAfterCommit(context, itemDTOs));
             }
     }
 
@@ -2299,7 +2312,7 @@ public class ItemService {
 
         if (!changedItems.isEmpty()) {
             afterCommit(() -> {
-                itemClient.putCache(context, cacheItems);
+                cacheItemsAfterCommit(context, cacheItems);
                 changedItems.forEach(item ->
                         sendItemEvent(context, item, ApplicationConstants.CMD_UPDATE));
             });
