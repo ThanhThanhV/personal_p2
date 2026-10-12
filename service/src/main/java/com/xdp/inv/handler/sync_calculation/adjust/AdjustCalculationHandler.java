@@ -169,9 +169,10 @@ public class AdjustCalculationHandler
         Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
         for (LotTransactionDTO tranDTO : lotTransactions) {
             ItemDTO item = items.get(tranDTO.getItemId());
-            if (item != null && Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
+            if (itemError != null) {
                 result.setValidate(ValidateUtils.handleError(validate,
-                        ApplicationConstants.ValidationCode.item_validate_inactive, isThrow, item.getCode()));
+                        itemError, isThrow, item.getCode()));
                 return;
             }
             Map<String, Object> unitValidation =

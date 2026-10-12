@@ -57,8 +57,12 @@ class ItemStatusResponseTest {
             values[0] = 10L;
             values[1] = "ITEM-10";
             values[5] = "EA";
+            values[11] = "service";
             values[values.length - 1] = status;
-            assertJsonStatus((ItemDTO) constructor.newInstance(values), status);
+            ItemDTO dto = (ItemDTO) constructor.newInstance(values);
+            assertJsonStatus(dto, status);
+            assertThat(dto.getItemType()).isEqualTo("service");
+            assertThat(mapper.readTree(mapper.writeValueAsString(dto)).get("itemType").asText()).isEqualTo("service");
             projections++;
         }
         assertThat(projections).isEqualTo(6);

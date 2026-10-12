@@ -644,6 +644,11 @@ public class ApplicationConstants extends Constants {
                     || finished_goods.value.equalsIgnoreCase(value);
         }
 
+        public static boolean isNonInventory(String value) {
+            return value != null && (asset.value.equalsIgnoreCase(value.trim())
+                    || service.value.equalsIgnoreCase(value.trim()));
+        }
+
         public static ItemType fromValue(String value) {
             if (StringUtils.isBlank(value)) {
                 return null;
@@ -1480,6 +1485,7 @@ public class ApplicationConstants extends Constants {
         item_unit_usage_check_failed("6410", "item.validate.unit.usage_check_failed", "item.validate.unit.usage_check_failed"),
         item_mutation_blocked("6411", "item.validate.mutation.blocked", "item.validate.mutation.blocked"),
         item_exchange_base_change_config_required("6412", "item_exchange.validate.base_change.config_required", "item_exchange.validate.base_change.config_required"),
+        item_validate_non_inventory_type("6413", "item.validate.non_inventory_type", "item.validate.non_inventory_type"),
         item_validate_not_change_pricing_method("6402", "item.validate.not_change.pricing_method", "item.validate.not_change.pricing_method"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),

@@ -111,16 +111,18 @@ class InboundRequestMasterDataTest {
                 .stream().anyMatch(message -> "unit".equals(message.getField())));
     }
 
-    @Test
-    void inactiveItemReturnsRowErrorOrNumericExceptionWithoutExtraLookups() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
+    void invalidInventoryItemReturnsRowErrorOrNumericExceptionWithoutExtraLookups(int status, String type, String code) {
         ItemDTO inactive = item();
-        inactive.setStatus(0);
+        inactive.setStatus(status);
+        inactive.setItemType(type);
         stubIds(inactive);
         assertTrue(handler.validate(CONTEXT, header(), List.of(line()), false).get(1L)
                 .stream().anyMatch(message -> "itemCode".equals(message.getField())));
         BusinessException error = assertThrows(BusinessException.class,
                 () -> handler.validate(CONTEXT, header(), List.of(line()), true));
-        assertEquals("6403", error.getCode());
+        assertEquals(code, error.getCode());
         assertArrayEquals(new Object[]{inactive.getCode()}, error.getArgs());
         verify(itemService, times(2)).findMapByIds(CONTEXT, Set.of(10L));
         verifyNoInteractions(itemClient, siteClient, warehouseClient);

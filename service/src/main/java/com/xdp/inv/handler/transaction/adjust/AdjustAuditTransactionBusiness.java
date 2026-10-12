@@ -368,6 +368,12 @@ public class AdjustAuditTransactionBusiness {
                 error(showError, errors, row, "item", item_validate_inactive, item.getCode());
                 continue;
             }
+            ItemDTO itemSnapshot = detail == null ? null : snapshot.exchangeItems.get(detail.getItemId());
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(itemSnapshot);
+            if (itemError != null) {
+                error(showError, errors, row, "item", itemError, itemSnapshot.getCode());
+                continue;
+            }
             // Bao ro sai chieu thay vi gop vao loi tham chieu hang/lo/kho chung.
             if (detail != null && detail.getDiscrepancy() != null && detail.getDiscrepancy().signum() != 0
                     && ("ADJ-IN".equals(direction) != (detail.getDiscrepancy().signum() > 0))) {
@@ -380,7 +386,6 @@ public class AdjustAuditTransactionBusiness {
                 error(showError, errors, row, "refId", inv_audit_validate_row, row.getRefHeaderCode(), row.getRefId());
                 continue;
             }
-            ItemDTO itemSnapshot = snapshot.exchangeItems.get(detail.getItemId());
             String inventoryAccount = itemSnapshot == null ? null : itemSnapshot.getAccountId();
             // Tham chieu la nguon su that; khong am tham thay hang/lo/kho ma UI gui sai.
             if ((row.getAuditDetailId() != null && !Objects.equals(row.getAuditDetailId(), detail.getId()))

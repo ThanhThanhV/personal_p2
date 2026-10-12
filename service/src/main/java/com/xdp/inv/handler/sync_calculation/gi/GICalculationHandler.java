@@ -241,9 +241,10 @@ public class GICalculationHandler
         Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
         for (LotTransactionDTO tranDTO : lotTransactions) {
             ItemDTO item = items.get(tranDTO.getItemId());
-            if (item != null && Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
+            if (itemError != null) {
                 return ValidateUtils.handleError(validate,
-                        ApplicationConstants.ValidationCode.item_validate_inactive, isThrow, item.getCode());
+                        itemError, isThrow, item.getCode());
             }
             // Không quét thêm danh sách: ưu tiên snapshot của giao dịch cha ngay
             // trong vòng lặp đang chuẩn bị dữ liệu lot. Query đã fallback Item cho dữ liệu cũ.

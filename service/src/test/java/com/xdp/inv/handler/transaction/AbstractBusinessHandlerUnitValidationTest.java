@@ -180,6 +180,34 @@ class AbstractBusinessHandlerUnitValidationTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,service", "false,service", "true,asset", "false,asset"})
+    void serviceAndAssetBlockDirectSaveBeforeConversionEvenWithZeroQuantity(boolean showError, String type) {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        ItemExchangeService exchanges = mock(ItemExchangeService.class);
+        ReflectionTestUtils.setField(handler, "quantityPolicyService", exchanges);
+        InvTransactionDTO row = validRow("EA");
+        row.setQuantity(BigDecimal.ZERO);
+        RefTransactionResponse refs = new RefTransactionResponse();
+        refs.setItemDTOMap(Map.of("ITEM01", ItemDTO.builder().id(20L).code("ITEM01")
+                .unit("EA").status(1).itemType(type).build()));
+        TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()
+                .showError(showError).transactions(List.of(row)).build();
+        Map<Long, List<InfoMessageDTO>> errors = new HashMap<>();
+        Runnable save = () -> handler.processBusiness(null, InvHeader.builder().transaction("ADJ-IN").build(),
+                request, refs, errors);
+        if (showError) {
+            save.run();
+            assertThat(errors.get(10L)).singleElement().satisfies(error ->
+                    assertThat(error.getField()).isEqualTo("item"));
+        } else {
+            assertThatThrownBy(save::run).isInstanceOfSatisfying(BusinessException.class, error ->
+                    assertThat(error.getCode()).isEqualTo("6413"));
+        }
+        assertThat(handler.processed).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(exchanges);
+    }
+
     private Map<Long, List<InfoMessageDTO>> process(
             TestBusinessHandler handler,
             InvTransactionDTO row,

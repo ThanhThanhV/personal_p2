@@ -287,9 +287,10 @@ public class GRCalculationHandler
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
-            if (Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(itemDTO);
+            if (itemError != null) {
                 result.setValidate(ValidateUtils.handleError(validate,
-                        ApplicationConstants.ValidationCode.item_validate_inactive, isThrow, itemDTO.getCode()));
+                        itemError, isThrow, itemDTO.getCode()));
                 return;
             }
             boolean manualLot = Boolean.TRUE.equals(tranDTO.getUseManualLot());

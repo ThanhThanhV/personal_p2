@@ -77,15 +77,17 @@ class WmsRequestServiceItemStatusTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void partialUpdateBlocksRetainedInactiveItemBeforeMutatingOrSaving(boolean showError) {
+    @org.junit.jupiter.params.provider.CsvSource({"true,0,item,6403", "false,0,item,6403",
+            "true,1,service,6413", "false,1,service,6413", "true,1,asset,6413", "false,1,asset,6413"})
+    void partialUpdateBlocksRetainedInvalidItemBeforeMutatingOrSaving(boolean showError, int status, String type, String code) {
         stubConfig();
-        stubInactiveItem();
+        when(itemRepo.findItemDTOByIds(137L, Set.of(6L))).thenAnswer(call -> Stream.of(
+                ItemDTO.builder().id(6L).code("INACTIVE").status(status).itemType(type).build()));
         WmsRequest request = request(showError, Set.of());
 
         if (showError) {
             BusinessException error = assertThrows(BusinessException.class, () -> update(request));
-            assertEquals("6403", error.getCode());
+            assertEquals(code, error.getCode());
             assertArrayEquals(new Object[]{"INACTIVE"}, error.getArgs());
         } else {
             WmsRequestResponse response = update(request);

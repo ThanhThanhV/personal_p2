@@ -97,8 +97,11 @@ class WmsRequestWorkflowServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"REQ-GR", "REQ-GI", "REQ-TRANSFER"})
-    void inactiveItemBlocksSubmissionAndApprovalBeforeWorkflowOrAllocation(String type) {
+    @org.junit.jupiter.params.provider.CsvSource({
+            "REQ-GR,0,item,6403", "REQ-GI,0,item,6403", "REQ-TRANSFER,0,item,6403",
+            "REQ-GR,1,service,6413", "REQ-GI,1,service,6413", "REQ-TRANSFER,1,service,6413",
+            "REQ-GR,1,asset,6413", "REQ-GI,1,asset,6413", "REQ-TRANSFER,1,asset,6413"})
+    void invalidItemBlocksSubmissionAndApprovalBeforeWorkflowOrAllocation(String type, int status, String itemType, String code) {
         WmsRequestHeader header = WmsRequestHeader.builder().id(10L).companyId(1L)
                 .code(type + "-001").type(type).status(ApplicationConstants.STATUS_NEW).build();
         when(handler.supports(header)).thenReturn(true);
@@ -106,7 +109,7 @@ class WmsRequestWorkflowServiceTest {
         ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
         doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(20L));
         when(itemRepo.findItemDTOByIds(1L, Set.of(20L))).thenAnswer(call -> Stream.of(
-                ItemDTO.builder().id(20L).code("ITEM-20").status(0).build()));
+                ItemDTO.builder().id(20L).code("ITEM-20").status(status).itemType(itemType).build()));
         when(lineRepo.findByCompanyIdAndHeaderId(1L, 10L)).thenReturn(List.of(
                 WmsRequestLine.builder().itemId(20L).build(),
                 WmsRequestLine.builder().itemId(20L).build()));
@@ -114,12 +117,12 @@ class WmsRequestWorkflowServiceTest {
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
                 service, "startLocked", context, header))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        error -> assertThat(error.getCode()).isEqualTo("6403"));
+                        error -> assertThat(error.getCode()).isEqualTo(code));
         header.setStatus(ApplicationConstants.STATUS_PENDING);
         when(headerRepo.findFirstByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(header));
         assertThatThrownBy(() -> service.approve(context, 10L))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        error -> assertThat(error.getCode()).isEqualTo("6403"));
+                        error -> assertThat(error.getCode()).isEqualTo(code));
         assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_PENDING);
         verify(itemRepo, times(2)).findItemDTOByIds(1L, Set.of(20L));
         verify(handler, never()).onStartRequest(any(), any());

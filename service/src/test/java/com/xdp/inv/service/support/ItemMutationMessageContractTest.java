@@ -29,6 +29,7 @@ class ItemMutationMessageContractTest {
                 ValidationCode.item_unit_usage_check_failed,
                 ValidationCode.item_unit_usage_batch_limit,
                 ValidationCode.item_validate_inactive,
+                ValidationCode.item_validate_non_inventory_type,
                 ValidationCode.item_validate_inactive_stock,
                 ValidationCode.item_mutation_blocked);
         for (String file : List.of("message.properties", "message_vi.properties", "message_lo.properties")) {

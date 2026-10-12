@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.*;
@@ -156,7 +158,7 @@ public class WmsTaskService {
 
         List<WmsTaskLine> details = new ArrayList<>();
         for (WmsTaskLineDTO dto : detailDTOs) {
-            Item item = refs.items().get(dto.getItemCode());
+            ItemDTO item = refs.items().get(dto.getItemCode());
             LotMaster lot = refs.lots().get(dto.getLotCode());
             WarehouseLocation fromLoc = refs.locations().get(dto.getFromLocationCode());
             WarehouseLocation toLoc = refs.locations().get(dto.getToLocationCode());
@@ -257,7 +259,7 @@ public class WmsTaskService {
             List<WmsTaskLine> toSave = new ArrayList<>();
             for (WmsTaskLineDTO dto : detailDTOs) {
                 WmsTaskLine dtl = dto.getId() != null ? existingMap.get(dto.getId()) : null;
-                Item item = refs.items().get(dto.getItemCode());
+                ItemDTO item = refs.items().get(dto.getItemCode());
                 LotMaster lot = refs.lots().get(dto.getLotCode());
                 WarehouseLocation fromLoc = refs.locations().get(dto.getFromLocationCode());
                 WarehouseLocation toLoc = refs.locations().get(dto.getToLocationCode());
@@ -1766,7 +1768,7 @@ public class WmsTaskService {
     }
 
     private record TaskLineReferences(
-            Map<String, Item> items,
+            Map<String, ItemDTO> items,
             Map<String, LotMaster> lots,
             Map<String, Warehouse> warehouses,
             Map<String, WarehouseLocation> locations
@@ -1781,12 +1783,7 @@ public class WmsTaskService {
                 .flatMap(line -> Stream.of(line.getFromLocationCode(), line.getToLocationCode()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<String, Item> items;
-        try (Stream<Item> stream = itemCodes.isEmpty()
-                ? Stream.empty()
-                : itemRepo.streamAllByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)) {
-            items = stream.collect(Collectors.toMap(Item::getCode, item -> item));
-        }
+        Map<String, ItemDTO> items = itemService.findMapByCodes(context, itemCodes);
         Map<String, LotMaster> lots;
         try (Stream<LotMaster> stream = lotCodes.isEmpty() ? Stream.empty() : lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
             lots = stream.collect(Collectors.toMap(LotMaster::getCode, lot -> lot));
@@ -1905,10 +1902,10 @@ public class WmsTaskService {
                         dto.getId(),
                         dto.getItemCode());
             }
-            Item requestedItem = refs.items().get(dto.getItemCode());
-            if (requestedItem != null
-                    && Objects.equals(requestedItem.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_inactive,
+            ItemDTO requestedItem = refs.items().get(dto.getItemCode());
+            ApplicationConstants.ValidationCode itemError = com.xdp.inv.utils.ValidateUtils.inventoryItemError(requestedItem);
+            if (itemError != null) {
+                throw new BusinessException(itemError,
                         requestedItem.getCode());
             }
 

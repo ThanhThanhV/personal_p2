@@ -56,7 +56,8 @@ public class ItemRequest implements Serializable {
     @Schema(description = "ID goods property")
     Long goodsPropertyId;
 
-    @Schema(description = "Phương pháp tính giá vốn. Khi cập nhật, bỏ field để giữ phương pháp hiện tại. "
+    @Schema(description = "Phương pháp tính giá vốn. Không bắt buộc cho loại dịch vụ/tài sản; các loại khác bắt buộc. "
+            + "Khi cập nhật, bỏ field để giữ phương pháp hiện tại. "
             + "Chặn thay đổi nếu Item có giao dịch kho với trạng thái đầu phiếu 1, 2 hoặc 5; không kiểm tra PO khi chỉ đổi phương pháp.",
             example = "FIFO", allowableValues = {"NO_COST", "STANDARD_COST", "LOT", "MOVING_AVERAGE",
             "MANUAL_SPECIFIC_COST", "AVERAGE_PERIOD", "FIFO", "LIFO", "FEFO"})

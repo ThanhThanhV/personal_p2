@@ -15,6 +15,16 @@ import java.util.*;
 
 public class ValidateUtils {
 
+    /** Kiem tra tren Item da nap; khong query/cache hay quet lai danh sach giao dich. */
+    public static ApplicationConstants.ValidationCode inventoryItemError(ItemDTO item) {
+        if (item == null) return null;
+        if (Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
+            return ApplicationConstants.ValidationCode.item_validate_inactive;
+        }
+        return ApplicationConstants.ItemType.isNonInventory(item.getItemType())
+                ? ApplicationConstants.ValidationCode.item_validate_non_inventory_type : null;
+    }
+
     /** Lay message da quoc ngu tu ma validation dung chung. */
     public static String resolveMessage(
             ApplicationConstants.ValidationCode code,

@@ -314,7 +314,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         Long nextGoodsGroupId = mdFields.contains("goodsGroupId")
                 ? request.getGoodsGroupId() : goodsGroupId;
         String nextPricingMethod = mdFields.contains("pricingMethod")
-                ? request.getPricingMethod() : pricingMethod;
+                ? ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()) : pricingMethod;
         Boolean nextLotManaged = mdFields.contains("lotManaged")
                 ? Boolean.TRUE.equals(request.getLotManaged()) : lotManaged;
         Boolean nextUseManualLot = mdFields.contains("useManualLot")
@@ -403,7 +403,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setStandardCost(request.getStandardCost());
         this.setSafetyStock(request.getSafetyStock());
         this.setLeadTime(request.getLeadTime());
-        this.setPricingMethod(request.getPricingMethod());
+        this.setPricingMethod(ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()));
         this.setLotManaged(Boolean.TRUE.equals(request.getLotManaged()));
         this.setUseManualLot(Boolean.TRUE.equals(request.getUseManualLot()));
         //
