@@ -43,7 +43,7 @@ public final class ItemBaseUnitChangePlanner {
         String newUnit = CodeValidator.validateAndNormalizeUnit(requestedUnit);
         if (requestedRules == null) {
             // null là thiếu cấu hình, khác với [] chủ động bỏ toàn bộ quy đổi.
-            // Chặn cả MD sync thiếu payload để tránh mất cấu hình một cách ngầm định.
+            // REST/import phai gui bo thay the; MD sync nap cac canh active tu DB truoc khi goi planner.
             throw new BusinessException(
                     ValidationCode.item_exchange_base_change_config_required, oldUnit, newUnit);
         }

@@ -4,6 +4,8 @@ import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -11,9 +13,14 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 class RedisLockServiceItemTest {
@@ -88,5 +95,72 @@ class RedisLockServiceItemTest {
                 .isInstanceOf(IllegalStateException.class);
 
         verifyNoInteractions(redissonClient);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {TransactionSynchronization.STATUS_COMMITTED, TransactionSynchronization.STATUS_ROLLED_BACK})
+    void concurrentItemWritersWaitUntilFirstTransactionCompletes(int completionStatus) throws Exception {
+        String key = RedisLockService.LockKeyBuilder.itemCode(137L, "TPS-01");
+        ReentrantLock localLock = new ReentrantLock();
+        RLock redisLock = mock(RLock.class);
+        CountDownLatch firstAcquired = new CountDownLatch(1);
+        CountDownLatch allowCompletion = new CountDownLatch(1);
+        CountDownLatch secondAttempted = new CountDownLatch(1);
+        CountDownLatch secondAcquired = new CountDownLatch(1);
+        AtomicInteger attempts = new AtomicInteger();
+        when(redissonClient.getLock(key)).thenReturn(redisLock);
+        when(redisLock.tryLock(anyLong(), eq(TimeUnit.SECONDS))).thenAnswer(call -> {
+            if (attempts.incrementAndGet() == 2) {
+                secondAttempted.countDown();
+            }
+            return localLock.tryLock(call.getArgument(0, Long.class), TimeUnit.SECONDS);
+        });
+        when(redisLock.isHeldByCurrentThread()).thenAnswer(call -> localLock.isHeldByCurrentThread());
+        doAnswer(call -> {
+            localLock.unlock();
+            return null;
+        }).when(redisLock).unlock();
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                TransactionSynchronizationManager.initSynchronization();
+                TransactionSynchronizationManager.setActualTransactionActive(true);
+                try {
+                    service.acquireItemLocksUntilTransactionCompletion(List.of(key));
+                    firstAcquired.countDown();
+                    assertThat(allowCompletion.await(5, TimeUnit.SECONDS)).isTrue();
+                } finally {
+                    TransactionSynchronizationManager.getSynchronizations().forEach(
+                            callback -> callback.afterCompletion(completionStatus));
+                    TransactionSynchronizationManager.clear();
+                }
+                return null;
+            });
+            try {
+                assertThat(firstAcquired.await(5, TimeUnit.SECONDS)).isTrue();
+                var second = executor.submit(() -> {
+                    TransactionSynchronizationManager.initSynchronization();
+                    TransactionSynchronizationManager.setActualTransactionActive(true);
+                    try {
+                        service.acquireItemLocksUntilTransactionCompletion(List.of(key));
+                        secondAcquired.countDown();
+                    } finally {
+                        TransactionSynchronizationManager.getSynchronizations().forEach(
+                                callback -> callback.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+                        TransactionSynchronizationManager.clear();
+                    }
+                    return null;
+                });
+                assertThat(secondAttempted.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(secondAcquired.getCount()).isEqualTo(1);
+                allowCompletion.countDown();
+                first.get(5, TimeUnit.SECONDS);
+                second.get(5, TimeUnit.SECONDS);
+                assertThat(secondAcquired.getCount()).isZero();
+                assertThat(localLock.isLocked()).isFalse();
+            } finally {
+                allowCompletion.countDown();
+            }
+        }
     }
 }
