@@ -70,7 +70,7 @@ class ItemMutationPolicyTest {
                 List.of(new ItemMutationPolicy.Change(item, "EA", "FIFO", 0))).get(100L))
                 .containsOnlyKeys("status");
         verify(repository, times(1)).findBlockingStock(10L, Set.of(100L));
-        verify(repository, never()).findUsage(any(), anySet(), anySet());
+        verify(repository, times(1)).findUsage(10L, Set.of(100L), Set.of());
         verifyNoInteractions(po);
     }
 
@@ -85,7 +85,8 @@ class ItemMutationPolicyTest {
     void zeroStockAllowsDeactivation() {
         when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of());
         policy.validateStatus(context, item, 0);
-        verifyNoInteractions(po);
+        verify(repository).findUsage(10L, Set.of(100L), Set.of());
+        verify(po).checkUsageBatch(context, Set.of("ITEM-01"));
     }
 
     @ParameterizedTest
@@ -137,7 +138,7 @@ class ItemMutationPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PR", "PO", "GR", "PRICE_LIST", "ITEM_PRICE_BANK", "REF_USAGE"})
+    @ValueSource(strings = {"PR", "PO", "GR", "PRICE_LIST", "ITEM_PRICE_BANK", "REF_USAGE", "QUOTATION"})
     void eachPoSourceBlocksOnlyUnit(String source) {
         Map<String, Boolean> usages = clearPoUsages();
         usages.put(source, true);
@@ -216,6 +217,42 @@ class ItemMutationPolicyTest {
     void poFailureStopsUnitChange() {
         when(po.checkUsageBatch(context, Set.of("ITEM-01"))).thenThrow(new BusinessException("PO_UNAVAILABLE", "Unavailable"));
         assertThatThrownBy(() -> policy.checkChanges(context, item, "BOX", null)).isInstanceOf(BusinessException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 5})
+    void inventoryDocumentsBlockDeactivationEvenWithoutStock(int status) {
+        when(repository.findUsage(10L, Set.of(100L), Set.of()))
+                .thenReturn(Map.of(100L, new Usage("INV-DRAFT", status, List.of())));
+        assertThatThrownBy(() -> policy.validateStatus(context, item, 0)).isInstanceOf(BusinessException.class);
+        assertThat(policy.checkChangesBatch(context,
+                List.of(new ItemMutationPolicy.Change(item, "EA", "FIFO", 0))).get(100L)).containsOnlyKeys("status");
+        verifyNoInteractions(po);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PR", "PO", "GR", "PRICE_LIST", "ITEM_PRICE_BANK", "REF_USAGE", "QUOTATION"})
+    void eachPurchaseSourceBlocksDeactivationWithoutStock(String source) {
+        Map<String, Boolean> flags = clearPoUsages();
+        flags.put(source, true);
+        when(po.checkUsageBatch(context, Set.of("ITEM-01"))).thenReturn(Map.of("ITEM-01", flags));
+        assertThatThrownBy(() -> policy.validateStatus(context, item, 0)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void statusOnlyBatchLoadsUsageAndCallsPoOnceForAllItems() {
+        Item second = Item.builder().id(101L).companyId(10L).code("ITEM-02").unit("EA").pricingMethod("FIFO").build();
+        when(repository.findUsage(10L, Set.of(100L, 101L), Set.of()))
+                .thenReturn(Map.of(100L, unused(), 101L, unused()));
+        when(po.checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02")))
+                .thenReturn(Map.of("ITEM-01", clearPoUsages(), "ITEM-02", clearPoUsages()));
+        var result = policy.checkChangesBatch(context, List.of(
+                new ItemMutationPolicy.Change(item, null, null, 0),
+                new ItemMutationPolicy.Change(second, null, null, 0)));
+        assertThat(result.values()).allSatisfy(errors -> assertThat(errors).isEmpty());
+        verify(repository).findBlockingStock(10L, Set.of(100L, 101L));
+        verify(repository).findUsage(10L, Set.of(100L, 101L), Set.of());
+        verify(po).checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02"));
     }
 
     private Usage unused() {

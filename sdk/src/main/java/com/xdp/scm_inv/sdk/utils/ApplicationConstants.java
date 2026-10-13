@@ -1497,6 +1497,8 @@ public class ApplicationConstants extends Constants {
         item_validate_non_inventory_type("6413", "item.validate.non_inventory_type", "item.validate.non_inventory_type"),
         item_validate_usage_request_invalid("6414", "item.validate.usage.request.invalid", "item.validate.usage.request.invalid"),
         item_validate_usage_query_failed("6415", "item.validate.usage.query.failed", "item.validate.usage.query.failed"),
+        item_validate_inactive_inventory_usage("6416", "item.validate.inactive.inventory_usage", "item.validate.inactive.inventory_usage"),
+        item_validate_inactive_po_usage("6417", "item.validate.inactive.po_usage", "item.validate.inactive.po_usage"),
         item_validate_not_change_pricing_method("6402", "item.validate.not_change.pricing_method", "item.validate.not_change.pricing_method"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),

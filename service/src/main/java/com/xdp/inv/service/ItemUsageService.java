@@ -46,6 +46,14 @@ public class ItemUsageService {
             boolean checkStorage,
             String targetUnit
     ) {
+        return check(context, itemCode, checkStorage, targetUnit, false);
+    }
+
+    /** Ngung su dung kiem tra phieu va so du; cac co lich su chi chan doi don vi. */
+    @Transactional(readOnly = true)
+    public ItemUsageDTO check(
+            RequestContext context, String itemCode, boolean checkStorage, String targetUnit, boolean checkInactive
+    ) {
         if (itemCode == null || itemCode.isBlank()) {
             throw new BusinessException(ValidationCode.item_validate_usage_request_invalid);
         }
@@ -57,7 +65,7 @@ public class ItemUsageService {
             List<Item> items = itemRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), Set.of(itemCode));
             if (items.isEmpty()) {
                 return new ItemUsageDTO(false, checkStorage, null, null, null, null, List.of(),
-                        normalizedTarget, normalizedTarget == null ? null : true, null);
+                        normalizedTarget, normalizedTarget == null ? null : true, null, checkInactive, null);
             }
             if (items.size() != 1) {
                 throw new BusinessException(ValidationCode.item_validate_usage_query_failed);
@@ -73,6 +81,15 @@ public class ItemUsageService {
             }
             Boolean unitChangeValid = null;
             String unitChangeMessage = null;
+            String inactiveMessage = null;
+            if (checkInactive) {
+                ItemUnitUsageRepository.StockBalance balance = usageRepository.findBlockingStock(
+                        context.getCompanyId(), Set.of(item.getId())).get(item.getId());
+                if (balance != null) {
+                    inactiveMessage = MessageContext.getMessage(ValidationCode.item_validate_inactive_stock.getMsg(),
+                            ItemMutationPolicy.stockArguments(item, balance));
+                }
+            }
             if (normalizedTarget != null) {
                 unitChangeValid = true;
                 // Giu nguyen don vi la echo hop le, ke ca Item da co du lieu su dung.
@@ -96,7 +113,7 @@ public class ItemUsageService {
             return new ItemUsageDTO(true, checkStorage, item.getUnit(), item.getPricingMethod(),
                     usage.headerCode(), usage.status(),
                     usage.storageSources().stream().map(Enum::name).toList(),
-                    normalizedTarget, unitChangeValid, unitChangeMessage);
+                    normalizedTarget, unitChangeValid, unitChangeMessage, checkInactive, inactiveMessage);
         } catch (BusinessException exception) {
             throw exception;
         } catch (RuntimeException exception) {

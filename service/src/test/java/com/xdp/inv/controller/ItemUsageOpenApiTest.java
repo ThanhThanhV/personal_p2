@@ -24,7 +24,7 @@ class ItemUsageOpenApiTest {
 
         assertThat(dto.getProperties()).containsOnlyKeys(
                 "found", "storageChecked", "unit", "pricingMethod", "documentCode", "documentStatus",
-                "storageSources", "targetUnit", "unitChangeValid", "unitChangeMessage");
+                "storageSources", "targetUnit", "unitChangeValid", "unitChangeMessage", "inactiveChecked", "inactiveMessage");
         assertThat(dto.getRequired()).containsExactlyInAnyOrder("found", "storageChecked", "storageSources");
         dto.getProperties().values().forEach(property -> {
             Schema<?> field = (Schema<?>) property;
@@ -43,7 +43,7 @@ class ItemUsageOpenApiTest {
     @Test
     void endpointUsesItsGenericResponseEnvelopeWithTypedData() throws NoSuchMethodException {
         var method = ItemUsageController.class.getMethod(
-                "check", Long.class, String.class, String.class, boolean.class, String.class);
+                "check", Long.class, String.class, String.class, boolean.class, String.class, boolean.class);
         var operation = method.getAnnotation(Operation.class);
         var success = Arrays.stream(operation.responses())
                 .filter(response -> "200".equals(response.responseCode())).findFirst().orElseThrow();
@@ -61,7 +61,7 @@ class ItemUsageOpenApiTest {
     @Test
     void examplesKeepBusinessDecisionsInsideSuccessfulEnvelopeAndNumericCodesOnFailures() throws Exception {
         var method = ItemUsageController.class.getMethod(
-                "check", Long.class, String.class, String.class, boolean.class, String.class);
+                "check", Long.class, String.class, String.class, boolean.class, String.class, boolean.class);
         var mapper = new ObjectMapper();
         for (var response : method.getAnnotation(Operation.class).responses()) {
             for (var example : response.content()[0].examples()) {
