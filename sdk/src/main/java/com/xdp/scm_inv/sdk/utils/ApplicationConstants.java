@@ -363,6 +363,12 @@ public class ApplicationConstants extends Constants {
         SYSTEM_REPAIR
     }
 
+    @Schema(description = "Hanh dong lich su quy doi: SNAPSHOT ghi cau hinh, DELETE ghi xoa vat ly")
+    public enum ItemExchangeHistoryAction {
+        SNAPSHOT,
+        DELETE
+    }
+
     public enum CategoryType {
         attribute
     }

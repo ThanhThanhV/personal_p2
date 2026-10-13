@@ -99,6 +99,18 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     void removeAllByItem(@Param("companyId") Long companyId,
                          @Param("itemId") Long itemId);
 
+    // Xoa cac dong bi bo khoi snapshot theo batch; giu pham vi company va Item da khoa.
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            DELETE ItemExchange e
+            WHERE e.companyId = :companyId
+              AND e.itemId IN :itemIds
+              AND e.id IN :ids
+            """)
+    void removeConfigurationByIds(@Param("companyId") Long companyId,
+                                  @Param("itemIds") Set<Long> itemIds,
+                                  @Param("ids") Set<Long> ids);
+
     @Query("""
                 SELECT MAX(ite.modifiedDate)
                 FROM ItemExchange ite

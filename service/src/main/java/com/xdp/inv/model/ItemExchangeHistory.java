@@ -5,6 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction;
 import jakarta.persistence.*;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -61,10 +62,15 @@ public class ItemExchangeHistory extends PersistableEntity<Long> {
     @Schema(description = "Trạng thái khóa", example = "false")
     Boolean lock;
 
-    @Enumerated(EnumType.STRING)
+    // Luu chuoi de doc duoc lich su cu/khac phien ban; writer lay ma tu ApplicationConstants.
     @Column(nullable = false, length = 40)
     @Schema(description = "Nguồn phát sinh snapshot", example = "UI_API")
-    ItemExchangeHistorySource changeSource;
+    String changeSource;
+
+    @Builder.Default
+    @Column(nullable = false, length = 20)
+    @Schema(description = "Hành động lịch sử; DELETE chỉ dùng khi xóa vật lý cấu hình", example = "DELETE")
+    String action = ItemExchangeHistoryAction.SNAPSHOT.name();
 
     public static ItemExchangeHistory snapshot(
             RequestContext context,
@@ -81,7 +87,7 @@ public class ItemExchangeHistory extends PersistableEntity<Long> {
                 .fromUnit(exchange.getFromUnit())
                 .toUnit(exchange.getToUnit())
                 .lock(Boolean.TRUE.equals(exchange.getLock()))
-                .changeSource(source)
+                .changeSource(source.name())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
