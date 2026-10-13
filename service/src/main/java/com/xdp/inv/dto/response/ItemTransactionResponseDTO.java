@@ -19,6 +19,13 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "ID dòng giao dịch")
     Long id;
 
+    @Schema(description = "Ngày sản xuất ghi nhận trên dòng nhập; không suy ra từ Item hiện tại", type = "string", format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
+    Instant manufacturedAt;
+
+    @Schema(description = "Mốc hết hạn loại trừ của dòng nhập. HSD 31/10/2026 dùng hết ngày, lưu 01/11/2026 00:00 "
+            + "theo Asia/Ho_Chi_Minh.", type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
+    Instant expiredAt;
+
     @Schema(description = "ID dòng tham chiếu chứng từ (PO/SO Line ID)")
     Long refId;
 
@@ -214,6 +221,7 @@ public class ItemTransactionResponseDTO {
             return null;
         }
         return ItemTransactionResponseDTO.builder()
+                .manufacturedAt(source.getManufacturedAt()).expiredAt(source.getExpiredAt())
                 .id(source.getId())
                 .refId(source.getRefId())
                 .refCode(source.getRefCode())

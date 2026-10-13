@@ -2,7 +2,6 @@ package com.xdp.scm_inv.sdk.dto;
 
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -81,21 +80,29 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
 
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
+    /*
+     * @JsonFormat(
+     * shape = JsonFormat.Shape.STRING,
+     * pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+     * timezone = "Asia/Ho_Chi_Minh"
+     * )
+     */
     @Schema(description = "Receiver ngày")
     Instant receiverDate;
 
-    // Ngay het han bang (Ngay nhap hang + Ngay luu kho cua Item shelfLife)
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
-    @Schema(description = "Ngày hết hạn giao dịch")
+    // NSX/HSD thực tế lấy từ dòng nhập hoặc lô nguồn khi điều chuyển.
+    /*
+     * @JsonFormat(
+     * shape = JsonFormat.Shape.STRING,
+     * pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+     * timezone = "Asia/Ho_Chi_Minh"
+     * )
+     */
+    @Schema(description = "Ngày sản xuất thực tế của lô; giữ ngày nguồn khi điều chuyển", type = "string", format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
+    Instant manufacturedAt;
+
+    @Schema(description = "Hạn thực tế của lô dưới dạng timestamp loại trừ. Receipt mới dùng hết ngày HSD theo "
+            + "Asia/Ho_Chi_Minh; timestamp legacy giữ nguyên.", type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
     Instant expiredDate;
 
     @Schema(description = "ID vị trí kho dùng nội bộ")
@@ -284,11 +291,13 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .warehouseId(source.getWarehouseId())
                 .locationId(source.getLocationId())
                 .itemCode(source.getItemCode())
-                .siteCode(source.getSiteCode())
+                .siteCode(source
+                        .getSiteCode())
                 .warehouseCode(source.getWarehouseCode())
                 .locationCode(source.getLocationCode())
                 .receiverDate(source.getReceiverDate())
                 .expiredDate(source.getExpiredDate())
+                .manufacturedAt(source.getManufacturedAt())
                 .locationType(source.getLocationType())
                 .quantity(source.getQuantity())
                 .available(source.getAvailable())
@@ -301,14 +310,15 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .createBy(source.getCreateBy())
                 .modifiedDate(source.getModifiedDate())
                 .updateBy(source.getUpdateBy())
-                .version(source.getVersion())
+                .version(
+                        source.getVersion())
                 .status(source.getStatus())
                 .isNew(source.isNew())
                 .build();
     }
 
     public static LotMasterDTO build(InvHeaderDTO headerDTO, InvTransactionDTO transactionDTO, String lotCode) {
-        Instant expiredDate = DateUtils.addDays(headerDTO.getTransDate(), transactionDTO.getShelfLife());
+        Instant expiredDate = transactionDTO.getExpiredAt();
         return LotMasterDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(headerDTO.getId())
@@ -330,6 +340,7 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .locationCode(transactionDTO.getLocationCode())
                 .receiverDate(headerDTO.getTransDate())
                 .expiredDate(expiredDate)
+                .manufacturedAt(transactionDTO.getManufacturedAt())
                 .locationType(transactionDTO.getLocationType())
                 .quantity(transactionDTO.getQuantity())
                 .available(transactionDTO.getQuantity()) // Ban dau available = quantity
@@ -352,8 +363,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     public String buildKeyItemWarehouse(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
-        );
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
     }
 
     public String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
@@ -363,4 +373,52 @@ public class LotMasterDTO extends XDPBaseDTO {
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+                        Long invTransactionRefId, Long index,
+                        Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Instant receiverDate, Instant expiredDate, BigDecimal quantity,
+                        BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status,
+                        Instant manufacturedAt) {
+        this(id, code, transCode, type, invHeaderId, invTransactionId, invTransactionRefId, index, itemId, siteId,
+                warehouseId, locationId, siteCode, warehouseCode, locationCode, locationType, itemCode, receiverDate,
+                expiredDate, quantity, available, unit, unitCost, totalAmount, description, companyId, createDate,
+                createBy, modifiedDate, updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+    }
+
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Instant receiverDate, Instant expiredDate, BigDecimal quantity, BigDecimal available,
+                        String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status,
+                        Instant manufacturedAt) {
+        this(id, code, transCode, type, invHeaderId, invTransactionId, index, itemId, siteId, warehouseId, locationId,
+                siteCode, warehouseCode, locationCode, locationType, itemCode, receiverDate, expiredDate, quantity,
+                available, unit, unitCost, totalAmount, description, companyId, createDate, createBy, modifiedDate,
+                updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+    }
+
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode,
+                        Long invTransactionId,
+                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        String itemName, String itemAccountId, Instant receiverDate, Instant expiredDate,
+                        BigDecimal quantity, BigDecimal available, String unit,
+                        BigDecimal unitCost, BigDecimal totalAmount, String description,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status,
+                        Instant manufacturedAt) {
+        this(id, code,
+                transCode, type, invHeaderId, invHeaderCode, invTransactionId, index, itemId, siteId, warehouseId,
+                locationId, siteCode, warehouseCode, locationCode, locationType, itemCode, itemName, itemAccountId,
+                receiverDate, expiredDate, quantity, available, unit, unitCost, totalAmount, description, companyId,
+                createDate, createBy, modifiedDate, updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+    }
 }

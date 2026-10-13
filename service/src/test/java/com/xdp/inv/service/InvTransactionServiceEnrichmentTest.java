@@ -87,10 +87,10 @@ class InvTransactionServiceEnrichmentTest {
     private InvTransactionService service(
             SiteClient siteClient,
             WarehouseClient warehouseClient,
-            WarehouseLocationService locationService
-    ) {
+            WarehouseLocationService locationService) {
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class));
+                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
+                mock(ReceiptExpiryService.class));
         ReflectionTestUtils.setField(service, "siteClient", siteClient);
         ReflectionTestUtils.setField(service, "warehouseClient", warehouseClient);
         ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);

@@ -4,20 +4,27 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.service.LotAssignmentPolicyService;
+import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -51,6 +58,21 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
     protected LotAssignmentPolicyService lotAssignmentPolicyService() {
         return StaticContextAccessor.getBean(LotAssignmentPolicyService.class);
+    }
+
+    @Override
+    public void processBusiness(
+            RequestContext context,
+            InvHeader header,
+            TransactionRequest<InvTransactionDTO> request,
+            RefTransactionResponse refResponse,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        if (header != null && request != null && refResponse != null && request.getTransactions() != null) {
+            refResponse.setReceiptCatalogs(lotAssignmentPolicyService().prepareDraftCatalogs(context,
+                    request.getTransactions(), refResponse.getItemDTOByIdMap().values(), false));
+        }
+        super.processBusiness(context, header, request, refResponse, infoMessages);
     }
 
     @Override
@@ -118,7 +140,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         entityReferenceResolver().resolve(record, refResponse);
 
         ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService()
-                .applyDraftPolicy(context, header.getTransDate(), record);
+                .applyDraftPolicy(itemDTO, header.getTransDate(), record, refResponse.getReceiptCatalogs());
         if (lotPolicyError != null) {
             handleInfoMessages(showError, infoMessages, checkId,
                     "selectedLotCatalogId", lotPolicyError);
@@ -127,6 +149,16 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
         // Dong tao moi khong co ID; snapshot runtime khong cho phep get(null).
         InvTransactionDTO transaction = id == null ? null : refResponse.getInvTransactionDTOMap().get(id);
+        try {
+            ReceiptExpiryPolicy.capture(record, transaction, itemDTO, header.getTransDate());
+            refResponse.getReceiptCatalogs().validateDates(record, header.getTransDate());
+            ReceiptExpiryPolicy.validateDates(record, header.getTransDate(), context.getRequestTime());
+        } catch (BusinessException exception) {
+            if (!showError)
+                throw exception;
+            ValidateUtils.handleInfoMessageText(true, infoMessages, checkId, "expiredAt", exception.getMessage());
+            return;
+        }
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
             record.setInvHeaderId(header.getId());

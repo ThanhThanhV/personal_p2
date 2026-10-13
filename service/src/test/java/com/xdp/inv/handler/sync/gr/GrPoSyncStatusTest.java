@@ -7,14 +7,15 @@ import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -25,8 +26,6 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import com.xdp.inv.service.GrPoRefService;
-import com.xdp.lib.exceptions.BusinessException;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -100,6 +99,18 @@ class GrPoSyncStatusTest {
                     ItemDTO.builder().id(20L).code("ITEM").unit("KG").status(1).build()));
             when(factory.calculateSync(any(), eq("GR"), any(), eq(false)))
                     .thenReturn(Map.of("status", "success"));
+        }
+
+        @Override
+        protected LotAssignmentPolicyService lotPolicy() {
+            LotAssignmentPolicyService policy = mock(LotAssignmentPolicyService.class);
+            when(policy.prepareDraftCatalogs(any(), any(), any(), eq(true)))
+                    .thenReturn(LotAssignmentPolicyService.ReceiptCatalogs.empty());
+            return policy;
+        }
+
+        @Override
+        protected void lockExpiryItems(RequestContext context, Set<Long> ids) {
         }
 
         @Override protected Map<Long, ItemDTO> validateTransactionIds(RequestContext context, List<InvTransactionDTO> rows) { return itemService.findMapByIds(context, Set.of(20L)); }

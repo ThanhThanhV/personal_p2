@@ -97,6 +97,12 @@ public interface LotMasterRequest {
     @Schema(description = "Thời điểm giao dịch", example = "2026-09-18T08:30:00Z")
     Instant getTransDate();
 
+    @Schema(description = "Ngày sản xuất của lô", nullable = true)
+    Instant getManufacturedAt();
+
+    @Schema(description = "Thời điểm hết hạn loại trừ của lô", nullable = true)
+    Instant getExpiredAt();
+
     @Schema(description = "Số hóa đơn", example = "INV-20260918-001", nullable = true)
     String getInvoiceNo();
 
