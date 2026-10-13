@@ -10,6 +10,7 @@ import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.model.ItemExchangeHistory;
 import com.xdp.inv.model.ItemExpiryPolicyHistory;
 import com.xdp.inv.model.ItemStandardCostHistory;
 import com.xdp.inv.repository.*;
@@ -633,7 +634,7 @@ class ItemServiceTransactionTest {
     }
 
     @Test
-    void apiUpdateWithExchangesAddsBaseAndReplacesConfiguration() {
+    void apiUpdatePassesLatestSnapshotToExchangeService() {
         Item existing = Item.builder()
                 .id(100L).companyId(10L).code("ITEM-01").name("Item")
                 .unit("EA").pricingMethod("FIFO").build();
@@ -657,13 +658,7 @@ class ItemServiceTransactionTest {
 
         service.update(RequestContext.of(10L, "api-user"), 100L, request);
 
-        assertThat(request.getExchanges()).hasSize(2);
-        assertThat(request.getExchanges()).anySatisfy(base -> {
-            assertThat(base.getFromUnit()).isEqualTo("EA");
-            assertThat(base.getToUnit()).isEqualTo("EA");
-            assertThat(base.getRate()).isEqualByComparingTo(BigDecimal.ONE);
-            assertThat(base.getLock()).isTrue();
-        });
+        assertThat(request.getExchanges()).containsExactly(box);
         verify(itemExchangeService).replaceForItem(
                 any(), eq(existing), eq(request.getExchanges()),
                 eq(ItemExchangeHistorySource.UI_API));
@@ -1189,10 +1184,104 @@ class ItemServiceTransactionTest {
             assertThat(rule.getRate()).isEqualByComparingTo("1");
             assertThat(rule.getLock()).isTrue();
         });
-        assertThat(oldIdentity.getStatus()).isZero();
-        assertThat(oldIdentity.getLock()).isFalse();
+        verify(exchangeRepo).removeConfigurationByIds(137L, Set.of(itemId), Set.of(oldIdentity.getId()));
         assertThat(originalRule.getFromUnit()).isEqualTo("ML");
         verify(historyRepo).saveAll(anyCollection());
+        verifyNoInteractions(itemClient);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void putTps390ReconcilesLatestPayloadWithDatabaseAndRebuildsBase(boolean changeBase) throws Exception {
+        long itemId = 693674585352448L;
+        RequestContext context = RequestContext.of(137L, "tester");
+        ItemRequest request = new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+                {
+                  "status": 1, "_id": "693674585352448", "accountId": "156",
+                  "code": "TPS-000390", "cogsAccount": "632", "companyId": 137,
+                  "createBy": "e958cb45-5433-49f2-b7e6-b7f343ec4351",
+                  "createDate": "2026-10-13T09:49:06+07:00",
+                  "exchanges": [
+                    {"id": 693687281600768, "itemId": 693674585352448,
+                     "fromUnit": "TA", "toUnit": "TA", "rate": 1,
+                     "wholeQuantityOnly": true, "lock": true},
+                    {"id": 693687281600769, "itemId": 693674585352448,
+                     "fromUnit": "THUNG", "toUnit": "TA", "rate": 10,
+                     "wholeQuantityOnly": true, "lock": false}
+                  ],
+                  "goodsGroupCode": "20005002", "goodsGroupId": 666913493999616,
+                  "goodsTypeId": 657235093527296, "id": 693674585352448,
+                  "isNew": false, "itemType": "item", "lotManaged": true,
+                  "modifiedDate": "2026-10-13T13:53:27+07:00", "name": "Nho sấy giòn",
+                  "new": false, "pricingMethod": "FIFO", "revenueAccount": "511",
+                  "serialRequired": false, "serialSupplierRequired": false,
+                  "sku": "TPS-000390", "stock": true, "unit": "TA",
+                  "updateBy": "d5ef284b-0b3d-40ff-9891-755c87e2a5d3", "useManualLot": false,
+                  "version": 3, "pickingMethod": "FIFO", "standardCost": null,
+                  "supplierSerialRequired": false
+                }
+                """, ItemRequest.class);
+        String targetUnit = changeBase ? "CAI" : "TA";
+        request.setUnit(targetUnit);
+        Item existing = Item.builder().id(itemId).companyId(137L).code("TPS-000390")
+                .name(request.getName()).unit("TA").pricingMethod("FIFO").status(1).build();
+        ItemExchange base = ItemExchange.builder().id(693687281600768L).companyId(137L).itemId(itemId)
+                .fromUnit("TA").toUnit("TA").rate(BigDecimal.ONE).wholeQuantityOnly(true).lock(true).status(1).build();
+        ItemExchange thung = ItemExchange.builder().id(693687281600769L).companyId(137L).itemId(itemId)
+                .fromUnit("THUNG").toUnit("TA").rate(new BigDecimal("5"))
+                .wholeQuantityOnly(true).lock(false).status(1).build();
+        ItemExchange omitted = ItemExchange.builder().id(103L).companyId(137L).itemId(itemId)
+                .fromUnit("BOX").toUnit("TA").rate(new BigDecimal("20"))
+                .wholeQuantityOnly(true).lock(true).status(1).build();
+        List<ItemExchange> database = new ArrayList<>(List.of(base, thung, omitted));
+        var historyRepo = mock(ItemExchangeHistoryRepo.class);
+        ReflectionTestUtils.setField(service, "itemExchangeService", new ItemExchangeService(
+                exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, new ScmProperties()));
+        when(categoryService.getByIds(context, Set.of(request.getGoodsGroupId(), request.getGoodsTypeId())))
+                .thenReturn(List.of(CategoryDTO.builder().id(request.getGoodsTypeId()).itemType("item").build(),
+                        CategoryDTO.builder().id(request.getGoodsGroupId()).build()));
+        when(unitSharedService.getUnitByCompany(137L)).thenReturn(Map.of(
+                "TA", mock(UnitInfo.class), "THUNG", mock(UnitInfo.class), "CAI", mock(UnitInfo.class)));
+        when(itemRepo.findLockIdentityByCompanyIdAndId(137L, itemId))
+                .thenReturn(Optional.of(lockIdentity(itemId, existing.getCode())));
+        when(itemRepo.findByCompanyIdAndId(137L, itemId)).thenReturn(Optional.of(existing));
+        when(exchangeRepo.findItemLockIdentities(137L, Set.of(itemId)))
+                .thenReturn(List.of(lockIdentity(itemId, existing.getCode())));
+        when(exchangeRepo.findConfigurationBatch(137L, Set.of(itemId))).thenReturn(database);
+        doAnswer(call -> {
+            Set<Long> ids = call.getArgument(2);
+            database.removeIf(row -> ids.contains(row.getId()));
+            return null;
+        }).when(exchangeRepo).removeConfigurationByIds(eq(137L), eq(Set.of(itemId)), anySet());
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> {
+            List<ItemExchange> changes = List.copyOf(call.getArgument(0));
+            for (ItemExchange row : changes) {
+                if (database.stream().noneMatch(current -> current.getId().equals(row.getId()))) {
+                    database.add(row);
+                }
+            }
+            return changes;
+        });
+
+        ItemDTO result = service.update(context, itemId, request);
+
+        assertThat(result.getUnit()).isEqualTo(targetUnit);
+        assertThat(database).hasSize(2).doesNotContain(omitted);
+        assertThat(result.getExchanges()).hasSize(2).allSatisfy(rule -> {
+            assertThat(rule.getToUnit()).isEqualTo(targetUnit);
+            assertThat(rule.getStatus()).isEqualTo(1);
+        });
+        assertThat(result.getExchanges()).anySatisfy(rule -> {
+            assertThat(rule.getFromUnit()).isEqualTo("THUNG");
+            assertThat(rule.getRate()).isEqualByComparingTo("10");
+            if (!changeBase) {
+                assertThat(rule.getId()).isEqualTo(thung.getId());
+            }
+        });
+        verify(exchangeRepo, times(1)).findConfigurationBatch(137L, Set.of(itemId));
+        verify(exchangeRepo, times(1)).removeConfigurationByIds(eq(137L), eq(Set.of(itemId)), anySet());
+        verify(exchangeRepo, times(1)).saveAll(anyCollection());
+        verify(historyRepo, times(1)).saveAll(anyCollection());
         verifyNoInteractions(itemClient);
     }
 
@@ -1296,7 +1385,9 @@ class ItemServiceTransactionTest {
                 .tagType("CUSTOM").tags(List.of("persisted-tag")).build();
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(entity));
         when(itemRepo.getItemDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.of(dto));
-        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.empty());
+        var activeRule = com.xdp.scm_inv.sdk.dto.ItemExchangeDTO.builder()
+                .id(501L).itemId(100L).fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE).status(1).build();
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.of(activeRule));
         when(itemExchangeRepo.getItemExchangeDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.empty());
         RequestContext context = RequestContext.of(10L, "api-user");
         when(itemRepo.findTagInfoByIds(10L, Set.of(100L))).thenReturn(List.of(
@@ -1305,6 +1396,8 @@ class ItemServiceTransactionTest {
         ItemDTO detail = service.getById(context, 100L);
         assertThat(detail.getStatus()).isZero();
         assertThat(detail.getTags()).containsExactly("persisted-tag");
+        assertThat(detail.getExchanges()).containsExactly(activeRule);
+        verify(itemExchangeRepo, never()).findByCompanyIdAndItemId(anyLong(), anyLong());
         assertThat(service.getByCode(context, "ITEM-01").getStatus()).isEqualTo(1);
         assertThat(dto.getTags()).containsExactly("persisted-tag");
         verify(itemRepo).findTagInfoByIds(10L, Set.of(100L));
@@ -1550,6 +1643,58 @@ class ItemServiceTransactionTest {
         assertThat(manager.rollbacks).isEqualTo(1);
         verify(itemRepo).save(any());
         verifyNoInteractions(itemClient);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void springCommitsDeletionWithHistoryOrRollsBackWhenHistoryFails(boolean historyFails) {
+        RequestContext context = RequestContext.of(10L, "api-user");
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01")
+                .name("Item").unit("EA").pricingMethod("FIFO").status(1).build();
+        ItemExchange base = ItemExchange.builder().id(501L).companyId(10L).itemId(100L)
+                .fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                .wholeQuantityOnly(true).lock(true).status(1).build();
+        ItemExchange omitted = ItemExchange.builder().id(502L).companyId(10L).itemId(100L)
+                .fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN)
+                .wholeQuantityOnly(true).lock(true).status(1).build();
+        var historyRepo = mock(ItemExchangeHistoryRepo.class);
+        ReflectionTestUtils.setField(service, "itemExchangeService", new ItemExchangeService(
+                exchangeRepo, historyRepo, itemClient, itemRepo, unitSharedService, redisLockService, new ScmProperties()));
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(exchangeRepo.findItemLockIdentities(10L, Set.of(100L)))
+                .thenReturn(List.of(lockIdentity(100L, "ITEM-01")));
+        when(exchangeRepo.findConfigurationBatch(10L, Set.of(100L))).thenReturn(List.of(base, omitted));
+        if (historyFails) {
+            doThrow(new IllegalStateException("deletion history failed")).when(historyRepo).saveAll(anyCollection());
+        }
+        ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Item")
+                .unit("EA").pricingMethod("FIFO").itemType("item").exchanges(List.of()).build();
+        TrackingTransactionManager manager = new TrackingTransactionManager();
+
+        if (historyFails) {
+            assertThatThrownBy(() -> transactionalService(manager).update(context, 100L, request))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("deletion history failed");
+            assertThat(manager.commits).isZero();
+            assertThat(manager.rollbacks).isEqualTo(1);
+            verifyNoInteractions(itemClient, publisher);
+        } else {
+            transactionalService(manager).update(context, 100L, request);
+            assertThat(manager.commits).isEqualTo(1);
+            assertThat(manager.rollbacks).isZero();
+        }
+        verify(exchangeRepo).removeConfigurationByIds(10L, Set.of(100L), Set.of(502L));
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verify(historyRepo).saveAll(argThat(rows -> {
+            List<ItemExchangeHistory> histories = java.util.stream.StreamSupport.stream(rows.spliterator(), false).toList();
+            assertThat(histories).singleElement().satisfies(history -> {
+                assertThat(history.getItemExchangeId()).isEqualTo(502L);
+                assertThat(history.getAction()).isEqualTo(
+                        com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction.DELETE.name());
+            });
+            return true;
+        }));
     }
 
     @Test

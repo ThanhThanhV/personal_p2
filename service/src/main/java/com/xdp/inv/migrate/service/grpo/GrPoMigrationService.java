@@ -25,7 +25,6 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -87,9 +86,6 @@ public class GrPoMigrationService {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
-    @Value("${migrate.po-schema:scm_po_service}")
-    private String poSchema;
-
     private final ReentrantLock syncLock = new ReentrantLock();
 
     private final ExecuteErpMdService executeErpMdService;
@@ -98,6 +94,8 @@ public class GrPoMigrationService {
     private final AccountUsageValidator accountUsageValidator;
     private final LogSyncDataService logSyncDataService;
 
+    private final GrPoMigrationReferenceSupport referenceSupport;
+
     @Autowired
     public GrPoMigrationService(
             NamedParameterJdbcTemplate jdbcTemplate,
@@ -105,7 +103,8 @@ public class GrPoMigrationService {
             PoReceivingBalanceService poReceivingBalanceService,
             RedisLockService redisLockService,
             AccountUsageValidator accountUsageValidator,
-            LogSyncDataService logSyncDataService
+            LogSyncDataService logSyncDataService,
+            GrPoMigrationReferenceSupport referenceSupport
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.executeErpMdService = executeErpMdService;
@@ -113,39 +112,21 @@ public class GrPoMigrationService {
         this.redisLockService = redisLockService;
         this.accountUsageValidator = accountUsageValidator;
         this.logSyncDataService = logSyncDataService;
+        this.referenceSupport = referenceSupport;
     }
 
-    /**
-     * Xác nhận schema đã được triển khai đúng trước khi chạy nghiệp vụ.
-     * DDL phải được DBA/deployment chạy từ db/manual, tuyệt đối không ALTER TABLE
-     * trong transaction đồng bộ vì có thể khóa schema PO đang hoạt động.
-     */
+    /** Kiem tra metadata cuc bo; schema va marker PO duoc quan ly boi PO API. */
     public void verifySchema() {
-        try {
-            Boolean exists = jdbcTemplate.queryForObject("""
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM information_schema.columns
-                        WHERE table_schema = :schema
-                          AND table_name = 'gr_header'
-                          AND column_name = 'is_synced'
-                    )
-                    """, Map.of("schema", poSchema), Boolean.class);
-            if (!Boolean.TRUE.equals(exists)) {
-                throw new IllegalStateException("Missing required column " + poSchema
-                        + ".gr_header.is_synced; apply GR-PO migration DDL before running sync");
-            }
-        } catch (Exception e) {
-            log.error("GR-PO schema preflight failed: {}", e.getMessage());
-            if (e instanceof IllegalStateException illegalStateException) {
-                throw illegalStateException;
-            }
-            throw new IllegalStateException("Cannot verify PO gr_header.is_synced column", e);
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema='scm_inv_service' AND table_name='inv_header' AND column_name='data')
+                """, Map.of(), Boolean.class);
+        if (!Boolean.TRUE.equals(exists)) {
+            throw new IllegalStateException(
+                    "Chưa có cột inv_header.data. Vui lòng kiểm tra schema kho trước khi chạy migrate.");
         }
-
     }
 
-    // Các lớp DTO/State Helper nội bộ để lưu trữ siêu dữ liệu trong RAM
     private static class ItemMeta {
         public Long id;
         public String code;
@@ -277,7 +258,6 @@ public class GrPoMigrationService {
         final List<MapSqlParameterSource> lotHistoryInserts = new ArrayList<>();
         final List<MapSqlParameterSource> lotTxInserts = new ArrayList<>();
         final List<MapSqlParameterSource> accountingInserts = new ArrayList<>();
-        final List<MapSqlParameterSource> poHeaderUpdates = new ArrayList<>();
         final List<MapSqlParameterSource> logSyncInserts = new ArrayList<>();
         final List<MapSqlParameterSource> refUsageInserts = new ArrayList<>();
 
@@ -295,7 +275,7 @@ public class GrPoMigrationService {
         executeBatchWrites(
                 bp.headerInserts, bp.txInserts, bp.warehouseInserts, bp.warehouseUpdates, bp.warehouseHistoryInserts,
                 bp.siteInserts, bp.siteUpdates, bp.siteHistoryInserts, bp.lotMasterInserts, bp.lotMasterUpdates, bp.lotHistoryInserts,
-                bp.lotTxInserts, bp.accountingInserts, bp.poHeaderUpdates, bp.logSyncInserts, bp.refUsageInserts
+                bp.lotTxInserts, bp.accountingInserts, bp.logSyncInserts, bp.refUsageInserts
         );
     }
 
@@ -483,7 +463,7 @@ public class GrPoMigrationService {
                 if (simulatedTables != null && !simulatedTables.isEmpty()) {
                     // Giả lập đồng bộ để sinh tham số SQL
                     BatchParameterSources singleParams = new BatchParameterSources();
-                    syncSingleBusiness(context, companyId, headerRow, headerTransactions, meta, siteConfigType, now, singleParams, new ArrayList<>());
+                    syncSingleBusiness(context, companyId, headerRow, headerTransactions, meta, siteConfigType, now, singleParams, new ArrayList<>(), false);
 
                     // Gói dữ liệu giả lập trả về
                     Map<String, Object> simulatedData = new HashMap<>();
@@ -642,7 +622,6 @@ public class GrPoMigrationService {
                                     + companyId + ", application=" + APP_NAME + ", code=" + existingCode);
                 }
             }
-            reconcilePoSyncFlags(companyId, codes, context.getRequester());
 
             // Lấy danh sách phiếu PO chưa sync
             List<Map<String, Object>> grHeaders;
@@ -693,6 +672,14 @@ public class GrPoMigrationService {
 
                 headerIds.add(getLong(h, "id"));
             }
+            // Dang ky callback truoc khi doc dong/metadata de loi validation cung tra marker ve false.
+            for (Map<String, Object> header : grHeaders) {
+                if (Boolean.FALSE.equals(header.get("sync_auto"))) {
+                    referenceSupport.draftAttempt(context, getString(header, "code"));
+                } else {
+                    referenceSupport.attempt(context, List.of(getString(header, "code")));
+                }
+            }
             List<Map<String, Object>> grTransactions = queryGrTransactions(companyId, headerIds);
             Map<Long, List<Map<String, Object>>> transactionsByHeaderId = indexTransactionsByHeaderId(grTransactions);
 
@@ -712,7 +699,7 @@ public class GrPoMigrationService {
             for (Map<String, Object> headerRow : grHeaders) {
                 Long headerId = getLong(headerRow, "id");
                 List<Map<String, Object>> headerTransactions = transactionsByHeaderId.getOrDefault(headerId, Collections.emptyList());
-                String status = syncSingleBusiness(context, companyId, headerRow, headerTransactions, meta, siteConfigType, now, batchParams, details);
+                String status = syncSingleBusiness(context, companyId, headerRow, headerTransactions, meta, siteConfigType, now, batchParams, details, true);
                 switch (status) {
                     case "success" -> successCount++;
                     case "error" -> failedCount++;
@@ -847,9 +834,10 @@ public class GrPoMigrationService {
             Date now = new Date();
 
             // 1. Tìm thông tin inv_header trong DB dựa trên điều kiện động
-            StringBuilder sqlBuilder = new StringBuilder("SELECT id, code FROM scm_inv_service.inv_header WHERE company_id = :companyId");
+            StringBuilder sqlBuilder = new StringBuilder("SELECT id, code FROM scm_inv_service.inv_header WHERE company_id = :companyId AND trans_type = :receiptType");
             Map<String, Object> sqlParams = new HashMap<>();
             sqlParams.put("companyId", companyId);
+            sqlParams.put("receiptType", ApplicationConstants.TransactionType.GR_PO.getValue());
 
             if (codes != null && !codes.isEmpty()) {
                 sqlBuilder.append(" AND code IN (:codes)");
@@ -903,16 +891,20 @@ public class GrPoMigrationService {
 
             }
 
+            Map<Long, String> receiptCodeById = codeToHeaderId.entrySet().stream()
+                    .collect(java.util.stream.Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey));
+
             // 2. Tìm chi tiết giao dịch để lấy lot_id
             List<Long> rollbackTxIds = new ArrayList<>();
             Map<Long, List<String>> lotToGrCodes = new HashMap<>(); // lot_id -> list of GR codes
             if (!rollbackHeaderIds.isEmpty()) {
-                String txSql = "SELECT id, lot_id, ref_header_code FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)";
+                String txSql = "SELECT id, inv_header_id, lot_id, ref_header_code FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)";
                 List<Map<String, Object>> txs = jdbcTemplate.queryForList(txSql, Map.of("companyId", companyId, "rollbackHeaderIds", rollbackHeaderIds));
                 for (Map<String, Object> tx : txs) {
                     Long txId = getLong(tx, "id");
                     Long lotId = getLong(tx, "lot_id");
-                    String grCode = getString(tx, "ref_header_code");
+                    // Loi movement phai gan vao ma phieu kho, khong phai ma GR nguon.
+                    String grCode = receiptCodeById.get(getLong(tx, "inv_header_id"));
                     if (txId != null) {
                         rollbackTxIds.add(txId);
                     }
@@ -1029,10 +1021,10 @@ public class GrPoMigrationService {
                             : Collections.emptyList());
                     res.put("deletedTables", keepDocument
                             ? List.of("lot_transaction", "lot_history", "item_warehouse_history",
-                            "item_site_history", "orphan lot_master", poSchema + ".ref_usage")
+                                    "item_site_history", "orphan lot_master", "PO reference release API")
                             : List.of("inv_header", "inv_transaction", "inv_accounting", "lot_transaction",
-                            "lot_history", "item_warehouse_history", "item_site_history",
-                            "orphan lot_master", poSchema + ".ref_usage"));
+                                    "lot_history", "item_warehouse_history", "item_site_history",
+                                    "orphan lot_master", "PO reference release API"));
                     res.put("message", keepDocument
                             ? "Hợp lệ để rollback và giữ phiếu nháp chờ phê duyệt lại"
                             : "Hợp lệ để rollback và xóa hẳn chứng từ INV");
@@ -1075,11 +1067,8 @@ public class GrPoMigrationService {
                     }
 
                     // Ref usage cũng thuộc lần duyệt cũ; lần phê duyệt lại sẽ sinh lại từ các transaction giữ nguyên.
-                    if (!rollbackTxIds.isEmpty()) {
-                        jdbcTemplate.update("DELETE FROM " + poSchema + ".ref_usage WHERE company_id = :companyId AND (target_code IN (:codes) OR target_trans_id IN (:rollbackTxIds))", params);
-                    } else {
-                        jdbcTemplate.update("DELETE FROM " + poSchema + ".ref_usage WHERE company_id = :companyId AND target_code IN (:codes)", params);
-                    }
+                    // Chi go usage cua dung phieu kho; PO thuc hien qua API va bu lai neu rollback.
+                    Set<String> releasedSources = referenceSupport.releaseReceipts(context, rollbackHeaderIds);
 
                     // Sau khi xóa lot_history của lần duyệt cũ, lot không còn movement nào phải được xóa
                     // trước inv_transaction để tránh tham chiếu treo. Lot dùng chung hợp lệ vẫn được giữ.
@@ -1148,12 +1137,7 @@ public class GrPoMigrationService {
                                 "requester", requester));
                         // Phiếu đã hoàn tồn và chỉ còn bản nháp nên không còn được xem là đã sync hiệu lực.
                         // sync vẫn không insert trùng vì query nguồn luôn NOT EXISTS inv_header theo code/app.
-                        jdbcTemplate.update("""
-                                UPDATE %s.gr_header
-                                SET is_synced = false, modified_date = NOW(), update_by = :requester
-                                WHERE company_id = :companyId AND code IN (:codes)
-                                """.formatted(poSchema), Map.of("companyId", companyId,
-                                "codes", foundCodes, "requester", requester));
+
                     } else {
                         // Xóa đúng thứ tự bảng con -> bảng cha.
                         if (!rollbackTxIds.isEmpty()) {
@@ -1161,12 +1145,7 @@ public class GrPoMigrationService {
                         }
                         jdbcTemplate.update("DELETE FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)", params);
                         jdbcTemplate.update("DELETE FROM scm_inv_service.inv_header WHERE company_id = :companyId AND id IN (:rollbackHeaderIds)", params);
-                        jdbcTemplate.update("""
-                                UPDATE %s.gr_header
-                                SET is_synced = false, modified_date = NOW(), update_by = :requester
-                                WHERE company_id = :companyId AND code IN (:codes)
-                                """.formatted(poSchema), Map.of("companyId", companyId,
-                                "codes", foundCodes, "requester", requester));
+
                     }
 
                     // Bước 7: Cập nhật lại số liệu tồn kho từ lịch sử còn lại cho các ID bị ảnh hưởng bằng cách dùng câu SQL gộp (Bulk Update) tránh gọi DB trong vòng lặp (N+1 query)
@@ -1499,8 +1478,8 @@ public class GrPoMigrationService {
                                 "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :code, :type, :startDate, :endDate, :timeSync, :method, :messageError, :stackTrace, :state, :version)";
                         safeBatchUpdate(sql, logInserts);
                     }
-                    if (!foundCodes.isEmpty()) {
-                        syncPoReceivingBalanceAfterCommit(context, new HashSet<>(foundCodes));
+                    if (!releasedSources.isEmpty()) {
+                        syncPoReceivingBalanceAfterCommit(context, releasedSources);
                     }
                 }
                 for (Map<String, Object> result : results) {
@@ -1576,6 +1555,8 @@ public class GrPoMigrationService {
 
         Map<String, Object> sourceHeader = requireActivePoHeader(companyId, code);
         Map<String, Object> inventoryHeader = requireApprovedGrPoInventoryHeader(companyId, code);
+        // Doi soat toan bo nguon se lam mat luong nhap mot phan, nen chi cho phep phieu auto.
+        referenceSupport.requireAutomaticReceipt(sourceHeader, inventoryHeader);
         Long sourceHeaderId = getLong(sourceHeader, "id");
         Long inventoryHeaderId = getLong(inventoryHeader, "id");
         List<Map<String, Object>> sourceRows = queryGrTransactions(companyId, List.of(sourceHeaderId));
@@ -1643,13 +1624,15 @@ public class GrPoMigrationService {
 
     private Map<String, Object> requireApprovedGrPoInventoryHeader(Long companyId, String code) {
         return jdbcTemplate.queryForList("""
-                        SELECT id, code, status, application, trans_code, total_amount
-                        FROM scm_inv_service.inv_header
-                        WHERE company_id = :companyId AND code = :code
-                          AND LOWER(REPLACE(COALESCE(application, ''), '_', '-'))
-                              = LOWER(REPLACE(:application, '_', '-'))
-                        LIMIT 1
-                        """, Map.of("companyId", companyId, "code", code, "application", APP_NAME)).stream()
+                SELECT id, code, status, application, trans_code, total_amount, data
+                FROM scm_inv_service.inv_header
+                WHERE company_id = :companyId AND code = :code
+                  AND trans_type = :receiptType
+                  AND LOWER(REPLACE(COALESCE(application, ''), '_', '-'))
+                      = LOWER(REPLACE(:application, '_', '-'))
+                LIMIT 1
+                """, Map.of("companyId", companyId, "code", code, "application", APP_NAME,
+                "receiptType", ApplicationConstants.TransactionType.GR_PO.getValue())).stream()
                 .findFirst().filter(row -> Objects.equals(1, getInteger(row, "status")))
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Phiếu INV " + code + " phải là GR-PO đã duyệt (status=1)"));
@@ -1888,7 +1871,7 @@ public class GrPoMigrationService {
                 Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
                 Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
                 Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
-                Collections.emptyList(), inserts.accountingInserts, Collections.emptyList(),
+                Collections.emptyList(), inserts.accountingInserts,
                 Collections.emptyList(), Collections.emptyList());
 
         jdbcTemplate.update("""
@@ -1918,64 +1901,14 @@ public class GrPoMigrationService {
                 acquireMigrationLock(companyId);
             }
             String requester = context.getRequester();
-            String codeFilter = codes.isEmpty() ? "" : " AND gh.code IN (:codes)";
             Map<String, Object> params = new HashMap<>();
             params.put("companyId", companyId);
             if (!codes.isEmpty()) params.put("codes", codes);
 
-            String comparisonSql = """
-                    SELECT gh.code AS gr_code, gh.total_amount AS source_header_total,
-                           ih.id AS inventory_header_id, ih.total_amount AS inventory_header_total,
-                           gt.id AS gr_transaction_id,
-                           gt.item_id AS source_item_id, COALESCE(gt.site_id, gh.site_id) AS source_site_id,
-                           gt.warehouse_id AS source_warehouse_id, gt.quantity AS source_quantity,
-                           gt.unit AS source_unit, gt.unit_cost AS source_unit_cost,
-                           gt.final_unit_cost AS source_final_unit_cost, gt.total_amount AS source_total_amount,
-                           it.id AS inv_transaction_id, ih.id AS inv_header_id, it.item_id AS inv_item_id,
-                           it.site_id AS inv_site_id, it.warehouse_id AS inv_warehouse_id,
-                           it.quantity AS inv_quantity, it.unit AS inv_unit, it.unit_cost AS inv_unit_cost,
-                           it.total_amount AS inv_total_amount, it.lot_id,
-                           (NOT EXISTS (
-                               SELECT 1 FROM scm_inv_service.lot_transaction lt
-                               WHERE lt.company_id = it.company_id
-                                 AND lt.inv_transaction_id = it.id
-                           ) OR EXISTS (
-                               SELECT 1 FROM scm_inv_service.lot_transaction lt
-                               WHERE lt.company_id = it.company_id
-                                 AND lt.inv_transaction_id = it.id
-                                 AND (lt.inv_header_id IS NULL
-                                      OR lt.item_id IS NULL
-                                      OR lt.site_id IS NULL
-                                      OR lt.warehouse_id IS NULL
-                                      OR lt.quantity IS NULL
-                                      OR lt.unit IS NULL
-                                      OR lt.unit_cost IS NULL)
-                           )) AS lot_transaction_needs_repair
-                    FROM %s.gr_header gh
-                    JOIN %s.gr_transaction gt ON gt.company_id = gh.company_id
-                       AND gt.header_id = gh.id AND gt.status = 1
-                    JOIN scm_inv_service.inv_header ih
-                      ON ih.company_id = gh.company_id AND ih.code = gh.code AND ih.application = '%s'
-                    LEFT JOIN scm_inv_service.inv_transaction it
-                      ON it.company_id = gt.company_id AND it.inv_header_id = ih.id
-                     AND it.ref_id = gt.id AND it.ref_header_code = gh.code
-                    WHERE gh.company_id = :companyId AND gh.status = 1
-                      %s
-                    ORDER BY gh.code, gt.id
-                    """.formatted(poSchema, poSchema, APP_NAME, codeFilter);
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList(comparisonSql, params);
-
-            String extraSql = """
-                    SELECT it.ref_header_code AS gr_code, it.id AS inv_transaction_id, it.ref_id AS gr_transaction_id
-                    FROM scm_inv_service.inv_transaction it
-                    JOIN scm_inv_service.inv_header ih ON ih.company_id = it.company_id AND ih.id = it.inv_header_id
-                    LEFT JOIN %s.gr_transaction gt ON gt.company_id = it.company_id
-                       AND gt.id = it.ref_id AND gt.status = 1
-                    WHERE it.company_id = :companyId AND it.ref_header_code IS NOT NULL
-                      AND ih.application = '%s'
-                      AND gt.id IS NULL%s
-                    """.formatted(poSchema, APP_NAME, codes.isEmpty() ? "" : " AND it.ref_header_code IN (:codes)");
-            List<Map<String, Object>> extraRows = jdbcTemplate.queryForList(extraSql, params);
+            // API PO cung cap nguon; helper giu nguyen nhap/pending/manual va tra danh sach bo qua.
+            GrPoMigrationReferenceSupport.Comparison comparison = referenceSupport.compare(context, codes);
+            List<Map<String, Object>> rows = comparison.rows();
+            List<Map<String, Object>> extraRows = comparison.extraRows();
 
             Set<Long> itemIds = rows.stream().map(r -> getLong(r, "source_item_id")).filter(Objects::nonNull)
                     .collect(Collectors.toSet());
@@ -2127,6 +2060,7 @@ public class GrPoMigrationService {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("status", structuralErrors.isEmpty() ? "success" : "validation_error");
             result.put("checkOnly", checkOnly);
+            result.put("skippedReceipts", comparison.skipped());
             result.put("scannedTransactions", rows.size() + extraRows.size());
             result.put("changedTransactions", differences.size());
             result.put("changedHeaders", headerDifferences.size());
@@ -2555,13 +2489,8 @@ public class GrPoMigrationService {
                 WHERE iwh.company_id = :companyId
                   AND iwh.inv_transaction_id = it.id AND it.id IN (:txIds)
                 """, params);
-        jdbcTemplate.update("""
-                UPDATE %s.ref_usage ru
-                SET quantity = it.quantity, base_quantity = it.quantity,
-                    update_by = :requester, modified_date = NOW()
-                FROM scm_inv_service.inv_transaction it
-                WHERE ru.company_id = :companyId AND ru.target_trans_id = it.id AND it.id IN (:txIds)
-                """.formatted(poSchema), params);
+        // Usage PO phai ghi qua API va kiem tra ca nhap khac truoc khi nhan luong moi.
+        referenceSupport.refreshUsage(RequestContext.of(companyId, requester), affectedHeaderIds);
         jdbcTemplate.update("""
                 UPDATE scm_inv_service.inv_header ih
                 SET total_amount = totals.total_amount, update_by = :requester, modified_date = NOW()
@@ -2902,7 +2831,8 @@ public class GrPoMigrationService {
             String siteConfigType,
             Date now,
             BatchParameterSources batchParams,
-            List<Map<String, Object>> details
+            List<Map<String, Object>> details,
+            boolean write
     ) {
         String grCode = getString(headerRow, "code");
         Long grId = getLong(headerRow, "id");
@@ -2934,6 +2864,18 @@ public class GrPoMigrationService {
             details.add(syncResult);
             saveBlockedSyncLog(context, grCode, "SKIPPED", message);
             return "skipped";
+        }
+
+        if (Boolean.FALSE.equals(headerRow.get("sync_auto"))) {
+            // Dry-run chi mo ta ket qua; chi luong ghi that moi duoc goi runtime tao nhap.
+            if (write) {
+                referenceSupport.syncDraft(context, grCode);
+            }
+            syncResult.put("status", "success");
+            syncResult.put("syncAuto", false);
+            syncResult.put("headerStatus", ApplicationConstants.STATUS_NEW);
+            details.add(syncResult);
+            return "success";
         }
 
         // 2. Kiểm tra hợp lệ nghiệp vụ trên RAM
@@ -3196,12 +3138,6 @@ public class GrPoMigrationService {
         log.info("Generated documentNo: {} from date: {} for voucher code: {}", documentNo, receiverDate, grCode);
 
         buildHeaderParameters(batchParams.headerInserts, invHeaderId, companyId, creator, context, headerRow, transCode, totalAmountCalculated, coaId, sobId, documentNo, receiverDate);
-
-        // 7. Cập nhật trạng thái sync bên PO Header
-        batchParams.poHeaderUpdates.add(new MapSqlParameterSource()
-                .addValue("requester", context.getRequester())
-                .addValue("companyId", companyId)
-                .addValue("code", grCode));
 
         // 8. Lưu log đồng bộ thành công
         batchParams.logSyncInserts.add(buildLogSyncParams(context, grCode, 1, "Sync successful", null, now, creator));
@@ -3518,9 +3454,11 @@ public class GrPoMigrationService {
                 .addValue("sourceType", MigrationConstants.TransactionType.GR)
                 .addValue("sourceCode", grCode)
                 .addValue("sourceTransId", getLong(tx, "id"))
-                .addValue("targetType", "INV-GR")
+                .addValue("targetType", ApplicationConstants.TransactionType.INV_GR.getValue())
                 .addValue("targetCode", grCode)
                 .addValue("targetTransId", invTxId)
+                .addValue("targetItemId", item.id)
+                .addValue("invHeaderId", invHeaderId)
                 .addValue("unit", item.unit)
                 .addValue("unitBase", item.unit)
                 .addValue("quantity", convertedQty)
@@ -3545,7 +3483,10 @@ public class GrPoMigrationService {
                 .addValue("refCode", getString(headerRow, "code"))
                 .addValue("code", getString(headerRow, "code"))
                 .addValue("transCode", transCode)
-                .addValue("transType", getString(headerRow, "trans_type"))
+                .addValue("transType", TYPE_AVAILABLE)
+                .addValue("data", new io.vertx.core.json.JsonObject()
+                        .put(ApplicationConstants.GR_PO_SOURCE_CODE, getString(headerRow, "code"))
+                        .put(ApplicationConstants.GR_PO_SYNC_AUTO, true).encode())
                 .addValue("transaction", ACTION_GR)
                 .addValue("type", TRANS_TYPE_IN)
                 .addValue("period", getString(headerRow, "period"))
@@ -3868,13 +3809,12 @@ public class GrPoMigrationService {
             List<MapSqlParameterSource> lotHistoryInserts,
             List<MapSqlParameterSource> lotTxInserts,
             List<MapSqlParameterSource> accountingInserts,
-            List<MapSqlParameterSource> poHeaderUpdates,
             List<MapSqlParameterSource> logSyncInserts,
             List<MapSqlParameterSource> refUsageInserts
     ) {
         if (!headerInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.inv_header (id, company_id, create_by, update_by, create_date, modified_date, status, application, ref_type, ref_code, code, trans_code, trans_type, transaction, type, period, trans_date, currency, exchange_rate, exchange_type, exchange_effect_date, document_no, document_date, total_amount, description, coa_id, sob_id, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :application, :refType, :refCode, :code, :transCode, :transType, :transaction, :type, :period, :transDate, :currency, :exchangeRate, :exchangeType, :exchangeEffectDate, :documentNo, :documentDate, :totalAmount, :description, :coaId, :sobId, :version)";
+            String sql = "INSERT INTO scm_inv_service.inv_header (id, company_id, create_by, update_by, create_date, modified_date, status, application, ref_type, ref_code, code, trans_code, trans_type, transaction, type, period, trans_date, currency, exchange_rate, exchange_type, exchange_effect_date, document_no, document_date, total_amount, description, coa_id, sob_id, version, data) " +
+                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :application, :refType, :refCode, :code, :transCode, :transType, :transaction, :type, :period, :transDate, :currency, :exchangeRate, :exchangeType, :exchangeEffectDate, :documentNo, :documentDate, :totalAmount, :description, :coaId, :sobId, :version, CAST(:data AS jsonb))";
             safeBatchUpdate(sql, headerInserts);
         }
 
@@ -3946,11 +3886,6 @@ public class GrPoMigrationService {
             safeBatchUpdate(sql, accountingInserts);
         }
 
-        if (!poHeaderUpdates.isEmpty()) {
-            String sql = "UPDATE " + poSchema + ".gr_header SET is_synced = true, modified_date = NOW(), update_by = :requester WHERE company_id = :companyId AND code = :code";
-            safeBatchUpdate(sql, poHeaderUpdates);
-        }
-
         if (!logSyncInserts.isEmpty()) {
             String sql = "INSERT INTO scm_inv_service.log_sync_data (id, company_id, create_by, update_by, create_date, modified_date, status, code, type, start_date, end_date, time_sync, method, message_error, stack_trace, state, version) " +
                     "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :code, :type, :startDate, :endDate, :timeSync, :method, :messageError, :stackTrace, :state, :version)";
@@ -3958,9 +3893,7 @@ public class GrPoMigrationService {
         }
 
         if (!refUsageInserts.isEmpty()) {
-            String sql = "INSERT INTO " + poSchema + ".ref_usage (id, company_id, create_by, update_by, create_date, modified_date, status, source_type, source_code, source_trans_id, target_type, target_code, target_trans_id, quantity, unit, base_quantity, base_unit) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :sourceType, :sourceCode, :sourceTransId, :targetType, :targetCode, :targetTransId, :quantity, :unit, :baseQuantity, :baseUnit)";
-            safeBatchUpdate(sql, refUsageInserts);
+            referenceSupport.writeUsage(refUsageInserts);
         }
     }
 
@@ -4011,124 +3944,27 @@ public class GrPoMigrationService {
     }
 
     // Các hàm nạp dữ liệu gom nhóm (Bulk DB Loaders)
-    private List<Map<String, Object>> queryUnsyncedGrHeaders(Long companyId, String code) {
-        return queryUnsyncedGrHeaders(companyId, code, null, null);
-    }
-
-    /**
-     * Đồng bộ marker PO theo GR-PO đã duyệt thực tế trong Kho. Marker không tham gia quyết định
-     * chọn phiếu sync; truy vấn candidate luôn kiểm tra NOT EXISTS inv_header theo company + code.
-     * Vì vậy is_synced có thể được sửa lại khi callback lỗi, app chết hoặc message Kafka bị rơi.
-     */
-    private int reconcilePoSyncFlags(Long companyId, List<String> codes, String requester) {
-        String codeFilter = codes == null || codes.isEmpty() ? "" : " AND gh.code IN (:codes)";
-        String sql = """
-                WITH actual_sync AS (
-                    SELECT gh.id,
-                           EXISTS (
-                               SELECT 1
-                               FROM scm_inv_service.inv_header ih
-                               WHERE ih.company_id = gh.company_id
-                                 AND ih.code = gh.code
-                                 AND ih.application = :sourceApplication
-                                 AND ih.status = 1
-                           ) AS actual_synced
-                    FROM %s.gr_header gh
-                    WHERE gh.company_id = :companyId%s
-                )
-                UPDATE %s.gr_header gh
-                   SET is_synced = actual.actual_synced,
-                       modified_date = NOW(),
-                       update_by = :requester
-                  FROM actual_sync actual
-                 WHERE gh.id = actual.id
-                   AND gh.company_id = :companyId
-                   AND gh.is_synced IS DISTINCT FROM actual.actual_synced
-                """.formatted(poSchema, codeFilter, poSchema);
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("companyId", companyId);
-        params.put("sourceApplication", APP_NAME);
-        params.put("requester", requester == null || requester.isBlank() ? "system" : requester);
-        if (codes != null && !codes.isEmpty()) {
-            params.put("codes", codes);
-        }
-        int updated = jdbcTemplate.update(sql, params);
-        if (updated > 0) {
-            log.info("Reconciled {} PO gr_header.is_synced marker(s) for companyId={}", updated, companyId);
-        }
-        return updated;
-    }
-
     private List<Map<String, Object>> queryUnsyncedGrHeaders(Long companyId, String code, Integer month, Integer year) {
-        String sql = "SELECT gh.id, gh.company_id, gh.code, gh.site_id, gh.trans_code, gh.trans_type, gh.period, gh.trans_date, " +
-                "gh.currency, gh.exchange_rate, gh.exchange_type, gh.exchange_effect_date, gh.document_date, " +
-
-                "gh.total_amount, gh.description, gh.create_by " +
-                "FROM " + poSchema + ".gr_header gh " +
-                "WHERE gh.company_id = :companyId AND gh.status = 1 " +
-                "AND NOT EXISTS (SELECT 1 FROM scm_inv_service.inv_header ih " +
-                "                WHERE ih.company_id = gh.company_id " +
-                "                  AND ih.application = :sourceApplication " +
-                "                  AND ih.code = gh.code) " +
-                "AND UPPER(gh.code) NOT LIKE 'RTV%' " +
-                "AND UPPER(COALESCE(gh.transaction, '')) != 'GI' " +
-                "AND UPPER(COALESCE(gh.trans_type, '')) != 'GI-RET'";
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("companyId", companyId);
-        params.put("sourceApplication", APP_NAME);
-
-        if (code != null && !code.trim().isEmpty()) {
-            sql += " AND gh.code = :code";
-            params.put("code", code);
-        }
-
-        if (year != null && month != null) {
-            Calendar cal = Calendar.getInstance();
-            cal.set(Calendar.YEAR, year);
-            cal.set(Calendar.MONTH, month - 1);
-            cal.set(Calendar.DAY_OF_MONTH, 1);
-            cal.set(Calendar.HOUR_OF_DAY, 0);
-            cal.set(Calendar.MINUTE, 0);
-            cal.set(Calendar.SECOND, 0);
-            cal.set(Calendar.MILLISECOND, 0);
-            Date startDate = cal.getTime();
-
-            cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH));
-            cal.set(Calendar.HOUR_OF_DAY, 23);
-            cal.set(Calendar.MINUTE, 59);
-            cal.set(Calendar.SECOND, 59);
-            cal.set(Calendar.MILLISECOND, 999);
-            Date endDate = cal.getTime();
-
-            log.info("Querying unsynced GR headers for date range: [{} - {}] (Month: {}, Year: {})", startDate, endDate, month, year);
-
-            sql += " AND COALESCE(gh.document_date, gh.trans_date) >= :startDate AND COALESCE(gh.document_date, gh.trans_date) <= :endDate";
-            params.put("startDate", startDate);
-            params.put("endDate", endDate);
-        }
-
-        sql += " ORDER BY gh.code ASC";
-
-        return jdbcTemplate.queryForList(sql, params);
+        List<Map<String, Object>> rows = referenceSupport.sourceHeaders(companyId,
+                isBlank(code) ? List.of() : List.of(code));
+        Set<String> existing = loadExistingInvHeaders(companyId, rows.stream().map(row -> getString(row, "code"))
+                .collect(java.util.stream.Collectors.toSet()));
+        return rows.stream().filter(row -> !existing.contains(getString(row, "code")))
+                .filter(row -> {
+                    if (month == null || year == null) {
+                        return true;
+                    }
+                    Object raw = row.get("document_date") == null ? row.get("trans_date") : row.get("document_date");
+                    if (!(raw instanceof Date date)) {
+                        return false;
+                    }
+                    java.time.LocalDate local = date.toInstant().atZone(DateUtils.DEFAULT_ZONE_ID).toLocalDate();
+                    return local.getMonthValue() == month && local.getYear() == year;
+                }).toList();
     }
 
     private List<Map<String, Object>> queryGrTransactions(Long companyId, List<Long> grHeaderIds) {
-        if (grHeaderIds.isEmpty()) return Collections.emptyList();
-        String sql = "SELECT id, header_id, item_id, item_code, site_id, warehouse_id, " +
-                "ref_id, ref_code, ref_header_code, quantity, unit, " +
-                "unit_cost, final_unit_cost, total_amount, " +
-                "description " +
-                "FROM " + poSchema + ".gr_transaction " +
-                "WHERE company_id = :companyId AND status = 1 AND header_id IN (:grHeaderIds) " +
-                "ORDER BY header_id, id";
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("companyId", companyId);
-        params.put("grHeaderIds", grHeaderIds);
-
-        return jdbcTemplate.queryForList(sql, params);
+        return referenceSupport.sourceLines(companyId, grHeaderIds);
     }
 
     private Map<Long, ItemMeta> loadItems(Long companyId, Set<Long> itemIds) {
@@ -4561,6 +4397,7 @@ public class GrPoMigrationService {
         }
         redisLockService.acquireItemLocksUntilTransactionCompletion(List.of(
                 RedisLockService.LockKeyBuilder.grPoMigration(companyId)));
+        referenceSupport.lock(RequestContext.of(companyId, "system"));
     }
 
     private String getString(Map<String, Object> row, String key) {
@@ -4623,40 +4460,19 @@ public class GrPoMigrationService {
     }
 
     private List<Map<String, Object>> queryAllGrHeadersByCodes(Long companyId, List<String> codes) {
-        if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        String sql = "SELECT id, company_id, code, site_id, trans_code, trans_type, period, trans_date, " +
-                "currency, exchange_rate, exchange_type, exchange_effect_date, document_date, " +
-                "total_amount, description, create_by " +
-                "FROM " + poSchema + ".gr_header gh " +
-                "WHERE company_id = :companyId AND status = 1 AND code IN (:codes)";
-        Map<String, Object> params = new HashMap<>();
-        params.put("companyId", companyId);
-        params.put("codes", codes);
-        return jdbcTemplate.queryForList(sql, params);
+        if (codes == null || codes.isEmpty()) {
+            return List.of();
+        }
+        return referenceSupport.sourceHeaders(companyId, codes);
     }
 
     private List<Map<String, Object>> queryUnsyncedGrHeadersByCodes(Long companyId, List<String> codes) {
-        if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        String sql = """
-                SELECT id, company_id, code, site_id, trans_code, trans_type, period, trans_date,
-                       currency, exchange_rate, exchange_type, exchange_effect_date, document_date,
-                       total_amount, description, create_by
-                FROM %s.gr_header gh
-                WHERE gh.company_id = :companyId AND gh.status = 1
-                  AND gh.code IN (:codes)
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM scm_inv_service.inv_header ih
-                      WHERE ih.company_id = gh.company_id
-                        AND ih.application = :sourceApplication
-                        AND ih.code = gh.code
-                  )
-                """.formatted(poSchema);
-        Map<String, Object> params = new HashMap<>();
-        params.put("companyId", companyId);
-        params.put("sourceApplication", APP_NAME);
-        params.put("codes", codes);
-        return jdbcTemplate.queryForList(sql, params);
+        if (codes == null || codes.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> rows = queryAllGrHeadersByCodes(companyId, codes);
+        Set<String> existing = loadExistingInvHeaders(companyId, new LinkedHashSet<>(codes));
+        return rows.stream().filter(row -> !existing.contains(getString(row, "code"))).toList();
     }
 
     private List<Map<String, Object>> getBusinessUsageDetails(Long companyId, String grCode) {
@@ -4697,13 +4513,10 @@ public class GrPoMigrationService {
                 String poUnit = null;
                 if (refId != null) {
                     try {
-                        String poTxSql = "SELECT quantity, unit FROM " + poSchema + ".gr_transaction WHERE id = :refId LIMIT 1";
-                        Map<String, Object> poTxParams = new HashMap<>();
-                        poTxParams.put("refId", refId);
-                        List<Map<String, Object>> poTxs = jdbcTemplate.queryForList(poTxSql, poTxParams);
-                        if (!poTxs.isEmpty()) {
-                            poQtyObj = getBigDecimal(poTxs.getFirst(), "quantity");
-                            poUnit = getString(poTxs.getFirst(), "unit");
+                        Map<String, Object> source = referenceSupport.sourceLine(companyId, refId);
+                        if (!source.isEmpty()) {
+                            poQtyObj = getBigDecimal(source, "quantity");
+                            poUnit = getString(source, "unit");
                         }
                     } catch (Exception e) {
                         log.warn("Failed to query original PO gr_transaction: {}", e.getMessage());

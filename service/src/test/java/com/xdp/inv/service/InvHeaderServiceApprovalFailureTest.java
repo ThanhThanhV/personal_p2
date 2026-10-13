@@ -84,6 +84,8 @@ class InvHeaderServiceApprovalFailureTest {
     @Mock AccountUsageValidator accountUsageValidator;
     @Mock
     PrdInvRefService prdInvRefService;
+    @Mock
+    GrPoRefService grPoRefService;
 
     @Mock
     ReceiptExpiryService receiptExpiryService;

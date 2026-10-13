@@ -252,7 +252,7 @@ public class ItemService {
             itemExchanges = itemExchangeService.replaceAfterBaseUnitChange(
                     context, existingItem, oldUnit, request.getExchanges(), ItemExchangeHistorySource.UI_API);
         } else if (request.getExchanges() != null) {
-            setItemExchange(request);
+            // Bo gui len la snapshot moi nhat; service doi chieu DB va tu dam bao identity.
             itemExchanges = createExchange(context, existingItem, request.getExchanges());
         } else {
             itemExchangeService.ensureBaseExchange(
@@ -352,18 +352,10 @@ public class ItemService {
 
         ItemDTO itemDTO = item.toItemDto();
 
-        List<ItemExchange> exchanges = itemExchangeRepo.findByCompanyIdAndItemId(context.getCompanyId(), item.getId());
-        if (exchanges != null && !exchanges.isEmpty()) {
-            List<ItemExchangeDTO> exchangeDTOs = exchanges.stream()
-                    .map(e -> {
-                        ItemExchangeDTO dto = e.toItemExchangeDTO();
-                        dto.setItemCode(item.getCode());
-                        return dto;
-                    })
-                    .toList();
-            itemDTO.setExchanges(exchangeDTOs);
-        } else {
-            itemDTO.setExchanges(Collections.emptyList());
+        // Detail chi tra snapshot active tu DB, tranh gui lai canh da tat trong lan PUT tiep theo.
+        try (Stream<ItemExchangeDTO> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(
+                context.getCompanyId(), Set.of(item.getId()))) {
+            itemDTO.setExchanges(exchanges.toList());
         }
 
         Set<Long> categoryIds = Stream.of(item.getGoodsTypeId(), item.getGoodsGroupId())

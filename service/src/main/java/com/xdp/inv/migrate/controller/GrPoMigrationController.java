@@ -60,9 +60,10 @@ public class GrPoMigrationController {
 
     @PostMapping("/gr-po/sync-audit")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tra soát GR từ PO chưa sang INV hoặc đồng bộ bị lỗi",
-            description = "Đối chiếu trực tiếp hai schema PO/INV và ghép log_sync_data mới nhất. "
-                    + "Mặc định chỉ trả NOT_IN_INV và SYNC_ERROR; truyền states=[SYNCED] khi cần xem dữ liệu đã sang thành công.")
+    @Operation(summary = "Tra soat GR tu PO chua sang INV hoac dong bo bi loi",
+            description = "Doc nguon va inventorySynced qua SDK PO, ghep phieu va log cuc bo INV. "
+                    + "Mac dinh tra NOT_IN_INV va SYNC_ERROR; SYNCED chi co nghia da co phieu INV, "
+                    + "khong co nghia da phe duyet hoac da keo het. inv_status cho biet trang thai kho.")
     public ResponseEntity<?> auditGrPoSync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -118,8 +119,10 @@ public class GrPoMigrationController {
 
     @PostMapping("/gr-po/sync")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Đồng bộ dữ liệu chứng từ GR từ PO sang Kho",
-            description = "Thực hiện đồng bộ các chứng từ GR PO chưa đồng bộ sang Kho. Đầu vào có thể cấu hình danh sách mã phiếu cụ thể, danh sách mã phiếu bỏ qua (ignoreCodes) và khóa bảo mật key.")
+    @Operation(summary = "Dong bo GR tu PO sang Kho",
+            description = "syncAuto=true hoac null di luong tu dong; false chi tao nhap rang buoc GR goc. "
+                    + "Kiem tra nhap va usage de chan vuot. Nguon, usage va marker PO duoc xu ly qua SDK API. "
+                    + "Loi tra inventorySynced=false; phieu da ton tai khong duoc tao trung.")
     public ResponseEntity<?> sync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -164,10 +167,10 @@ public class GrPoMigrationController {
 
     @PostMapping("/gr-po/resync")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Quét và đồng bộ lại các phiếu GR-PO đã chuyển sang Kho",
-            description = "Đối chiếu gr_transaction với inv_transaction theo ref_id/ref_header_code; "
-                    + "chỉ cập nhật số lượng, đơn giá, tổng tiền khi chưa có bất kỳ movement tồn phía sau. "
-                    + "Hỗ trợ check=true để chỉ xem chênh lệch.")
+    @Operation(summary = "Doi soat va sua phieu GR-PO tu dong da phe duyet",
+            description = "Chi sua toan bo nguon cho phieu PO day syncAuto=true. Nhap, pending, phieu keo tay "
+                    + "va syncAuto=false duoc bo qua trong skippedReceipts de giu luong nhap mot phan. "
+                    + "Doc PO qua SDK, cap nhat usage qua API; chan movement phia sau. check=true chi xem.")
     public ResponseEntity<?> resync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -188,10 +191,10 @@ public class GrPoMigrationController {
 
     @PostMapping("/gr-po/adjust")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Điều chỉnh số lượng/đơn giá hoặc xóa dòng GR-PO đã đồng bộ",
-            description = "Chỉ xử lý GR sinh từ scm-po-service và PO phải được sửa trước. Hệ thống khóa "
-                    + "theo công ty, đối chiếu toàn bộ row PO/INV, chặn mọi movement tồn phía sau và kiểm tra "
-                    + "đúng một cặp DEBIT/CREDIT. API không sửa PO, không đẩy GL; phiếu INV được đưa về nháp để duyệt lại.")
+    @Operation(summary = "Dieu chinh GR-PO tu dong theo nguon PO da sua",
+            description = "Chi ho tro phieu PO day syncAuto=true da phe duyet. Phieu thu cong/nhap mot phan "
+                    + "phai xu ly theo workflow kho. Khoa theo cong ty, chan movement phia sau, kiem tra cap "
+                    + "DEBIT/CREDIT. Go usage qua API PO va dua INV ve nhap; khong sua nguon PO hoac day GL.")
     public ResponseEntity<?> adjust(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -212,12 +215,12 @@ public class GrPoMigrationController {
 
     @PostMapping("/gr-po/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Rollback (thu hồi) dữ liệu chứng từ đã đồng bộ",
-            description = "Thu hồi GR-PO và hoàn lại tồn/history. keepDocument=false xóa hẳn chứng từ INV; "
-                    + "keepDocument=true giữ inv_header/inv_transaction/inv_accounting, đưa header về status=5, "
-                    + "xóa lot cũ để lần phê duyệt lại sinh lot mới và gán lại lot_id theo từng dòng. "
-                    + "Cả hai chế độ đều xóa ref_usage cũ và đặt PO gr_header.is_synced=false. "
-                    + "Có thể dry-run bằng check=true. API không xử lý GL.")
+    @Operation(summary = "Rollback du lieu GR-PO tai Kho",
+            description = "Hoan ton/history va go dung usage cua tung dong INV qua API PO. "
+                    + "keepDocument=true giu phieu nhap va scope goc; false xoa phieu INV. "
+                    + "Sau commit danh dau inventorySynced=false cho cac GR nguon, khong dung ma phieu kho. "
+                    + "Bu lai usage neu transaction INV rollback. check=true chi xem. "
+                    + "Day la thao tac bao tri, khong phai cancel-document huy nghiep vu GR/FM; khong xu ly GL.")
     public ResponseEntity<?> rollback(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,

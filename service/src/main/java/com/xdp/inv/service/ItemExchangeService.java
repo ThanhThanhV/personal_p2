@@ -23,6 +23,7 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -747,6 +748,8 @@ public class ItemExchangeService {
                 .orElseGet(Map::of);
         Set<String> knownUnits = unitMap.keySet().stream().map(CodeValidator::normalizeUnit).collect(Collectors.toSet());
         Map<Long, ItemExchange> changes = new LinkedHashMap<>();
+        Set<Long> removedIds = new LinkedHashSet<>();
+        List<ItemExchangeHistory> histories = new ArrayList<>();
         Map<Long, List<ItemExchange>> result = new LinkedHashMap<>();
         for (Item item : items) {
             List<ItemExchangeRequest> rules = rulesByItem.getOrDefault(item.getId(), List.of()).stream()
@@ -755,14 +758,21 @@ public class ItemExchangeService {
             normalizeAndValidateRequests(rules, Boolean.TRUE.equals(item.getSerialRequired()));
             String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
             if (rules.stream().noneMatch(rule -> baseUnit.equals(rule.getFromUnit()) && baseUnit.equals(rule.getToUnit()))) {
+                // Identity tu sinh dung policy cua don vi nguon; neu khong gui thi giu policy goc trong DB.
+                boolean baseWholeQuantityOnly = Boolean.TRUE.equals(item.getSerialRequired()) || rules.stream()
+                        .filter(rule -> baseUnit.equals(rule.getFromUnit()))
+                        .findFirst().map(rule -> Boolean.TRUE.equals(rule.getWholeQuantityOnly()))
+                        .orElseGet(() -> existingByItem.getOrDefault(item.getId(), List.of()).stream()
+                                .filter(row -> baseUnit.equals(normalizeUnit(row.getFromUnit()))
+                                        && baseUnit.equals(normalizeUnit(row.getToUnit())))
+                                .findFirst().map(row -> Boolean.TRUE.equals(row.getWholeQuantityOnly())).orElse(false));
                 rules.add(ItemExchangeRequest.builder().fromUnit(baseUnit).toUnit(baseUnit)
-                        .rate(BigDecimal.ONE).wholeQuantityOnly(Boolean.TRUE.equals(item.getSerialRequired()))
+                        .rate(BigDecimal.ONE).wholeQuantityOnly(baseWholeQuantityOnly)
                         .lock(true).build());
             }
             validateKnownUnits(rules, knownUnits);
             Map<String, ItemExchange> existingByKey = new LinkedHashMap<>();
-            List<ItemExchange> graphRows = new ArrayList<>(existingByItem.getOrDefault(item.getId(), List.of()));
-            for (ItemExchange row : graphRows) {
+            for (ItemExchange row : existingByItem.getOrDefault(item.getId(), List.of())) {
                 String key = exchangeKey(row.getFromUnit(), row.getToUnit());
                 if (existingByKey.putIfAbsent(key, row) != null) {
                     throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_persisted_duplicate, key);
@@ -771,6 +781,9 @@ public class ItemExchangeService {
             Set<String> requestedKeys = new HashSet<>();
             List<ItemExchange> activeRows = new ArrayList<>();
             for (ItemExchangeRequest rule : rules) {
+                if (rule.getItemId() != null && !Objects.equals(rule.getItemId(), item.getId())) {
+                    throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_item_immutable);
+                }
                 String key = exchangeKey(rule.getFromUnit(), rule.getToUnit());
                 if (!requestedKeys.add(key)) {
                     throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_duplicate, key);
@@ -784,7 +797,6 @@ public class ItemExchangeService {
                 ItemExchange row = existingByKey.remove(key);
                 if (row == null) {
                     row = ItemExchange.of(context, item, rule);
-                    graphRows.add(row);
                     changes.put(row.getId(), row);
                 } else if (!sameConfiguration(row, rule)
                         || !Objects.equals(row.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
@@ -796,40 +808,30 @@ public class ItemExchangeService {
                 activeRows.add(row);
             }
             for (ItemExchange omitted : existingByKey.values()) {
-                if (!baseChanged && Boolean.TRUE.equals(omitted.getLock())) {
-                    continue;
-                }
-                // Đổi gốc là thay toàn bộ: không để khóa cũ giữ cạnh đã bỏ trong payload.
-                if (!Objects.equals(omitted.getStatus(), ApplicationConstants.ENTITY_INACTIVE)
-                        || (baseChanged && Boolean.TRUE.equals(omitted.getLock()))) {
-                    if (baseChanged) {
-                        omitted.setLock(false);
-                    }
-                    omitted.changeStatus(context, ApplicationConstants.ENTITY_INACTIVE);
-                    changes.put(omitted.getId(), omitted);
-                }
+                // Payload la snapshot cuoi: bo ca dong inactive/locked, khong can co delete.
+                // Chi sua snapshot history, tranh dirty-check ghi lai entity se bi xoa bulk.
+                removedIds.add(omitted.getId());
+                ItemExchangeHistory history = ItemExchangeHistory.snapshot(context, omitted, source);
+                history.setAction(ItemExchangeHistoryAction.DELETE.name());
+                history.setStatus(ApplicationConstants.ENTITY_INACTIVE);
+                history.setLock(false);
+                histories.add(history);
             }
-            if (Boolean.TRUE.equals(item.getSerialRequired())) {
-                for (ItemExchange row : graphRows) {
-                    if (!Boolean.TRUE.equals(row.getWholeQuantityOnly())) {
-                        row.setWholeQuantityOnly(true);
-                        row.setUpdateBy(context.getRequester());
-                        row.setModifiedDate(context.getRequestTime());
-                        changes.put(row.getId(), row);
-                    }
-                }
-            }
-            // Validate snapshot trong bộ nhớ trước mọi save; mỗi row thay đổi
-            // chỉ ghi một snapshot history thể hiện cấu hình cuối cùng của use case.
-            validateConfigurationGraph(context, item.toItemDto(), graphRows);
-            existingByItem.put(item.getId(), graphRows);
+            // Validate bo cuoi trong bo nho truoc moi delete/save, khong doc DB trong loop.
+            validateConfigurationGraph(context, item.toItemDto(), activeRows);
+            existingByItem.put(item.getId(), activeRows);
             result.put(item.getId(), activeRows);
+        }
+        if (!removedIds.isEmpty()) {
+            itemExchangeRepo.removeConfigurationByIds(context.getCompanyId(), itemById.keySet(), removedIds);
         }
         if (!changes.isEmpty()) {
             List<ItemExchange> saved = itemExchangeRepo.saveAll(changes.values());
             validatePreloadedGraphs(context.getCompanyId(), itemById, existingByItem, saved);
-            itemExchangeHistoryRepo.saveAll(saved.stream()
-                    .map(row -> ItemExchangeHistory.snapshot(context, row, source)).toList());
+            saved.forEach(row -> histories.add(ItemExchangeHistory.snapshot(context, row, source)));
+        }
+        if (!histories.isEmpty()) {
+            itemExchangeHistoryRepo.saveAll(histories);
         }
         return result;
     }
@@ -839,6 +841,8 @@ public class ItemExchangeService {
             throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_request_required);
         }
         return ItemExchangeRequest.builder()
+                .itemId(request.getItemId())
+                .itemCode(request.getItemCode())
                 .fromUnit(request.getFromUnit())
                 .toUnit(request.getToUnit())
                 .rate(request.getRate())
