@@ -195,7 +195,7 @@ class ItemExchangeRedisLockJpaTest {
             em.persist(com.xdp.inv.model.ItemExchangeHistory.builder().id(id + 1000).companyId(id == 203L ? 8L : 7L)
                     .itemExchangeId(201L).itemId(50L).fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN)
                     .wholeQuantityOnly(true).lock(false).status(1).createDate(now).createBy("tester")
-                    .changeSource(com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource.UI_API).build());
+                    .changeSource(com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource.UI_API.name()).build());
         }
         em.flush();
         var context = RequestContext.of(7L, "tester");

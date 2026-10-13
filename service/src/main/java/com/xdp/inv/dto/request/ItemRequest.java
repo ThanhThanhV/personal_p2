@@ -171,9 +171,10 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
 
-    @Schema(description = "Các cạnh quy đổi. Khi đổi unit gốc: thay toàn bộ bằng bộ gửi lên, không merge hay tự suy tỷ lệ; "
-            + "[] ngừng dùng mọi cạnh cũ và chỉ giữ identity mới unit→unit=1, active và locked. "
-            + "Cạnh bị bỏ được inactive và ghi history; Item/quy đổi/history cùng transaction. "
+    @Schema(description = "Bộ quy đổi đầy đủ mới nhất khi tạo/cập nhật Item, kể cả khi không đổi đơn vị gốc. "
+            + "Đối chiếu DB theo cặp fromUnit/toUnit: giữ ID và cập nhật cạnh khớp, tạo cạnh mới, xóa khỏi bảng cấu hình cạnh bị bỏ; không cần cờ xóa. "
+            + "[] chỉ giữ identity unit→unit=1, active và locked; null khi không đổi unit giữ quy đổi hiện tại. "
+            + "Khi đổi gốc, hệ thống dựng lại quy đổi từ bộ gửi lên. Item/quy đổi/lịch sử tạo, sửa, xóa cùng transaction. "
             + "Đồ thị phải nối tới gốc mới, tỷ lệ dương và lưu chính xác NUMERIC(38,12). Item serial chỉ cho phép số lượng nguyên.",
             example = "[{\"fromUnit\":\"CASE\",\"toUnit\":\"BOX\",\"rate\":10,\"wholeQuantityOnly\":false,\"lock\":false}]")
     List<ItemExchangeRequest> exchanges;

@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.ItemExchange;
 import jakarta.validation.constraints.NotBlank;
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ItemExchangeRequest",
         description = "Cấu hình một cạnh quy đổi có hướng fromUnit → toUnit. Mã đơn vị chỉ gồm A-Z và 0-9.")
