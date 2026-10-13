@@ -11,6 +11,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -44,7 +45,7 @@ class BaseSyncHandlerTransactionTest {
     @Test
     void batchThamGiaSpringTransactionKhongCommitSom() throws Exception {
         TransactionTemplate transaction = transaction();
-        try (var accessor = mockStatic(StaticContextAccessor.class)) {
+        try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(TenantManager.class)).thenReturn(tenants);
             transaction.executeWithoutResult(status -> {
                 handler.save(context, request);
@@ -65,7 +66,7 @@ class BaseSyncHandlerTransactionTest {
     @Test
     void loiSauBatchPhaiRollbackCaPhieuNhap() throws Exception {
         TransactionTemplate transaction = transaction();
-        try (var accessor = mockStatic(StaticContextAccessor.class)) {
+        try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(TenantManager.class)).thenReturn(tenants);
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
                 handler.save(context, request);
@@ -85,7 +86,7 @@ class BaseSyncHandlerTransactionTest {
         IllegalStateException original = new IllegalStateException("header insert failed");
         doThrow(original)
                 .when(handler.invHeaderCustomRepo).processSave(any(), any(), any());
-        try (var accessor = mockStatic(StaticContextAccessor.class)) {
+        try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(TenantManager.class)).thenReturn(tenants);
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> handler.save(context, request)))
                     .isSameAs(original);
