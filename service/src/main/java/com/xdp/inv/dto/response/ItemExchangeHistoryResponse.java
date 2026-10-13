@@ -1,7 +1,6 @@
 package com.xdp.inv.dto.response;
 
 import com.xdp.inv.model.ItemExchangeHistory;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -17,7 +16,9 @@ public record ItemExchangeHistoryResponse(
         @Schema(description = "Tỷ lệ tại thời điểm snapshot", example = "10") BigDecimal rate,
         @Schema(description = "Cờ chỉ cho phép số lượng nguyên tại thời điểm snapshot", example = "false") Boolean wholeQuantityOnly,
         @Schema(description = "Trạng thái khóa tại thời điểm snapshot", example = "false") Boolean lock,
-        @Schema(description = "Nguồn tạo thay đổi", example = "UI_API") ItemExchangeHistorySource changeSource,
+        @Schema(description = "Nguồn tạo thay đổi", example = "UI_API") String changeSource,
+        @Schema(description = "DELETE: xóa vật lý; SNAPSHOT: bản ghi cấu hình, bao gồm bật/tắt và lịch sử cũ",
+                example = "DELETE") String action,
         @Schema(description = "Trạng thái cấu hình", example = "1") Integer status,
         @Schema(description = "Người thực hiện lấy từ audit chung", example = "admin") String createBy,
         @Schema(description = "Thời điểm ghi snapshot", example = "2026-09-18T08:30:00Z") Instant createDate,
@@ -34,6 +35,7 @@ public record ItemExchangeHistoryResponse(
                 history.getWholeQuantityOnly(),
                 history.getLock(),
                 history.getChangeSource(),
+                history.getAction(),
                 history.getStatus(),
                 history.getCreateBy(),
                 history.getCreateDate(),

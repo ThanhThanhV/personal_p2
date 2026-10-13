@@ -14,6 +14,7 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.md.sdk.dto.UnitInfo;
 import org.springframework.transaction.annotation.Propagation;
@@ -155,12 +156,87 @@ class ItemExchangeServiceTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void tps390SnapshotDeletesOmittedRulesEvenWithoutDeleteFlags(boolean locked) {
+        RequestContext context = RequestContext.of(137L, "tester");
+        long itemId = 693674585352448L;
+        Item item = Item.builder().id(itemId).companyId(137L).code("TPS-000390")
+                .unit("TA").serialRequired(false).build();
+        ItemExchange base = persisted(693687281600768L, "TA", "TA", "1", true);
+        ItemExchange thung = persisted(693687281600769L, "THUNG", "TA", "10", false);
+        ItemExchange omitted = persisted(103L, "BOX", "TA", "20", locked);
+        List<ItemExchange> database = new java.util.ArrayList<>(List.of(base, thung, omitted));
+        database.forEach(row -> {
+            row.setCompanyId(137L);
+            row.setItemId(itemId);
+        });
+        when(unitSharedService.getUnitByCompany(137L)).thenReturn(java.util.Map.of(
+                "TA", mock(UnitInfo.class), "THUNG", mock(UnitInfo.class), "BOX", mock(UnitInfo.class)));
+        when(exchangeRepo.findConfigurationBatch(137L, java.util.Set.of(itemId))).thenReturn(database);
+        doAnswer(call -> {
+            java.util.Set<Long> ids = call.getArgument(2);
+            database.removeIf(row -> ids.contains(row.getId()));
+            return null;
+        }).when(exchangeRepo).removeConfigurationByIds(eq(137L), eq(java.util.Set.of(itemId)), anySet());
+
+        List<ItemExchange> result = service.replaceForItem(context, item, List.of(
+                ItemExchangeRequest.of(base, item.getCode()), ItemExchangeRequest.of(thung, item.getCode())),
+                ItemExchangeHistorySource.UI_API);
+
+        assertThat(database).containsExactly(base, thung);
+        assertThat(result).containsExactly(base, thung);
+        verify(exchangeRepo).findConfigurationBatch(137L, java.util.Set.of(itemId));
+        verify(exchangeRepo).removeConfigurationByIds(137L, java.util.Set.of(itemId), java.util.Set.of(103L));
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verify(historyRepo).saveAll(argThat(histories -> {
+            List<ItemExchangeHistory> rows = java.util.stream.StreamSupport.stream(histories.spliterator(), false).toList();
+            return rows.size() == 1 && rows.getFirst().getItemExchangeId().equals(103L)
+                    && rows.getFirst().getStatus() == 0 && !rows.getFirst().getLock()
+                    && ItemExchangeHistoryAction.DELETE.name().equals(rows.getFirst().getAction());
+        }));
+        assertThat(omitted.getStatus()).isEqualTo(1);
+        assertThat(omitted.getLock()).isEqualTo(locked);
+        clearInvocations(exchangeRepo, historyRepo);
+        service.replaceForItem(context, item, List.of(
+                ItemExchangeRequest.of(base, item.getCode()), ItemExchangeRequest.of(thung, item.getCode())),
+                ItemExchangeHistorySource.UI_API);
+        verify(exchangeRepo, never()).removeConfigurationByIds(anyLong(), anySet(), anySet());
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verifyNoInteractions(historyRepo);
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void deletedHistoryRemainsReadableWithoutLoadingTheRemovedConfiguration() {
+        var history = ItemExchangeHistory.builder().id(99001L).companyId(7L)
+                .itemExchangeId(100L).itemId(10L).status(0)
+                .action(ItemExchangeHistoryAction.DELETE.name()).build();
+        when(historyRepo.findAllByCompanyIdAndItemExchangeIdOrderByCreateDateDescIdDesc(7L, 100L))
+                .thenReturn(List.of(history));
+
+        assertThat(service.findHistory(RequestContext.of(7L, "tester"), 100L)).singleElement()
+                .satisfies(response -> {
+                    assertThat(response.action()).isEqualTo(ItemExchangeHistoryAction.DELETE.name());
+                    assertThat(response.itemExchangeId()).isEqualTo(100L);
+                });
+
+        verify(historyRepo).findAllByCompanyIdAndItemExchangeIdOrderByCreateDateDescIdDesc(7L, 100L);
+        verifyNoMoreInteractions(historyRepo);
+        verifyNoInteractions(exchangeRepo, itemRepo, itemClient);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void explicitBaseChangeReplacesOldRulesAndWritesHistory(boolean previousConversionLocked) {
         RequestContext context = RequestContext.of(7L, "user");
         Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
         ItemExchange oldBase = persisted(101L, "EA", "EA", "1", true);
         ItemExchange conversion = persisted(102L, "BOX", "EA", "10", previousConversionLocked);
         List<ItemExchange> rows = new java.util.ArrayList<>(List.of(oldBase, conversion));
+        doAnswer(call -> {
+            java.util.Set<Long> ids = call.getArgument(2);
+            rows.removeIf(row -> ids.contains(row.getId()));
+            return null;
+        }).when(exchangeRepo).removeConfigurationByIds(eq(7L), eq(java.util.Set.of(10L)), anySet());
         when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenAnswer(invocation -> new java.util.ArrayList<>(rows));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(invocation -> {
             java.util.Collection<ItemExchange> saved = invocation.getArgument(0);
@@ -178,10 +254,8 @@ class ItemExchangeServiceTest {
         item.setUnit("KG");
         service.replaceAfterBaseUnitChange(context, item, "EA", planned, ItemExchangeHistorySource.UI_API);
 
-        assertThat(oldBase.getStatus()).isZero();
-        assertThat(oldBase.getLock()).isFalse();
-        assertThat(conversion.getStatus()).isZero();
-        assertThat(conversion.getLock()).isFalse();
+        assertThat(rows).doesNotContain(oldBase, conversion);
+        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L), java.util.Set.of(101L, 102L));
         assertThat(rows.stream().filter(row -> row.getStatus() == 1)).singleElement()
                 .satisfies(base -> {
                     assertThat(base.getFromUnit()).isEqualTo("KG");
@@ -191,6 +265,96 @@ class ItemExchangeServiceTest {
                 });
         verify(historyRepo).saveAll(argThat(histories -> java.util.stream.StreamSupport.stream(histories.spliterator(), false).count() == 3));
         verify(exchangeRepo, never()).save(any());
+    }
+
+    @Test
+    void emptySnapshotDeletesInactiveAndLockedRulesButKeepsUnchangedBase() {
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchange base = persisted(101L, "EA", "EA", "1", true);
+        ItemExchange oldRule = persisted(102L, "BOX", "EA", "10", true);
+        ItemExchange inactive = persisted(103L, "PACK", "BOX", "5", false);
+        inactive.setStatus(0);
+        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L)))
+                .thenReturn(List.of(base, oldRule, inactive));
+
+        List<ItemExchange> result = service.replaceForItem(RequestContext.of(7L, "tester"), item,
+                List.of(), ItemExchangeHistorySource.UI_API);
+
+        assertThat(result).containsExactly(base);
+        assertThat(base.getWholeQuantityOnly()).isTrue();
+        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L), java.util.Set.of(102L, 103L));
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verify(historyRepo).saveAll(argThat(histories ->
+                java.util.stream.StreamSupport.stream(histories.spliterator(), false)
+                        .allMatch(history -> history.getStatus() == 0 && !history.getLock()
+                                && ItemExchangeHistoryAction.DELETE.name().equals(history.getAction()))
+                        && java.util.stream.StreamSupport.stream(histories.spliterator(), false).count() == 2));
+    }
+
+    @Test
+    void changedEndpointsRemoveOldEdgeAndUnchangedPairKeepsIdForRateUpdate() {
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchange base = persisted(101L, "EA", "EA", "1", true);
+        ItemExchange box = persisted(102L, "BOX", "EA", "10", false);
+        ItemExchange pack = persisted(103L, "PACK", "BOX", "5", false);
+        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenReturn(List.of(base, box, pack));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        ItemExchangeRequest changedBox = ItemExchangeRequest.of(box, item.getCode());
+        changedBox.setRate(new BigDecimal("12"));
+        ItemExchangeRequest changedPack = ItemExchangeRequest.of(pack, item.getCode());
+        changedPack.setToUnit("EA");
+        changedPack.setRate(new BigDecimal("60"));
+
+        List<ItemExchange> result = service.replaceForItem(RequestContext.of(7L, "tester"), item,
+                List.of(ItemExchangeRequest.of(base, item.getCode()), changedBox, changedPack), ItemExchangeHistorySource.UI_API);
+
+        assertThat(result).hasSize(3).contains(base, box).doesNotContain(pack);
+        assertThat(box.getId()).isEqualTo(102L);
+        assertThat(box.getRate()).isEqualByComparingTo("12");
+        assertThat(result).anySatisfy(row -> {
+            assertThat(row.getFromUnit()).isEqualTo("PACK");
+            assertThat(row.getToUnit()).isEqualTo("EA");
+            assertThat(row.getId()).isNotEqualTo(pack.getId());
+        });
+        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L), java.util.Set.of(103L));
+        verify(exchangeRepo).saveAll(argThat(rows ->
+                java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 2));
+        verify(historyRepo).saveAll(argThat(rows ->
+                java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 3));
+    }
+
+    @Test
+    void omittedBridgeCannotBeUsedToValidateSubmittedGraphAndNoDeleteOccursOnFailure() {
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchange base = persisted(101L, "EA", "EA", "1", true);
+        ItemExchange bridge = persisted(102L, "BOX", "EA", "10", true);
+        ItemExchange pack = persisted(103L, "PACK", "BOX", "5", false);
+        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenReturn(List.of(base, bridge, pack));
+
+        assertThatThrownBy(() -> service.replaceForItem(RequestContext.of(7L, "tester"), item,
+                List.of(ItemExchangeRequest.of(pack, item.getCode())), ItemExchangeHistorySource.UI_API))
+                .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getCode()).isEqualTo("6528"));
+
+        verify(exchangeRepo, never()).removeConfigurationByIds(anyLong(), anySet(), anySet());
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verifyNoInteractions(historyRepo);
+        assertThat(bridge.getStatus()).isEqualTo(1);
+    }
+
+    @Test
+    void unchangedSnapshotDoesNotDeleteSaveOrWriteHistory() {
+        Item item = Item.builder().id(10L).companyId(7L).code("ITEM10").unit("EA").build();
+        ItemExchange base = persisted(101L, "EA", "EA", "1", true);
+        ItemExchange box = persisted(102L, "BOX", "EA", "10", false);
+        when(exchangeRepo.findConfigurationBatch(7L, java.util.Set.of(10L))).thenReturn(List.of(base, box));
+
+        assertThat(service.replaceForItem(RequestContext.of(7L, "tester"), item,
+                List.of(ItemExchangeRequest.of(base, item.getCode()), ItemExchangeRequest.of(box, item.getCode())),
+                ItemExchangeHistorySource.UI_API)).containsExactly(base, box);
+
+        verify(exchangeRepo, never()).removeConfigurationByIds(anyLong(), anySet(), anySet());
+        verify(exchangeRepo, never()).saveAll(anyCollection());
+        verifyNoInteractions(historyRepo);
     }
 
     @Test
@@ -209,8 +373,7 @@ class ItemExchangeServiceTest {
                 List.of(first, second), java.util.Map.of(10L, "EA", 20L, "EA"),
                 java.util.Map.of(10L, List.of(), 20L, List.of()), ItemExchangeHistorySource.ITEM_IMPORT);
 
-        assertThat(firstBase.getStatus()).isZero();
-        assertThat(secondBase.getStatus()).isZero();
+        verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L, 20L), java.util.Set.of(101L, 201L));
         assertThat(result.get(10L)).singleElement().satisfies(row -> {
             assertThat(row.getFromUnit()).isEqualTo("KG");
             assertThat(row.getToUnit()).isEqualTo("KG");
@@ -222,10 +385,26 @@ class ItemExchangeServiceTest {
             assertThat(row.getLock()).isTrue();
         });
         verify(exchangeRepo).findConfigurationBatch(7L, java.util.Set.of(10L, 20L));
-        verify(exchangeRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 4));
+        verify(exchangeRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 2));
         verify(exchangeRepo, never()).save(any());
-        verify(historyRepo).saveAll(argThat(rows -> java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 4));
+        verify(historyRepo).saveAll(argThat(rows -> {
+            List<ItemExchangeHistory> snapshots = java.util.stream.StreamSupport.stream(rows.spliterator(), false).toList();
+            assertThat(snapshots).hasSize(4);
+            assertThat(snapshots).filteredOn(history -> ItemExchangeHistoryAction.DELETE.name().equals(history.getAction()))
+                    .extracting(ItemExchangeHistory::getItemExchangeId).containsExactly(101L, 201L);
+            assertThat(snapshots).filteredOn(history -> ItemExchangeHistoryAction.SNAPSHOT.name().equals(history.getAction()))
+                    .hasSize(2).allSatisfy(history -> assertThat(history.getStatus()).isEqualTo(1));
+            return true;
+        }));
         verify(historyRepo, never()).save(any());
+        var order = inOrder(redisLockService, exchangeRepo, historyRepo);
+        order.verify(exchangeRepo).findItemLockIdentities(7L, java.util.Set.of(10L, 20L));
+        order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(anyList());
+        order.verify(exchangeRepo).findConfigurationBatch(7L, java.util.Set.of(10L, 20L));
+        order.verify(exchangeRepo).removeConfigurationByIds(7L, java.util.Set.of(10L, 20L), java.util.Set.of(101L, 201L));
+        order.verify(exchangeRepo).saveAll(anyCollection());
+        order.verify(historyRepo).saveAll(anyCollection());
+        verifyNoMoreInteractions(exchangeRepo, historyRepo, redisLockService);
         verify(unitSharedService).getUnitByCompany(7L);
     }
 
@@ -243,6 +422,7 @@ class ItemExchangeServiceTest {
 
         verify(exchangeRepo, never()).saveAll(anyCollection());
         verify(exchangeRepo, never()).save(any());
+        verify(exchangeRepo, never()).removeConfigurationByIds(anyLong(), anySet(), anySet());
         verifyNoInteractions(historyRepo);
     }
 
@@ -284,8 +464,7 @@ class ItemExchangeServiceTest {
         List<ItemExchange> saved = service.replaceAfterBaseUnitChange(
                 context, item, "ML", planned, ItemExchangeHistorySource.UI_API);
 
-        assertThat(oldBase.getStatus()).isZero();
-        assertThat(oldBase.getLock()).isFalse();
+        verify(exchangeRepo).removeConfigurationByIds(137L, java.util.Set.of(item.getId()), java.util.Set.of(oldBase.getId()));
         assertThat(saved).anySatisfy(rule -> {
             assertThat(rule.getFromUnit()).isEqualTo("BINH");
             assertThat(rule.getToUnit()).isEqualTo("BINH");
@@ -366,7 +545,7 @@ class ItemExchangeServiceTest {
                 history.getItemExchangeId().equals(100L)
                         && history.getRate().compareTo(new BigDecimal("12")) == 0
                         && Boolean.FALSE.equals(history.getWholeQuantityOnly())
-                        && history.getChangeSource() == ItemExchangeHistorySource.UI_API
+                        && ItemExchangeHistorySource.UI_API.name().equals(history.getChangeSource())
                         && history.getCreateBy().equals("api-user")));
     }
 
@@ -472,7 +651,8 @@ class ItemExchangeServiceTest {
         verify(historyRepo).save(argThat(history ->
                 history.getItemExchangeId().equals(100L)
                         && history.getStatus().equals(0)
-                        && history.getChangeSource() == ItemExchangeHistorySource.UI_API));
+                        && ItemExchangeHistoryAction.SNAPSHOT.name().equals(history.getAction())
+                        && ItemExchangeHistorySource.UI_API.name().equals(history.getChangeSource())));
     }
 
     @Test

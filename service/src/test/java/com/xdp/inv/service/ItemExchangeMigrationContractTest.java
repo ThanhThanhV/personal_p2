@@ -10,6 +10,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ItemExchangeMigrationContractTest {
 
+    @Test
+    void historyActionPreservesLegacyMeaningAndSupportsOldWriters() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/"
+                + "V20261013_01__add_item_exchange_history_action.sql"));
+        assertThat(sql).contains("ALTER TABLE scm_inv_service.item_exchange_history",
+                        "ADD COLUMN action VARCHAR(20) NOT NULL DEFAULT 'SNAPSHOT'")
+                .doesNotContain("UPDATE ", "DELETE FROM", "DROP ");
+    }
+
     private static final Path PHASE_ONE = Path.of(
             "src/main/resources/db/migration/"
                     + "V20260918_01__harden_item_exchange_quantity_and_history.sql");
