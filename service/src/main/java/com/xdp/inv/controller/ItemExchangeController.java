@@ -143,7 +143,8 @@ public class ItemExchangeController {
 
     @GetMapping("/{id}/history")
     @Operation(summary = "Xem lịch sử cấu hình quy đổi",
-            description = "Trả snapshot mới nhất trước; actor, thời gian và version lấy từ audit chung.",
+            description = "Trả snapshot mới nhất trước; actor, thời gian và version lấy từ audit chung. "
+                    + "action=DELETE ghi nhận xóa vật lý; SNAPSHOT là bản ghi cấu hình hoặc lịch sử cũ.",
             responses = @ApiResponse(responseCode = "200", description = "Danh sách snapshot lịch sử",
                     content = @Content(array = @ArraySchema(
                             schema = @Schema(implementation = ItemExchangeHistoryResponse.class)))))
@@ -343,8 +344,10 @@ public class ItemExchangeController {
 
     @PostMapping("/item/{itemId}/replace")
     @Operation(summary = "Lưu toàn bộ cấu hình quy đổi trong một transaction",
-            description = "Quyền UPDATE. Body là mảng cạnh cần giữ active, tối đa 2000; [] giữ các cạnh khóa và identity gốc. "
-                    + "Cạnh không gửi sẽ bị tắt, rule khóa được giữ. API này giữ nguyên đơn vị gốc; muốn đổi gốc dùng PUT /item/{id} "
+            description = "Quyền UPDATE. Body là bộ quy đổi đầy đủ mới nhất, tối đa 2000; [] chỉ giữ identity gốc. "
+                    + "Đối chiếu DB theo cặp fromUnit/toUnit: cạnh khớp giữ ID và cập nhật, cạnh mới được tạo, "
+                    + "cạnh không gửi bị xóa khỏi bảng cấu hình kể cả locked/inactive; lịch sử xóa vẫn được lưu. "
+                    + "API này giữ nguyên đơn vị gốc; muốn đổi gốc dùng PUT /item/{id} "
                     + "với unit và exchanges thay thế đầy đủ. Validate đơn vị cùng company, tỷ lệ dương, duplicate, precision và đồ thị "
                     + "nối tới gốc; Item serial bắt buộc wholeQuantityOnly=true. Lỗi rollback toàn bộ cấu hình/history.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -373,7 +376,8 @@ public class ItemExchangeController {
 
     @PostMapping("/{id}/history/search")
     @Operation(summary = "Tra cứu lịch sử quy đổi phân trang",
-            description = "Nhận Pageable như các API search; page từ 0, size tối đa 100, sort theo createDate/id. Mặc định mới nhất trước.")
+            description = "Nhận Pageable như các API search; page từ 0, size tối đa 100, sort theo createDate/id. "
+                    + "Mặc định mới nhất trước; action=DELETE ghi nhận xóa vật lý, SNAPSHOT là bản ghi cấu hình hoặc lịch sử cũ.")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchHistory(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,

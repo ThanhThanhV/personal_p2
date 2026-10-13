@@ -1,6 +1,9 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.model.ItemExchangeHistory;
+import com.xdp.inv.dto.response.ItemExchangeHistoryResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import org.junit.jupiter.api.Test;
@@ -18,6 +21,42 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ItemExchangeUiContractTest {
     private final ItemExchangeService service = mock(ItemExchangeService.class);
     private final ItemExchangeController controller = new ItemExchangeController(service);
+
+    @Test
+    void historyPreservesStoredCodesOutsideTheCurrentEnums() throws Exception {
+        var history = ItemExchangeHistory.builder().id(99001L).itemExchangeId(9001L)
+                .itemId(101L).companyId(7L).status(0)
+                .changeSource("LEGACY_SOURCE").action("LEGACY_ACTION").build();
+        when(service.findHistory(any(), eq(9001L)))
+                .thenReturn(List.of(ItemExchangeHistoryResponse.of(history)));
+
+        MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(get("/exchange/9001/history").header("cid", "7").header("uid", "ui"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..changeSource").value(org.hamcrest.Matchers.contains("LEGACY_SOURCE")))
+                .andExpect(jsonPath("$..action").value(org.hamcrest.Matchers.contains("LEGACY_ACTION")));
+    }
+
+    @Test
+    void historyEndpointsExposeDeleteSeparatelyFromInactiveSnapshots() throws Exception {
+        var deleted = ItemExchangeHistory.builder().id(99001L).itemExchangeId(9001L)
+                .itemId(101L).companyId(7L).status(0).action(ItemExchangeHistoryAction.DELETE.name()).build();
+        var disabled = ItemExchangeHistory.builder().id(99000L).itemExchangeId(9001L)
+                .itemId(101L).companyId(7L).status(0).build();
+        var snapshots = List.of(ItemExchangeHistoryResponse.of(deleted), ItemExchangeHistoryResponse.of(disabled));
+        when(service.findHistory(any(), eq(9001L))).thenReturn(snapshots);
+        when(service.searchHistory(any(), eq(9001L), any()))
+                .thenReturn(new PageImpl<>(snapshots, PageRequest.of(0, 20), snapshots.size()));
+        var http = MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new org.springframework.data.web.PageableHandlerMethodArgumentResolver()).build();
+
+        http.perform(get("/exchange/9001/history").header("cid", "7").header("uid", "ui"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..action").value(org.hamcrest.Matchers.contains("DELETE", "SNAPSHOT")));
+        http.perform(post("/exchange/9001/history/search").header("cid", "7").header("uid", "ui"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$..action").value(org.hamcrest.Matchers.contains("DELETE", "SNAPSHOT")));
+    }
 
     @Test void capabilitiesAndPagingDefaultsAreAvailableThroughHttp() throws Exception {
         when(service.isBidirectionalEnabled(7L)).thenReturn(true);
