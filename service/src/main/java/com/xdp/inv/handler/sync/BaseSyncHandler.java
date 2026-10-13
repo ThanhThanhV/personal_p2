@@ -120,9 +120,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            // Dung DataSource Spring inject de batch nhap tham gia cung transaction
+            // va khoa GR-PO; khong lay target DataSource tao connection rieng.
             return springDataSource;
         } catch (TenantNotFoundException e) {
-            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_datasource_unavailable);
+            BusinessException failure = new BusinessException(
+                    ApplicationConstants.ValidationCode.inv_header_validate_datasource_unavailable);
             failure.initCause(e);
             throw failure;
         }
