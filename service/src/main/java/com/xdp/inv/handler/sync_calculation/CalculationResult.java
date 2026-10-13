@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation;
 
+import com.xdp.inv.model.LotCatalog;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.inv.service.ManualLotReceiptResolver.PendingBinding;
 import lombok.*;
@@ -38,6 +39,9 @@ public class CalculationResult {
 
     @Builder.Default
     List<PendingBinding> lotBindings = new ArrayList<>();
+
+    @Builder.Default
+    List<LotCatalog> receiptCatalogUpdates = new ArrayList<>();
 
     @Builder.Default
     List<LotHistoryDTO> lotHistories = new ArrayList<>();

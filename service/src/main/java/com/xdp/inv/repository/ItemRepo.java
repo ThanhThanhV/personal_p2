@@ -72,7 +72,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit, i.status as status, "
             + "COALESCE(i.useManualLot, false) as useManualLot, COALESCE(i.lotManaged, false) as lotManaged, "
-            + "COALESCE(i.serialRequired, false) as serialRequired, COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired "
+            + "COALESCE(i.serialRequired, false) as serialRequired, COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired, i.expiryManaged as expiryManaged, i.expiryCalculationMethod as expiryCalculationMethod, i.expiryDays as expiryDays, i.expiryPolicyVersion as expiryPolicyVersion "
             + "FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
     Stream<ItemSuggestResponse> getIdActiveByIds(@Param("companyId") Long cid, @Param("ids") Set<Long> ids);
 
@@ -139,6 +139,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lotManaged, false) as lotManaged,
                 COALESCE(i.serialRequired, false) as serialRequired,
                 COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired,
+                i.expiryManaged as expiryManaged, i.expiryCalculationMethod as expiryCalculationMethod, i.expiryDays as expiryDays, i.expiryPolicyVersion as expiryPolicyVersion,
                 c.accountId as accountId,
                 c.revenueAccount as revenueAccount,
                 c.cogsAccount as cogsAccount
@@ -147,11 +148,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
                 inner join Category  c on c.id=i.goodsGroupId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
-                i.serialRequired, i.serialSupplierRequired, i.pricingMethod, i.companyId,
-                c.accountId, c.revenueAccount, c.cogsAccount
-            ORDER BY i.name DESC
+              AND """
+            + TRANSLATE_I
+            + """
+                                    GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
+                                        i.serialRequired, i.serialSupplierRequired, i.expiryManaged, i.expiryCalculationMethod, i.expiryDays, i.expiryPolicyVersion, i.pricingMethod, i.companyId,
+                            c.accountId, c.revenueAccount, c.cogsAccount
+                    ORDER BY i.name DESC
             """)
     Page<ItemSuggestResponse> searchItemWarehouse(@Param("companyId") Long cid,
                                                   @Param("warehouseId") Long warehouseId,
@@ -168,14 +171,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.useManualLot, false) as useManualLot,
                 COALESCE(i.lotManaged, false) as lotManaged,
                 COALESCE(i.serialRequired, false) as serialRequired,
-                COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired
+                COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired,
+                i.expiryManaged as expiryManaged, i.expiryCalculationMethod as expiryCalculationMethod, i.expiryDays as expiryDays, i.expiryPolicyVersion as expiryPolicyVersion
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
             WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
-                i.serialRequired, i.serialSupplierRequired, i.pricingMethod, i.companyId
-            ORDER BY i.name DESC
+              AND """
+            + TRANSLATE_I
+            + """
+                            GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
+                        i.serialRequired, i.serialSupplierRequired, i.expiryManaged, i.expiryCalculationMethod, i.expiryDays, i.expiryPolicyVersion, i.pricingMethod, i.companyId
+                    ORDER BY i.name DESC
             """)
     List<ItemSuggestResponse> searchItemWarehouseNoPage(@Param("companyId") Long cid,
                                                         @Param("warehouseId") Long warehouseId,
@@ -193,7 +199,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status
+                it.updateBy, it.version, it.status,
+                it.expiryManaged, it.expiryCalculationMethod, it.expiryDays, it.expiryPolicyVersion
             )
             FROM Item it
             INNER JOIN Category gg ON gg.id = it.goodsGroupId
@@ -235,7 +242,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.grossWeight, it.weightUnit, it.size, it.netWeight, it.oldMaterialNumber,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status
+                it.updateBy, it.version, it.status,
+                it.expiryManaged, it.expiryCalculationMethod, it.expiryDays, it.expiryPolicyVersion
             )
             FROM Item it
             LEFT JOIN Category gg ON gg.id = it.goodsGroupId
@@ -275,7 +283,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status
+                it.updateBy, it.version, it.status,
+                it.expiryManaged, it.expiryCalculationMethod, it.expiryDays, it.expiryPolicyVersion
             )
             FROM Item it
             LEFT JOIN Category gg ON gg.id = it.goodsGroupId
@@ -351,6 +360,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
             
                 jsonb_agg(
                     jsonb_build_object(
@@ -421,6 +431,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 ARRAY(
                     SELECT DISTINCT u
@@ -482,6 +493,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -679,6 +691,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -779,6 +792,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -871,6 +885,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -967,11 +982,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("warehouseId") Long warehouseId,
             @Param("itemIds") Set<Long> itemIds,
             @Param("keyword") String keyword,
-            Pageable pageable
-    );
+            Pageable pageable);
 
     @Query(value = """
-            SELECT 
+            SELECT
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
                 c.account_id                 AS accountId,
@@ -985,6 +999,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.sku                 AS sku,
@@ -1101,6 +1116,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,
@@ -1142,6 +1158,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged, i.expiry_calculation_method AS expiryCalculationMethod, i.expiry_days AS expiryDays, i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,

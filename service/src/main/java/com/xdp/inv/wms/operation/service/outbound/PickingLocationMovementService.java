@@ -1,13 +1,10 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
-import com.xdp.inv.wms.operation.model.WmsPickingExecution;
-import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
-import com.xdp.inv.wms.operation.model.WmsTask;
-import com.xdp.inv.wms.operation.model.WmsTaskLine;
-import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
-import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
+import com.xdp.inv.service.LotExpiryValidationService;
+import com.xdp.inv.wms.operation.model.*;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -24,6 +21,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+/**
+ * Di chuyển tồn vật lý từ Picking sang staging và ghi nhận dispatch GI.
+ * Dispatch kiểm tra lại HSD của lô execution trước khi trừ tồn; put-back/recovery
+ * giữ luồng hoàn hàng hiện hữu để xử lý được cả lô đã hết hạn sau khi Picking.
+ */
 @Service
 @RequiredArgsConstructor
 public class PickingLocationMovementService {
@@ -32,6 +34,7 @@ public class PickingLocationMovementService {
     private final WmsPickingExecutionCodeRepo executionCodeRepo;
     private final WmsPickingIssueLinkRepo issueLinkRepo;
     private final ItemLocationCalculationProcessor itemLocationCalculationProcessor;
+    private final LotExpiryValidationService expiryValidation;
 
     @Transactional
     public void moveToStaging(
@@ -75,6 +78,9 @@ public class PickingLocationMovementService {
                 })
                 .toList();
 
+        expiryValidation.requireUsable(context, dispatchLines.stream().map(
+                        WmsTaskLine::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
         itemLocationCalculationProcessor.decreaseTaskLocationStock(
                 context,
                 dispatchTask,
@@ -165,6 +171,8 @@ public class PickingLocationMovementService {
                 .filter(Objects::nonNull)
                 .toList();
 
+        expiryValidation.requireUsable(context, dispatchLines.stream().map(WmsTaskLine::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
         itemLocationCalculationProcessor.decreaseTaskLocationStock(
                 context,
                 dispatchTask,
@@ -243,7 +251,7 @@ public class PickingLocationMovementService {
     ) {
         Set<Long> executionIds = executions.stream()
                 .map(WmsPickingExecution::getId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
 
         if (executionIds.isEmpty()) {
             return;

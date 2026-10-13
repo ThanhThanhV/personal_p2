@@ -11,10 +11,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -26,6 +22,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -34,6 +35,8 @@ class InvHeaderSubmissionItemStatusTest {
     @Mock InvTransactionRepo invTransactionRepo;
     @Mock LotTransactionRepo lotTransactionRepo;
     @Mock TransactionTemplate transactionTemplate;
+    @Mock
+    ReceiptExpiryService receiptExpiryService;
     @InjectMocks InvHeaderService service;
 
     @ParameterizedTest

@@ -1,11 +1,13 @@
 package com.xdp.inv.dto.response;
 
-import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.xdp.inv.service.LotAssignmentPolicyService.ReceiptCatalogs;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
 import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -93,6 +95,12 @@ public class RefTransactionResponse {
 
     /** Snapshot tai khoan cap la ACTIVE, load mot lan cho ca request/batch. */
     Set<String> postableAccountCodes;
+
+    /** Snapshot catalog/binding của cả request GR, nạp trước vòng xử lý dòng. */
+    @JsonIgnore
+    @Schema(hidden = true)
+    @Builder.Default
+    ReceiptCatalogs receiptCatalogs = ReceiptCatalogs.empty();
 
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();

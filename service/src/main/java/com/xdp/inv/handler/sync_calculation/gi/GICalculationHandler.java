@@ -5,12 +5,13 @@ import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
-import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -19,6 +20,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationState;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
@@ -27,11 +29,10 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import com.xdp.scm_inv.sdk.utils.StringUtils;
-
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -769,23 +770,32 @@ public class GICalculationHandler
                 totalAvailableByMap,
                 pricingMethodByMap,
                 pricingMethodItemByMap,
-                invTransactionMap
-        );
+                invTransactionMap);
         result.setValidate(unitValidation);
         if ("error".equals(unitValidation.get("status"))) {
             return;
         }
 
-        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap =
-                itemWarehouseService.getItemWarehouseDTOByIdsMap(
-                        context, siteIds, warehouseIds, locationIds, itemIds);
+        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = itemWarehouseService.getItemWarehouseDTOByIdsMap(
+                context, siteIds, warehouseIds, locationIds, itemIds);
 
-        Map<String, ItemSiteDTO> itemSiteDTOByMap =
-                itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
 
-        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap =
-                loadLotMasterData(
-                        context, header, lotIds, itemIds, siteIds, warehouseIds, locationIds);
+        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = loadLotMasterData(
+                context, header, lotIds, itemIds, siteIds, warehouseIds, locationIds);
+
+        if (!isGiRet) {
+            Set<Long> checkedIds = lotMasterDTOGroupByMap.values().stream().flatMap(List::stream)
+                    .map(LotMasterDTO::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+            lotService.lockLotDates(context, checkedIds);
+            lotMasterDTOGroupByMap = loadLotMasterData(context, header, lotIds, itemIds, siteIds, warehouseIds,
+                    locationIds);
+            Instant now = context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+            lotMasterDTOGroupByMap.replaceAll((key, lots) -> lots.stream()
+                    .filter(lot -> LotService.isNotExpired(lot.getExpiredDate(), now)
+                            && LotService.isNotExpired(lot.getExpiredDate(), header.getTransDate()))
+                    .toList());
+        }
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(
@@ -827,9 +837,10 @@ public class GICalculationHandler
         Map<Long, BigDecimal> invTransactionTotalAmountMap = new HashMap<>();
         Map<Long, BigDecimal> invTransactionInventoryAmountMap = new HashMap<>();
         Map<Long, BigDecimal> invTransactionStandardAmountMap = new HashMap<>();
+        final Map<String, List<LotMasterDTO>> eligibleLots = lotMasterDTOGroupByMap;
 
         lotTransactionWarehouseMap.forEach((itemWarehouseKey, listDTO) -> {
-            List<LotMasterDTO> listLotMasterDTO = lotMasterDTOGroupByMap.get(itemWarehouseKey);
+            List<LotMasterDTO> listLotMasterDTO = eligibleLots.get(itemWarehouseKey);
 
             if (ObjectUtils.isEmpty(listLotMasterDTO)) {
                 ValidateUtils.handleError(

@@ -1,10 +1,11 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
@@ -17,27 +18,27 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
 import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.params.provider.CsvSource;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
@@ -54,11 +55,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class InvHeaderServiceApprovalFailureTest {
@@ -84,6 +85,8 @@ class InvHeaderServiceApprovalFailureTest {
     @Mock PrdInvRefService prdInvRefService;
     @Mock GrPoRefService grPoRefService;
 
+    @Mock
+    ReceiptExpiryService receiptExpiryService;
     @InjectMocks
     InvHeaderService service;
 
@@ -329,9 +332,9 @@ class InvHeaderServiceApprovalFailureTest {
             ReflectionTestUtils.invokeMethod(service, "startRequestInTransaction", context, header.getId());
         }
         assertThat(header.getStatus()).isEqualTo(2);
-        verify(invTransactionRepo).synchronizeGrPoStatus(org.mockito.ArgumentMatchers.eq(137L),
-                org.mockito.ArgumentMatchers.eq(header.getId()), org.mockito.ArgumentMatchers.eq(2), any(),
-                org.mockito.ArgumentMatchers.eq("tester"));
+        verify(invTransactionRepo).synchronizeGrPoStatus(ArgumentMatchers.eq(137L),
+                ArgumentMatchers.eq(header.getId()), ArgumentMatchers.eq(2), any(),
+                ArgumentMatchers.eq("tester"));
         verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
     }
 
@@ -353,9 +356,9 @@ class InvHeaderServiceApprovalFailureTest {
                     WorkflowRequest.builder().rootId(header.getId()).build());
         }
         assertThat(header.getStatus()).isEqualTo(target);
-        verify(invTransactionRepo).synchronizeGrPoStatus(org.mockito.ArgumentMatchers.eq(137L),
-                org.mockito.ArgumentMatchers.eq(header.getId()), org.mockito.ArgumentMatchers.eq(target), any(),
-                org.mockito.ArgumentMatchers.eq("tester"));
+        verify(invTransactionRepo).synchronizeGrPoStatus(ArgumentMatchers.eq(137L),
+                ArgumentMatchers.eq(header.getId()), ArgumentMatchers.eq(target), any(),
+                ArgumentMatchers.eq("tester"));
         verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
     }
 }

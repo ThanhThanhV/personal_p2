@@ -4,9 +4,13 @@ import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.GrPoRefService;
-import com.xdp.lib.utils.MapperUtils;
+import com.xdp.inv.service.LotAssignmentPolicyService;
+import com.xdp.inv.service.ReceiptExpiryPolicy;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -28,6 +32,20 @@ import java.util.*;
 @Slf4j
 @Component
 public class GrSyncHandler extends BaseSyncHandler {
+    protected LotAssignmentPolicyService lotPolicy() {
+        return StaticContextAccessor.getBean(LotAssignmentPolicyService.class);
+    }
+
+    /**
+     * Khóa Item trong transaction sync để snapshot của các dòng không trộn phiên bản.
+     */
+    protected void lockExpiryItems(RequestContext context, Set<Long> ids) {
+        StaticContextAccessor.getBean(RedisLockService.class)
+                .acquireItemLocksUntilTransactionCompletion(ids.stream()
+                        .map(id -> RedisLockService.LockKeyBuilder
+                                .itemId(context.getCompanyId(), id))
+                        .sorted().toList());
+    }
 
     private final GrPoRefService references;
 
@@ -91,7 +109,7 @@ public class GrSyncHandler extends BaseSyncHandler {
                 refHeaderCode, headerDTO.getTransType(), syncAuto, jsonArray.size());
 
         // [B3a] Tạo InvHeader mới (giữ nguyên code GR, gán id mới)
-        if (headerDTO.getDocumentDate() != null) {
+        if (headerDTO.getNullableTransDate() == null && headerDTO.getDocumentDate() != null) {
             headerDTO.setTransDate(headerDTO.getDocumentDate());
         }
         log.info("---> [B3-GR] [B3a] copyHeader() → tạo InvHeader (giữ code, gán Snowflake id)");
@@ -140,6 +158,7 @@ public class GrSyncHandler extends BaseSyncHandler {
 
         // [B3c] Validate item/site/warehouse tồn tại và ACTIVE
         log.info("---> [B3-GR] [B3c] validateTransactionIds() → check {} transactions", invTransactionDTOs.size());
+        lockExpiryItems(context, itemIds);
         Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs);
         log.info("---> [B3-GR] [B3c] → validate OK | itemIds={}", itemIds);
 
@@ -164,12 +183,27 @@ public class GrSyncHandler extends BaseSyncHandler {
 
         // [B3e] Build InvAccounting cho từng dòng
         log.info("---> [B3-GR] [B3e] buildInvAccounting() → build bút toán kế toán");
+        LotAssignmentPolicyService lotPolicy = lotPolicy();
+        LotAssignmentPolicyService.ReceiptCatalogs catalogs = lotPolicy.prepareDraftCatalogs(context,
+                invTransactionDTOs, itemDTOByMap.values(), true);
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
             if (itemDTO == null || !Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
             }
             transaction.setItemCode(itemDTO.getCode());
+            // Sync GR dùng cùng HSD/eligibility MANUAL với form và import, không nhận snapshot từ nguồn.
+            ApplicationConstants.ValidationCode lotError = lotPolicy.applyImportDraftPolicy(itemDTO,
+                    headerDTO.getNullableTransDate(), transaction, catalogs);
+            if (lotError != null) {
+                throw new BusinessException(lotError);
+            }
+            ReceiptExpiryPolicy.capture(transaction, null, itemDTO, headerDTO.getNullableTransDate());
+            catalogs.validateDates(transaction, headerDTO.getNullableTransDate());
+            ReceiptExpiryPolicy.validateDates(transaction, headerDTO.getNullableTransDate(), context.getRequestTime());
+            if (Boolean.TRUE.equals(syncAuto)) {
+                ReceiptExpiryPolicy.freeze(transaction);
+            }
             transaction.setShelfLife(itemDTO.getShelfLife());
             transaction.setPricingMethod(itemDTO.getPricingMethod());
             transaction.setStandardCost(itemDTO.getStandardCost());
