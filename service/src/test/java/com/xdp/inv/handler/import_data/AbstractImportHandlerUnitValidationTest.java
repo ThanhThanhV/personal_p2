@@ -113,6 +113,24 @@ class AbstractImportHandlerUnitValidationTest {
         verify(facade).createForImport(context, transfer);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item", "1,service", "1,asset"})
+    void invalidInventoryItemProducesItemErrorAndStopsBeforeSnapshotMutation(int status, String type) {
+        ExposedImportHandler handler = new ExposedImportHandler();
+        InvTransactionDTO row = validRow("KG");
+        RefTransactionResponse refs = references();
+        refs.getItemDTOMap().get("ITEM01").setStatus(status);
+        refs.getItemDTOMap().get("ITEM01").setItemType(type);
+        ImportErrors errors = new ImportErrors();
+
+        handler.validate(row, refs, errors);
+
+        assertThat(errors.getTransactions().get(row.getCheckId())).singleElement()
+                .satisfies(error -> assertThat(error.getField()).isEqualTo("item"));
+        assertThat(row.getItemId()).isNull();
+        assertThat(row.getUnitBase()).isNull();
+    }
+
     private List<InfoMessageDTO> unitErrors(ImportErrors errors, Long checkId) {
         return errors.getTransactions().getOrDefault(checkId, List.of()).stream()
                 .filter(error -> "unit".equals(error.getField()))

@@ -86,6 +86,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -864,13 +865,18 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public Page<InvHeaderDTO> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
+        boolean hasDetailFilter = search.hasDetailFilter();
+        Set<Long> siteIds = search.getDetailSiteIds();
+        Set<Long> warehouseIds = search.getDetailWarehouseIds();
+        Set<Long> itemCodeIds = search.getDetailItemCodeIds();
+        Set<String> itemCodes = search.getDetailItemCodes();
         if (CompareUtil.compare(search.getStatusWork(), -1)) {
             return repo.searchAll(
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.getCheckFromDate(), search.getCheckToDate(),
-                    search.getStatuses(), pageable
+                    search.getStatuses(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, itemCodes, pageable
             ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
         }
         return repo.searchWithTask(
@@ -878,7 +884,7 @@ public class InvHeaderService {
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.getCheckFromDate(), search.getCheckToDate(),
-                search.getStatuses(), search.getStatusWork(), pageable
+                search.getStatuses(), search.getStatusWork(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, itemCodes, pageable
         ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
     }
 
@@ -2711,9 +2717,15 @@ public class InvHeaderService {
     }
 
     public ImportResult importData(RequestContext context, ImportRequest request) {
+        Supplier<ImportResult> importAction = () -> transactionTemplate.execute(status -> {
+            ImportResult result = getImportHandlerFactory().importData(context, request);
+            if (!result.isSuccess()) {
+                status.setRollbackOnly();
+            }
+            return result;
+        });
         if (!isProductionImport(request)) {
-            return transactionTemplate.execute(
-                    status -> getImportHandlerFactory().importData(context, request));
+            return importAction.get();
         }
 
         // Import Excel chi bat buoc ma LSX. Resolve ID truoc khi tao khoa de
@@ -2727,13 +2739,11 @@ public class InvHeaderService {
         }
         List<String> lockKeys = productionOrderImportLockKeys(context, request);
         if (lockKeys.isEmpty()) {
-            return transactionTemplate.execute(
-                    status -> getImportHandlerFactory().importData(context, request));
+            return importAction.get();
         }
         return redisLockService.executeMultiLock(
                 lockKeys,
-                () -> transactionTemplate.execute(
-                        status -> getImportHandlerFactory().importData(context, request)),
+                importAction,
                 2,
                 100
         );
@@ -2784,6 +2794,7 @@ public class InvHeaderService {
         String transType = invHeader.getTransType();
         Long cid = context.getCompanyId();
         Long headerId = invHeader.getId();
+        Set<Long> itemIds = new HashSet<>();
 
         // Dieu kien nhom
         boolean isGRorGI =
@@ -2803,6 +2814,7 @@ public class InvHeaderService {
                 throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
             }
             invTransactions.forEach(tx -> {
+                if (tx.getItemId() != null) itemIds.add(tx.getItemId());
                 if (ObjectUtils.isEmpty(tx.getItemId())
                         || ObjectUtils.isEmpty(tx.getSiteId())
                         || ObjectUtils.isEmpty(tx.getWarehouseId())) {
@@ -2838,6 +2850,7 @@ public class InvHeaderService {
             }
             if (TransactionType.TRANSFER.getValue().equals(trans)) {
                 Set<Long> transactionIds = invTransactions.stream()
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .map(InvTransaction::getId)
                         .collect(Collectors.toSet());
                 List<InvAccounting> accountingRows;
@@ -2861,6 +2874,7 @@ public class InvHeaderService {
             if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(invHeader.getType())) {
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .toList();
 
                 if (ObjectUtils.isEmpty(lotTransactions)) {
@@ -2871,10 +2885,12 @@ public class InvHeaderService {
             } else {
                 List<InvTransaction> invTransactions = invTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .toList();
 
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
                         .toList();
 
                 if (ObjectUtils.isEmpty(invTransactions)) {
@@ -2894,6 +2910,7 @@ public class InvHeaderService {
                 }
             }
         }
+        if (!itemIds.isEmpty()) getItemService().validateActiveItems(context, itemIds);
     }
 
     @Transactional(readOnly = true)

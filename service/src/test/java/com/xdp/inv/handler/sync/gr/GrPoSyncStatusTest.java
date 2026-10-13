@@ -96,13 +96,13 @@ class GrPoSyncStatusTest {
             accountUsageValidator = mock(AccountUsageValidator.class);
             invAccountingService = mock(InvAccountingService.class);
             coElementService = mock(CoElementService.class);
-            when(itemService.getMapByIds(any(), any())).thenReturn(Map.of(20L,
+            when(itemService.findMapByIds(any(), any())).thenReturn(Map.of(20L,
                     ItemDTO.builder().id(20L).code("ITEM").unit("KG").status(1).build()));
             when(factory.calculateSync(any(), eq("GR"), any(), eq(false)))
                     .thenReturn(Map.of("status", "success"));
         }
 
-        @Override protected void validateTransactionIds(RequestContext context, List<InvTransactionDTO> rows) { }
+        @Override protected Map<Long, ItemDTO> validateTransactionIds(RequestContext context, List<InvTransactionDTO> rows) { return itemService.findMapByIds(context, Set.of(20L)); }
         @Override protected CalculationHandlerFactory getCalculationHandlerFactory() { return factory; }
         @Override protected void saveBatchAll(RequestContext context, HeaderRequest request) { saved = request; }
         @Override protected void syncErpGL(RequestContext context, InvHeaderDTO header,

@@ -100,7 +100,7 @@ public class GiSyncHandler extends BaseSyncHandler {
 
         // [B3c] Validate item/site/warehouse tồn tại và ACTIVE
         log.info("---> [B3-GI] [B3c] validateTransactionIds() → check {} transactions", invTransactionDTOs.size());
-        validateTransactionIds(context, invTransactionDTOs);
+        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs);
         for (InvTransactionDTO transaction : invTransactionDTOs) {
             siteIds.add(transaction.getSiteId());
             itemIds.add(transaction.getItemId());
@@ -117,8 +117,6 @@ public class GiSyncHandler extends BaseSyncHandler {
         }
 
         // [B3d] Lấy Item + ItemSite + ItemWarehouse + Lots
-        log.info("---> [B3-GI] [B3d] itemService.getMapByIds() → {} items", itemIds.size());
-        Map<Long, ItemDTO> itemDTOByMap = itemService.getMapByIds(context, itemIds);
         log.info("---> [B3-GI] [B3d] → items: {}", itemDTOByMap.entrySet().stream()
                 .map(e -> e.getKey() + "=" + e.getValue().getCode() + "/" + e.getValue().getUnit()).toList());
 

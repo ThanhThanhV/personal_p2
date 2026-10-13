@@ -6,6 +6,7 @@ import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -14,6 +15,9 @@ import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +58,24 @@ public class ItemController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update existing item")
+    @Operation(summary = "Cập nhật Item và cấu hình quy đổi",
+            description = "Quyền UPDATE. Đổi pricingMethod bị chặn khi Item có inv_transaction join inv_header cùng company, "
+                    + "trạng thái đầu phiếu 1=đã duyệt, 2=chờ duyệt hoặc 5=nháp. Đổi unit gốc còn bị chặn khi có dữ liệu "
+                    + "item_site/item_site_history/item_warehouse/item_warehouse_history/lot_master/lot_history/item_warehouse_allocation "
+                    + "cùng company, kể cả số dư 0 hoặc inactive; hoặc PO trả usage PR/PO/GR theo đầu phiếu 1/2/5, "
+                    + "PRICE_LIST/ITEM_PRICE_BANK/REF_USAGE trạng thái 1. Không xác minh được PO thì dừng đổi unit. "
+                    + "Khi được phép đổi gốc, bắt buộc gửi exchanges đầy đủ: thiếu/null báo lỗi, [] chỉ giữ identity mới. "
+                    + "Không tự suy tỷ lệ; các cạnh bị bỏ được inactive, bỏ khóa cũ và ghi history. Item/quy đổi/history rollback cùng nhau. "
+                    + "Không đổi snapshot trên giao dịch đã lưu. Bỏ pricingMethod để giữ phương pháp hiện tại.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "BaseResponse.data là ItemDTO sau cập nhật, kèm cấu hình quy đổi",
+                            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class))),
+                    @ApiResponse(responseCode = "default", description = "Envelope lỗi ResponseUtils, message EN/VI/LO. "
+                            + "ITEM_MUTATION_BLOCKED: nêu phiếu/trạng thái hoặc các nhóm nguồn chặn; "
+                            + "ITEM_UNIT_USAGE_CHECK_FAILED: không kiểm tra được PO; ITEM_BASE_CHANGE_CONFIG_REQUIRED: thiếu exchanges. "
+                            + "Các lỗi validation đơn vị/tỷ lệ/duplicate/precision/đồ thị cũng rollback toàn bộ.",
+                            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class)))
+            })
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
@@ -483,7 +504,19 @@ public class ItemController {
     }
 
     @PostMapping("/import")
-    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
+    @Operation(summary = "Import tạo mới hoặc cập nhật Item theo lô",
+            description = "update=true cho phép cập nhật hàng đã tồn tại theo code; autoCode=true sinh mã cho dòng chưa có code. "
+                    + "Cập nhật unit/pricingMethod dùng cùng policy với PUT /item/{id}, kiểm tra usage theo lô. "
+                    + "Tối đa 1000 mã cần kiểm tra PO trong một lô đổi unit; vượt giới hạn phải chia lô. "
+                    + "Đổi gốc phải gửi exchanges thay thế đầy đủ cho từng dòng, [] chỉ giữ identity mới. "
+                    + "Lỗi theo dòng trả data.errors keyed by request.id, field unit/pricingMethod; không có lỗi trả data={}. "
+                    + "Khi trả lỗi validation sau khi sửa managed entity, toàn bộ transaction import được rollback.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "BaseResponse.data: {} nếu thành công, hoặc {errors: {rowId: {field: message}}} khi validation theo dòng lỗi",
+                            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class))),
+                    @ApiResponse(responseCode = "default", description = "Envelope lỗi ResponseUtils cho lỗi usage service, giới hạn batch hoặc lỗi quy đổi/persistence; import rollback",
+                            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class)))
+            })
     public ResponseEntity<?> importFromList(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,

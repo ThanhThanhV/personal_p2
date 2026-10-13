@@ -10,7 +10,6 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WarehouseLocation;
@@ -124,7 +123,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         markNotNew();
     }
 
-    public static WmsTaskLine of(RequestContext context, Long taskId, WmsTaskLineDTO dto, Item item, LotMaster lot, WarehouseLocation fromLoc, WarehouseLocation toLoc) {
+    public static WmsTaskLine of(RequestContext context, Long taskId, WmsTaskLineDTO dto, ItemDTO item, LotMaster lot, WarehouseLocation fromLoc, WarehouseLocation toLoc) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsTaskLine.builder()

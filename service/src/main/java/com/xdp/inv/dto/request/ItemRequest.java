@@ -56,7 +56,11 @@ public class ItemRequest implements Serializable {
     @Schema(description = "ID goods property")
     Long goodsPropertyId;
 
-    @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
+    @Schema(description = "Phương pháp tính giá vốn. Không bắt buộc cho loại dịch vụ/tài sản; các loại khác bắt buộc. "
+            + "Khi cập nhật, bỏ field để giữ phương pháp hiện tại. "
+            + "Chặn thay đổi nếu Item có giao dịch kho với trạng thái đầu phiếu 1, 2 hoặc 5; không kiểm tra PO khi chỉ đổi phương pháp.",
+            example = "FIFO", allowableValues = {"NO_COST", "STANDARD_COST", "LOT", "MOVING_AVERAGE",
+            "MANUAL_SPECIFIC_COST", "AVERAGE_PERIOD", "FIFO", "LIFO", "FEFO"})
     String pricingMethod;
 
     @Builder.Default
@@ -85,7 +89,9 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Safety stock")
     Long safetyStock;
 
-    @Schema(description = "Đơn vị tính giao dịch")
+    @Schema(description = "Đơn vị tính gốc của Item, không phải đơn vị nhập trên chứng từ. "
+            + "Chỉ được đổi khi không có usage kho/PO theo policy. Khi đổi phải gửi exchanges là bộ quy đổi thay thế đầy đủ; "
+            + "thiếu/null exchanges bị từ chối. Mã đơn vị được chuẩn hóa và phải tồn tại trong company.", example = "BOX")
     String unit;
     @Schema(description = "Sku")
     String sku;
@@ -165,7 +171,11 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
 
-    @Schema(description = "Exchanges")
+    @Schema(description = "Các cạnh quy đổi. Khi đổi unit gốc: thay toàn bộ bằng bộ gửi lên, không merge hay tự suy tỷ lệ; "
+            + "[] ngừng dùng mọi cạnh cũ và chỉ giữ identity mới unit→unit=1, active và locked. "
+            + "Cạnh bị bỏ được inactive và ghi history; Item/quy đổi/history cùng transaction. "
+            + "Đồ thị phải nối tới gốc mới, tỷ lệ dương và lưu chính xác NUMERIC(38,12). Item serial chỉ cho phép số lượng nguyên.",
+            example = "[{\"fromUnit\":\"CASE\",\"toUnit\":\"BOX\",\"rate\":10,\"wholeQuantityOnly\":false,\"lock\":false}]")
     List<ItemExchangeRequest> exchanges;
 
     @Schema(description = "Hình thức hàng hoá (code Category type=form)")

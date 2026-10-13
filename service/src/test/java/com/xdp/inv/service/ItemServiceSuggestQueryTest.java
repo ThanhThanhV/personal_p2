@@ -37,6 +37,7 @@ class ItemServiceSuggestQueryTest {
             mock(CommonSyncErrorLogRepo.class),
             mock(ItemExchangeRepo.class),
             mock(CategoryService.class),
+            mock(com.xdp.inv.repository.CategoryRepo.class),
             mock(CategoryInfoService.class),
             mock(CodeGeneratorService.class),
             mock(ItemAttributeService.class),
@@ -51,7 +52,8 @@ class ItemServiceSuggestQueryTest {
             mock(ItemSiteCustomRepo.class),
             mock(RedisLockService.class),
             mock(ItemAttributeRepo.class),
-            mock(ApplicationEventPublisher.class)
+            mock(ApplicationEventPublisher.class),
+            mock(ItemMutationPolicy.class)
     );
 
     private final RequestContext context = RequestContext.of(137L, "query-test");

@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync;
 
 import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
@@ -91,9 +92,47 @@ class BaseSyncHandlerUnitValidationTest {
         assertThat(row.getBaseQuantity()).isEqualByComparingTo("20");
     }
 
+    @Test
+    void repeatedItemsUseOneDatabaseBatchAndReturnTheValidatedMapForReuse() {
+        SyncFixture fixture = fixture();
+        when(fixture.exchangeService().convertQuantity(
+                10L, "BOX", "EA", new BigDecimal("2"), fixture.item()))
+                .thenReturn(new BigDecimal("20"));
+
+        Map<Long, ItemDTO> result = handler.validateTransactionIds(fixture.context(),
+                List.of(transaction("BOX", null, null), transaction("BOX", null, null)));
+
+        assertThat(result).containsEntry(10L, fixture.item());
+        verify(handler.itemService).findMapByIds(fixture.context(), java.util.Set.of(10L));
+        verifyNoMoreInteractions(handler.itemService);
+        verify(handler.siteService).findMapByIds(fixture.context(), java.util.Set.of(20L));
+        verifyNoMoreInteractions(handler.siteService);
+        verify(handler.warehouseService).findMapByIds(fixture.context(), java.util.Set.of(30L));
+        verifyNoMoreInteractions(handler.warehouseService);
+        verify(fixture.exchangeService(), never()).getItemMapWithExchanges(any(), anySet());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
+    void invalidInventoryItemIsRejectedBeforeConversionAndSnapshotMutation(int status, String type, String code) {
+        SyncFixture fixture = fixture();
+        fixture.item().setStatus(status);
+        fixture.item().setItemType(type);
+        InvTransactionDTO row = transaction("BOX", null, null);
+
+        assertThatThrownBy(() -> handler.validateTransactions(fixture.context(), List.of(row)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getCode()).isEqualTo(code));
+        assertThat(row.getUnitBase()).isNull();
+        assertThat(row.getBaseQuantity()).isNull();
+        verify(fixture.exchangeService(), never()).convertQuantity(
+                anyLong(), anyString(), anyString(), any(), any());
+    }
+
     private SyncFixture fixture() {
         RequestContext context = mock(RequestContext.class);
         ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+        ItemService itemService = mock(ItemService.class);
         SiteService siteService = mock(SiteService.class);
         WarehouseService warehouseService = mock(WarehouseService.class);
         ItemDTO item = ItemDTO.builder()
@@ -108,13 +147,13 @@ class BaseSyncHandlerUnitValidationTest {
                 .id(30L).code("WH-01").siteId(20L)
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
-        when(exchangeService.getItemMapWithExchanges(context, java.util.Set.of(10L)))
+        when(itemService.findMapByIds(context, java.util.Set.of(10L)))
                 .thenReturn(Map.of(10L, item));
-        when(siteService.getMapByIds(context, java.util.Set.of(20L)))
+        when(siteService.findMapByIds(context, java.util.Set.of(20L)))
                 .thenReturn(Map.of(20L, site));
-        when(warehouseService.getMapByIds(context, java.util.Set.of(30L)))
+        when(warehouseService.findMapByIds(context, java.util.Set.of(30L)))
                 .thenReturn(Map.of(30L, warehouse));
-        handler.setDependencies(exchangeService, siteService, warehouseService);
+        handler.setDependencies(exchangeService, itemService, siteService, warehouseService);
         return new SyncFixture(context, exchangeService, item);
     }
 
@@ -156,10 +195,12 @@ class BaseSyncHandlerUnitValidationTest {
 
         void setDependencies(
                 ItemExchangeService exchangeService,
+                ItemService itemService,
                 SiteService siteService,
                 WarehouseService warehouseService
         ) {
             this.itemExchangeService = exchangeService;
+            this.itemService = itemService;
             this.siteService = siteService;
             this.warehouseService = warehouseService;
         }

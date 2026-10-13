@@ -8,8 +8,8 @@ import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.Site;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
@@ -20,40 +20,41 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.wms.operation.dto.WmsPickingPlanLineRequest;
+import com.xdp.inv.wms.operation.dto.WmsPickingPlanRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
-import com.xdp.inv.wms.operation.dto.WmsPickingPlanLineRequest;
-import com.xdp.inv.wms.operation.dto.WmsPickingPlanRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskRequest;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
+import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
-import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsTransferExecution;
-import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
-import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
-import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
 import com.xdp.inv.wms.operation.service.command.WmsTaskCommandService;
+import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
 import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayTaskService;
 import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingFulfillmentService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingTaskService;
 import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
 import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
-import com.xdp.inv.wms.operation.service.transfer.WmsTransferTaskService;
 import com.xdp.inv.wms.operation.service.transfer.WmsTransferReferenceValidator;
+import com.xdp.inv.wms.operation.service.transfer.WmsTransferTaskService;
 import com.xdp.inv.wms.operation.service.workflow.WmsTaskWorkflowService;
+import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
+import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
-import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
-import com.xdp.inv.wms.request.model.WmsRequestLine;
-import com.xdp.inv.wms.request.model.WmsRequestHeader;
-import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -63,25 +64,27 @@ import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.support.TransactionCallback;
-import org.springframework.test.util.ReflectionTestUtils;
-
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -91,9 +94,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -114,6 +120,7 @@ class WmsTaskServicePickingTest {
     @Mock private LotMasterRepo lotMasterRepo;
     @Mock private ItemLocationRepo itemLocationRepo;
     @Mock private ItemRepo itemRepo;
+    @Mock private ItemService itemService;
     @Mock private WarehouseRepo warehouseRepo;
     @Mock private WarehouseLocationRepo warehouseLocationRepo;
     @Mock private SiteRepo siteRepo;
@@ -139,6 +146,96 @@ class WmsTaskServicePickingTest {
     private WmsTaskQueryService taskQueryService;
     private WmsTransferReferenceValidator transferReferenceValidator;
     private RequestContext context;
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "PUT_AWAY,0,item,6403", "PICKING,0,item,6403", "TRANSFER,0,item,6403",
+            "PUT_AWAY,1,service,6413", "PICKING,1,service,6413", "TRANSFER,1,service,6413",
+            "PUT_AWAY,1,asset,6413", "PICKING,1,asset,6413", "TRANSFER,1,asset,6413"})
+    void invalidItemsBlockTaskSubmissionAndApprovalBeforeSourceOrStockChanges(String type, int status, String itemType, String code) {
+        WmsTask task = WmsTask.builder().id(20L).companyId(1L).taskType(type)
+                .status(ApplicationConstants.STATUS_NEW).state(ApplicationConstants.WmsTaskState.NEW.getCode()).build();
+        when(taskRepo.findFirstByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(task));
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L)).thenReturn(List.of(
+                WmsTaskLine.builder().id(30L).itemId(6L).build(),
+                WmsTaskLine.builder().id(31L).itemId(6L).build()));
+        ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
+        doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(6L));
+        when(itemRepo.findItemDTOByIds(1L, Set.of(6L))).thenAnswer(call -> Stream.of(
+                ItemDTO.builder().id(6L).code("ITEM-01").status(status).itemType(itemType).build()));
+
+        BusinessException submitError = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service, "startRequestLocked", context, 20L));
+        assertEquals(code, submitError.getCode());
+        task.setStatus(ApplicationConstants.STATUS_PENDING);
+        BusinessException approvalError = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service, "approveAndAutoExecutePlannedTask", context, 20L));
+        assertEquals(code, approvalError.getCode());
+        assertEquals(ApplicationConstants.STATUS_PENDING, task.getStatus());
+        verify(itemRepo, times(2)).findItemDTOByIds(1L, Set.of(6L));
+        verifyNoInteractions(transitionService, putAwayLotService,
+                taskExecutionService, pickingFulfillmentService, locationMovementService, transferLocationMovementService);
+        verify(taskRepo, never()).save(any());
+        verify(taskLineRepo, never()).saveAll(any());
+    }
+
+    @Test
+    void taskLinePatchWithoutItemCodeStillChecksPersistedItemStatus() {
+        WmsTaskLineDTO dto = WmsTaskLineDTO.builder().id(30L).build();
+        WmsTaskLine existing = WmsTaskLine.builder().id(30L).itemId(6L)
+                .quantity(BigDecimal.ONE).unit("EA").build();
+        Object references = ReflectionTestUtils.invokeMethod(service, "loadTaskLineReferences", context, List.of(dto));
+        ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
+        doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(6L));
+        when(itemRepo.findItemDTOByIds(1L, Set.of(6L))).thenReturn(Stream.of(
+                ItemDTO.builder().id(6L).code("ITEM-01").status(0).build()));
+
+        BusinessException error = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service, "validateTaskLineInputs", context, List.of(dto), references, Map.of(30L, existing)));
+        assertEquals("6403", error.getCode());
+        verify(itemRepo).findItemDTOByIds(1L, Set.of(6L));
+        verify(itemService, never()).findMapByIds(any(), any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void partialTaskUpdateChecksRetainedLinesAndSkipsItemsBeingReplaced() {
+        WmsTaskLineDTO dto = WmsTaskLineDTO.builder().id(30L).itemCode("ACTIVE").build();
+        when(itemService.findMapByCodes(context, Set.of("ACTIVE")))
+                .thenReturn(Map.of("ACTIVE", ItemDTO.builder().id(7L).code("ACTIVE").status(1).build()));
+        Object references = ReflectionTestUtils.invokeMethod(service, "loadTaskLineReferences", context, List.of(dto));
+        ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
+        doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(6L));
+        when(itemRepo.findItemDTOByIds(1L, Set.of(6L))).thenReturn(Stream.of(
+                ItemDTO.builder().id(6L).code("INACTIVE").status(0).build()));
+
+        Map<Long, WmsTaskLine> existing = Map.of(
+                30L, WmsTaskLine.builder().id(30L).itemId(8L).build(),
+                31L, WmsTaskLine.builder().id(31L).itemId(6L).build(),
+                32L, WmsTaskLine.builder().id(32L).itemId(6L).build());
+        BusinessException error = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service, "validateTaskLineInputs", context, List.of(dto), references, existing));
+        assertEquals("6403", error.getCode());
+        verify(itemRepo).findItemDTOByIds(1L, Set.of(6L));
+        verify(itemService, never()).findMapByIds(any(), any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
+    void taskSaveChecksItemAlreadyResolvedByCode(int status, String type, String code) {
+        WmsTaskLineDTO dto = WmsTaskLineDTO.builder().itemCode("ITEM-01").unit("EA")
+                .quantity(BigDecimal.ONE).build();
+        when(itemService.findMapByCodes(context, Set.of("ITEM-01")))
+                .thenReturn(Map.of("ITEM-01", ItemDTO.builder().id(6L).code("ITEM-01").status(status).itemType(type).build()));
+        Object references = ReflectionTestUtils.invokeMethod(service, "loadTaskLineReferences", context, List.of(dto));
+
+        BusinessException error = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service, "validateTaskLineInputs", context, List.of(dto), references, Map.of()));
+        assertEquals(code, error.getCode());
+        verify(itemService).findMapByCodes(context, Set.of("ITEM-01"));
+        verifyNoInteractions(itemClient);
+    }
 
     @Test
     void approvalAutoExecutesPutAwayFromPersistedTargetWithoutRepeatingLocationCode() {
@@ -251,6 +348,7 @@ class WmsTaskServicePickingTest {
                 itemLocationRepo,
                 warehouseLocationRepo,
                 itemClient,
+                itemService,
                 siteClient,
                 warehouseClient,
                 warehouseLocationClient,
@@ -292,6 +390,7 @@ class WmsTaskServicePickingTest {
                 lotMasterRepo,
                 itemLocationRepo,
                 itemRepo,
+                itemService,
                 warehouseRepo,
                 warehouseLocationRepo,
                 siteRepo,
@@ -749,8 +848,8 @@ class WmsTaskServicePickingTest {
                 .thenReturn(List.of(grTransaction));
         when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
                 .thenReturn(Stream.of(grHeader));
-        when(itemRepo.streamAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-01")))
-                .thenReturn(Stream.of(item));
+        when(itemService.findMapByCodes(context, Set.of("ITEM-01")))
+                .thenReturn(Map.of("ITEM-01", item.toItemDto()));
         when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-01")))
                 .thenReturn(Stream.of(warehouse));
         when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("TARGET")))

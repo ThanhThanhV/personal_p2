@@ -121,7 +121,9 @@ public class RefTransactionResponse {
     }
 
     public Map<Long, ItemDTO> getItemDTOByIdMap() {
-        itemDTOByIdMap = indexById(itemDTOMap.values(), ItemDTO::getId);
+        if (itemDTOByIdMap == null || itemDTOByIdMap.isEmpty()) {
+            itemDTOByIdMap = indexById(itemDTOMap.values(), ItemDTO::getId);
+        }
         return itemDTOByIdMap;
     }
 
@@ -131,7 +133,9 @@ public class RefTransactionResponse {
     }
 
     public Map<Long, SiteDTO> getSiteDTOByIdMap() {
-        siteDTOByIdMap = indexById(siteDTOMap.values(), SiteDTO::getId);
+        if (siteDTOByIdMap == null || siteDTOByIdMap.isEmpty()) {
+            siteDTOByIdMap = indexById(siteDTOMap.values(), SiteDTO::getId);
+        }
         return siteDTOByIdMap;
     }
 
@@ -146,7 +150,7 @@ public class RefTransactionResponse {
     }
 
     public Map<Long, WarehouseDTO> getWarehouseDTOByIdMap() {
-        if (warehouseDTOByIdMap == null || warehouseDTOByIdMap.size() != warehouseDTOMap.size()) {
+        if (warehouseDTOByIdMap == null || warehouseDTOByIdMap.isEmpty()) {
             warehouseDTOByIdMap = indexWarehousesById(warehouseDTOMap.values());
         }
         return warehouseDTOByIdMap;
@@ -163,8 +167,7 @@ public class RefTransactionResponse {
     }
 
     public Map<Long, WarehouseLocationDTO> getWarehouseLocationDTOByIdMap() {
-        if (warehouseLocationDTOByIdMap == null
-                || warehouseLocationDTOByIdMap.size() != warehouseLocationDTOMap.size()) {
+        if (warehouseLocationDTOByIdMap == null || warehouseLocationDTOByIdMap.isEmpty()) {
             warehouseLocationDTOByIdMap = indexLocationsById(warehouseLocationDTOMap.values());
         }
         return warehouseLocationDTOByIdMap;

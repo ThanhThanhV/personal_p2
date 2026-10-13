@@ -33,7 +33,6 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.Connection;
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -204,19 +203,20 @@ public class GICalculationHandler
     }
 
     private Map<Long, InvTransactionDTO> buildTransactionMap(
-            List<InvTransactionDTO> invTransactions
+            List<InvTransactionDTO> invTransactions,
+            Set<Long> itemIds
     ) {
         if (ObjectUtils.isEmpty(invTransactions)) {
             return Collections.emptyMap();
         }
 
-        return invTransactions.stream()
-                .filter(Objects::nonNull)
-                .collect(Collectors.toMap(
-                        InvTransactionDTO::getId,
-                        Function.identity(),
-                        (a, b) -> a
-                ));
+        Map<Long, InvTransactionDTO> transactionsById = new HashMap<>();
+        for (InvTransactionDTO transaction : invTransactions) {
+            if (transaction != null && transactionsById.putIfAbsent(transaction.getId(), transaction) == null) {
+                if (transaction.getItemId() != null) itemIds.add(transaction.getItemId());
+            }
+        }
+        return transactionsById;
     }
 
     private Map<String, Object> prepareLotTransactionData(
@@ -238,7 +238,14 @@ public class GICalculationHandler
             Map<Long, String> pricingMethodItemByMap,
             Map<Long, InvTransactionDTO> invTransactionMap
     ) {
+        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            ItemDTO item = items.get(tranDTO.getItemId());
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
+            if (itemError != null) {
+                return ValidateUtils.handleError(validate,
+                        itemError, isThrow, item.getCode());
+            }
             // Không quét thêm danh sách: ưu tiên snapshot của giao dịch cha ngay
             // trong vòng lặp đang chuẩn bị dữ liệu lot. Query đã fallback Item cho dữ liệu cũ.
             InvTransactionDTO parentTransaction = invTransactionMap.get(tranDTO.getInvTransactionId());
@@ -261,19 +268,19 @@ public class GICalculationHandler
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 BigDecimal baseQty = itemExchangeService.convertQuantity(
-                        context,
                         tranDTO.getItemId(),
                         tranDTO.getUnit(),
                         tranDTO.getUnitBase(),
-                        tranDTO.getQuantity()
+                        tranDTO.getQuantity(),
+                        item
                 );
 
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQty);
             } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
                 itemExchangeService.convertQuantity(
-                        context, tranDTO.getItemId(), tranDTO.getUnit(),
-                        tranDTO.getUnitBase(), tranDTO.getQuantity());
+                        tranDTO.getItemId(), tranDTO.getUnit(),
+                        tranDTO.getUnitBase(), tranDTO.getQuantity(), item);
             }
 
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(tranDTO);
@@ -715,7 +722,8 @@ public class GICalculationHandler
 
         boolean isGiRet = isGiRet(header);
 
-        Map<Long, InvTransactionDTO> invTransactionMap = buildTransactionMap(invTransactions);
+        Set<Long> itemIds = new HashSet<>();
+        Map<Long, InvTransactionDTO> invTransactionMap = buildTransactionMap(invTransactions, itemIds);
 
         resolveStandardCostFromSourceLayers(context, lotTransactions, invTransactionMap);
 
@@ -734,7 +742,6 @@ public class GICalculationHandler
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> locationIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
 
         Map<String, List<LotTransactionDTO>> lotTransactionSiteMap = new HashMap<>();

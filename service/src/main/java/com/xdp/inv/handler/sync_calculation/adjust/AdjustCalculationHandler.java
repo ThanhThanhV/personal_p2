@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Transaction - Adjust - Inventory: Dieu chinh Giao dich
@@ -149,7 +150,8 @@ public class AdjustCalculationHandler
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
         Set<Long> lotIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
+        Set<Long> itemIds = lotTransactions.stream().map(LotTransactionDTO::getItemId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> locationIds = new HashSet<>();
@@ -164,7 +166,15 @@ public class AdjustCalculationHandler
         // Dieu chinh Tang/Giam
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
+        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            ItemDTO item = items.get(tranDTO.getItemId());
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
+            if (itemError != null) {
+                result.setValidate(ValidateUtils.handleError(validate,
+                        itemError, isThrow, item.getCode()));
+                return;
+            }
             Map<String, Object> unitValidation =
                     validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
             if ("error".equals(unitValidation.get("status"))) {
@@ -173,7 +183,6 @@ public class AdjustCalculationHandler
             }
 
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
-            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getLocationId()).ifPresent(locationIds::add);
@@ -189,14 +198,14 @@ public class AdjustCalculationHandler
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 // Gan cho TransactionDTO
                 BigDecimal baseQuantity = itemExchangeService.convertQuantity(
-                        context, tranDTO.getItemId(), tranDTO.getUnit(),
-                        tranDTO.getUnitBase(), tranDTO.getQuantity());
+                        tranDTO.getItemId(), tranDTO.getUnit(),
+                        tranDTO.getUnitBase(), tranDTO.getQuantity(), item);
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);
             } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
                 itemExchangeService.convertQuantity(
-                        context, tranDTO.getItemId(), tranDTO.getUnit(),
-                        tranDTO.getUnitBase(), tranDTO.getQuantity());
+                        tranDTO.getItemId(), tranDTO.getUnit(),
+                        tranDTO.getUnitBase(), tranDTO.getQuantity(), item);
             }
 
             // Group by unit + itemId + siteId
