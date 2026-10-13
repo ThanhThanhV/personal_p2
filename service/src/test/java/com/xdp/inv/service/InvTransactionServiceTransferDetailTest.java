@@ -31,7 +31,8 @@ class InvTransactionServiceTransferDetailTest {
         LotTransactionRepo lotTransactionRepo = mock(LotTransactionRepo.class);
         InvAccountingService accountingService = mock(InvAccountingService.class);
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class));
+                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
+                mock(ReceiptExpiryService.class));
         ReflectionTestUtils.setField(service, "invTransactionRepo", transactionRepo);
         ReflectionTestUtils.setField(service, "lotTransactionRepo", lotTransactionRepo);
         ReflectionTestUtils.setField(service, "invAccountingService", accountingService);

@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotCatalogRequest;
+import com.xdp.inv.dto.response.LotCatalogResponse;
 import com.xdp.inv.dto.search.LotCatalogSearch;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.ItemRepo;
@@ -10,6 +11,7 @@ import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,7 +47,8 @@ class LotCatalogManagementServiceTest {
     @BeforeEach
     void setUp() {
         service = new LotCatalogManagementService(
-                catalogRepo, bindingRepo, itemRepo, warehouseRepo, locationRepo);
+                catalogRepo, bindingRepo, itemRepo, warehouseRepo, locationRepo, mock(RedisLockService.class),
+                mock(EntityManager.class));
     }
 
     @Test
@@ -52,7 +56,7 @@ class LotCatalogManagementServiceTest {
         LotCatalogRequest request = request();
         when(catalogRepo.saveAndFlush(any(LotCatalog.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        var result = service.create(RequestContext.of(1L, "tester"), request);
+        LotCatalogResponse result = service.create(RequestContext.of(1L, "tester"), request);
 
         assertThat(result.code()).isEqualTo("LOT-01");
         assertThat(result.validFrom()).isEqualTo(Instant.parse("2026-09-15T08:15:00Z"));

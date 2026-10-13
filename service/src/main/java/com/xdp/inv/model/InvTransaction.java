@@ -1,8 +1,9 @@
 package com.xdp.inv.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -10,11 +11,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
@@ -64,12 +61,16 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     Long lotId;
 
-    /** Snapshot cách cấp lô tại lần lưu dòng; không đọc lại Item khi chứng từ đã duyệt. */
+    /**
+     * Snapshot cách cấp lô tại lần lưu dòng; không đọc lại Item khi chứng từ đã duyệt.
+     */
     @Column(name = "use_manual_lot", nullable = false)
     @Builder.Default
     Boolean useManualLot = false;
 
-    /** Catalog được người dùng chọn cho MANUAL; null với AUTO. */
+    /**
+     * Catalog được người dùng chọn cho MANUAL; null với AUTO.
+     */
     @Column(name = "selected_lot_catalog_id")
     Long selectedLotCatalogId;
 
@@ -119,7 +120,9 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String refHeaderCode;
 
-    /** Loai tham chieu cua dong giao dich, vi du AUDIT; khong lay tu header. */
+    /**
+     * Loai tham chieu cua dong giao dich, vi du AUDIT; khong lay tu header.
+     */
     @Column(name = "ref_type", length = 50)
     String refType;
 
@@ -140,7 +143,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(name = "base_unit")
     String unitBase; // Base Unit
 
-    /** Compatibility accessor for callers using the database-oriented name. */
+    /**
+     * Compatibility accessor for callers using the database-oriented name.
+     */
     public String getBaseUnit() {
         return unitBase;
     }
@@ -183,6 +188,12 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
+    @Column(name = "manufactured_at")
+    Instant manufacturedAt;
+
+    @Column(name = "expired_at")
+    Instant expiredAt;
+
     /**
      * Du lieu snapshot rieng cua dong giao dich.
      *
@@ -221,7 +232,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         );
     }
 
-    /** Tạo dòng giao dịch điều chuyển vị trí từ kết quả thực hiện task cất hàng. */
+    /**
+     * Tạo dòng giao dịch điều chuyển vị trí từ kết quả thực hiện task cất hàng.
+     */
     public static InvTransaction locationTransfer(
             RequestContext context,
             InvHeader header,
@@ -264,9 +277,11 @@ public class InvTransaction extends PersistableEntity<Long> {
         return quantity.multiply(unitCost);
     }
 
-    /** Lay tien thuc da luu de doi soat snapshot, khong tinh lai va che sai lech DB. */
+    /**
+     * Lay tien thuc da luu de doi soat snapshot, khong tinh lai va che sai lech DB.
+     */
     @Transient
-    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JsonIgnore
     public BigDecimal getStoredTotalAmount() {
         return this.totalAmount;
     }
@@ -310,11 +325,15 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeaderDTO oldHeader, InvHeader cancelHeader, InvTransactionDTO transactionDTO) {
-        return InvTransaction.builder()
+    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeaderDTO oldHeader,
+                                                  InvHeader cancelHeader, InvTransactionDTO transactionDTO) {
+        return InvTransaction
+                .builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
+                .manufacturedAt(transactionDTO.getManufacturedAt()).expiredAt(transactionDTO.getExpiredAt())
+                .data(transactionDTO.getData())
                 .useManualLot(Boolean.TRUE.equals(transactionDTO.getUseManualLot()))
                 .selectedLotCatalogId(transactionDTO.getSelectedLotCatalogId())
                 .itemId(transactionDTO.getItemId())
@@ -402,6 +421,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.state = dto.getState();
         this.description = dto.getDescription();
         this.lotId = dto.getLotId();
+        this.manufacturedAt = dto.getManufacturedAt();
+        this.expiredAt = dto.getExpiredAt();
+        this.data = dto.getData();
         this.useManualLot = Boolean.TRUE.equals(dto.getUseManualLot());
         this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
         this.prdOrdId = dto.getPrdOrdId();

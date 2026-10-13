@@ -2,13 +2,11 @@ package com.xdp.scm_inv.sdk.dto;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -52,11 +50,13 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
 
-    @Schema(description = "Id lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    @Schema(description = "Id lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho "
+            + "thành phẩm/BTP từ sản xuất)")
     @Deprecated(since = "2026-09", forRemoval = true)
     Long productionOrderId;
 
-    @Schema(description = "Mã lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    @Schema(description = "Mã lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho "
+            + "thành phẩm/BTP từ sản xuất)")
     @Deprecated(since = "2026-09", forRemoval = true)
     String productionOrderCode;
 
@@ -205,6 +205,10 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Danh sách giao dịch lô chi tiết")
     List<LotTransactionDTO> lotTransactions = new ArrayList<>();
 
+    @Schema(description = "Yêu cầu cập nhật rõ ràng cấu hình HSD mới nhất cho mọi dòng GR nháp khi bị lỗi lệch phiên "
+            + "bản (7601). Chỉ áp dụng lúc lưu nháp; PENDING giữ snapshot đã gửi duyệt.", example = "false", nullable = true)
+    Boolean refreshExpiryPolicy;
+
     public Instant getTransDate() {
         return ObjectUtils.isEmpty(transDate)
                 ? Instant.now()
@@ -237,7 +241,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status, Boolean cancelable,
-                        String requestSourceType,  Long productionOrderId, String productionOrderCode
+                        String requestSourceType, Long productionOrderId, String productionOrderCode
     ) {
         this.id = id;
         this.code = code;

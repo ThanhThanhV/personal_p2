@@ -1,16 +1,16 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
-import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
-
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
+import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
-import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
+import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -56,8 +57,7 @@ class PickingLocationMovementServiceTest {
                 executionRepo,
                 executionCodeRepo,
                 issueLinkRepo,
-                processor
-        );
+                processor, Mockito.mock(LotExpiryValidationService.class));
         context = RequestContext.of(1L, "tester");
     }
 

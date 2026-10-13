@@ -4,11 +4,7 @@ import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.request.GoodsIssueTransactionSearch;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvRequest;
-import com.xdp.inv.dto.response.InvResponse;
-import com.xdp.inv.dto.response.InvResponseV2;
-import com.xdp.inv.dto.response.ItemTransactionResponse;
-import com.xdp.inv.dto.response.TaskCountResponse;
-import com.xdp.inv.dto.response.TransferV2DetailResponse;
+import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.cancel_document.DocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
@@ -22,16 +18,17 @@ import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
+import com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness;
 import com.xdp.inv.handler.transaction.gi.material.GIMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.product.GRProdTransactionHandler;
+import com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -54,7 +51,6 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -128,6 +124,7 @@ public class InvHeaderService {
     final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
     final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
     final AdjustAuditTransactionBusiness adjustAuditTransactionBusiness;
+    final ReceiptExpiryService receiptExpiryService;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -199,7 +196,7 @@ public class InvHeaderService {
             String source,
             Set<String> preloadedPostableAccountCodes
     ) {
-        List<com.xdp.inv.dto.response.AccountResponse> accounts =
+        List<AccountResponse> accounts =
                 getInvAccountingService().getInvAccountByHeader(context, headerDTO.getId());
         if (accounts.isEmpty()) {
             return preloadedPostableAccountCodes == null
@@ -212,7 +209,7 @@ public class InvHeaderService {
         accountUsageValidator.validateCodes(
                 context,
                 accounts.stream()
-                        .map(com.xdp.inv.dto.response.AccountResponse::getAccounting)
+                        .map(AccountResponse::getAccounting)
                         .toList(),
                 postableAccountCodes,
                 source
@@ -332,6 +329,10 @@ public class InvHeaderService {
             dto.setTransactions(request.getItem().getTransactions());
         }
 
+        if (ObjectUtils.isEmpty(infoMessages)) {
+            receiptExpiryService.validateDraft(context, header, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()),
+                    false);
+        }
         serialFacade.create(context, dto);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
@@ -426,6 +427,7 @@ public class InvHeaderService {
         // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
 
         entity.update(context, dto);
+        receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
 
         // Tao ma chung tu neu chua co
         if (ObjectUtils.isEmpty(dto.getDocumentNo())) {
@@ -494,6 +496,10 @@ public class InvHeaderService {
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
         }
+        if (ObjectUtils.isEmpty(infoMessages)) {
+            receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()),
+                    false);
+        }
         serialFacade.update(context, dto);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -516,6 +522,9 @@ public class InvHeaderService {
                 .equalsIgnoreCase(header.getTransaction())
                 ? ApplicationConstants.TransactionType.TRANSFER.getValue()
                 : transType;
+        if (Boolean.TRUE.equals(request.getHeader().getRefreshExpiryPolicy()) && item.getTransactions() != null) {
+            item.getTransactions().forEach(line -> line.setRefreshExpiryPolicy(true));
+        }
         return getTransactionProcessor().process(
                 context, routingType, header, item);
     }
@@ -938,13 +947,13 @@ public class InvHeaderService {
         }
 
         // 2. Query all LotMasters in batch
-        com.xdp.inv.repository.LotMasterRepo lotMasterRepo = StaticContextAccessor.getBean(com.xdp.inv.repository.LotMasterRepo.class);
+        LotMasterRepo lotMasterRepo = StaticContextAccessor.getBean(LotMasterRepo.class);
         Map<Long, LotMaster> lotMasterMap;
         try (Stream<LotMaster> lotMasterStream = lotMasterRepo.findByCompanyIdAndIdInAndStatus(
                 context.getCompanyId(), lotIds, ApplicationConstants.STATUS_ACTIVE)) {
             lotMasterMap = lotMasterStream.collect(Collectors.toMap(
                     LotMaster::getId,
-                    java.util.function.Function.identity(),
+                    Function.identity(),
                     (a, b) -> a
             ));
         }
@@ -1013,7 +1022,7 @@ public class InvHeaderService {
         requestHoldByLot.forEach((lotId, quantity) ->
                 effectivePendingByLot.merge(lotId, quantity, BigDecimal::add));
         // Chỉ tải phiếu gây thiếu khi có lỗi; không thêm query vào đường gửi duyệt thành công.
-        com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics.validateSubmission(
+        TransferAvailabilityDiagnostics.validateSubmission(
                 context, invHeader, lotMasterMap, effectivePendingByLot,
                 currentQuantityByLot, lotTransactionRepo);
         validateAggregatedLotAvailability(
@@ -1263,8 +1272,7 @@ public class InvHeaderService {
     private void validateTransferLockSnapshot(
             RequestContext context,
             Long headerId,
-            Collection<String> acquiredLockKeys
-    ) {
+            Collection<String> acquiredLockKeys) {
         Set<String> currentLockKeys = new LinkedHashSet<>();
         addTransferStockLockKeys(
                 context,
@@ -1292,6 +1300,8 @@ public class InvHeaderService {
         if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
+
+        receiptExpiryService.validateDraft(context, invHeader, false, true);
 
         // Freeze the effective WMS profile for the entire document lifecycle.
         Map<String, Object> snapshotSourceData = invHeader.getData() != null
@@ -1980,7 +1990,9 @@ public class InvHeaderService {
         );
     }
 
-    /** Sau khi khoa header, chan bucket moi chua nam trong tap khoa ton da lay. */
+    /**
+     * Sau khi khoa header, chan bucket moi chua nam trong tap khoa ton da lay.
+     */
     private void validateAuditStockLockSnapshot(RequestContext context, Long id, Set<String> acquiredKeys) {
         List<InvTransaction> currentRows = findInvTransactions(context, id);
         for (InvTransaction row : currentRows) {
@@ -2002,7 +2014,8 @@ public class InvHeaderService {
             adjustAuditTransactionBusiness.lockDocument(context, id);
             InvHeader auditHeader = findByIdInternal(context, id);
             if (entityManager != null) entityManager.refresh(auditHeader);
-            if (ApplicationConstants.STATUS_APPROVED.equals(status)) adjustAuditTransactionBusiness.validatePersisted(context, auditHeader);
+            if (ApplicationConstants.STATUS_APPROVED.equals(status))
+                adjustAuditTransactionBusiness.validatePersisted(context, auditHeader);
             else adjustAuditTransactionBusiness.lockReference(context, auditHeader);
             headerDTO = getByIdInternal(context, id);
         }
@@ -2827,7 +2840,9 @@ public class InvHeaderService {
             }
             if (TransactionType.TRANSFER.getValue().equals(trans)) {
                 Set<Long> transactionIds = invTransactions.stream()
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .map(InvTransaction::getId)
                         .collect(Collectors.toSet());
                 List<InvAccounting> accountingRows;
@@ -2851,7 +2866,9 @@ public class InvHeaderService {
             if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(invHeader.getType())) {
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .toList();
 
                 if (ObjectUtils.isEmpty(lotTransactions)) {
@@ -2862,12 +2879,16 @@ public class InvHeaderService {
             } else {
                 List<InvTransaction> invTransactions = invTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .toList();
 
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .toList();
 
                 if (ObjectUtils.isEmpty(invTransactions)) {
@@ -3018,7 +3039,9 @@ public class InvHeaderService {
         }
     }
 
-    /** TRN chỉ còn được đọc cho lịch sử; mọi command mới phải dùng TRANSFER V2. */
+    /**
+     * TRN chỉ còn được đọc cho lịch sử; mọi command mới phải dùng TRANSFER V2.
+     */
     private void rejectLegacyTransfer(String transaction) {
         if (TransactionType.TRN.getValue().equalsIgnoreCase(transaction)) {
             throw new BusinessException(

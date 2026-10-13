@@ -4,15 +4,16 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Set;
 import java.util.stream.Stream;
@@ -25,18 +26,20 @@ import static org.mockito.Mockito.*;
 class InvHeaderServiceAuditLockSnapshotTest {
     @Mock InvTransactionRepo repo;
     @Mock TransactionTemplate transactionTemplate;
+    @Mock
+    ReceiptExpiryService receiptExpiryService;
     @InjectMocks InvHeaderService service;
 
     @BeforeEach
     void transactionBoundary() {
-        when(transactionTemplate.execute(org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
+        when(transactionTemplate.execute(ArgumentMatchers.any())).thenAnswer(call ->
                 ((TransactionCallback<?>) call.getArgument(0)).doInTransaction(null));
     }
 
     @Test
     void bucketVuaBiDoiPhaiChanViChuaDuocKhoa() {
-        var context = RequestContext.of(137L, "test");
-        var row = InvTransaction.builder().id(101L).itemId(1L).siteId(2L).warehouseId(99L).status(1).build();
+        RequestContext context = RequestContext.of(137L, "test");
+        InvTransaction row = InvTransaction.builder().id(101L).itemId(1L).siteId(2L).warehouseId(99L).status(1).build();
         when(repo.findByCompanyIdAndInvHeaderId(137L, 100L)).thenReturn(Stream.of(row));
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service,
                 "validateAuditStockLockSnapshot", context, 100L, stockKeys(3L)))
@@ -45,8 +48,8 @@ class InvHeaderServiceAuditLockSnapshotTest {
 
     @Test
     void bucketVanTrongTapKhoaDuocPhepTinhTon() {
-        var context = RequestContext.of(137L, "test");
-        var row = InvTransaction.builder().id(101L).itemId(1L).siteId(2L).warehouseId(3L).status(1).build();
+        RequestContext context = RequestContext.of(137L, "test");
+        InvTransaction row = InvTransaction.builder().id(101L).itemId(1L).siteId(2L).warehouseId(3L).status(1).build();
         when(repo.findByCompanyIdAndInvHeaderId(137L, 100L)).thenReturn(Stream.of(row));
         assertThatCode(() -> ReflectionTestUtils.invokeMethod(service,
                 "validateAuditStockLockSnapshot", context, 100L, stockKeys(3L))).doesNotThrowAnyException();

@@ -26,7 +26,8 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
             "company_id", "create_by", "create_date", "modified_date", "status", "update_by", "version",
             "id", "code", "trans_code", "trans_type", "type", "inv_header_id", "inv_transaction_id",
             "lot_catalog_id", "lot_binding_id", "index", "item_id", "site_id", "warehouse_id", "receiver_date",
-            "expired_date", "location_id", "location_type", "quantity", "available", "unit", "unit_cost",
+            "expired_date", "manufactured_at", "location_id", "location_type", "quantity",
+            "available", "unit", "unit_cost",
             "total_amount", "description"
     );
 
@@ -45,13 +46,17 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
+    /**
+     * Cập nhật lượng/giá không ghi lại ngày lô từ DTO có thể đã cũ.
+     * NSX/HSD được xác định khi tạo; đổi HSD phải qua nghiệp vụ amendment có khóa.
+     */
     @Override
     public StringBuilder getUpdateSql() {
         String sql = """
                 UPDATE {db_schema}.lot_master SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, code = ?, trans_code = ?, trans_type = ?, \s
                 type = ?, inv_header_id = ?, inv_transaction_id = ?, lot_catalog_id = ?, lot_binding_id = ?, index = ?, item_id = ?, \s
-                site_id = ?, warehouse_id = ?, receiver_date = ?, expired_date = ?, \s
+                site_id = ?, warehouse_id = ?, \s
                 location_id = ?, location_type = ?, quantity = ?, available = ?,
                 unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -112,6 +117,7 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
                 dto.getWarehouseId(),
                 DateUtils.toTimestamp(dto.getReceiverDate()),
                 DateUtils.toTimestamp(dto.getExpiredDate()),
+                DateUtils.toTimestamp(dto.getManufacturedAt()),
                 dto.getLocationId(),
                 DbSanitizer.clean(dto.getLocationType()),
                 dto.getQuantity(),
@@ -142,8 +148,6 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
                 dto.getItemId(),
                 dto.getSiteId(),
                 dto.getWarehouseId(),
-                DateUtils.toTimestamp(dto.getReceiverDate()),
-                DateUtils.toTimestamp(dto.getExpiredDate()),
                 dto.getLocationId(),
                 DbSanitizer.clean(dto.getLocationType()),
                 dto.getQuantity(),

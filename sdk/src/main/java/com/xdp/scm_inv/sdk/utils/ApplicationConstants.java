@@ -1,24 +1,17 @@
 package com.xdp.scm_inv.sdk.utils;
 
-import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import io.swagger.v3.oas.annotations.media.Schema;
-import org.apache.commons.lang3.StringUtils;
-
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MessageContext;
-
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import org.apache.commons.lang3.StringUtils;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
 
 public class ApplicationConstants extends Constants {
 
@@ -77,7 +70,8 @@ public class ApplicationConstants extends Constants {
                         .collect(Collectors.toMap(CommonStatus::getCode, e -> e));
 
         public static String toText(Integer code) {
-            if (code == null) return org.apache.commons.lang3.StringUtils.EMPTY;
+            if (code == null)
+                return StringUtils.EMPTY;
             CommonStatus st = MAP.get(code);
             return st != null ? MessageContext.getMessage(st.getText().msg) : StringUtils.EMPTY;
         }
@@ -157,7 +151,9 @@ public class ApplicationConstants extends Constants {
             throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
         }
 
-        /** Chỉ chuẩn hóa định dạng; không ánh xạ hoặc chấp nhận mã phương pháp cũ. */
+        /**
+         * Chỉ chuẩn hóa định dạng; không ánh xạ hoặc chấp nhận mã phương pháp cũ.
+         */
         public static String canonicalValue(String value) {
             String normalized = normalize(value);
             if (normalized == null || normalized.isEmpty()) {
@@ -197,7 +193,9 @@ public class ApplicationConstants extends Constants {
             return MANUAL_SPECIFIC_COST.value.equals(canonicalValue(value));
         }
 
-        /** Các phương pháp bắt buộc người dùng chỉ định chính xác lô xuất. */
+        /**
+         * Các phương pháp bắt buộc người dùng chỉ định chính xác lô xuất.
+         */
         public static boolean isSpecificLotSelection(String value) {
             String canonical = canonicalValue(value);
             return LOT.value.equals(canonical) || MANUAL_SPECIFIC_COST.value.equals(canonical);
@@ -205,6 +203,34 @@ public class ApplicationConstants extends Constants {
 
         private static String normalize(String value) {
             return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
+        }
+    }
+
+    /**
+     * Mã phương thức HSD dùng chung; entity/DTO lưu String để map trực tiếp với DB/JSON.
+     * MANUAL là nhập ngày HSD trực tiếp, độc lập với cơ chế chọn mã lô thủ công.
+     */
+    public static final class ExpiryCalculationMethod {
+        public static final String MANUFACTURE_DATE = "MANUFACTURE_DATE";
+        public static final String TRANSACTION_DATE = "TRANSACTION_DATE";
+        public static final String MANUAL = "MANUAL";
+
+        private ExpiryCalculationMethod() {
+        }
+
+        /** Chuẩn hóa input; caller vẫn phải kiểm tra mã có được hỗ trợ trước khi lưu/tính ngày. */
+        public static String canonicalValue(String value) {
+            return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
+        }
+
+        /** Kiểm tra mã chuẩn, không tự ánh xạ mã lạ sang một công thức mặc định. */
+        public static boolean isSupported(String value) {
+            return MANUFACTURE_DATE.equals(value) || TRANSACTION_DATE.equals(value) || MANUAL.equals(value);
+        }
+
+        /** Chỉ hai phương thức công thức mới yêu cầu số ngày HSD nguyên dương. */
+        public static boolean isFormula(String value) {
+            return MANUFACTURE_DATE.equals(value) || TRANSACTION_DATE.equals(value);
         }
     }
 
@@ -262,7 +288,9 @@ public class ApplicationConstants extends Constants {
         DIRECT, PO, PROD, RETURN, SUB, ICR
     }
 
-    /** Legacy transfer subtype retained for historical and WMS compatibility. */
+    /**
+     * Legacy transfer subtype retained for historical and WMS compatibility.
+     */
     public enum TRN {
         IN
     }
@@ -422,7 +450,9 @@ public class ApplicationConstants extends Constants {
         );
     }
 
-    /** Loai dong tham chieu giua giao dich kho da ghi so va lenh san xuat. */
+    /**
+     * Loai dong tham chieu giua giao dich kho da ghi so va lenh san xuat.
+     */
     @Getter
     public enum PrdInvRefFlowType {
         MATERIAL_ISSUE("MATERIAL_ISSUE"),
@@ -436,7 +466,9 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    /** Dau vao ledger: dong goc hoac dong dao khi huy chung tu. */
+    /**
+     * Dau vao ledger: dong goc hoac dong dao khi huy chung tu.
+     */
     @Getter
     public enum PrdInvRefEntryType {
         NORMAL("NORMAL"),
@@ -745,7 +777,9 @@ public class ApplicationConstants extends Constants {
             this.value = value;
         }
 
-        /** Physical table name; preserve legacy business values such as "lot". */
+        /**
+         * Physical table name; preserve legacy business values such as "lot".
+         */
         public String getTableName() {
             return this == lot ? lot_master.value : value;
         }
@@ -1235,9 +1269,13 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum KeyMapper {
-        id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"), subject("subject"), content("content"), title("title"),
-        from("from"), cid("cid"), application("application"), refId("refId"), refType("refType"), web("web"), email("email"), status("status"), type("type"),
-        startDate("startDate"), endDate("endDate"), parentCode("parentCode"), data("data"), name("name"), parentId("parentId"), description("description"), keyword("keyword"),
+        id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"),
+        subject("subject"), content("content"), title("title"),
+        from("from"), cid("cid"), application("application"), refId("refId"), refType("refType"), web("web"),
+        email("email"), status("status"), type("type"),
+        startDate("startDate"),
+        endDate("endDate"), parentCode("parentCode"), data("data"), name("name"), parentId("parentId"),
+        description("description"), keyword("keyword"),
         rootId("rootId"), task("task"), log("log"), info("info"), projectCode("projectCode"), message("message"), totalEffort("totalEffort"), percentComplete("percentComplete"),
         startTime("startTime"), endTime("endTime"), effort("effort"), percent("percent"), parent("parent"), week("week");
 
@@ -1250,7 +1288,6 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
-
         // Common Data
         data_not_found("0001", "common.data.not_found", "common.data.not_found"),
         data_call_not_found("0002", "common.data.call.not_found", "common.data.call.not_found"),
@@ -1553,6 +1590,21 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_source_mismatch("7307", "lot_master.validate.source_mismatch", "lot_master.validate.source_mismatch"),
         lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
         lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
+        // Hạn sử dụng lô: cấu hình, snapshot nhập kho và ngày thực tế.
+        lot_master_expiry_policy_invalid("7600", "lot_master.validate.expiry.policy.invalid",
+                "lot_master.validate.expiry.policy.invalid"),
+        lot_master_expiry_policy_stale("7601", "lot_master.validate.expiry.policy.stale",
+                "lot_master.validate.expiry.policy.stale"),
+        lot_master_expiry_required("7602", "lot_master.validate.expiry.required",
+                "lot_master.validate.expiry.required"),
+        lot_master_expiry_manufacture_required("7603", "lot_master.validate.expiry.manufacture.required",
+                "lot_master.validate.expiry.manufacture.required"),
+        lot_master_expiry_dates_invalid("7604", "lot_master.validate.expiry.dates.invalid",
+                "lot_master.validate.expiry.dates.invalid"),
+        lot_master_expiry_expired("7605", "lot_master.validate.expiry.expired", "lot_master.validate.expiry.expired"),
+        lot_master_expiry_dates_mismatch("7606", "lot_master.validate.expiry.dates.mismatch",
+                "lot_master.validate.expiry.dates.mismatch"),
+
         // Vong doi lo
         lot_master_protected_date_immutable("14510", "lot_master.validate.protected_date.immutable", "lot_master.validate.protected_date.immutable"),
         lot_master_expired_not_allowed("14511", "lot_master.validate.expired.not_allowed", "lot_master.validate.expired.not_allowed"),
@@ -2180,7 +2232,9 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    /** RefId cau hinh MD GenCode danh rieng cho ma serial he thong. */
+    /**
+     * RefId cau hinh MD GenCode danh rieng cho ma serial he thong.
+     */
     @Getter
     public enum SerialGenCodeType {
         SERIAL("SERIAL");

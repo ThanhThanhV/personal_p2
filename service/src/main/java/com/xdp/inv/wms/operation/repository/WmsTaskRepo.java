@@ -25,6 +25,8 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
 
     Optional<WmsTask> findByCompanyIdAndCode(Long cid, String code);
 
+    List<WmsTask> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
     @Query("""
             SELECT DISTINCT task
             FROM WmsTask task

@@ -43,8 +43,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status, lot.manufacturedAt
+            )
             FROM LotMaster lot
             JOIN Item item ON item.id = lot.itemId
             JOIN Site site ON site.id = lot.siteId
@@ -126,7 +126,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("locationId") Long locationId,
-            org.springframework.data.domain.Pageable pageable
+            Pageable pageable
     );
 
     Optional<LotMaster> findByCompanyIdAndCode(Long companyId, String code);
@@ -505,6 +505,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     trans.id AS id,
                     trans.code AS code,
                     trans.invHeaderId AS invHeaderId,
+                    trans.itemId AS itemId,
+                    trans.siteId AS siteId,
+                    trans.warehouseId AS warehouseId,
+                    trans.locationId AS locationId,
                     header.transCode AS transCode,
                     header.type AS type,
                     item.code AS itemCode,
@@ -518,6 +522,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     trans.unitCost AS cost,
                     trans.totalAmount AS totalAmount,
                     trans.state AS state,
+                    trans.manufacturedAt AS manufacturedAt,
+                    trans.expiredAt AS expiredAt,
                     item.name AS itemName,
                     item.description AS itemDescription,
                     item.shelfLife AS shelfLife,
@@ -808,8 +814,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
             FROM LotMaster lot
             JOIN Item item ON item.id = lot.itemId
             JOIN Site site ON site.id = lot.siteId
@@ -841,8 +848,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
             FROM LotMaster lot
             JOIN Item item ON item.id = lot.itemId
             JOIN Site site ON site.id = lot.siteId
@@ -867,8 +875,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
             FROM LotMaster lot
             LEFT JOIN Item i ON i.id = lot.itemId
             JOIN Site site ON site.id = lot.siteId
@@ -892,8 +901,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
             FROM LotMaster lot
             JOIN Item item ON item.id = lot.itemId
             JOIN Site site ON site.id = lot.siteId
@@ -921,8 +931,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     site.code, warehouse.code, location.code, lot.locationType, i.code, lot.receiverDate, lot.expiredDate,
                     lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
             FROM LotMaster lot
             JOIN InvTransaction ivt ON ivt.id = lot.invTransactionId
             LEFT JOIN Item i ON i.id = lot.itemId
@@ -945,8 +956,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     site.code, warehouse.code, location.code, lot.locationType, item.code, lot.receiverDate, lot.expiredDate,
                     lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
                 FROM LotMaster lot
                 JOIN InvTransaction ivt ON ivt.lotId = lot.id
                 JOIN Item item ON item.id = lot.itemId
@@ -975,8 +987,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     i.accountId, lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
             FROM LotMaster lot
             LEFT JOIN Item i ON i.id = lot.itemId
             JOIN Site site ON site.id = lot.siteId
@@ -996,8 +1009,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     i.accountId, lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
-                    lot.updateBy, lot.version, lot.status
-                )
+                    lot.updateBy, lot.version, lot.status,
+                lot.manufacturedAt
+            )
             FROM LotMaster lot
             LEFT JOIN Item i ON i.id = lot.itemId
             JOIN Site site ON site.id = lot.siteId

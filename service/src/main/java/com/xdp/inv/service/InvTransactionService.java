@@ -18,8 +18,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -54,13 +54,16 @@ public class InvTransactionService {
     private final WmsPutAwayProgressService putAwayProgressService;
 
     private final InvHeaderRepo invHeaderRepo;
+    private final ReceiptExpiryService receiptExpiryService;
 
     public InvTransactionService(
             WmsPutAwayProgressService putAwayProgressService,
-            InvHeaderRepo invHeaderRepo
+            InvHeaderRepo invHeaderRepo,
+            ReceiptExpiryService receiptExpiryService
     ) {
         this.putAwayProgressService = putAwayProgressService;
         this.invHeaderRepo = invHeaderRepo;
+        this.receiptExpiryService = receiptExpiryService;
     }
 
     @Autowired
@@ -102,6 +105,7 @@ public class InvTransactionService {
         return StaticContextAccessor.getBean(LotService.class);
     }
 
+    @Transactional
     public InfoResponse processSave(RequestContext context, Long invHeaderId,
                                     TransactionRequest<InvTransactionDTO> request
     ) {
@@ -168,6 +172,8 @@ public class InvTransactionService {
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             response.setError(true);
             response.setInfoMessages(infoMessages);
+        } else {
+            receiptExpiryService.validateDraft(context, invHeader, false, false);
         }
 
         return response;

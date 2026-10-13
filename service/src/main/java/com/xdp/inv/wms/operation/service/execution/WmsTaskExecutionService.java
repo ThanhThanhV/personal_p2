@@ -5,6 +5,7 @@ import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
@@ -16,23 +17,24 @@ import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Owns validation, normalization and persistence of task execution. */
+/**
+ * Kiểm tra, chuẩn hóa và lưu execution thực tế của task WMS.
+ * Picking/Transfer kiểm tra HSD của lô đã resolve từ scan dưới khóa trước khi ghi movement;
+ * không tính lại HSD theo Item hoặc tin ngày của planned task.
+ */
 @Service
 @RequiredArgsConstructor
 public class WmsTaskExecutionService {
@@ -45,7 +47,9 @@ public class WmsTaskExecutionService {
     private final WmsTaskQueryService taskQueryService;
     private final List<WmsTaskProcessSaveHandler> handlers;
     private final ItemService itemService;
+    private final LotExpiryValidationService expiryValidation;
 
+    @Transactional
     public WmsTaskDTO execute(RequestContext context, Long taskId,
                               List<WmsTaskExecutionDTO> requestedExecutions) {
         validateLogistics(context);
@@ -75,6 +79,7 @@ public class WmsTaskExecutionService {
         String updater = context.getRequester() != null ? context.getRequester() : "system";
         List<WmsTaskLine> changed = new ArrayList<>();
         List<WmsTaskLine> deltas = new ArrayList<>();
+        Set<Long> actualLotIds = new HashSet<>();
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineById.get(execution.getTaskLineId());
             if (line == null) {
@@ -83,9 +88,15 @@ public class WmsTaskExecutionService {
                         execution.getTaskLineId());
             }
             applyReferences(task, line, execution, locations, lots);
+            if (line.getLotId() != null)
+                actualLotIds.add(line.getLotId());
             applyQuantity(line, execution, updater, now);
             changed.add(line);
             deltas.add(WmsTaskLine.executedDelta(line, execution.getActualQuantity()));
+        }
+        if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
+                || ApplicationConstants.WmsTaskType.TRANSFER.getCode().equals(task.getTaskType())) {
+            expiryValidation.requireUsable(context, actualLotIds);
         }
         taskLineRepo.saveAll(changed);
         WmsTask savedTask = saveTaskState(task, lines, updater, now);
