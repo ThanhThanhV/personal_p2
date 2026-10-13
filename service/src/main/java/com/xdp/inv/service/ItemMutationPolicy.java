@@ -2,18 +2,19 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemUnitUsageRepository;
-import com.xdp.inv.repository.ItemUnitUsageRepository.Usage;
 import com.xdp.inv.repository.ItemUnitUsageRepository.StockBalance;
+import com.xdp.inv.repository.ItemUnitUsageRepository.Usage;
 import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -24,7 +25,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Guard dùng chung; caller giữ khóa Item tới cuối transaction, không cache usage. */
+/** Guard dung chung; caller giu khoa Item toi cuoi transaction, khong cache usage. */
 @Service
 @RequiredArgsConstructor
 public class ItemMutationPolicy {
@@ -54,54 +55,78 @@ public class ItemMutationPolicy {
                 .getOrDefault(item.getId(), Map.of());
     }
 
-    /** Query theo batch; chỉ đọc số dư khi ngừng hoạt động, chỉ gọi PO khi đổi unit. */
+    /** Doc usage theo batch; ngung su dung phai kiem tra ca phieu kho, so du va PO. */
     public Map<Long, Map<String, String>> checkChangesBatch(RequestContext context, Collection<Change> changes) {
+        return checkChangesBatch(context, changes, null);
+    }
+
+    /** Gom ID mot lan; doc stock/usage va goi PO theo batch ben ngoai cac vong validate. */
+    private Map<Long, Map<String, String>> checkChangesBatch(
+            RequestContext context, Collection<Change> changes, Map<Long, StockBalance> knownBalances
+    ) {
         Map<Long, Map<String, String>> result = new LinkedHashMap<>();
-        Set<Long> inactiveIds = changes.stream()
-                .filter(change -> Objects.equals(change.status(), ApplicationConstants.ENTITY_INACTIVE))
-                .map(change -> change.item().getId()).collect(Collectors.toSet());
-        Map<Long, StockBalance> balances = inactiveIds.isEmpty() ? Map.of()
-                : itemUnitUsageRepository.findBlockingStock(context.getCompanyId(), inactiveIds);
-        List<Change> changedItems = changes.stream()
-                .filter(change -> change.unitChanged() || change.pricingChanged()
-                        || Objects.equals(change.status(), ApplicationConstants.ENTITY_INACTIVE))
-                .toList();
+        List<Change> changedItems = new ArrayList<>();
+        Set<Long> itemIds = new LinkedHashSet<>();
+        Set<Long> unitItemIds = new LinkedHashSet<>();
+        Set<Long> inactiveIds = new LinkedHashSet<>();
+        for (Change change : changes) {
+            boolean unitChanged = change.unitChanged();
+            boolean inactive = Objects.equals(change.status(), ApplicationConstants.ENTITY_INACTIVE);
+            if (!unitChanged && !change.pricingChanged() && !inactive) {
+                continue;
+            }
+            changedItems.add(change);
+            Long itemId = change.item().getId();
+            itemIds.add(itemId);
+            if (unitChanged) {
+                unitItemIds.add(itemId);
+            }
+            if (inactive) {
+                inactiveIds.add(itemId);
+            }
+        }
         if (changedItems.isEmpty()) {
             return result;
         }
-        Set<Long> itemIds = changedItems.stream().filter(change -> change.unitChanged() || change.pricingChanged())
-                .map(change -> change.item().getId()).collect(Collectors.toSet());
-        Set<Long> unitItemIds = changedItems.stream().filter(Change::unitChanged)
-                .map(change -> change.item().getId()).collect(Collectors.toSet());
-        Map<Long, Usage> usages = itemIds.isEmpty() ? Map.of()
-                : itemUnitUsageRepository.findUsage(context.getCompanyId(), itemIds, unitItemIds);
+        Map<Long, StockBalance> balances = knownBalances;
+        if (balances == null) {
+            balances = inactiveIds.isEmpty() ? Map.of()
+                    : itemUnitUsageRepository.findBlockingStock(context.getCompanyId(), inactiveIds);
+        }
+        Map<Long, Usage> usages = itemUnitUsageRepository.findUsage(context.getCompanyId(), itemIds, unitItemIds);
         Set<String> poItemCodes = new LinkedHashSet<>();
         for (Change change : changedItems) {
             Item item = change.item();
+            boolean unitChanged = change.unitChanged();
+            boolean pricingChanged = change.pricingChanged();
+            boolean inactive = Objects.equals(change.status(), ApplicationConstants.ENTITY_INACTIVE);
             Map<String, String> errors = result.computeIfAbsent(item.getId(), ignored -> new LinkedHashMap<>());
             StockBalance balance = balances.get(item.getId());
-            if (Objects.equals(change.status(), ApplicationConstants.ENTITY_INACTIVE) && balance != null) {
+            if (inactive && balance != null) {
                 errors.put("status", MessageContext.getMessage(ValidationCode.item_validate_inactive_stock.getMsg(),
                         stockArguments(item, balance)));
-            }
-            if (!change.unitChanged() && !change.pricingChanged()) {
-                continue;
             }
             Usage usage = usages.get(item.getId());
             if (usage == null) {
                 throw new BusinessException(ValidationCode.item_not_found_or_inactive);
             }
             if (usage.headerCode() != null) {
-                if (change.unitChanged()) {
-                    errors.put("unit", MessageContext.getMessage(ValidationCode.item_unit_inventory_usage.getMsg(),
-                            new Object[]{item.getCode(), usage.headerCode(), usage.status()}));
+                if (inactive) {
+                    errors.merge("status", MessageContext.getMessage(
+                            ValidationCode.item_validate_inactive_inventory_usage.getMsg(),
+                            new Object[]{item.getCode(), usage.headerCode(), usage.status().toString()}),
+                            (stockError, documentError) -> stockError + " " + documentError);
                 }
-                if (change.pricingChanged()) {
+                if (unitChanged) {
+                    errors.put("unit", MessageContext.getMessage(ValidationCode.item_unit_inventory_usage.getMsg(),
+                            new Object[]{item.getCode(), usage.headerCode(), usage.status().toString()}));
+                }
+                if (pricingChanged) {
                     errors.put("pricingMethod", MessageContext.getMessage(ValidationCode.item_pricing_inventory_usage.getMsg(),
-                            new Object[]{item.getCode(), usage.headerCode(), usage.status()}));
+                            new Object[]{item.getCode(), usage.headerCode(), usage.status().toString()}));
                 }
             }
-            if (change.unitChanged() && !usage.storageSources().isEmpty()) {
+            if (unitChanged && !usage.storageSources().isEmpty()) {
                 String sources = usage.storageSources().stream()
                         .map(source -> MessageContext.getMessage(source.getMessageKey()))
                         .collect(Collectors.joining(", "));
@@ -109,12 +134,12 @@ public class ItemMutationPolicy {
                         new Object[]{item.getCode(), sources});
                 errors.merge("unit", storageError, (documentError, dataError) -> documentError + " " + dataError);
             }
-            if (change.unitChanged() && !errors.containsKey("unit")) {
+            if ((unitChanged && !errors.containsKey("unit"))
+                    || (inactive && !errors.containsKey("status"))) {
                 poItemCodes.add(item.getCode());
             }
-            result.put(item.getId(), errors);
         }
-        // Kho đã chứng minh chặn thì không gọi PO. Price-only cũng không gọi PO.
+        // Kho da chan thi khong goi PO cho truong do; chi doi phuong phap gia cung khong goi PO.
         if (!poItemCodes.isEmpty()) {
             Map<String, Map<String, Boolean>> poUsages;
             try {
@@ -138,8 +163,16 @@ public class ItemMutationPolicy {
                                 "item.validate.usage.source." + entry.getKey().toLowerCase(Locale.ROOT)))
                         .collect(Collectors.joining(", "));
                 if (!sources.isEmpty()) {
-                    result.get(item.getId()).put("unit", MessageContext.getMessage(
-                            ValidationCode.item_unit_po_usage.getMsg(), new Object[]{item.getCode(), sources}));
+                    Map<String, String> errors = result.get(item.getId());
+                    if (change.unitChanged() && !errors.containsKey("unit")) {
+                        errors.put("unit", MessageContext.getMessage(
+                                ValidationCode.item_unit_po_usage.getMsg(), new Object[]{item.getCode(), sources}));
+                    }
+                    if (Objects.equals(change.status(), ApplicationConstants.ENTITY_INACTIVE)
+                            && !errors.containsKey("status")) {
+                        errors.put("status", MessageContext.getMessage(
+                                ValidationCode.item_validate_inactive_po_usage.getMsg(), new Object[]{item.getCode(), sources}));
+                    }
                 }
             }
         }
@@ -147,12 +180,19 @@ public class ItemMutationPolicy {
     }
 
     public void validateChanges(RequestContext context, Item item, String unit, String pricingMethod) {
-        Map<String, String> errors = checkChanges(context, item, unit, pricingMethod);
+        validateChanges(context, item, unit, pricingMethod, null);
+    }
+
+    /** REST va MD sync dung cung guard batch, kiem tra truoc khi sua managed entity. */
+    public void validateChanges(RequestContext context, Item item, String unit, String pricingMethod, Integer status) {
+        Map<String, String> errors = checkChangesBatch(context, List.of(new Change(item, unit, pricingMethod, status)))
+                .getOrDefault(item.getId(), Map.of());
         if (!errors.isEmpty()) {
             throw new BusinessException(ValidationCode.item_mutation_blocked, String.join(" ", errors.values()));
         }
     }
 
+    /** Disable giu loi so du cu; da doc stock thi truyen snapshot de tranh query lap. */
     public void validateStatus(RequestContext context, Item item, Integer status) {
         if (!Objects.equals(status, ApplicationConstants.ENTITY_INACTIVE)) {
             return;
@@ -161,11 +201,17 @@ public class ItemMutationPolicy {
                 context.getCompanyId(), Set.of(item.getId())).get(item.getId());
         if (balance != null) {
             throw new BusinessException(ValidationCode.item_validate_inactive_stock.getCode(),
-                    MessageContext.getMessage(ValidationCode.item_validate_inactive_stock.getMsg(), stockArguments(item, balance)));
+                    MessageContext.getMessage(ValidationCode.item_validate_inactive_stock.getMsg(),
+                            stockArguments(item, balance)));
+        }
+        Map<String, String> errors = checkChangesBatch(context, List.of(new Change(item, null, null, status)), Map.of())
+                .getOrDefault(item.getId(), Map.of());
+        if (!errors.isEmpty()) {
+            throw new BusinessException(ValidationCode.item_mutation_blocked, String.join(" ", errors.values()));
         }
     }
 
-    private Object[] stockArguments(Item item, StockBalance balance) {
+    static Object[] stockArguments(Item item, StockBalance balance) {
         return new Object[]{item.getCode(), Objects.toString(balance.warehouseCode(), "-"),
                 balance.onHand() == null ? "0" : balance.onHand().toPlainString(),
                 balance.allocated() == null ? "0" : balance.allocated().toPlainString(),

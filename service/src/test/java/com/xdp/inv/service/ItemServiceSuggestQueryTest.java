@@ -37,6 +37,7 @@ class ItemServiceSuggestQueryTest {
             mock(CommonSyncErrorLogRepo.class),
             mock(ItemExchangeRepo.class),
             mock(CategoryService.class),
+            mock(com.xdp.inv.repository.CategoryRepo.class),
             mock(CategoryInfoService.class),
             mock(CodeGeneratorService.class),
             mock(ItemAttributeService.class),

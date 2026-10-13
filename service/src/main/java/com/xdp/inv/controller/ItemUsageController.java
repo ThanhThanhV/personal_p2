@@ -37,13 +37,15 @@ public class ItemUsageController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     @Operation(
             summary = "Kiểm tra dữ liệu sử dụng hàng hóa theo mã trong company",
-            description = "Đọc trực tiếp DB, gồm cả Item ngừng hoạt động. Phiếu status 1=đã duyệt, "
+            description = "Đọc trực tiếp DB, gồm cả Item ngừng hoạt động. Chứng từ gồm phiếu kho, kiểm kê, yêu cầu và tác vụ WMS. Status 1=đã duyệt, "
                     + "2=chờ duyệt, 5=nháp chặn đổi phương pháp tính giá và đơn vị. checkStorage=true kiểm tra thêm "
                     + "ITEM_SITE, ITEM_SITE_HISTORY, ITEM_WAREHOUSE, ITEM_WAREHOUSE_HISTORY, LOT_MASTER, "
                     + "LOT_HISTORY, ITEM_WAREHOUSE_ALLOCATION theo tồn tại bản ghi, không lọc status/số dư. "
                     + "targetUnit yêu cầu checkStorage=true và kiểm tra cả khả năng đổi cấu hình quy đổi. "
                     + "Giữ nguyên đơn vị trả unitChangeValid=true kể cả đã có usage. Kết quả bị chặn vẫn là HTTP 200 "
                     + "với unitChangeValid=false và lý do trong data. Không gọi PO, không ghi dữ liệu, không cache. "
+                    + "checkInactive=true kiểm tra thêm tồn kho, lượng bị giữ và tồn lô để ngừng sử dụng; "
+                    + "inactiveMessage trả lý do số dư chặn, documentCode/status vẫn chặn theo trạng thái 1/2/5. "
                     + "found=false chỉ xác nhận không có Item tại Inventory. Snapshot này không thay thế kiểm tra PO "
                     + "hoặc kiểm tra lại dưới khóa khi lưu; dữ liệu có thể phát sinh sau bước kiểm tra.",
             parameters = {
@@ -76,6 +78,11 @@ public class ItemUsageController {
                                             {"code":"0","success":true,"data":{"found":true,"storageChecked":false,
                                             "unit":"EA","pricingMethod":"FIFO","documentCode":"INV-000123",
                                             "documentStatus":5,"storageSources":[]}}
+                                            """),
+                                    @ExampleObject(name = "Ngừng sử dụng bị chặn do lượng bị giữ", value = """
+                                            {"code":"0","success":true,"data":{"found":true,"storageChecked":false,
+                                            "unit":"EA","pricingMethod":"FIFO","storageSources":[],"inactiveChecked":true,
+                                            "inactiveMessage":"Không thể ngừng hoạt động hàng hóa TPS-01: kho NK có tồn thực tế 0, trong đó đang bị giữ 10; lô - có tồn khả dụng 0."}}
                                             """),
                                     @ExampleObject(name = "Quy đổi không hợp lệ", value = """
                                             {"code":"0","success":true,"data":{"found":true,"storageChecked":true,
@@ -116,11 +123,15 @@ public class ItemUsageController {
             @RequestParam(defaultValue = "true") boolean checkStorage,
             @Parameter(description = "Đơn vị gốc dự kiến, tùy chọn và chỉ đi cùng checkStorage=true. "
                     + "Trim/viết hoa, chỉ chứa A-Z và 0-9; bỏ qua tham số để chỉ lấy snapshot usage", example = "BOX")
-            @RequestParam(required = false) String targetUnit
+            @RequestParam(required = false) String targetUnit,
+            @Parameter(description = "Kiểm tra số dư ngừng sử dụng: onHand, allocated của kho và available của lô. "
+                    + "Nhận inactiveChecked=true mới được coi là đã kiểm tra; vẫn kiểm tra phiếu và PO.",
+                    schema = @Schema(defaultValue = "false"))
+            @RequestParam(defaultValue = "false") boolean checkInactive
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    service.check(RequestContext.of(cid, uid), itemCode, checkStorage, targetUnit));
+                    service.check(RequestContext.of(cid, uid), itemCode, checkStorage, targetUnit, checkInactive));
         } catch (Exception exception) {
             return ResponseUtils.handlerException(exception);
         }
