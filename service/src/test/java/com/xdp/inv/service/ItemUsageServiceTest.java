@@ -98,6 +98,35 @@ class ItemUsageServiceTest {
     }
 
     @Test
+    void deactivationPreflightReturnsStockDetailsAndDoesNotLoadHistoricalStorageOrConversions() {
+        when(usages.findBlockingStock(137L, Set.of(1L))).thenReturn(Map.of(1L,
+                new ItemUnitUsageRepository.StockBalance("WH", java.math.BigDecimal.ZERO,
+                        java.math.BigDecimal.ONE, null, null)));
+        try (var messages = mockStatic(com.xdp.lib.utils.MessageContext.class)) {
+            messages.when(() -> com.xdp.lib.utils.MessageContext.getMessage(
+                    eq(com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode.item_validate_inactive_stock.getMsg()),
+                    any(Object[].class))).thenReturn("Warehouse stock 0, held 1; lot stock 0");
+            var result = service.check(context, "TPS-01", false, null, true);
+            assertThat(result.inactiveChecked()).isTrue();
+            assertThat(result.inactiveMessage()).contains("held 1");
+            verify(usages).findUsage(137L, Set.of(1L), Set.of());
+            verify(usages).findBlockingStock(137L, Set.of(1L));
+            verifyNoInteractions(exchanges);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 5})
+    void deactivationPreflightRetainsDocumentStatusIncludingDraft(int status) {
+        when(usages.findUsage(137L, Set.of(1L), Set.of()))
+                .thenReturn(Map.of(1L, new Usage("DRAFT", status, List.of())));
+        var result = service.check(context, "TPS-01", false, null, true);
+        assertThat(result.documentStatus()).isEqualTo(status);
+        assertThat(result.inactiveChecked()).isTrue();
+        assertThat(result.inactiveMessage()).isNull();
+    }
+
+    @Test
     void missingUsageIsNotSuccessfulFalse() {
         when(usages.findUsage(137L, Set.of(1L), Set.of())).thenReturn(Map.of());
         assertThatThrownBy(() -> service.check(context, "TPS-01", false, null))
