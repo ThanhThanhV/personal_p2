@@ -17,13 +17,13 @@ import java.util.Set;
 import java.util.LinkedHashMap;
 
 /**
- * Gọi PO bằng cơ chế service URL/key hiện có, chỉ trao đổi mã hàng hóa.
- * Không đọc schema PO và không cache kết quả để kiểm tra sát lần cập nhật Item.
+ * Goi PO bang co che service URL/key hien co, chi trao doi ma hang hoa.
+ * Khong doc schema PO va khong cache ket qua de kiem tra sat lan cap nhat Item.
  */
 @Service
 public class PoItemUsageClient extends XDPAbstractApiClient {
     public static final Set<String> SOURCES = Set.of(
-            "PR", "PO", "GR", "PRICE_LIST", "ITEM_PRICE_BANK", "REF_USAGE");
+            "PR", "PO", "GR", "PRICE_LIST", "ITEM_PRICE_BANK", "REF_USAGE", "QUOTATION");
 
     @Value("${nspace.service.scm-po.URL:nothing}")
     private String serviceUrl;
@@ -46,8 +46,8 @@ public class PoItemUsageClient extends XDPAbstractApiClient {
                 createDefaultHeaders(context, serviceKey),
                 new ParameterizedTypeReference<BaseResponse<Map<String, Boolean>>>() {
                 }, true);
-        // Cần đủ cả sáu nguồn và boolean thực. Endpoint cũ/response thiếu/null
-        // không phải bằng chứng chưa phát sinh giao dịch nên phải dừng đổi đơn vị.
+        // Can du ca bay nguon va boolean thuc. Endpoint cu/response thieu/null
+        // khong phai bang chung chua phat sinh giao dich nen phai dung doi don vi.
         if (result == null || !result.keySet().equals(SOURCES)
                 || result.values().stream().anyMatch(value -> value == null)) {
             throw new BusinessException(ValidationCode.item_unit_usage_check_failed);
@@ -68,8 +68,8 @@ public class PoItemUsageClient extends XDPAbstractApiClient {
                 createDefaultHeaders(context, serviceKey),
                 new ParameterizedTypeReference<BaseResponse<Map<String, Map<String, Boolean>>>>() {
                 }, true);
-        // Không fallback GET từng Item: response thiếu một mã/sáu nguồn phải lỗi,
-        // tránh vừa mất kiểm tra vừa tạo N request khi import nhiều hàng.
+        // Khong fallback GET tung Item: response thieu mot ma/bay nguon phai loi,
+        // tranh vua mat kiem tra vua tao N request khi import nhieu hang.
         if (response == null || !response.keySet().equals(itemCodes)) {
             throw new BusinessException(ValidationCode.item_unit_usage_check_failed);
         }

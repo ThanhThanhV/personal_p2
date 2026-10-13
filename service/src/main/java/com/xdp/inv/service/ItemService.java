@@ -674,9 +674,6 @@ public class ItemService {
         List<ItemExchangeRequest> syncedRules = null;
         BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
         if (item.isPresent()) {
-            if (syncFields.contains("status")) {
-                itemMutationPolicy.validateStatus(context, item.get(), itemSyncRequest.getStatus());
-            }
             if (syncFields.contains("unit")) {
                 itemSyncRequest.setUnit(
                         CodeValidator.validateAndNormalizeUnit(itemSyncRequest.getUnit()));
@@ -704,7 +701,8 @@ public class ItemService {
             }
             itemMutationPolicy.validateChanges(context, item.get(),
                     syncFields.contains("unit") ? itemSyncRequest.getUnit() : null,
-                    syncFields.contains("pricingMethod") ? itemSyncRequest.getPricingMethod() : null);
+                    syncFields.contains("pricingMethod") ? itemSyncRequest.getPricingMethod() : null,
+                    syncFields.contains("status") ? itemSyncRequest.getStatus() : null);
             // MD sync có thể gửi patch từng trường. Giá không được gửi thì giữ cấu hình hiện tại,
             // nhưng giá sau khi merge vẫn phải hợp lệ đối với STANDARD_COST.
             String resolvedPricingMethod = syncFields.contains("pricingMethod")
@@ -1890,12 +1888,11 @@ public class ItemService {
         validateSerialPolicy(request.getSerialRequired(), request.getSerialSupplierRequired());
 
         if (ObjectUtils.isNotEmpty(entity)) {
-            itemMutationPolicy.validateStatus(context, entity,
-                    request.getStatus() == null ? ApplicationConstants.ENTITY_INACTIVE : request.getStatus());
             if (!Objects.equals(entity.getCode(), request.getCode())) {
                 throw new BusinessException(ValidationCode.item_validate_not_change_code);
             }
-            itemMutationPolicy.validateChanges(context, entity, request.getUnit(), request.getPricingMethod());
+            itemMutationPolicy.validateChanges(context, entity, request.getUnit(), request.getPricingMethod(),
+                    request.getStatus() == null ? ApplicationConstants.ENTITY_INACTIVE : request.getStatus());
         }
     }
 

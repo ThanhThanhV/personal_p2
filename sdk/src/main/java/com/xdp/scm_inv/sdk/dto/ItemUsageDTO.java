@@ -28,8 +28,9 @@ public record ItemUsageDTO(
                         "AVERAGE_PERIOD", "FIFO", "LIFO", "FEFO", ""})
         String pricingMethod,
         @Schema(nullable = true, example = "INV-000123",
-                description = "Mã phiếu kho đầu tiên sử dụng hàng hóa với status 1/2/5, "
-                        + "chặn đổi đơn vị và phương pháp tính giá; null/không có nếu không tìm thấy phiếu.")
+                description = "Mã chứng từ sử dụng hàng hóa với status 1/2/5: phiếu kho, kiểm kê, yêu cầu WMS hoặc tác vụ WMS. "
+                        + "Ưu tiên nguồn theo thứ tự trên; chặn đổi đơn vị, phương pháp tính giá và ngừng sử dụng. "
+                        + "null/không có nếu không tìm thấy chứng từ.")
         String documentCode,
         @Schema(nullable = true, example = "2", allowableValues = {"1", "2", "5"},
                 description = "Trạng thái phiếu documentCode: 1=đã duyệt, 2=chờ duyệt, 5=nháp. "
@@ -54,5 +55,20 @@ public record ItemUsageDTO(
         @Schema(nullable = true, example = "Không thể thay đổi đơn vị của hàng hóa TPS-01 vì đã có dữ liệu sử dụng.",
                 description = "Lý do khi unitChangeValid=false, theo ngôn ngữ yêu cầu EN/VI/LO; "
                         + "null hoặc không có khi không yêu cầu đổi đơn vị hoặc preflight hợp lệ.")
-        String unitChangeMessage) {
+        String unitChangeMessage,
+        @Schema(example = "true", description = "Đã kiểm tra số dư để ngừng sử dụng theo checkInactive. "
+                + "Mặc định false; chỉ kết luận an toàn khi caller yêu cầu và nhận true.")
+        Boolean inactiveChecked,
+        @Schema(nullable = true, description = "Lý do không thể ngừng sử dụng do tồn kho hoặc lượng bị giữ, "
+                + "gồm mã kho, onHand, allocated, mã lô và available; null khi không có số dư chặn. "
+                + "Caller vẫn phải kiểm tra documentCode/status và usage PO.",
+                example = "Không thể ngừng sử dụng hàng hóa TPS-01 vì kho NK còn tồn 2, bị giữ 1.")
+        String inactiveMessage) {
+
+    public ItemUsageDTO(Boolean found, Boolean storageChecked, String unit, String pricingMethod,
+                        String documentCode, Integer documentStatus, List<String> storageSources,
+                        String targetUnit, Boolean unitChangeValid, String unitChangeMessage) {
+        this(found, storageChecked, unit, pricingMethod, documentCode, documentStatus, storageSources,
+                targetUnit, unitChangeValid, unitChangeMessage, false, null);
+    }
 }

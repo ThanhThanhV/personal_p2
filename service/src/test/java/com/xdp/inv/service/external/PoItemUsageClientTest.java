@@ -39,10 +39,10 @@ class PoItemUsageClientTest {
                 .andExpect(header("key", "test-key"))
                 .andRespond(withSuccess("""
                         {"code":"200","success":true,"data":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,
-                          "ITEM_PRICE_BANK":false,"REF_USAGE":false}}
+                          "ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false}}
                         """, MediaType.APPLICATION_JSON));
         assertThat(client.checkUsage(context, "ITEM-01"))
-                .hasSize(6).containsEntry("REF_USAGE", false);
+                .hasSize(7).containsEntry("REF_USAGE", false);
         server.verify();
     }
 
@@ -56,15 +56,15 @@ class PoItemUsageClientTest {
                 .andExpect(content().json("[\"ITEM-01\",\"ITEM-02\"]"))
                 .andRespond(withSuccess("""
                         {"code":"200","success":true,"data":{
-                          "ITEM-01":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,"ITEM_PRICE_BANK":false,"REF_USAGE":false},
-                          "ITEM-02":{"PR":true,"PO":false,"GR":false,"PRICE_LIST":false,"ITEM_PRICE_BANK":false,"REF_USAGE":false}
+                          "ITEM-01":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,"ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false},
+                          "ITEM-02":{"PR":true,"PO":false,"GR":false,"PRICE_LIST":false,"ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false}
                         }}
                         """, MediaType.APPLICATION_JSON));
 
         Map<String, Map<String, Boolean>> result = client.checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02"));
 
-        assertThat(result.get("ITEM-01")).hasSize(6).containsEntry("PR", false);
-        assertThat(result.get("ITEM-02")).hasSize(6).containsEntry("PR", true);
+        assertThat(result.get("ITEM-01")).hasSize(7).containsEntry("PR", false);
+        assertThat(result.get("ITEM-02")).hasSize(7).containsEntry("PR", true);
         server.verify();
     }
 
@@ -73,7 +73,7 @@ class PoItemUsageClientTest {
         server.expect(requestTo("http://po.test/item-usage/check-batch"))
                 .andRespond(withSuccess("""
                         {"code":"200","success":true,"data":{"ITEM-01":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,
-                        "ITEM_PRICE_BANK":false,"REF_USAGE":false}}}
+                        "ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false}}}
                         """, MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> client.checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02")))

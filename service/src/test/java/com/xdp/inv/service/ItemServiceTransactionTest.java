@@ -77,6 +77,7 @@ class ItemServiceTransactionTest {
             commonSyncErrorLogRepo,
             exchangeRepo,
             categoryService,
+            mock(com.xdp.inv.repository.CategoryRepo.class),
             mock(CategoryInfoService.class),
             mock(CodeGeneratorService.class),
             mock(ItemAttributeService.class),
@@ -383,7 +384,7 @@ class ItemServiceTransactionTest {
         when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
                 .thenReturn(Optional.of(existing));
         doThrow(new BusinessException("ITEM_MUTATION_BLOCKED", "Inventory usage"))
-                .when(itemMutationPolicy).validateChanges(any(), eq(existing), isNull(), eq("MOVING_AVERAGE"));
+                .when(itemMutationPolicy).validateChanges(any(), eq(existing), isNull(), eq("MOVING_AVERAGE"), isNull());
         assertThatThrownBy(() -> service.syncMdItem(
                 RequestContext.of(10L, "md-sync"),
                 request,
@@ -949,7 +950,7 @@ class ItemServiceTransactionTest {
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
 
         doThrow(new BusinessException("ITEM_MUTATION_BLOCKED", "Inventory usage"))
-                .when(itemMutationPolicy).validateChanges(any(), eq(existing), eq("EA"), eq("MOVING_AVERAGE"));
+                .when(itemMutationPolicy).validateChanges(any(), eq(existing), eq("EA"), eq("MOVING_AVERAGE"), eq(1));
         assertThatThrownBy(() -> service.update(
                 RequestContext.of(10L, "api-user"), 100L, request))
                 .isInstanceOf(BusinessException.class);
@@ -975,7 +976,7 @@ class ItemServiceTransactionTest {
         assertThat(existing.getUnit()).isEqualTo("KG");
         assertThat(existing.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
         InOrder order = inOrder(itemMutationPolicy, itemExchangeService, itemRepo);
-        order.verify(itemMutationPolicy).validateChanges(any(), eq(existing), eq("KG"), eq("MOVING_AVERAGE"));
+        order.verify(itemMutationPolicy).validateChanges(any(), eq(existing), eq("KG"), eq("MOVING_AVERAGE"), eq(1));
         order.verify(itemExchangeService).prepareBaseUnitChange(any(), eq(existing), eq("KG"), eq(false), anyList());
         order.verify(itemRepo).save(existing);
         order.verify(itemExchangeService).replaceAfterBaseUnitChange(any(), eq(existing), eq("EA"), anyList(), eq(ItemExchangeHistorySource.UI_API));
@@ -1043,7 +1044,7 @@ class ItemServiceTransactionTest {
                 .isInstanceOf(BusinessException.class);
 
         assertThat(existing.getUnit()).isEqualTo("EA");
-        verify(itemMutationPolicy).validateChanges(any(), eq(existing), eq("KG"), isNull());
+        verify(itemMutationPolicy).validateChanges(any(), eq(existing), eq("KG"), isNull(), isNull());
         verify(itemRepo, never()).save(any());
         verify(itemExchangeService).prepareSyncedBaseUnitChange(any(), eq(existing), eq("KG"), eq(false));
         verify(itemExchangeService, never()).replaceAfterBaseUnitChange(any(), any(), any(), any(), any());
@@ -1068,7 +1069,7 @@ class ItemServiceTransactionTest {
         assertThat(existing.getUnit()).isEqualTo("KG");
         assertThat(existing.getSerialRequired()).isTrue();
         InOrder order = inOrder(itemMutationPolicy, itemExchangeService, itemRepo);
-        order.verify(itemMutationPolicy).validateChanges(context, existing, "KG", null);
+        order.verify(itemMutationPolicy).validateChanges(context, existing, "KG", null, null);
         order.verify(itemExchangeService).prepareSyncedBaseUnitChange(context, existing, "KG", true);
         order.verify(itemRepo).save(existing);
         order.verify(itemExchangeService).replaceAfterBaseUnitChange(context, existing, "EA", rules,
@@ -1119,10 +1120,12 @@ class ItemServiceTransactionTest {
     }
 
     @Test
-    void detailByIdAndCodeReadsActiveDatabaseStatusAndTagsWithoutCache() {
+    void detailByIdReadsInactiveEntityAndCodeReadsActiveDatabaseStatusWithoutCache() {
         ItemDTO dto = ItemDTO.builder()
                 .id(100L).code("ITEM-01").unit("EA").status(1).build();
-        when(itemRepo.getItemDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.of(dto));
+        Item entity = Item.builder().id(100L).code("ITEM-01").unit("EA").status(0)
+                .tagType("CUSTOM").tags(List.of("persisted-tag")).build();
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(entity));
         when(itemRepo.getItemDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.of(dto));
         when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.empty());
         when(itemExchangeRepo.getItemExchangeDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.empty());
@@ -1130,26 +1133,26 @@ class ItemServiceTransactionTest {
         when(itemRepo.findTagInfoByIds(10L, Set.of(100L))).thenReturn(List.of(
                 Item.builder().id(100L).tagType("CUSTOM").tags(List.of("persisted-tag")).build()));
 
-        assertThat(service.getById(context, 100L).getStatus()).isEqualTo(1);
-        assertThat(dto.getTags()).containsExactly("persisted-tag");
-        dto.setTags(null);
+        ItemDTO detail = service.getById(context, 100L);
+        assertThat(detail.getStatus()).isZero();
+        assertThat(detail.getTags()).containsExactly("persisted-tag");
         assertThat(service.getByCode(context, "ITEM-01").getStatus()).isEqualTo(1);
         assertThat(dto.getTags()).containsExactly("persisted-tag");
-        verify(itemRepo, times(2)).findTagInfoByIds(10L, Set.of(100L));
+        verify(itemRepo).findTagInfoByIds(10L, Set.of(100L));
         verifyNoInteractions(itemClient);
     }
 
     @Test
-    void detailGettersReturnNullWhenActiveDatabaseQueriesFindNoItem() {
+    void missingDetailByIdRaisesErrorAndMissingCodeReturnsNull() {
         RequestContext context = RequestContext.of(10L, "api-user");
-        when(itemRepo.getItemDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.empty());
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.empty());
         when(itemRepo.getItemDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.empty());
         when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenAnswer(call -> Stream.empty());
         when(itemExchangeRepo.getItemExchangeDTOByCodes(10L, Set.of("ITEM-01"))).thenAnswer(call -> Stream.empty());
 
-        assertThat(service.getById(context, 100L)).isNull();
+        assertThatThrownBy(() -> service.getById(context, 100L)).isInstanceOf(BusinessException.class);
         assertThat(service.getByCode(context, "ITEM-01")).isNull();
-        verify(itemRepo).getItemDTOByIds(10L, Set.of(100L));
+        verify(itemRepo).findByCompanyIdAndId(10L, 100L);
         verify(itemRepo).getItemDTOByCodes(10L, Set.of("ITEM-01"));
         verifyNoMoreInteractions(itemRepo);
         verifyNoInteractions(itemClient);
@@ -1207,7 +1210,7 @@ class ItemServiceTransactionTest {
         when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
         doThrow(new BusinessException("6404", "Remaining stock"))
-                .when(itemMutationPolicy).validateStatus(any(), eq(existing), eq(0));
+                .when(itemMutationPolicy).validateChanges(any(), eq(existing), eq("EA"), eq("FIFO"), eq(0));
         ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Changed")
                 .unit("EA").itemType("item").pricingMethod("FIFO").status(0).build();
 
@@ -1224,7 +1227,7 @@ class ItemServiceTransactionTest {
         Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA").status(1).build();
         when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
         doThrow(new BusinessException("6404", "Remaining stock"))
-                .when(itemMutationPolicy).validateStatus(any(), eq(existing), eq(0));
+                .when(itemMutationPolicy).validateChanges(any(), eq(existing), isNull(), isNull(), eq(0));
         ItemSyncRequest request = newItemRequest();
         request.setStatus(0);
 
