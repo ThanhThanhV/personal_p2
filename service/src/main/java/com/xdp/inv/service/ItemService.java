@@ -85,6 +85,7 @@ public class ItemService {
     private final CommonSyncErrorLogRepo commonSyncErrorLogRepo;
     private final ItemExchangeRepo exchangeRepo;
     private final CategoryService categoryService;
+    private final CategoryRepo categoryRepo;
     private final CategoryInfoService categoryInfoService;
     private final CodeGeneratorService codeGeneratorService;
     private final ItemAttributeService itemAttributeService;
@@ -330,11 +331,61 @@ public class ItemService {
     @Transactional(readOnly = true)
     public ItemDTO getById(RequestContext context, Long id) {
         log.info("Get item by id: {}", id);
-        List<ItemDTO> items = getByIds(context, Set.of(id));
-        if (items == null || items.isEmpty()) {
+        if (id == null) {
             return null;
         }
-        return items.getFirst();
+
+        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id).orElse(null);
+        if (item == null) {
+            throw new BusinessException("item not found");
+        }
+
+        ItemDTO itemDTO = item.toItemDto();
+
+        List<ItemExchange> exchanges = itemExchangeRepo.findByCompanyIdAndItemId(context.getCompanyId(), item.getId());
+        if (exchanges != null && !exchanges.isEmpty()) {
+            List<ItemExchangeDTO> exchangeDTOs = exchanges.stream()
+                    .map(e -> {
+                        ItemExchangeDTO dto = e.toItemExchangeDTO();
+                        dto.setItemCode(item.getCode());
+                        return dto;
+                    })
+                    .toList();
+            itemDTO.setExchanges(exchangeDTOs);
+        } else {
+            itemDTO.setExchanges(Collections.emptyList());
+        }
+
+        Set<Long> categoryIds = Stream.of(item.getGoodsTypeId(), item.getGoodsGroupId())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (!categoryIds.isEmpty()) {
+            try (Stream<Category> categoryStream = categoryRepo.findByCompanyIdAndIdIn(context.getCompanyId(), categoryIds)) {
+                Map<Long, Category> categoryMap = categoryStream.collect(Collectors.toMap(
+                        Category::getId,
+                        Function.identity(),
+                        (existing, replacementVal) -> existing
+                ));
+
+                Category goodsType = item.getGoodsTypeId() == null ? null : categoryMap.get(item.getGoodsTypeId());
+                if (goodsType != null) {
+                    itemDTO.setItemType(goodsType.getItemType());
+                }
+
+                Category goodsGroup = item.getGoodsGroupId() == null ? null : categoryMap.get(item.getGoodsGroupId());
+                if (goodsGroup != null) {
+                    itemDTO.setGoodsGroupCode(goodsGroup.getCode());
+                    if (itemDTO.getAccountId() == null) {
+                        itemDTO.setAccountId(goodsGroup.getAccountId());
+                    }
+                    itemDTO.setRevenueAccount(goodsGroup.getRevenueAccount());
+                    itemDTO.setCogsAccount(goodsGroup.getCogsAccount());
+                }
+            }
+        }
+
+        return itemDTO;
     }
 
     @Transactional(readOnly = true)
