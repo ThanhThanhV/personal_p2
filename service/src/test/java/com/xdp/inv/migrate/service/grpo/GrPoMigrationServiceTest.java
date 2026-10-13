@@ -45,6 +45,7 @@ class GrPoMigrationServiceTest {
     private GrPoMigrationService service;
     private NamedParameterJdbcTemplate jdbcTemplate;
     private LogSyncDataService logSyncDataService;
+    private GrPoMigrationReferenceSupport referenceSupport;
     private Method validateBusiness;
     private Map<Long, Object> itemMap;
 
@@ -52,13 +53,13 @@ class GrPoMigrationServiceTest {
     void setUp() throws Exception {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         logSyncDataService = mock(LogSyncDataService.class);
+        referenceSupport = mock(GrPoMigrationReferenceSupport.class);
         service = new GrPoMigrationService(
                 jdbcTemplate,
                 mock(ExecuteErpMdService.class),
                 mock(PoReceivingBalanceService.class),
                 mock(RedisLockService.class),
-                mock(AccountUsageValidator.class), logSyncDataService);
-        setField(service, "poSchema", "scm_po_service");
+                mock(AccountUsageValidator.class), logSyncDataService, referenceSupport);
 
         validateBusiness = GrPoMigrationService.class.getDeclaredMethod(
                 "validateBusinessInMemory", Map.class, List.class, Map.class, Map.class, Map.class, Set.class);
@@ -298,6 +299,33 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
+    void dryRunOfManualSourceNeverCallsRuntimeSyncOrWritesStock() throws Exception {
+        Class<?> metaClass = Class.forName(GrPoMigrationService.class.getName() + "$SyncMetadata");
+        Class<?> batchClass = Class.forName(GrPoMigrationService.class.getName() + "$BatchParameterSources");
+        var metaConstructor = metaClass.getDeclaredConstructor();
+        metaConstructor.setAccessible(true);
+        Object meta = metaConstructor.newInstance();
+        setField(meta, "existingInvHeaders", Set.of());
+        var batchConstructor = batchClass.getDeclaredConstructor();
+        batchConstructor.setAccessible(true);
+        Object batch = batchConstructor.newInstance();
+        Method method = GrPoMigrationService.class.getDeclaredMethod("syncSingleBusiness", RequestContext.class,
+                Long.class, Map.class, List.class, metaClass, String.class, Date.class, batchClass, List.class, boolean.class);
+        method.setAccessible(true);
+        List<Map<String, Object>> details = new ArrayList<>();
+        assertEquals("success", method.invoke(service, RequestContext.of(137L, "tester"), 137L,
+                Map.of("id", 10L, "code", "GR-01", "sync_auto", false), List.of(), meta, "SITE",
+                new Date(), batch, details, false));
+        assertEquals(false, details.getFirst().get("syncAuto"));
+        org.mockito.Mockito.verifyNoInteractions(referenceSupport, jdbcTemplate, logSyncDataService);
+        for (String fieldName : List.of("headerInserts", "txInserts", "lotMasterInserts", "refUsageInserts")) {
+            Field field = batchClass.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            assertTrue(((List<?>) field.get(batch)).isEmpty());
+        }
+    }
+
+    @Test
     void sourceQueryOnlyLoadsActivePoTransactions() throws Exception {
         when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of());
         Method method = GrPoMigrationService.class.getDeclaredMethod(
@@ -306,9 +334,9 @@ class GrPoMigrationServiceTest {
 
         method.invoke(service, 137L, List.of(10L));
 
-        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
-        assertTrue(sql.getValue().contains("status = 1"));
+        verify(referenceSupport).sourceLines(137L, List.of(10L));
+        org.mockito.Mockito.verifyNoInteractions(jdbcTemplate);
+
     }
 
     @Test
@@ -320,13 +348,13 @@ class GrPoMigrationServiceTest {
 
         method.invoke(service, 137L, List.of("GR-PO-001"));
 
+        verify(referenceSupport).sourceHeaders(137L, List.of("GR-PO-001"));
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
-        assertTrue(sql.getValue().contains("NOT EXISTS"));
-        assertTrue(sql.getValue().contains("ih.company_id = gh.company_id"));
-        assertTrue(sql.getValue().contains("ih.code = gh.code"));
-        assertFalse(sql.getValue().contains("is_synced"));
-        assertTrue(sql.getValue().contains("ih.application"));
+        verify(jdbcTemplate).queryForList(sql.capture(), anyMap(), org.mockito.ArgumentMatchers.eq(String.class));
+        assertTrue(sql.getValue().contains("company_id = :companyId"));
+        assertTrue(sql.getValue().contains("application = :sourceApplication"));
+        assertFalse(sql.getValue().contains("scm_po_service"));
+
     }
 
     @Test

@@ -22,6 +22,11 @@ import lombok.Getter;
 
 public class ApplicationConstants extends Constants {
 
+    public static final String GR_PO_SOURCE_CODE = "grPoSourceCode";
+    public static final String GR_PO_SYNC_AUTO = "grPoSyncAuto";
+    public static final String GR_PO_MANUAL = "grPoManual";
+    public static final int GR_PO_LOCK_NAMESPACE = 15120;
+
     // Status Business
     public static final int STATUS_ACTIVE = 1;
     public static final int STATUS_INACTIVE = 0;
@@ -1256,6 +1261,10 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
+        gr_po_reference_invalid("15120", "gr_po.reference.invalid", "gr_po.reference.invalid"),
+        gr_po_reference_scope("15121", "gr_po.reference.scope", "gr_po.reference.scope"),
+        gr_po_reference_reserved("15122", "gr_po.reference.reserved", "gr_po.reference.reserved"),
+        gr_po_cancel_dependency("15123", "gr_po.cancel.dependency", "gr_po.cancel.dependency"),
 
         // Common Data
         data_not_found("0001", "common.data.not_found", "common.data.not_found"),

@@ -627,10 +627,10 @@ public class GRCalculationHandler
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
-        // Luu du lieu ghi nhan So luong (sync ref_usage sang PO)
-        log.info("---> [GR][SAVE-OPT][6e] processQuantityGRPO() → sync ref_usage sang PO | {} transactions", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
-        // tạm ẩn để test các phần khác trước
-        processQuantityGRPO(context, header, rs.getInvTransactions());
+        // GR-PO gui duyet da ghi usage; auto sync van ghi tai lan ghi so dau tien.
+        if (isSourceOther || !ApplicationConstants.TransactionType.GR_PO.getValue().equals(header.getTransType())) {
+            processQuantityGRPO(context, header, rs.getInvTransactions());
+        }
     }
 
 }

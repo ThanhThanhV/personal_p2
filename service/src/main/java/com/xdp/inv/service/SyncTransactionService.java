@@ -14,6 +14,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
+import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import io.vertx.core.json.JsonObject;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -40,49 +41,48 @@ public class SyncTransactionService {
     final InvHeaderRepo invHeaderRepo;
     final LogSyncDataRepo logSyncDataRepo;
     final ObjectMapper objectMapper;
+    final SharedGrHeaderAPI grHeaderAPI;
 
     public Object processSync(EventRequest<Map<String, Object>> record) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
         JsonObject payload = new JsonObject(record.getPayload());
 
-        InvHeaderDTO headerDTO = payload.getJsonObject("header").mapTo(InvHeaderDTO.class);
-        TransactionType type = TransactionType.fromValue(headerDTO.getTransType());
-
-        // ══════════════════════════════════════════════════
-        // [B2] ROUTING: xác định handler xử lý
-        // ══════════════════════════════════════════════════
-        log.info("---> [B2] SyncTransactionService.processSync() | ROUTING");
-        log.info("---> [B2] companyId={} headerCode={} transType={} syncAuto={}",
-                context.getCompanyId(), headerDTO.getCode(), headerDTO.getTransType(), headerDTO.getSyncAuto());
-        log.info("---> [B2] transDate={} transCode={} application={}",
-                headerDTO.getTransDate(), headerDTO.getTransCode(), headerDTO.getApplication());
-        log.info("---> [B2] transactions count={}", payload.getJsonArray("transactions").size());
-
-        SyncHandler syncHandler = handlerFactory.getHandler(type);
-        log.info("---> [B2] → handler resolved: {}", syncHandler.getClass().getSimpleName());
+        JsonObject sourceHeader = payload.getJsonObject("header");
+        String sourceCode = sourceHeader == null ? null : sourceHeader.getString("code");
+        String sourceType = sourceHeader == null ? null : sourceHeader.getString("transType");
+        boolean isGrPo = TransactionType.GR_PO.getValue().equals(sourceType);
 
         // Xu ly luu log
         Instant start = Instant.now();
-        String method = "SyncTransactionService ---> processSync() ---> Type: " + type.getValue();
-        LogSyncData logData = LogSyncData.of(context, headerDTO.getCode(), method, type.getValue(), ApplicationConstants.LogSyncDataStatus.INIT.name());
+        String method = "SyncTransactionService ---> processSync() ---> Type: " + sourceType;
+        LogSyncData logData = LogSyncData.of(context, sourceCode, method, sourceType, ApplicationConstants.LogSyncDataStatus.INIT.name());
 
         Map<String, Object> result = new HashMap<>();
         boolean hasError = false;
         try {
-            // GR-PO có thể đi thẳng qua handler.sync, không qua migration service.
-            // Chặn trước khi GrSyncHandler copy header/tính tồn để duplicate không chạy sâu.
-            if (type == TransactionType.GR_PO) {
-                String application = ApplicationConstants.Application.scm_po_service.getValue();
-                boolean exists = invHeaderRepo.findByCompanyIdAndApplicationAndCode(
-                        context.getCompanyId(), application, headerDTO.getCode()).isPresent();
-                if (exists) {
-                    throw new BusinessException(
-                            ApplicationConstants.ValidationCode.inv_header_validate_exists_code,
-                            headerDTO.getCode());
-                }
+            if (sourceHeader == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
             }
+            // Loi map DTO cung phai bao PO chua sync khi van nhan dien duoc ma GR.
+            InvHeaderDTO headerDTO = sourceHeader.mapTo(InvHeaderDTO.class);
+            TransactionType type = TransactionType.fromValue(headerDTO.getTransType());
+            log.info("---> [B2] SyncTransactionService.processSync() | ROUTING");
+            log.info("---> [B2] companyId={} headerCode={} transType={} syncAuto={}",
+                    context.getCompanyId(), sourceCode, sourceType, headerDTO.getSyncAuto());
+            log.info("---> [B2] transDate={} transCode={} application={}",
+                    headerDTO.getTransDate(), headerDTO.getTransCode(), headerDTO.getApplication());
+            log.info("---> [B2] transactions count={}", payload.getJsonArray("transactions") == null
+                    ? 0 : payload.getJsonArray("transactions").size());
+            SyncHandler syncHandler = handlerFactory.getHandler(type);
             log.info("---> [B2] → gọi {}.processSync() ...", syncHandler.getClass().getSimpleName());
             result = syncHandler.processSync(context, headerDTO, payload.getJsonArray("transactions"));
+            // Handler co the tra loi trong response ma khong nem exception.
+            hasError = result == null || "error".equals(result.get("status"));
+            if (isGrPo) {
+                // Handler da commit truoc khi tra ve; nhap/pending chua phai dong bo hoan tat.
+                grHeaderAPI.updateInventorySync(context, sourceCode,
+                        !hasError && ApplicationConstants.STATUS_APPROVED.equals(headerDTO.getStatus()));
+            }
             log.info("---> [B2] → processSync() DONE status={}", result != null ? result.get("status") : "null");
 
             if (result != null) {
@@ -100,7 +100,19 @@ public class SyncTransactionService {
             logData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
             logData.setMessageError(e.getMessage());
             logData.setStackTrace(ExceptionUtils.getStackTrace(e));
+            if (result == null) {
+                result = new HashMap<>();
+            }
             addMessage(result, e.getMessage());
+            if (isGrPo && sourceCode != null && !sourceCode.isBlank()) {
+                try {
+                    grHeaderAPI.updateInventorySync(context, sourceCode, false);
+                } catch (Exception callbackError) {
+                    log.error("GR-PO callback failed: companyId={} grCode={}",
+                            context.getCompanyId(), sourceCode, callbackError);
+                    addMessage(result, callbackError.getMessage());
+                }
+            }
         } finally {
             Instant end = Instant.now();
             double elapsed = Duration.between(start, end).toMillis() / 1000.0;
@@ -115,9 +127,14 @@ public class SyncTransactionService {
 
             if (!hasError) {
                 logData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+            } else {
+                logData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
             }
 
-            logSyncDataRepo.save(logData);
+            // Log DB can ma va loai; payload thieu dinh danh chi duoc ghi application log.
+            if (sourceCode != null && !sourceCode.isBlank() && sourceType != null && !sourceType.isBlank()) {
+                logSyncDataRepo.save(logData);
+            }
         }
         return result;
     }

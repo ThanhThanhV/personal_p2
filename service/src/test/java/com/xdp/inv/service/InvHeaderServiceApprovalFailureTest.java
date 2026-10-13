@@ -82,6 +82,7 @@ class InvHeaderServiceApprovalFailureTest {
     @Mock SerialFacade serialFacade;
     @Mock AccountUsageValidator accountUsageValidator;
     @Mock PrdInvRefService prdInvRefService;
+    @Mock GrPoRefService grPoRefService;
 
     @InjectMocks
     InvHeaderService service;

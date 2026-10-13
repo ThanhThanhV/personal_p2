@@ -2,6 +2,7 @@ package com.xdp.inv.service.external;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.BaseState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -38,9 +39,9 @@ class PoItemUsageClientTest {
                 .andExpect(header("cid", "10")).andExpect(header("uid", "user"))
                 .andExpect(header("key", "test-key"))
                 .andRespond(withSuccess("""
-                        {"code":"200","success":true,"data":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,
+                        {"code":"%s","success":true,"data":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,
                           "ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false}}
-                        """, MediaType.APPLICATION_JSON));
+                        """.formatted(BaseState.ResponseCode.SUCCESS.getCode()), MediaType.APPLICATION_JSON));
         assertThat(client.checkUsage(context, "ITEM-01"))
                 .hasSize(7).containsEntry("REF_USAGE", false);
         server.verify();
@@ -55,11 +56,11 @@ class PoItemUsageClientTest {
                 .andExpect(header("key", "test-key"))
                 .andExpect(content().json("[\"ITEM-01\",\"ITEM-02\"]"))
                 .andRespond(withSuccess("""
-                        {"code":"200","success":true,"data":{
+                        {"code":"%s","success":true,"data":{
                           "ITEM-01":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,"ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false},
                           "ITEM-02":{"PR":true,"PO":false,"GR":false,"PRICE_LIST":false,"ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false}
                         }}
-                        """, MediaType.APPLICATION_JSON));
+                        """.formatted(BaseState.ResponseCode.SUCCESS.getCode()), MediaType.APPLICATION_JSON));
 
         Map<String, Map<String, Boolean>> result = client.checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02"));
 
@@ -72,9 +73,9 @@ class PoItemUsageClientTest {
     void batchMissingOneItemFailsWithoutFallingBackToSingleItemRequests() {
         server.expect(requestTo("http://po.test/item-usage/check-batch"))
                 .andRespond(withSuccess("""
-                        {"code":"200","success":true,"data":{"ITEM-01":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,
+                        {"code":"%s","success":true,"data":{"ITEM-01":{"PR":false,"PO":false,"GR":false,"PRICE_LIST":false,
                         "ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false}}}
-                        """, MediaType.APPLICATION_JSON));
+                        """.formatted(BaseState.ResponseCode.SUCCESS.getCode()), MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> client.checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02")))
                 .isInstanceOf(BusinessException.class);
@@ -84,7 +85,8 @@ class PoItemUsageClientTest {
     @Test
     void batchMissingSourcesOrNullBooleanFails() {
         server.expect(anything()).andRespond(withSuccess(
-                "{\"code\":\"200\",\"success\":true,\"data\":{\"ITEM-01\":{\"PR\":null}}}", MediaType.APPLICATION_JSON));
+                "{\"code\":\"%s\",\"success\":true,\"data\":{\"ITEM-01\":{\"PR\":null}}}"
+                        .formatted(BaseState.ResponseCode.SUCCESS.getCode()), MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> client.checkUsageBatch(context, Set.of("ITEM-01")))
                 .isInstanceOf(BusinessException.class);
         server.verify();
@@ -100,7 +102,8 @@ class PoItemUsageClientTest {
 
     @Test
     void incompleteResponseCannotBeTreatedAsNoUsage() {
-        server.expect(anything()).andRespond(withSuccess("{\"code\":\"200\",\"success\":true,\"data\":{\"PR\":false}}",
+        server.expect(anything()).andRespond(withSuccess("{\"code\":\"%s\",\"success\":true,\"data\":{\"PR\":false}}"
+                        .formatted(BaseState.ResponseCode.SUCCESS.getCode()),
                 MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> client.checkUsage(context, "ITEM-01"))
                 .isInstanceOf(BusinessException.class);

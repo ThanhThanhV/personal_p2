@@ -18,6 +18,51 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.*;
 
 class GRDocumentHandlerV2Test {
+    @Test void cancelMixedSourcesOnlyCancelsAutoGrAndReleasesExactReceiptUsage() {
+        com.xdp.inv.service.GrPoRefService references = mock(com.xdp.inv.service.GrPoRefService.class);
+        GRDocumentHandlerV2 handler = new GRDocumentHandlerV2(references);
+        com.xdp.scm_po.sdk.api.SharedGrHeaderAPI grApi = mock(com.xdp.scm_po.sdk.api.SharedGrHeaderAPI.class);
+        com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI usageApi = mock(com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI.class);
+        com.xdp.inv.service.PoReceivingBalanceService balances = mock(com.xdp.inv.service.PoReceivingBalanceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "grHeaderApi", grApi);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "refUsagePoApi", usageApi);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "receivingBalanceService", balances);
+        RequestContext context = RequestContext.of(137L, "test");
+        com.xdp.inv.handler.cancel_document.DocumentResult result = new com.xdp.inv.handler.cancel_document.DocumentResult();
+        result.getPoRefUsages().addAll(List.of(
+                com.xdp.scm_po.sdk.dto.RefUsagePoDTO.builder().sourceCode("GR-AUTO").targetCode("INV-1").build(),
+                com.xdp.scm_po.sdk.dto.RefUsagePoDTO.builder().sourceCode("GR-MANUAL").targetCode("INV-1").build()));
+        when(grApi.getByCodes(context, Set.of("GR-AUTO", "GR-MANUAL"))).thenReturn(List.of(
+                com.xdp.scm_po.sdk.dto.GrHeaderDTO.builder().code("GR-AUTO").syncAuto(true).build(),
+                com.xdp.scm_po.sdk.dto.GrHeaderDTO.builder().code("GR-MANUAL").syncAuto(false).build()));
+
+        handler.afterInventoryCommitted(context, List.of(), result);
+
+        org.mockito.InOrder ordered = inOrder(usageApi, grApi, balances);
+        ordered.verify(usageApi).releaseOther(context, result.getPoRefUsages());
+        ordered.verify(grApi).cancelDataWithInvAndFM(context, Set.of("GR-AUTO"));
+        ordered.verify(balances).syncFromGrHeaderCodes(context, Set.of("GR-AUTO", "GR-MANUAL"));
+    }
+
+    @Test void cancelManualSourceRetainsGrAndFm() {
+        GRDocumentHandlerV2 handler = new GRDocumentHandlerV2(mock(com.xdp.inv.service.GrPoRefService.class));
+        com.xdp.scm_po.sdk.api.SharedGrHeaderAPI grApi = mock(com.xdp.scm_po.sdk.api.SharedGrHeaderAPI.class);
+        com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI usageApi = mock(com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "grHeaderApi", grApi);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "refUsagePoApi", usageApi);
+        org.springframework.test.util.ReflectionTestUtils.setField(handler, "receivingBalanceService",
+                mock(com.xdp.inv.service.PoReceivingBalanceService.class));
+        RequestContext context = RequestContext.of(137L, "test");
+        com.xdp.inv.handler.cancel_document.DocumentResult result = new com.xdp.inv.handler.cancel_document.DocumentResult();
+        result.getPoRefUsages().add(com.xdp.scm_po.sdk.dto.RefUsagePoDTO.builder()
+                .sourceCode("GR-MANUAL").targetCode("INV-1").build());
+        when(grApi.getByCodes(context, Set.of("GR-MANUAL"))).thenReturn(List.of(
+                com.xdp.scm_po.sdk.dto.GrHeaderDTO.builder().code("GR-MANUAL").syncAuto(false).build()));
+        handler.afterInventoryCommitted(context, List.of(), result);
+        verify(usageApi).releaseOther(context, result.getPoRefUsages());
+        verify(grApi, never()).cancelDataWithInvAndFM(any(), any());
+    }
+
     @Test void usedLotQueryCoversGiAdjustmentAndTransferWithoutInvTransaction() throws Exception {
         Query queryAnnotation = LotTransactionRepo.class
                 .getMethod("findUsedLotIds", Long.class, Set.class)
@@ -54,7 +99,7 @@ class GRDocumentHandlerV2Test {
         source.lotsById().get(99L).setQuantity(new BigDecimal("30"));
         source.lotsById().get(99L).setAvailable(new BigDecimal("20"));
 
-        var result = handler.calculateSource(source);
+        com.xdp.inv.handler.cancel_document.DocumentResult result = handler.calculateSource(source);
 
         assertThat(result.getLotMasters()).singleElement().satisfies(lot -> {
             assertThat(lot.getQuantity()).isEqualByComparingTo("30");
@@ -66,7 +111,7 @@ class GRDocumentHandlerV2Test {
         TestHandler handler = handler(Set.of());
         CancellationSourceData source = source(false, false);
 
-        var result = handler.calculateSource(source);
+        com.xdp.inv.handler.cancel_document.DocumentResult result = handler.calculateSource(source);
 
         assertThat(result.getLotMasters()).singleElement().satisfies(lot -> {
             assertThat(lot.getAvailable()).isEqualByComparingTo("0");
@@ -94,7 +139,7 @@ class GRDocumentHandlerV2Test {
         transaction.setUnitCost(new BigDecimal("100"));
         transaction.setTotalAmount(new BigDecimal("200"));
 
-        var result = handler.calculateSource(source);
+        com.xdp.inv.handler.cancel_document.DocumentResult result = handler.calculateSource(source);
 
         assertThat(result.getLotHistories()).singleElement().satisfies(history -> {
             assertThat(history.getQuantity()).isEqualByComparingTo("10");
@@ -132,6 +177,7 @@ class GRDocumentHandlerV2Test {
     }
 
     private static final class TestHandler extends GRDocumentHandlerV2 {
+        TestHandler() { super(org.mockito.Mockito.mock(com.xdp.inv.service.GrPoRefService.class)); }
         void setLotTransactionRepo(LotTransactionRepo repo) { this.lotTransactionRepo = repo; }
         void validateSource(CancellationSourceData source) { validate(RequestContext.of(10L, "test"), source, true); }
         com.xdp.inv.handler.cancel_document.DocumentResult calculateSource(CancellationSourceData source) {

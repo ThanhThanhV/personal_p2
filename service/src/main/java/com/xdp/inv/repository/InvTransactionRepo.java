@@ -30,6 +30,16 @@ import java.util.stream.Stream;
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
+    @Query("""
+            SELECT count(t) FROM InvTransaction t JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            WHERE t.companyId = :cid AND t.refHeaderCode IN :sources AND h.code NOT IN :receipts
+              AND h.transType = :type AND h.status IN :statuses AND t.status <> 0
+              AND (h.refType IS NULL OR h.refType <> :cancelType)
+            """)
+    long countOtherGrPoReferences(@Param("cid") Long cid, @Param("sources") Set<String> sources,
+                                  @Param("receipts") Set<String> receipts, @Param("type") String type,
+                                  @Param("statuses") Set<Integer> statuses, @Param("cancelType") String cancelType);
+
     /**
      * Gom usage cua nhieu audit detail trong mot query, khong lock DB.
      */
@@ -1277,7 +1287,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     it.ref_header_code      AS sourceCode,
                     it.ref_id               AS sourceTransId,
                     'GR'                    AS sourceType,
-                    it.ref_header_code      AS targetCode,
+                    ih.code                 AS targetCode,
                     it.id                   AS targetTransId,
                     'INV-GR'                AS targetType,
                     item.id                 AS targetItemId,
@@ -1286,17 +1296,15 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     it.quantity             AS quantity
                 FROM {h-schema}inv_header ih
                 INNER JOIN {h-schema}inv_transaction it
-                    ON it.inv_header_id = ih.id
+                    ON it.inv_header_id = ih.id AND it.company_id = ih.company_id
                 INNER JOIN {h-schema}item item
-                    ON item.id = it.item_id
+                    ON item.id = it.item_id AND item.company_id = it.company_id
                 WHERE ih.company_id = :cid
                   AND (ih.code IN :codes)
                   AND (ih.application = 'scm-po-service')
-                  AND EXISTS (
-                        SELECT 1
-                        FROM {h-schema}inv_header ihc
-                        WHERE ihc.ref_code = ih.code
-                  )
+                  AND it.status <> 0
+                  AND it.ref_id IS NOT NULL
+                  AND it.ref_header_code IS NOT NULL
             """, nativeQuery = true)
     Stream<RefUsageProjection> getInfoCancelDocumentByRefUsageGRPO(
             Long cid,
