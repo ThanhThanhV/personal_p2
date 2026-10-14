@@ -88,7 +88,7 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
         return findEligibleNative(companyId, itemId, siteId, warehouseId, locationId, businessTime)
                 .stream()
                 .map(value -> new EligibleLotCatalogResponse(value.getCatalogId(), value.getCode(), value.getName(),
-                        value.getValidFrom().toInstant(), value.getValidTo().toInstant(), value.getUsageStatus(), value.getLotId(),
+                        value.getValidFrom(), value.getValidTo(), value.getUsageStatus(), value.getLotId(),
                         value.getBindingLevel(), value.getWarehouseBindingId(), value.getLocationBindingId(),
                         value.getMatchedLocationId()))
                 .collect(Collectors.toList());
