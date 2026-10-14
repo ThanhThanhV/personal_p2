@@ -55,6 +55,9 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 @Slf4j
 public class GrPoRefService {
 
+    static final String LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended('"
+            + GR_PO_LOCK_NAMESPACE + "' || CAST(? AS text), 0))";
+
     private final SharedGrHeaderAPI headers;
     private final SharedGrTransactionAPI transactions;
     private final SharedRefUsagePoAPI usages;
@@ -70,9 +73,10 @@ public class GrPoRefService {
         try {
             // Khoa transaction cung tenant, bao gom luu nhap/import/sync/gui duyet.
             // Khong can bang khoa rieng va khoa chi nha sau commit/rollback.
-            try (PreparedStatement statement = connection.prepareStatement("SELECT pg_advisory_xact_lock(?, ?)")) {
-                statement.setInt(1, GR_PO_LOCK_NAMESPACE);
-                statement.setInt(2, Math.toIntExact(context.getCompanyId()));
+            try (PreparedStatement statement = connection.prepareStatement(LOCK_SQL)) {
+                // PostgreSQL bam namespace va day du companyId thanh khoa bigint.
+                // Khong ep ID ve int; cac instance phai cung dung cong thuc khoa nay.
+                statement.setLong(1, context.getCompanyId());
                 statement.execute();
             }
         } catch (SQLException e) {
