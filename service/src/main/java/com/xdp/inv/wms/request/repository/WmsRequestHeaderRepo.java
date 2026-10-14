@@ -29,8 +29,28 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
 
     List<WmsRequestHeader> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
-    List<WmsRequestHeader> findAllByCompanyIdAndRefTypeAndRefIdInOrderByCreateDate(
-            Long cid, String refType, Collection<Long> refIds);
+    /**
+     * Lọc theo chứng từ nguồn (refType bắt buộc); allRefId = true thì không lọc theo refId.
+     * refIds rỗng phải truyền giá trị giả vì "IN ()" lỗi SQL, điều kiện đã được bỏ qua bằng cờ.
+     */
+    @Query(value = """
+            SELECT r FROM WmsRequestHeader r
+            WHERE r.companyId = :cid
+              AND r.refType = :refType
+              AND (:allRefId = true OR r.refId IN :refIds)
+            """,
+            countQuery = """
+            SELECT COUNT(r) FROM WmsRequestHeader r
+            WHERE r.companyId = :cid
+              AND r.refType = :refType
+              AND (:allRefId = true OR r.refId IN :refIds)
+            """)
+    Page<WmsRequestHeader> searchByRef(
+            @Param("cid") Long cid,
+            @Param("refType") String refType,
+            @Param("allRefId") boolean allRefId,
+            @Param("refIds") Collection<Long> refIds,
+            Pageable pageable);
 
     Stream<WmsRequestHeader> streamAllByCompanyIdAndIdIn(
             Long cid,

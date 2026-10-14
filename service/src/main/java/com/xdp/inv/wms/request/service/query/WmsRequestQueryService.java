@@ -13,6 +13,7 @@ import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -48,19 +49,21 @@ public class WmsRequestQueryService {
     }
 
     /**
-     * Danh sách yêu cầu kho do chứng từ nguồn ở service khác tạo ra (lọc theo refType + refIds của header).
+     * Danh sách yêu cầu kho theo chứng từ nguồn ở service khác (phân trang).
+     * refType bắt buộc; không điền refIds thì lấy tất cả yêu cầu của loại chứng từ nguồn đó.
      */
     @Transactional(readOnly = true)
-    public List<WmsRequestHeaderDTO> searchByRef(RequestContext context, WmsRequestRefSearch search) {
-        if (search == null || StringUtils.isEmpty(search.getRefType())
-                || search.getRefIds() == null || search.getRefIds().isEmpty()) {
-            return List.of();
+    public Page<WmsRequestHeaderDTO> searchByRef(RequestContext context, WmsRequestRefSearch search, Pageable pageable) {
+        if (search == null || StringUtils.isEmpty(search.getRefType())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_blank_ref_type);
         }
-        return requestHeaderRepo.findAllByCompanyIdAndRefTypeAndRefIdInOrderByCreateDate(
-                        context.getCompanyId(), search.getRefType().trim(), search.getRefIds())
-                .stream()
-                .map(WmsRequestHeader::toDTO)
-                .toList();
+        boolean allRefId = search.getRefIds() == null || search.getRefIds().isEmpty();
+        return requestHeaderRepo.searchByRef(
+                        context.getCompanyId(),
+                        search.getRefType().trim(),
+                        allRefId, allRefId ? Set.of(-1L) : search.getRefIds(),
+                        pageable)
+                .map(WmsRequestHeader::toDTO);
     }
 
     /**
