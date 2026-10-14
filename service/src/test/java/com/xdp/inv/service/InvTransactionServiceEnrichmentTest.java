@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class InvTransactionServiceEnrichmentTest {
@@ -58,10 +59,16 @@ class InvTransactionServiceEnrichmentTest {
         assertThat(first.getToWarehouseName()).isEqualTo("Kho B");
         assertThat(first.getLocationName()).isEqualTo("Vi tri A");
         assertThat(first.getToLocationName()).isEqualTo("Vi tri B");
+        assertThat(second.getSiteName()).isEqualTo("Nha may A");
+        assertThat(second.getToSiteName()).isEqualTo("Nha may B");
+        assertThat(second.getWarehouseName()).isEqualTo("Kho A");
+        assertThat(second.getToWarehouseName()).isEqualTo("Kho B");
+        assertThat(second.getLocationName()).isEqualTo("Vi tri A");
         assertThat(second.getToLocationName()).isEqualTo("Vi tri B");
         verify(siteService).findMapByCodes(context, Set.of("SITE-A", "SITE-B"));
         verify(warehouseService).findMapByCodes(context, Set.of("WH-A", "WH-B"));
         verify(locationService).findMapByCodes(context, Set.of("LOC-A", "LOC-B"));
+        verifyNoMoreInteractions(siteService, warehouseService, locationService);
     }
 
     @Test
@@ -85,10 +92,13 @@ class InvTransactionServiceEnrichmentTest {
     private InvTransactionService service(
             SiteService siteService,
             WarehouseService warehouseService,
-            WarehouseLocationService locationService) {
+            WarehouseLocationService locationService
+    ) {
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
-                mock(ReceiptExpiryService.class));
+                mock(WmsPutAwayProgressService.class),
+                mock(InvHeaderRepo.class),
+                mock(ReceiptExpiryService.class)
+        );
         ReflectionTestUtils.setField(service, "siteService", siteService);
         ReflectionTestUtils.setField(service, "warehouseService", warehouseService);
         ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);

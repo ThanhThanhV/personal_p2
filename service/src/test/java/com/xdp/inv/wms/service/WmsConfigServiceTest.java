@@ -5,10 +5,14 @@ import com.xdp.inv.repository.ConfigRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.response.WmsConfigCheckResponse;
+import com.xdp.scm_inv.sdk.dto.response.WmsTypeOptionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class WmsConfigServiceTest {
@@ -38,6 +44,95 @@ class WmsConfigServiceTest {
     void setUp() {
         service = new WmsConfigService(configRepo, redissonClient);
         context = RequestContext.of(1L, "tester");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "false,false,false", "true,false,false",
+            "false,true,false", "false,false,true",
+            "true,true,false", "true,false,true",
+            "false,true,true", "true,true,true"
+    })
+    void checksAllWmsLayersIndependently(boolean planning, boolean allocation, boolean logistics) {
+        Config row = Config.builder().companyId(1L).config(Map.of(
+                "enableRequestPlanning", planning,
+                "enableAllocation", allocation,
+                "enableWarehouseLogistics", logistics
+        )).build();
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of(row));
+
+        assertFlags(service.checkWmsConfig(context), planning, allocation, logistics);
+        verifyNoInteractions(redissonClient);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2025-12-31T23:59:59Z,false",
+            "2026-01-01T00:00:00Z,true",
+            "2026-12-31T23:59:59Z,true",
+            "2027-01-01T00:00:00Z,false"
+    })
+    void checksCurrentProfileAtEffectiveBoundaries(String time, boolean expected) {
+        RequestContext timedContext = mock(RequestContext.class);
+        when(timedContext.getCompanyId()).thenReturn(1L);
+        when(timedContext.getRequestTime()).thenReturn(Instant.parse(time));
+        Config row = profile(10L, "WMS-2026", "2026-01-01T00:00:00Z",
+                "2027-01-01T00:00:00Z", "AUTO_CREATE");
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of(row));
+
+        assertFlags(service.checkWmsConfig(timedContext), expected, expected, expected);
+        verifyNoInteractions(redissonClient);
+    }
+
+    @Test
+    void checkReturnsDisabledFlagsWithoutConfigAndUsesRequestedCompany() {
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                137L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of());
+
+        assertFlags(service.checkWmsConfig(RequestContext.of(137L, "tester")), false, false, false);
+        verify(configRepo).findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                137L, "wms_config", ApplicationConstants.STATUS_ACTIVE);
+        verifyNoInteractions(redissonClient);
+    }
+
+    @Test
+    void checkReReadsConfigAfterItChanges() {
+        Config enabled = Config.builder().config(Map.of("enableRequestPlanning", true)).build();
+        Config disabled = Config.builder().config(Map.of()).build();
+        when(configRepo.findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                1L, "wms_config", ApplicationConstants.STATUS_ACTIVE
+        )).thenReturn(List.of(enabled), List.of(disabled));
+
+        assertFlags(service.checkWmsConfig(context), true, false, false);
+        assertFlags(service.checkWmsConfig(context), false, false, false);
+        verifyNoInteractions(redissonClient);
+    }
+
+    private void assertFlags(WmsConfigCheckResponse response, boolean planning,
+                             boolean allocation, boolean logistics) {
+        assertEquals("Quản lý yêu cầu kho", response.getRequestPlanning().getName());
+        assertEquals("Giữ và phân bổ tồn kho", response.getAllocation().getName());
+        assertEquals("Vận hành kho theo vị trí", response.getWarehouseLogistics().getName());
+        assertEquals(planning, response.getRequestPlanning().isEnabled());
+        assertEquals(allocation, response.getAllocation().isEnabled());
+        assertEquals(logistics, response.getWarehouseLogistics().isEnabled());
+        assertEquals(List.of("REQ-GR", "REQ-GI", "REQ-TRANSFER"),
+                response.getRequestPlanning().getTypes().stream().map(WmsTypeOptionResponse::getType).toList());
+        assertEquals(List.of("Yêu cầu nhập kho", "Yêu cầu xuất kho", "Yêu cầu điều chuyển"),
+                response.getRequestPlanning().getTypes().stream().map(WmsTypeOptionResponse::getName).toList());
+        assertEquals(List.of("REQ-GI", "REQ-TRANSFER"),
+                response.getAllocation().getTypes().stream().map(WmsTypeOptionResponse::getType).toList());
+        assertEquals(List.of("Giữ hàng cho yêu cầu xuất kho", "Giữ hàng cho yêu cầu điều chuyển"),
+                response.getAllocation().getTypes().stream().map(WmsTypeOptionResponse::getName).toList());
+        assertEquals(List.of("PUT_AWAY", "PICKING", "TRANSFER"),
+                response.getWarehouseLogistics().getTypes().stream().map(WmsTypeOptionResponse::getType).toList());
+        assertEquals(List.of("Cất hàng", "Lấy hàng", "Điều chuyển nội bộ"),
+                response.getWarehouseLogistics().getTypes().stream().map(WmsTypeOptionResponse::getName).toList());
     }
 
     @Test
