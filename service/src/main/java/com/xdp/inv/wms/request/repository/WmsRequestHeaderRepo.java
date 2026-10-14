@@ -29,6 +29,9 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
 
     List<WmsRequestHeader> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
+    List<WmsRequestHeader> findAllByCompanyIdAndRefTypeAndRefIdInOrderByCreateDate(
+            Long cid, String refType, Collection<Long> refIds);
+
     Stream<WmsRequestHeader> streamAllByCompanyIdAndIdIn(
             Long cid,
             Collection<Long> ids

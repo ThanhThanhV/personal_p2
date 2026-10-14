@@ -7,6 +7,7 @@ import com.xdp.inv.wms.request.service.outbound.WmsOutboundAmendmentService;
 import com.xdp.inv.wms.request.service.outbound.WmsOutboundLifecycleService;
 import com.xdp.inv.wms.request.service.outbound.WmsOutboundVarianceService;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundLifecycleService;
+import com.xdp.inv.wms.request.service.query.WmsRequestQueryService;
 import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -32,6 +33,7 @@ import java.util.List;
 public class WmsRequestController {
 
     private final WmsRequestService wmsRequestService;
+    private final WmsRequestQueryService wmsRequestQueryService;
     private final WmsRequestWorkflowService wmsRequestTransitionService;
     private final WmsOutboundAmendmentService outboundAmendmentService;
     private final WmsOutboundLifecycleService outboundLifecycleService;
@@ -167,6 +169,21 @@ public class WmsRequestController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsRequestService.getRequestDetailByCode(RequestContext.of(cid, uid), code, pendingOnly));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/by-ref")
+    @Operation(summary = "List planning requests created by a source document of another service (refType + refIds)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByRef(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Source document filter") @RequestBody WmsRequestRefSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestQueryService.searchByRef(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
