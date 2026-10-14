@@ -35,11 +35,12 @@ class ExpiryProjectionQueryTest {
                     Session session = factory.openSession()) {
                 int count = 0;
                 for (Class<?> repository : List.of(ItemRepo.class, InvTransactionRepo.class, LotMasterRepo.class,
-                        LotBindingRepo.class, ItemLocationRepo.class)) {
+                        LotBindingRepo.class, ItemLocationRepo.class, ItemExpiryPolicyHistoryRepo.class)) {
                     for (Method method : repository.getDeclaredMethods()) {
                         Query query = method.getAnnotation(Query.class);
                         if (query == null || query.nativeQuery()
-                                || !(repository == LotBindingRepo.class || query.value().contains("expiryManaged")
+                                || !(repository == LotBindingRepo.class || repository == ItemExpiryPolicyHistoryRepo.class
+                                        || query.value().contains("expiryManaged")
                                         || query.value().contains("manufacturedAt")
                                         || method.getName().equals("findPickingStocks")))
                             continue;

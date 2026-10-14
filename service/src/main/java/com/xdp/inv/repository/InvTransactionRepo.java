@@ -454,6 +454,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             i.code AS itemCode,
                             i.unit AS baseUnit,
                             COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
+                            COALESCE(i.lot_managed, FALSE) AS lotManaged,
                             COALESCE(i.serial_required, FALSE) AS itemSerialRequired,
                             COALESCE(i.serial_supplier_required, FALSE) AS itemSerialSupplierRequired,
 
@@ -756,6 +757,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             i.code AS itemCode,
                             i.unit AS baseUnit,
                             COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
+                            COALESCE(i.lot_managed, FALSE) AS lotManaged,
                             COALESCE(i.serial_required, FALSE) AS itemSerialRequired,
                             COALESCE(i.serial_supplier_required, FALSE) AS itemSerialSupplierRequired,
 

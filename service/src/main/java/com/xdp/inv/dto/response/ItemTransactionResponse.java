@@ -52,6 +52,9 @@ public interface ItemTransactionResponse {
      */
     String getItemPricingMethod();
 
+    @Schema(description = "Item có bắt buộc quản lý lô hay không")
+    Boolean getLotManaged();
+
     @Schema(description = "Item có bắt buộc quản lý từng đơn vị bằng serial hay không")
     Boolean getItemSerialRequired();
 
