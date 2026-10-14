@@ -15,6 +15,32 @@ import java.util.stream.Stream;
 @Repository
 public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
 
+    /**
+     * Giao dịch GR đã duyệt nhập theo các REQ-GR: InvTransaction.refId = dòng yêu cầu
+     * (cùng tham chiếu dùng để cộng executedQuantity của dòng yêu cầu).
+     */
+    @Query("""
+            SELECT new com.xdp.inv.wms.request.dto.WmsRequestTransactionDTO(
+                l.headerId, l.id, h.transaction, h.id, t.id, h.code,
+                h.transDate, h.documentDate, h.status, h.canceled,
+                t.itemId, t.quantity, t.unit, t.unitCost)
+            FROM WmsRequestLine l, InvTransaction t, InvHeader h
+            WHERE l.companyId = :cid
+              AND l.headerId IN :requestIds
+              AND t.companyId = :cid AND t.refId = l.id
+              AND h.id = t.invHeaderId AND h.companyId = :cid
+              AND h.transaction = :transaction
+              AND h.requestSourceType = :requestSourceType
+              AND h.status = :approvedStatus
+            ORDER BY h.transDate, h.code
+            """)
+    List<com.xdp.inv.wms.request.dto.WmsRequestTransactionDTO> findReceiptTransactions(
+            @Param("cid") Long cid,
+            @Param("requestIds") Collection<Long> requestIds,
+            @Param("transaction") String transaction,
+            @Param("requestSourceType") String requestSourceType,
+            @Param("approvedStatus") Integer approvedStatus);
+
     @Query("SELECT l FROM WmsRequestLine l WHERE l.companyId = :cid AND l.headerCode = :requestCode")
     List<WmsRequestLine> findByCompanyIdAndRequestCode(@Param("cid") Long cid, @Param("requestCode") String requestCode);
 
