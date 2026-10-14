@@ -25,6 +25,34 @@ public class WmsConfigController {
 
     private final WmsConfigService wmsConfigService;
 
+    @GetMapping("/check")
+    @Operation(
+            summary = "Kiểm tra cấu hình hiện tại theo ba tầng nghiệp vụ WMS",
+            description = """
+                    Trả data gồm ba nhóm độc lập: requestPlanning (Quản lý yêu cầu kho), allocation
+                    (Giữ và phân bổ tồn kho) và warehouseLogistics (Vận hành kho theo vị trí).
+                    Mỗi nhóm có name tiếng Việt, enabled và types gồm các phần tử type/name.
+                    enabled lấy theo profile có hiệu lực tại thời điểm request của công ty trong
+                    header cid. Khi chưa có cấu hình áp dụng, enabled của cả ba nhóm bằng false.
+                    Danh mục types gồm các loại đã triển khai, vẫn trả khi enabled=false;
+                    UI dùng enabled của từng nhóm, không coi danh mục là quyền thao tác chứng từ.
+                    Đọc trực tiếp database, không dùng cache hay snapshot của chứng từ.
+                    """
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> checkWmsConfig(
+            @RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsConfigService.checkWmsConfig(RequestContext.of(cid, uid))
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping
     @Operation(
             summary = "Lấy cấu hình WMS đang có hiệu lực",

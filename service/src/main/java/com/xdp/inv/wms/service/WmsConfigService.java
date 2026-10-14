@@ -5,6 +5,9 @@ import com.xdp.inv.repository.ConfigRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.response.WmsConfigCheckResponse;
+import com.xdp.scm_inv.sdk.dto.response.WmsConfigLayerResponse;
+import com.xdp.scm_inv.sdk.dto.response.WmsTypeOptionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +34,45 @@ public class WmsConfigService {
     private static final String CACHE_KEY = "wms:config:cache";
     public static final String SNAPSHOT_KEY = "wmsConfigSnapshot";
     public static final String SNAPSHOT_VERSION_KEY = "wmsConfigVersion";
+
+    @Transactional(readOnly = true)
+    public WmsConfigCheckResponse checkWmsConfig(RequestContext context) {
+        // Resolve from DB so a cache entry cannot hide a profile change or time boundary.
+        TenantWmsConfig config = getWmsConfig(context, currentTime(context));
+        return WmsConfigCheckResponse.builder()
+                .requestPlanning(WmsConfigLayerResponse.builder()
+                        .name("Quản lý yêu cầu kho")
+                        .enabled(config.isEnableRequestPlanning())
+                        .types(List.of(
+                                new WmsTypeOptionResponse(ApplicationConstants.WmsRequestType.REQ_GR.getCode(),
+                                        "Yêu cầu nhập kho"),
+                                new WmsTypeOptionResponse(ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                                        "Yêu cầu xuất kho"),
+                                new WmsTypeOptionResponse(ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
+                                        "Yêu cầu điều chuyển")
+                        ))
+                        .build())
+                .allocation(WmsConfigLayerResponse.builder()
+                        .name("Giữ và phân bổ tồn kho")
+                        .enabled(config.isEnableAllocation())
+                        .types(List.of(
+                                new WmsTypeOptionResponse(ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                                        "Giữ hàng cho yêu cầu xuất kho"),
+                                new WmsTypeOptionResponse(ApplicationConstants.WmsRequestType.REQ_TRANSFER.getCode(),
+                                        "Giữ hàng cho yêu cầu điều chuyển")
+                        ))
+                        .build())
+                .warehouseLogistics(WmsConfigLayerResponse.builder()
+                        .name("Vận hành kho theo vị trí")
+                        .enabled(config.isEnableWarehouseLogistics())
+                        .types(Stream.of(
+                                ApplicationConstants.WmsTaskType.PUT_AWAY,
+                                ApplicationConstants.WmsTaskType.PICKING,
+                                ApplicationConstants.WmsTaskType.TRANSFER
+                        ).map(type -> new WmsTypeOptionResponse(type.getCode(), type.getDescription())).toList())
+                        .build())
+                .build();
+    }
 
     @Transactional(readOnly = true)
     public TenantWmsConfig getWmsConfig(RequestContext context) {
