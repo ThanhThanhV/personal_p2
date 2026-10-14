@@ -155,6 +155,96 @@ class ReceiptExpiryPolicyTest {
                 .doesNotThrowAnyException();
     }
 
+    @Test
+    void legacyItemWithoutExpiryConfigurationDoesNotRequireDatesOrInventPolicyVersion() {
+        ItemDTO legacy = ItemDTO.builder().id(10L).code("VT-A").shelfLife(7).build();
+        InvTransactionDTO receipt = line();
+
+        ReceiptExpiryPolicy.capture(receipt, null, legacy, now);
+        ReceiptExpiryPolicy.validateDates(receipt, now, now);
+        ReceiptExpiryPolicy.freeze(receipt);
+        ReceiptExpiryPolicy.validateStored(receipt, now);
+
+        Map<?, ?> policy = ReceiptExpiryPolicy.snapshot(receipt);
+        assertThat(policy.get("managed")).isEqualTo(false);
+        assertThat(policy.get("method")).isNull();
+        assertThat(policy.get("days")).isNull();
+        assertThat(policy.get("policyVersion")).isNull();
+        assertThat(receipt.getManufacturedAt()).isNull();
+        assertThat(receipt.getExpiredAt()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void restoringBaselineVersionWithoutConfigurationChangeDoesNotMakeDraftStale(boolean managed) {
+        ItemDTO legacy = managed ? item(ExpiryCalculationMethod.TRANSACTION_DATE, 30)
+                : ItemDTO.builder().id(10L).code("VT-A").build();
+        legacy.setExpiryPolicyVersion(null);
+        InvTransactionDTO stored = line();
+        ReceiptExpiryPolicy.capture(stored, null, legacy, now);
+        legacy.setExpiryPolicyVersion(1L);
+        InvTransactionDTO candidate = line();
+        candidate.setExpiredAt(stored.getExpiredAt());
+
+        ReceiptExpiryPolicy.capture(candidate, stored, legacy, now);
+
+        assertThat(ReceiptExpiryPolicy.snapshot(candidate).get("policyVersion")).isEqualTo(1L);
+        assertThat(candidate.getExpiredAt()).isEqualTo(stored.getExpiredAt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void missingVersionsCannotHideChangedConfiguration(boolean baselineRestored) {
+        ItemDTO legacy = item(ExpiryCalculationMethod.TRANSACTION_DATE, 30);
+        legacy.setExpiryPolicyVersion(null);
+        InvTransactionDTO stored = line();
+        ReceiptExpiryPolicy.capture(stored, null, legacy, now);
+        legacy.setExpiryDays(60);
+        if (baselineRestored) {
+            legacy.setExpiryPolicyVersion(1L);
+        }
+        InvTransactionDTO candidate = line();
+        candidate.setExpiredAt(stored.getExpiredAt());
+
+        assertThatThrownBy(() -> ReceiptExpiryPolicy.capture(candidate, stored, legacy, now))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_master_expiry_policy_stale.getCode()));
+        assertThat(candidate.getExpiredAt()).isEqualTo(stored.getExpiredAt());
+        candidate.setRefreshExpiryPolicy(true);
+        ReceiptExpiryPolicy.capture(candidate, stored, legacy, now);
+        assertThat(candidate.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 12, 9)));
+    }
+
+    @Test
+    void unknownVersionCannotBeSilentlyUpgradedToLaterHistoryVersion() {
+        ItemDTO legacy = ItemDTO.builder().id(10L).code("VT-A").build();
+        InvTransactionDTO stored = line();
+        ReceiptExpiryPolicy.capture(stored, null, legacy, now);
+        legacy.setExpiryPolicyVersion(2L);
+
+        assertThatThrownBy(() -> ReceiptExpiryPolicy.capture(line(), stored, legacy, now))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_master_expiry_policy_stale.getCode()));
+    }
+
+    @Test
+    void enablingExpiryWithMissingVersionsRequiresExplicitDraftRefresh() {
+        ItemDTO legacy = ItemDTO.builder().id(10L).code("VT-A").build();
+        InvTransactionDTO stored = line();
+        ReceiptExpiryPolicy.capture(stored, null, legacy, now);
+        legacy.setExpiryManaged(true);
+        legacy.setExpiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE);
+        legacy.setExpiryDays(30);
+
+        assertThatThrownBy(() -> ReceiptExpiryPolicy.capture(line(), stored, legacy, now))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_master_expiry_policy_stale.getCode()));
+        // PENDING vẫn dùng bản đã chụp lúc chưa quản lý, kể cả thiếu số phiên bản.
+        ReceiptExpiryPolicy.freeze(stored);
+        assertThatCode(() -> ReceiptExpiryPolicy.validateStored(stored, now)).doesNotThrowAnyException();
+        assertThat(stored.getExpiredAt()).isNull();
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = { "", "   ", "OTHER", "0", "manufacture_date" })
