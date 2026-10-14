@@ -4,6 +4,11 @@ import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestRefSearch;
 import com.xdp.inv.wms.request.dto.WmsRequestSearch;
+import com.xdp.inv.wms.request.dto.WmsRequestTransactionDTO;
+import com.xdp.inv.wms.request.dto.WmsRequestTransactionSearch;
+import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -15,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -23,6 +29,8 @@ import java.util.Set;
 public class WmsRequestQueryService {
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
+    private final WmsRequestFulfillmentRepo requestFulfillmentRepo;
+    private final WmsRequestLineRepo requestLineRepo;
 
     @Transactional(readOnly = true)
     public Page<WmsRequestHeaderDTO> search(
@@ -53,6 +61,26 @@ public class WmsRequestQueryService {
                 .stream()
                 .map(WmsRequestHeader::toDTO)
                 .toList();
+    }
+
+    /**
+     * Giao dịch xuất (GI) / nhập (GR) đã ghi sổ của các yêu cầu kho, kèm mã phiếu và cờ đã huỷ chứng từ.
+     */
+    @Transactional(readOnly = true)
+    public List<WmsRequestTransactionDTO> searchTransactions(RequestContext context, WmsRequestTransactionSearch search) {
+        if (search == null || search.getRequestIds() == null || search.getRequestIds().isEmpty()) {
+            return List.of();
+        }
+        List<WmsRequestTransactionDTO> result = new ArrayList<>(requestFulfillmentRepo.findIssuedTransactions(
+                context.getCompanyId(), search.getRequestIds(),
+                ApplicationConstants.TransactionType.GI.getValue(),
+                ApplicationConstants.WmsFulfillmentState.ISSUED.name()));
+        result.addAll(requestLineRepo.findReceiptTransactions(
+                context.getCompanyId(), search.getRequestIds(),
+                ApplicationConstants.TransactionType.GR.getValue(),
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode(),
+                ApplicationConstants.STATUS_APPROVED));
+        return result;
     }
 
     @Transactional(readOnly = true)

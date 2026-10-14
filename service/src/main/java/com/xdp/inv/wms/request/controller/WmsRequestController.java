@@ -189,6 +189,21 @@ public class WmsRequestController {
         }
     }
 
+    @PostMapping("/transactions")
+    @Operation(summary = "List posted GI/GR transactions (with document code and cancel flag) executed for planning requests")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchTransactions(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Request ids") @RequestBody WmsRequestTransactionSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestQueryService.searchTransactions(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/available-inbound/search")
     @Operation(summary = "Search available inbound requests for GR screen")
     @ActionMapping(action = ApplicationPermission.VIEW)
