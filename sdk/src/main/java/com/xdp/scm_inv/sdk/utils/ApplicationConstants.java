@@ -25,7 +25,7 @@ public class ApplicationConstants extends Constants {
     public static final String GR_PO_SOURCE_CODE = "grPoSourceCode";
     public static final String GR_PO_SYNC_AUTO = "grPoSyncAuto";
     public static final String GR_PO_MANUAL = "grPoManual";
-    public static final int GR_PO_LOCK_NAMESPACE = 15120;
+    public static final String GR_PO_LOCK_NAMESPACE = "scm-inv:gr-po:";
 
     // Status Business
     public static final int STATUS_ACTIVE = 1;
