@@ -45,8 +45,56 @@ class LotAssignmentPolicyServiceTest {
         stub(catalog(), binding);
         InvTransactionDTO line = line();
         line.setExpiredAt(time.plusSeconds(86400));
+        assertThatThrownBy(() -> service.prepareReceiptCatalogs(context, List.of(line), time))
+                .isInstanceOf(BusinessException.class);
+        verify(repo).findReceiptCatalogs(context, Set.of(50L));
+        verifyNoMoreInteractions(repo);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"INACTIVE", "CLOSED", "NULL_STATE"})
+    void unusableBindingIsRejectedEvenWhenReceiptDatesMatch(String reason) {
+        LotBinding binding = binding();
+        if ("INACTIVE".equals(reason)) {
+            binding.setStatus(0);
+        } else {
+            binding.setState("NULL_STATE".equals(reason) ? null : "CLOSED");
+        }
+        LotCatalog catalog = catalog();
+        catalog.setExpiredAt(time.plusSeconds(86400));
+        stub(catalog, binding);
+        InvTransactionDTO line = line();
+        line.setExpiredAt(catalog.getExpiredAt());
+
+        assertThatThrownBy(() -> service.prepareReceiptCatalogs(context, List.of(line), time))
+                .isInstanceOf(BusinessException.class);
+        LotAssignmentPolicyService.ReceiptCatalogs form = service.prepareDraftCatalogs(
+                context, List.of(line), List.of(item(true)), false);
+        clearInvocations(repo);
+        assertThat(service.applyDraftPolicy(item(true), time, line, form))
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+        verifyNoInteractions(repo);
+
+        line.setSelectedLotCatalogCode("LOT-A");
+        when(repo.findReceiptCatalogsByCodes(context, Set.of("LOT-A")))
+                .thenReturn(List.of(new ReceiptCatalog(catalog, binding, null)));
+        LotAssignmentPolicyService.ReceiptCatalogs imported = service.prepareDraftCatalogs(
+                context, List.of(line), List.of(item(true)), true);
+        clearInvocations(repo);
+        assertThat(service.applyImportDraftPolicy(item(true), time, line, imported))
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+        verifyNoInteractions(repo);
+    }
+
+    @Test
+    void activeBindingWithMatchingScopeAndDatesRemainsEligible() {
+        LotCatalog catalog = catalog();
+        catalog.setExpiredAt(time.plusSeconds(86400));
+        stub(catalog, binding());
+        InvTransactionDTO line = line();
+        line.setExpiredAt(catalog.getExpiredAt());
         LotAssignmentPolicyService.ReceiptCatalogs batch = service.prepareReceiptCatalogs(context, List.of(line), time);
-        assertThatThrownBy(() -> batch.validateDates(line)).isInstanceOf(BusinessException.class);
+        batch.validateDates(line);
         verify(repo).findReceiptCatalogs(context, Set.of(50L));
         verifyNoMoreInteractions(repo);
     }
