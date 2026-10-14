@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.projection.ItemExpiryPolicyVersionProjection;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExpiryPolicyHistory;
@@ -13,8 +14,12 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Chuẩn hóa cấu hình HSD và ghi lịch sử phiên bản của Item cho API/import/sync.
@@ -29,7 +34,49 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ItemExpiryPolicyService {
 
+    private static final long BASELINE_VERSION = 1L;
+
+    private static final int VERSION_READ_BATCH_SIZE = 1000;
+
     private final ItemExpiryPolicyHistoryRepo historyRepo;
+
+    /**
+     * Phục hồi phiên bản bị thiếu sau khi caller đã khóa và đọc Item theo company.
+     * Dùng số cuối trong history để tránh ghi trùng phiên bản; chưa có history dùng
+     * baseline 1 theo migration. Chỉ sửa con trỏ phiên bản, không tính lại HSD/lô/phiếu.
+     * Import gọi một lần trước vòng xử lý, đọc theo chunk; không save tại đây.
+     *
+     * @return có Item cần lưu lại phiên bản đã phục hồi
+     */
+    public boolean restoreMissingVersions(RequestContext context, Collection<Item> items) {
+        List<Item> missing = items.stream()
+                .filter(item -> item.getExpiryPolicyVersion() == null)
+                .toList();
+        if (missing.isEmpty()) {
+            return false;
+        }
+        // Caller đã sắp thứ tự lấy khóa Item; query đọc history chỉ cần tập ID khử trùng.
+        List<Long> ids = missing.stream().map(Item::getId).distinct().toList();
+        Map<Long, Long> latestVersions = new HashMap<>();
+        for (int offset = 0; offset < ids.size(); offset += VERSION_READ_BATCH_SIZE) {
+            Set<Long> chunk = Set.copyOf(ids.subList(offset,
+                    Math.min(offset + VERSION_READ_BATCH_SIZE, ids.size())));
+            List<ItemExpiryPolicyVersionProjection> versions = historyRepo.findLatestVersions(
+                    context.getCompanyId(), chunk);
+            for (ItemExpiryPolicyVersionProjection version : versions) {
+                latestVersions.put(version.getItemId(), version.getPolicyVersion());
+            }
+        }
+        // Hai lượt tuyến tính trong bộ nhớ: kiểm tra đủ tập rồi mới sửa managed entity,
+        // tránh phục hồi một phần nếu history ở cuối batch có phiên bản không hợp lệ.
+        for (Item item : missing) {
+            requireValidVersion(latestVersions.getOrDefault(item.getId(), BASELINE_VERSION), item);
+        }
+        for (Item item : missing) {
+            item.setExpiryPolicyVersion(latestVersions.getOrDefault(item.getId(), BASELINE_VERSION));
+        }
+        return true;
+    }
 
     /**
      * Bỏ cả bộ field trên update giữ nguyên cấu hình, phù hợp MD không sở hữu HSD.
@@ -40,6 +87,7 @@ public class ItemExpiryPolicyService {
     public boolean apply(Item item, ItemRequest request, boolean creating) {
         if (!creating && request.getExpiryManaged() == null
                 && request.getExpiryCalculationMethod() == null && request.getExpiryDays() == null) {
+            item.setExpiryPolicyVersion(currentVersion(item));
             return false;
         }
         boolean managed = request.getExpiryManaged() == null
@@ -60,15 +108,33 @@ public class ItemExpiryPolicyService {
         boolean changed = !Objects.equals(Boolean.TRUE.equals(item.getExpiryManaged()), managed)
                 || !Objects.equals(item.getExpiryCalculationMethod(), method)
                 || !Objects.equals(item.getExpiryDays(), days);
+        long nextVersion = BASELINE_VERSION;
+        if (!creating) {
+            long version = currentVersion(item);
+            try {
+                nextVersion = changed ? Math.addExact(version, 1L) : version;
+            } catch (ArithmeticException exception) {
+                throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, item.getCode());
+            }
+        }
         item.setExpiryManaged(managed);
         item.setExpiryCalculationMethod(method);
         item.setExpiryDays(days);
-        if (creating) {
-            item.setExpiryPolicyVersion(1L);
-        } else if (changed) {
-            item.setExpiryPolicyVersion(Math.addExact(item.getExpiryPolicyVersion(), 1L));
-        }
+        item.setExpiryPolicyVersion(nextVersion);
         return creating || changed;
+    }
+
+    /** Chặn caller nội bộ ép Long null hoặc phiên bản không hợp lệ; không đọc DB trong apply. */
+    private long currentVersion(Item item) {
+        Long version = item.getExpiryPolicyVersion();
+        return requireValidVersion(version == null ? BASELINE_VERSION : version, item);
+    }
+
+    private long requireValidVersion(Long version, Item item) {
+        if (version == null || version <= 0) {
+            throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, item.getCode());
+        }
+        return version;
     }
 
     /**

@@ -4,8 +4,6 @@ import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
@@ -26,10 +24,10 @@ class InvTransactionServiceEnrichmentTest {
 
     @Test
     void resolvesSourceAndDestinationNamesWithOneBatchCallPerReferenceType() {
-        SiteClient siteClient = mock(SiteClient.class);
-        WarehouseClient warehouseClient = mock(WarehouseClient.class);
+        SiteService siteService = mock(SiteService.class);
+        WarehouseService warehouseService = mock(WarehouseService.class);
         WarehouseLocationService locationService = mock(WarehouseLocationService.class);
-        InvTransactionService service = service(siteClient, warehouseClient, locationService);
+        InvTransactionService service = service(siteService, warehouseService, locationService);
         RequestContext context = RequestContext.of(1L, "tester");
         ItemTransactionResponseDTO first = ItemTransactionResponseDTO.builder()
                 .siteCode("SITE-A").toSiteCode("SITE-B")
@@ -42,13 +40,13 @@ class InvTransactionServiceEnrichmentTest {
                 .locationCode("LOC-A").toLocationCode("LOC-B")
                 .build();
 
-        when(siteClient.getMapByCodes(context, Set.of("SITE-A", "SITE-B"))).thenReturn(Map.of(
+        when(siteService.findMapByCodes(context, Set.of("SITE-A", "SITE-B"))).thenReturn(Map.of(
                 "SITE-A", SiteDTO.builder().code("SITE-A").name("Nha may A").build(),
                 "SITE-B", SiteDTO.builder().code("SITE-B").name("Nha may B").build()));
-        when(warehouseClient.getMapByCodes(context, Set.of("WH-A", "WH-B"))).thenReturn(Map.of(
+        when(warehouseService.findMapByCodes(context, Set.of("WH-A", "WH-B"))).thenReturn(Map.of(
                 "WH-A", WarehouseDTO.builder().code("WH-A").name("Kho A").build(),
                 "WH-B", WarehouseDTO.builder().code("WH-B").name("Kho B").build()));
-        when(locationService.getByCodes(context, Set.of("LOC-A", "LOC-B"))).thenReturn(Map.of(
+        when(locationService.findMapByCodes(context, Set.of("LOC-A", "LOC-B"))).thenReturn(Map.of(
                 "LOC-A", WarehouseLocationDTO.builder().code("LOC-A").name("Vi tri A").build(),
                 "LOC-B", WarehouseLocationDTO.builder().code("LOC-B").name("Vi tri B").build()));
 
@@ -61,17 +59,17 @@ class InvTransactionServiceEnrichmentTest {
         assertThat(first.getLocationName()).isEqualTo("Vi tri A");
         assertThat(first.getToLocationName()).isEqualTo("Vi tri B");
         assertThat(second.getToLocationName()).isEqualTo("Vi tri B");
-        verify(siteClient).getMapByCodes(context, Set.of("SITE-A", "SITE-B"));
-        verify(warehouseClient).getMapByCodes(context, Set.of("WH-A", "WH-B"));
-        verify(locationService).getByCodes(context, Set.of("LOC-A", "LOC-B"));
+        verify(siteService).findMapByCodes(context, Set.of("SITE-A", "SITE-B"));
+        verify(warehouseService).findMapByCodes(context, Set.of("WH-A", "WH-B"));
+        verify(locationService).findMapByCodes(context, Set.of("LOC-A", "LOC-B"));
     }
 
     @Test
     void skipsReferenceCallsWhenCodesAreEmpty() {
-        SiteClient siteClient = mock(SiteClient.class);
-        WarehouseClient warehouseClient = mock(WarehouseClient.class);
+        SiteService siteService = mock(SiteService.class);
+        WarehouseService warehouseService = mock(WarehouseService.class);
         WarehouseLocationService locationService = mock(WarehouseLocationService.class);
-        InvTransactionService service = service(siteClient, warehouseClient, locationService);
+        InvTransactionService service = service(siteService, warehouseService, locationService);
         RequestContext context = RequestContext.of(1L, "tester");
 
         ReflectionTestUtils.invokeMethod(
@@ -81,18 +79,18 @@ class InvTransactionServiceEnrichmentTest {
                 List.of(ItemTransactionResponseDTO.builder().build())
         );
 
-        verifyNoInteractions(siteClient, warehouseClient, locationService);
+        verifyNoInteractions(siteService, warehouseService, locationService);
     }
 
     private InvTransactionService service(
-            SiteClient siteClient,
-            WarehouseClient warehouseClient,
+            SiteService siteService,
+            WarehouseService warehouseService,
             WarehouseLocationService locationService) {
         InvTransactionService service = new InvTransactionService(
                 mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
                 mock(ReceiptExpiryService.class));
-        ReflectionTestUtils.setField(service, "siteClient", siteClient);
-        ReflectionTestUtils.setField(service, "warehouseClient", warehouseClient);
+        ReflectionTestUtils.setField(service, "siteService", siteService);
+        ReflectionTestUtils.setField(service, "warehouseService", warehouseService);
         ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);
         return service;
     }

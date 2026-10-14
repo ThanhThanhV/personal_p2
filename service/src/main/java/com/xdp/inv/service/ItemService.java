@@ -238,6 +238,7 @@ public class ItemService {
                     request.getExchanges()));
         }
         // Update item properties
+        expiryPolicy.restoreMissingVersions(context, List.of(existingItem));
         boolean expiryChanged = expiryPolicy.apply(existingItem, request, false);
         existingItem.update(context, request);
         itemRepo.save(existingItem);
@@ -295,6 +296,7 @@ public class ItemService {
         Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         itemMutationPolicy.validateStatus(context, item, status);
+        expiryPolicy.restoreMissingVersions(context, List.of(item));
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
         itemExchangeService.ensureBaseExchange(
@@ -726,7 +728,8 @@ public class ItemService {
                                 ? Boolean.TRUE.equals(itemSyncRequest.getSerialRequired())
                                 : Boolean.TRUE.equals(item.get().getSerialRequired()));
             }
-            changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
+            boolean expiryVersionRestored = expiryPolicy.restoreMissingVersions(context, List.of(item.get()));
+            changed = item.get().updateFrom(context, itemSyncRequest, syncFields) || expiryVersionRestored;
         } else {
             String itemType = validateCategories(context, itemSyncRequest);
             validateSyncCreate(context, itemSyncRequest, itemType);
@@ -1286,6 +1289,7 @@ public class ItemService {
         Map<Long, String> previousBaseUnits = new HashMap<>();
         Map<Long, List<ItemExchangeRequest>> changedBaseRules = new HashMap<>();
 
+        expiryPolicy.restoreMissingVersions(context, existItems.values());
         for (ItemRequest req : items) {
             String code = req.getCode();
 
