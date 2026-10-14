@@ -15,10 +15,10 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestRefSearch {
 
-    @Schema(description = "Loại chứng từ nguồn", example = "MAINTENANCE_ORDER",
+    @Schema(description = "Loại chứng từ nguồn (bắt buộc)", example = "MAINTENANCE_ORDER",
             requiredMode = Schema.RequiredMode.REQUIRED)
     String refType;
 
-    @Schema(description = "Danh sách ID chứng từ nguồn", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Danh sách ID chứng từ nguồn; bỏ trống để lấy tất cả của loại chứng từ")
     Set<Long> refIds;
 }
