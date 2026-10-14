@@ -20,6 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -175,15 +176,16 @@ public class WmsRequestController {
     }
 
     @PostMapping("/by-ref")
-    @Operation(summary = "List planning requests created by a source document of another service (refType + refIds)")
+    @Operation(summary = "Page planning requests created by a source document of another service (refType required, refIds optional)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchByRef(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Source document filter") @RequestBody WmsRequestRefSearch search
+            @Parameter(description = "Source document filter") @RequestBody WmsRequestRefSearch search,
+            @Parameter(description = "Pageable configuration") @PageableDefault(sort = "createDate") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsRequestQueryService.searchByRef(RequestContext.of(cid, uid), search));
+            return ResponseUtils.handlerSuccess(wmsRequestQueryService.searchByRef(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
