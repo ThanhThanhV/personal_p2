@@ -223,13 +223,15 @@ public class LotAssignmentPolicyService {
                     || (catalog.getExpiredAt() != null && !time.isBefore(catalog.getExpiredAt()))) {
                 throw notEligible();
             }
-            boolean activeBinding = false;
+            boolean hasBinding = false;
             boolean matched = false;
             for (ReceiptCatalog row : rows) {
                 LotBinding binding = row.binding();
+                // Binding ngừng hoạt động vẫn là lô đã dùng; chặn ngay từ nháp/import
+                // như bước duyệt, không coi là catalog mới để nhận hàng hoặc bổ sung ngày.
+                hasBinding |= binding != null;
                 if (binding != null && Objects.equals(binding.getStatus(), Constants.ENTITY_ACTIVE)
                         && ApplicationConstants.LotCatalogState.ACTIVE.name().equals(binding.getState())) {
-                    activeBinding = true;
                     String level = line.getLocationId() == null
                             ? ApplicationConstants.LotBindingLevel.WAREHOUSE.name()
                             : ApplicationConstants.LotBindingLevel.LOCATION.name();
@@ -241,7 +243,7 @@ public class LotAssignmentPolicyService {
                             && level.equals(binding.getBindingLevel());
                 }
             }
-            if (activeBinding && !matched) {
+            if (hasBinding && !matched) {
                 throw notEligible();
             }
             return catalog;

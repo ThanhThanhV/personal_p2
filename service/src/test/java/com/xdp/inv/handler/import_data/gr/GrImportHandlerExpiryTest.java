@@ -96,6 +96,7 @@ class GrImportHandlerExpiryTest {
             default -> ExpiryCalculationMethod.MANUFACTURE_DATE;
         };
         boolean manualLot = scenario == InvalidReceipt.USED_CATALOG_MISSING_DATES
+                || scenario == InvalidReceipt.INACTIVE_BINDING
                 || scenario == InvalidReceipt.WRONG_SCOPE;
         Fixture fixture = new Fixture(method, manualLot);
         fixture.line.setManufacturedAt(MANUFACTURE_TIME);
@@ -107,7 +108,15 @@ class GrImportHandlerExpiryTest {
             case FUTURE_MANUFACTURE -> fixture.line.setManufacturedAt(Instant.parse("2026-10-11T03:00:00Z"));
             case USED_CATALOG_MISSING_DATES -> fixture.binding = LotBinding.builder().id(601L).companyId(137L)
                     .itemId(10L).siteId(20L).warehouseId(30L).bindingLevel("WAREHOUSE")
-                    .status(0).state("INACTIVE").build();
+                    .status(1).state("ACTIVE").build();
+            case INACTIVE_BINDING -> {
+                fixture.binding = LotBinding.builder().id(601L).companyId(137L)
+                        .itemId(10L).siteId(20L).warehouseId(30L).bindingLevel("WAREHOUSE")
+                        .status(0).state("INACTIVE").build();
+                fixture.catalogManufacture = MANUFACTURE_TIME;
+                fixture.catalogExpiry = ExpiryDates.boundary(LocalDate.of(2026, 10, 31));
+                fixture.line.setExpiredAt(fixture.catalogExpiry);
+            }
             case WRONG_SCOPE -> fixture.binding = LotBinding.builder().id(601L).companyId(137L)
                     .itemId(10L).siteId(20L).warehouseId(99L).bindingLevel("WAREHOUSE")
                     .status(1).state("ACTIVE").build();
@@ -118,7 +127,8 @@ class GrImportHandlerExpiryTest {
         assertThat(errors.getTransactions()).containsOnlyKeys(9001L);
         assertThat(errors.getTransactions().get(9001L)).singleElement().satisfies(error -> {
             assertThat(error.getField()).isEqualTo(
-                    scenario == InvalidReceipt.WRONG_SCOPE ? "selectedLotCatalogId" : "expiredAt");
+                    scenario == InvalidReceipt.WRONG_SCOPE || scenario == InvalidReceipt.INACTIVE_BINDING
+                            ? "selectedLotCatalogId" : "expiredAt");
             assertThat(error.getMessage()).isNotBlank();
         });
         verifyNoInteractions(fixture.handler.accounting);
@@ -138,13 +148,15 @@ class GrImportHandlerExpiryTest {
 
     private enum InvalidReceipt {
         MISSING_MANUFACTURE, MISSING_MANUAL_EXPIRY, WRONG_FORMULA, EXPIRED,
-        FUTURE_MANUFACTURE, USED_CATALOG_MISSING_DATES, WRONG_SCOPE
+        FUTURE_MANUFACTURE, USED_CATALOG_MISSING_DATES, INACTIVE_BINDING, WRONG_SCOPE
     }
 
     private static final class Fixture {
         private final RequestContext context = mock(RequestContext.class);
         private final ManualLotReceiptCustomRepo receiptRepo = mock(ManualLotReceiptCustomRepo.class);
         private LotBinding binding;
+        private Instant catalogManufacture;
+        private Instant catalogExpiry;
         private final InvHeaderDTO header = InvHeaderDTO.builder().transDate(TRANSACTION_TIME).transCode("IN001").build();
         private final InvTransactionDTO line = InvTransactionDTO.builder()
                 .checkId(9001L).itemId(10L).itemCode("VT-A").siteId(20L).warehouseId(30L).build();
@@ -165,6 +177,7 @@ class GrImportHandlerExpiryTest {
                 when(receiptRepo.findReceiptCatalogsByCodes(context, Set.of("LOT-A")))
                         .thenAnswer(call -> List.of(new ReceiptCatalog(LotCatalog.builder().id(501L)
                                 .companyId(137L).code("LOT-A").status(1).validFrom(MANUFACTURE_TIME)
+                                .manufacturedAt(catalogManufacture).expiredAt(catalogExpiry)
                                 .validTo(Instant.parse("2027-01-01T00:00:00Z")).build(), binding, null)));
             }
         }

@@ -220,9 +220,9 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.account_id IN (:accountIds)
                         OR it.revenue_account IN (:accountIds)
                         OR it.cogs_account IN (:accountIds)
-                        OR cg.account_id IN (:accountIds)
-                        OR cg.revenue_account IN (:accountIds)
-                        OR cg.cogs_account IN (:accountIds)
+                        OR cgg.account_id IN (:accountIds)
+                        OR cgg.revenue_account IN (:accountIds)
+                        OR cgg.cogs_account IN (:accountIds)
                     )
                 """);
 
