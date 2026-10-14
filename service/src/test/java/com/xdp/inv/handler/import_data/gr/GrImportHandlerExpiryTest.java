@@ -146,6 +146,27 @@ class GrImportHandlerExpiryTest {
         verifyNoInteractions(fixture.receiptRepo);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void legacyItemWithoutConfigurationMayImportAutoOrManualLotWithoutInventedExpiry(boolean manualLot) {
+        Fixture fixture = new Fixture(ExpiryCalculationMethod.MANUAL, manualLot);
+        fixture.item.setExpiryManaged(null);
+        fixture.item.setExpiryCalculationMethod(null);
+        fixture.item.setExpiryDays(null);
+        fixture.item.setExpiryPolicyVersion(null);
+        fixture.item.setShelfLife(7);
+
+        assertThat(fixture.process().hasError()).isFalse();
+
+        assertThat(fixture.line.getManufacturedAt()).isNull();
+        assertThat(fixture.line.getExpiredAt()).isNull();
+        assertThat(fixture.line.getUseManualLot()).isEqualTo(manualLot);
+        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("managed")).isEqualTo(false);
+        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("days")).isNull();
+        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("policyVersion")).isNull();
+        verify(fixture.receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());
+    }
+
     private enum InvalidReceipt {
         MISSING_MANUFACTURE, MISSING_MANUAL_EXPIRY, WRONG_FORMULA, EXPIRED,
         FUTURE_MANUFACTURE, USED_CATALOG_MISSING_DATES, INACTIVE_BINDING, WRONG_SCOPE

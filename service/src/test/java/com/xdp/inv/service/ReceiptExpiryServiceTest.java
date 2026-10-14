@@ -11,8 +11,11 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.InOrder;
 
@@ -109,6 +112,59 @@ class ReceiptExpiryServiceTest {
 
         verifyNoInteractions(writer);
         assertThat(line.getData().get("serialPolicy")).isEqualTo(Map.of("managed", true, "version", 1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void legacyItemCanSaveAndSubmitWithoutExpiryConfiguration(boolean freeze) {
+        InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).build();
+        ItemDTO legacy = ItemDTO.builder().id(10L).code("VT").shelfLife(7).build();
+        stub(line, legacy);
+
+        service.validateDraft(context, header(), false, freeze);
+
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("managed")).isEqualTo(false);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isNull();
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(freeze);
+        assertThat(line.getExpiredAt()).isNull();
+        verify(writer).updateExpirySnapshots(context, List.of(line));
+        verify(items).findItemDTOByIds(137L, Set.of(10L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void restoringUnchangedLegacyBaselineAllowsSaveAndSubmit(boolean freeze) {
+        InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).build();
+        ItemDTO legacy = ItemDTO.builder().id(10L).code("VT").build();
+        ReceiptExpiryPolicy.capture(line, null, legacy, header().getTransDate());
+        legacy.setExpiryPolicyVersion(1L);
+        stub(line, legacy);
+
+        service.validateDraft(context, header(), false, freeze);
+
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isEqualTo(1L);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(freeze);
+        verify(writer).updateExpirySnapshots(context, List.of(line));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void incompleteManagedConfigurationBlocksSaveAndSubmitBeforeWritingAnySnapshots(boolean freeze) {
+        InvTransactionDTO validLine = InvTransactionDTO.builder().id(11L).itemId(10L).build();
+        InvTransactionDTO invalidLine = InvTransactionDTO.builder().id(12L).itemId(20L).build();
+        stub(validLine, item());
+        ItemDTO invalidItem = ItemDTO.builder().id(20L).code("VT-OLD").expiryManaged(true).build();
+        when(transactions.findByHeaderIds(137L, Set.of(100L)))
+                .thenAnswer(call -> Stream.of(validLine, invalidLine));
+        when(items.findItemDTOByIds(137L, Set.of(10L, 20L)))
+                .thenAnswer(call -> Stream.of(item(), invalidItem));
+
+        assertThatThrownBy(() -> service.validateDraft(context, header(), false, freeze))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_master_expiry_policy_invalid.getCode()));
+
+        verifyNoInteractions(writer);
+        verify(items).findItemDTOByIds(137L, Set.of(10L, 20L));
     }
 
     @Test

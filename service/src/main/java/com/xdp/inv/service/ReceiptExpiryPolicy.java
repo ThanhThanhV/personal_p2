@@ -32,6 +32,7 @@ public final class ReceiptExpiryPolicy {
 
     public static final String KEY = "expiryPolicy";
     private static final int SNAPSHOT_SCHEMA_VERSION = 1;
+    private static final long BASELINE_POLICY_VERSION = 1L;
     private static final int POSTGRES_MIN_YEAR = -4712;
     private static final int POSTGRES_MAX_YEAR = 294276;
 
@@ -53,7 +54,7 @@ public final class ReceiptExpiryPolicy {
     public static void capture(InvTransactionDTO line, InvTransactionDTO stored, ItemDTO item, Instant transDate) {
         Map<?, ?> previous = snapshot(stored);
         if (previous != null && Objects.equals(stored.getItemId(), item.getId())
-                && !Objects.equals(number(previous.get("policyVersion")), item.getExpiryPolicyVersion())
+                && !sameDraftPolicy(previous, item)
                 && !Boolean.TRUE.equals(line.getRefreshExpiryPolicy())) {
             throw new BusinessException(ValidationCode.lot_master_expiry_policy_stale, item.getCode());
         }
@@ -98,6 +99,7 @@ public final class ReceiptExpiryPolicy {
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("schemaVersion", SNAPSHOT_SCHEMA_VERSION);
         policy.put("itemId", item.getId());
+        // Null là phiên bản chưa biết của dữ liệu cũ; không suy đoán history ở đường đọc GR.
         policy.put("policyVersion", item.getExpiryPolicyVersion());
         policy.put("managed", managed);
         policy.put("method", managed ? method : null);
@@ -180,6 +182,25 @@ public final class ReceiptExpiryPolicy {
         policy.forEach((key, value) -> frozen.put(key.toString(), value));
         frozen.put("frozen", true);
         line.getData().put(KEY, frozen);
+    }
+
+    /**
+     * Phục hồi null về baseline 1 không làm nháp stale nếu cấu hình áp dụng giữ nguyên.
+     * Vẫn chặn null lên phiên bản cao hơn hoặc cấu hình đổi khi cả hai version null.
+     * Item chưa bật HSD bỏ qua method/days dư; không dùng shelfLife để suy công thức.
+     */
+    private static boolean sameDraftPolicy(Map<?, ?> previous, ItemDTO item) {
+        boolean managed = Boolean.TRUE.equals(item.getExpiryManaged());
+        if (Boolean.TRUE.equals(previous.get("managed")) != managed
+                || (managed && (!Objects.equals(previous.get("method"), item.getExpiryCalculationMethod())
+                        || !Objects.equals(number(previous.get("days")), number(item.getExpiryDays()))))) {
+            return false;
+        }
+        Long previousVersion = number(previous.get("policyVersion"));
+        Long currentVersion = item.getExpiryPolicyVersion();
+        return Objects.equals(previousVersion, currentVersion)
+                || (previous.get("policyVersion") == null
+                        && Objects.equals(currentVersion, BASELINE_POLICY_VERSION));
     }
 
     private static Long number(Object value) {
