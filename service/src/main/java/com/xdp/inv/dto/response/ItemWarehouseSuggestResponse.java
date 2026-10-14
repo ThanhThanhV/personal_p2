@@ -1,7 +1,8 @@
 package com.xdp.inv.dto.response;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonRawValue;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -41,6 +42,21 @@ public interface ItemWarehouseSuggestResponse {
     @Schema(description = "Serial vật lý do nhà cung cấp/người dùng cung cấp; false dùng serial hệ thống",
             defaultValue = "false")
     Boolean getSerialSupplierRequired();
+
+    @Schema(description = "Item có yêu cầu HSD trên dòng nhập kho hay không", defaultValue = "false")
+    Boolean getExpiryManaged();
+
+    @Schema(description = "Phương thức HSD hiện tại của Item; null khi tắt quản lý", allowableValues = {
+            ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
+            ExpiryCalculationMethod.MANUAL}, nullable = true)
+    String getExpiryCalculationMethod();
+
+    @Schema(description = "Số ngày HSD của công thức; độc lập với shelfLife", minimum = "1", nullable = true)
+    Integer getExpiryDays();
+
+    @Schema(description = "Phiên bản cấu hình HSD hiện tại; backend dùng phát hiện nháp đã cũ",
+            accessMode = Schema.AccessMode.READ_ONLY, example = "3")
+    Long getExpiryPolicyVersion();
 
     List<String> getExchanges();
 
