@@ -2,7 +2,9 @@ package com.xdp.inv.wms.request.service.query;
 
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
+import com.xdp.inv.wms.request.dto.WmsRequestRefSearch;
 import com.xdp.inv.wms.request.dto.WmsRequestSearch;
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -35,6 +37,22 @@ public class WmsRequestQueryService {
                 criteria.getStatuses(), criteria.getSafeStatusWork(),
                 criteria.getFromDate(), criteria.getToDate(), pageable);
         return page.map(WmsRequestHeaderProjection::toDTO);
+    }
+
+    /**
+     * Danh sách yêu cầu kho do chứng từ nguồn ở service khác tạo ra (lọc theo refType + refIds của header).
+     */
+    @Transactional(readOnly = true)
+    public List<WmsRequestHeaderDTO> searchByRef(RequestContext context, WmsRequestRefSearch search) {
+        if (search == null || StringUtils.isEmpty(search.getRefType())
+                || search.getRefIds() == null || search.getRefIds().isEmpty()) {
+            return List.of();
+        }
+        return requestHeaderRepo.findAllByCompanyIdAndRefTypeAndRefIdInOrderByCreateDate(
+                        context.getCompanyId(), search.getRefType().trim(), search.getRefIds())
+                .stream()
+                .map(WmsRequestHeader::toDTO)
+                .toList();
     }
 
     @Transactional(readOnly = true)

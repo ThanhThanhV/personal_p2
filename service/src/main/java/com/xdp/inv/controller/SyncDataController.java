@@ -37,9 +37,9 @@ public class SyncDataController {
     final PoReceivingBalanceService poReceivingBalanceService;
     final PeriodicPricingService periodicPricingService;
 
-    @PostMapping("/invoice/allocation")
+    @PostMapping("/process")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    public ResponseEntity<?> invoiceAllocation(
+    public ResponseEntity<?> processSync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Payload Request") @RequestBody Map<String, Object> request

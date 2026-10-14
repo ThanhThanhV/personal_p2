@@ -118,12 +118,10 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
         return rows.stream()
                 .map(value -> new EligibleLotCatalogResponse(
                         value.getCatalogId(), value.getCode(), value.getName(),
-                        value.getValidFrom().toInstant(), value.getValidTo().toInstant(),
+                        value.getValidFrom(), value.getValidTo(),
                         value.getUsageStatus(), value.getLotId(), value.getBindingLevel(),
                         value.getWarehouseBindingId(), value.getLocationBindingId(), value.getMatchedLocationId(),
-                        value.getManufacturedAt() == null ? null
-                                : value.getManufacturedAt().toInstant(),
-                        value.getExpiredAt() == null ? null : value.getExpiredAt().toInstant()))
+                        value.getManufacturedAt(), value.getExpiredAt()))
                 .collect(Collectors.toList());
     }
 }

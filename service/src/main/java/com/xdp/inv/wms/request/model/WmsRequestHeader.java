@@ -34,7 +34,8 @@ import java.util.Map;
 @EqualsAndHashCode(callSuper = false)
 @Table(name = "wms_request_header", indexes = {
         @Index(name = "idx_wms_req_hdr_company", columnList = "companyId"),
-        @Index(name = "idx_wms_req_hdr_code", columnList = "companyId, code")
+        @Index(name = "idx_wms_req_hdr_code", columnList = "companyId, code"),
+        @Index(name = "idx_wms_req_hdr_ref", columnList = "companyId, refType, refId")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -91,6 +92,18 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     Long requesterId;
 
     Instant requestingDate;
+
+    /**
+     * Loại chứng từ nguồn ở service khác tạo ra yêu cầu (vd MAINTENANCE_ORDER).
+     */
+    @Column(name = "ref_type", length = 50)
+    String refType;
+
+    /**
+     * ID chứng từ nguồn (vd id lệnh bảo trì).
+     */
+    @Column(name = "ref_id")
+    Long refId;
 
     /**
      * Đóng phần yêu cầu xuất còn lại sau khi đã giải phóng lượng giữ chưa được GI nhận.
@@ -161,6 +174,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .state(ApplicationConstants.WmsRequestState.NEW.getCode())
                 .requesterId(dto.getRequesterId())
                 .requestingDate(dto.getRequestingDate())
+                .refType(dto.getRefType())
+                .refId(dto.getRefId())
                 .createBy(creator)
                 .updateBy(creator)
                 .createDate(now)
@@ -184,6 +199,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
         if (dto.getOrgId() != null) this.orgId = dto.getOrgId();
         if (dto.getRequesterId() != null) this.requesterId = dto.getRequesterId();
         if (dto.getRequestingDate() != null) this.requestingDate = dto.getRequestingDate();
+        if (dto.getRefType() != null) this.refType = dto.getRefType();
+        if (dto.getRefId() != null) this.refId = dto.getRefId();
         this.setUpdateBy(updater);
         this.setModifiedDate(now);
     }
@@ -211,6 +228,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .status(this.getStatus())
                 .cateRequestId(this.getCateRequestId())
                 .cateRequestCode(cateRequestCode)
+                .refType(this.getRefType())
+                .refId(this.getRefId())
                 .createBy(this.getCreateBy())
                 .updateBy(this.getUpdateBy())
                 .createDate(this.getCreateDate())
