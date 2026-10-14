@@ -107,6 +107,12 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     // Loai nghiep vu
     Long businessTypeId;
 
+    @Schema(description = "Loại chứng từ nguồn ở service khác tạo ra yêu cầu", example = "MAINTENANCE_ORDER")
+    String refType;
+
+    @Schema(description = "ID chứng từ nguồn", example = "677118891727616")
+    Long refId;
+
     public void buildConfigWorkflow() {
         if (workflowConfig == null) {
             workflowConfig = new HashMap<>();
