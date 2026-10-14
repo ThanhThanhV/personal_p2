@@ -2,7 +2,10 @@ package com.xdp.inv.repository;
 
 import java.time.Instant;
 
-/** Projection native query; PostgreSQL timestamptz được JDBC driver trả về dưới dạng Instant. */
+/**
+ * Projection danh mục lô: mốc hiệu lực, NSX và HSD dùng Instant,
+ * đồng nhất với entity và response khi đọc PostgreSQL timestamptz.
+ */
 public interface EligibleLotCatalogProjection {
     Long getCatalogId();
 
