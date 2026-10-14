@@ -18,9 +18,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
@@ -76,13 +73,13 @@ public class InvTransactionService {
     private ConfigService configService;
 
     @Autowired
-    private SiteClient siteClient;
+    private SiteService siteService;
 
     @Autowired
-    private ItemClient itemClient;
+    private ItemService itemService;
 
     @Autowired
-    private WarehouseClient warehouseClient;
+    private WarehouseService warehouseService;
 
     @Autowired
     private WarehouseLocationService warehouseLocationService;
@@ -334,15 +331,19 @@ public class InvTransactionService {
             );
         }
 
-        ItemDTO item = itemClient.getMapByIds(context, Set.of(invTransaction.getItemId()))
+        ItemDTO item = itemService.findMapByIds(context, Set.of(invTransaction.getItemId()))
                 .get(invTransaction.getItemId());
-        SiteDTO site = siteClient.getMapByIds(context, Set.of(invTransaction.getSiteId()))
+
+        SiteDTO site = siteService.findMapByIds(context, Set.of(invTransaction.getSiteId()))
                 .get(invTransaction.getSiteId());
-        WarehouseDTO warehouse = warehouseClient.getMapByIds(context, Set.of(invTransaction.getWarehouseId()))
+
+        WarehouseDTO warehouse = warehouseService.findMapByIds(context, Set.of(invTransaction.getWarehouseId()))
                 .get(invTransaction.getWarehouseId());
+
         WarehouseLocationDTO location = invTransaction.getLocationId() == null ? null
                 : warehouseLocationService.getMapByIds(context, Set.of(invTransaction.getLocationId()))
                 .get(invTransaction.getLocationId());
+
         InvTransactionResponse response = InvTransactionResponse.of(
                 invTransaction,
                 item == null ? null : item.getCode(),
@@ -353,19 +354,18 @@ public class InvTransactionService {
                 transactions
         );
         if (invTransaction.getToSiteId() != null) {
-            SiteDTO toSite = siteClient.getMapByIds(context, Set.of(invTransaction.getToSiteId()))
+            SiteDTO toSite = siteService.findMapByIds(context, Set.of(invTransaction.getToSiteId()))
                     .get(invTransaction.getToSiteId());
             response.setToSiteCode(toSite == null ? null : toSite.getCode());
         }
         if (invTransaction.getToWarehouseId() != null) {
-            WarehouseDTO toWarehouse = warehouseClient
-                    .getMapByIds(context, Set.of(invTransaction.getToWarehouseId()))
+            WarehouseDTO toWarehouse = warehouseService.findMapByIds(context, Set.of(invTransaction.getToWarehouseId()))
                     .get(invTransaction.getToWarehouseId());
             response.setToWarehouseCode(toWarehouse == null ? null : toWarehouse.getCode());
         }
         if (invTransaction.getToLocationId() != null) {
             WarehouseLocationDTO toLocation = warehouseLocationService
-                    .getMapByIds(context, Set.of(invTransaction.getToLocationId()))
+                    .findMapByIds(context, Set.of(invTransaction.getToLocationId()))
                     .get(invTransaction.getToLocationId());
             response.setToLocationCode(toLocation == null ? null : toLocation.getCode());
         }
@@ -555,6 +555,7 @@ public class InvTransactionService {
         Set<String> siteCodes = new HashSet<>();
         Set<String> warehouseCodes = new HashSet<>();
         Set<String> locationCodes = new HashSet<>();
+
         for (ItemTransactionResponseDTO dto : list) {
             addCodes(siteCodes, dto.getSiteCode(), dto.getToSiteCode());
             addCodes(warehouseCodes, dto.getWarehouseCode(), dto.getToWarehouseCode());
@@ -562,29 +563,36 @@ public class InvTransactionService {
         }
 
         Map<String, SiteDTO> siteMap = siteCodes.isEmpty()
-                ? Map.of() : siteClient.getMapByCodes(context, siteCodes);
+                ? Map.of() : siteService.findMapByCodes(context, siteCodes);
+
         Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
-                ? Map.of() : warehouseClient.getMapByCodes(context, warehouseCodes);
+                ? Map.of() : warehouseService.findMapByCodes(context, warehouseCodes);
+
         Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty()
-                ? Map.of() : warehouseLocationService.getByCodes(context, locationCodes);
+                ? Map.of() : warehouseLocationService.findMapByCodes(context, locationCodes);
 
         list.forEach(dto -> {
             SiteDTO site = getByCode(siteMap, dto.getSiteCode());
             if (site != null) {
                 dto.setSiteName(site.getName());
             }
+
             WarehouseDTO wh = getByCode(warehouseMap, dto.getWarehouseCode());
             if (wh != null) {
                 dto.setWarehouseName(wh.getName());
             }
+
             WarehouseLocationDTO loc = getByCode(locationMap, dto.getLocationCode());
             if (loc != null) {
                 dto.setLocationName(loc.getName());
             }
+
             SiteDTO toSite = getByCode(siteMap, dto.getToSiteCode());
             if (toSite != null) dto.setToSiteName(toSite.getName());
+
             WarehouseDTO toWarehouse = getByCode(warehouseMap, dto.getToWarehouseCode());
             if (toWarehouse != null) dto.setToWarehouseName(toWarehouse.getName());
+
             WarehouseLocationDTO toLocation = getByCode(locationMap, dto.getToLocationCode());
             if (toLocation != null) dto.setToLocationName(toLocation.getName());
         });
