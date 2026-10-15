@@ -39,14 +39,14 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             WHERE r.companyId = :cid
               AND r.refType = :refType
               AND (:allRefId = true OR r.refId IN :refIds)
-              AND (:type IS NULL OR UPPER(r.type) = :type)
+              AND (CAST(:type AS String) IS NULL OR UPPER(r.type) = :type)
             """,
             countQuery = """
             SELECT COUNT(r) FROM WmsRequestHeader r
             WHERE r.companyId = :cid
               AND r.refType = :refType
               AND (:allRefId = true OR r.refId IN :refIds)
-              AND (:type IS NULL OR UPPER(r.type) = :type)
+              AND (CAST(:type AS String) IS NULL OR UPPER(r.type) = :type)
             """)
     Page<WmsRequestHeader> searchByRef(
             @Param("cid") Long cid,
