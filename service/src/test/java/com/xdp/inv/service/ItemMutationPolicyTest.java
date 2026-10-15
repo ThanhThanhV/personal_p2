@@ -41,6 +41,8 @@ class ItemMutationPolicyTest {
     void setUp() {
         when(repository.findUsage(eq(10L), anySet(), anySet())).thenReturn(Map.of(100L, unused()));
         when(po.checkUsageBatch(eq(context), anySet())).thenReturn(Map.of("ITEM-01", clearPoUsages()));
+        when(po.checkUsageDetailsBatch(eq(context), anySet())).thenReturn(Map.of("ITEM-01",
+                new PoItemUsageClient.UsageDetails(clearPoUsages(), null, null)));
     }
 
     @Test
@@ -86,7 +88,8 @@ class ItemMutationPolicyTest {
         when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of());
         policy.validateStatus(context, item, 0);
         verify(repository).findUsage(10L, Set.of(100L), Set.of());
-        verify(po).checkUsageBatch(context, Set.of("ITEM-01"));
+        verify(po).checkUsageDetailsBatch(context, Set.of("ITEM-01"));
+        verifyNoMoreInteractions(po);
     }
 
     @ParameterizedTest
@@ -231,11 +234,30 @@ class ItemMutationPolicyTest {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1, Phê duyệt", "2, Chờ phê duyệt", "5, Nháp"})
+    void deactivationUsesTranslatedDocumentStatus(int status, String label) {
+        when(repository.findUsage(10L, Set.of(100L), Set.of()))
+                .thenReturn(Map.of(100L, new Usage("GR-DR-20261015-000001", status, List.of())));
+        try (MockedStatic<MessageContext> messages = mockStatic(MessageContext.class)) {
+            messages.when(() -> MessageContext.getMessage("item.validate.usage.status." + status)).thenReturn(label);
+            messages.when(() -> MessageContext.getMessage(eq(ValidationCode.item_validate_inactive_inventory_usage.getMsg()),
+                    any(Object[].class))).thenAnswer(call -> {
+                        assertThat((Object[]) call.getArgument(1)).containsExactly("ITEM-01", "GR-DR-20261015-000001", label);
+                        return "document status: " + label;
+                    });
+            assertThat(policy.checkChangesBatch(context, List.of(new ItemMutationPolicy.Change(item, null, null, 0)))
+                    .get(100L)).containsEntry("status", "document status: " + label);
+        }
+        verifyNoInteractions(po);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"PR", "PO", "GR", "PRICE_LIST", "ITEM_PRICE_BANK", "REF_USAGE", "QUOTATION"})
     void eachPurchaseSourceBlocksDeactivationWithoutStock(String source) {
         Map<String, Boolean> flags = clearPoUsages();
         flags.put(source, true);
-        when(po.checkUsageBatch(context, Set.of("ITEM-01"))).thenReturn(Map.of("ITEM-01", flags));
+        when(po.checkUsageDetailsBatch(context, Set.of("ITEM-01"))).thenReturn(Map.of("ITEM-01",
+                new PoItemUsageClient.UsageDetails(flags, null, null)));
         assertThatThrownBy(() -> policy.validateStatus(context, item, 0)).isInstanceOf(BusinessException.class);
     }
 
@@ -244,15 +266,16 @@ class ItemMutationPolicyTest {
         Item second = Item.builder().id(101L).companyId(10L).code("ITEM-02").unit("EA").pricingMethod("FIFO").build();
         when(repository.findUsage(10L, Set.of(100L, 101L), Set.of()))
                 .thenReturn(Map.of(100L, unused(), 101L, unused()));
-        when(po.checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02")))
-                .thenReturn(Map.of("ITEM-01", clearPoUsages(), "ITEM-02", clearPoUsages()));
+        when(po.checkUsageDetailsBatch(context, Set.of("ITEM-01", "ITEM-02")))
+                .thenReturn(Map.of("ITEM-01", new PoItemUsageClient.UsageDetails(clearPoUsages(), null, null),
+                        "ITEM-02", new PoItemUsageClient.UsageDetails(clearPoUsages(), null, null)));
         var result = policy.checkChangesBatch(context, List.of(
                 new ItemMutationPolicy.Change(item, null, null, 0),
                 new ItemMutationPolicy.Change(second, null, null, 0)));
         assertThat(result.values()).allSatisfy(errors -> assertThat(errors).isEmpty());
         verify(repository).findBlockingStock(10L, Set.of(100L, 101L));
         verify(repository).findUsage(10L, Set.of(100L, 101L), Set.of());
-        verify(po).checkUsageBatch(context, Set.of("ITEM-01", "ITEM-02"));
+        verify(po).checkUsageDetailsBatch(context, Set.of("ITEM-01", "ITEM-02"));
     }
 
     private Usage unused() {
@@ -266,4 +289,38 @@ class ItemMutationPolicyTest {
         }
         return result;
     }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1, Phê duyệt", "2, Chờ phê duyệt", "5, Nháp"})
+    void deactivationUsesPurchaseDocumentAndTranslatedStatus(int status, String label) {
+        Map<String, Boolean> flags = clearPoUsages();
+        flags.put("GR", true);
+        when(po.checkUsageDetailsBatch(context, Set.of("ITEM-01"))).thenReturn(Map.of("ITEM-01",
+                new PoItemUsageClient.UsageDetails(flags, "GR-DR-20261015-000001", status)));
+        try (MockedStatic<MessageContext> messages = mockStatic(MessageContext.class)) {
+            messages.when(() -> MessageContext.getMessage("item.validate.usage.status." + status)).thenReturn(label);
+            messages.when(() -> MessageContext.getMessage(eq(ValidationCode.item_validate_inactive_po_usage.getMsg()),
+                    any(Object[].class))).thenAnswer(call -> {
+                        assertThat((Object[]) call.getArgument(1)).containsExactly("ITEM-01", "GR-DR-20261015-000001", label);
+                        return "purchase document: " + label;
+                    });
+            assertThat(policy.checkChangesBatch(context, List.of(new ItemMutationPolicy.Change(item, null, null, 0)))
+                    .get(100L)).containsEntry("status", "purchase document: " + label);
+        }
+        verify(po).checkUsageDetailsBatch(context, Set.of("ITEM-01"));
+        verifyNoMoreInteractions(po);
+    }
+
+    @Test
+    void combinedUnitAndInactiveChangeUsesOneDetailedBatchForBothErrors() {
+        Map<String, Boolean> flags = clearPoUsages();
+        flags.put("PO", true);
+        when(po.checkUsageDetailsBatch(context, Set.of("ITEM-01"))).thenReturn(Map.of("ITEM-01",
+                new PoItemUsageClient.UsageDetails(flags, "PO-DRAFT", 5)));
+        assertThat(policy.checkChangesBatch(context, List.of(new ItemMutationPolicy.Change(item, "BOX", null, 0)))
+                .get(100L)).containsOnlyKeys("unit", "status");
+        verify(po).checkUsageDetailsBatch(context, Set.of("ITEM-01"));
+        verifyNoMoreInteractions(po);
+    }
+
 }
