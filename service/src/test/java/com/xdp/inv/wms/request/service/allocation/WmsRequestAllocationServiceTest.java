@@ -1,11 +1,10 @@
 package com.xdp.inv.wms.request.service.allocation;
 
-import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
-
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingStockService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
@@ -14,11 +13,12 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.Mock;
+import org.mockito.Mockito;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -45,6 +45,9 @@ class WmsRequestAllocationServiceTest {
     @Mock
     private WmsRequestFulfillmentRepo fulfillmentRepo;
 
+    @Mock
+    private WmsPickingStockService stockService;
+
     private WmsRequestAllocationService service;
     private RequestContext context;
     private WmsRequestHeader header;
@@ -55,13 +58,26 @@ class WmsRequestAllocationServiceTest {
                 requestLineRepo,
                 itemWarehouseRepo,
                 allocationRepo,
-                fulfillmentRepo
+                fulfillmentRepo, stockService
         );
         context = RequestContext.of(1L, "tester");
         header = WmsRequestHeader.builder()
                 .id(100L)
                 .companyId(1L)
                 .build();
+    }
+
+    @Test
+    void noResolvableLotFailsBeforeCreatingReservation() {
+        WmsRequestLine line = WmsRequestLine.builder().id(101L).itemId(10L).siteId(20L).warehouseId(30L)
+                .reqQuantity(BigDecimal.ONE).build();
+        when(requestLineRepo.streamAllByCompanyIdAndHeaderId(1L, 100L)).thenReturn(Stream.of(line));
+        Mockito.doThrow(new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity))
+                .when(stockService).validateRequestLots(context, List.of(line));
+
+        assertThrows(BusinessException.class, () -> service.reserve(context, header));
+
+        Mockito.verifyNoInteractions(itemWarehouseRepo, allocationRepo);
     }
 
     @Test
@@ -82,6 +98,8 @@ class WmsRequestAllocationServiceTest {
                 .iterator()
                 .next();
         assertEquals(warehouseStock.getId(), allocation.getItemWarehouseId());
+        assertNull(line.getLotId());
+        assertNull(allocation.getLotId());
         assertNull(allocation.getLocationId());
         assertEquals(new BigDecimal("60"), allocation.getReservedQuantity());
         assertEquals(new BigDecimal("40"), warehouseStock.getAvailable());
@@ -117,6 +135,8 @@ class WmsRequestAllocationServiceTest {
                 .next();
         assertEquals(officialStock.getId(), allocation.getItemWarehouseId());
         assertEquals(900L, allocation.getLocationId());
+        assertNull(line.getLotId());
+        assertNull(allocation.getLotId());
     }
 
     @Test

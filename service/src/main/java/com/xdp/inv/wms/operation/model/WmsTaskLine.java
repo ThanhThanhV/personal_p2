@@ -1,31 +1,28 @@
 package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.model.ItemLocation;
+import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.annotation.IdSnowflake;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-
-import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.model.ItemLocation;
-import com.xdp.inv.model.ItemWarehouseAllocation;
-import com.xdp.inv.wms.request.model.WmsRequestLine;
-import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
-
 import java.time.Instant;
 
 /**
@@ -69,6 +66,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     Long toWarehouseId;
 
     Long lotId;
+
+    /** Nguon duoc chot khi lap ke hoach, khong suy doan lai tu ton khi thuc thi. */
+    @Column(length = 30)
+    String stockSource;
 
     /** Mã quét lô vật lý tại vị trí, tách khỏi LotMaster tồn chính thức. */
     @Column(length = 120)
@@ -335,6 +336,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .toSiteId(source.getToSiteId())
                 .toWarehouseId(source.getToWarehouseId())
                 .lotId(source.getLotId())
+                .stockSource(source.getStockSource())
                 .toLotId(source.getToLotId())
                 .fromLocationId(source.getFromLocationId())
                 .toLocationId(source.getToLocationId())
@@ -371,6 +373,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .siteId(source.getSiteId())
                 .warehouseId(source.getWarehouseId())
                 .lotId(lotId)
+                .stockSource(source.getStockSource())
                 .fromLocationId(sourceLocationId)
                 .toLocationId(targetLocationId)
                 .requestHeaderId(source.getRequestHeaderId())
@@ -425,6 +428,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .siteId(execution.getSiteId())
                 .warehouseId(execution.getWarehouseId())
                 .lotId(execution.getLotId())
+                .stockSource(execution.getStockSource())
                 .fromLocationId(sourceLocationId)
                 .toLocationId(targetLocationId)
                 .requestHeaderId(execution.getRequestHeaderId())
@@ -497,6 +501,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .itemCode(item != null ? item.getCode() : null)
                 .itemName(item != null ? item.getName() : null)
                 .lotId(this.getLotId())
+                .stockSource(this.getStockSource())
                 .lotCode(lot != null ? lot.getCode() : null)
                 .locationLotCode(this.getLocationLotCode())
                 .toLotId(this.getToLotId())

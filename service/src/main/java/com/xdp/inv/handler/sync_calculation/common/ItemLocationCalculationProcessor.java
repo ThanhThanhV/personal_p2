@@ -2,6 +2,7 @@ package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
@@ -10,8 +11,8 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -179,7 +180,7 @@ public class ItemLocationCalculationProcessor {
         List<ItemLocationHistory> historiesToSave = new ArrayList<>();
 
         Set<Long> locationIds = details.stream()
-                .flatMap(line -> java.util.stream.Stream.of(line.getFromLocationId(), line.getToLocationId()))
+                .flatMap(line -> Stream.of(line.getFromLocationId(), line.getToLocationId()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> warehouseIds = details.stream().map(WmsTaskLine::getWarehouseId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
@@ -275,7 +276,8 @@ public class ItemLocationCalculationProcessor {
                         dtl.getId());
             }
 
-            if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
+            if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())
+                    || PickingStockSource.isOfficial(dtl.getStockSource())) {
                 String targetKey = itemLocationKey(
                         stockSiteId, stockWarehouseId, targetLocId, itemId, lotId);
                 ItemLocation targetStock = stockByKey.computeIfAbsent(targetKey, key ->
@@ -487,7 +489,7 @@ public class ItemLocationCalculationProcessor {
                 || locationIds.isEmpty() || itemIds.isEmpty()) {
             stockByKey = new HashMap<>();
         } else {
-            try (java.util.stream.Stream<ItemLocation> stream = itemLocationRepo
+            try (Stream<ItemLocation> stream = itemLocationRepo
                     .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
                             companyId,
                             siteIds,
