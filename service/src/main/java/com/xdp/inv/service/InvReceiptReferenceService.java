@@ -1,7 +1,10 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.projection.InvReceiptDetailProjection;
+import com.xdp.inv.dto.request.ActualReceiptQuantityRequest;
+import com.xdp.inv.dto.response.ActualReceiptQuantityResponse;
 import com.xdp.inv.dto.request.InvReceiptForInvoiceSearch;
+import org.springframework.beans.factory.annotation.Value;
 import com.xdp.inv.dto.request.InvRefUsageRequestDTO;
 import com.xdp.inv.dto.response.InvReceiptForInvoiceDTO;
 import com.xdp.inv.dto.response.InvReceiptTransactionDTO;
@@ -19,6 +22,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -30,12 +34,13 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@FieldDefaults(level = lombok.AccessLevel.PRIVATE, makeFinal = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvReceiptReferenceService {
 
-    InvHeaderRepo invHeaderRepo;
-    InvTransactionRepo invTransactionRepo;
-    RefUsageRepo refUsageRepo;
+    final InvHeaderRepo invHeaderRepo;
+    final InvTransactionRepo invTransactionRepo;
+    final RefUsageRepo refUsageRepo;
+
 
     private static final BigDecimal EPSILON = new BigDecimal("0.0001");
 
@@ -284,5 +289,49 @@ public class InvReceiptReferenceService {
         if (!toUpdate.isEmpty()) {
             refUsageRepo.saveAll(toUpdate);
         }
+    }
+
+    /**
+     * Tra cứu số lượng nhập kho thực tế cho các dòng hóa đơn tham chiếu INV/GR/PO.
+     * Chỉ lấy từ các phiếu nhập kho đã phê duyệt (status = 1) và không phải chứng từ hủy / không bị hủy.
+     */
+        @Transactional(readOnly = true)
+    public ActualReceiptQuantityResponse getActualReceiptQuantities(RequestContext context, ActualReceiptQuantityRequest request) {
+        if (request == null) {
+            return new ActualReceiptQuantityResponse();
+        }
+
+        Long companyId = context.getCompanyId();
+        Map<Long, Double> invQuantities = new HashMap<>();
+        Map<Long, Double> grQuantities = new HashMap<>();
+
+        if (!CollectionUtils.isEmpty(request.getInvTransactionIds())) {
+            List<com.xdp.inv.dto.projection.ActualReceiptQtyProjection> invList =
+                    invTransactionRepo.findActualQuantitiesByInvTransactionIds(companyId, request.getInvTransactionIds());
+            if (invList != null) {
+                for (var item : invList) {
+                    if (item.getId() != null && item.getQuantity() != null) {
+                        invQuantities.put(item.getId(), item.getQuantity().doubleValue());
+                    }
+                }
+            }
+        }
+
+        if (!CollectionUtils.isEmpty(request.getGrTransactionIds())) {
+            List<com.xdp.inv.dto.projection.ActualReceiptQtyProjection> grList =
+                    invTransactionRepo.findActualQuantitiesByGrTransactionIds(companyId, request.getGrTransactionIds());
+            if (grList != null) {
+                for (var item : grList) {
+                    if (item.getId() != null && item.getQuantity() != null) {
+                        grQuantities.put(item.getId(), item.getQuantity().doubleValue());
+                    }
+                }
+            }
+        }
+
+        return ActualReceiptQuantityResponse.builder()
+                .invQuantities(invQuantities)
+                .grQuantities(grQuantities)
+                .build();
     }
 }

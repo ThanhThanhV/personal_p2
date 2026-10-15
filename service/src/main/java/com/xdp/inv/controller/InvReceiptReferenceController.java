@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.ActualReceiptQuantityRequest;
 import com.xdp.inv.dto.request.InvReceiptForInvoiceSearch;
 import com.xdp.inv.dto.request.InvRefUsageRequestDTO;
 import com.xdp.inv.service.InvReceiptReferenceService;
@@ -69,6 +70,21 @@ public class InvReceiptReferenceController {
         try {
             service.processCancelUsage(RequestContext.of(cid, uid), requests);
             return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/inv-header/actual-receipt-quantities")
+    @Operation(summary = "Lấy số lượng nhập kho thực tế cho các dòng hóa đơn tham chiếu INV/GR/PO")
+    @ActionMapping(action = Permission.VIEW)
+    public ResponseEntity<?> getActualReceiptQuantities(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody ActualReceiptQuantityRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getActualReceiptQuantities(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
