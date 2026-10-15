@@ -87,7 +87,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
             + "false: hệ thống tự sinh lô như hiện tại; true: người dùng chọn lô thủ công.", defaultValue = "false")
     Boolean useManualLot = false;
 
-    @Schema(description = "Quản lý hạn sử dụng", defaultValue = "false")
+    @Schema(description = "Quản lý hạn sử dụng; dữ liệu hiệu lực bắt buộc có giá trị sau cutover",
+            defaultValue = "false", nullable = false)
     Boolean expiryManaged;
 
     @Schema(description = "Phương thức HSD: theo NSX, ngày giao dịch hoặc nhập trực tiếp", allowableValues = {
@@ -98,7 +99,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(description = "Số ngày HSD nguyên dương; không dùng cho phương thức MANUAL")
     Integer expiryDays;
 
-    @Schema(description = "Phiên bản cấu hình HSD do backend quản lý", accessMode = Schema.AccessMode.READ_ONLY, example = "3")
+    @Schema(description = "Phiên bản cấu hình HSD do backend quản lý; dữ liệu cũ null được hiểu là 1 và chuẩn hóa khi cập nhật",
+            accessMode = Schema.AccessMode.READ_ONLY, minimum = "1", nullable = true, example = "3")
     Long expiryPolicyVersion;
 
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)

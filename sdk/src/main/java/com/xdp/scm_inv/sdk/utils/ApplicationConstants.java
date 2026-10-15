@@ -1622,6 +1622,10 @@ public class ApplicationConstants extends Constants {
         lot_master_expiry_expired("7605", "lot_master.validate.expiry.expired", "lot_master.validate.expiry.expired"),
         lot_master_expiry_dates_mismatch("7606", "lot_master.validate.expiry.dates.mismatch",
                 "lot_master.validate.expiry.dates.mismatch"),
+        lot_master_expiry_snapshot_missing("7607", "lot_master.validate.expiry.snapshot.missing",
+                "lot_master.validate.expiry.snapshot.missing"),
+        lot_master_expiry_snapshot_invalid("7608", "lot_master.validate.expiry.snapshot.invalid",
+                "lot_master.validate.expiry.snapshot.invalid"),
 
         // Vong doi lo
         lot_master_protected_date_immutable("14510", "lot_master.validate.protected_date.immutable", "lot_master.validate.protected_date.immutable"),

@@ -238,11 +238,11 @@ public class ItemService {
                     request.getExchanges()));
         }
         // Update item properties
-        expiryPolicy.restoreMissingVersions(context, List.of(existingItem));
+        Set<Long> restoredExpiryHistories = expiryPolicy.restoreMissingVersions(context, List.of(existingItem));
         boolean expiryChanged = expiryPolicy.apply(existingItem, request, false);
         existingItem.update(context, request);
         itemRepo.save(existingItem);
-        if (expiryChanged) {
+        if (expiryChanged || restoredExpiryHistories.contains(existingItem.getId())) {
             expiryPolicy.record(context, existingItem, "API");
         }
         saveStandardCostHistory(
@@ -296,9 +296,13 @@ public class ItemService {
         Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         itemMutationPolicy.validateStatus(context, item, status);
-        expiryPolicy.restoreMissingVersions(context, List.of(item));
+        ItemExpiryPolicyService.validateEffective(item);
+        Set<Long> restoredExpiryHistories = expiryPolicy.restoreMissingVersions(context, List.of(item));
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
+        if (restoredExpiryHistories.contains(item.getId())) {
+            expiryPolicy.record(context, updatedItem, "API");
+        }
         itemExchangeService.ensureBaseExchange(
                 context, updatedItem, ItemExchangeHistorySource.UI_API);
         log.info("Changed status for item: {} to status: {}", id, status);
@@ -675,6 +679,7 @@ public class ItemService {
 
         boolean changed;
         boolean existing = item.isPresent();
+        Set<Long> restoredExpiryHistories = Set.of();
         boolean unitChanged = false;
         String oldUnit = item.map(Item::getUnit).orElse(null);
         List<ItemExchangeRequest> syncedRules = null;
@@ -728,8 +733,10 @@ public class ItemService {
                                 ? Boolean.TRUE.equals(itemSyncRequest.getSerialRequired())
                                 : Boolean.TRUE.equals(item.get().getSerialRequired()));
             }
-            boolean expiryVersionRestored = expiryPolicy.restoreMissingVersions(context, List.of(item.get()));
-            changed = item.get().updateFrom(context, itemSyncRequest, syncFields) || expiryVersionRestored;
+            ItemExpiryPolicyService.validateEffective(item.get());
+            boolean missingExpiryVersion = item.get().getExpiryPolicyVersion() == null;
+            restoredExpiryHistories = expiryPolicy.restoreMissingVersions(context, List.of(item.get()));
+            changed = item.get().updateFrom(context, itemSyncRequest, syncFields) || missingExpiryVersion;
         } else {
             String itemType = validateCategories(context, itemSyncRequest);
             validateSyncCreate(context, itemSyncRequest, itemType);
@@ -738,6 +745,7 @@ public class ItemService {
             itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
             acquireItemMutationLocks(context, itemSyncRequest.getId(), itemSyncRequest.getCode());
             item = Optional.of(Item.of(context, itemSyncRequest));
+            expiryPolicy.apply(item.get(), new ItemRequest(), true);
             changed = true;
         }
         if (!changed) {
@@ -749,8 +757,9 @@ public class ItemService {
         }
 
         Item savedItem = itemRepo.save(item.get());
-        if (!existing)
+        if (!existing || restoredExpiryHistories.contains(savedItem.getId())) {
             expiryPolicy.record(context, savedItem, "SYNC");
+        }
         // Chi thay bo quy doi khi doi goc. Replay/cap nhat truong khac giu nguyen cau hinh.
         if (unitChanged) {
             itemExchangeService.replaceAfterBaseUnitChange(context, savedItem, oldUnit, syncedRules,
@@ -1289,7 +1298,7 @@ public class ItemService {
         Map<Long, String> previousBaseUnits = new HashMap<>();
         Map<Long, List<ItemExchangeRequest>> changedBaseRules = new HashMap<>();
 
-        expiryPolicy.restoreMissingVersions(context, existItems.values());
+        Set<Long> restoredExpiryHistories = expiryPolicy.restoreMissingVersions(context, existItems.values());
         for (ItemRequest req : items) {
             String code = req.getCode();
 
@@ -1322,7 +1331,7 @@ public class ItemService {
                 oldStandardCosts.put(item.getId(), item.getStandardCost());
                 boolean expiryChanged = expiryPolicy.apply(item, req, false);
                 item.update(context, req);
-                if (expiryChanged) {
+                if (expiryChanged || restoredExpiryHistories.contains(item.getId())) {
                     expiryHistories.add(expiryPolicy.snapshot(context, item, "IMPORT"));
                 }
                 updateList.add(item);

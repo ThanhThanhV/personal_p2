@@ -29,7 +29,7 @@ class ReceiptIssueNullReferenceTest {
         var refs = new RefTransactionResponse();
         refs.setInvTransactionDTOMap(new ConcurrentHashMap<>());
         refs.setItemDTOMap(Map.of("ITEM", ItemDTO.builder().id(11L).code("ITEM").unit("KG").stock(true)
-                .pricingMethod("FIFO").build()));
+                .pricingMethod("FIFO").expiryManaged(false).expiryPolicyVersion(1L).build()));
         refs.setSiteDTOMap(Map.of("SITE", SiteDTO.builder().id(21L).code("SITE").isLocation(false).build()));
         refs.setWarehouseDTOMap(Map.of("WH", WarehouseDTO.builder().id(31L).code("WH")
                 .siteId(21L).siteCode("SITE").build()));

@@ -124,7 +124,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(name = "expiry_days")
     Integer expiryDays;
 
-    /** Dữ liệu cũ có thể null; service phục hồi phiên bản khi cập nhật, không phụ thuộc DEFAULT/NOT NULL của DB. */
+    /** Null của dữ liệu cũ được hiểu là 1; chuẩn hóa và lưu ngầm khi cập nhật Item. */
     @Column(name = "expiry_policy_version")
     @Builder.Default
     Long expiryPolicyVersion = 1L;

@@ -116,34 +116,29 @@ class ReceiptExpiryServiceTest {
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    void legacyItemCanSaveAndSubmitWithoutExpiryConfiguration(boolean freeze) {
+    void incompleteLegacyItemBlocksSaveAndSubmitUntilMigration(boolean freeze) {
         InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).build();
         ItemDTO legacy = ItemDTO.builder().id(10L).code("VT").shelfLife(7).build();
         stub(line, legacy);
-
-        service.validateDraft(context, header(), false, freeze);
-
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("managed")).isEqualTo(false);
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isNull();
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(freeze);
-        assertThat(line.getExpiredAt()).isNull();
-        verify(writer).updateExpirySnapshots(context, List.of(line));
-        verify(items).findItemDTOByIds(137L, Set.of(10L));
+        assertThatThrownBy(() -> service.validateDraft(context, header(), false, freeze))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(writer);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    void restoringUnchangedLegacyBaselineAllowsSaveAndSubmit(boolean freeze) {
-        InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).build();
-        ItemDTO legacy = ItemDTO.builder().id(10L).code("VT").build();
-        ReceiptExpiryPolicy.capture(line, null, legacy, header().getTransDate());
-        legacy.setExpiryPolicyVersion(1L);
-        stub(line, legacy);
-
+    void withdrawnLegacyReceiptUsesCurrentPolicyWhenSavedOrSubmitted(boolean freeze) {
+        InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L)
+                .data(Map.of(ReceiptExpiryPolicy.KEY, Map.of(
+                        "schemaVersion", 2, "kind", ReceiptExpiryPolicy.LEGACY_PRESERVED,
+                        "itemId", 10L, "frozen", true, "timezone", "Asia/Ho_Chi_Minh",
+                        "migrationId", ReceiptExpiryPolicy.CUTOVER_MIGRATION_ID))).build();
+        stub(line, item());
         service.validateDraft(context, header(), false, freeze);
-
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("kind")).isEqualTo(ReceiptExpiryPolicy.ITEM_POLICY);
         assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isEqualTo(1L);
         assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(freeze);
+        assertThat(line.getExpiredAt()).isNotNull();
         verify(writer).updateExpirySnapshots(context, List.of(line));
     }
 

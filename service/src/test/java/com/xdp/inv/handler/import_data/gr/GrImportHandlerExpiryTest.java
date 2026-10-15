@@ -20,6 +20,7 @@ import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
@@ -50,18 +51,26 @@ class GrImportHandlerExpiryTest {
     @ValueSource(strings = { ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
             ExpiryCalculationMethod.MANUAL })
     void autoLotImportUsesServerPolicyForAllThreeMethods(String method) {
-        assertValidReceipt(method, false);
+        assertValidReceipt(method, false, 1L);
     }
 
     @ParameterizedTest
     @ValueSource(strings = { ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
             ExpiryCalculationMethod.MANUAL })
     void manualLotImportCalculatesCandidateDatesWithoutMutatingCatalog(String method) {
-        assertValidReceipt(method, true);
+        assertValidReceipt(method, true, 1L);
     }
 
-    private void assertValidReceipt(String method, boolean manualLot) {
+    @ParameterizedTest
+    @CsvSource({ "MANUFACTURE_DATE,false", "TRANSACTION_DATE,false", "MANUAL,false",
+            "MANUFACTURE_DATE,true", "TRANSACTION_DATE,true", "MANUAL,true" })
+    void nullItemVersionUsesBaselineForAutoAndManualLotImport(String method, boolean manualLot) {
+        assertValidReceipt(method, manualLot, null);
+    }
+
+    private void assertValidReceipt(String method, boolean manualLot, Long version) {
         Fixture fixture = new Fixture(method, manualLot);
+        fixture.item.setExpiryPolicyVersion(version);
         fixture.line.setManufacturedAt(MANUFACTURE_TIME);
         if (ExpiryCalculationMethod.MANUAL.equals(method)) {
             fixture.line.setExpiryDate(LocalDate.of(2026, 10, 31));
@@ -81,6 +90,7 @@ class GrImportHandlerExpiryTest {
         assertThat(snapshot.get("method")).isEqualTo(method);
         assertThat(snapshot.get("policyVersion")).isEqualTo(1L);
         assertThat(snapshot.get("frozen")).isEqualTo(false);
+        assertThat(fixture.item.getExpiryPolicyVersion()).isEqualTo(version);
         assertThat(fixture.line.getUseManualLot()).isEqualTo(manualLot);
         verify(fixture.receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());
         verify(fixture.handler.accounting).buildInvAccounting(fixture.context, fixture.header, fixture.line,
@@ -139,6 +149,7 @@ class GrImportHandlerExpiryTest {
     void unmanagedItemMayImportWithoutDates() {
         Fixture fixture = new Fixture(ExpiryCalculationMethod.MANUAL, false);
         fixture.item.setExpiryManaged(false);
+        fixture.item.setExpiryCalculationMethod(null);
 
         assertThat(fixture.process().hasError()).isFalse();
         assertThat(fixture.line.getExpiredAt()).isNull();
@@ -148,7 +159,7 @@ class GrImportHandlerExpiryTest {
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    void legacyItemWithoutConfigurationMayImportAutoOrManualLotWithoutInventedExpiry(boolean manualLot) {
+    void legacyItemWithoutConfigurationMustBeMigratedBeforeImport(boolean manualLot) {
         Fixture fixture = new Fixture(ExpiryCalculationMethod.MANUAL, manualLot);
         fixture.item.setExpiryManaged(null);
         fixture.item.setExpiryCalculationMethod(null);
@@ -156,14 +167,13 @@ class GrImportHandlerExpiryTest {
         fixture.item.setExpiryPolicyVersion(null);
         fixture.item.setShelfLife(7);
 
-        assertThat(fixture.process().hasError()).isFalse();
+        assertThat(fixture.process().hasError()).isTrue();
 
         assertThat(fixture.line.getManufacturedAt()).isNull();
         assertThat(fixture.line.getExpiredAt()).isNull();
         assertThat(fixture.line.getUseManualLot()).isEqualTo(manualLot);
-        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("managed")).isEqualTo(false);
-        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("days")).isNull();
-        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("policyVersion")).isNull();
+        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line)).isNull();
+        verifyNoInteractions(fixture.handler.accounting);
         verify(fixture.receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());
     }
 

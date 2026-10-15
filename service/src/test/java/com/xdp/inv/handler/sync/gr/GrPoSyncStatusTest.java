@@ -84,12 +84,12 @@ class GrPoSyncStatusTest {
             assertThat(line.getStatus()).isEqualTo(expected);
             assertThat(line.getRefId()).isEqualTo(10L);
             assertThat(line.getQuantity()).isEqualByComparingTo("2");
-            // Item cũ thiếu toàn bộ cấu hình HSD vẫn đi qua sync auto/manual.
+            // Item cũ đã migrate có baseline tắt HSD rõ ràng.
             Map<?, ?> policy = ReceiptExpiryPolicy.snapshot(line);
             assertThat(policy.get("managed")).isEqualTo(false);
             assertThat(policy.get("method")).isNull();
             assertThat(policy.get("days")).isNull();
-            assertThat(policy.get("policyVersion")).isNull();
+            assertThat(policy.get("policyVersion")).isEqualTo(1L);
             assertThat(policy.get("frozen")).isEqualTo(auto);
             assertThat(line.getManufacturedAt()).isNull();
             assertThat(line.getExpiredAt()).isNull();
@@ -109,13 +109,36 @@ class GrPoSyncStatusTest {
     static Stream<Arguments> validExpiryPolicies() {
         return Stream.of(true, false).flatMap(auto -> Stream.of(ExpiryCalculationMethod.MANUFACTURE_DATE,
                 ExpiryCalculationMethod.TRANSACTION_DATE, ExpiryCalculationMethod.MANUAL)
-                .map(method -> Arguments.of(auto, method)));
+                .flatMap(method -> Stream.<Long>of(null, 1L).map(version -> Arguments.of(auto, method, version))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void newSourceReceiptCannotUseMissingItemConfigOrForgedLegacyMarker(boolean auto) {
+        TestHandler handler = new TestHandler();
+        handler.item.setExpiryManaged(null);
+        handler.item.setExpiryPolicyVersion(null);
+        RequestContext context = expiryContext();
+        JsonObject row = expiryRow().put("data", Map.of(ReceiptExpiryPolicy.KEY,
+                Map.of("kind", ReceiptExpiryPolicy.LEGACY_PRESERVED, "frozen", true)));
+        assertThatThrownBy(() -> handler.processSync(context,
+                expiryHeader(auto, context.getRequestTime()), new JsonArray().add(row)))
+                .isInstanceOf(BusinessException.class);
+        assertThat(handler.saved).isNull();
+        verifyNoInteractions(handler.factory, handler.accounting);
+        handler.item.setExpiryManaged(false);
+        handler.item.setExpiryPolicyVersion(1L);
+        InvHeaderDTO header = expiryHeader(auto, context.getRequestTime());
+        handler.processSync(context, header, new JsonArray().add(row));
+        assertThat(ReceiptExpiryPolicy.snapshot(header.getTransactions().getFirst()).get("kind"))
+                .isEqualTo(ReceiptExpiryPolicy.ITEM_POLICY);
     }
 
     @ParameterizedTest
     @MethodSource("validExpiryPolicies")
-    void managedItemWithNullVersionStillUsesConfiguredRulesDuringSync(boolean auto, String method) {
+    void managedItemUsesConfiguredRulesDuringSyncIncludingNullVersion(boolean auto, String method, Long version) {
         TestHandler handler = new TestHandler();
+        handler.item.setExpiryPolicyVersion(version);
         handler.item.setExpiryManaged(true);
         handler.item.setExpiryCalculationMethod(method);
         handler.item.setExpiryDays(ExpiryCalculationMethod.isFormula(method) ? 30 : null);
@@ -136,8 +159,9 @@ class GrPoSyncStatusTest {
         assertThat(receipt.getExpiredAt()).isEqualTo(ExpiryDates.boundary(expected));
         assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("managed")).isEqualTo(true);
         assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("method")).isEqualTo(method);
-        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("policyVersion")).isNull();
+        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("policyVersion")).isEqualTo(1L);
         assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("frozen")).isEqualTo(auto);
+        assertThat(handler.item.getExpiryPolicyVersion()).isEqualTo(version);
     }
 
     static Stream<Arguments> invalidExpiryPolicies() {
@@ -210,7 +234,8 @@ class GrPoSyncStatusTest {
     private static class TestHandler extends GrSyncHandler {
         final CalculationHandlerFactory factory = mock(CalculationHandlerFactory.class);
         final InvAccountingService accounting = mock(InvAccountingService.class);
-        final ItemDTO item = ItemDTO.builder().id(20L).code("ITEM").unit("KG").status(1).build();
+        final ItemDTO item = ItemDTO.builder().id(20L).code("ITEM").unit("KG").status(1)
+                .expiryManaged(false).expiryPolicyVersion(1L).build();
         HeaderRequest saved;
         int glCalls;
 

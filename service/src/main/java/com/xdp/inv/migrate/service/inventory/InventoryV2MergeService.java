@@ -84,6 +84,20 @@ public class InventoryV2MergeService {
         validateIdsBelongToCompany(companyId, pair.master(), pair.masterV2());
         validateIdsBelongToCompany(companyId, pair.history(), pair.historyV2());
         validateHistoryParents(companyId, pair);
+        if ("lot_master".equals(pair.master())) {
+            // Rebuild lượng/giá không có quyền sửa ngày lô đã dùng; chặn snapshot V2 cũ.
+            Long changedDates = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM scm_inv_service.lot_master_v2 v
+                    JOIN scm_inv_service.lot_master l ON l.company_id = v.company_id AND l.id = v.id
+                    WHERE v.company_id = :companyId
+                      AND (v.manufactured_at IS DISTINCT FROM l.manufactured_at
+                           OR v.expired_date IS DISTINCT FROM l.expired_date)
+                    """, Map.of("companyId", companyId), Long.class);
+            if (changedDates != null && changedDates > 0) {
+                throw new IllegalStateException("Ngày NSX/HSD của V2 khác lô hiện tại; rebuild lại trước khi merge");
+            }
+        }
 
         Map<String, Object> masterPlan = planTable(companyId, pair.master(), pair.masterV2());
         Map<String, Object> historyPlan = planTable(companyId, pair.history(), pair.historyV2());
@@ -179,7 +193,7 @@ public class InventoryV2MergeService {
         if (targetColumns.isEmpty() || sourceColumns.isEmpty()) {
             throw new IllegalStateException("Required merge table does not exist: " + target + " or " + source);
         }
-        if (!targetColumns.equals(sourceColumns)) {
+        if (!Set.copyOf(targetColumns).equals(Set.copyOf(sourceColumns))) {
             throw new IllegalStateException("Column mismatch between " + source + " and " + target
                     + "; V2 must have exactly the same insertable columns as production");
         }

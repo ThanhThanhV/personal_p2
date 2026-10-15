@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.projection.ItemExpiryPolicyVersionProjection;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExpiryPolicyHistory;
@@ -16,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,41 +41,79 @@ public class ItemExpiryPolicyService {
     private final ItemExpiryPolicyHistoryRepo historyRepo;
 
     /**
-     * Phục hồi phiên bản bị thiếu sau khi caller đã khóa và đọc Item theo company.
-     * Dùng số cuối trong history để tránh ghi trùng phiên bản; chưa có history dùng
-     * baseline 1 theo migration. Chỉ sửa con trỏ phiên bản, không tính lại HSD/lô/phiếu.
-     * Import gọi một lần trước vòng xử lý, đọc theo chunk; không save tại đây.
-     *
-     * @return có Item cần lưu lại phiên bản đã phục hồi
+     * Kiểm tra cấu hình hiệu lực; riêng phiên bản null của Item cũ được hiểu là 1.
+     * Không biến flag null hoặc cấu hình sai thành cấu hình tắt.
+     * Hàm chỉ kiểm tra bộ nhớ, dùng chung cho API, import, MD và nhập kho.
      */
-    public boolean restoreMissingVersions(RequestContext context, Collection<Item> items) {
-        List<Item> missing = items.stream()
-                .filter(item -> item.getExpiryPolicyVersion() == null)
-                .toList();
-        if (missing.isEmpty()) {
-            return false;
+    public static void validateEffective(Item item) {
+        validateEffective(item.getExpiryManaged(), item.getExpiryCalculationMethod(),
+                item.getExpiryDays(), item.getExpiryPolicyVersion(), item.getCode());
+    }
+
+    public static void validateEffective(Boolean managed, String method, Integer days, Long version, String code) {
+        boolean valid = managed != null && effectiveVersion(version) > 0;
+        if (valid && managed) {
+            valid = ExpiryCalculationMethod.isSupported(method)
+                    && (ExpiryCalculationMethod.isFormula(method) ? days != null && days > 0 : days == null);
+        } else if (valid) {
+            valid = method == null && days == null;
         }
-        // Caller đã sắp thứ tự lấy khóa Item; query đọc history chỉ cần tập ID khử trùng.
-        List<Long> ids = missing.stream().map(Item::getId).distinct().toList();
-        Map<Long, Long> latestVersions = new HashMap<>();
+        if (!valid) {
+            throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, code);
+        }
+    }
+
+    /** Phiên bản đọc mặc định cho dữ liệu cũ; không sửa entity trong luồng chỉ đọc/duyệt GR. */
+    public static long effectiveVersion(Long version) {
+        return version == null ? BASELINE_VERSION : version;
+    }
+
+    /**
+     * Chuẩn hóa Item thiếu phiên bản sau khi caller đã khóa mutation theo company.
+     * Nạp history cuối theo chunk trước vòng tính, không query/save theo từng Item.
+     * Có lịch sử thì tiếp nối để tránh trùng unique; cấu hình khác lịch sử cuối
+     * được cấp số kế tiếp, không sửa lịch sử hay cấu hình hiện có.
+     *
+     * @return ID cần ghi history cùng lần lưu Item cuối transaction
+     */
+    public Set<Long> restoreMissingVersions(RequestContext context, Collection<Item> items) {
+        List<Item> missing = items.stream().filter(item -> item.getExpiryPolicyVersion() == null).toList();
+        if (missing.isEmpty()) {
+            return Set.of();
+        }
+        missing.forEach(ItemExpiryPolicyService::validateEffective);
+        List<Long> ids = missing.stream().map(Item::getId).distinct().sorted().toList();
+        Map<Long, ItemExpiryPolicyHistory> latest = new HashMap<>();
         for (int offset = 0; offset < ids.size(); offset += VERSION_READ_BATCH_SIZE) {
-            Set<Long> chunk = Set.copyOf(ids.subList(offset,
-                    Math.min(offset + VERSION_READ_BATCH_SIZE, ids.size())));
-            List<ItemExpiryPolicyVersionProjection> versions = historyRepo.findLatestVersions(
-                    context.getCompanyId(), chunk);
-            for (ItemExpiryPolicyVersionProjection version : versions) {
-                latestVersions.put(version.getItemId(), version.getPolicyVersion());
+            Set<Long> chunk = Set.copyOf(ids.subList(offset, Math.min(offset + VERSION_READ_BATCH_SIZE, ids.size())));
+            for (ItemExpiryPolicyHistory policy : historyRepo.findLatestPolicies(context.getCompanyId(), chunk)) {
+                latest.put(policy.getItemId(), policy);
             }
         }
-        // Hai lượt tuyến tính trong bộ nhớ: kiểm tra đủ tập rồi mới sửa managed entity,
-        // tránh phục hồi một phần nếu history ở cuối batch có phiên bản không hợp lệ.
+        Map<Long, Long> versions = new HashMap<>();
+        Set<Long> needsHistory = new HashSet<>();
         for (Item item : missing) {
-            requireValidVersion(latestVersions.getOrDefault(item.getId(), BASELINE_VERSION), item);
+            ItemExpiryPolicyHistory policy = latest.get(item.getId());
+            long version = BASELINE_VERSION;
+            if (policy != null) {
+                validateEffective(policy.getExpiryManaged(), policy.getExpiryCalculationMethod(),
+                        policy.getExpiryDays(), policy.getPolicyVersion(), item.getCode());
+                boolean matches = Objects.equals(item.getExpiryManaged(), policy.getExpiryManaged())
+                        && Objects.equals(item.getExpiryCalculationMethod(), policy.getExpiryCalculationMethod())
+                        && Objects.equals(item.getExpiryDays(), policy.getExpiryDays());
+                version = matches ? effectiveVersion(policy.getPolicyVersion())
+                        : incrementVersion(effectiveVersion(policy.getPolicyVersion()), item.getCode());
+                if (!matches) {
+                    needsHistory.add(item.getId());
+                }
+            } else {
+                needsHistory.add(item.getId());
+            }
+            versions.put(item.getId(), version);
         }
-        for (Item item : missing) {
-            item.setExpiryPolicyVersion(latestVersions.getOrDefault(item.getId(), BASELINE_VERSION));
-        }
-        return true;
+        // Kiểm tra xong toàn tập mới sửa managed entity; ghi Item/history do caller gom cuối.
+        missing.forEach(item -> item.setExpiryPolicyVersion(versions.get(item.getId())));
+        return needsHistory;
     }
 
     /**
@@ -85,9 +123,12 @@ public class ItemExpiryPolicyService {
      * @return cần ghi history khi tạo mới hoặc cấu hình thực sự thay đổi
      */
     public boolean apply(Item item, ItemRequest request, boolean creating) {
+        if (!creating) {
+            validateEffective(item);
+        }
         if (!creating && request.getExpiryManaged() == null
                 && request.getExpiryCalculationMethod() == null && request.getExpiryDays() == null) {
-            item.setExpiryPolicyVersion(currentVersion(item));
+            item.setExpiryPolicyVersion(effectiveVersion(item.getExpiryPolicyVersion()));
             return false;
         }
         boolean managed = request.getExpiryManaged() == null
@@ -110,12 +151,8 @@ public class ItemExpiryPolicyService {
                 || !Objects.equals(item.getExpiryDays(), days);
         long nextVersion = BASELINE_VERSION;
         if (!creating) {
-            long version = currentVersion(item);
-            try {
-                nextVersion = changed ? Math.addExact(version, 1L) : version;
-            } catch (ArithmeticException exception) {
-                throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, item.getCode());
-            }
+            long version = effectiveVersion(item.getExpiryPolicyVersion());
+            nextVersion = changed ? incrementVersion(version, item.getCode()) : version;
         }
         item.setExpiryManaged(managed);
         item.setExpiryCalculationMethod(method);
@@ -124,17 +161,12 @@ public class ItemExpiryPolicyService {
         return creating || changed;
     }
 
-    /** Chặn caller nội bộ ép Long null hoặc phiên bản không hợp lệ; không đọc DB trong apply. */
-    private long currentVersion(Item item) {
-        Long version = item.getExpiryPolicyVersion();
-        return requireValidVersion(version == null ? BASELINE_VERSION : version, item);
-    }
-
-    private long requireValidVersion(Long version, Item item) {
-        if (version == null || version <= 0) {
-            throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, item.getCode());
+    private static long incrementVersion(long version, String code) {
+        try {
+            return Math.addExact(version, 1L);
+        } catch (ArithmeticException exception) {
+            throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, code);
         }
-        return version;
     }
 
     /**
@@ -146,11 +178,12 @@ public class ItemExpiryPolicyService {
 
     /** Tạo bản cấu hình bất biến trong bộ nhớ; import gom đủ rồi mới ghi cuối transaction. */
     public ItemExpiryPolicyHistory snapshot(RequestContext context, Item item, String source) {
+        validateEffective(item);
         return ItemExpiryPolicyHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .itemId(item.getId())
-                .policyVersion(item.getExpiryPolicyVersion())
+                .policyVersion(effectiveVersion(item.getExpiryPolicyVersion()))
                 .expiryManaged(item.getExpiryManaged())
                 .expiryCalculationMethod(item.getExpiryCalculationMethod())
                 .expiryDays(item.getExpiryDays())

@@ -11,6 +11,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,6 +109,7 @@ class ManualLotReceiptResolverTest {
 
         RequestContext context = RequestContext.of(1L, "tester");
         InvHeaderDTO header = InvHeaderDTO.builder().id(90L).transDate(transactionTime).build();
+        freezeLines(List.of(transaction), transactionTime);
         ReceiptBatch batch = resolver.prepare(context, header, List.of(transaction));
         clearInvocations(receiptRepo, locks);
         ManualLotReceiptResolver.ResolvedReceipt result = resolver.resolve(context, header, transaction, receipt, batch);
@@ -132,6 +134,7 @@ class ManualLotReceiptResolverTest {
         List<InvTransactionDTO> lines = List.of(80L, 81L).stream().<InvTransactionDTO>map(id -> InvTransactionDTO.builder()
                 .id(id).itemId(10L).siteId(20L).warehouseId(30L).useManualLot(true).selectedLotCatalogId(50L).build())
                 .toList();
+        freezeLines(lines, time);
         ReceiptBatch batch = resolver.prepare(context, header, lines);
         clearInvocations(receiptRepo, locks);
         for (InvTransactionDTO transaction : lines) {
@@ -177,6 +180,7 @@ class ManualLotReceiptResolverTest {
                 InvTransactionDTO.builder().id(1000L + id).itemId(10L).siteId(20L)
                         .warehouseId(30L).useManualLot(true).selectedLotCatalogId(50L + id % 2).build()).toList();
 
+        freezeLines(lines, time);
         ReceiptBatch batch = resolver.prepare(context, header, lines);
         verify(receiptRepo).findReceiptCatalogs(context, Set.of(50L, 51L));
         verifyNoMoreInteractions(receiptRepo);
@@ -211,6 +215,7 @@ class ManualLotReceiptResolverTest {
                 .useManualLot(true).selectedLotCatalogId(50L).build();
         InvTransactionDTO second = InvTransactionDTO.builder().id(81L).itemId(10L).siteId(20L).warehouseId(31L)
                 .useManualLot(true).selectedLotCatalogId(50L).build();
+        freezeLines(List.of(first, second), time);
         ReceiptBatch batch = resolver.prepare(context, header, List.of(first, second));
         resolver.resolve(context, header, first, baseLot().quantity(BigDecimal.ONE).available(BigDecimal.ONE).build(), batch);
         clearInvocations(receiptRepo, locks);
@@ -260,5 +265,13 @@ class ManualLotReceiptResolverTest {
                 .siteId(20L)
                 .warehouseId(30L)
                 .unit("EA");
+    }
+
+    private static void freezeLines(List<InvTransactionDTO> lines, Instant time) {
+        for (InvTransactionDTO line : lines) {
+            ReceiptExpiryPolicy.capture(line, null, ItemDTO.builder().id(line.getItemId())
+                    .expiryManaged(false).expiryPolicyVersion(1L).build(), time);
+            ReceiptExpiryPolicy.freeze(line);
+        }
     }
 }
