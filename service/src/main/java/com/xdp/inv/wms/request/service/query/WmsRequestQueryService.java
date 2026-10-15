@@ -58,10 +58,22 @@ public class WmsRequestQueryService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_blank_ref_type);
         }
         boolean allRefId = search.getRefIds() == null || search.getRefIds().isEmpty();
+        String type = null;
+        if (StringUtils.isNotBlank(search.getType())) {
+            ApplicationConstants.WmsRequestType requestType =
+                    ApplicationConstants.WmsRequestType.fromCode(search.getType().trim());
+            if (requestType == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
+                        search.getType());
+            }
+            type = requestType.getCode().toUpperCase();
+        }
         return requestHeaderRepo.searchByRef(
                         context.getCompanyId(),
                         search.getRefType().trim(),
                         allRefId, allRefId ? Set.of(-1L) : search.getRefIds(),
+                        type,
                         pageable)
                 .map(WmsRequestHeader::toDTO);
     }
