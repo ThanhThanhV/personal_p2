@@ -1626,6 +1626,12 @@ public class ApplicationConstants extends Constants {
                 "lot_master.validate.expiry.snapshot.missing"),
         lot_master_expiry_snapshot_invalid("7608", "lot_master.validate.expiry.snapshot.invalid",
                 "lot_master.validate.expiry.snapshot.invalid"),
+        lot_master_expiry_migration_busy("7609", "lot_master.validate.expiry.migration.busy",
+                "lot_master.validate.expiry.migration.busy"),
+        lot_master_expiry_migration_write_changed("7610", "lot_master.validate.expiry.migration.write.changed",
+                "lot_master.validate.expiry.migration.write.changed"),
+        lot_master_expiry_migration_schema_changed("7611", "lot_master.validate.expiry.migration.schema.changed",
+                "lot_master.validate.expiry.migration.schema.changed"),
 
         // Vong doi lo
         lot_master_protected_date_immutable("14510", "lot_master.validate.protected_date.immutable", "lot_master.validate.protected_date.immutable"),
