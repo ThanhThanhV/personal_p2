@@ -1494,6 +1494,7 @@ public class ApplicationConstants extends Constants {
         item_site_validate_not_enough_cost("5003", "item_site.validate.not_enough.cost", "item_site.validate.not_enough.cost"),
 
         // Item
+        // Item - Ma loi cu
         item_code_exists("4040", "item_code_exists", "item_code_exists"),
         item_code_required("4041", "item_code_required", "item_code_required"),
         item_name_required("4042", "item_name_required", "item_name_required"),
@@ -1501,6 +1502,8 @@ public class ApplicationConstants extends Constants {
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
         item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
         item_not_found_or_inactive("4046", "item_not_found_or_inactive", "item_not_found_or_inactive"),
+
+        // Item - Ma va truong bat buoc
         item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
         item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
         item_validate_required_name("6202", "item.validate.required.name", "item.validate.required.name"),
@@ -1516,6 +1519,8 @@ public class ApplicationConstants extends Constants {
         item_validate_required_account_id("6212", "item.validate.required.account_id", "item.validate.required.account_id"),
         item_validate_required_shelf_life("6213", "item.validate.required.shelf_life", "item.validate.required.shelf_life"),
         item_validate_required_attribute("6214", "item.validate.required.attribute", "item.validate.required.attribute"),
+
+        // Item - Du lieu khong ton tai
         item_validate_not_found("6300", "item.validate.not_found", "item.validate.not_found"),
         item_validate_not_found_detail("6300", "item.validate.not_found_detail", "item.validate.not_found_detail"),
         item_validate_not_found_group("6301", "item.validate.not_found.group", "item.validate.not_found.group"),
@@ -1526,32 +1531,41 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_pricing_method("6306", "item.validate.not_found.pricing_method", "item.validate.not_found.pricing_method"),
         item_validate_not_found_unit("6307", "item.validate.not_found.unit", "item.validate.not_found.unit"),
         item_validate_not_found_attribute("6308", "item.validate.not_found.attribute", "item.validate.not_found.attribute"),
-        item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
-        item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
+        item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
+
+        // Item - Trang thai, loai va ngung su dung
         item_validate_inactive("6403", "item.validate.inactive", "item.validate.inactive"),
-        item_validate_inactive_stock("6404", "item.validate.inactive.stock", "item.validate.inactive.stock"),
-        item_unit_inventory_usage("6405", "item.validate.unit.inventory_usage", "item.validate.unit.inventory_usage"),
-        item_unit_storage_usage("6406", "item.validate.unit.storage_usage", "item.validate.unit.storage_usage"),
-        item_unit_usage_batch_limit("6407", "item.validate.unit.usage_batch_limit", "item.validate.unit.usage_batch_limit"),
-        item_pricing_inventory_usage("6408", "item.validate.pricing_method.inventory_usage", "item.validate.pricing_method.inventory_usage"),
-        item_unit_po_usage("6409", "item.validate.unit.po_usage", "item.validate.unit.po_usage"),
-        item_unit_usage_check_failed("6410", "item.validate.unit.usage_check_failed", "item.validate.unit.usage_check_failed"),
-        item_mutation_blocked("6411", "item.validate.mutation.blocked", "item.validate.mutation.blocked"),
-        item_exchange_base_change_config_required("6412", "item_exchange.validate.base_change.config_required", "item_exchange.validate.base_change.config_required"),
         item_validate_non_inventory_type("6413", "item.validate.non_inventory_type", "item.validate.non_inventory_type"),
-        item_validate_usage_request_invalid("6414", "item.validate.usage.request.invalid", "item.validate.usage.request.invalid"),
-        item_validate_usage_query_failed("6415", "item.validate.usage.query.failed", "item.validate.usage.query.failed"),
+        item_validate_inactive_stock("6404", "item.validate.inactive.stock", "item.validate.inactive.stock"),
         item_validate_inactive_inventory_usage("6416", "item.validate.inactive.inventory_usage", "item.validate.inactive.inventory_usage"),
         item_validate_inactive_po_usage("6417", "item.validate.inactive.po_usage", "item.validate.inactive.po_usage"),
+
+        // Item - Doi ma, don vi va phuong phap tinh gia
+        item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
+        item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
+        item_unit_inventory_usage("6405", "item.validate.unit.inventory_usage", "item.validate.unit.inventory_usage"),
+        item_unit_storage_usage("6406", "item.validate.unit.storage_usage", "item.validate.unit.storage_usage"),
+        item_unit_po_usage("6409", "item.validate.unit.po_usage", "item.validate.unit.po_usage"),
+        item_unit_usage_batch_limit("6407", "item.validate.unit.usage_batch_limit", "item.validate.unit.usage_batch_limit"),
+        item_unit_usage_check_failed("6410", "item.validate.unit.usage_check_failed", "item.validate.unit.usage_check_failed"),
         item_validate_not_change_pricing_method("6402", "item.validate.not_change.pricing_method", "item.validate.not_change.pricing_method"),
+        item_pricing_inventory_usage("6408", "item.validate.pricing_method.inventory_usage", "item.validate.pricing_method.inventory_usage"),
+
+        // Item - Rang buoc cau hinh
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
+        item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
+
+        // Item - Kiem tra su dung va cap nhat
+        item_mutation_blocked("6411", "item.validate.mutation.blocked", "item.validate.mutation.blocked"),
+        item_validate_usage_request_invalid("6414", "item.validate.usage.request.invalid", "item.validate.usage.request.invalid"),
+        item_validate_usage_query_failed("6415", "item.validate.usage.query.failed", "item.validate.usage.query.failed"),
+
+        // Item - Khoa cap nhat
         item_validate_lock_timeout("6503", "item.validate.lock.timeout", "item.validate.lock.timeout"),
         item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
         item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
-        item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
-        item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Quy doi don vi hang hoa - Du lieu dau vao
         item_exchange_request_required("6507", "item_exchange.validate.request.required", "item_exchange.validate.request.required"),
@@ -1570,15 +1584,18 @@ public class ApplicationConstants extends Constants {
         item_exchange_item_config_missing("6517", "item_exchange.validate.item_config.missing", "item_exchange.validate.item_config.missing"),
         item_exchange_base_unit_missing("6518", "item_exchange.validate.base_unit.missing", "item_exchange.validate.base_unit.missing"),
         item_exchange_path_ambiguous("6519", "item_exchange.validate.path.ambiguous", "item_exchange.validate.path.ambiguous"),
+        item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.title", "item_exchange.validate.base_path.missing"),
         // Quy doi don vi hang hoa - Cap nhat cau hinh
+        item_exchange_base_change_config_required("6412", "item_exchange.validate.base_change.config_required", "item_exchange.validate.base_change.config_required"),
         item_exchange_item_immutable("6520", "item_exchange.validate.item.immutable", "item_exchange.validate.item.immutable"),
+        // Quy doi don vi hang hoa - So luong va ket qua
         item_exchange_whole_quantity_required("6522", "item_exchange.validate.whole_quantity.required", "item_exchange.validate.whole_quantity.required"),
         item_exchange_result_non_terminating("6523", "item_exchange.validate.result.non_terminating", "item_exchange.validate.result.non_terminating"),
         item_exchange_precision_exceeded("6524", "item_exchange.validate.precision.exceeded", "item_exchange.validate.precision.exceeded"),
+        item_exchange_serial_decimal_invalid("6527", "item_exchange.validate.serial_decimal.invalid", "item_exchange.validate.serial_decimal.invalid"),
+        // Quy doi don vi hang hoa - Phan trang lich su
         item_exchange_paging_invalid("6525", "item_exchange.validate.paging.invalid", "item_exchange.validate.paging.invalid"),
         item_exchange_sort_invalid("6526", "item_exchange.validate.sort.invalid", "item_exchange.validate.sort.invalid"),
-        item_exchange_serial_decimal_invalid("6527", "item_exchange.validate.serial_decimal.invalid", "item_exchange.validate.serial_decimal.invalid"),
-        item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.title", "item_exchange.validate.base_path.missing"),
 
         // Item Material
         item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),

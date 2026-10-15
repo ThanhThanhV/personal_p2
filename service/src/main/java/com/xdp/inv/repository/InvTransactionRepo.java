@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.PeriodicCostTransaction;
+import com.xdp.inv.dto.projection.ActualReceiptQtyProjection;
 import com.xdp.inv.dto.projection.InvReceiptDetailProjection;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
@@ -1569,5 +1570,53 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     );
 
     List<InvTransaction> findByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
+
+
+    @Query("""
+            SELECT t.id AS id, t.quantity AS quantity
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            WHERE t.companyId = :companyId
+              AND t.id IN :ids
+              AND h.status = 1
+              AND (h.canceled IS NULL OR h.canceled = FALSE)
+              AND h.status <> 4
+              AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
+              AND NOT EXISTS (
+                  SELECT 1 FROM InvHeader c
+                  WHERE c.companyId = h.companyId
+                    AND c.refType = 'DOCUMENT-CANCEL'
+                    AND c.refCode = h.code
+              )
+              AND (t.status IS NULL OR t.status = 1)
+            """)
+    List<ActualReceiptQtyProjection> findActualQuantitiesByInvTransactionIds(
+            @Param("companyId") Long companyId,
+            @Param("ids") Collection<Long> ids
+    );
+
+    @Query("""
+            SELECT t.refId AS id, SUM(t.quantity) AS quantity
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            WHERE t.companyId = :companyId
+              AND t.refId IN :grTransactionIds
+              AND h.status = 1
+              AND (h.canceled IS NULL OR h.canceled = FALSE)
+              AND h.status <> 4
+              AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
+              AND NOT EXISTS (
+                  SELECT 1 FROM InvHeader c
+                  WHERE c.companyId = h.companyId
+                    AND c.refType = 'DOCUMENT-CANCEL'
+                    AND c.refCode = h.code
+              )
+              AND (t.status IS NULL OR t.status = 1)
+            GROUP BY t.refId
+            """)
+    List<ActualReceiptQtyProjection> findActualQuantitiesByGrTransactionIds(
+            @Param("companyId") Long companyId,
+            @Param("grTransactionIds") Collection<Long> grTransactionIds
+    );
 
 }
