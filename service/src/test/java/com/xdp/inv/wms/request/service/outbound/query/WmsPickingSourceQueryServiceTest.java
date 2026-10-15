@@ -4,15 +4,16 @@ import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingAvailabilityService;
-import com.xdp.inv.wms.request.dto.WmsPickingReferenceLineDTO;
-import com.xdp.inv.wms.request.dto.WmsRequestLineRefDTO;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingStockService;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
+import com.xdp.inv.wms.request.dto.WmsPickingReferenceLineDTO;
 import com.xdp.inv.wms.request.mapper.WmsPickingReferenceMapper;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
@@ -22,17 +23,16 @@ import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
+import org.junit.jupiter.api.Test;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.Mock;
 import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,14 +65,16 @@ class WmsPickingSourceQueryServiceTest {
     @Mock
     private WmsPickingExecutionRepo pickingExecutionRepo;
 
+    @Mock
+    private ItemRepo itemRepo;
     private WmsPickingAvailabilityService availabilityService;
     private WmsPickingSourceQueryService queryService;
     private RequestContext context;
 
     @BeforeEach
     void setUp() {
-        availabilityService = new WmsPickingAvailabilityService(
-                itemLocationRepo, warehouseLocationRepo, lotMasterRepo, taskLineRepo, pickingExecutionRepo);
+        availabilityService = new WmsPickingAvailabilityService(new WmsPickingStockService(
+                itemLocationRepo, lotMasterRepo, warehouseLocationRepo, itemRepo, taskLineRepo, pickingExecutionRepo));
         queryService = new WmsPickingSourceQueryService(
                 requestHeaderRepo, requestLineRepo, allocationRepo, fulfillmentRepo,
                 availabilityService, new WmsPickingReferenceMapper());
@@ -80,7 +82,7 @@ class WmsPickingSourceQueryServiceTest {
     }
 
     @Test
-    void getLocationLinesExpandsNonLotItemPhysicalLocations() {
+    void getLocationLinesRejectsPhysicalStockWithoutLotRegardlessOfItemFlag() {
         Long headerId = 100L;
         Long lineId = 101L;
         Long itemId = 500L;
@@ -191,21 +193,11 @@ class WmsPickingSourceQueryServiceTest {
         List<WmsPickingReferenceLineDTO> result = queryService.getLocationLines(context, headerId);
 
         assertNotNull(result);
-        assertEquals(2, result.size());
-
-        WmsPickingReferenceLineDTO first = result.get(0);
-        assertEquals(locAId, first.getFromLocationId());
-        assertEquals("LOC-A", first.getFromLocationCode());
-        assertEquals(0, new BigDecimal("40").compareTo(first.getSuggestedQuantity()));
-
-        WmsPickingReferenceLineDTO second = result.get(1);
-        assertEquals(locBId, second.getFromLocationId());
-        assertEquals("LOC-B", second.getFromLocationCode());
-        assertEquals(0, new BigDecimal("60").compareTo(second.getSuggestedQuantity()));
+        assertEquals(0, result.size());
     }
 
     @Test
-    void getLocationLinesFallsBackToRequestLineWhenNoPhysicalLocationAvailable() {
+    void getLocationLinesDoesNotInventStockWhenNoEligibleLotExists() {
         Long headerId = 200L;
         Long lineId = 201L;
         Long itemId = 600L;
@@ -272,10 +264,6 @@ class WmsPickingSourceQueryServiceTest {
         List<WmsPickingReferenceLineDTO> result = queryService.getLocationLines(context, headerId);
 
         assertNotNull(result);
-        assertEquals(1, result.size());
-        WmsPickingReferenceLineDTO dto = result.get(0);
-        assertEquals(lineId, dto.getRequestLineId());
-        assertEquals(0, new BigDecimal("50").compareTo(dto.getSuggestedQuantity()));
-        assertEquals(0, BigDecimal.ZERO.compareTo(dto.getPhysicalAvailable()));
+        assertEquals(0, result.size());
     }
 }

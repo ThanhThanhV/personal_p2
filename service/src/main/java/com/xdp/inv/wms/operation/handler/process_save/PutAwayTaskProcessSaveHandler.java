@@ -9,9 +9,11 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayTaskService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -26,7 +28,10 @@ import java.util.stream.Stream;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHandler {
+
+    private final WmsPutAwayTaskService putAwayTaskService;
 
     @Autowired
     private InvHeaderRepo invHeaderRepo;
@@ -247,6 +252,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
          * GR/GI mới được thay đổi tồn chính thức trong item_warehouse; vì vậy không tạo
          * chứng từ TRN và không chạy TransferCalculationHandler tại đây.
          */
+        putAwayTaskService.validateRemainingStock(context, completedDetails);
         itemLocationCalculationProcessor.processTaskLocationStock(context, task, completedDetails);
         lotLocationBindingService.recordPutAwayBindings(context, completedDetails);
     }

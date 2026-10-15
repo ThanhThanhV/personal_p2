@@ -13,6 +13,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.models.PersistableEntity;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -1006,7 +1007,7 @@ public class WmsTransferRequestExecutionService {
 
     private void touch(
             RequestContext context,
-            com.xdp.lib.models.PersistableEntity<Long> entity
+            PersistableEntity<Long> entity
     ) {
         entity.setUpdateBy(context.getRequester());
         entity.setModifiedDate(context.getRequestTime() != null

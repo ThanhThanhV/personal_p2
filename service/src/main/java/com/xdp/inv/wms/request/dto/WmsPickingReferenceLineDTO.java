@@ -72,6 +72,8 @@ public class WmsPickingReferenceLineDTO {
     @Schema(description = "ID lô đang nằm tại vị trí nguồn", example = "40001")
     Long lotId;
 
+    String stockSource;
+
     @Schema(description = "Mã lô cần lấy", example = "LOT_001")
     String lotCode;
 

@@ -84,7 +84,10 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long lotId;
 
-    @Column(nullable = false)
+    /** Giu nguon cua ke hoach de dispatch/hoan hang dung so ton ban dau. */
+    @Column(length = 30)
+    String stockSource;
+
     Long sourceLocationId;
 
     /**
@@ -142,6 +145,7 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
                 .siteId(line.getSiteId())
                 .warehouseId(line.getWarehouseId())
                 .lotId(lotId)
+                .stockSource(line.getStockSource())
                 .sourceLocationId(sourceLocationId)
                 .targetLocationId(targetLocationId)
                 .quantity(quantity)
@@ -192,6 +196,7 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
                 .siteId(line.getSiteId())
                 .warehouseId(line.getWarehouseId())
                 .lotId(lotId)
+                .stockSource(line.getStockSource())
                 .sourceLocationId(sourceLocationId)
                 .targetLocationId(targetLocationId)
                 .quantity(quantity)

@@ -2,6 +2,7 @@ package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.service.LotExpiryValidationService;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
@@ -10,16 +11,19 @@ import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
-import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -27,6 +31,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -48,6 +53,9 @@ class PickingLocationMovementServiceTest {
     @Mock
     private ItemLocationCalculationProcessor processor;
 
+    @Mock
+    private LotExpiryValidationService expiryValidation;
+
     private PickingLocationMovementService service;
     private RequestContext context;
 
@@ -57,7 +65,8 @@ class PickingLocationMovementServiceTest {
                 executionRepo,
                 executionCodeRepo,
                 issueLinkRepo,
-                processor, Mockito.mock(LotExpiryValidationService.class));
+                processor,
+                expiryValidation);
         context = RequestContext.of(1L, "tester");
     }
 
@@ -204,6 +213,78 @@ class PickingLocationMovementServiceTest {
                 .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
                 .build();
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CONFIRM_ONLY", "MOVE_TO_STAGING"})
+    void officialRequestDispatchOnlyDecreasesPhysicalStockWhenStaged(String mode) {
+        WmsPickingExecution picked = execution(mode, null, mode.equals("MOVE_TO_STAGING") ? 20L : null);
+        picked.setStockSource(PickingStockSource.OFFICIAL_STOCK);
+        WmsPickingIssueLink link = WmsPickingIssueLink.builder().pickingExecutionId(picked.getId())
+                .invTransactionId(104L).quantity(new BigDecimal("4")).status(ApplicationConstants.STATUS_ACTIVE).build();
+        when(issueLinkRepo.streamAllByCompanyIdAndInvHeaderId(1L, 100L)).thenReturn(Stream.of(link));
+        when(executionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(picked.getId()))).thenReturn(Stream.of(picked));
+
+        service.dispatch(context, 100L, "GI-REQ-001");
+
+        verify(expiryValidation).requireUsable(context, Set.of(picked.getLotId()));
+        if (mode.equals("CONFIRM_ONLY")) Mockito.verifyNoInteractions(processor);
+        else {
+            @SuppressWarnings("unchecked") ArgumentCaptor<List<WmsTaskLine>> lines = ArgumentCaptor.forClass(List.class);
+            verify(processor).decreaseTaskLocationStock(ArgumentMatchers.eq(context), any(WmsTask.class), lines.capture());
+            assertEquals(20L, lines.getValue().getFirst().getFromLocationId());
+            assertEquals(new BigDecimal("4"), lines.getValue().getFirst().getExecutedQuantity());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsExpiredOfficialStockAtDispatchWithoutPhysicalMovement(boolean fromRequest) {
+        WmsPickingExecution picked = execution("CONFIRM_ONLY", null, null);
+        picked.setStockSource(PickingStockSource.OFFICIAL_STOCK);
+        when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(
+                anyLong(), anyLong(), anySet()))
+                .thenReturn(fromRequest ? Stream.empty() : Stream.of(picked));
+        if (fromRequest) {
+            WmsPickingIssueLink link = WmsPickingIssueLink.builder()
+                    .pickingExecutionId(picked.getId())
+                    .invTransactionId(104L)
+                    .quantity(new BigDecimal("4"))
+                    .status(ApplicationConstants.STATUS_ACTIVE)
+                    .build();
+            when(issueLinkRepo.streamAllByCompanyIdAndInvHeaderId(1L, 100L))
+                    .thenReturn(Stream.of(link));
+            when(executionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(picked.getId())))
+                    .thenReturn(Stream.of(picked));
+        }
+        Mockito.doThrow(new BusinessException(
+                        ApplicationConstants.ValidationCode.lot_master_expiry_expired, "LOT-8"))
+                .when(expiryValidation).requireUsable(context, Set.of(picked.getLotId()));
+
+        BusinessException failure = assertThrows(BusinessException.class,
+                () -> service.dispatch(context, 100L, "GI-001"));
+
+        assertEquals(ApplicationConstants.ValidationCode.lot_master_expiry_expired.getCode(), failure.getCode());
+        assertEquals(BigDecimal.ZERO, picked.getIssuedQuantity());
+        assertEquals(ApplicationConstants.WmsFulfillmentState.PICKED.name(), picked.getState());
+        Mockito.verifyNoInteractions(processor, executionCodeRepo);
+        verify(executionRepo, Mockito.never()).saveAll(any());
+    }
+
+    @Test
+    void officialStagingPutBackDoesNotCreateStockAtAnInventedSourceLocation() {
+        WmsPickingExecution picked = execution("MOVE_TO_STAGING", null, 20L);
+        picked.setStockSource(PickingStockSource.OFFICIAL_STOCK);
+        when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(anyLong(), anyLong(), anySet())).thenReturn(Stream.of(picked));
+
+        service.putBack(context, 100L, "GI-001");
+
+        @SuppressWarnings("unchecked") ArgumentCaptor<List<WmsTaskLine>> lines = ArgumentCaptor.forClass(List.class);
+        verify(processor).decreaseTaskLocationStock(ArgumentMatchers.eq(context), any(WmsTask.class), lines.capture());
+        assertEquals(20L, lines.getValue().getFirst().getFromLocationId());
+        Mockito.verify(processor, Mockito.never()).processTaskLocationStock(any(), any(), any());
+        assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), picked.getState());
+    }
+
 
     private WmsPickingExecutionCode executionCode() {
         return WmsPickingExecutionCode.builder()

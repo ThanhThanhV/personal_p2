@@ -2,9 +2,14 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.projection.PickingLocationStock;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
+import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
@@ -22,15 +27,19 @@ import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -132,7 +141,14 @@ public class ItemWarehouseAllocationService {
         Map<Long, WmsRequestHeader> requestHeaders = invHeader == null
                 ? Map.of()
                 : loadRequestGiHeaders(context, requestLines.values());
-        Map<PickingStockKey, BigDecimal> physicalStocks = loadPickingLocationStocks(context, executions.values());
+
+        List<PickingClaim> claims = transactions.stream()
+                .filter(transaction -> transaction.getPickingExecutionId() != null
+                        && executions.containsKey(transaction.getPickingExecutionId()))
+                .map(transaction -> new PickingClaim(
+                        executions.get(transaction.getPickingExecutionId()), transaction.getQuantity()))
+                .toList();
+        validatePickingStock(context, claims);
 
         transactions.forEach(transaction -> {
             WmsPickingExecution execution = transaction.getPickingExecutionId() != null
@@ -160,9 +176,6 @@ public class ItemWarehouseAllocationService {
                         requestLine,
                         requestHeaders.get(requestLine.getHeaderId())
                 );
-            }
-            if (execution != null) {
-                validatePickingLocationStock(physicalStocks, execution, transaction.getQuantity());
             }
             if (transaction instanceof InvTransactionDTO invTransaction) {
                 invTransaction.setPrdOrdId(requestLine.getPrdOrdId());
@@ -286,19 +299,64 @@ public class ItemWarehouseAllocationService {
         });
     }
 
-    private void validatePickingLocationStock(
-            Map<PickingStockKey, BigDecimal> stocks,
-            WmsPickingExecution execution,
-            BigDecimal requestedQuantity
-    ) {
-        Long physicalLocationId = physicalLocation(execution);
-        if (physicalLocationId == null || execution.getLotId() == null) {
-            throw new BusinessException(ValidationCode.item_location_validate_not_enough_on_hand);
+    /** Nap batch truoc tinh toan; nguon chinh thuc CONFIRM_ONLY khong doc/tru item_location. */
+    private void validatePickingStock(RequestContext context, List<PickingClaim> claims) {
+        if (claims.isEmpty()) {
+            return;
         }
-        BigDecimal onHand = stocks.get(PickingStockKey.of(execution));
-        if (onHand == null || onHand.compareTo(
-                MapUtils.safe(requestedQuantity).subtract(ApplicationConstants.EPSILON)) < 0) {
-            throw new BusinessException(ValidationCode.item_location_validate_not_enough_on_hand);
+        List<WmsPickingExecution> physical = claims.stream()
+                .map(PickingClaim::execution)
+                .filter(e -> !PickingStockSource.isOfficial(e.getStockSource())
+                        || ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                                .equals(e.getLocationMode()))
+                .toList();
+        Map<PickingStockKey, BigDecimal> remainingPhysical = loadPickingLocationStocks(context, physical);
+        Set<Long> officialLotIds = claims.stream().map(PickingClaim::execution)
+                .filter(e -> PickingStockSource.isOfficial(e.getStockSource()))
+                .map(WmsPickingExecution::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, LotMasterDTO> lots = officialLotIds.isEmpty()
+                ? Map.of()
+                : lotService.getLotMasterDTOByIds(context, officialLotIds);
+        Map<Long, BigDecimal> remainingLots = new HashMap<>();
+        lots.forEach((id, lot) -> remainingLots.put(id, MapUtils.safe(lot.getAvailable())));
+        for (PickingClaim claim : claims) {
+            WmsPickingExecution execution = claim.execution();
+            if (execution.getLotId() == null) {
+                throw new BusinessException(ValidationCode.lot_master_validate_not_found);
+            }
+            // Hai nguon cung lo phai dung chung so du; khong chi tru phan OFFICIAL_STOCK.
+            if (officialLotIds.contains(execution.getLotId())) {
+                LotMasterDTO lot = lots.get(execution.getLotId());
+                if (lot == null
+                        || !Objects.equals(lot.getItemId(), execution.getItemId())
+                        || !Objects.equals(lot.getSiteId(), execution.getSiteId())
+                        || !Objects.equals(lot.getWarehouseId(), execution.getWarehouseId())
+                        || !Objects.equals(lot.getLocationId(), execution.getInventoryLocationId())
+                        || !LotService.isNotExpired(lot.getExpiredDate(), context.getRequestTime() != null
+                                ? context.getRequestTime() : Instant.now())
+                        || remainingLots.getOrDefault(execution.getLotId(), BigDecimal.ZERO)
+                                .compareTo(MapUtils.safe(claim.quantity()).subtract(ApplicationConstants.EPSILON)) < 0) {
+                    throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
+                }
+                remainingLots.computeIfPresent(execution.getLotId(),
+                        (id, value) -> value.subtract(MapUtils.safe(claim.quantity())));
+            }
+            if (PickingStockSource.isOfficial(execution.getStockSource())
+                    && !ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                            .equals(execution.getLocationMode())) {
+                continue;
+            }
+
+            Long location = physicalLocation(execution);
+            PickingStockKey key = new PickingStockKey(
+                    execution.getSiteId(), execution.getWarehouseId(), location,
+                    execution.getItemId(), execution.getLotId());
+            BigDecimal available = remainingPhysical.getOrDefault(key, BigDecimal.ZERO);
+            if (location == null
+                    || available.compareTo(MapUtils.safe(claim.quantity()).subtract(ApplicationConstants.EPSILON)) < 0) {
+                throw new BusinessException(ValidationCode.item_location_validate_not_enough_on_hand);
+            }
+            remainingPhysical.put(key, available.subtract(MapUtils.safe(claim.quantity())));
         }
     }
 
@@ -309,7 +367,7 @@ public class ItemWarehouseAllocationService {
                 : execution.getSourceLocationId();
     }
 
-    /** Nạp projection trước vòng xử lý; deduplicate đủ khóa, query theo chunk thay vì theo dòng. */
+    /** Nap projection theo chunk truoc vong xu ly; gom du khoa de khong query theo tung dong. */
     private Map<PickingStockKey, BigDecimal> loadPickingLocationStocks(
             RequestContext context, Collection<WmsPickingExecution> executions) {
         List<PickingStockKey> keys = executions.stream().map(PickingStockKey::of)
@@ -318,6 +376,7 @@ public class ItemWarehouseAllocationService {
         Map<PickingStockKey, BigDecimal> result = new HashMap<>();
         for (int offset = 0; offset < keys.size(); offset += 500) {
             List<PickingStockKey> chunk = keys.subList(offset, Math.min(offset + 500, keys.size()));
+            Set<PickingStockKey> chunkKeys = Set.copyOf(chunk);
             Set<Long> sites = chunk.stream().map(PickingStockKey::siteId).collect(Collectors.toSet());
             Set<Long> warehouses = chunk.stream().map(PickingStockKey::warehouseId).collect(Collectors.toSet());
             Set<Long> locations = chunk.stream().map(PickingStockKey::locationId).collect(Collectors.toSet());
@@ -325,8 +384,12 @@ public class ItemWarehouseAllocationService {
             Set<Long> lots = chunk.stream().map(PickingStockKey::lotId).collect(Collectors.toSet());
             for (PickingLocationStock stock : itemLocationRepo.findPickingStocks(
                     context.getCompanyId(), sites, warehouses, locations, items, lots)) {
-                result.put(new PickingStockKey(stock.siteId(), stock.warehouseId(), stock.locationId(),
-                        stock.itemId(), stock.lotId()), MapUtils.safe(stock.onHand()));
+                PickingStockKey key = new PickingStockKey(stock.siteId(), stock.warehouseId(), stock.locationId(),
+                        stock.itemId(), stock.lotId());
+                // Cong cac row cung khoa; chi nhan khoa cua chunk de khong dem lai o chunk khac.
+                if (chunkKeys.contains(key)) {
+                    result.merge(key, MapUtils.safe(stock.onHand()), BigDecimal::add);
+                }
             }
         }
         return result;
@@ -711,14 +774,13 @@ public class ItemWarehouseAllocationService {
 
         List<WmsRequestFulfillment> links = new ArrayList<>();
         List<WmsPickingIssueLink> pickingLinks = new ArrayList<>();
+        List<PickingClaim> stockClaims = new ArrayList<>();
         List<ItemWarehouseAllocation> parents = new ArrayList<>();
         List<ItemWarehouseAllocation> children = new ArrayList<>();
         Set<Long> candidateLotIds = pickedExecutions.stream().map(WmsPickingExecution::getLotId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         LotExpiryValidationService.ExpiryBatch expiryBatch = requirePicking
                 ? expiryValidation.prepare(context, candidateLotIds) : null;
-        Map<PickingStockKey, BigDecimal> physicalStocks = loadPickingLocationStocks(context, pickedExecutions);
-        Map<PickingStockKey, BigDecimal> selectedQuantities = new HashMap<>();
 
         for (InvTransaction tran : data.transactions()) {
             if (alreadyClaimedTransactionIds.contains(tran.getId())) {
@@ -842,14 +904,10 @@ public class ItemWarehouseAllocationService {
                         ValidationCode.wms_fulfillment_validate_exceed_remaining
                 );
             }
-            selectedPicks.forEach(claim -> {
-                BigDecimal requested = selectedQuantities.merge(PickingStockKey.of(claim.execution()),
-                        claim.quantity(), BigDecimal::add);
-                validatePickingLocationStock(physicalStocks, claim.execution(), requested);
-            });
             expiryBatch.requireUsable(selectedPicks.stream()
                     .map(claim -> claim.execution().getLotId()).filter(Objects::nonNull)
                     .collect(Collectors.toSet()));
+            stockClaims.addAll(selectedPicks);
             selectedPicks.forEach(claim -> linkedByExecution.merge(
                     claim.execution().getId(),
                     claim.quantity(),
@@ -908,6 +966,7 @@ public class ItemWarehouseAllocationService {
             }
         }
 
+        validatePickingStock(context, stockClaims);
         itemWarehouseAllocationRepo.saveAll(parents);
         itemWarehouseAllocationRepo.saveAll(children);
         fulfillmentRepo.saveAll(links);

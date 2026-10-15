@@ -35,9 +35,8 @@ public class WmsTaskExecutionDTO {
     Long taskLineId;
 
     @Schema(
-            description = "Mã vị trí nguồn thực tế nhân viên quét khi thao tác",
-            example = "LOC-ZONE-A-RACK-01-BIN-03",
-            requiredMode = Schema.RequiredMode.REQUIRED
+            description = "Mã vị trí nguồn thực tế; được trống khi Picking nguồn OFFICIAL_STOCK cấp kho",
+            example = "LOC-ZONE-A-RACK-01-BIN-03"
     )
     String actualLocationCode;
 
