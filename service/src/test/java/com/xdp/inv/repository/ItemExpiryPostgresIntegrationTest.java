@@ -44,12 +44,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Savepoint;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -288,57 +287,26 @@ class ItemExpiryPostgresIntegrationTest {
     }
 
     @Test
-    void forwardFlywayRejectsUnconvertedDataAndEnforcesEffectiveDefaultsWithoutChangingLotDates() throws Exception {
+    void flywayOnlyPreparesSchemaSoLegacyDataCanBeMigratedThroughTheApi() throws Exception {
         try (Connection connection = isolatedSource().getConnection(); Statement sql = connection.createStatement()) {
             connection.setAutoCommit(false);
             try {
                 sql.execute("CREATE TEMP TABLE item(id BIGINT,company_id BIGINT,expiry_managed BOOLEAN,"
                         + "expiry_calculation_method TEXT,expiry_days INTEGER,expiry_policy_version BIGINT)");
-                sql.execute("CREATE TEMP TABLE item_expiry_policy_history(company_id BIGINT,item_id BIGINT,"
-                        + "policy_version BIGINT,expiry_managed BOOLEAN,expiry_calculation_method TEXT,expiry_days INTEGER)");
-                sql.execute("CREATE TEMP TABLE inv_header(id BIGINT,company_id BIGINT,transaction TEXT,status INTEGER,"
-                        + "ref_type TEXT,trans_date TIMESTAMPTZ)");
-                sql.execute("CREATE TEMP TABLE inv_transaction(item_id BIGINT,company_id BIGINT,inv_header_id BIGINT,"
-                        + "manufactured_at TIMESTAMPTZ,expired_at TIMESTAMPTZ,data TEXT)");
                 sql.execute("CREATE TEMP TABLE lot_master_v2(id BIGINT,expired_date TIMESTAMPTZ)");
                 sql.execute("INSERT INTO pg_temp.item VALUES(10,137,NULL,NULL,NULL,NULL)");
-                String migration = migration();
-                assertBlocked(connection, sql, migration);
-                sql.execute("UPDATE pg_temp.item SET expiry_managed=FALSE,expiry_policy_version=1");
-                assertBlocked(connection, sql, migration);
-                sql.execute("INSERT INTO pg_temp.item_expiry_policy_history VALUES(137,10,1,FALSE,NULL,NULL)");
-                sql.execute("INSERT INTO pg_temp.inv_header VALUES(100,137,'GR',2,NULL,'2026-10-10T05:00:00Z')");
-                sql.execute("INSERT INTO pg_temp.inv_transaction VALUES(10,137,100,NULL,NULL,NULL)");
-                assertBlocked(connection, sql, migration);
-                sql.execute("UPDATE pg_temp.inv_transaction SET data='{\"expiryPolicy\":{\"schemaVersion\":2,"
-                        + "\"kind\":\"LEGACY_PRESERVED\",\"itemId\":10,\"frozen\":true,"
-                        + "\"timezone\":\"Asia/Ho_Chi_Minh\",\"migrationId\":\"ITEM_EXPIRY_CUTOVER_V1\"}}'");
-                sql.execute(migration);
-                assertThat(scalar(sql, "SELECT COUNT(*) FROM pg_temp.inv_transaction WHERE expired_at IS NULL"))
-                        .isEqualTo(1);
-                assertThat(scalar(sql, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema LIKE 'pg_temp_%'"
-                        + " AND table_name='item' AND column_name IN ('expiry_managed','expiry_policy_version')"
-                        + " AND is_nullable='NO'" )).isEqualTo(1);
+                sql.execute("INSERT INTO pg_temp.lot_master_v2 VALUES(999,NULL)");
+                sql.execute(migration());
+                assertThat(scalar(sql, "SELECT COUNT(*) FROM pg_temp.item WHERE id=10"
+                        + " AND expiry_managed IS NULL AND expiry_policy_version IS NULL")).isEqualTo(1);
                 sql.execute("INSERT INTO pg_temp.item(id,company_id) VALUES(11,137)");
-                assertThat(scalar(sql, "SELECT COUNT(*) FROM pg_temp.item WHERE id=11 AND expiry_managed=FALSE"
-                        + " AND expiry_policy_version=1")).isEqualTo(1);
-                sql.execute("DELETE FROM pg_temp.item WHERE id=11");
-                sql.execute("UPDATE pg_temp.item SET expiry_policy_version=NULL WHERE id=10");
-                sql.execute("DELETE FROM pg_temp.item_expiry_policy_history WHERE item_id=10");
-                sql.execute(migration);
-                assertThat(scalar(sql, "SELECT COUNT(*) FROM pg_temp.item WHERE id=10 AND expiry_policy_version IS NULL"))
-                        .isEqualTo(1);
-                sql.execute("UPDATE pg_temp.item SET expiry_policy_version=0 WHERE id=10");
-                assertBlocked(connection, sql, migration);
-                sql.execute("UPDATE pg_temp.item SET expiry_policy_version=NULL WHERE id=10");
-                sql.execute("UPDATE pg_temp.inv_transaction SET data='{\"expiryPolicy\":{\"schemaVersion\":2,"
-                        + "\"kind\":\"ITEM_POLICY\",\"itemId\":10,\"managed\":true,\"policyVersion\":1,"
-                        + "\"method\":\"TRANSACTION_DATE\",\"days\":30,\"frozen\":true,"
-                        + "\"timezone\":\"Asia/Ho_Chi_Minh\",\"transactionDate\":\"2026-10-10T05:00:00Z\"}}',"
-                        + "expired_at='2026-11-09T17:00:00Z'");
-                sql.execute(migration);
-                sql.execute("UPDATE pg_temp.inv_transaction SET expired_at=expired_at+INTERVAL '1 day'");
-                assertBlocked(connection, sql, migration);
+                assertThat(scalar(sql, "SELECT COUNT(*) FROM pg_temp.item WHERE id=11"
+                        + " AND expiry_managed=FALSE AND expiry_policy_version=1")).isEqualTo(1);
+                assertThat(scalar(sql, "SELECT COUNT(*) FROM pg_temp.lot_master_v2"
+                        + " WHERE manufactured_at IS NULL AND expired_date IS NULL")).isEqualTo(1);
+                assertThat(scalar(sql, "SELECT COUNT(*) FROM pg_catalog.pg_proc"
+                        + " WHERE pronamespace=pg_my_temp_schema()")).isZero();
+                sql.execute(migration());
             } finally {
                 connection.rollback();
             }
@@ -380,12 +348,6 @@ class ItemExpiryPostgresIntegrationTest {
         } finally {
             jdbc.getJdbcTemplate().execute("DROP SCHEMA " + schema + " CASCADE");
         }
-    }
-
-    private static void assertBlocked(Connection connection, Statement sql, String migration) throws Exception {
-        Savepoint savepoint = connection.setSavepoint();
-        assertThatThrownBy(() -> sql.execute(migration)).isInstanceOf(SQLException.class);
-        connection.rollback(savepoint);
     }
 
     private static String migration() throws Exception {

@@ -1,4 +1,13 @@
 # 📚 TÀI LIỆU KỸ THUẬT & KIỂM THỬ THUỘC GÓI MIGRATION (`com.xdp.inv.migrate`)
+
+> Cập nhật 2026-10-15: các bảng làm việc của package migrate dùng hậu tố
+> `_migrate`. Sáu bảng chuẩn vẫn là `item_site`, `item_site_history`,
+> `item_warehouse`, `item_warehouse_history`, `lot_master`, `lot_history`.
+> Flyway `V20261015_01__rename_inventory_work_tables_to_migrate.sql` đổi tên
+> bảng `_v2` đã có và giữ dữ liệu; nếu cả hai tên cùng tồn tại thì chặn để đối soát.
+> URL `/wac/merge-v2`, tên class/DTO và key JSON có V2 được giữ tương thích;
+> các SQL chỉ dùng bảng `_migrate`. `targetTable` là nhãn cũ không chọn bảng;
+> chỉ `useProd=true` mới chọn bảng gốc trong WAC, merge mặc định `check=true`.
 > **Dành cho Developer & Tester | Dịch vụ `scm-inv-service` (ERP SCM)**
 
 > Quy chuẩn package, DTO và tên method được mô tả tại
@@ -174,7 +183,7 @@ sequenceDiagram
 | 12 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
 | 13 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
 | 14 | `POST` | `/migrate-data/gi/adjust` | Điều chỉnh phiếu GI | Sửa lượng/giá/lô hoặc xóa dòng phiếu xuất GI | ✅ |
-| 15 | `POST` | `/migrate-data/wac/merge-v2` | Merge snapshot tồn kho V2 | Upsert V2 sang bảng gốc và xóa dữ liệu V1 không còn trong V2 theo các cặp được chọn | ✅ |
+| 15 | `POST` | `/migrate-data/wac/merge-v2` | Merge snapshot tồn kho migrate | Upsert V2 sang bảng gốc và xóa dữ liệu V1 không còn trong V2 theo các cặp được chọn | ✅ |
 
 > Chi tiết thứ tự chạy V2 → đồng bộ GI → kiểm tra báo cáo, payload nhiều cặp
 > item/site, checklist đối soát và lưu ý UTF-8 được mô tả tại
@@ -325,10 +334,10 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
    - Chứa 13 REST Endpoints. Hỗ trợ chạy riêng lẻ Nhập GR (`POST /gr/recalculate-wac`), Xuất GI (`POST /gi/recalculate-cost`), hoặc Tổng hợp All-in-One (`POST /wac/recalculate-all`). Kiểm tra Secret Key và điều phối Async Executor.
 2. `WacMigrationService.java`:
    - Dịch vụ độc lập hỗ trợ 3 phương thức chạy riêng biệt:
-     + `recalculateGr(...)`: Quét & tính toán lại giá vốn WAC cho tất cả loại phiếu Nhập GR (kể cả chứng từ hủy `DOCUMENT-CANCEL`), reset giá về 0 khi hết tồn kho, dọn dẹp lịch sử rác. Mặc định chạy vào bảng `item_site_v2` & `item_site_history_v2`. Truyền `"useProd": true` để ghi vào bảng gốc.
+     + `recalculateGr(...)`: Quét & tính toán lại giá vốn WAC cho tất cả loại phiếu Nhập GR (kể cả chứng từ hủy `DOCUMENT-CANCEL`), reset giá về 0 khi hết tồn kho, dọn dẹp lịch sử rác. Mặc định chạy vào bảng `item_site_migrate` & `item_site_history_migrate`. Truyền `"useProd": true` để ghi vào bảng gốc.
      + `recalculateGiCost(...)`: Đồng bộ đơn giá xuất vốn WAC mới nhất cho tất cả loại phiếu Xuất GI đã duyệt (`status = 1`) và chờ duyệt (`status = 2`), cập nhật `lot_transaction.unit_cost`, nhân ra `total_amount` trên `inv_transaction`, và tổng hợp lên `inv_header.total_amount`.
      + `recalculateAll(...)`: Chạy tổng hợp tuần tự cả 2 bước Nhập GR và Xuất GI.
-   - **Tự động kiểm tra bảng V2**: Kiểm tra sự tồn tại của bảng trước khi thực thi. Nếu chưa tạo bảng `v2`, API trả về mã lỗi `TABLE_NOT_FOUND` kèm câu lệnh SQL khởi tạo bảng.
+   - **Tự động kiểm tra bảng *_migrate**: Kiểm tra sự tồn tại của bảng trước khi thực thi. Nếu chưa tạo bảng `v2`, API trả về mã lỗi `TABLE_NOT_FOUND` kèm câu lệnh SQL khởi tạo bảng.
    - Cập nhật tồn khả dụng lũy kế, `old_data` (trạng thái trước) và `transaction_ids` (mảng ID giao dịch) cho bản ghi lịch sử `item_site_history`, bảo tồn 100% thuộc tính audit.
 3. `GrMigrationService.java`:
    - Facade chung của toàn bộ GR, bao gồm GR nội bộ và GR-PO: `check`, `sync`,
@@ -367,14 +376,25 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 Để chạy thử nghiệm các API tính lại WAC mà không ảnh hưởng tới bảng sản xuất gốc, thực thi các câu lệnh DDL sau:
 
 ```sql
--- 1. Tạo bảng v2 không có dữ liệu (Bao gồm chỉ mục & ràng buộc)
-CREATE TABLE scm_inv_service.item_site_v2 (LIKE scm_inv_service.item_site INCLUDING ALL);
-CREATE TABLE scm_inv_service.item_site_history_v2 (LIKE scm_inv_service.item_site_history INCLUDING ALL);
+-- 1. Tạo bảng *_migrate không có dữ liệu (Bao gồm chỉ mục & ràng buộc)
+CREATE TABLE scm_inv_service.item_site_migrate (LIKE scm_inv_service.item_site INCLUDING ALL);
+CREATE TABLE scm_inv_service.item_site_history_migrate (LIKE scm_inv_service.item_site_history INCLUDING ALL);
 
--- 2. (Tùy chọn) Copy dữ liệu hiện tại sang bảng v2 để bắt đầu chạy kiểm tra
-INSERT INTO scm_inv_service.item_site_v2 SELECT * FROM scm_inv_service.item_site;
-INSERT INTO scm_inv_service.item_site_history_v2 SELECT * FROM scm_inv_service.item_site_history;
+-- 2. (Tùy chọn) Copy dữ liệu hiện tại sang bảng *_migrate để bắt đầu chạy kiểm tra
+INSERT INTO scm_inv_service.item_site_migrate SELECT * FROM scm_inv_service.item_site;
+INSERT INTO scm_inv_service.item_site_history_migrate SELECT * FROM scm_inv_service.item_site_history;
 ```
 
 ---
 *Tài liệu được chuẩn hóa tự động & đồng bộ 100% với mã nguồn `scm-inv-service`.*
+
+## Migrate dữ liệu Item/lô/HSD
+
+Đã có API `POST /migrate-data/item-expiry/sync` trong package migrate, mặc định
+`check=true`, chạy theo batch/checkpoint. Hướng dẫn đầy đủ, payload và demo nằm
+trong [ITEM_EXPIRY_MIGRATION.md](./ITEM_EXPIRY_MIGRATION.md). Không chạy SQL backfill
+thủ công; DDL và đổi tên bảng `_v2` → `_migrate` vẫn giữ tại Flyway SQL.
+
+Schema HSD: `POST /migrate-data/item-expiry/schema`, mặc định chỉ check.
+Có thể bổ sung schema thiếu theo allowlist; `/sync` kiểm tra schema trước dữ liệu.
+Payload, khóa/rollback và demo các bảng: [ITEM_EXPIRY_MIGRATION.md](./ITEM_EXPIRY_MIGRATION.md).

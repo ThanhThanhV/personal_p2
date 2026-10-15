@@ -1,8 +1,6 @@
 package com.xdp.inv.migrate.controller;
 
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
-
-import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.inventory.InventoryV2MergeService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -26,7 +24,7 @@ import java.util.Set;
 @RequestMapping("/migrate-data")
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Tag(name = "Inventory V2 Migration")
+@Tag(name = "Inventory Migration")
 public class InventoryV2MigrationController {
 
     private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
@@ -34,9 +32,9 @@ public class InventoryV2MigrationController {
     final InventoryV2MergeService inventoryV2MergeService;
     @PostMapping("/wac/merge-v2")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho V2 sang bảng gốc",
-            description = "Upsert toàn bộ bản ghi V2 theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
-                    + "không còn trong V2. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
+    @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho *_migrate sang bảng gốc",
+            description = "Upsert toàn bộ bản ghi *_migrate theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
+                    + "không còn trong nguồn migrate. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
                     + "tất cả cặp được chọn được ghi trong cùng một transaction.")
     public ResponseEntity<?> merge(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

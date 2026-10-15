@@ -1,5 +1,14 @@
 # WAC Migration
 
+> Cập nhật 2026-10-15: các bảng làm việc của package migrate dùng hậu tố
+> `_migrate`. Sáu bảng chuẩn vẫn là `item_site`, `item_site_history`,
+> `item_warehouse`, `item_warehouse_history`, `lot_master`, `lot_history`.
+> Flyway `V20261015_01__rename_inventory_work_tables_to_migrate.sql` đổi tên
+> bảng `_v2` đã có và giữ dữ liệu; nếu cả hai tên cùng tồn tại thì chặn để đối soát.
+> URL `/wac/merge-v2`, tên class/DTO và key JSON có V2 được giữ tương thích;
+> các SQL chỉ dùng bảng `_migrate`. `targetTable` là nhãn cũ không chọn bảng;
+> chỉ `useProd=true` mới chọn bảng gốc trong WAC, merge mặc định `check=true`.
+
 Tài liệu này mô tả luồng tính lại giá vốn bình quân di động (Weighted Average Cost - WAC)
 trong `WacMigrationService`.
 
@@ -12,8 +21,8 @@ Luồng xử lý dữ liệu theo `company_id`, `item_id` và phạm vi `site_id
 - `item_site`, `item_site_history`: tồn và lịch sử WAC tại site.
 - `lot_transaction`: giá xuất theo lô; chỉ cập nhật dòng có `status = 5`.
 
-Mặc định API làm việc với `item_site_v2` và `item_site_history_v2`. Chỉ sử dụng
-`useProd = true` sau khi đã chạy và đối soát thành công trên V2.
+Mặc định API làm việc với `item_site_migrate` và `item_site_history_migrate`. Chỉ sử dụng
+`useProd = true` sau khi đã chạy và đối soát thành công trên migrate.
 
 ## 2. Phạm vi tính giá theo cấu hình
 
@@ -176,7 +185,7 @@ so chuỗi thập phân tuyệt đối.
 
 Nếu header thiếu dữ liệu mới fallback về history/transaction cũ.
 
-Riêng `item_site_history_v2`, dữ liệu rebuild/migration luôn ghi `create_by = 'system'` và
+Riêng `item_site_history_migrate`, dữ liệu rebuild/migration luôn ghi `create_by = 'system'` và
 `update_by = 'system'` để phân biệt rõ dữ liệu kiểm thử được hệ thống tái tạo.
 
 Mọi bảng được migration cập nhật đều sử dụng:
@@ -231,7 +240,7 @@ Chạy riêng bước 1 chưa đủ để thay đổi số tiền nhập/xuất 
 
 | Bước | API | Dữ liệu được cập nhật | Ảnh hưởng tới báo cáo |
 | --- | --- | --- | --- |
-| 1 | `POST /migrate-data/wac/recalculate-history` | `item_site[_v2]`, `item_site_history[_v2]` | Sửa lịch sử tồn và WAC; chưa sửa số tiền trên chứng từ GI |
+| 1 | `POST /migrate-data/wac/recalculate-history` | `item_site[_migrate]`, `item_site_history[_migrate]` | Sửa lịch sử tồn và WAC; chưa sửa số tiền trên chứng từ GI |
 | 2 | `POST /migrate-data/gi/recalculate-cost` | Giá vốn GI, `lot_transaction`, `inv_transaction`, accounting liên quan và tổng `inv_header.total_amount` theo phạm vi API | Báo cáo nhận giá trị xuất mới sau khi dữ liệu nguồn đã được đồng bộ |
 
 `inventory-report-by-site` tính số tiền nhập/xuất từ dữ liệu chứng từ. Vì vậy, sau khi
@@ -262,7 +271,7 @@ API luôn ép `check = true`, chỉ đọc và không cập nhật DB. Có thể
     { "itemId": 1753518093597543, "siteId": 656148975712000 }
   ],
   "useProd": false,
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "differenceTolerance": 0.000001,
   "maxDifferenceDetails": 100
 }
@@ -285,7 +294,7 @@ với API check này. Không dùng `recalculate-history` với `check = false` c
 
 ### 10.2. Payload mẫu cho nhiều cặp item/site
 
-Chạy dry-run trên V2 trước:
+Chạy dry-run trên migrate trước:
 
 ```http
 POST /migrate-data/wac/recalculate-history
@@ -304,7 +313,7 @@ Content-Type: application/json
   ],
   "check": true,
   "useProd": false,
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "rebuildFromHeader": false
 }
 ```
@@ -314,7 +323,7 @@ Thứ tự thực hiện:
 1. Gọi `recalculate-history` với `check = true`.
 2. Xử lý lỗi âm tồn, thiếu `item_exchange`, sai đơn vị hoặc lịch sử hủy chưa ghép được.
 3. Gọi lại với `check = false` để ghi vào V2.
-4. Đối soát `item_site_v2` và `item_site_history_v2`.
+4. Đối soát `item_site_migrate` và `item_site_history_migrate`.
 5. Gọi `/migrate-data/gi/recalculate-cost` với cùng `targets`, `check = false`,
    `useProd = false`, `targetTable = "v2"`.
 6. Gọi lại `/report/inventory-report-by-site` để kiểm tra số lượng và giá trị.
