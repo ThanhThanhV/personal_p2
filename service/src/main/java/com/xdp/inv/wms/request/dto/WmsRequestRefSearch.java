@@ -21,4 +21,8 @@ public class WmsRequestRefSearch {
 
     @Schema(description = "Danh sách ID chứng từ nguồn; bỏ trống để lấy tất cả của loại chứng từ")
     Set<Long> refIds;
+
+    @Schema(description = "Loại yêu cầu kho; bỏ trống để lấy tất cả (REQ-GR: nhập kho, REQ-GI: xuất kho)",
+            example = "REQ-GI")
+    String type;
 }
