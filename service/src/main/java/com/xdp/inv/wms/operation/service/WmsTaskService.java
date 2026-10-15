@@ -1,17 +1,19 @@
 package com.xdp.inv.wms.operation.service;
 
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.dto.*;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -40,18 +42,15 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -94,10 +93,6 @@ public class WmsTaskService {
     private final WarehouseRepo warehouseRepo;
     private final WarehouseLocationRepo warehouseLocationRepo;
     private final SiteRepo siteRepo;
-    private final ItemClient itemClient;
-    private final SiteClient siteClient;
-    private final WarehouseClient warehouseClient;
-    private final WarehouseLocationClient warehouseLocationClient;
     private final WmsConfigService wmsConfigService;
     private final WmsGiExecutionPolicyService giExecutionPolicyService;
     private final WmsTaskWorkflowService wmsTaskTransitionService;
@@ -159,7 +154,7 @@ public class WmsTaskService {
         List<WmsTaskLine> details = new ArrayList<>();
         for (WmsTaskLineDTO dto : detailDTOs) {
             ItemDTO item = refs.items().get(dto.getItemCode());
-            LotMaster lot = refs.lots().get(dto.getLotCode());
+            LotMaster lot = resolveTaskLot(dto, refs);
             WarehouseLocation fromLoc = refs.locations().get(dto.getFromLocationCode());
             WarehouseLocation toLoc = refs.locations().get(dto.getToLocationCode());
             Warehouse warehouse = refs.warehouses().get(dto.getWarehouseCode());
@@ -182,6 +177,7 @@ public class WmsTaskService {
             details.add(detail);
         }
 
+        validatePickingPlan(context, savedTask.getTaskType(), details);
         List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
         pickingFulfillmentService.synchronize(context, savedTask, savedDetails);
         headerDTO.setId(savedTask.getId());
@@ -260,7 +256,7 @@ public class WmsTaskService {
             for (WmsTaskLineDTO dto : detailDTOs) {
                 WmsTaskLine dtl = dto.getId() != null ? existingMap.get(dto.getId()) : null;
                 ItemDTO item = refs.items().get(dto.getItemCode());
-                LotMaster lot = refs.lots().get(dto.getLotCode());
+                LotMaster lot = resolveTaskLot(dto, refs);
                 WarehouseLocation fromLoc = refs.locations().get(dto.getFromLocationCode());
                 WarehouseLocation toLoc = refs.locations().get(dto.getToLocationCode());
                 Warehouse warehouse = refs.warehouses().get(dto.getWarehouseCode());
@@ -301,12 +297,18 @@ public class WmsTaskService {
                 dtl.normalizeReferenceType(savedTask.getTaskType());
                 toSave.add(dtl);
             }
+            List<WmsTaskLine> effectiveLines = new ArrayList<>(existingDetails);
+            toSave.stream().filter(line -> line.getId() == null)
+                    .forEach(effectiveLines::add);
+            validatePickingPlan(context, savedTask.getTaskType(), effectiveLines);
             List<WmsTaskLine> savedLines = taskLineRepo.saveAll(toSave);
             pickingFulfillmentService.synchronize(context, savedTask, savedLines);
         } else {
-            itemService.validateActiveItems(context, taskLineRepo.findByCompanyIdAndTaskId(
-                            context.getCompanyId(), savedTask.getId()).stream()
+            List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(
+                    context.getCompanyId(), savedTask.getId());
+            itemService.validateActiveItems(context, existingDetails.stream()
                     .map(WmsTaskLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
+            validatePickingPlan(context, savedTask.getTaskType(), existingDetails);
         }
 
         headerDTO.setId(savedTask.getId());
@@ -366,6 +368,7 @@ public class WmsTaskService {
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
         putAwayLotService.ensureFromSource(context, task, details);
         validatePersistedPickingSources(context, task, details);
+        validatePickingPlan(context, task.getTaskType(), details);
         // Gửi workflow không được ghi nhận execution hay di chuyển tồn vật lý.
         // Tác nghiệp chỉ bắt đầu sau callback APPROVED của workflow lib.
         WmsTask startedTask = wmsTaskTransitionService.startTask(context, id);
@@ -455,8 +458,8 @@ public class WmsTaskService {
      *
      * <p>PUT_AWAY cần vị trí đích; PICKING cần lot và vị trí nguồn. Khi dữ liệu kế hoạch
      * đã đầy đủ, callback workflow chính là xác nhận thực thi và đi qua cùng pipeline
-     * {@code executeTaskLocked}. Task dành cho Mobile/PDA còn thiếu dữ liệu quét chỉ chuyển
-     * sang APPROVED/IN_PROGRESS để chờ API execute; không tự thực hiện một phần kế hoạch.</p>
+     * {@code executeTaskLocked}. PICKING thieu lo/vi tri nguon phai bi tu choi truoc khi
+     * chuyen trang thai; PUT_AWAY thieu vi tri dich van cho phan bo.</p>
      */
     private WmsTask approveAndAutoExecutePlannedTask(RequestContext context, Long id) {
         WmsTask currentTask = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
@@ -472,6 +475,7 @@ public class WmsTaskService {
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
         putAwayLotService.ensureFromSource(context, currentTask, currentLines);
         validatePersistedPickingSources(context, currentTask, currentLines);
+        validatePickingPlan(context, currentTask.getTaskType(), currentLines);
 
         WmsTask approvedTask = wmsTaskTransitionService.approve(context, id);
         if (ApplicationConstants.WmsTaskType.PICKING.getCode()
@@ -532,13 +536,6 @@ public class WmsTaskService {
         if (remainingLines.isEmpty()) {
             return approvedTask;
         }
-        // A Mobile/PDA task may intentionally defer the physical lot/location scan until the
-        // explicit execute API. Web-planned tasks have both values persisted before submission.
-        if (remainingLines.stream().anyMatch(line ->
-                line.getFromLocationId() == null || line.getLotId() == null)) {
-            return approvedTask;
-        }
-
         Map<Long, LotMaster> lotById = loadPickingLots(context, remainingLines);
         Map<Long, WarehouseLocation> locationById = loadPickingLocations(
                 context, remainingLines);
@@ -564,6 +561,82 @@ public class WmsTaskService {
                         lotIds
                 ).stream()
                 .collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+    }
+
+    /** REQ-GI chi giu bucket ton; Picking phai xac dinh lo va nguon thuc lay. */
+    private void validatePickingPlan(
+            RequestContext context,
+            String taskType,
+            List<WmsTaskLine> lines
+    ) {
+        if (!ApplicationConstants.WmsTaskType.PICKING.getCode().equals(taskType)) {
+            return;
+        }
+        List<WmsTaskLine> activeLines = lines.stream()
+                .filter(line -> !ApplicationConstants.WmsTaskState.CANCELLED.getCode()
+                        .equals(line.getState()))
+                .toList();
+        for (WmsTaskLine line : activeLines) {
+            if (line.getLotId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+            }
+            if (line.getFromLocationId() == null
+                    && !PickingStockSource.isOfficial(line.getStockSource())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id,
+                        line.getId());
+            }
+        }
+        if (activeLines.isEmpty()) {
+            return;
+        }
+        Map<Long, LotMaster> lots = loadPickingLots(context, activeLines);
+        Map<Long, WarehouseLocation> locations = loadPickingLocations(context, activeLines);
+        for (WmsTaskLine line : activeLines) {
+            LotMaster lot = lots.get(line.getLotId());
+            if (lot == null || !Objects.equals(ApplicationConstants.STATUS_ACTIVE, lot.getStatus())
+                    || StringUtils.isBlank(lot.getCode())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+            }
+            if (!LotService.isNotExpired(lot.getExpiredDate(), context.getRequestTime() != null
+                    ? context.getRequestTime() : Instant.now())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+            }
+            if (!Objects.equals(lot.getItemId(), line.getItemId())
+                    || !Objects.equals(lot.getSiteId(), line.getSiteId())
+                    || !Objects.equals(lot.getWarehouseId(), line.getWarehouseId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+                        line.getId());
+            }
+            if (PickingStockSource.isOfficial(line.getStockSource())) {
+                if (!Objects.equals(lot.getLocationId(), line.getInventoryLocationId())
+                        || !Objects.equals(lot.getLocationId(), line.getFromLocationId())
+                        || line.getRequestAllocationId() == null || line.getInventoryStockId() == null) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+                            line.getId());
+                }
+                if (line.getFromLocationId() == null) {
+                    continue;
+                }
+            }
+            // Vi tri vat ly sau Put-away co the khac vi tri ton chinh thuc cua LotMaster.
+            WarehouseLocation location = locations.get(line.getFromLocationId());
+            if (location == null || StringUtils.isBlank(location.getCode())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
+            }
+            if (!Objects.equals(location.getWarehouseId(), line.getWarehouseId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
+            }
+            if (!Boolean.TRUE.equals(location.getIsLeaf())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+            }
+        }
     }
 
     private Map<Long, WarehouseLocation> loadPickingLocations(
@@ -714,6 +787,7 @@ public class WmsTaskService {
         List<WmsTaskLine> lines = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), taskId);
         Set<String> lockKeys = new LinkedHashSet<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsTask(context.getCompanyId(), taskId));
+        addPickingPoolLockKeys(lockKeys, context.getCompanyId(), lines);
         lines.stream()
                 .filter(line -> line.getRefId() != null && line.getRefType() != null)
                 .map(line -> RedisLockService.LockKeyBuilder.wmsSourceLine(
@@ -730,6 +804,53 @@ public class WmsTaskService {
                 ))
                 .forEach(lockKeys::add);
         return new ArrayList<>(lockKeys);
+    }
+
+    /** Khoa chung ton chua co vi tri cho lap ke hoach, Picking va Put-away. */
+    private void addPickingPoolLockKeys(
+            Set<String> lockKeys,
+            Long companyId,
+            List<WmsTaskLine> lines
+    ) {
+        lines.forEach(line -> {
+            addPickingPoolLockKey(
+                    lockKeys, companyId, line.getSiteId(), line.getWarehouseId(), line.getItemId()
+            );
+            Long inventoryLocationId = ApplicationConstants.WmsRefType.GR.getCode().equals(line.getRefType())
+                    ? line.getFromLocationId() : line.getInventoryLocationId();
+            addOfficialStockLockKey(lockKeys, companyId, line.getSiteId(), line.getWarehouseId(),
+                    line.getItemId(), inventoryLocationId);
+        });
+    }
+
+    private void addPickingPoolLockKey(
+            Set<String> lockKeys,
+            Long companyId,
+            Long siteId,
+            Long warehouseId,
+            Long itemId
+    ) {
+        if (siteId != null && warehouseId != null && itemId != null) {
+            lockKeys.add(RedisLockService.LockKeyBuilder.wmsPickingPool(
+                    companyId, siteId, warehouseId, itemId
+            ));
+        }
+    }
+
+    /** Dung cung khoa bucket voi Core GI de doc lo va execution tren cung mot snapshot. */
+    private void addOfficialStockLockKey(
+            Set<String> lockKeys,
+            Long companyId,
+            Long siteId,
+            Long warehouseId,
+            Long itemId,
+            Long inventoryLocationId
+    ) {
+        if (siteId != null && warehouseId != null && itemId != null) {
+            lockKeys.add(RedisLockService.LockKeyBuilder.itemWarehouse(
+                    companyId, itemId, siteId, warehouseId, inventoryLocationId
+            ));
+        }
     }
 
     public WmsTaskDTO generatePutAwayTask(RequestContext context, String grCode) {
@@ -807,14 +928,33 @@ public class WmsTaskService {
             String grCode,
             Supplier<WmsTaskDTO> action
     ) {
-        String lockKey = RedisLockService.LockKeyBuilder.wmsSourceHeader(
+        Set<String> lockKeys = new LinkedHashSet<>();
+        lockKeys.add(RedisLockService.LockKeyBuilder.wmsSourceHeader(
                 context.getCompanyId(),
                 ApplicationConstants.WmsRefType.GR.getCode(),
                 grCode
-        );
-        return redisLockService.execute(
-                lockKey,
-                () -> transactionTemplate.execute(status -> action.get())
+        ));
+
+        // AUTO_CREATE co the cat ngay trong cung transaction; khoa pool truoc khi doc so du.
+        InvHeader source = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), grCode)
+                .orElse(null);
+        if (source != null && source.getId() != null) {
+            List<InvTransaction> sourceLines = invTransactionRepo.findByCompanyIdAndInvHeaderIdIn(
+                    context.getCompanyId(), Set.of(source.getId())
+            );
+            sourceLines.forEach(line -> {
+                addPickingPoolLockKey(lockKeys, context.getCompanyId(), line.getSiteId(),
+                        line.getWarehouseId(), line.getItemId());
+                addOfficialStockLockKey(lockKeys, context.getCompanyId(), line.getSiteId(),
+                        line.getWarehouseId(), line.getItemId(), line.getLocationId());
+            });
+        }
+
+        return redisLockService.executeMultiLock(
+                new ArrayList<>(lockKeys),
+                () -> transactionTemplate.execute(status -> action.get()),
+                0,
+                0
         );
     }
 
@@ -1293,7 +1433,7 @@ public class WmsTaskService {
         }
         itemService.validateActiveItems(context, itemIds);
         ApplicationConstants.ValidationCode pairValidation =
-                com.xdp.inv.handler.transaction.transfer.TransferPairValidator
+                TransferPairValidator
                         .validateEntities(transactions);
         if (pairValidation != null) {
             throw new BusinessException(pairValidation);
@@ -1408,6 +1548,7 @@ public class WmsTaskService {
         }
         Set<String> lockKeys = new LinkedHashSet<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsTask(context.getCompanyId(), id));
+        addPickingPoolLockKeys(lockKeys, context.getCompanyId(), lockLines);
         lockLines.stream()
                 .filter(line -> line.getRefId() != null && line.getRefType() != null)
                 .map(line -> RedisLockService.LockKeyBuilder.wmsSourceLine(
@@ -1770,6 +1911,7 @@ public class WmsTaskService {
     private record TaskLineReferences(
             Map<String, ItemDTO> items,
             Map<String, LotMaster> lots,
+            Map<Long, LotMaster> lotsById,
             Map<String, Warehouse> warehouses,
             Map<String, WarehouseLocation> locations
     ) {
@@ -1777,7 +1919,10 @@ public class WmsTaskService {
 
     private TaskLineReferences loadTaskLineReferences(RequestContext context, List<WmsTaskLineDTO> lines) {
         Set<String> itemCodes = lines.stream().map(WmsTaskLineDTO::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<String> lotCodes = lines.stream().map(WmsTaskLineDTO::getLotCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> lotCodes = lines.stream().map(WmsTaskLineDTO::getLotCode)
+                .filter(StringUtils::isNotBlank).collect(Collectors.toSet());
+        Set<Long> lotIds = lines.stream().map(WmsTaskLineDTO::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
         Set<String> warehouseCodes = lines.stream().map(WmsTaskLineDTO::getWarehouseCode).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<String> locationCodes = lines.stream()
                 .flatMap(line -> Stream.of(line.getFromLocationCode(), line.getToLocationCode()))
@@ -1788,6 +1933,13 @@ public class WmsTaskService {
         try (Stream<LotMaster> stream = lotCodes.isEmpty() ? Stream.empty() : lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
             lots = stream.collect(Collectors.toMap(LotMaster::getCode, lot -> lot));
         }
+        Map<Long, LotMaster> lotsById = lots.values().stream()
+                .collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+        lotIds.removeAll(lotsById.keySet());
+        if (!lotIds.isEmpty()) {
+            lotMasterRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds)
+                    .forEach(lot -> lotsById.put(lot.getId(), lot));
+        }
         Map<String, Warehouse> warehouses;
         try (Stream<Warehouse> stream = warehouseCodes.isEmpty() ? Stream.empty() : warehouseRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), warehouseCodes)) {
             warehouses = stream.collect(Collectors.toMap(Warehouse::getCode, warehouse -> warehouse));
@@ -1796,7 +1948,24 @@ public class WmsTaskService {
         try (Stream<WarehouseLocation> stream = locationCodes.isEmpty() ? Stream.empty() : warehouseLocationRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), locationCodes)) {
             locations = stream.collect(Collectors.toMap(WarehouseLocation::getCode, location -> location));
         }
-        return new TaskLineReferences(items, lots, warehouses, locations);
+        return new TaskLineReferences(items, lots, lotsById, warehouses, locations);
+    }
+
+    private LotMaster resolveTaskLot(WmsTaskLineDTO dto, TaskLineReferences refs) {
+        boolean hasCode = StringUtils.isNotBlank(dto.getLotCode());
+        if (!hasCode && dto.getLotId() == null) {
+            return null;
+        }
+        LotMaster lot = hasCode ? refs.lots().get(dto.getLotCode()) : refs.lotsById().get(dto.getLotId());
+        if (lot == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+        }
+        if (dto.getLotId() != null && !Objects.equals(dto.getLotId(), lot.getId())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+                    dto.getId());
+        }
+        return lot;
     }
 
     private void validateTaskLineInputs(RequestContext context,
@@ -1903,7 +2072,7 @@ public class WmsTaskService {
                         dto.getItemCode());
             }
             ItemDTO requestedItem = refs.items().get(dto.getItemCode());
-            ApplicationConstants.ValidationCode itemError = com.xdp.inv.utils.ValidateUtils.inventoryItemError(requestedItem);
+            ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(requestedItem);
             if (itemError != null) {
                 throw new BusinessException(itemError,
                         requestedItem.getCode());

@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.operation.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -56,10 +57,13 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Tên hàng hóa/vật tư", example = "Hạt nhựa PP nguyên sinh")
     String itemName;
 
-    @Schema(description = "ID lô", example = "40001")
+    @Schema(description = "ID lô; PICKING bắt buộc xác định lô, ưu tiên truyền lotCode", example = "40001")
     Long lotId;
 
-    @Schema(description = "Mã lô", example = "LOT2026-PP-01")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    String stockSource;
+
+    @Schema(description = "Mã lô; PICKING bắt buộc có lotCode hoặc lotId, không phụ thuộc item.lotManaged", example = "LOT2026-PP-01")
     String lotCode;
 
     @Schema(description = "Mã quét lô vật lý tại vị trí; không thay thế lô tồn chính thức", example = "PL-LOT_001-A")
@@ -71,7 +75,7 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã lô đích của tác vụ điều chuyển", example = "LOT2026-PP-02")
     String toLotCode;
 
-    @Schema(description = "ID vị trí nguồn", example = "50001")
+    @Schema(description = "ID vị trí nguồn; chỉ được trống với PICKING nguồn OFFICIAL_STOCK cấp kho", example = "50001")
     Long fromLocationId;
 
     @Schema(description = "Mã vị trí nguồn cần lấy/di chuyển hàng", example = "LOC-RECEIVING")

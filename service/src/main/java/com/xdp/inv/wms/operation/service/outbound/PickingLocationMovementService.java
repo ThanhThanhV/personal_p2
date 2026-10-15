@@ -1,13 +1,14 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
+import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
-import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
-import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -16,11 +17,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.function.Function;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -61,6 +62,7 @@ public class PickingLocationMovementService {
         );
 
         List<WmsTaskLine> dispatchLines = executions.stream()
+                .filter(this::usesPhysicalDispatch)
                 .map(execution -> {
                     WmsTaskLine line = WmsTaskLine.pickingMovement(
                             execution,
@@ -75,11 +77,9 @@ public class PickingLocationMovementService {
                 })
                 .toList();
 
-        itemLocationCalculationProcessor.decreaseTaskLocationStock(
-                context,
-                dispatchTask,
-                dispatchLines
-        );
+        if (!dispatchLines.isEmpty()) {
+            itemLocationCalculationProcessor.decreaseTaskLocationStock(context, dispatchTask, dispatchLines);
+        }
 
         Instant now = context.getRequestTime() != null
                 ? context.getRequestTime()
@@ -145,7 +145,7 @@ public class PickingLocationMovementService {
                     WmsPickingExecution execution = executionById.get(
                             link.getPickingExecutionId()
                     );
-                    if (execution == null) {
+                    if (execution == null || !usesPhysicalDispatch(execution)) {
                         return null;
                     }
                     WmsTaskLine line = WmsTaskLine.pickingMovement(
@@ -165,12 +165,9 @@ public class PickingLocationMovementService {
                 .filter(Objects::nonNull)
                 .toList();
 
-        itemLocationCalculationProcessor.decreaseTaskLocationStock(
-                context,
-                dispatchTask,
-                dispatchLines
-        );
-
+        if (!dispatchLines.isEmpty()) {
+            itemLocationCalculationProcessor.decreaseTaskLocationStock(context, dispatchTask, dispatchLines);
+        }
     }
 
     @Transactional
@@ -189,6 +186,7 @@ public class PickingLocationMovementService {
         List<WmsTaskLine> stagingLines = executions.stream()
                 .filter(execution -> ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
                         .equals(execution.getLocationMode()))
+                .filter(execution -> !PickingStockSource.isOfficial(execution.getStockSource()))
                 .map(execution -> WmsTaskLine.pickingMovement(
                         execution,
                         execution.getTargetLocationId(),
@@ -202,6 +200,16 @@ public class PickingLocationMovementService {
                     putBackTask,
                     stagingLines
             );
+        }
+
+        List<WmsTaskLine> officialStaging = executions.stream()
+                .filter(execution -> PickingStockSource.isOfficial(execution.getStockSource()))
+                .filter(execution -> ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                        .equals(execution.getLocationMode()))
+                .map(execution -> WmsTaskLine.pickingMovement(execution, execution.getTargetLocationId(), null))
+                .toList();
+        if (!officialStaging.isEmpty()) {
+            itemLocationCalculationProcessor.decreaseTaskLocationStock(context, putBackTask, officialStaging);
         }
 
         Instant now = context.getRequestTime() != null
@@ -219,6 +227,12 @@ public class PickingLocationMovementService {
                 ApplicationConstants.WmsFulfillmentState.CANCELLED.name(),
                 now
         );
+    }
+
+    private boolean usesPhysicalDispatch(WmsPickingExecution execution) {
+        return !PickingStockSource.isOfficial(execution.getStockSource())
+                || ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                        .equals(execution.getLocationMode());
     }
 
     private List<WmsPickingExecution> loadPickedExecutions(
@@ -243,7 +257,7 @@ public class PickingLocationMovementService {
     ) {
         Set<Long> executionIds = executions.stream()
                 .map(WmsPickingExecution::getId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
 
         if (executionIds.isEmpty()) {
             return;

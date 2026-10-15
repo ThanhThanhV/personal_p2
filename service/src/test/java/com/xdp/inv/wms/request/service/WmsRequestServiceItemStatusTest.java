@@ -11,6 +11,7 @@ import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
@@ -18,6 +19,21 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InjectMocks;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.Mock;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,20 +41,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
-import org.springframework.transaction.interceptor.TransactionInterceptor;
-import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -48,14 +50,24 @@ import static org.mockito.Mockito.*;
 class WmsRequestServiceItemStatusTest {
     private static final RequestContext CONTEXT = RequestContext.of(137L, "tester");
     private static final String TYPE = ApplicationConstants.WmsRequestType.REQ_GI.getCode();
-    @Mock WmsRequestHeaderRepo requestHeaderRepo;
-    @Mock WmsRequestLineRepo requestLineRepo;
-    @Mock WmsConfigService wmsConfigService;
-    @Mock WmsEnrichmentService wmsEnrichmentService;
-    @Mock WmsRequestProcessSaveHandler handler;
-    @Mock ItemService itemService;
-    @Mock ItemRepo itemRepo;
-    @InjectMocks WmsRequestService service;
+    @Mock
+    WmsRequestHeaderRepo requestHeaderRepo;
+    @Mock
+    WmsRequestLineRepo requestLineRepo;
+    @Mock
+    WmsConfigService wmsConfigService;
+    @Mock
+    WmsEnrichmentService wmsEnrichmentService;
+    @Mock
+    WmsRequestProcessSaveHandler handler;
+    @Mock
+    ItemService itemService;
+    @Mock
+    ItemRepo itemRepo;
+    @Mock
+    WmsRequestAllocationService requestAllocationService;
+    @InjectMocks
+    WmsRequestService service;
 
     private WmsRequestHeader header;
     private List<WmsRequestLine> existingLines;
@@ -77,7 +89,7 @@ class WmsRequestServiceItemStatusTest {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"true,0,item,6403", "false,0,item,6403",
+    @CsvSource({"true,0,item,6403", "false,0,item,6403",
             "true,1,service,6413", "false,1,service,6413", "true,1,asset,6413", "false,1,asset,6413"})
     void partialUpdateBlocksRetainedInvalidItemBeforeMutatingOrSaving(boolean showError, int status, String type, String code) {
         stubConfig();

@@ -9,7 +9,10 @@ import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -25,10 +28,11 @@ import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
+import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
-import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
+import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
 import com.xdp.inv.wms.request.service.command.WmsRequestCommandService;
 import com.xdp.inv.wms.request.service.outbound.query.WmsPickingSourceQueryService;
 import com.xdp.inv.wms.request.service.query.WmsRequestQueryService;
@@ -41,24 +45,24 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.tenant.TenantNotFoundException;
-import com.xdp.scm_inv.sdk.client.*;
+import com.xdp.scm_inv.sdk.client.CategoryClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.CollectionUtils;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -67,6 +71,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -82,6 +87,9 @@ public class WmsRequestService {
     private final WmsGiExecutionPolicyService giExecutionPolicyService;
     private final SupportService supportService;
     private final ItemService itemService;
+    private final SiteService siteService;
+    private final WarehouseService warehouseService;
+    private final WarehouseLocationService warehouseLocationService;
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
     private final WmsRequestLineRepo requestLineRepo;
@@ -94,6 +102,7 @@ public class WmsRequestService {
     private final WmsPickingSourceQueryService pickingSourceQueryService;
     private final WmsRequestQueryService requestQueryService;
     private final WmsRequestCommandService requestCommandService;
+    private final WmsRequestAllocationService requestAllocationService;
 
     private final TenantManager tenantManager;
     private final WmsRequestWorkflowService wmsRequestTransitionService;
@@ -103,10 +112,6 @@ public class WmsRequestService {
 
     private final WmsTransferRequestExecutionService transferExecutionService;
 
-    private final ItemClient itemClient;
-    private final SiteClient siteClient;
-    private final WarehouseClient warehouseClient;
-    private final WarehouseLocationClient warehouseLocationClient;
     private final CategoryClient categoryClient;
 
     private final List<WmsRequestProcessSaveHandler> processSaveHandlers;
@@ -221,8 +226,6 @@ public class WmsRequestService {
         if (ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(reqType)) {
             requestHeader.setMode(ApplicationConstants.WmsRequestMode.PO.getCode());
         }
-        requestHeaderRepo.save(requestHeader);
-
         List<WmsRequestLine> requestLines = new ArrayList<>();
         List<WmsRequestLineDTO> requestLineDTOs = new ArrayList<>();
 
@@ -237,15 +240,20 @@ public class WmsRequestService {
 
         // Enrich codes (resolving IDs to codes)
         wmsEnrichmentService.enrichRequestLinesFromDTOs(context, requestLines, transactions);
+        validateDraftStock(context, reqType, requestLines, true);
+        requestHeaderRepo.save(requestHeader);
+        requestLines.forEach(line -> line.setHeaderId(requestHeader.getId()));
 
         Set<Long> itemIds = requestLines.stream().map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> warehouseIds = requestLines.stream().flatMap(l -> Stream.of(l.getWarehouseId(), l.getToWarehouseId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> locationIds = requestLines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> lotIds = requestLines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
-        Map<Long, WarehouseDTO> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseClient.getMapByID(context, warehouseIds);
-        Map<Long, WarehouseLocationDTO> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationClient.getMapByID(context, locationIds);
+        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
+        Map<Long, WarehouseDTO> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseService.findMapByIds(context, warehouseIds);
+        Map<Long, WarehouseLocationDTO> locationMap = locationIds.isEmpty()
+                ? Map.of()
+                : warehouseLocationService.findMapByIds(context, locationIds);
         Map<Long, LotMaster> lotMap = getLotMap(context.getCompanyId(), lotIds);
 
         // Convert enriched entity lines back to DTOs for batch custom repository saving
@@ -368,19 +376,19 @@ public class WmsRequestService {
                 null
         ));
 
-        WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
-        log.info("Created WMS Request Header: code={}, type={}", savedHeader.getCode(), savedHeader.getType());
-
         List<WmsRequestLine> lines = lineDTOs.stream()
-                .map(dto -> {
-                    WmsRequestLine line = WmsRequestLine.ofNew(context, savedHeader.getCode(), dto);
-                    line.setHeaderId(savedHeader.getId());
-                    return line;
-                })
+                .map(dto -> WmsRequestLine.ofNew(context, header.getCode(), dto))
                 .collect(Collectors.toList());
 
         wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, lines, lineDTOs);
+        infoMessages.putAll(validateDraftStock(context, header.getType(), lines, showError));
+        if (!infoMessages.isEmpty()) {
+            return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
+        }
 
+        WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
+        log.info("Created WMS Request Header: code={}, type={}", savedHeader.getCode(), savedHeader.getType());
+        lines.forEach(line -> line.setHeaderId(savedHeader.getId()));
         List<WmsRequestLine> savedLines = requestLineRepo.saveAll(lines);
 
         if (processSaveHandler != null) {
@@ -481,6 +489,14 @@ public class WmsRequestService {
             return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
         }
 
+        List<WmsRequestLine> linesToSave = prepareRequestLines(context, header, lineDTOs, existingLineMap);
+        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, linesToSave, lineDTOs);
+        infoMessages.putAll(validateDraftStock(context, header.getType(),
+                effectiveRequestLines(existingLineMap, linesToSave), showError));
+        if (!infoMessages.isEmpty()) {
+            return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
+        }
+
         header.setWmsConfigData(configData);
         header.setWmsConfigVersion(Objects.toString(
                 configData.get(WmsConfigService.SNAPSHOT_VERSION_KEY), null));
@@ -497,23 +513,7 @@ public class WmsRequestService {
             }
         }
 
-        List<WmsRequestLine> linesToSave = new ArrayList<>();
-        if (!CollectionUtils.isEmpty(lineDTOs)) {
-            for (WmsRequestLineDTO dto : lineDTOs) {
-                if (dto.getId() != null && existingLineMap.containsKey(dto.getId())) {
-                    WmsRequestLine existing = existingLineMap.get(dto.getId());
-                    existing.updateFromDTO(context, dto);
-                    linesToSave.add(existing);
-                } else {
-                    WmsRequestLine newLine = WmsRequestLine.ofNew(context, header.getCode(), dto);
-                    newLine.setHeaderId(header.getId());
-                    linesToSave.add(newLine);
-                }
-            }
-        }
-
-        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, linesToSave, lineDTOs);
-
+        linesToSave = applyRequestLineChanges(linesToSave, existingLineMap);
         WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
         List<WmsRequestLine> savedLines = requestLineRepo.saveAll(linesToSave);
 
@@ -602,10 +602,10 @@ public class WmsRequestService {
         Set<Long> locIds = lines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> lotIds = lines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
-        Map<Long, SiteDTO> siteMap = siteIds.isEmpty() ? Map.of() : siteClient.getMapByID(context, siteIds);
-        Map<Long, WarehouseDTO> whMap = whIds.isEmpty() ? Map.of() : warehouseClient.getMapByID(context, whIds);
-        Map<Long, WarehouseLocationDTO> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationClient.getMapByID(context, locIds);
+        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
+        Map<Long, SiteDTO> siteMap = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
+        Map<Long, WarehouseDTO> whMap = whIds.isEmpty() ? Map.of() : warehouseService.findMapByIds(context, whIds);
+        Map<Long, WarehouseLocationDTO> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationService.findMapByIds(context, locIds);
         Map<Long, LotMaster> lotMap = getLotMap(header.getCompanyId(), lotIds);
 
         List<WmsRequestLineDTO> lineDTOs = new ArrayList<>();
@@ -696,25 +696,6 @@ public class WmsRequestService {
         Map<Long, WmsRequestLine> existingLineMap = CollectionUtils.isEmpty(existingLines) ? Map.of() : existingLines.stream()
                 .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
 
-        List<WmsRequestLine> linesToSave = new ArrayList<>();
-        Set<Long> updatedLineIds = new HashSet<>();
-        if (!CollectionUtils.isEmpty(lineDTOs)) {
-            for (WmsRequestLineDTO dto : lineDTOs) {
-                if (dto.getId() != null) updatedLineIds.add(dto.getId());
-                if (dto.getId() != null && existingLineMap.containsKey(dto.getId())) {
-                    WmsRequestLine existing = existingLineMap.get(dto.getId());
-                    existing.updateFromDTO(context, dto);
-                    linesToSave.add(existing);
-                } else {
-                    WmsRequestLine newLine = WmsRequestLine.ofNew(context, header.getCode(), dto);
-                    newLine.setHeaderId(header.getId());
-                    linesToSave.add(newLine);
-                }
-            }
-        }
-
-        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, linesToSave, lineDTOs);
-
         // Dispatch to Process-Save Strategy Handler for validation and pre-processing ON DTOs
         WmsRequestProcessSaveHandler processSaveHandler = getProcessSaveHandler(header.getType());
         if (processSaveHandler != null) {
@@ -731,9 +712,15 @@ public class WmsRequestService {
             return infoMessages;
         }
 
+        Set<Long> updatedLineIds = CollectionUtils.isEmpty(lineDTOs) ? Set.of() : lineDTOs.stream()
+                .map(WmsRequestLineDTO::getId).filter(Objects::nonNull).collect(Collectors.toSet());
         itemService.validateActiveItems(context, existingLines.stream()
                 .filter(line -> !updatedLineIds.contains(line.getId()))
                 .map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
+        List<WmsRequestLine> linesToSave = prepareRequestLines(context, header, lineDTOs, existingLineMap);
+        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, linesToSave, lineDTOs);
+        validateDraftStock(context, header.getType(), effectiveRequestLines(existingLineMap, linesToSave), true);
+        linesToSave = applyRequestLineChanges(linesToSave, existingLineMap);
         List<WmsRequestLine> savedLines = requestLineRepo.saveAll(linesToSave);
 
         if (processSaveHandler != null) {
@@ -741,6 +728,66 @@ public class WmsRequestService {
         }
 
         return infoMessages;
+    }
+
+    private Map<Long, List<InfoMessageDTO>> validateDraftStock(
+            RequestContext context, String type, List<WmsRequestLine> lines, boolean showError) {
+        return ApplicationConstants.WmsRequestType.REQ_GI.getCode().equalsIgnoreCase(type)
+                ? requestAllocationService.validateDraftStock(context, lines, showError) : Map.of();
+    }
+
+    private List<WmsRequestLine> prepareRequestLines(
+            RequestContext context,
+            WmsRequestHeader header,
+            List<WmsRequestLineDTO> dtos,
+            Map<Long, WmsRequestLine> existing
+    ) {
+        List<WmsRequestLine> lines = new ArrayList<>();
+        if (CollectionUtils.isEmpty(dtos)) {
+            return lines;
+        }
+        for (WmsRequestLineDTO dto : dtos) {
+            WmsRequestLine original = dto.getId() != null ? existing.get(dto.getId()) : null;
+            WmsRequestLine candidate;
+            if (original != null) {
+                // Khong sua entity managed truoc validate: showError=false co the tra loi va commit.
+                candidate = new WmsRequestLine();
+                BeanUtils.copyProperties(original, candidate);
+                candidate.updateFromDTO(context, dto);
+            } else {
+                candidate = WmsRequestLine.ofNew(context, header.getCode(), dto);
+                candidate.setHeaderId(header.getId());
+            }
+            lines.add(candidate);
+        }
+        return lines;
+    }
+
+    private List<WmsRequestLine> effectiveRequestLines(
+            Map<Long, WmsRequestLine> existing,
+            List<WmsRequestLine> changed
+    ) {
+        Set<Long> changedIds = changed.stream()
+                .map(WmsRequestLine::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<WmsRequestLine> effective = new ArrayList<>(changed);
+        existing.values().stream().filter(line -> !changedIds.contains(line.getId())).forEach(effective::add);
+        return effective;
+    }
+
+    private List<WmsRequestLine> applyRequestLineChanges(
+            List<WmsRequestLine> candidates,
+            Map<Long, WmsRequestLine> existing
+    ) {
+        return candidates.stream().map(candidate -> {
+            WmsRequestLine target = candidate.getId() != null ? existing.get(candidate.getId()) : null;
+            if (target == null) {
+                return candidate;
+            }
+            BeanUtils.copyProperties(candidate, target);
+            return target;
+        }).toList();
     }
 
     private void validateRequestPlanningEnabled(RequestContext context) {
@@ -1108,7 +1155,7 @@ public class WmsRequestService {
                 .collect(Collectors.toSet());
         Map<Long, WarehouseLocationDTO> locationById = locationIds.isEmpty()
                 ? Map.of()
-                : warehouseLocationClient.getMapByID(context, locationIds);
+                : warehouseLocationService.findMapByIds(context, locationIds);
 
         Set<Long> lotIds = executions.stream()
                 .map(WmsPickingExecution::getLotId)
@@ -1155,11 +1202,11 @@ public class WmsRequestService {
         if (requestLine == null || execution == null) {
             return null;
         }
-        WarehouseLocationDTO physicalLocation = locationById.get(
+        WarehouseLocationDTO physicalLocation = execution.getSourceLocationId() == null ? null : locationById.get(
                 execution.getSourceLocationId());
-        WarehouseLocationDTO stagingLocation = locationById.get(
+        WarehouseLocationDTO stagingLocation = execution.getTargetLocationId() == null ? null : locationById.get(
                 execution.getTargetLocationId());
-        WarehouseLocationDTO inventoryLocation = locationById.get(
+        WarehouseLocationDTO inventoryLocation = execution.getInventoryLocationId() == null ? null : locationById.get(
                 execution.getInventoryLocationId());
 
         return WmsRequestLineRefDTO.builder()

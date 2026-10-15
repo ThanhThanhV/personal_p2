@@ -38,6 +38,7 @@ public class OutboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
     @Override
     public void onApprove(RequestContext context, WmsRequestHeader header) {
         validateStatusForApprove(header);
+        allocationService.validateRequestLots(context, header);
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
         header.setState(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode());
     }
