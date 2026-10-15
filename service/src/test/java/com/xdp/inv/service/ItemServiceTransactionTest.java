@@ -3,7 +3,6 @@ package com.xdp.inv.service;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.projection.ItemLockIdentity;
-import com.xdp.inv.dto.projection.ItemExpiryPolicyVersionProjection;
 import com.xdp.inv.dto.request.ItemAttributeRequest;
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
@@ -899,7 +898,7 @@ class ItemServiceTransactionTest {
 
     @ParameterizedTest
     @CsvSource(value = {"NULL, 2", "7, 8"}, nullValues = "NULL")
-    void apiUpdateRestoresMissingExpiryVersionUnderItemLockAndRecordsNextVersion(
+    void apiUpdateOfNullVersionContinuesHistoryUnderItemLock(
             Long historyVersion, long expectedVersion) {
         ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
         RequestContext context = RequestContext.of(137L, "api-user");
@@ -907,6 +906,11 @@ class ItemServiceTransactionTest {
         Item existing = Item.builder().id(itemId).companyId(137L).code("TPS-000390")
                 .name("Nho sấy giòn").unit("TA").pricingMethod("FIFO")
                 .expiryPolicyVersion(null).version(6L).build();
+        if (historyVersion != null) {
+            when(histories.findLatestPolicies(137L, Set.of(itemId))).thenReturn(List.of(
+                    ItemExpiryPolicyHistory.builder().companyId(137L).itemId(itemId)
+                            .policyVersion(historyVersion).expiryManaged(false).build()));
+        }
         ItemRequest request = expiryImportRequest(itemId, "TPS-000390");
         request.setUnit("TA");
         request.setName("Nho sấy giòn");
@@ -916,10 +920,6 @@ class ItemServiceTransactionTest {
         when(itemRepo.findByCompanyIdAndId(137L, itemId)).thenReturn(Optional.of(existing));
         when(itemRepo.save(existing)).thenReturn(existing);
         when(itemExchangeRepo.getItemExchangeDTOByIds(137L, Set.of(itemId))).thenReturn(Stream.empty());
-        if (historyVersion != null) {
-            doReturn(List.of(expiryVersion(itemId, historyVersion)))
-                    .when(histories).findLatestVersions(137L, Set.of(itemId));
-        }
 
         ItemDTO response = service.update(context, itemId, request);
 
@@ -932,28 +932,32 @@ class ItemServiceTransactionTest {
         InOrder order = inOrder(redisLockService, itemRepo, histories);
         order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(anyList());
         order.verify(itemRepo).findByCompanyIdAndId(137L, itemId);
-        order.verify(histories).findLatestVersions(137L, Set.of(itemId));
+        order.verify(histories).findLatestPolicies(137L, Set.of(itemId));
         order.verify(itemRepo).save(existing);
         order.verify(histories).save(argThat(value -> value.getCompanyId().equals(137L)
                 && value.getItemId().equals(itemId) && value.getPolicyVersion().equals(expectedVersion)));
         verifyNoInteractions(itemClient);
     }
 
-    @Test
-    void importUpdatesLegacyItemsWithOneVersionReadAndFinalBatchSaves() {
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void importUpdatesItemsWithOneVersionPreloadWhenNeededAndFinalBatchSaves(boolean missingVersion) {
         ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
         List<Item> existing = IntStream.range(0, 100)
                 .<Item>mapToObj(index -> Item.builder().id(index + 100L).companyId(10L)
                         .code("ITEM-" + index).unit("EA").pricingMethod("FIFO")
-                        .expiryPolicyVersion(null).build()).toList();
+                        .expiryPolicyVersion(missingVersion ? null : 7L).build()).toList();
+        if (missingVersion) {
+            when(histories.findLatestPolicies(eq(10L), anySet())).thenReturn(existing.stream()
+                    .<ItemExpiryPolicyHistory>map(item -> ItemExpiryPolicyHistory.builder().companyId(10L).itemId(item.getId())
+                            .policyVersion(7L).expiryManaged(false).build()).toList());
+        }
         List<ItemRequest> requests = IntStream.range(0, 100)
                 .mapToObj(index -> expiryImportRequest(index + 1L, "ITEM-" + index)).toList();
         when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(eq(10L), anySet()))
                 .thenReturn(existing.stream().map(item -> lockIdentity(item.getId(), item.getCode())).toList());
         when(itemRepo.findByCompanyIdAndCodeIn(eq(10L), anySet())).thenReturn(existing);
         when(itemAttributeRepo.findByItemCodes(eq(10L), anySet())).thenReturn(Stream.empty());
-        doReturn(existing.stream().map(item -> expiryVersion(item.getId(), 7L)).toList())
-                .when(histories).findLatestVersions(eq(10L), anySet());
         when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
         when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
 
@@ -962,29 +966,32 @@ class ItemServiceTransactionTest {
         assertThat(existing).allSatisfy(item -> assertThat(item.getExpiryPolicyVersion()).isEqualTo(8L));
         InOrder order = inOrder(redisLockService, histories, itemRepo);
         order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(anyList());
-        order.verify(histories).findLatestVersions(eq(10L), argThat(ids -> ids.size() == 100));
+        if (missingVersion) {
+            order.verify(histories).findLatestPolicies(eq(10L), argThat(ids -> ids.size() == 100));
+        } else {
+            verify(histories, never()).findLatestPolicies(anyLong(), anySet());
+        }
         order.verify(itemRepo).saveAll(anyCollection());
         order.verify(histories).saveAll(argThat(rows -> {
             List<ItemExpiryPolicyHistory> values = new ArrayList<>();
             rows.forEach(values::add);
             return values.size() == 100 && values.stream().allMatch(value -> value.getPolicyVersion().equals(8L));
         }));
-        verify(histories, times(1)).findLatestVersions(eq(10L), anySet());
+        verify(histories, never()).findLatestVersions(anyLong(), anySet());
         verify(histories, never()).save(any());
         verify(itemRepo, never()).save(any());
         verifyNoInteractions(itemClient);
     }
 
     @Test
-    void mdReplayRestoresMissingVersionWithoutChangingOwnedExpiryConfiguration() {
+    void mdReplayPreservesMigratedVersionAndOwnedExpiryConfiguration() {
         ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
         Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Item")
                 .unit("EA").pricingMethod("FIFO").expiryManaged(true)
                 .expiryCalculationMethod(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE)
-                .expiryDays(60).expiryPolicyVersion(null).build();
+                .expiryDays(60).expiryPolicyVersion(7L).build();
         ItemSyncRequest request = ItemSyncRequest.builder().code("ITEM-01").name("Item").build();
         when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
-        doReturn(List.of(expiryVersion(100L, 7L))).when(histories).findLatestVersions(10L, Set.of(100L));
         when(itemRepo.save(existing)).thenReturn(existing);
         when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
 
@@ -995,27 +1002,105 @@ class ItemServiceTransactionTest {
         assertThat(existing.getExpiryDays()).isEqualTo(60);
         assertThat(existing.getExpiryCalculationMethod())
                 .isEqualTo(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE);
-        verify(itemRepo).save(existing);
+        verify(itemRepo, never()).save(existing);
         verify(histories, never()).save(any());
         verify(histories, never()).saveAll(any());
         verifyNoInteractions(itemClient);
     }
 
-    private ItemExpiryPolicyVersionProjection expiryVersion(Long itemId, Long version) {
-        ItemExpiryPolicyVersionProjection projection = mock(ItemExpiryPolicyVersionProjection.class);
-        when(projection.getItemId()).thenReturn(itemId);
-        when(projection.getPolicyVersion()).thenReturn(version);
-        return projection;
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void mdNoOpNormalizesNullVersionAndWritesMissingHistoryOnly(boolean hasHistory) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Item")
+                .unit("EA").pricingMethod("FIFO").expiryManaged(true)
+                .expiryCalculationMethod(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE)
+                .expiryDays(60).expiryPolicyVersion(null).build();
+        if (hasHistory) {
+            when(histories.findLatestPolicies(10L, Set.of(100L))).thenReturn(List.of(
+                    ItemExpiryPolicyHistory.builder().companyId(10L).itemId(100L).policyVersion(7L)
+                            .expiryManaged(true)
+                            .expiryCalculationMethod(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE)
+                            .expiryDays(60).build()));
+        }
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
+
+        service.syncMdItem(RequestContext.of(10L, "md-sync"),
+                ItemSyncRequest.builder().code("ITEM-01").name("Item").build(), Set.of("code", "name"));
+
+        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(hasHistory ? 7L : 1L);
+        assertThat(existing.getExpiryDays()).isEqualTo(60);
+        verify(itemRepo).save(existing);
+        verify(histories, times(hasHistory ? 0 : 1)).save(any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void statusUpdateNormalizesNullVersionWithinSameTransaction() {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA")
+                .expiryPolicyVersion(null).build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
+
+        service.changeStatus(RequestContext.of(10L, "status"), 100L, 0);
+
+        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(1L);
+        verify(histories).save(argThat(row -> row.getPolicyVersion().equals(1L)));
+        verify(itemRepo).save(existing);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "API", "IMPORT", "MD" })
+    void unconvertedItemCannotBeUpdatedOrSilentlyDefaultedByAnyWriter(String entry) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Tên cũ")
+                .unit("EA").pricingMethod("FIFO").expiryManaged(null).expiryPolicyVersion(null).build();
+        ItemRequest request = expiryImportRequest(1L, "ITEM-01");
+        RequestContext context = RequestContext.of(10L, "strict-test");
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(eq(10L), anySet()))
+                .thenReturn(List.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndCodeIn(eq(10L), anySet())).thenReturn(List.of(existing));
+        when(itemAttributeRepo.findByItemCodes(eq(10L), anySet())).thenReturn(Stream.empty());
+        if ("IMPORT".equals(entry)) {
+            assertThat(service.importItems(context, true, false, List.of(request))).containsKey("errors");
+        } else if ("MD".equals(entry)) {
+            assertThatThrownBy(() -> service.syncMdItem(context,
+                    ItemSyncRequest.builder().code("ITEM-01").name("Tên mới").build(), Set.of("code", "name")))
+                    .isInstanceOf(BusinessException.class);
+        } else {
+            assertThatThrownBy(() -> service.update(context, 100L, request)).isInstanceOf(BusinessException.class);
+        }
+        assertThat(existing.getName()).isEqualTo("Tên cũ");
+        assertThat(existing.getExpiryManaged()).isNull();
+        assertThat(existing.getExpiryPolicyVersion()).isNull();
+        verify(itemRepo, never()).save(any());
+        verify(itemRepo, never()).saveAll(any());
+        verifyNoInteractions(histories, itemClient);
     }
 
     @ParameterizedTest
     @CsvSource(value = {"NULL, 1, false", "NULL, 1, true", "7, 7, false", "7, 7, true"}, nullValues = "NULL")
-    void ordinaryUpdateOfLegacyItemWithoutExpiryFeatureRestoresVersionAndDoesNotRequireConfiguration(
+    void ordinaryUpdateOfNullVersionWithoutExpiryPreservesConfiguration(
             Long historyVersion, long expectedVersion, boolean explicitlyDisabled) {
         ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
         Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Tên cũ")
                 .unit("EA").pricingMethod("FIFO").expiryManaged(false)
                 .expiryPolicyVersion(null).shelfLife(7).version(6L).build();
+        if (historyVersion != null) {
+            when(histories.findLatestPolicies(10L, Set.of(100L))).thenReturn(List.of(
+                    ItemExpiryPolicyHistory.builder().companyId(10L).itemId(100L)
+                            .policyVersion(historyVersion).expiryManaged(false).build()));
+        }
         ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Tên mới")
                 .goodsTypeId(1L).goodsGroupId(2L).unit("EA").pricingMethod("FIFO")
                 .shelfLife(7).expiryManaged(explicitlyDisabled ? Boolean.FALSE : null).build();
@@ -1024,10 +1109,6 @@ class ItemServiceTransactionTest {
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
         when(itemRepo.save(existing)).thenReturn(existing);
         when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
-        if (historyVersion != null) {
-            doReturn(List.of(expiryVersion(100L, historyVersion)))
-                    .when(histories).findLatestVersions(10L, Set.of(100L));
-        }
 
         ItemDTO response = service.update(RequestContext.of(10L, "api-user"), 100L, request);
 
@@ -1039,18 +1120,18 @@ class ItemServiceTransactionTest {
         assertThat(existing.getShelfLife()).isEqualTo(7);
         assertThat(existing.getVersion()).isEqualTo(6L);
         verify(itemRepo).save(existing);
-        verify(histories).findLatestVersions(10L, Set.of(100L));
-        verify(histories, never()).save(any());
+        verify(histories, never()).findLatestVersions(anyLong(), anySet());
+        verify(histories, times(historyVersion == null ? 1 : 0)).save(any());
         verify(histories, never()).saveAll(any());
         verifyNoInteractions(itemClient);
     }
 
     @Test
-    void importOrdinaryLegacyItemWithoutExpiryColumnsDoesNotActivateFeatureOrWriteHistory() {
+    void importOrdinaryMigratedItemWithoutExpiryColumnsPreservesDisabledPolicy() {
         ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
         Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Tên cũ")
                 .unit("EA").pricingMethod("FIFO").expiryManaged(false)
-                .expiryPolicyVersion(null).shelfLife(7).build();
+                .expiryPolicyVersion(1L).shelfLife(7).build();
         ItemRequest request = ItemRequest.builder().id(1L).code("ITEM-01").name("Tên mới")
                 .goodsTypeId(1L).goodsGroupId(2L).unit("EA").pricingMethod("FIFO").shelfLife(7).build();
         when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(eq(10L), anySet()))
@@ -1070,7 +1151,7 @@ class ItemServiceTransactionTest {
         assertThat(existing.getShelfLife()).isEqualTo(7);
         verify(itemRepo).saveAll(anyCollection());
         verify(itemRepo, never()).save(any());
-        verify(histories).findLatestVersions(10L, Set.of(100L));
+        verify(histories, never()).findLatestVersions(anyLong(), anySet());
         verify(histories, never()).save(any());
         verify(histories, never()).saveAll(any());
         verifyNoInteractions(itemClient);

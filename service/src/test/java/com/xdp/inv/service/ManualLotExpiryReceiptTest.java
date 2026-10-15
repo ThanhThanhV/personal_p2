@@ -55,9 +55,13 @@ class ManualLotExpiryReceiptTest {
     }
 
     InvTransactionDTO line() {
-        return InvTransactionDTO.builder().id(11L).itemId(10L).siteId(20L).warehouseId(30L)
+        InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).siteId(20L).warehouseId(30L)
                 .useManualLot(true).selectedLotCatalogId(50L).selectedLotCatalogCode("LOT-A")
                 .manufacturedAt(manufacture).expiredAt(expiry).build();
+        ReceiptExpiryPolicy.capture(line, null, ItemDTO.builder().id(10L).expiryManaged(false)
+                .expiryPolicyVersion(1L).build(), now);
+        ReceiptExpiryPolicy.freeze(line);
+        return line;
     }
 
     ManualLotReceiptResolver.ResolvedReceipt resolve(InvTransactionDTO line) {

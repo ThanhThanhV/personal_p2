@@ -21,6 +21,20 @@ import static org.mockito.Mockito.*;
 class InventoryV2MergeServiceTest {
 
     @Test
+    void lotMergeCannotOverwriteManufactureOrExpiryFromOldV2Snapshot() {
+        NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
+        InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
+        when(pairResolver.resolvePairs(any())).thenReturn(Set.of("LOT"));
+        when(jdbc.queryForObject(contains("v.manufactured_at IS DISTINCT FROM l.manufactured_at"),
+                anyMap(), eq(Long.class))).thenReturn(1L);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
+                InventoryV2MergeRequest.builder().pairs(List.of("LOT")).check(false).build()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Ngày NSX/HSD");
+        verify(jdbc, never()).update(anyString(), anyMap());
+    }
+
+    @Test
     void checkReportsFullSyncPlanWithoutWritingProduction() {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);

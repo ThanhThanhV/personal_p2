@@ -2,7 +2,6 @@ package com.xdp.inv.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.projection.ItemExpiryPolicyVersionProjection;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExpiryPolicyHistory;
@@ -30,120 +29,85 @@ class ItemExpiryPolicyServiceTest {
     private final ItemExpiryPolicyHistoryRepo history = mock(ItemExpiryPolicyHistoryRepo.class);
     private final ItemExpiryPolicyService service = new ItemExpiryPolicyService(history);
 
-    @Test
-    void legacyItemWithoutPolicyVersionAcceptsManufactureDateConfiguration() throws Exception {
-        Item item = Item.builder().id(693674585352448L).companyId(137L).code("TPS-000390")
-                .expiryPolicyVersion(null).version(6L).shelfLife(7).build();
-        ItemRequest request = new ObjectMapper().readValue("""
-                {
-                  "id": 693674585352448,
-                  "code": "TPS-000390",
-                  "name": "Nho sấy giòn",
-                  "unit": "TA",
-                  "pricingMethod": "FIFO",
-                  "lotManaged": true,
-                  "useManualLot": false,
-                  "expiryManaged": true,
-                  "expiryCalculationMethod": "MANUFACTURE_DATE",
-                  "expiryDays": 30,
-                  "version": 6,
-                  "expiryPolicyVersion": 999
-                }
-                """, ItemRequest.class);
-
-        assertThat(service.apply(item, request, false)).isTrue();
-
-        assertThat(item.getExpiryPolicyVersion()).isEqualTo(2L);
-        assertThat(item.getExpiryManaged()).isTrue();
-        assertThat(item.getExpiryCalculationMethod()).isEqualTo(ExpiryCalculationMethod.MANUFACTURE_DATE);
-        assertThat(item.getExpiryDays()).isEqualTo(30);
-        assertThat(item.getVersion()).isEqualTo(6L);
-        assertThat(item.getShelfLife()).isEqualTo(7);
-        ItemExpiryPolicyHistory snapshot = service.snapshot(RequestContext.of(137L, "api-user"), item, "API");
-        assertThat(snapshot.getCompanyId()).isEqualTo(137L);
-        assertThat(snapshot.getItemId()).isEqualTo(693674585352448L);
-        assertThat(snapshot.getPolicyVersion()).isEqualTo(2L);
-        verifyNoInteractions(history);
-    }
-
-    @Test
-    void unchangedLegacyConfigurationRestoresBaselineWithoutIncrementOrNewHistory() {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void missingPersistedVersionUsesBaselineAndOnlyIncrementsForConfigurationChange(boolean omitted) {
         Item item = existingManagedItem();
         item.setExpiryPolicyVersion(null);
-        ItemRequest request = ItemRequest.builder().expiryManaged(true)
-                .expiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE).expiryDays(30).build();
-
-        assertThat(service.apply(item, request, false)).isFalse();
-        assertThat(item.getExpiryPolicyVersion()).isEqualTo(1L);
-        assertThat(service.apply(item, request, false)).isFalse();
-        assertThat(item.getExpiryPolicyVersion()).isEqualTo(1L);
-        verifyNoInteractions(history);
-    }
-
-    @Test
-    void omittedLegacyConfigurationRestoresVersionAndPreservesPolicy() {
-        Item item = existingManagedItem();
-        item.setExpiryPolicyVersion(null);
-
-        assertThat(service.apply(item, new ItemRequest(), false)).isFalse();
-        assertThat(item.getExpiryPolicyVersion()).isEqualTo(1L);
-        assertThat(item.getExpiryManaged()).isTrue();
-        assertThat(item.getExpiryDays()).isEqualTo(30);
-        assertThat(item.getExpiryCalculationMethod()).isEqualTo(ExpiryCalculationMethod.TRANSACTION_DATE);
-        verifyNoInteractions(history);
-    }
-
-    @Test
-    void invalidLegacyConfigurationDoesNotMutateItemOrInitializeVersion() {
-        Item item = existingManagedItem();
-        item.setExpiryPolicyVersion(null);
-        ItemRequest request = ItemRequest.builder().expiryManaged(true)
-                .expiryCalculationMethod(ExpiryCalculationMethod.MANUFACTURE_DATE).expiryDays(0).build();
-
-        assertThatThrownBy(() -> service.apply(item, request, false)).isInstanceOf(BusinessException.class);
-        assertThat(item.getExpiryPolicyVersion()).isNull();
-        assertThat(item.getExpiryDays()).isEqualTo(30);
-        assertThat(item.getExpiryCalculationMethod()).isEqualTo(ExpiryCalculationMethod.TRANSACTION_DATE);
-        verifyNoInteractions(history);
-    }
-
-    @Test
-    void restoresLastHistoryVersionBeforeIncrementAndDoesNotReuseExistingNumbers() {
-        Item item = existingManagedItem();
-        item.setExpiryPolicyVersion(null);
-        RequestContext context = RequestContext.of(137L, "api-user");
-        doReturn(List.of(policyVersion(10L, 7L))).when(history).findLatestVersions(137L, Set.of(10L));
-
-        assertThat(service.restoreMissingVersions(context, List.of(item))).isTrue();
-        assertThat(item.getExpiryPolicyVersion()).isEqualTo(7L);
-        clearInvocations(history);
-        ItemRequest request = ItemRequest.builder().expiryManaged(true)
+        ItemRequest request = omitted ? new ItemRequest() : ItemRequest.builder().expiryManaged(true)
                 .expiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE).expiryDays(60).build();
 
-        assertThat(service.apply(item, request, false)).isTrue();
-        assertThat(item.getExpiryPolicyVersion()).isEqualTo(8L);
-        assertThat(service.restoreMissingVersions(context, List.of(item))).isFalse();
+        assertThat(service.apply(item, request, false)).isEqualTo(!omitted);
+        assertThat(item.getExpiryPolicyVersion()).isEqualTo(omitted ? 1L : 2L);
+        assertThat(item.getExpiryDays()).isEqualTo(omitted ? 30 : 60);
         verifyNoInteractions(history);
+    }
+
+    @Test
+    void invalidInputDoesNotNormalizeNullVersionOrChangeConfiguration() {
+        Item item = existingManagedItem();
+        item.setExpiryPolicyVersion(null);
+        assertThatThrownBy(() -> service.apply(item, ItemRequest.builder().expiryManaged(true)
+                .expiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE).expiryDays(0).build(), false))
+                .isInstanceOf(BusinessException.class);
+        assertThat(item.getExpiryPolicyVersion()).isNull();
+        assertThat(item.getExpiryDays()).isEqualTo(30);
+        verifyNoInteractions(history);
+    }
+
+    @Test
+    void restorationReadsOnlyNullVersionsInChunksAndDefersAllWrites() {
+        List<Item> items = IntStream.rangeClosed(1, 2501)
+                .<Item>mapToObj(id -> Item.builder().id((long) id).companyId(137L)
+                        .expiryManaged(false).expiryPolicyVersion(null).build()).toList();
+        Set<Long> restored = service.restoreMissingVersions(RequestContext.of(137L, "test"), items);
+        assertThat(restored).hasSize(2501);
+        assertThat(items).allSatisfy(item -> assertThat(item.getExpiryPolicyVersion()).isEqualTo(1L));
+        verify(history, times(3)).findLatestPolicies(eq(137L), argThat(ids -> ids.size() <= 1000));
+        verifyNoMoreInteractions(history);
+        assertThat(service.restoreMissingVersions(RequestContext.of(137L, "test"), items)).isEmpty();
+        verifyNoMoreInteractions(history);
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1000, 1001, 10000})
-    void restoresMissingVersionsInChunksBeforeLoopAndNeverSavesInsidePreparationOrApply(int itemCount) {
-        List<Item> items = IntStream.rangeClosed(1, itemCount)
-                .<Item>mapToObj(id -> Item.builder().id((long) id).companyId(137L).code("ITEM-" + id)
-                        .expiryPolicyVersion(null).build()).toList();
-        RequestContext context = RequestContext.of(137L, "import");
-        when(history.findLatestVersions(eq(137L), anySet())).thenAnswer(call -> {
-            Set<Long> ids = call.getArgument(1);
-            assertThat(ids).hasSizeLessThanOrEqualTo(1000);
-            return ids.stream().map(id -> policyVersion(id, 7L)).toList();
-        });
+    @ValueSource(booleans = { true, false })
+    void restorationContinuesExistingHistoryWithoutOverwritingIt(boolean matches) {
+        Item item = existingManagedItem();
+        item.setExpiryPolicyVersion(null);
+        ItemExpiryPolicyHistory latest = ItemExpiryPolicyHistory.builder().itemId(10L).companyId(137L)
+                .policyVersion(7L).expiryManaged(true)
+                .expiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE)
+                .expiryDays(matches ? 30 : 60).build();
+        when(history.findLatestPolicies(137L, Set.of(10L))).thenReturn(List.of(latest));
+        Set<Long> needsHistory = service.restoreMissingVersions(RequestContext.of(137L, "test"), List.of(item));
+        assertThat(item.getExpiryPolicyVersion()).isEqualTo(matches ? 7L : 8L);
+        assertThat(item.getExpiryDays()).isEqualTo(30);
+        assertThat(needsHistory.contains(10L)).isEqualTo(!matches);
+        assertThat(latest.getPolicyVersion()).isEqualTo(7L);
+        assertThat(latest.getExpiryDays()).isEqualTo(matches ? 30 : 60);
+        verify(history).findLatestPolicies(137L, Set.of(10L));
+        verifyNoMoreInteractions(history);
+    }
 
-        assertThat(service.restoreMissingVersions(context, items)).isTrue();
-        verify(history, times((itemCount + 999) / 1000)).findLatestVersions(eq(137L), anySet());
-        verify(history, never()).save(any());
-        verify(history, never()).saveAll(any());
-        clearInvocations(history);
+    @Test
+    void restorationOverflowFailsBeforeMutatingAnyItem() {
+        Item first = Item.builder().id(1L).expiryManaged(false).expiryPolicyVersion(null).build();
+        Item last = existingManagedItem();
+        last.setExpiryPolicyVersion(null);
+        when(history.findLatestPolicies(137L, Set.of(1L, 10L))).thenReturn(List.of(
+                ItemExpiryPolicyHistory.builder().itemId(10L).policyVersion(Long.MAX_VALUE)
+                        .expiryManaged(false).build()));
+        assertThatThrownBy(() -> service.restoreMissingVersions(RequestContext.of(137L, "test"), List.of(first, last)))
+                .isInstanceOf(BusinessException.class);
+        assertThat(first.getExpiryPolicyVersion()).isNull();
+        assertThat(last.getExpiryPolicyVersion()).isNull();
+    }
+
+    @Test
+    void validMigratedItemsNeedNoHistoryReadOrSaveDuringCalculation() {
+        List<Item> items = IntStream.rangeClosed(1, 10000)
+                .<Item>mapToObj(id -> Item.builder().id((long) id).expiryManaged(false).expiryPolicyVersion(7L).build())
+                .toList();
         ItemRequest request = ItemRequest.builder().expiryManaged(true)
                 .expiryCalculationMethod(ExpiryCalculationMethod.MANUFACTURE_DATE).expiryDays(30).build();
         for (Item item : items) {
@@ -153,56 +117,14 @@ class ItemExpiryPolicyServiceTest {
         verifyNoInteractions(history);
     }
 
-    @Test
-    void readsOnlyDistinctMissingIdsAndRestoresEveryItemInUnsortedCollection() {
-        Item first = Item.builder().id(30L).expiryPolicyVersion(null).build();
-        Item existing = Item.builder().id(10L).expiryPolicyVersion(5L).build();
-        Item duplicate = Item.builder().id(30L).expiryPolicyVersion(null).build();
-        Item withoutHistory = Item.builder().id(20L).expiryPolicyVersion(null).build();
-        doReturn(List.of(policyVersion(30L, 7L)))
-                .when(history).findLatestVersions(137L, Set.of(30L, 20L));
-
-        assertThat(service.restoreMissingVersions(RequestContext.of(137L, "import"),
-                List.of(first, existing, duplicate, withoutHistory))).isTrue();
-
-        assertThat(first.getExpiryPolicyVersion()).isEqualTo(7L);
-        assertThat(duplicate.getExpiryPolicyVersion()).isEqualTo(7L);
-        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(5L);
-        assertThat(withoutHistory.getExpiryPolicyVersion()).isEqualTo(1L);
-        verify(history).findLatestVersions(137L, Set.of(30L, 20L));
-        verifyNoMoreInteractions(history);
-    }
-
-    @Test
-    void missingHistoryUsesMigrationBaselineAndExistingVersionDoesNotQuery() {
-        Item legacy = Item.builder().id(10L).expiryPolicyVersion(null).build();
-        Item existing = existingManagedItem();
-        existing.setId(11L);
-        RequestContext context = RequestContext.of(137L, "api-user");
-
-        assertThat(service.restoreMissingVersions(context, List.of(legacy, existing))).isTrue();
-        assertThat(legacy.getExpiryPolicyVersion()).isEqualTo(1L);
-        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(5L);
-        verify(history).findLatestVersions(137L, Set.of(10L));
-        clearInvocations(history);
-        assertThat(service.restoreMissingVersions(context, List.of(legacy, existing))).isFalse();
-        assertThat(service.restoreMissingVersions(context, List.of())).isFalse();
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void omittedInputStillChecksEffectivePersistedConfiguration(boolean managed) {
+        Item item = existingManagedItem();
+        item.setExpiryManaged(managed ? null : false);
+        assertThatThrownBy(() -> service.apply(item, new ItemRequest(), false)).isInstanceOf(BusinessException.class);
+        assertThat(item.getExpiryPolicyVersion()).isEqualTo(5L);
         verifyNoInteractions(history);
-    }
-
-    @Test
-    void invalidRecoveredVersionStopsBeforeChangingAnyItem() {
-        Item first = Item.builder().id(10L).expiryPolicyVersion(null).build();
-        Item second = Item.builder().id(11L).expiryPolicyVersion(null).build();
-        doReturn(List.of(policyVersion(10L, 7L), policyVersion(11L, 0L)))
-                .when(history).findLatestVersions(137L, Set.of(10L, 11L));
-
-        assertThatThrownBy(() -> service.restoreMissingVersions(RequestContext.of(137L, "api-user"),
-                List.of(first, second))).isInstanceOf(BusinessException.class);
-        assertThat(first.getExpiryPolicyVersion()).isNull();
-        assertThat(second.getExpiryPolicyVersion()).isNull();
-        verify(history, never()).save(any());
-        verify(history, never()).saveAll(any());
     }
 
     @ParameterizedTest
@@ -222,12 +144,6 @@ class ItemExpiryPolicyServiceTest {
         verifyNoInteractions(history);
     }
 
-    private ItemExpiryPolicyVersionProjection policyVersion(Long id, Long version) {
-        ItemExpiryPolicyVersionProjection projection = mock(ItemExpiryPolicyVersionProjection.class);
-        when(projection.getItemId()).thenReturn(id);
-        when(projection.getPolicyVersion()).thenReturn(version);
-        return projection;
-    }
 
     @Test
     void versionsOnlyActualChangesAndOmittedConfigPreservesExistingPolicy() {
