@@ -26,6 +26,9 @@
         "pattern": "\\Qdb/migration/.*\\.sql\\E"
       },
       {
+        "pattern": "\\Qdb/manual/item-expiry-prepare-schema.sql\\E"
+      },
+      {
         "pattern": "\\Qstatic/.*\\E"
       },
       {
@@ -60,4 +63,4 @@
       "locales": ["en", "vi"]
     }
   ]
-} 
+}

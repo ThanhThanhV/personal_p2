@@ -23,12 +23,27 @@ class InventoryV2RebuildServiceTest {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
 
-        service.ensureTable("lot_history_v2");
+        service.ensureTable("lot_history_migrate");
 
-        verify(jdbc).update(eq("CREATE TABLE IF NOT EXISTS scm_inv_service.lot_history_v2 "
+        verify(jdbc).update(eq("CREATE TABLE IF NOT EXISTS scm_inv_service.lot_history_migrate "
                 + "(LIKE scm_inv_service.lot_history INCLUDING ALL)"), anyMap());
-        assertThatThrownBy(() -> service.ensureTable("unsafe_table_v2"))
+        assertThatThrownBy(() -> service.ensureTable("unsafe_table_migrate"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void ensureTableOnlyAcceptsSixMigrateTablesAndNeverCreatesTheOriginals() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        for (String original : List.of("item_site", "item_site_history", "item_warehouse",
+                "item_warehouse_history", "lot_master", "lot_history")) {
+            service.ensureTable(original + "_migrate");
+            verify(jdbc).update(eq("CREATE TABLE IF NOT EXISTS scm_inv_service." + original
+                    + "_migrate (LIKE scm_inv_service." + original + " INCLUDING ALL)"), anyMap());
+            assertThatThrownBy(() -> service.ensureTable(original)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> service.ensureTable(original + "_v2")).isInstanceOf(IllegalArgumentException.class);
+        }
+        verify(jdbc, times(6)).update(anyString(), anyMap());
     }
 
     @Test
@@ -77,11 +92,11 @@ class InventoryV2RebuildServiceTest {
                         .rebuildFromHeader(true).build(),
                 Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE));
 
-        verify(jdbc).batchUpdate(argThat(sql -> sql.contains("INSERT INTO scm_inv_service.item_warehouse_v2")
+        verify(jdbc).batchUpdate(argThat(sql -> sql.contains("INSERT INTO scm_inv_service.item_warehouse_migrate")
                         && sql.contains("ON CONFLICT (id) DO UPDATE")),
                 argThat((SqlParameterSource[] batch) -> batch.length == 1
                         && Objects.equals(batch[0].getValue("id"), 100L)));
-        verify(jdbc).batchUpdate(argThat(sql -> sql.contains("INSERT INTO scm_inv_service.item_warehouse_history_v2")
+        verify(jdbc).batchUpdate(argThat(sql -> sql.contains("INSERT INTO scm_inv_service.item_warehouse_history_migrate")
                         && sql.contains("ON CONFLICT (id) DO UPDATE")),
                 argThat((SqlParameterSource[] batch) -> batch.length == 1
                         && Objects.equals(batch[0].getValue("id"), 200L)
@@ -146,7 +161,7 @@ class InventoryV2RebuildServiceTest {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
         when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap())).thenReturn(List.of(Map.of("1", 1)));
-        when(jdbc.queryForObject(contains("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_v2"),
+        when(jdbc.queryForObject(contains("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_migrate"),
                 anyMap(), eq(Long.class))).thenReturn(1L);
         when(jdbc.queryForObject(argThat(sql -> sql != null && sql.contains("invalid command impossible marker")),
                 anyMap(), eq(Integer.class))).thenReturn(0);
@@ -229,10 +244,10 @@ class InventoryV2RebuildServiceTest {
                         .months(List.of("2026-07", "2026-08")).build(),
                 Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE));
 
-        verify(jdbc).update(argThat(sql -> sql.startsWith("DELETE FROM scm_inv_service.item_warehouse_history_v2")
+        verify(jdbc).update(argThat(sql -> sql.startsWith("DELETE FROM scm_inv_service.item_warehouse_history_migrate")
                 && sql.contains("TO_CHAR") && sql.contains("IN (:months)")),
                 argThat((Map<String, ?> params) -> Objects.equals(params.get("months"), List.of("2026-07", "2026-08"))));
-        verify(jdbc, never()).update(startsWith("DELETE FROM scm_inv_service.item_warehouse_v2"), anyMap());
+        verify(jdbc, never()).update(startsWith("DELETE FROM scm_inv_service.item_warehouse_migrate"), anyMap());
     }
 
     @Test
@@ -254,7 +269,7 @@ class InventoryV2RebuildServiceTest {
                 Set.of(InventoryV2RebuildService.ITEM_SITE));
 
         verify(jdbc).update(argThat(sql -> sql.startsWith(
-                        "DELETE FROM scm_inv_service.item_site_history_v2 h")
+                        "DELETE FROM scm_inv_service.item_site_history_migrate h")
                         && sql.contains("TO_CHAR(h.create_date,'YYYY-MM')")
                         && !sql.contains("h.trans_date")), anyMap());
         verify(jdbc, atLeastOnce()).queryForList(argThat(sql -> sql.startsWith(
@@ -294,7 +309,7 @@ class InventoryV2RebuildServiceTest {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
         when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap())).thenReturn(List.of(Map.of("1", 1)));
-        when(jdbc.queryForObject(startsWith("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_v2"),
+        when(jdbc.queryForObject(startsWith("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_migrate"),
                 anyMap(), eq(Long.class))).thenReturn(1L);
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
 

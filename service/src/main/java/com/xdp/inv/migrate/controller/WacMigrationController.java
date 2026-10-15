@@ -1,8 +1,6 @@
 package com.xdp.inv.migrate.controller;
 
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
-
-import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -34,8 +32,8 @@ public class WacMigrationController {
     final WacMigrationService wacMigrationService;
     @PostMapping("/gr/calculate-avg-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho V2",
-            description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang V2, "
+    @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho *_migrate",
+            description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang *_migrate, "
                     + "ưu tiên kế thừa ID nguồn. check=true chỉ kiểm tra; chỉ useProd=true mới chọn production.")
     public ResponseEntity<?> calculateGrAverageCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -63,8 +61,10 @@ public class WacMigrationController {
 
     @PostMapping({"/wac/recalculate-history", "/gr/recalculate-wac"})
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Bước 1: Tính toán lại giá vốn WAC cho toàn bộ lịch sử Nhập GR & Xuất GI (Chỉ ghi item_site & item_site_history)",
-            description = "Thực hiện quét lại toàn bộ dữ liệu lịch sử Nhập GR và Xuất GI đã duyệt (status = 1), tính lại giá vốn trung bình lũy tiến (WAC) di động và tồn khả dụng cho item_site và item_site_history. HOÀN TOÀN KHÔNG ghi đè giá lên các bảng giao dịch GI (lot_transaction, inv_transaction, inv_header), giúp bạn kiểm tra đối soát giá vốn WAC trước.")
+    @Operation(summary = "Bước 1: Tính lại lịch sử WAC, mặc định ghi item_site_migrate và item_site_history_migrate",
+            description = "Quét lịch sử Nhập GR và Xuất GI đã duyệt (status=1), tính lại WAC và tồn khả dụng. "
+                    + "Mặc định dùng item_site_migrate/item_site_history_migrate; chỉ useProd=true mới dùng bảng gốc. "
+                    + "Không ghi đè giá các bảng giao dịch GI (lot_transaction, inv_transaction, inv_header).")
     public ResponseEntity<?> recalculateHistory(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -156,7 +156,7 @@ public class WacMigrationController {
 
     @PostMapping("/wac/recalculate-all")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng V2",
+    @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng *_migrate",
             description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
                     + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp.")
     public ResponseEntity<?> recalculateAll(
