@@ -18,6 +18,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ItemMutationMessageContractTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1, Phê duyệt", "2, Chờ phê duyệt", "5, Nháp"})
+    void deactivationRendersVietnameseDocumentAndStatus(int status, String label) throws Exception {
+        Properties vietnamese = messages("message_vi.properties");
+        assertThat(vietnamese.getProperty("item.validate.usage.status." + status)).isEqualTo(label);
+        String message = new MessageFormat(vietnamese.getProperty("item.validate.inactive.inventory_usage"), Locale.ROOT)
+                .format(new Object[]{"TPS-000391", "GR-DR-20261015-000001", label});
+        assertThat(message).isEqualTo("Không thể ngừng sử dụng hàng hóa TPS-000391: Do chứng từ kho "
+                + "GR-DR-20261015-000001 ở trạng thái " + label + " vẫn sử dụng hàng hóa này. "
+                + "Vui lòng hoàn tất hoặc hủy các chứng từ liên quan trước.");
+        for (String file : List.of("message.properties", "message_vi.properties", "message_lo.properties")) {
+            assertThat(messages(file).getProperty("item.validate.usage.status." + status)).isNotBlank();
+        }
+    }
+
     @Test
     void mutationKeysAreGroupedLowercaseAndTranslatedWithMatchingArguments() throws Exception {
         Properties english = messages("message.properties");
@@ -102,4 +117,26 @@ class ItemMutationMessageContractTest {
         }
         return result;
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"1, Phê duyệt", "2, Chờ phê duyệt", "5, Nháp"})
+    void purchaseMessageUsesDocumentCodeAndStatusInEveryLanguage(int status, String label) throws Exception {
+        Properties vietnamese = messages("message_vi.properties");
+        String rendered = new MessageFormat(vietnamese.getProperty("item.validate.inactive.po_usage"), Locale.ROOT)
+                .format(new Object[]{"TPS-000391", "GR-DR-20261015-000001", label});
+        assertThat(rendered).isEqualTo("Không thể ngừng sử dụng hàng hóa TPS-000391: Do chứng từ bên Mua hàng "
+                + "GR-DR-20261015-000001 ở trạng thái " + label + " vẫn sử dụng hàng hóa này. "
+                + "Vui lòng hoàn tất hoặc hủy các chứng từ liên quan trước.");
+        for (String file : List.of("message.properties", "message_vi.properties", "message_lo.properties")) {
+            Properties localized = messages(file);
+            assertThat(placeholders(localized.getProperty("item.validate.inactive.po_usage")))
+                    .containsExactly("{0}", "{1}", "{2}");
+            assertThat(localized.getProperty("item.validate.inactive.po_reference_usage")).isNotBlank();
+            assertThat(new MessageFormat(localized.getProperty("item.validate.inactive.po_usage"), Locale.ROOT)
+                    .format(new Object[]{"TPS-000391", "GR-DR-20261015-000001",
+                            localized.getProperty("item.validate.usage.status." + status)}))
+                    .contains("TPS-000391", "GR-DR-20261015-000001").doesNotContain("{0}", "{1}", "{2}");
+        }
+    }
+
 }

@@ -95,6 +95,7 @@ public class ItemMutationPolicy {
         }
         Map<Long, Usage> usages = itemUnitUsageRepository.findUsage(context.getCompanyId(), itemIds, unitItemIds);
         Set<String> poItemCodes = new LinkedHashSet<>();
+        boolean includePoDocuments = false;
         for (Change change : changedItems) {
             Item item = change.item();
             boolean unitChanged = change.unitChanged();
@@ -114,7 +115,8 @@ public class ItemMutationPolicy {
                 if (inactive) {
                     errors.merge("status", MessageContext.getMessage(
                             ValidationCode.item_validate_inactive_inventory_usage.getMsg(),
-                            new Object[]{item.getCode(), usage.headerCode(), usage.status().toString()}),
+                            new Object[]{item.getCode(), usage.headerCode(), MessageContext.getMessage(
+                                    "item.validate.usage.status." + usage.status())}),
                             (stockError, documentError) -> stockError + " " + documentError);
                 }
                 if (unitChanged) {
@@ -137,13 +139,21 @@ public class ItemMutationPolicy {
             if ((unitChanged && !errors.containsKey("unit"))
                     || (inactive && !errors.containsKey("status"))) {
                 poItemCodes.add(item.getCode());
+                if (inactive && !errors.containsKey("status")) {
+                    includePoDocuments = true;
+                }
             }
         }
         // Kho da chan thi khong goi PO cho truong do; chi doi phuong phap gia cung khong goi PO.
         if (!poItemCodes.isEmpty()) {
-            Map<String, Map<String, Boolean>> poUsages;
+            Map<String, Map<String, Boolean>> poUsages = Map.of();
+            Map<String, PoItemUsageClient.UsageDetails> poDetails = Map.of();
             try {
-                poUsages = poItemUsageClient.checkUsageBatch(context, poItemCodes);
+                if (includePoDocuments) {
+                    poDetails = poItemUsageClient.checkUsageDetailsBatch(context, poItemCodes);
+                } else {
+                    poUsages = poItemUsageClient.checkUsageBatch(context, poItemCodes);
+                }
             } catch (BusinessException exception) {
                 if (Objects.equals(exception.getCode(), ValidationCode.item_unit_usage_batch_limit.getCode())) {
                     throw exception;
@@ -157,7 +167,9 @@ public class ItemMutationPolicy {
                 if (!poItemCodes.contains(item.getCode())) {
                     continue;
                 }
-                String sources = poUsages.get(item.getCode()).entrySet().stream()
+                Map<String, Boolean> flags = includePoDocuments
+                        ? poDetails.get(item.getCode()).sources() : poUsages.get(item.getCode());
+                String sources = flags.entrySet().stream()
                         .filter(Map.Entry::getValue).sorted(Map.Entry.comparingByKey())
                         .map(entry -> MessageContext.getMessage(
                                 "item.validate.usage.source." + entry.getKey().toLowerCase(Locale.ROOT)))
@@ -170,8 +182,13 @@ public class ItemMutationPolicy {
                     }
                     if (Objects.equals(change.status(), ApplicationConstants.ENTITY_INACTIVE)
                             && !errors.containsKey("status")) {
-                        errors.put("status", MessageContext.getMessage(
-                                ValidationCode.item_validate_inactive_po_usage.getMsg(), new Object[]{item.getCode(), sources}));
+                        PoItemUsageClient.UsageDetails detail = poDetails.get(item.getCode());
+                        errors.put("status", detail.documentCode() == null
+                                ? MessageContext.getMessage("item.validate.inactive.po_reference_usage",
+                                        new Object[]{item.getCode(), sources})
+                                : MessageContext.getMessage(ValidationCode.item_validate_inactive_po_usage.getMsg(),
+                                        new Object[]{item.getCode(), detail.documentCode(), MessageContext.getMessage(
+                                                "item.validate.usage.status." + detail.documentStatus())}));
                     }
                 }
             }

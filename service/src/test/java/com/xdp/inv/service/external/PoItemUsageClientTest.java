@@ -121,4 +121,78 @@ class PoItemUsageClientTest {
                 .isInstanceOf(BusinessException.class);
         server.verify();
     }
+
+    private String documentUsageJson(int status) {
+        return """
+                {"sources":{"PR":false,"PO":false,"GR":true,"PRICE_LIST":false,
+                "ITEM_PRICE_BANK":false,"REF_USAGE":false,"QUOTATION":false},
+                "documentCode":"GR-DR-20261015-000001","documentStatus":%s}
+                """.formatted(status);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2, 5})
+    void detailedBatchReturnsDocumentAndStatusWithTenantHeaders(int status) {
+        server.expect(requestTo("http://po.test/item-usage/check-details-batch")).andExpect(method(HttpMethod.POST))
+                .andExpect(header("cid", "10")).andExpect(header("uid", "user"))
+                .andExpect(header("key", "test-key")).andExpect(content().json("[\"ITEM\"]"))
+                .andRespond(withSuccess("{\"code\":\"" + SUCCESS.getCode() + "\",\"success\":true,\"data\":{\"ITEM\":"
+                        + documentUsageJson(status) + "}}", MediaType.APPLICATION_JSON));
+        var usage = client.checkUsageDetailsBatch(context, Set.of("ITEM")).get("ITEM");
+        assertThat(usage.documentCode()).isEqualTo("GR-DR-20261015-000001");
+        assertThat(usage.documentStatus()).isEqualTo(status);
+        assertThat(usage.sources()).hasSize(7).containsEntry("GR", true);
+        server.verify();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"missingItem", "missingSource", "nullFlag", "missingCode",
+            "missingStatus", "blankCode", "invalidStatus", "missingDocument", "unexpectedDocument", "nullUsage", "oldApi"})
+    void incompleteDetailedResponseCannotAllowDeactivation(String variant) {
+        String usage = documentUsageJson(5);
+        String data = switch (variant) {
+            case "missingItem" -> "{}";
+            case "missingSource" -> "{\"ITEM\":" + usage.replace("\"PR\":false,", "") + "}";
+            case "nullFlag" -> "{\"ITEM\":" + usage.replace("\"PR\":false", "\"PR\":null") + "}";
+            case "missingCode" -> "{\"ITEM\":" + usage.replace("\"GR-DR-20261015-000001\"", "null") + "}";
+            case "missingStatus" -> "{\"ITEM\":" + usage.replace("\"documentStatus\":5", "\"documentStatus\":null") + "}";
+            case "blankCode" -> "{\"ITEM\":" + usage.replace("GR-DR-20261015-000001", " ") + "}";
+            case "invalidStatus" -> "{\"ITEM\":" + documentUsageJson(0) + "}";
+            case "missingDocument" -> "{\"ITEM\":" + usage.replace("\"GR-DR-20261015-000001\"", "null")
+                    .replace("\"documentStatus\":5", "\"documentStatus\":null") + "}";
+            case "unexpectedDocument" -> "{\"ITEM\":" + usage.replace("\"GR\":true", "\"GR\":false") + "}";
+            case "nullUsage" -> "{\"ITEM\":null}";
+            default -> "{\"ITEM\":{\"PR\":false,\"PO\":false,\"GR\":false,\"PRICE_LIST\":false,"
+                    + "\"ITEM_PRICE_BANK\":false,\"REF_USAGE\":false,\"QUOTATION\":false}}";
+        };
+        server.expect(requestTo("http://po.test/item-usage/check-details-batch"))
+                .andRespond(withSuccess("{\"code\":\"" + SUCCESS.getCode() + "\",\"success\":true,\"data\":" + data + "}",
+                        MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.checkUsageDetailsBatch(context, Set.of("ITEM")).get("ITEM")).isInstanceOf(BusinessException.class);
+        server.verify();
+    }
+
+    @Test
+    void detailedEndpointUnavailableDoesNotFallbackToOldEndpoint() {
+        server.expect(requestTo("http://po.test/item-usage/check-details-batch")).andRespond(withResourceNotFound());
+        assertThatThrownBy(() -> client.checkUsageDetailsBatch(context, Set.of("ITEM")).get("ITEM")).isInstanceOf(BusinessException.class);
+        server.verify();
+    }
+
+    @Test
+    void referenceOnlyUsageDoesNotInventDocumentStatus() {
+        String usage = documentUsageJson(5).replace("\"GR\":true", "\"GR\":false")
+                .replace("\"PRICE_LIST\":false", "\"PRICE_LIST\":true")
+                .replace("\"GR-DR-20261015-000001\"", "null")
+                .replace("\"documentStatus\":5", "\"documentStatus\":null");
+        server.expect(requestTo("http://po.test/item-usage/check-details-batch"))
+                .andRespond(withSuccess("{\"code\":\"" + SUCCESS.getCode() + "\",\"success\":true,\"data\":{\"ITEM\":" + usage + "}}",
+                        MediaType.APPLICATION_JSON));
+        var result = client.checkUsageDetailsBatch(context, Set.of("ITEM")).get("ITEM");
+        assertThat(result.sources()).containsEntry("PRICE_LIST", true);
+        assertThat(result.documentCode()).isNull();
+        assertThat(result.documentStatus()).isNull();
+        server.verify();
+    }
+
 }
