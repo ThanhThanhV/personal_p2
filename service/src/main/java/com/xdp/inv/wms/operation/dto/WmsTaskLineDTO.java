@@ -59,7 +59,8 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "ID lô; PICKING bắt buộc xác định lô, ưu tiên truyền lotCode", example = "40001")
     Long lotId;
 
-    @Schema(description = "Nguồn lấy Picking: ITEM_LOCATION hoặc OFFICIAL_STOCK; gửi lại từ dòng tham chiếu")
+    @Schema(description = "Nguồn lấy Picking: ITEM_LOCATION hoặc OFFICIAL_STOCK. Dòng REQ-GI mới không gửi trường này sẽ được tự chọn nguồn đủ tồn theo lô/vị trí; cập nhật dòng cũ giữ nguồn đã lưu.",
+            allowableValues = {"ITEM_LOCATION", "OFFICIAL_STOCK"})
     String stockSource;
 
     @Schema(description = "Mã lô; PICKING bắt buộc có lotCode hoặc lotId, không phụ thuộc item.lotManaged", example = "LOT2026-PP-01")
@@ -86,7 +87,7 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "ID vị trí đích", example = "50002")
     Long toLocationId;
 
-    @Schema(description = "Mã vị trí đích cần cất/chuyển hàng", example = "LOC-ZONE-A-RACK-01")
+    @Schema(description = "Mã vị trí đích cần cất/chuyển hàng. Chuỗi rỗng được hiểu là chưa chọn mã; có thể resolve bằng toLocationId. Picking CONFIRM_ONLY không bắt buộc vị trí đích.", example = "LOC-ZONE-A-RACK-01")
     String toLocationCode;
 
     @Schema(description = "Tên vị trí đích cần cất/chuyển hàng", example = "Kệ A - tầng 01")

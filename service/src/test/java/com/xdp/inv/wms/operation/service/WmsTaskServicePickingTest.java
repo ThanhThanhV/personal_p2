@@ -1643,6 +1643,188 @@ class WmsTaskServicePickingTest {
         assertTrue(locks.getValue().contains(RedisLockService.LockKeyBuilder.wmsRequest(1L, 10L)));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "create,empty,false,true", "create,spaces,false,true",
+            "create,empty,true,false", "create,spaces,true,false",
+            "update,empty,false,true", "update,spaces,false,true",
+            "update,empty,true,false", "update,spaces,true,false"
+    })
+    void savesOfficialPickingWithBlankOptionalLocationCodes(
+            String phase,
+            String blankKind,
+            boolean hasTargetId,
+            boolean hasSourceCode
+    ) {
+        mockGenericPickingSave(200L);
+        mockPickingPlanStock(new BigDecimal("25"), List.of(), 200L);
+        String blankCode = "empty".equals(blankKind) ? "" : " \t ";
+        WmsTaskLineDTO line = genericPickingLine();
+        line.setQuantity(BigDecimal.ONE);
+        line.setLotId(7L);
+        line.setStockSource(PickingStockSource.OFFICIAL_STOCK);
+        line.setInventoryLocationId(200L);
+        line.setFromLocationCode(hasSourceCode ? "BIN-01" : blankCode);
+        line.setToLocationCode(blankCode);
+        if (hasSourceCode) {
+            when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("BIN-01")))
+                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L)
+                            .code("BIN-01").warehouseId(3L).isLeaf(true).build()));
+        }
+        WmsTaskRequest request = WmsTaskRequest.builder()
+                .header(WmsTaskDTO.builder().taskType("PICKING").build())
+                .lines(List.of(line))
+                .build();
+
+        if ("create".equals(phase)) {
+            line.setToLocationId(hasTargetId ? 200L : null);
+            service.createTask(context, request);
+        } else {
+            WmsTask task = WmsTask.builder().id(20L).companyId(1L).code("TSK-PICKING-20")
+                    .taskType("PICKING").status(ApplicationConstants.STATUS_NEW).state("NEW").build();
+            WmsTaskLine existing = WmsTaskLine.builder().id(30L).taskId(20L).companyId(1L)
+                    .itemId(6L).siteId(2L).warehouseId(3L).lotId(7L).fromLocationId(200L)
+                    .toLocationId(hasTargetId ? 200L : null).inventoryLocationId(200L)
+                    .stockSource(PickingStockSource.OFFICIAL_STOCK).refType("REQ-GI").refId(101L)
+                    .quantity(BigDecimal.ONE).unit("EA").state("NEW").build();
+            when(taskRepo.findFirstByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(task));
+            when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L)).thenReturn(List.of(existing));
+            line.setId(30L);
+            service.updateTask(context, 20L, request);
+        }
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskLine>> saved = ArgumentCaptor.forClass(List.class);
+        verify(taskLineRepo).saveAll(saved.capture());
+        WmsTaskLine stored = saved.getValue().getFirst();
+        assertEquals(PickingStockSource.OFFICIAL_STOCK, stored.getStockSource());
+        assertEquals(200L, stored.getFromLocationId());
+        assertEquals(hasTargetId ? 200L : null, stored.getToLocationId());
+        verifyNoInteractions(taskExecutionService, locationMovementService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "create,OFFICIAL_STOCK", "append,OFFICIAL_STOCK",
+            "create,ITEM_LOCATION", "append,ITEM_LOCATION"
+    })
+    void infersStockSourceWhenSavingNewPickingLineWithoutMarker(String phase, String expectedSource) {
+        mockGenericPickingSave(200L);
+        mockPickingPlanStock(new BigDecimal("25"), PickingStockSource.isOfficial(expectedSource)
+                ? List.of() : List.of(physicalStock(200L, 7L, new BigDecimal("20"))), 200L);
+        WmsTaskLineDTO line = genericPickingLine();
+        line.setQuantity(BigDecimal.ONE);
+        line.setLotId(7L);
+        line.setInventoryLocationId(200L);
+        line.setToLocationCode("");
+        WmsTaskRequest request = WmsTaskRequest.builder()
+                .header(WmsTaskDTO.builder().taskType("PICKING").build())
+                .lines(List.of(line))
+                .build();
+
+        if ("create".equals(phase)) {
+            service.createTask(context, request);
+        } else {
+            WmsTask task = WmsTask.builder().id(20L).companyId(1L).code("TSK-PICKING-20")
+                    .taskType("PICKING").status(ApplicationConstants.STATUS_NEW).state("NEW").build();
+            when(taskRepo.findFirstByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(task));
+            when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L)).thenReturn(List.of());
+            service.updateTask(context, 20L, request);
+        }
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskLine>> saved = ArgumentCaptor.forClass(List.class);
+        verify(taskLineRepo).saveAll(saved.capture());
+        WmsTaskLine stored = saved.getValue().getFirst();
+        assertEquals(expectedSource, stored.getStockSource());
+        assertEquals(7L, stored.getLotId());
+        assertEquals(200L, stored.getFromLocationId());
+        assertNull(stored.getToLocationId());
+        assertEquals(10L, stored.getRequestHeaderId());
+        assertEquals(500L, stored.getRequestAllocationId());
+        verifyNoInteractions(taskExecutionService, locationMovementService);
+    }
+
+    @Test
+    void officialStockDoesNotReplaceExplicitPhysicalStockSource() {
+        mockGenericPickingSave(200L);
+        mockPickingPlanStock(new BigDecimal("25"), List.of(), 200L);
+        WmsTaskLineDTO line = genericPickingLine();
+        line.setQuantity(BigDecimal.ONE);
+        line.setLotId(7L);
+        line.setInventoryLocationId(200L);
+        line.setStockSource(PickingStockSource.ITEM_LOCATION);
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.createTask(context,
+                WmsTaskRequest.builder().header(WmsTaskDTO.builder().taskType("PICKING").build())
+                        .lines(List.of(line)).build()));
+
+        assertEquals(ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand.getCode(),
+                error.getCode());
+        verify(taskLineRepo, never()).saveAll(any());
+        verifyNoInteractions(pickingFulfillmentService, taskExecutionService, locationMovementService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void updatingLegacyPickingDoesNotInferSource(boolean headerOnly) {
+        mockGenericPickingSave(200L);
+        mockPickingPlanStock(new BigDecimal("25"), List.of(), 200L);
+        WmsTask task = WmsTask.builder().id(20L).companyId(1L).code("TSK-PICKING-20")
+                .taskType("PICKING").status(ApplicationConstants.STATUS_NEW).state("NEW").build();
+        WmsTaskLine existing = WmsTaskLine.builder().id(30L).taskId(20L).companyId(1L)
+                .itemId(6L).siteId(2L).warehouseId(3L).lotId(7L).fromLocationId(200L)
+                .inventoryLocationId(200L).refType("REQ-GI").refId(101L)
+                .quantity(BigDecimal.ONE).unit("EA").state("NEW").build();
+        when(taskRepo.findFirstByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(task));
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L)).thenReturn(List.of(existing));
+        WmsTaskLineDTO line = genericPickingLine();
+        line.setId(30L);
+        line.setQuantity(BigDecimal.ONE);
+        WmsTaskRequest request = WmsTaskRequest.builder().header(WmsTaskDTO.builder().build())
+                .lines(headerOnly ? null : List.of(line)).build();
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.updateTask(context, 20L, request));
+
+        assertEquals(ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand.getCode(),
+                error.getCode());
+        assertNull(existing.getStockSource());
+        verify(taskLineRepo, never()).saveAll(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown-code", "unknown-id", "mismatched-code-id"})
+    void blankLocationHandlingStillRejectsUnknownOrMismatchedTargetLocations(String defect) {
+        mockGenericPickingSave(200L);
+        WmsTaskLineDTO line = genericPickingLine();
+        line.setLotId(7L);
+        line.setToLocationCode("unknown-code".equals(defect) ? "UNKNOWN"
+                : "unknown-id".equals(defect) ? "" : "BIN-01");
+        if (!"unknown-code".equals(defect)) {
+            line.setToLocationId(999L);
+            when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(200L, 999L)))
+                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L)
+                            .code("BIN-01").warehouseId(3L).isLeaf(true).build()));
+        }
+        if ("mismatched-code-id".equals(defect)) {
+            when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("BIN-01")))
+                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L)
+                            .code("BIN-01").warehouseId(3L).isLeaf(true).build()));
+        }
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.createTask(context,
+                WmsTaskRequest.builder().header(WmsTaskDTO.builder().taskType("PICKING").build())
+                        .lines(List.of(line)).build()));
+
+        assertEquals(("mismatched-code-id".equals(defect)
+                ? ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_location_id
+                : ApplicationConstants.ValidationCode.warehouse_location_validate_not_found).getCode(),
+                error.getCode());
+        verify(taskRepo, never()).save(any());
+        verify(taskLineRepo, never()).saveAll(any());
+    }
+
     @Test
     void rejectsCancelledRequestAlreadyWhenSavingPicking() {
         mockGenericPickingSave();
