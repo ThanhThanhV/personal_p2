@@ -27,6 +27,8 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
 
     Optional<WmsRequestHeader> findByCompanyIdAndCode(Long cid, String code);
 
+    boolean existsByCompanyIdAndCodeIgnoreCase(Long companyId, String code);
+
     List<WmsRequestHeader> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
     /**

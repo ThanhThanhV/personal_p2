@@ -96,8 +96,9 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             );
         }
 
-        if ((execution.getActualLocationCode() == null || execution.getActualLocationCode().isBlank())
-                && !PickingStockSource.isOfficial(detail.getStockSource())) {
+        if (detail.getFromLocationId() == null
+                || execution.getActualLocationCode() == null
+                || execution.getActualLocationCode().isBlank()) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id,
                     detail.getId()
@@ -745,7 +746,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
             boolean validLot = line != null
                     && lot != null
-                    && (location != null || PickingStockSource.isOfficial(line.getStockSource()))
+                    && location != null
                     && Objects.equals(lot.getStatus(), ApplicationConstants.STATUS_ACTIVE)
                     && LotService.isNotExpired(lot.getExpiredDate(), context.getRequestTime() != null
                             ? context.getRequestTime() : Instant.now())

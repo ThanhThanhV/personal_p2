@@ -9,6 +9,7 @@ import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
+import com.xdp.inv.wms.validation.WmsDocumentCodeValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -51,6 +52,7 @@ public class WmsRequestWorkflowService {
     }
 
     private WmsRequestHeader startLocked(RequestContext context, WmsRequestHeader header) {
+        WmsDocumentCodeValidator.validateStored(header.getCode());
         if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_request_validate_invalid_status,
@@ -158,6 +160,8 @@ public class WmsRequestWorkflowService {
     private WmsRequestHeader approveLocked(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
+
+        WmsDocumentCodeValidator.validateStored(header.getCode());
 
         itemService.validateActiveItems(context, requestLineRepo.findByCompanyIdAndHeaderId(
                         context.getCompanyId(), header.getId()).stream()

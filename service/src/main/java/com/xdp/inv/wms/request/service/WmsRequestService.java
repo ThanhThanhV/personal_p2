@@ -41,6 +41,7 @@ import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
+import com.xdp.inv.wms.validation.WmsDocumentCodeValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -215,9 +216,8 @@ public class WmsRequestService {
         }
 
         // Check if request header already exists to ensure idempotency
-        String requestCode = "REQ-" + refType + "-" + refCode;
-        Optional<WmsRequestHeader> existingHeaderOpt = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), requestCode);
-        if (existingHeaderOpt.isPresent()) {
+        String requestCode = WmsDocumentCodeValidator.normalize("REQ-" + refType + "-" + refCode);
+        if (requestHeaderRepo.existsByCompanyIdAndCodeIgnoreCase(context.getCompanyId(), requestCode)) {
             log.info("WMS Request Planning header {} already exists, skipping creation.", requestCode);
             return;
         }
@@ -324,8 +324,8 @@ public class WmsRequestService {
                     null,
                     Map.of(ApplicationConstants.GenCodeType.TYPE.getValue(), headerDTO.getType())
             );
-            headerDTO.setCode(requestCode);
         }
+        headerDTO.setCode(WmsDocumentCodeValidator.normalize(requestCode));
 
         String lockKey = RedisLockService.LockKeyBuilder.wmsRequestCode(context.getCompanyId(), headerDTO.getCode());
         return redisLockService.execute(lockKey,
@@ -337,8 +337,7 @@ public class WmsRequestService {
         List<WmsRequestLineDTO> lineDTOs = request.getLines();
 
         // Check if code is already taken
-        Optional<WmsRequestHeader> existingHeader = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), headerDTO.getCode());
-        if (existingHeader.isPresent()) {
+        if (requestHeaderRepo.existsByCompanyIdAndCodeIgnoreCase(context.getCompanyId(), headerDTO.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_exists_code, headerDTO.getCode());
         }
 
@@ -442,6 +441,8 @@ public class WmsRequestService {
                     ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
                     headerDTO.getType());
         }
+        WmsDocumentCodeValidator.validateUnchanged(header.getCode(), headerDTO.getCode());
+        headerDTO.setCode(header.getCode());
         normalizeInboundMode(headerDTO, lineDTOs);
 
         boolean showError = !Boolean.FALSE.equals(request.getShowError());
@@ -689,6 +690,7 @@ public class WmsRequestService {
         if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
+        WmsDocumentCodeValidator.validateStored(header.getCode());
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 

@@ -54,7 +54,7 @@ public class WmsPickingStockService {
     private final WmsPickingExecutionRepo executionRepo;
 
     /**
-     * Gom ton vi tri va phan ton chinh thuc chua co vi tri, sau do tru luong da duoc phan bo.
+     * Gom ton vi tri va phan ton chinh thuc chua co item_location, sau do tru luong da duoc phan bo.
      * excludedPlanLineIds la cac dong dang thuc thi, can loai khoi ke hoach mo de tranh tru hai lan.
      */
     public Snapshot load(
@@ -146,13 +146,13 @@ public class WmsPickingStockService {
         }
 
         // Chi bo sung phan ton lo chua nam trong item_location, tranh dem trung ton chinh thuc va vat ly.
-        // Nguon chinh thuc cap kho co location null; cap vi tri van phai la vi tri la hop le.
+        // Picking luon can vi tri nguon. Ton cap kho chua co vi tri phai duoc Put-away truoc.
         for (LotMaster lot : lots.values()) {
             BigDecimal unlocated = safe(lot.getAvailable())
                     .subtract(represented.getOrDefault(lot.getId(), BigDecimal.ZERO));
             WarehouseLocation location = locations.get(lot.getLocationId());
             if (unlocated.signum() <= 0
-                    || (lot.getLocationId() != null && !validLocation(location, lot.getWarehouseId()))) {
+                    || !validLocation(location, lot.getWarehouseId())) {
                 continue;
             }
 
@@ -242,6 +242,57 @@ public class WmsPickingStockService {
         if (!findRequestLotShortages(context, lines).isEmpty()) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+        }
+    }
+
+    /**
+     * Kiem tra ton ngay khi luu/gui duyet/duyet, tru ke hoach khac va hang da lay chua xuat.
+     * Loai cac dong cua chinh phieu khoi open plan, sau do cong don lai nhu cau con phai lay.
+     */
+    public void validatePlan(RequestContext context, List<WmsTaskLine> lines) {
+        List<WmsTaskLine> remainingLines = lines.stream()
+                .filter(line -> !ApplicationConstants.WmsTaskState.CANCELLED.getCode().equals(line.getState()))
+                .filter(line -> safe(line.getQuantity()).subtract(safe(line.getExecutedQuantity()))
+                        .compareTo(ApplicationConstants.EPSILON) > 0)
+                .toList();
+        if (remainingLines.isEmpty()) {
+            return;
+        }
+
+        for (WmsTaskLine line : remainingLines) {
+            if (line.getFromLocationId() == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id,
+                        line.getId());
+            }
+        }
+
+        Snapshot snapshot = load(
+                context,
+                remainingLines.stream().map(WmsTaskLine::getSiteId).collect(Collectors.toSet()),
+                remainingLines.stream().map(WmsTaskLine::getWarehouseId).collect(Collectors.toSet()),
+                remainingLines.stream().map(WmsTaskLine::getItemId).collect(Collectors.toSet()),
+                lines.stream().map(WmsTaskLine::getId).filter(Objects::nonNull).collect(Collectors.toSet())
+        );
+        Map<Key, Candidate> candidates = snapshot.candidates().stream()
+                .collect(Collectors.toMap(Candidate::key, Function.identity()));
+
+        for (WmsTaskLine line : remainingLines) {
+            String stockSource = source(line.getStockSource());
+            Candidate candidate = candidates.get(new Key(line.getLotId(), line.getFromLocationId(), stockSource));
+            BigDecimal quantity = safe(line.getQuantity()).subtract(safe(line.getExecutedQuantity()));
+            // REQ-GI chi cho lay lo trong dung bucket da giu, ke ca khi vi tri vat ly khac bucket.
+            boolean matches = candidate != null
+                    && candidate.matches(line.getSiteId(), line.getWarehouseId(), line.getItemId(),
+                            ApplicationConstants.WmsRefType.REQ_GI.getCode().equalsIgnoreCase(line.getRefType())
+                                    ? line.getInventoryLocationId() : candidate.lot().getLocationId(),
+                            line.getLotId());
+            if (!matches || quantity.compareTo(snapshot.available(candidate)) > 0) {
+                throw new BusinessException(PickingStockSource.isOfficial(stockSource)
+                        ? ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
+                        : ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand);
+            }
+            snapshot.take(candidate, quantity);
         }
     }
 

@@ -41,6 +41,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -53,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -503,6 +505,20 @@ class PickingTaskProcessSaveHandlerTest {
                         .stockSource(PickingStockSource.OFFICIAL_STOCK).locationMode("CONFIRM_ONLY")
                         .quantity(new BigDecimal("2")).issuedQuantity(BigDecimal.ZERO).build()));
         assertDoesNotThrow(() -> handler.validate(context, data.task(), List.of(data.line()), List.of(data.execution())));
+    }
+
+    @Test
+    void officialExecutionRequiresScannedSourceLocation() {
+        PickingValidationData data = directPicking(BigDecimal.ONE, BigDecimal.ONE, 1L, 3L);
+        data.line().setStockSource(PickingStockSource.OFFICIAL_STOCK);
+        data.execution().setActualLocationCode(null);
+
+        BusinessException error = assertThrows(BusinessException.class, () -> handler.validateLineCustom(
+                context, data.task(), data.line(), data.execution(), Map.of()));
+
+        assertEquals(ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id.getCode(),
+                error.getCode());
+        verifyNoInteractions(movementService, pickingExecutionRepo, lotTransactionService);
     }
 
     @Test

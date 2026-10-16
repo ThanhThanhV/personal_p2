@@ -173,6 +173,12 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
     }
 
     private String validationLocationCode(WmsTask task, WmsTaskExecutionDTO execution) {
+        if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
+                && execution.getActualLocationCode() != null
+                && execution.getActualLocationCode().isBlank()) {
+            // De handler Picking bao loi bat buoc nhap vi tri, khong lookup ma rong.
+            return null;
+        }
         if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())
                 && execution.getToLocationCode() != null) {
             return execution.getToLocationCode();

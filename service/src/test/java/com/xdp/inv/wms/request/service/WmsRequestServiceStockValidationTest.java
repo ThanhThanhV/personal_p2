@@ -5,6 +5,8 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingStockService;
 import com.xdp.inv.wms.request.dto.*;
 import com.xdp.inv.wms.request.handler.process_save.WmsRequestProcessSaveHandler;
@@ -32,10 +34,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -62,6 +67,12 @@ class WmsRequestServiceStockValidationTest {
     WmsRequestProcessSaveHandler handler;
     @Mock
     ItemService itemService;
+    @Mock
+    RedisLockService redisLockService;
+    @Mock
+    TransactionTemplate transactionTemplate;
+    @Mock
+    SupportService supportService;
     @Spy
     WmsRequestAllocationService allocationService = new WmsRequestAllocationService(
             null, stockRepo, null, null, new WmsPickingStockService(null, lotRepo, null, null, null, null));
@@ -155,6 +166,72 @@ class WmsRequestServiceStockValidationTest {
             lines.forEach(saved::add);
             return saved.size() == 2 && saved.stream().allMatch(line -> line.getHeaderId().equals(100L) && line.getLotId() == null);
         }));
+    }
+
+    @Test
+    void manualRequestCodeIsNormalizedBeforeDuplicateCheckLockingAndSavingLines() {
+        mockPublicCreate();
+        stocks(List.of(stock(null, "4")));
+        WmsRequest request = request(true, dto(null, 2));
+        request.getHeader().setCode(" req-gi_test.01 ");
+
+        service.createRequest(CONTEXT, request);
+
+        assertEquals("REQ-GI_TEST.01", request.getHeader().getCode());
+        verify(redisLockService).execute(eq(RedisLockService.LockKeyBuilder.wmsRequestCode(137L, "REQ-GI_TEST.01")), any());
+        verify(requestHeaderRepo).existsByCompanyIdAndCodeIgnoreCase(137L, "REQ-GI_TEST.01");
+        verify(requestHeaderRepo).save(argThat(value -> value.getCode().equals("REQ-GI_TEST.01")));
+        verify(requestLineRepo).saveAll(argThat(values -> {
+            List<WmsRequestLine> saved = new ArrayList<>();
+            values.forEach(saved::add);
+            return saved.size() == 1 && saved.getFirst().getHeaderCode().equals("REQ-GI_TEST.01");
+        }));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"req-gi_test.01", "REQ-GI_TEST.01"})
+    void duplicateRequestCodeFailsBeforeWriting(String code) {
+        mockPublicCreate();
+        WmsRequest request = request(true, dto(null, 2));
+        request.getHeader().setCode(code);
+        when(requestHeaderRepo.existsByCompanyIdAndCodeIgnoreCase(137L, "REQ-GI_TEST.01")).thenReturn(true);
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.createRequest(CONTEXT, request));
+
+        assertEquals(ApplicationConstants.ValidationCode.wms_request_validate_exists_code.getCode(), error.getCode());
+        assertNoWrites();
+    }
+
+    @Test
+    void automaticRequestCodeIsValidatedBeforeLocking() {
+        WmsRequest request = request(true, dto(null, 2));
+        request.getHeader().setCode(null);
+        when(supportService.generateCode(eq(CONTEXT), any(), any(), anyMap())).thenReturn("REQ INVALID");
+
+        assertThrows(BusinessException.class, () -> service.createRequest(CONTEXT, request));
+
+        verifyNoInteractions(redisLockService);
+        assertNoWrites();
+    }
+
+    @Test
+    void requestCodeCannotBeChangedByUpdate() {
+        WmsRequest request = request(true, dto(null, 2));
+        request.getHeader().setCode("REQ-GI-CHANGED");
+        when(requestHeaderRepo.findByCompanyIdAndId(137L, 100L)).thenReturn(Optional.of(header));
+
+        BusinessException error = assertThrows(BusinessException.class, () -> update(request));
+
+        assertEquals(ApplicationConstants.ValidationCode.not_change_document_code.getCode(), error.getCode());
+        assertEquals("REQ-GI-TEST", header.getCode());
+        assertNoWrites();
+    }
+
+    private void mockPublicCreate() {
+        when(redisLockService.execute(anyString(), any())).thenAnswer(invocation ->
+                invocation.<Supplier<?>>getArgument(1).get());
+        when(transactionTemplate.execute(any())).thenAnswer(invocation ->
+                invocation.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
     }
 
     @Test
@@ -285,6 +362,25 @@ class WmsRequestServiceStockValidationTest {
             WmsRequestLine saved = lines.iterator().next();
             return saved.getItemId().equals(10L) && saved.getReqQuantity().compareTo(new BigDecimal("2")) == 0;
         }));
+    }
+
+    @Test
+    void syncedRequestChecksExistingCodeWithoutCaseBeforeCreatingAnything() {
+        InvHeaderDTO source = InvHeaderDTO.builder()
+                .code("GR-SYNC-TEST")
+                .transaction("GR")
+                .transType("GR")
+                .refCode("po-test")
+                .build();
+        when(requestHeaderRepo.existsByCompanyIdAndCodeIgnoreCase(137L, "REQ-PO-PO-TEST"))
+                .thenReturn(true);
+
+        service.processWmsSync(CONTEXT, source,
+                List.of(InvTransactionDTO.builder().quantity(BigDecimal.ONE).unit("EA").build()));
+
+        verify(requestHeaderRepo).existsByCompanyIdAndCodeIgnoreCase(137L, "REQ-PO-PO-TEST");
+        verifyNoInteractions(wmsEnrichmentService);
+        assertNoWrites();
     }
 
     @Test

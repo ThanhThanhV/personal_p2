@@ -126,12 +126,15 @@ public class WmsPickingFulfillmentService {
         }
         if (!normalizedLines.isEmpty()) taskLineRepo.saveAll(normalizedLines);
 
+        Map<Long, BigDecimal> otherPickingByAllocation = loadOtherPickingQuantity(
+                context, task.getId(), requestLineIds);
         requestLines.stream().collect(Collectors.groupingBy(
                 WmsTaskLine::getRequestAllocationId,
                 Collectors.reducing(BigDecimal.ZERO, line -> safe(line.getQuantity()), BigDecimal::add)
         )).forEach((allocationId, planned) -> {
             ItemWarehouseAllocation allocation = allocationById.get(allocationId);
-            if (allocation == null || planned.compareTo(
+            BigDecimal totalPlanned = planned.add(otherPickingByAllocation.getOrDefault(allocationId, BigDecimal.ZERO));
+            if (allocation == null || totalPlanned.compareTo(
                     safe(allocation.getRemainingQuantity()).add(ApplicationConstants.EPSILON)) > 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.wms_fulfillment_validate_exceed_remaining);
@@ -186,6 +189,37 @@ public class WmsPickingFulfillmentService {
             toSave.add(fulfillment);
         }
         fulfillmentRepo.saveAll(toSave);
+    }
+
+    /** Tru phan Picking cua phieu khac chua duoc GI claim, cung cong thuc voi generate. */
+    private Map<Long, BigDecimal> loadOtherPickingQuantity(
+            RequestContext context,
+            Long taskId,
+            Set<Long> requestLineIds
+    ) {
+        List<WmsRequestFulfillment> active;
+        try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo.streamAllByCompanyIdAndRequestLineIdIn(
+                context.getCompanyId(), requestLineIds)) {
+            active = stream.filter(value -> Objects.equals(ApplicationConstants.STATUS_ACTIVE, value.getStatus()))
+                    .filter(value -> !Set.of(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(),
+                            ApplicationConstants.WmsFulfillmentState.RELEASED.name()).contains(value.getState()))
+                    .toList();
+        }
+        Map<Long, BigDecimal> picking = new LinkedHashMap<>();
+        Map<Long, BigDecimal> giClaims = new LinkedHashMap<>();
+        for (WmsRequestFulfillment value : active) {
+            if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(value.getDocumentType())
+                    && !Objects.equals(taskId, value.getTaskId())) {
+                picking.merge(value.getRequestAllocationId(), safe(value.getClaimedQuantity())
+                        .subtract(safe(value.getIssuedQuantity())).max(BigDecimal.ZERO), BigDecimal::add);
+            } else if (ApplicationConstants.TransactionType.GI.getValue().equals(value.getDocumentType())
+                    && !ApplicationConstants.WmsFulfillmentState.ISSUED.name().equals(value.getState())) {
+                giClaims.merge(value.getRequestAllocationId(), safe(value.getClaimedQuantity()), BigDecimal::add);
+            }
+        }
+        picking.replaceAll((allocationId, quantity) -> quantity
+                .subtract(giClaims.getOrDefault(allocationId, BigDecimal.ZERO)).max(BigDecimal.ZERO));
+        return picking;
     }
 
     public void cancelUnexecuted(
