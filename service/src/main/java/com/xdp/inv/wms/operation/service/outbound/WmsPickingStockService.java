@@ -250,6 +250,18 @@ public class WmsPickingStockService {
      * Loai cac dong cua chinh phieu khoi open plan, sau do cong don lai nhu cau con phai lay.
      */
     public void validatePlan(RequestContext context, List<WmsTaskLine> lines) {
+        validatePlan(context, lines, false);
+    }
+
+    /**
+     * Chi tu chon nguon cho dong REQ-GI moi chua luu va chua gui marker.
+     * Dong cu, ke ca marker null, va nguon da chi dinh phai duoc giu nguyen.
+     */
+    public void resolveAndValidateNewPlanSources(RequestContext context, List<WmsTaskLine> lines) {
+        validatePlan(context, lines, true);
+    }
+
+    private void validatePlan(RequestContext context, List<WmsTaskLine> lines, boolean resolveNewSources) {
         List<WmsTaskLine> remainingLines = lines.stream()
                 .filter(line -> !ApplicationConstants.WmsTaskState.CANCELLED.getCode().equals(line.getState()))
                 .filter(line -> safe(line.getQuantity()).subtract(safe(line.getExecutedQuantity()))
@@ -277,10 +289,19 @@ public class WmsPickingStockService {
         Map<Key, Candidate> candidates = snapshot.candidates().stream()
                 .collect(Collectors.toMap(Candidate::key, Function.identity()));
 
-        for (WmsTaskLine line : remainingLines) {
+        // Giu cho cac dong da chot nguon truoc, tranh dong AUTO chiem phan ton cua dong dich danh.
+        List<WmsTaskLine> orderedLines = remainingLines.stream()
+                .sorted(Comparator.comparing(line -> canResolveNewSource(line, resolveNewSources)))
+                .toList();
+        for (WmsTaskLine line : orderedLines) {
+            BigDecimal quantity = safe(line.getQuantity()).subtract(safe(line.getExecutedQuantity()));
+            if (canResolveNewSource(line, resolveNewSources)) {
+                Candidate selected = selectNewPlanSource(line, quantity, snapshot, candidates);
+                line.setStockSource(selected.key().source());
+                line.setLocationLotCode(selected.locationLotCode());
+            }
             String stockSource = source(line.getStockSource());
             Candidate candidate = candidates.get(new Key(line.getLotId(), line.getFromLocationId(), stockSource));
-            BigDecimal quantity = safe(line.getQuantity()).subtract(safe(line.getExecutedQuantity()));
             // REQ-GI chi cho lay lo trong dung bucket da giu, ke ca khi vi tri vat ly khac bucket.
             boolean matches = candidate != null
                     && candidate.matches(line.getSiteId(), line.getWarehouseId(), line.getItemId(),
@@ -294,6 +315,35 @@ public class WmsPickingStockService {
             }
             snapshot.take(candidate, quantity);
         }
+    }
+
+    private boolean canResolveNewSource(WmsTaskLine line, boolean resolveNewSources) {
+        return resolveNewSources
+                && line.getId() == null
+                && line.getStockSource() == null
+                && ApplicationConstants.WmsRefType.REQ_GI.getCode().equalsIgnoreCase(line.getRefType());
+    }
+
+    /**
+     * Uu tien ton vat ly, sau do moi dung phan ton chinh thuc chua duoc dai dien tai vi tri.
+     * Khong doi lo/vi tri/bucket hoac tu tach dong; mot nguon phai du toan bo so luong dong.
+     */
+    private Candidate selectNewPlanSource(
+            WmsTaskLine line,
+            BigDecimal quantity,
+            Snapshot snapshot,
+            Map<Key, Candidate> candidates
+    ) {
+        for (String stockSource : List.of(PickingStockSource.ITEM_LOCATION, PickingStockSource.OFFICIAL_STOCK)) {
+            Candidate candidate = candidates.get(new Key(line.getLotId(), line.getFromLocationId(), stockSource));
+            if (candidate != null
+                    && candidate.matches(line.getSiteId(), line.getWarehouseId(), line.getItemId(),
+                            line.getInventoryLocationId(), line.getLotId())
+                    && quantity.compareTo(snapshot.available(candidate)) <= 0) {
+                return candidate;
+            }
+        }
+        throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
     }
 
     /** Tra cac dong thieu lo sau khi cong don nhu cau, ke ca nhieu dong cung dung mot bucket. */

@@ -190,7 +190,7 @@ public class WmsTaskService {
             details.add(detail);
         }
 
-        validatePickingPlan(context, savedTask.getTaskType(), details);
+        validatePickingPlan(context, savedTask.getTaskType(), details, true);
         List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
         pickingFulfillmentService.synchronize(context, savedTask, savedDetails);
         validatePersistedPickingSources(context, savedTask, savedDetails);
@@ -393,7 +393,7 @@ public class WmsTaskService {
             List<WmsTaskLine> effectiveLines = new ArrayList<>(existingDetails);
             toSave.stream().filter(line -> !existingMap.containsKey(line.getId()))
                     .forEach(effectiveLines::add);
-            validatePickingPlan(context, savedTask.getTaskType(), effectiveLines);
+            validatePickingPlan(context, savedTask.getTaskType(), effectiveLines, true);
             taskLineRepo.saveAll(toSave);
             pickingFulfillmentService.synchronize(context, savedTask, effectiveLines);
             validatePersistedPickingSources(context, savedTask, effectiveLines);
@@ -664,6 +664,15 @@ public class WmsTaskService {
             String taskType,
             List<WmsTaskLine> lines
     ) {
+        validatePickingPlan(context, taskType, lines, false);
+    }
+
+    private void validatePickingPlan(
+            RequestContext context,
+            String taskType,
+            List<WmsTaskLine> lines,
+            boolean resolveNewSources
+    ) {
         if (!ApplicationConstants.WmsTaskType.PICKING.getCode().equals(taskType)) {
             return;
         }
@@ -727,7 +736,11 @@ public class WmsTaskService {
                         ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
             }
         }
-        pickingStockService.validatePlan(context, activeLines);
+        if (resolveNewSources) {
+            pickingStockService.resolveAndValidateNewPlanSources(context, activeLines);
+        } else {
+            pickingStockService.validatePlan(context, activeLines);
+        }
     }
 
     /** CRUD khong duoc gia lap execution hoac huy dong de bo qua kiem tra ton. */
@@ -2065,7 +2078,7 @@ public class WmsTaskService {
         Set<String> warehouseCodes = lines.stream().map(WmsTaskLineDTO::getWarehouseCode).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<String> locationCodes = lines.stream()
                 .flatMap(line -> Stream.of(line.getFromLocationCode(), line.getToLocationCode()))
-                .filter(Objects::nonNull).collect(Collectors.toSet());
+                .filter(StringUtils::isNotBlank).collect(Collectors.toSet());
 
         Map<String, ItemDTO> items = itemService.findMapByCodes(context, itemCodes);
         Map<String, LotMaster> lots;
@@ -2250,7 +2263,8 @@ public class WmsTaskService {
                                                   Long requestedLocationId,
                                                   Map<String, WarehouseLocation> locationByCode,
                                                   Map<Long, WarehouseLocation> locationById) {
-        if (locationCode != null) {
+        // Ma rong la chua chon vi tri; van resolve ID neu payload hoac dong cu da co.
+        if (StringUtils.isNotBlank(locationCode)) {
             WarehouseLocation location = locationByCode.get(locationCode);
             if (location == null) {
                 throw new BusinessException(

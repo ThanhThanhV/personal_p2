@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
@@ -335,6 +336,132 @@ class WmsPickingStockServiceTest {
         lots.clear();
 
         assertDoesNotThrow(() -> service.validatePlan(context, List.of(cancelled, completed)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,1,OFFICIAL_STOCK", "5,1,ITEM_LOCATION", "5,6,OFFICIAL_STOCK"})
+    void resolvesNewSourceUsingAvailableQuantity(String physicalQuantity, String quantity, String expectedSource) {
+        if (new BigDecimal(physicalQuantity).signum() > 0) {
+            ItemLocation stock = stock(40L, 60L, physicalQuantity);
+            stock.setLocationLotCode("PHYSICAL-LOT-40");
+            physical.add(stock);
+        }
+        WmsTaskLine line = planLine(null, null, 60L, quantity);
+
+        service.resolveAndValidateNewPlanSources(context, List.of(line));
+
+        assertEquals(expectedSource, line.getStockSource());
+        assertEquals(40L, line.getLotId());
+        assertEquals(60L, line.getFromLocationId());
+        assertEquals(60L, line.getInventoryLocationId());
+        assertEquals(PickingStockSource.ITEM_LOCATION.equals(expectedSource) ? "PHYSICAL-LOT-40" : null,
+                line.getLocationLotCode());
+        verify(lotMasterRepo).streamPickingLots(137L, Set.of(10L), Set.of(20L), Set.of(30L));
+    }
+
+    @Test
+    void resolvesPhysicalSourceWithoutChangingDifferentOfficialBucket() {
+        physical.add(stock(40L, 50L, "5"));
+        WmsTaskLine line = planLine(null, null, 50L, "5");
+
+        service.resolveAndValidateNewPlanSources(context, List.of(line));
+
+        assertEquals(PickingStockSource.ITEM_LOCATION, line.getStockSource());
+        assertEquals(50L, line.getFromLocationId());
+        assertEquals(60L, line.getInventoryLocationId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void reservesExplicitSourceBeforeResolvingAutomaticLines(boolean automaticFirst) {
+        physical.add(stock(40L, 60L, "5"));
+        WmsTaskLine automatic = planLine(null, null, 60L, "4");
+        WmsTaskLine explicit = planLine(null, PickingStockSource.ITEM_LOCATION, 60L, "5");
+
+        service.resolveAndValidateNewPlanSources(context,
+                automaticFirst ? List.of(automatic, explicit) : List.of(explicit, automatic));
+
+        assertEquals(PickingStockSource.OFFICIAL_STOCK, automatic.getStockSource());
+        assertEquals(PickingStockSource.ITEM_LOCATION, explicit.getStockSource());
+    }
+
+    @Test
+    void automaticSourceAccountsForCompetingPlansAndPickedNotIssued() {
+        plans.add(planLine(110L, PickingStockSource.OFFICIAL_STOCK, 60L, "10"));
+        executions.add(WmsPickingExecution.builder().lotId(40L)
+                .stockSource(PickingStockSource.OFFICIAL_STOCK).locationMode("CONFIRM_ONLY")
+                .sourceLocationId(60L).quantity(new BigDecimal("6")).issuedQuantity(new BigDecimal("2"))
+                .build());
+        WmsTaskLine available = planLine(null, null, 60L, "6");
+
+        assertDoesNotThrow(() -> service.resolveAndValidateNewPlanSources(context, List.of(available)));
+        assertEquals(PickingStockSource.OFFICIAL_STOCK, available.getStockSource());
+        assertThrows(BusinessException.class, () -> service.resolveAndValidateNewPlanSources(context,
+                List.of(planLine(null, null, 60L, "7"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"item", "site", "warehouse", "bucket", "location", "lot", "expired", "inactive"})
+    void automaticSourceDoesNotBypassScopeAndLotValidation(String defect) {
+        WmsTaskLine line = planLine(null, null, 60L, "1");
+        switch (defect) {
+            case "item" -> line.setItemId(31L);
+            case "site" -> line.setSiteId(11L);
+            case "warehouse" -> line.setWarehouseId(21L);
+            case "bucket" -> line.setInventoryLocationId(61L);
+            case "location" -> line.setFromLocationId(61L);
+            case "lot" -> line.setLotId(41L);
+            case "expired" -> lots.getFirst().setExpiredDate(Instant.EPOCH);
+            case "inactive" -> lots.getFirst().setStatus(ApplicationConstants.STATUS_INACTIVE);
+            default -> fail("Unknown defect: " + defect);
+        }
+
+        assertThrows(BusinessException.class,
+                () -> service.resolveAndValidateNewPlanSources(context, List.of(line)));
+        assertNull(line.getStockSource());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"persisted", "explicit", "direct-gi", "read-only-validation"})
+    void automaticResolutionPreservesExistingAndExplicitSourceSemantics(String scenario) {
+        WmsTaskLine line = planLine("persisted".equals(scenario) ? 111L : null,
+                "explicit".equals(scenario) ? PickingStockSource.ITEM_LOCATION : null, 60L, "1");
+        if ("direct-gi".equals(scenario)) {
+            line.setRefType("GI");
+        }
+
+        BusinessException error = assertThrows(BusinessException.class, () -> {
+            if ("read-only-validation".equals(scenario)) {
+                service.validatePlan(context, List.of(line));
+            } else {
+                service.resolveAndValidateNewPlanSources(context, List.of(line));
+            }
+        });
+
+        assertEquals(ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand.getCode(),
+                error.getCode());
+        assertEquals("explicit".equals(scenario) ? PickingStockSource.ITEM_LOCATION : null, line.getStockSource());
+    }
+
+    @Test
+    void automaticSourceRequiresOneSourceToCoverTheWholeLine() {
+        physical.add(stock(40L, 60L, "10"));
+        WmsTaskLine line = planLine(null, null, 60L, "15");
+
+        assertThrows(BusinessException.class,
+                () -> service.resolveAndValidateNewPlanSources(context, List.of(line)));
+        assertNull(line.getStockSource());
+        assertEquals(new BigDecimal("15"), line.getQuantity());
+    }
+
+    @Test
+    void automaticSourceAggregatesAllNewLinesAgainstOneSnapshot() {
+        WmsTaskLine first = planLine(null, null, 60L, "11");
+        WmsTaskLine second = planLine(null, null, 60L, "10");
+
+        assertThrows(BusinessException.class,
+                () -> service.resolveAndValidateNewPlanSources(context, List.of(first, second)));
+        verify(lotMasterRepo).streamPickingLots(137L, Set.of(10L), Set.of(20L), Set.of(30L));
     }
 
     private WmsTaskLine planLine(Long id, String source, Long fromLocationId, String quantity) {
