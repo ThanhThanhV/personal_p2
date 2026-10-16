@@ -352,4 +352,18 @@ public class InvReceiptReferenceService {
         }
         return result;
     }
+
+    @Transactional(readOnly = true)
+    public Set<String> findInvCodesByInvoices(RequestContext context, Set<String> invoiceCodes) {
+        if (ObjectUtils.isEmpty(invoiceCodes)) {
+            return Collections.emptySet();
+        }
+        List<RefUsage> list = refUsageRepo.findInvCodesByInvoiceCodes(
+                context.getCompanyId(), "INVOICE_AP", invoiceCodes, "CANCELLED"
+        );
+        return list.stream()
+                .map(RefUsage::getSourceHeaderCode)
+                .filter(StringUtils::isNotBlank)
+                .collect(Collectors.toSet());
+    }
 }
