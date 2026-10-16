@@ -2097,6 +2097,8 @@ public class InvHeaderService {
             );
             if (postedRequestGi) {
                 InvHeader posted = findByIdInternal(context, id);
+                // Calculation JDBC da doi status/version; nap lai truoc khi JPA ghi POSTED.
+                entityManager.refresh(posted);
                 posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
                 posted.setUpdateBy(context.getRequester());
                 posted.setModifiedDate(context.getRequestTime() != null
@@ -2423,6 +2425,8 @@ public class InvHeaderService {
         processSync(context, headerDTO, ApplicationConstants.STATUS_PENDING);
 
         InvHeader posted = findByIdInternal(context, id);
+        // Ghi so lai GI da release cung phai dung version moi sau calculation JDBC.
+        entityManager.refresh(posted);
         posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
         posted.setUpdateBy(context.getRequester());
         posted.setModifiedDate(context.getRequestTime() != null
