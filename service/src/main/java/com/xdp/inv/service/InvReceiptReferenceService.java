@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.transaction.annotation.Transactional;
@@ -333,5 +334,22 @@ public class InvReceiptReferenceService {
                 .invQuantities(invQuantities)
                 .grQuantities(grQuantities)
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, List<String>> findInvoicesByInvCodes(RequestContext context, Set<String> invCodes) {
+        if (ObjectUtils.isEmpty(invCodes)) {
+            return Collections.emptyMap();
+        }
+        List<RefUsage> list = refUsageRepo.findInvoicesBySourceHeaderCodes(
+                context.getCompanyId(), "INVOICE_AP", invCodes, "CANCELLED"
+        );
+        Map<String, List<String>> result = new HashMap<>();
+        for (RefUsage u : list) {
+            if (StringUtils.isNotBlank(u.getSourceHeaderCode()) && StringUtils.isNotBlank(u.getTargetHeaderCode())) {
+                result.computeIfAbsent(u.getSourceHeaderCode(), k -> new ArrayList<>()).add(u.getTargetHeaderCode());
+            }
+        }
+        return result;
     }
 }
