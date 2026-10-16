@@ -22,10 +22,16 @@ import lombok.experimental.SuperBuilder;
 import java.time.Instant;
 
 /**
- * Phiếu phiên bản điều chỉnh cho một yêu cầu xuất kho đã duyệt.
+ * Đề nghị điều chỉnh REQ-GI đã duyệt, lưu tại {@code wms_outbound_amendment}.
  *
- * <p>Amendment chỉ lưu đề nghị thay đổi và audit phê duyệt. Tồn giữ cùng dòng
- * yêu cầu gốc chỉ thay đổi khi amendment được duyệt.</p>
+ * <p>{@link WmsOutboundAmendmentLine} giữ snapshot số lượng cũ/mới và các dòng
+ * cần bổ sung. Tạo đề nghị PENDING chưa sửa nhu cầu hay tồn giữ; khi APPROVED,
+ * WmsOutboundAmendmentService mới cập nhật request line và reservation trong
+ * cùng transaction. REJECTED chỉ lưu kết quả quyết định.</p>
+ *
+ * <p>Service kiểm tra không giảm nhu cầu xuống dưới phần đã claim/thực hiện.
+ * Đây là điều chỉnh nhu cầu, khác {@link WmsOutboundVariance} điều chỉnh lượng
+ * GI nhận quyền giữ. {@code state} là quyết định, {@code status} là hiệu lực row.</p>
  */
 @Entity
 @Getter
@@ -47,25 +53,32 @@ public class WmsOutboundAmendment extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    /** ID WmsRequestHeader loại REQ-GI, trong cùng companyId. */
     @Column(nullable = false)
     Long requestHeaderId;
 
+    /** Số thứ tự đề nghị trong một yêu cầu; không phải optimistic lock version. */
     @Column(nullable = false)
     Integer versionNo;
 
+    /** Giải trình của người đề nghị điều chỉnh. */
     @Column(nullable = false, columnDefinition = "TEXT")
     String reason;
 
+    /** WmsOutboundDecisionState: PENDING, APPROVED hoặc REJECTED. */
     @Column(nullable = false, length = 20)
     String state;
 
+    /** Giải trình của người quyết định; khác lý do đề nghị ban đầu. */
     @Column(columnDefinition = "TEXT")
     String decisionReason;
 
+    /** Người và thời điểm chấp nhận/từ chối, để truy vết quyết định. */
     String decidedBy;
 
     Instant decidedAt;
 
+    /** Khởi tạo đề nghị; không sửa request line hay reservation. */
     public static WmsOutboundAmendment pending(
             RequestContext context,
             Long requestHeaderId,
@@ -95,6 +108,7 @@ public class WmsOutboundAmendment extends PersistableEntity<Long> {
                 .build();
     }
 
+    /** Ghi quyết định và audit; service sở hữu validation và áp dụng thay đổi. */
     public void decide(
             RequestContext context,
             ApplicationConstants.WmsOutboundDecisionState decision,

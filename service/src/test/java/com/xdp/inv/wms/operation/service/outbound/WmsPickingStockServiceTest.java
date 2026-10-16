@@ -68,7 +68,7 @@ class WmsPickingStockServiceTest {
                 .thenAnswer(i -> executions.stream());
         lenient().when(locationRepo.findByCompanyIdAndIdIn(eq(137L), any())).thenAnswer(i -> {
             Set<Long> ids = i.getArgument(1);
-            return ids.stream().map(id -> WarehouseLocation.builder().id(id).companyId(137L).warehouseId(20L)
+            return ids.stream().map(id -> WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(id).companyId(137L).warehouseId(20L)
                     .code("LOC-" + id).isLeaf(true).build());
         });
     }
@@ -106,6 +106,19 @@ class WmsPickingStockServiceTest {
         lots.getFirst().setLocationId(null);
         assertTrue(load().candidates().isEmpty());
         assertDoesNotThrow(() -> service.validateRequestLots(context, List.of(request(null, "1"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ITEM_LOCATION", "OFFICIAL_STOCK"})
+    void inactiveSourceIsNotSelectableOrUsableForPlanning(String source) {
+        physical.add(stock(40L, 60L, "5"));
+        when(locationRepo.findByCompanyIdAndIdIn(eq(137L), any())).thenAnswer(invocation -> Stream.of(
+                WarehouseLocation.builder().id(60L).code("DISABLED").warehouseId(20L).isLeaf(true)
+                        .status(ApplicationConstants.STATUS_INACTIVE).build()));
+
+        assertTrue(load().candidates().isEmpty());
+        assertThrows(BusinessException.class,
+                () -> service.validatePlan(context, List.of(planLine(111L, source, 60L, "1"))));
     }
 
     @Test

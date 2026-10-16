@@ -26,6 +26,19 @@ import java.util.Objects;
 import java.util.Optional;
 
 
+/**
+ * Dòng chứng từ kho chính thức, liên kết {@link InvHeader} và chi tiết lô.
+ *
+ * <p>Trong luồng WMS, refId của GR/GI có thể trỏ đến WmsRequestLine. GI tạo từ
+ * Picking giữ lô và bucket chính thức của execution; vị trí tại đây không được
+ * tự thay bằng vị trí lấy/staging vật lý. {@link LotTransaction} giữ chi tiết
+ * lô để ghi sổ và xem lại, không thay bằng tổng số lượng của request.</p>
+ *
+ * <p>UI chọn execution thì ID được lưu trong pickingExecutionId ngay lúc
+ * lưu GI. Gửi duyệt mới claim qua allocation/fulfillment và picking issue link.
+ * Snapshot lựa chọn không là reservation và không cho phép tự thay execution
+ * khác nếu lượng đã chọn không còn đủ.</p>
+ */
 @Entity
 @Data
 @SuperBuilder
@@ -62,6 +75,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long invHeaderId;
 
+    /** Lô của dòng chứng từ; GI từ Picking giữ đúng lô thực lấy, không chọn lại. */
     Long lotId;
 
     /** Snapshot cách cấp lô tại lần lưu dòng; không đọc lại Item khi chứng từ đã duyệt. */
@@ -87,18 +101,19 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long warehouseId;
 
-    // Tai khoan ghi co
+    // Tài khoản ghi có
     String credit;
 
-    // Tai khoan ghi no
+    // Tài khoản ghi nợ
     String debit;
 
-    // He thong tai khoan
+    // Hệ thống tài khoản
     Long coaId;
 
-    // So ke toan
+    // Sổ kế toán
     Long sobId;
 
+    /** Vị trí bucket tồn chính thức; khác sourceLocationId/targetLocationId của execution. */
     Long locationId;
 
     Long toSiteId;
@@ -107,21 +122,31 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     Long toLocationId;
 
-    // Duong dan Vi tri trong kho
+    // Đường dẫn Vị trí trong kho
     String locationPath;
 
-    // Loai Vi tri trong kho
+    // Loại Vị trí trong kho
     String locationType;
 
+    /** ID dòng nguồn theo nghiệp vụ; GI từ REQ-GI giữ ID WmsRequestLine tại đây. */
     Long refId;
 
     String refCode;
 
+    /** Mã đầu phiếu nguồn, không phải mã task Picking thay thế liên kết request. */
     String refHeaderCode;
 
-    /** Loai tham chieu cua dong giao dich, vi du AUDIT; khong lay tu header. */
+    /** Loại tham chiếu của dòng giao dịch, ví dụ AUDIT; không lấy từ header. */
     @Column(name = "ref_type", length = 50)
     String refType;
+
+    /**
+     * Lượt lấy hàng được chọn cho dòng GI, do backend kiểm tra và gán khi lưu.
+     * Null khi không qua Picking hoặc dữ liệu cũ chưa lưu lựa chọn. Trường này
+     * chưa giữ lượng; wms_picking_issue_link ghi lượng claim khi gửi duyệt.
+     */
+    @Column(name = "picking_execution_id")
+    Long pickingExecutionId;
 
     @Column(name = "prd_ord_id")
     Long prdOrdId;
@@ -174,7 +199,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(name = "cost_variance_amount", precision = 38, scale = 6)
     BigDecimal costVarianceAmount;
 
-    // Gia tri chenh lech dung cho Dieu chinh
+    // Giá trị chênh lệch dùng cho Điều chỉnh
     @Column(precision = 38, scale = 6)
     BigDecimal adjustDiffAmount;
 
@@ -184,11 +209,14 @@ public class InvTransaction extends PersistableEntity<Long> {
     String description;
 
     /**
-     * Du lieu snapshot rieng cua dong giao dich.
+     * Dữ liệu snapshot riêng của dòng giao dịch.
      *
-     * <p>Serial luu cau hinh Item tai day de phieu dang cho duyet khong bi thay
-     * doi hanh vi khi nguoi dung bat/tat serial tren danh muc Item. Truong nay
-     * do backend quan ly, khong nhan gia tri serialPolicy tu payload UI.</p>
+     * <p>Serial lưu cấu hình Item tại đây để phiếu đang chờ duyệt không bị thay
+     * đổi hành vi khi người dùng bật/tắt serial trên danh mục Item. Trường này
+     * do backend quản lý, không nhận giá trị serialPolicy từ payload UI.</p>
+     *
+     * <p>Tham chiếu Picking dùng cột pickingExecutionId riêng. Lưu/sửa lựa chọn
+     * đó không thay đổi các snapshot trong map này.</p>
      */
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
@@ -264,7 +292,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         return quantity.multiply(unitCost);
     }
 
-    /** Lay tien thuc da luu de doi soat snapshot, khong tinh lai va che sai lech DB. */
+    /** Lấy tiền thực đã lưu để đối soát snapshot, không tính lại và che sai lệch DB. */
     @Transient
     @com.fasterxml.jackson.annotation.JsonIgnore
     public BigDecimal getStoredTotalAmount() {
@@ -404,6 +432,10 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.lotId = dto.getLotId();
         this.useManualLot = Boolean.TRUE.equals(dto.getUseManualLot());
         this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
+        // DTO tính toán có thể thiếu tham chiếu; không xóa lựa chọn đã lưu.
+        if (dto.getPickingExecutionId() != null) {
+            this.pickingExecutionId = dto.getPickingExecutionId();
+        }
         this.prdOrdId = dto.getPrdOrdId();
         this.prdOrdCode = dto.getPrdOrdCode();
 

@@ -422,6 +422,7 @@ public class WmsPickingStockService {
 
     private static boolean validLocation(WarehouseLocation location, Long warehouse) {
         return location != null
+                && Objects.equals(location.getStatus(), ApplicationConstants.STATUS_ACTIVE)
                 && location.getCode() != null
                 && !location.getCode().isBlank()
                 && Objects.equals(location.getWarehouseId(), warehouse)

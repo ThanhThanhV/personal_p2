@@ -8,6 +8,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.support.SupportService;
@@ -58,6 +59,9 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,6 +84,8 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 @RequiredArgsConstructor
 @Slf4j
 public class WmsRequestService {
+
+    private static final int OUTBOUND_SEARCH_BATCH_SIZE = 100;
 
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
@@ -924,91 +930,44 @@ public class WmsRequestService {
             Pageable pageable
     ) {
         WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
-        Set<String> executionStates = Set.of(
-                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
-                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
-        );
-        Page<WmsTask> page = taskRepo.searchAvailableOutboundPickingTasks(
-                context.getCompanyId(),
-                criteria.getSafeKeyword(),
-                ApplicationConstants.WmsTaskType.PICKING.getCode(),
-                Set.of(ApplicationConstants.STATUS_REJECTED,
-                        ApplicationConstants.STATUS_CANCELLED),
-                ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
-                executionStates,
-                pageable
-        );
-        Set<Long> taskIds = page.getContent().stream()
-                .map(WmsTask::getId)
-                .collect(Collectors.toSet());
-        if (taskIds.isEmpty()) {
-            return new PageImpl<>(List.of(), pageable, page.getTotalElements());
+        List<WmsRequestHeaderRefDTO> content = new ArrayList<>();
+        long total = 0;
+        long offset = pageable.isPaged() ? pageable.getOffset() : 0;
+        Pageable candidatePage = PageRequest.of(0, OUTBOUND_SEARCH_BATCH_SIZE,
+                pageable.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
+
+        // Loc bang cung dong nguon voi API chi tiet truoc khi tinh total va chia trang.
+        while (true) {
+            Slice<WmsTask> candidates = taskRepo.searchAvailableOutboundPickingTasks(
+                    context.getCompanyId(), criteria.getSafeKeyword(),
+                    ApplicationConstants.WmsTaskType.PICKING.getCode(),
+                    Set.of(ApplicationConstants.STATUS_REJECTED, ApplicationConstants.STATUS_CANCELLED),
+                    ApplicationConstants.WmsTaskState.CANCELLED.getCode(), outboundExecutionStates(), candidatePage);
+            if (candidates.isEmpty()) {
+                break;
+            }
+            OutboundReferenceBatch batch = loadOutboundReferenceRows(context, candidates.getContent());
+            for (WmsTask task : candidates) {
+                List<WmsRequestLineRefDTO> rows = batch.linesByTask().getOrDefault(task.getId(), List.of());
+                int availableLines = (int) rows.stream().filter(this::hasOutboundQuantity).count();
+                if (availableLines == 0) {
+                    continue;
+                }
+                if (total >= offset && (pageable.isUnpaged() || content.size() < pageable.getPageSize())) {
+                    double picked = sumOutboundQuantity(rows, WmsRequestLineRefDTO::getPickedQuantity);
+                    double claimed = sumOutboundQuantity(rows, WmsRequestLineRefDTO::getClaimedQuantity);
+                    double available = sumOutboundQuantity(rows, WmsRequestLineRefDTO::getAvailableQuantity);
+                    content.add(WmsRequestHeaderRefDTO.outboundPicking(task,
+                            batch.requestByTask().get(task.getId()), availableLines, picked, claimed, available));
+                }
+                total++;
+            }
+            if (!candidates.hasNext()) {
+                break;
+            }
+            candidatePage = candidatePage.next();
         }
-
-        List<WmsPickingExecution> executions;
-        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
-                .streamAllByCompanyIdAndTaskIdInAndStateIn(
-                        context.getCompanyId(), taskIds, executionStates)) {
-            executions = stream
-                    .filter(execution -> Objects.equals(
-                            ApplicationConstants.STATUS_ACTIVE, execution.getStatus()))
-                    .toList();
-        }
-        Set<Long> executionIds = executions.stream()
-                .map(WmsPickingExecution::getId)
-                .collect(Collectors.toSet());
-        Map<Long, BigDecimal> issuedByExecution = loadIssuedByPickingExecution(
-                context, executionIds);
-        Map<Long, List<WmsPickingExecution>> executionsByTask = executions.stream()
-                .collect(Collectors.groupingBy(WmsPickingExecution::getTaskId));
-
-        Set<Long> requestHeaderIds = executions.stream()
-                .map(WmsPickingExecution::getRequestHeaderId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, WmsRequestHeader> requestById = requestHeaderRepo
-                .findAllByCompanyIdAndIdIn(context.getCompanyId(), requestHeaderIds)
-                .stream()
-                .collect(Collectors.toMap(WmsRequestHeader::getId, Function.identity()));
-
-        List<WmsRequestHeaderRefDTO> content = page.getContent().stream()
-                .map(task -> {
-                    List<WmsPickingExecution> taskExecutions = executionsByTask
-                            .getOrDefault(task.getId(), List.of());
-                    BigDecimal picked = taskExecutions.stream()
-                            .map(WmsPickingExecution::getQuantity)
-                            .map(this::safeQuantity)
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    BigDecimal claimed = taskExecutions.stream()
-                            .map(execution -> issuedByExecution.getOrDefault(
-                                    execution.getId(), BigDecimal.ZERO))
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    BigDecimal available = taskExecutions.stream()
-                            .map(execution -> safeQuantity(execution.getQuantity())
-                                    .subtract(issuedByExecution.getOrDefault(
-                                            execution.getId(), BigDecimal.ZERO))
-                                    .max(BigDecimal.ZERO))
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    int availableLines = (int) taskExecutions.stream()
-                            .filter(execution -> safeQuantity(execution.getQuantity())
-                                    .subtract(issuedByExecution.getOrDefault(
-                                            execution.getId(), BigDecimal.ZERO))
-                                    .compareTo(ApplicationConstants.EPSILON) > 0)
-                            .count();
-                    WmsRequestHeader request = taskExecutions.stream()
-                            .map(WmsPickingExecution::getRequestHeaderId)
-                            .filter(Objects::nonNull)
-                            .map(requestById::get)
-                            .filter(Objects::nonNull)
-                            .findFirst()
-                            .orElse(null);
-                    return WmsRequestHeaderRefDTO.outboundPicking(
-                            task, request, availableLines,
-                            picked.doubleValue(), claimed.doubleValue(),
-                            available.doubleValue());
-                })
-                .toList();
-        return new PageImpl<>(content, pageable, page.getTotalElements());
+        return new PageImpl<>(content, pageable, total);
     }
 
     private Map<Long, BigDecimal> loadIssuedByPickingExecution(
@@ -1093,104 +1052,180 @@ public class WmsRequestService {
                     task.getCode(), task.getStatus());
         }
 
+        return loadOutboundReferenceRows(context, List.of(task)).linesByTask()
+                .getOrDefault(task.getId(), List.of()).stream()
+                .filter(this::hasOutboundQuantity)
+                .toList();
+    }
+
+    private Set<String> outboundExecutionStates() {
+        return Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name());
+    }
+
+    private boolean hasOutboundQuantity(WmsRequestLineRefDTO line) {
+        return line.getAvailableQuantity() != null
+                && line.getAvailableQuantity() > ApplicationConstants.EPSILON.doubleValue();
+    }
+
+    private double sumOutboundQuantity(
+            List<WmsRequestLineRefDTO> lines,
+            Function<WmsRequestLineRefDTO, Double> quantity
+    ) {
+        return lines.stream().map(quantity).map(BigDecimal::valueOf)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue();
+    }
+
+    private OutboundReferenceBatch loadOutboundReferenceRows(RequestContext context, List<WmsTask> tasks) {
+        Set<Long> taskIds = tasks.stream().map(WmsTask::getId).collect(Collectors.toSet());
         List<WmsPickingExecution> executions;
-        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
-                .streamAllByCompanyIdAndTaskIdInAndStateIn(
-                        context.getCompanyId(),
-                        Set.of(pickingTaskId),
-                        Set.of(
-                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
-                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
-                        ))) {
-            executions = stream
-                    .filter(execution -> Objects.equals(
-                            ApplicationConstants.STATUS_ACTIVE, execution.getStatus()))
-                    .toList();
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo.streamAllByCompanyIdAndTaskIdInAndStateIn(
+                context.getCompanyId(), taskIds, outboundExecutionStates())) {
+            executions = stream.filter(execution -> Objects.equals(execution.getStatus(), ApplicationConstants.STATUS_ACTIVE))
+                    .sorted(Comparator.comparing(WmsPickingExecution::getId)).toList();
         }
         if (executions.isEmpty()) {
-            return List.of();
+            return new OutboundReferenceBatch(Map.of(), Map.of());
         }
 
-        Set<Long> requestHeaderIds = executions.stream()
-                .map(WmsPickingExecution::getRequestHeaderId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        if (requestHeaderIds.size() != 1) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
-                    "OUTBOUND_PICKING_REQUIRES_SINGLE_REQ_GI");
-        }
-        WmsRequestHeader header = requireAvailableOutboundHeader(
-                context, requestHeaderIds.iterator().next());
-        Set<Long> requestLineIds = executions.stream()
-                .map(WmsPickingExecution::getRequestLineId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, WmsRequestLineRefDTO> requestDtoByLine = getJoinedReferenceLines(
-                context, header.getId(), false).stream()
-                .filter(dto -> requestLineIds.contains(dto.getId()))
-                .collect(Collectors.toMap(
-                        WmsRequestLineRefDTO::getId,
-                        Function.identity()
-                ));
-
-        Set<Long> executionIds = executions.stream()
-                .map(WmsPickingExecution::getId)
-                .collect(Collectors.toSet());
-        Map<Long, BigDecimal> issuedByExecution = loadIssuedByPickingExecution(
-                context, executionIds);
-
-        Set<Long> taskLineIds = executions.stream()
-                .map(WmsPickingExecution::getTaskLineId)
-                .collect(Collectors.toSet());
-        Map<Long, WmsTaskLine> taskLineById = taskLineRepo
-                .findAllByCompanyIdAndIdIn(context.getCompanyId(), taskLineIds)
-                .stream()
+        Set<Long> requestIds = executions.stream().map(WmsPickingExecution::getRequestHeaderId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, WmsRequestHeader> requestById = requestIds.isEmpty() ? Map.of() : requestHeaderRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), requestIds).stream()
+                .collect(Collectors.toMap(WmsRequestHeader::getId, Function.identity()));
+        Map<Long, WmsRequestLineRefProjection> requestLines = requestIds.isEmpty() ? Map.of() : requestLineRepo
+                .findReferenceLinesByHeaderIds(context.getCompanyId(), requestIds).stream()
+                .collect(Collectors.toMap(WmsRequestLineRefProjection::getId, Function.identity()));
+        Set<Long> executionIds = executions.stream().map(WmsPickingExecution::getId).collect(Collectors.toSet());
+        Map<Long, BigDecimal> claimedByExecution = loadIssuedByPickingExecution(context, executionIds);
+        Set<Long> taskLineIds = executions.stream().map(WmsPickingExecution::getTaskLineId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, WmsTaskLine> taskLines = taskLineIds.isEmpty() ? Map.of() : taskLineRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), taskLineIds).stream()
                 .collect(Collectors.toMap(WmsTaskLine::getId, Function.identity()));
-
-        Set<Long> locationIds = executions.stream()
-                .flatMap(execution -> Stream.of(
-                        execution.getSourceLocationId(),
-                        execution.getTargetLocationId(),
-                        execution.getInventoryLocationId()))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, WarehouseLocationDTO> locationById = locationIds.isEmpty()
-                ? Map.of()
-                : warehouseLocationService.findMapByIds(context, locationIds);
-
-        Set<Long> lotIds = executions.stream()
-                .map(WmsPickingExecution::getLotId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, LotMaster> lotById;
-        try (Stream<LotMaster> stream = lotIds.isEmpty()
-                ? Stream.empty()
-                : lotMasterRepo.streamAllByCompanyIdAndIdIn(
-                        context.getCompanyId(), lotIds)) {
-            lotById = stream.collect(Collectors.toMap(
-                    LotMaster::getId, Function.identity()));
+        Set<Long> allocationIds = executions.stream().map(WmsPickingExecution::getRequestAllocationId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, ItemWarehouseAllocation> allocations;
+        try (Stream<ItemWarehouseAllocation> stream = allocationIds.isEmpty() ? Stream.empty()
+                : allocationRepo.findByCompanyIdAndIdIn(context.getCompanyId(), allocationIds)) {
+            allocations = stream.collect(Collectors.toMap(ItemWarehouseAllocation::getId, Function.identity()));
         }
+        Set<Long> lotIds = executions.stream().map(WmsPickingExecution::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, LotMaster> lots = getLotMap(context.getCompanyId(), lotIds);
+        Set<Long> locationIds = executions.stream().flatMap(execution -> Stream.of(execution.getSourceLocationId(),
+                        execution.getTargetLocationId(), execution.getInventoryLocationId()))
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty() ? Map.of()
+                : warehouseLocationService.findMapByIds(context, locationIds);
+        Map<Long, List<WmsPickingExecution>> byTask = executions.stream()
+                .collect(Collectors.groupingBy(WmsPickingExecution::getTaskId));
+        Map<Long, List<WmsRequestLineRefDTO>> linesByTask = new HashMap<>();
+        Map<Long, WmsRequestHeader> requestByTask = new HashMap<>();
+        Instant at = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
 
-        return executions.stream()
-                .map(execution -> {
-                    BigDecimal available = safeQuantity(execution.getQuantity())
-                            .subtract(issuedByExecution.getOrDefault(
-                                    execution.getId(), BigDecimal.ZERO))
-                            .max(BigDecimal.ZERO);
-                    return toOutboundPickingLine(
-                            requestDtoByLine.get(execution.getRequestLineId()),
-                            execution,
-                            taskLineById.get(execution.getTaskLineId()),
-                            locationById,
-                            lotById.get(execution.getLotId()),
-                            available
-                    );
-                })
-                .filter(Objects::nonNull)
-                .filter(dto -> dto.getAvailableQuantity()
-                        > ApplicationConstants.EPSILON.doubleValue())
-                .toList();
+        // Moi task phai thuoc mot REQ-GI; khong tron execution truc tiep GI hoac request khac.
+        // Toan bo I/O da nap theo batch, vong lap chi doi chieu lien ket va map response.
+        for (WmsTask task : tasks) {
+            List<WmsPickingExecution> taskExecutions = byTask.getOrDefault(task.getId(), List.of());
+            Set<Long> taskRequestIds = taskExecutions.stream().map(WmsPickingExecution::getRequestHeaderId)
+                    .collect(Collectors.toSet());
+            if (taskRequestIds.size() != 1 || taskRequestIds.contains(null)) {
+                continue;
+            }
+            WmsRequestHeader request = requestById.get(taskRequestIds.iterator().next());
+            if (!isAvailableOutboundHeader(request)) {
+                continue;
+            }
+            List<WmsRequestLineRefDTO> rows = new ArrayList<>();
+            for (WmsPickingExecution execution : taskExecutions) {
+                if (execution.getRequestLineId() == null || execution.getTaskLineId() == null
+                        || execution.getLotId() == null || execution.getRequestAllocationId() == null) {
+                    continue;
+                }
+                WmsRequestLineRefProjection requestLine = requestLines.get(execution.getRequestLineId());
+                WmsTaskLine taskLine = taskLines.get(execution.getTaskLineId());
+                LotMaster lot = lots.get(execution.getLotId());
+                ItemWarehouseAllocation allocation = allocations.get(execution.getRequestAllocationId());
+                if (!isUsableOutboundReference(execution, requestLine, taskLine, lot, allocation, at)) {
+                    continue;
+                }
+                BigDecimal available = safeQuantity(execution.getQuantity())
+                        .subtract(claimedByExecution.getOrDefault(execution.getId(), BigDecimal.ZERO))
+                        .max(BigDecimal.ZERO);
+                rows.add(toOutboundPickingLine(WmsRequestLineRefDTO.fromProjection(requestLine, 0),
+                        execution, taskLine, locations, lot, available));
+            }
+            linesByTask.put(task.getId(), rows);
+            requestByTask.put(task.getId(), request);
+        }
+        return new OutboundReferenceBatch(linesByTask, requestByTask);
+    }
+
+    private boolean isAvailableOutboundHeader(WmsRequestHeader request) {
+        return request != null
+                && ApplicationConstants.WmsRequestType.REQ_GI.getCode().equalsIgnoreCase(request.getType())
+                && Objects.equals(request.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode().equals(request.getState());
+    }
+
+    private boolean isUsableOutboundReference(
+            WmsPickingExecution execution,
+            WmsRequestLineRefProjection line,
+            WmsTaskLine taskLine,
+            LotMaster lot,
+            ItemWarehouseAllocation allocation,
+            Instant at
+    ) {
+        return line != null && taskLine != null && lot != null && allocation != null
+                && Objects.equals(taskLine.getTaskId(), execution.getTaskId())
+                && Objects.equals(taskLine.getRefId(), execution.getRequestLineId())
+                && ApplicationConstants.WmsRefType.REQ_GI.getCode().equals(taskLine.getRefType())
+                && matchesOutboundRequestLine(execution, line)
+                && matchesOutboundLot(execution, lot, at)
+                && matchesOutboundAllocation(execution, allocation);
+    }
+
+    private boolean matchesOutboundRequestLine(WmsPickingExecution execution, WmsRequestLineRefProjection line) {
+        return Objects.equals(line.getHeaderId(), execution.getRequestHeaderId())
+                && Objects.equals(line.getItemId(), execution.getItemId())
+                && Objects.equals(line.getSiteId(), execution.getSiteId())
+                && Objects.equals(line.getWarehouseId(), execution.getWarehouseId())
+                && Objects.equals(line.getLocationId(), execution.getInventoryLocationId())
+                && (line.getLotId() == null || Objects.equals(line.getLotId(), execution.getLotId()))
+                && Objects.equals(line.getUnit(), execution.getUnit())
+                && !StringUtils.isBlank(line.getItemCode()) && !StringUtils.isBlank(line.getSiteCode())
+                && !StringUtils.isBlank(line.getWarehouseCode()) && !StringUtils.isBlank(execution.getUnit());
+    }
+
+    private boolean matchesOutboundLot(WmsPickingExecution execution, LotMaster lot, Instant at) {
+        return Objects.equals(lot.getStatus(), ApplicationConstants.STATUS_ACTIVE)
+                && !StringUtils.isBlank(lot.getCode()) && LotService.isNotExpired(lot.getExpiredDate(), at)
+                && Objects.equals(lot.getItemId(), execution.getItemId())
+                && Objects.equals(lot.getSiteId(), execution.getSiteId())
+                && Objects.equals(lot.getWarehouseId(), execution.getWarehouseId())
+                && Objects.equals(lot.getLocationId(), execution.getInventoryLocationId());
+    }
+
+    private boolean matchesOutboundAllocation(WmsPickingExecution execution, ItemWarehouseAllocation allocation) {
+        return Objects.equals(allocation.getStatus(), ApplicationConstants.STATUS_ACTIVE)
+                && (ApplicationConstants.AllocationState.HOLD.name().equals(allocation.getState())
+                    || ApplicationConstants.AllocationState.CONFIRMED.name().equals(allocation.getState()))
+                && ApplicationConstants.AllocationType.REQ_GI.getValue().equals(allocation.getType())
+                && Objects.equals(allocation.getHeaderId(), execution.getRequestHeaderId())
+                && Objects.equals(allocation.getTransactionId(), execution.getRequestLineId())
+                && execution.getInventoryStockId() != null
+                && Objects.equals(allocation.getItemWarehouseId(), execution.getInventoryStockId())
+                && Objects.equals(allocation.getItemId(), execution.getItemId())
+                && Objects.equals(allocation.getSiteId(), execution.getSiteId())
+                && Objects.equals(allocation.getWarehouseId(), execution.getWarehouseId())
+                && Objects.equals(allocation.getLocationId(), execution.getInventoryLocationId());
+    }
+
+    private record OutboundReferenceBatch(
+            Map<Long, List<WmsRequestLineRefDTO>> linesByTask,
+            Map<Long, WmsRequestHeader> requestByTask
+    ) {
     }
 
     private WmsRequestLineRefDTO toOutboundPickingLine(
@@ -1404,32 +1439,6 @@ public class WmsRequestService {
                         getAvailableQuantity(line).doubleValue()
                 ))
                 .toList();
-    }
-
-    private WmsRequestHeader requireAvailableOutboundHeader(
-            RequestContext context,
-            Long requestId
-    ) {
-        WmsRequestHeader header = requestHeaderRepo
-                .findByCompanyIdAndId(context.getCompanyId(), requestId)
-                .orElseThrow(() -> new BusinessException(
-                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_data,
-                        requestId
-                ));
-
-        boolean available = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
-                .equalsIgnoreCase(header.getType())
-                && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
-                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
-                .equals(header.getState());
-        if (!available) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
-                    header.getCode(),
-                    header.getStatus()
-            );
-        }
-        return header;
     }
 
     private BigDecimal getAvailableQuantity(WmsRequestLineRefProjection line) {

@@ -6,6 +6,9 @@ import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.*;
 import com.xdp.inv.wms.operation.repository.*;
 import com.xdp.inv.wms.operation.service.outbound.*;
+import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
+import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.wms.request.model.*;
 import com.xdp.inv.wms.request.repository.*;
 import com.xdp.inv.wms.service.WmsConfigService;
@@ -70,6 +73,8 @@ class WmsOfficialPickingExecutionTest {
     WmsTaskLine line;
     WmsTaskExecutionDTO execution;
     LotMaster lot;
+    WarehouseLocation source;
+    WarehouseLocation staging;
 
     @BeforeEach
     void setUp() {
@@ -119,17 +124,19 @@ class WmsOfficialPickingExecutionTest {
                 .available(new BigDecimal("20"))
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
-        WarehouseLocation source = WarehouseLocation.builder()
+        source = WarehouseLocation.builder()
                 .id(60L)
                 .warehouseId(20L)
                 .code("SOURCE")
                 .isLeaf(true)
+                .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
-        WarehouseLocation staging = WarehouseLocation.builder()
+        staging = WarehouseLocation.builder()
                 .id(50L)
                 .warehouseId(20L)
                 .code("STAGING")
                 .isLeaf(true)
+                .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
         lenient().when(locationRepo.findByCompanyIdAndCodeIn(eq(137L), anySet()))
                 .thenAnswer(invocation -> {
@@ -223,5 +230,72 @@ class WmsOfficialPickingExecutionTest {
         when(configService.getWmsConfig(context)).thenReturn(TenantWmsConfig.builder().pickingLocationMode("CONFIRM_ONLY").build());
         assertThrows(BusinessException.class, () -> handler.validate(context, task, List.of(line), List.of(execution)));
         verify(executionRepo, never()).saveAll(anyList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"source", "target"})
+    void inactiveLocationsAreRejectedBeforeRecordingExecution(String inactive) {
+        when(configService.getWmsConfig(context)).thenReturn(TenantWmsConfig.builder()
+                .pickingLocationMode("MOVE_TO_STAGING").build());
+        execution.setToLocationCode("STAGING");
+        ("source".equals(inactive) ? source : staging).setStatus(ApplicationConstants.STATUS_INACTIVE);
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> handler.validate(context, task, List.of(line), List.of(execution)));
+
+        assertEquals(ApplicationConstants.ValidationCode.warehouse_location_validate_not_found.getCode(), error.getCode());
+        verify(executionRepo, never()).saveAll(any());
+        verifyNoInteractions(movementService);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" "})
+    void confirmOnlyExecutionAcceptsNoDestinationThroughCompleteExecutionPipeline(String destination) {
+        WmsTaskRepo taskRepo = mock(WmsTaskRepo.class);
+        WmsTaskQueryService queryService = mock(WmsTaskQueryService.class);
+        ItemService itemService = mock(ItemService.class);
+        task.setStatus(ApplicationConstants.STATUS_APPROVED);
+        task.setState(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
+        execution.setToLocationCode(destination);
+        when(configService.getWmsConfig(context)).thenReturn(TenantWmsConfig.builder()
+                .enableWarehouseLogistics(true).pickingLocationMode("CONFIRM_ONLY").build());
+        when(taskRepo.findFirstByCompanyIdAndId(137L, 200L)).thenReturn(Optional.of(task));
+        when(taskRepo.save(task)).thenReturn(task);
+        when(taskLineRepo.findByCompanyIdAndTaskId(137L, 200L)).thenReturn(List.of(line));
+        WmsTaskExecutionService executor = new WmsTaskExecutionService(taskRepo, taskLineRepo, locationRepo,
+                lotRepo, configService, queryService, List.of(handler), itemService);
+
+        assertDoesNotThrow(() -> executor.execute(context, 200L, List.of(execution)));
+
+        assertEquals(0, BigDecimal.ONE.compareTo(line.getExecutedQuantity()));
+        assertEquals(ApplicationConstants.WmsTaskState.COMPLETED.getCode(), task.getState());
+        verify(executionRepo).saveAll(anyList());
+        verifyNoInteractions(movementService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", "non-leaf", "wrong-warehouse"})
+    void suppliedConfirmOnlyDestinationMustStillBeValid(String defect) {
+        when(configService.getWmsConfig(context)).thenReturn(TenantWmsConfig.builder()
+                .pickingLocationMode("CONFIRM_ONLY").build());
+        execution.setToLocationCode("STAGING");
+        switch (defect) {
+            case "unknown" -> staging.setCode("UNKNOWN");
+            case "non-leaf" -> staging.setIsLeaf(false);
+            case "wrong-warehouse" -> staging.setWarehouseId(999L);
+            default -> throw new IllegalArgumentException(defect);
+        }
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> handler.validate(context, task, List.of(line), List.of(execution)));
+
+        assertEquals((switch (defect) {
+            case "unknown" -> ApplicationConstants.ValidationCode.warehouse_location_validate_not_found;
+            case "non-leaf" -> ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf;
+            default -> ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse;
+        }).getCode(), error.getCode());
+        verify(executionRepo, never()).saveAll(any());
+        verifyNoInteractions(movementService);
     }
 }

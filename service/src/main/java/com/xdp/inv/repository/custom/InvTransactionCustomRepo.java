@@ -39,7 +39,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "ref_id", "ref_code", "ref_header_code", "ref_type", "prd_ord_id", "prd_ord_code",
             "quantity", "unit", "base_quantity", "base_unit", "item_packaging_id",
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
-            "adjust_diff_amount", "state", "description"
+            "adjust_diff_amount", "state", "description", "picking_execution_id"
     );
 
     public String getName() {
@@ -70,7 +70,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 ref_id = ?, ref_code = ?, ref_header_code = ?, ref_type = ?, prd_ord_id = ?, prd_ord_code = ?,
                 quantity = ?, unit = ?, base_quantity = ?, base_unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
-                standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
+                standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ?,
+                picking_execution_id = COALESCE(?, picking_execution_id)
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -258,7 +259,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getCostVarianceAmount(),
                 dto.getAdjustDiffAmount(),
                 DbSanitizer.clean(dto.getState()),
-                DbSanitizer.clean(dto.getDescription()));
+                DbSanitizer.clean(dto.getDescription()),
+                dto.getPickingExecutionId());
     }
 
     void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -306,6 +308,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getAdjustDiffAmount(),
                 DbSanitizer.clean(dto.getState()),
                 DbSanitizer.clean(dto.getDescription()),
+                dto.getPickingExecutionId(),
                 context.getCompanyId(),
                 dto.getId());
     }

@@ -20,10 +20,24 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Bảng đầu tác vụ vận hành kho.
+ * Đầu công việc vận hành kho, lưu tại bảng {@code wms_task}.
  *
- * <p>Đại diện một công việc vật lý được giao cho nhân viên kho như cất hàng,
- * lấy hàng hoặc điều chuyển vị trí; theo dõi người thực hiện và trạng thái task.</p>
+ * <p>Thuộc tầng Warehouse Logistics; {@link WmsTaskLine} giữ kế hoạch hàng, lô,
+ * vị trí và số lượng. Task được tạo thủ công hoặc sinh từ chứng từ/yêu cầu theo
+ * cấu hình, sau đó giao người, gửi duyệt và thực hiện.</p>
+ *
+ * <ul>
+ *     <li>PUT_AWAY tham chiếu GR đã ghi sổ; thực hiện mới tăng tồn vị trí.</li>
+ *     <li>PICKING từ REQ-GI đã giữ tồn có thể xảy ra trước GI; lượng thực lấy
+ *     phải có {@link WmsPickingExecution} để GI tham chiếu.</li>
+ *     <li>TRANSFER tham chiếu chứng từ điều chuyển đã release; task di chuyển
+ *     tồn vị trí, ledger đủ điều kiện mới cho Core ghi sổ tồn chính thức.</li>
+ * </ul>
+ *
+ * <p>{@code status} kế thừa theo workflow, {@code state} theo tiến độ thực hiện.
+ * COMPLETED chỉ có nghĩa task đã xong, không tự động đồng nghĩa GI đã xuất hay
+ * TRANSFER đã ghi sổ. Duyệt Picking Web đầy đủ kế hoạch có thể tự execute trong
+ * callback; không được chỉ dựa vào status APPROVED để kết luận đã có execution.</p>
  */
 @Entity
 @Getter
@@ -43,24 +57,28 @@ public class WmsTask extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    /** Mã chữ hoa hợp lệ; mã task và mã chứng từ nguồn là hai định danh riêng. */
     @Column(nullable = false, length = 50, unique = true)
     String code;
 
+    /** Mã WmsTaskType, xác định handler và ý nghĩa tham chiếu của các dòng. */
     @Column(nullable = false, length = 20)
-    String taskType; // PUT_AWAY, PICKING, TRANSFER
+    String taskType;
 
     /**
-     * Bộ phận chịu trách nhiệm thực hiện tác vụ.
+     * Bộ phận chịu trách nhiệm, có thể kế thừa từ yêu cầu nguồn.
      *
-     * <p>Để nullable nhằm tương thích các task đã phát sinh trước khi bổ sung org.</p>
+     * <p>Nullable để tương thích task cũ chưa có thông tin bộ phận.</p>
      */
     Long orgId;
 
+    /** Định danh người được giao việc; thao tác assign không tự thực hiện task. */
     @Column(length = 50)
     String operatorId;
 
+    /** NEW, IN_PROGRESS, COMPLETED hoặc CANCELLED; tách khỏi trạng thái workflow. */
     @Column(nullable = false, length = 20)
-    String state; // NEW, IN_PROGRESS, COMPLETED, CANCELLED
+    String state;
 
     @Column(columnDefinition = "TEXT")
     String description;
@@ -103,7 +121,7 @@ public class WmsTask extends PersistableEntity<Long> {
         return of(context, taskCode, taskType, null);
     }
 
-    /** Sinh ma task hop le tu nguon; ma tham chieu nguon tren dong van giu nguyen. */
+    /** Sinh mã task hợp lệ từ nguồn; mã tham chiếu nguồn trên dòng vẫn giữ nguyên. */
     public static String generateCodeFromSource(
             ApplicationConstants.WmsTaskType taskType,
             String sourceCode,
@@ -112,8 +130,8 @@ public class WmsTask extends PersistableEntity<Long> {
     ) {
         String baseCode = taskType.getPrefix() + CodeValidator.normalizeCode(sourceCode);
 
-        // Nguon cu co ky tu sai hoac ma dai khong duoc lam hong ma task moi.
-        // Dung ID nguon de tranh trung ma do xoa ky tu hoac cat ma nguon.
+        // Nguồn cũ có ký tự sai hoặc mã dài không được làm hỏng mã task mới.
+        // Dùng ID nguồn để tránh trùng mã do xóa ký tự hoặc cắt mã nguồn.
         if (!CodeValidator.isValidCode(sourceCode)
                 || baseCode.length() > WmsDocumentCodeValidator.MAX_CODE_LENGTH) {
             baseCode = taskType.getPrefix() + sourceId;
@@ -129,7 +147,7 @@ public class WmsTask extends PersistableEntity<Long> {
     }
 
     /**
-     * Tạo task tự động từ chứng từ kho và giữ lại mô tả nguồn để người vận hành đọc.
+     * Tạo task tự động từ chứng từ kho và giữ mô tả nguồn để người vận hành đọc.
      */
     public static WmsTask of(
             RequestContext context,
@@ -172,7 +190,7 @@ public class WmsTask extends PersistableEntity<Long> {
                 .build();
     }
 
-    /** Tạo task tham chiếu chỉ dùng để ghi lịch sử movement, không lưu xuống bảng task. */
+    /** Task tạm chỉ để ghi lịch sử dispatch/hoàn hàng; không lưu row có id=0 này. */
     public static WmsTask movementReference(Long companyId, String code) {
         return WmsTask.builder()
                 .id(0L)

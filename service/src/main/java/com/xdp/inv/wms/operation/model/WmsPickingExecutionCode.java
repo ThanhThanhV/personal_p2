@@ -20,10 +20,15 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 /**
- * Bảng định danh serial/handling unit đã tham gia một lần picking.
+ * Mã định danh đã quét, lưu tại {@code wms_picking_execution_code}.
  *
- * <p>Mỗi mã được lưu thành một dòng riêng để database chặn hai PDA cùng sử dụng
- * một serial hoặc handling unit trong các execution khác nhau.</p>
+ * <p>Một {@link WmsPickingExecution} có nhiều row, mỗi row là một SERIAL hoặc
+ * HANDLING_UNIT. Service dùng các row này để tra cứu mã đã dùng, kiểm tra
+ * trùng và đồng bộ state khi xuất/hoàn hàng. Hàng không có serial/HU không cần
+ * row tại đây; danh sách trên execution chỉ là snapshot để đọc lại.</p>
+ *
+ * <p>Mã phải được kiểm tra cùng companyId và codeType. Bảng này là dấu vết
+ * định danh của lần lấy, không phải bảng số dư tồn hay danh mục serial chung.</p>
  */
 @Entity
 @Getter
@@ -43,31 +48,37 @@ public class WmsPickingExecutionCode extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    /** Lần thực lấy sở hữu mã; không phải ID dòng GI. */
     @Column(nullable = false)
     Long executionId;
 
+    /** Snapshot task/line để truy vết mã về kế hoạch đã giao. */
     @Column(nullable = false)
     Long taskId;
 
     @Column(nullable = false)
     Long taskLineId;
 
+    /** Hàng/lô thực lấy, sao chép từ execution. */
     @Column(nullable = false)
     Long itemId;
 
     @Column(nullable = false)
     Long lotId;
 
+    /** PickingExecutionCodeType: SERIAL hoặc HANDLING_UNIT. */
     @Column(nullable = false, length = 20)
     String codeType;
 
+    /** Nội dung mã đã trim; validation rỗng/trùng nằm ở pipeline execute. */
     @Column(nullable = false, length = 100)
     String code;
 
+    /** Trạng thái theo execution sở hữu; không phải trạng thái workflow. */
     @Column(nullable = false, length = 20)
     String state;
 
-    /** Tạo dòng audit cho một serial hoặc handling unit đã được quét. */
+    /** Tạo dấu vết một mã đã qua validation, cùng company/task/lô với execution. */
     public static WmsPickingExecutionCode of(
             RequestContext context,
             WmsPickingExecution execution,

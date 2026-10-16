@@ -147,7 +147,7 @@ class PickingTaskProcessSaveHandlerTest {
                 .build();
         Warehouse warehouse = Warehouse.builder().id(3L).siteId(2L).build();
         Site site = Site.builder().id(2L).isLocation(true).build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L).warehouseId(3L).code("LOC-01").isLeaf(true).build();
         LotMaster lot = LotMaster.builder()
                 .id(5L).code("LOT-01").itemId(1L).siteId(2L).warehouseId(3L)
@@ -578,7 +578,7 @@ class PickingTaskProcessSaveHandlerTest {
                 .id(2L)
                 .isLocation(true)
                 .build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L)
                 .warehouseId(locationWarehouseId)
                 .code("LOC-01")

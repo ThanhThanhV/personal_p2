@@ -34,6 +34,9 @@ public class InvTransactionResponse {
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Schema(description = "Lượt lấy hàng được chọn cho dòng GI; null khi không qua Picking hoặc dữ liệu cũ chưa lưu lựa chọn")
+    Long pickingExecutionId;
+
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
@@ -154,6 +157,7 @@ public class InvTransactionResponse {
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
                 .invHeaderId(invTransaction.getInvHeaderId())
+                .pickingExecutionId(invTransaction.getPickingExecutionId())
                 .itemId(invTransaction.getItemId())
                 .itemCode(itemCode)
                 .pricingMethod(invTransaction.getPricingMethod())
