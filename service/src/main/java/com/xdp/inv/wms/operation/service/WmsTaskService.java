@@ -695,6 +695,9 @@ public class WmsTaskService {
         }
         Map<Long, LotMaster> lots = loadPickingLots(context, activeLines);
         Map<Long, WarehouseLocation> locations = loadPickingLocations(context, activeLines);
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        boolean moveToStaging = ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                .equals(config.getPickingLocationMode());
         for (WmsTaskLine line : activeLines) {
             LotMaster lot = lots.get(line.getLotId());
             if (lot == null || !Objects.equals(ApplicationConstants.STATUS_ACTIVE, lot.getStatus())
@@ -723,7 +726,8 @@ public class WmsTaskService {
             }
             // Vi tri vat ly sau Put-away co the khac vi tri ton chinh thuc cua LotMaster.
             WarehouseLocation location = locations.get(line.getFromLocationId());
-            if (location == null || StringUtils.isBlank(location.getCode())) {
+            if (location == null || StringUtils.isBlank(location.getCode())
+                    || !Objects.equals(location.getStatus(), ApplicationConstants.STATUS_ACTIVE)) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
             }
@@ -735,11 +739,45 @@ public class WmsTaskService {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
             }
+            validatePickingDestination(line, locations, moveToStaging);
         }
         if (resolveNewSources) {
             pickingStockService.resolveAndValidateNewPlanSources(context, activeLines);
         } else {
             pickingStockService.validatePlan(context, activeLines);
+        }
+    }
+
+    private void validatePickingDestination(
+            WmsTaskLine line,
+            Map<Long, WarehouseLocation> locations,
+            boolean moveToStaging
+    ) {
+        // Duyet Web tu execute ke hoach, nen phai chan thieu/sai staging ngay luc luu va gui duyet.
+        if (line.getToLocationId() == null) {
+            if (moveToStaging) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_to_location_id,
+                        line.getId());
+            }
+            return;
+        }
+        WarehouseLocation target = locations.get(line.getToLocationId());
+        if (target == null || StringUtils.isBlank(target.getCode())
+                || !Objects.equals(target.getStatus(), ApplicationConstants.STATUS_ACTIVE)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
+        }
+        if (!Objects.equals(target.getWarehouseId(), line.getWarehouseId())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
+        }
+        if (!Boolean.TRUE.equals(target.getIsLeaf())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+        }
+        if (moveToStaging && Objects.equals(target.getId(), line.getFromLocationId())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_location_id,
+                    line.getId());
         }
     }
 

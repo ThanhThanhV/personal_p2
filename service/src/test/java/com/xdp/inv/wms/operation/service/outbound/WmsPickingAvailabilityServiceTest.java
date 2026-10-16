@@ -248,7 +248,7 @@ class WmsPickingAvailabilityServiceTest {
     }
 
     private WarehouseLocation location(Long id, String code, String name) {
-        return WarehouseLocation.builder()
+        return WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(id)
                 .warehouseId(20L).isLeaf(true).code(code)
                 .name(name)

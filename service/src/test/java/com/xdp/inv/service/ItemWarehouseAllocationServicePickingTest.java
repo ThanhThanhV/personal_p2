@@ -324,20 +324,47 @@ class ItemWarehouseAllocationServicePickingTest {
                 : List.of(physicalTransaction, officialTransaction);
     }
 
-    @Test
-    void validatesAndNormalizesWmsRequestGiWhenSavingDraft() {
+    @ParameterizedTest
+    @CsvSource({
+            "false, 1, 0, false",
+            "true, 1, 0, false",
+            "false, 11, 0, false",
+            "false, 4, 8, false",
+            "false, 6, 0, true",
+            "false, 5, 0, true"
+    })
+    void validatesAndNormalizesWmsRequestGiWhenSavingDraft(
+            boolean editWithoutExecutionId,
+            int quantity,
+            int previouslyClaimed,
+            boolean duplicateExecution
+    ) {
         RequestContext context = RequestContext.of(1L, "tester");
         InvHeader header = InvHeader.builder()
+                .id(100L)
                 .requestSourceType(ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode())
                 .build();
         InvTransactionDTO transaction = InvTransactionDTO.builder()
                 .refId(11L)
                 .refHeaderCode("TSK-PICKING-001")
                 .itemId(10L)
+                .siteId(20L)
+                .warehouseId(30L)
                 .locationId(999L)
                 .unit("EA")
-                .quantity(BigDecimal.ONE)
+                .quantity(BigDecimal.valueOf(quantity))
                 .build();
+        List<InvTransactionDTO> transactions = duplicateExecution
+                ? List.of(transaction, InvTransactionDTO.builder()
+                        .refId(11L).refHeaderCode("TSK-PICKING-001").itemId(10L)
+                        .unit("EA").quantity(BigDecimal.valueOf(quantity)).build())
+                : List.of(transaction);
+        if (editWithoutExecutionId) {
+            transaction.setId(101L);
+            when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                    .thenReturn(List.of(InvTransaction.builder().id(101L).refId(11L)
+                            .pickingExecutionId(30L).build()));
+        }
         WmsRequestLine line = WmsRequestLine.builder()
                 .id(11L).headerId(12L).itemId(10L).siteId(20L)
                 .warehouseId(30L).locationId(40L).lotId(50L).unit("EA").build();
@@ -356,34 +383,94 @@ class ItemWarehouseAllocationServicePickingTest {
                 .id(30L).taskId(20L).requestLineId(11L)
                 .itemId(10L).siteId(20L).warehouseId(30L)
                 .inventoryLocationId(40L).sourceLocationId(99L).lotId(50L)
+                .quantity(BigDecimal.TEN)
                 .unit("EA").state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
                 .status(ApplicationConstants.STATUS_ACTIVE).build();
         ItemLocation physicalStock = ItemLocation.builder()
                 .siteId(20L).warehouseId(30L).locationId(99L)
                 .itemId(10L).lotId(50L).onHand(BigDecimal.TEN).build();
 
-        when(taskRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("TSK-PICKING-001")))
-                .thenReturn(List.of(pickingTask));
-        when(pickingExecutionRepo.streamAllByCompanyIdAndTaskIdInAndStateIn(
-                eq(1L), eq(Set.of(20L)), anySet()))
-                .thenReturn(Stream.of(execution));
+        if (!editWithoutExecutionId) {
+            when(taskRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("TSK-PICKING-001")))
+                    .thenReturn(List.of(pickingTask));
+            when(pickingExecutionRepo.streamAllByCompanyIdAndTaskIdInAndStateIn(
+                    eq(1L), eq(Set.of(20L)), anySet()))
+                    .thenReturn(Stream.of(execution));
+        }
         when(pickingExecutionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(30L)))
                 .thenReturn(Stream.of(execution));
         when(requestLineRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(11L)))
                 .thenReturn(Stream.of(line));
         when(requestHeaderRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(12L)))
                 .thenReturn(Stream.of(request));
+        when(pickingIssueLinkRepo.streamAllByCompanyIdAndPickingExecutionIdIn(1L, Set.of(30L)))
+                .thenReturn(Stream.of(
+                        issueLink(30L, 200L, Integer.toString(previouslyClaimed), ApplicationConstants.STATUS_ACTIVE),
+                        issueLink(30L, 300L, "100", ApplicationConstants.STATUS_INACTIVE),
+                        issueLink(30L, 100L, "1", ApplicationConstants.STATUS_ACTIVE)));
+
+        if (quantity * transactions.size() > 10 - previouslyClaimed) {
+            assertThrows(BusinessException.class,
+                    () -> service.normalizeRequestGiStorage(context, header, transactions));
+            Mockito.verifyNoInteractions(itemLocationRepo);
+            return;
+        }
         when(itemLocationRepo.findPickingStocks(
                 1L, Set.of(20L), Set.of(30L), Set.of(99L), Set.of(10L), Set.of(50L)))
                 .thenReturn(List.of(new PickingLocationStock(20L, 30L, 99L, 10L, 50L, physicalStock.getOnHand())));
 
-        service.normalizeRequestGiStorage(context, header, List.of(transaction));
+        service.normalizeRequestGiStorage(context, header, transactions);
 
         assertEquals(40L, transaction.getLocationId());
         assertEquals(50L, transaction.getLotId());
         assertEquals(30L, transaction.getPickingExecutionId());
         assertEquals(20L, transaction.getSiteId());
         assertEquals(30L, transaction.getWarehouseId());
+    }
+
+    @Test
+    void rejectsRestoringSelectionOntoAnotherRequestLine() {
+        RequestContext context = RequestContext.of(1L, "tester");
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .id(101L).refId(12L).build();
+        when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of(InvTransaction.builder()
+                        .id(101L).refId(11L).pickingExecutionId(30L).build()));
+
+        assertThrows(BusinessException.class,
+                () -> service.normalizeRequestGiStorage(context, List.of(transaction)));
+
+        Mockito.verifyNoInteractions(pickingExecutionRepo, itemLocationRepo, pickingIssueLinkRepo);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsMissingOrAmbiguousPickingSelectionBeforeSaving(boolean ambiguous) {
+        RequestContext context = RequestContext.of(1L, "tester");
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .refId(11L).refHeaderCode("TSK-PICKING-001")
+                .itemId(10L).siteId(20L).warehouseId(30L).locationId(40L)
+                .lotId(50L).unit("EA").quantity(BigDecimal.ONE).build();
+        WmsTask task = WmsTask.builder().id(20L).code("TSK-PICKING-001")
+                .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode()).build();
+        when(taskRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("TSK-PICKING-001")))
+                .thenReturn(List.of(task));
+        when(pickingExecutionRepo.streamAllByCompanyIdAndTaskIdInAndStateIn(
+                eq(1L), eq(Set.of(20L)), anySet()))
+                .thenReturn(ambiguous ? Stream.of(
+                        WmsPickingExecution.builder().id(30L).taskId(20L).requestLineId(11L)
+                                .itemId(10L).siteId(20L).warehouseId(30L).inventoryLocationId(40L)
+                                .lotId(50L).unit("EA").status(ApplicationConstants.STATUS_ACTIVE).build(),
+                        WmsPickingExecution.builder().id(31L).taskId(20L).requestLineId(11L)
+                                .itemId(10L).siteId(20L).warehouseId(30L).inventoryLocationId(40L)
+                                .lotId(50L).unit("EA").status(ApplicationConstants.STATUS_ACTIVE).build())
+                        : Stream.empty());
+
+        assertThrows(BusinessException.class,
+                () -> service.normalizeRequestGiStorage(context, List.of(transaction)));
+
+        assertEquals(null, transaction.getPickingExecutionId());
+        Mockito.verifyNoInteractions(itemLocationRepo, pickingIssueLinkRepo, requestLineRepo);
     }
 
     @Test
@@ -498,10 +585,22 @@ class ItemWarehouseAllocationServicePickingTest {
 
     @ParameterizedTest
     @CsvSource({
-            "single,false", "batch,false", "cumulative-exceeds-stock,false", "expired,false",
-            "single,true", "batch,true", "cumulative-exceeds-stock,true", "expired,true"
+            "single, false, false", "single, true, false",
+            "single, false, true", "single, true, true",
+            "batch, false, false", "batch, true, false",
+            "batch, false, true", "batch, true, true",
+            "cumulative-exceeds-stock, false, false", "cumulative-exceeds-stock, true, false",
+            "cumulative-exceeds-stock, false, true", "cumulative-exceeds-stock, true, true",
+            "expired, false, false", "expired, true, false",
+            "expired, false, true", "expired, true, true",
+            "selected-unavailable, false, true", "selected-unavailable, true, true"
     })
-    void claimsPickedStockByOfficialInventoryLocationNotPhysicalSourceLocation(String scenario, boolean official) {
+    void claimsPickedStockByOfficialInventoryLocationNotPhysicalSourceLocation(
+            String scenario,
+            boolean official,
+            boolean explicitExecution
+    ) {
+        boolean selectedUnavailable = scenario.equals("selected-unavailable");
         RequestContext context = RequestContext.of(1L, "tester");
         InvHeader giHeader = InvHeader.builder().id(100L).build();
         InvTransaction transaction = InvTransaction.builder()
@@ -524,6 +623,9 @@ class ItemWarehouseAllocationServicePickingTest {
                     .quantity(new BigDecimal("4")).unit("EA").build();
             transactions = List.of(transaction, second);
             transactionIds = Set.of(101L, 102L);
+        }
+        if (explicitExecution) {
+            transactions.forEach(row -> row.setPickingExecutionId(30L));
         }
         WmsRequestLine requestLine = WmsRequestLine.builder()
                 .id(11L)
@@ -571,12 +673,23 @@ class ItemWarehouseAllocationServicePickingTest {
                 .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
+        WmsPickingExecution earlierPicking = WmsPickingExecution.builder()
+                .id(29L).requestLineId(11L).requestAllocationId(13L)
+                .inventoryStockId(14L).inventoryLocationId(40L).sourceLocationId(99L)
+                .itemId(10L).siteId(20L).warehouseId(30L).lotId(50L)
+                .quantity(new BigDecimal("4")).unit("EA")
+                .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .build();
+        if (selectedUnavailable) {
+            pickedAtPhysicalLocation.setQuantity(new BigDecimal("3"));
+        }
 
         if (official) {
             pickedAtPhysicalLocation.setStockSource(PickingStockSource.OFFICIAL_STOCK);
             pickedAtPhysicalLocation.setSourceLocationId(40L);
             pickedAtPhysicalLocation.setLocationMode("CONFIRM_ONLY");
-            if (!scenario.equals("expired")) {
+            if (!scenario.equals("expired") && !selectedUnavailable) {
                 when(lotService.getLotMasterDTOByIds(context, Set.of(50L))).thenReturn(Map.of(50L,
                         LotMasterDTO.builder().id(50L).siteId(20L).warehouseId(30L).itemId(10L).locationId(40L)
                                 .available(scenario.equals("cumulative-exceeds-stock")
@@ -609,8 +722,10 @@ class ItemWarehouseAllocationServicePickingTest {
         )).thenReturn(Stream.of(parent));
         when(pickingExecutionRepo.streamAllByCompanyIdAndRequestLineIdInAndStateIn(
                 eq(1L), eq(Set.of(11L)), anySet()))
-                .thenReturn(Stream.of(pickedAtPhysicalLocation));
-        if (!official && !scenario.equals("expired")) {
+                .thenReturn(explicitExecution
+                        ? Stream.of(earlierPicking, pickedAtPhysicalLocation)
+                        : Stream.of(pickedAtPhysicalLocation));
+        if (!official && !scenario.equals("expired") && !selectedUnavailable) {
             when(itemLocationRepo.findPickingStocks(
                     1L, Set.of(20L), Set.of(30L), Set.of(99L), Set.of(10L), Set.of(50L)))
                     .thenReturn(List.of(new PickingLocationStock(20L, 30L, 99L, 10L, 50L,
@@ -618,7 +733,7 @@ class ItemWarehouseAllocationServicePickingTest {
         }
         when(pickingIssueLinkRepo.streamAllByCompanyIdAndPickingExecutionIdIn(
                 1L,
-                Set.of(30L)
+                explicitExecution ? Set.of(29L, 30L) : Set.of(30L)
         )).thenReturn(Stream.empty());
         when(fulfillmentRepo.streamAllByCompanyIdAndInvHeaderId(1L, 100L))
                 .thenReturn(Stream.empty());
@@ -642,6 +757,18 @@ class ItemWarehouseAllocationServicePickingTest {
             return;
         }
 
+        if (selectedUnavailable) {
+            assertThatThrownBy(() -> service.claimRequestGI(context, giHeader, true))
+                    .isInstanceOfSatisfying(BusinessException.class, failure -> assertEquals(
+                            ApplicationConstants.ValidationCode.wms_fulfillment_validate_exceed_remaining.getCode(),
+                            failure.getCode()));
+            assertEquals(new BigDecimal("10"), parent.getRemainingQuantity());
+            verify(itemWarehouseAllocationRepo, never()).saveAll(any());
+            verify(pickingIssueLinkRepo, never()).saveAll(any());
+            verify(fulfillmentRepo, never()).saveAll(any());
+            return;
+        }
+
         service.claimRequestGI(context, giHeader, true);
 
         BigDecimal claimed = scenario.equals("batch") ? new BigDecimal("8") : new BigDecimal("4");
@@ -656,9 +783,19 @@ class ItemWarehouseAllocationServicePickingTest {
         }
         verify(itemLocationRepo, never()).findByCompanyIdAndSiteIdAndWarehouseIdAndLocationIdAndItemIdAndLotId(
                 any(), any(), any(), any(), any(), any());
-        verify(pickingIssueLinkRepo).saveAll(ArgumentMatchers.argThat(
-                values -> values.iterator().hasNext()
-        ));
+        int expectedLinkCount = transactions.size();
+        verify(pickingIssueLinkRepo).saveAll(ArgumentMatchers.argThat(values -> {
+            int count = 0;
+            BigDecimal total = BigDecimal.ZERO;
+            for (WmsPickingIssueLink link : values) {
+                if (!Long.valueOf(30L).equals(link.getPickingExecutionId())) {
+                    return false;
+                }
+                count++;
+                total = total.add(link.getQuantity());
+            }
+            return count == expectedLinkCount && total.compareTo(claimed) == 0;
+        }));
     }
 
     @Test

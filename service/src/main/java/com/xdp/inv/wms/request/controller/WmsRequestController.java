@@ -247,7 +247,7 @@ public class WmsRequestController {
     @PostMapping("/available-picking/search")
     @Operation(
             summary = "Tìm REQ-GI còn số lượng để lập Picking",
-            description = "Trả requestedQuantity, plannedQuantity, pickedQuantity và remainingToPlan."
+            description = "Chỉ trả REQ-GI có dòng lô/vị trí lấy được; availableQuantity là tổng suggestedQuantity, remainingToPlan là nhu cầu chưa lập."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchAvailablePicking(
@@ -272,7 +272,7 @@ public class WmsRequestController {
     @GetMapping("/available-picking/{id}/lines")
     @Operation(
             summary = "Lấy dòng REQ-GI còn số lượng để lập Picking",
-            description = "availableQuantity bằng remainingToPlan; backend đã trừ lượng của các Picking task còn hiệu lực."
+            description = "Mặc định expanded=true: từng dòng có lô, vị trí, stockSource và suggestedQuantity khả dụng; đã trừ kế hoạch và lượng đã lấy chưa xuất."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAvailablePickingLines(

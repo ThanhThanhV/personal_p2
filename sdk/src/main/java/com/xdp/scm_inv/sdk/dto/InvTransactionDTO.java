@@ -455,6 +455,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
                 .refType(dto.getRefType())
+                .pickingExecutionId(dto.getPickingExecutionId())
                 .prdOrdId(dto.getPrdOrdId())
                 .prdOrdCode(dto.getPrdOrdCode())
                 .lotCode(dto.getLotCode())
@@ -557,7 +558,13 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.setData(dto.getData());
         this.prdOrdId = dto.getPrdOrdId();
         this.prdOrdCode = dto.getPrdOrdCode();
+        if (dto.getPickingExecutionId() != null) {
+            this.refId = dto.getRefId();
+            this.refCode = dto.getRefCode();
+            this.refHeaderCode = dto.getRefHeaderCode();
+        }
         this.refType = dto.getRefType();
+        this.pickingExecutionId = dto.getPickingExecutionId();
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(now);

@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -26,13 +27,37 @@ public class WmsPickingAvailabilityService {
 
     @Transactional(readOnly = true)
     public void applyLocationOptions(RequestContext context, List<WmsRequestLineRefDTO> lines) {
-        WmsPickingStockService.Snapshot snapshot = stockService.load(
+        applyLocationOptions(loadSnapshot(context, lines), lines);
+    }
+
+    @Transactional(readOnly = true)
+    public void applyLocationOptionsByRequest(
+            RequestContext context,
+            Map<Long, List<WmsRequestLineRefDTO>> linesByRequest
+    ) {
+        List<WmsRequestLineRefDTO> lines = linesByRequest.values().stream().flatMap(List::stream).toList();
+        WmsPickingStockService.Snapshot snapshot = loadSnapshot(context, lines);
+        // Cac request la lua chon doc lap. Chi chia goi y giua cac dong trong cung request.
+        linesByRequest.values().forEach(requestLines -> applyLocationOptions(snapshot, requestLines));
+    }
+
+    private WmsPickingStockService.Snapshot loadSnapshot(
+            RequestContext context,
+            List<WmsRequestLineRefDTO> lines
+    ) {
+        return stockService.load(
                 context,
                 lines.stream().map(WmsRequestLineRefDTO::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet()),
                 lines.stream().map(WmsRequestLineRefDTO::getWarehouseId).filter(Objects::nonNull).collect(Collectors.toSet()),
                 lines.stream().map(WmsRequestLineRefDTO::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()),
                 Set.of()
         );
+    }
+
+    private void applyLocationOptions(
+            WmsPickingStockService.Snapshot snapshot,
+            List<WmsRequestLineRefDTO> lines
+    ) {
         WmsPickingStockService.Snapshot suggestions = snapshot.copy();
         // Phan bo dong dich danh truoc; van giu thu tu response cua danh sach goc.
         List<WmsRequestLineRefDTO> ordered = lines.stream()
