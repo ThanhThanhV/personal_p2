@@ -105,4 +105,19 @@ public class InvReceiptReferenceController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @PostMapping("/inv-ref-usage/inv-codes-by-invoices")
+    @Operation(summary = "Lấy danh sách mã phiếu nhập kho (INV) theo mã hóa đơn (INVOICE)")
+    @ActionMapping(action = Permission.VIEW)
+    public ResponseEntity<?> findInvCodesByInvoices(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody Set<String> invoiceCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.findInvCodesByInvoices(RequestContext.of(cid, uid), invoiceCodes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }
