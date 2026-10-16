@@ -160,6 +160,9 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Ten Đơn vị tính giao dịch")
+    String unitName;
+
     @Schema(description = "ID quy cách đóng gói")
     Long itemPackagingId;
 

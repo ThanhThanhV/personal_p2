@@ -3193,6 +3193,8 @@ public class InvHeaderService {
 
         String companyName = "";
         String createByOrgName = "";
+        String accountDebitName = "";
+        String accountCreditName = "";
 
         try {
             Map<String, Object> companyDTO = executeMdService.getCompanyById(cid, uid);
@@ -3222,7 +3224,7 @@ public class InvHeaderService {
             row.put("no", ++count);
             row.put("itemName", d.getItemName() != null ? d.getItemName() : "");
             row.put("itemCode", d.getItemCode() != null ? d.getItemCode() : "");
-            row.put("unitCode", d.getUnit() != null ? d.getUnit() : "");
+            row.put("unitCode", d.getUnitName() != null ? d.getUnitName() : "");
             row.put("refQuantity", d.getPoQuantity() != null ? formatQuantity(d.getPoQuantity()) : "");
             row.put("quantity", d.getQuantity() != null ? formatQuantity(d.getQuantity()) : "");
             row.put("unitCost", d.getUnitCost() != null ? formatQuantity(d.getUnitCost()) : "");
@@ -3236,6 +3238,8 @@ public class InvHeaderService {
             row.put("accountCreditName", d.getCredit() != null ? d.getCredit() : "");
 
             totalAmount = totalAmount.add(d.getTotalAmount() != null ? d.getTotalAmount() : BigDecimal.ZERO);
+            accountDebitName = d.getDebit() != null ? d.getDebit() : "";
+            accountCreditName = d.getCredit() != null ? d.getCredit() : "";
             transactions.add(row);
         }
 
@@ -3251,6 +3255,9 @@ public class InvHeaderService {
         props.put("documentNo", documentNo);
 
         props.put("description", description);
+
+        props.put("accountDebitName", accountDebitName);
+        props.put("accountCreditName", accountCreditName);
 
         // table
         props.put("transactions", transactions);

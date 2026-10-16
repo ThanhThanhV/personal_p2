@@ -19,6 +19,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
@@ -88,6 +90,9 @@ public class InvTransactionService {
 
     @Autowired
     private WarehouseLocationService warehouseLocationService;
+
+    @Autowired
+    private UnitSharedService unitSharedService;
 
     @Autowired
     private RedisLockService redisLockService;
@@ -561,6 +566,17 @@ public class InvTransactionService {
         Set<String> warehouseCodes = new HashSet<>();
         Set<String> locationCodes = new HashSet<>();
 
+        List<UnitInfo> units = unitSharedService.getAllUnitInfoByCompany(context.getCompanyId(), "all", 1);
+        Map<String, String> unitMap = units == null
+                ? Map.of()
+                : units.stream()
+                .filter(unit -> unit.getCode() != null)
+                .collect(Collectors.toMap(
+                        UnitInfo::getCode,
+                        UnitInfo::getName,
+                        (existing, replacement) -> existing
+                ));
+
         for (ItemTransactionResponseDTO dto : list) {
             addCodes(siteCodes, dto.getSiteCode(), dto.getToSiteCode());
             addCodes(warehouseCodes, dto.getWarehouseCode(), dto.getToWarehouseCode());
@@ -575,8 +591,14 @@ public class InvTransactionService {
 
         Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty()
                 ? Map.of() : warehouseLocationService.findMapByCodes(context, locationCodes);
-
         list.forEach(dto -> {
+            if (dto.getUnit() != null) {
+                String unitName = unitMap.get(dto.getUnit());
+                if (unitName != null) {
+                    dto.setUnitName(unitName);
+                }
+            }
+
             SiteDTO site = getByCode(siteMap, dto.getSiteCode());
             if (site != null) {
                 dto.setSiteName(site.getName());
