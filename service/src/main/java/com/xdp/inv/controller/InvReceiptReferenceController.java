@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @RestController
@@ -85,6 +86,36 @@ public class InvReceiptReferenceController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(service.getActualReceiptQuantities(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/inv-ref-usage/invoices-by-inv-codes")
+    @Operation(summary = "Lấy danh sách mã hóa đơn liên kết theo mã phiếu nhập kho (INV)")
+    @ActionMapping(action = Permission.VIEW)
+    public ResponseEntity<?> findInvoicesByInvCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody Set<String> invCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.findInvoicesByInvCodes(RequestContext.of(cid, uid), invCodes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/inv-ref-usage/inv-codes-by-invoices")
+    @Operation(summary = "Lấy Map mã phiếu nhập kho (INV) theo từng mã hóa đơn (INVOICE)")
+    @ActionMapping(action = Permission.VIEW)
+    public ResponseEntity<?> findInvCodesByInvoices(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody Set<String> invoiceCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.findInvCodesByInvoices(RequestContext.of(cid, uid), invoiceCodes));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -25,4 +25,32 @@ public interface RefUsageRepo extends BaseRepo<RefUsage, Long> {
 
     List<RefUsage> findByCompanyIdAndSourceLineIdInAndStateNot(
             Long cid, Collection<Long> sourceLineIds, String state);
+
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT u FROM RefUsage u
+            WHERE u.companyId = :cid
+              AND u.targetType = :targetType
+              AND u.sourceHeaderCode IN :sourceHeaderCodes
+              AND u.state <> :notState
+            """)
+    List<RefUsage> findInvoicesBySourceHeaderCodes(
+            @org.springframework.data.repository.query.Param("cid") Long cid,
+            @org.springframework.data.repository.query.Param("targetType") String targetType,
+            @org.springframework.data.repository.query.Param("sourceHeaderCodes") Collection<String> sourceHeaderCodes,
+            @org.springframework.data.repository.query.Param("notState") String notState
+    );
+
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT u FROM RefUsage u
+            WHERE u.companyId = :cid
+              AND u.targetType = :targetType
+              AND u.targetHeaderCode IN :targetHeaderCodes
+              AND u.state <> :notState
+            """)
+    List<RefUsage> findInvCodesByInvoiceCodes(
+            @org.springframework.data.repository.query.Param("cid") Long cid,
+            @org.springframework.data.repository.query.Param("targetType") String targetType,
+            @org.springframework.data.repository.query.Param("targetHeaderCodes") Collection<String> targetHeaderCodes,
+            @org.springframework.data.repository.query.Param("notState") String notState
+    );
 }
