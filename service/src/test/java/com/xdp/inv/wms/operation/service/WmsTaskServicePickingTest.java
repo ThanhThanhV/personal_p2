@@ -588,7 +588,7 @@ class WmsTaskServicePickingTest {
         WmsRequestLine requestLine = WmsRequestLine.builder()
                 .warehouseId(2L)
                 .build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L)
                 .code("BIN-A-01")
                 .warehouseId(2L)
@@ -611,7 +611,7 @@ class WmsTaskServicePickingTest {
         WmsRequestLine requestLine = WmsRequestLine.builder()
                 .warehouseId(2L)
                 .build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L)
                 .code("BIN-A-01")
                 .warehouseId(2L)
@@ -851,7 +851,7 @@ class WmsTaskServicePickingTest {
         lot.setLocationId(200L);
         lot.setStatus(ApplicationConstants.STATUS_ACTIVE);
         when(warehouseLocationRepo.findByCompanyIdAndIdIn(1L, Set.of(200L)))
-                .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L).code("BIN-01")
+                .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(200L).code("BIN-01")
                         .warehouseId(3L).isLeaf(true).build()));
         when(lotMasterRepo.streamPickingLots(1L, Set.of(2L), Set.of(3L), Set.of(6L)))
                 .thenAnswer(ignored -> Stream.of(lot));
@@ -1016,9 +1016,9 @@ class WmsTaskServicePickingTest {
                 .id(3L).companyId(1L).siteId(2L).code("WH-01").build();
         Site site = Site.builder()
                 .id(2L).companyId(1L).isLocation(true).build();
-        WarehouseLocation sourceLocation = WarehouseLocation.builder()
+        WarehouseLocation sourceLocation = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(40L).companyId(1L).warehouseId(3L).code("SOURCE").isLeaf(true).build();
-        WarehouseLocation targetLocation = WarehouseLocation.builder()
+        WarehouseLocation targetLocation = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(50L).companyId(1L).warehouseId(3L).code("TARGET").isLeaf(true).build();
         InvTransaction grTransaction = InvTransaction.builder()
                 .id(101L)
@@ -1254,12 +1254,25 @@ class WmsTaskServicePickingTest {
                 .streamAllByCompanyIdAndIdIn(any(), any());
     }
 
-    @Test
-    void approvesRequestPickingOnlyWhileRequestSourceIsStillValid() {
+    @ParameterizedTest
+    @ValueSource(strings = {"CONFIRM_ONLY", "MOVE_TO_STAGING"})
+    void approvesRequestPickingOnlyWhileRequestSourceIsStillValid(String locationMode) {
         RequestPickingSource source = mockRequestPickingSource(
                 ApplicationConstants.STATUS_APPROVED,
                 ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
         );
+        TenantWmsConfig config = enabledLogistics();
+        config.setPickingLocationMode(locationMode);
+        when(wmsConfigService.getWmsConfig(context)).thenReturn(config);
+        if (ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode().equals(locationMode)) {
+            source.line().setToLocationId(201L);
+            when(warehouseLocationRepo.findAllByCompanyIdAndIdIn(1L, Set.of(200L, 201L)))
+                    .thenReturn(List.of(
+                            WarehouseLocation.builder().id(200L).code("BIN-01")
+                                    .warehouseId(3L).isLeaf(true).status(ApplicationConstants.STATUS_ACTIVE).build(),
+                            WarehouseLocation.builder().id(201L).code("STAGING")
+                                    .warehouseId(3L).isLeaf(true).status(ApplicationConstants.STATUS_ACTIVE).build()));
+        }
         WmsTask approved = WmsTask.builder()
                 .id(source.task().getId())
                 .companyId(1L)
@@ -1283,6 +1296,8 @@ class WmsTaskServicePickingTest {
         verify(taskExecutionService).execute(eq(context), eq(source.task().getId()), executionCaptor.capture());
         assertEquals("LOT-01", executionCaptor.getValue().getFirst().getActualLotCode());
         assertEquals("BIN-01", executionCaptor.getValue().getFirst().getActualLocationCode());
+        assertEquals(source.line().getToLocationId() == null ? null : "STAGING",
+                executionCaptor.getValue().getFirst().getToLocationCode());
         verify(invTransactionRepo, never())
                 .streamAllByCompanyIdAndIdIn(any(), any());
     }
@@ -1338,6 +1353,76 @@ class WmsTaskServicePickingTest {
             default -> "11328";
         }, error.getCode());
         verifyNoInteractions(transitionService, taskExecutionService, locationMovementService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "submit,missing-target", "approve,missing-target",
+            "submit,unknown-target", "approve,unknown-target",
+            "submit,inactive-source", "approve,inactive-source",
+            "submit,inactive-target", "approve,inactive-target",
+            "submit,non-leaf-target", "approve,non-leaf-target",
+            "submit,wrong-warehouse", "approve,wrong-warehouse",
+            "submit,same-location", "approve,same-location"
+    })
+    void stagingPlanMustBeReadyBeforeWorkflowTransition(String phase, String defect) {
+        RequestPickingSource source = mockRequestPickingSource(
+                ApplicationConstants.STATUS_APPROVED, ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode());
+        TenantWmsConfig config = enabledLogistics();
+        config.setPickingLocationMode(ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode());
+        when(wmsConfigService.getWmsConfig(context)).thenReturn(config);
+        WarehouseLocation from = WarehouseLocation.builder().id(200L).code("BIN-01")
+                .warehouseId(3L).isLeaf(true).status(ApplicationConstants.STATUS_ACTIVE).build();
+        WarehouseLocation target = WarehouseLocation.builder().id(201L).code("STAGING")
+                .warehouseId(3L).isLeaf(true).status(ApplicationConstants.STATUS_ACTIVE).build();
+        source.line().setToLocationId(201L);
+        switch (defect) {
+            case "missing-target" -> source.line().setToLocationId(null);
+            case "unknown-target" -> target.setId(999L);
+            case "inactive-source" -> from.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            case "inactive-target" -> target.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            case "non-leaf-target" -> target.setIsLeaf(false);
+            case "wrong-warehouse" -> target.setWarehouseId(99L);
+            case "same-location" -> source.line().setToLocationId(200L);
+            default -> throw new IllegalArgumentException(defect);
+        }
+        lenient().when(warehouseLocationRepo.findAllByCompanyIdAndIdIn(eq(1L), any()))
+                .thenReturn(List.of(from, target));
+        lenient().when(transitionService.startTask(context, 20L)).thenReturn(source.task());
+        lenient().when(transitionService.approve(context, 20L)).thenReturn(source.task());
+
+        BusinessException error = assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service, "submit".equals(phase) ? "startRequestLocked" : "approveAndAutoExecutePlannedTask",
+                context, 20L));
+
+        assertEquals((switch (defect) {
+            case "missing-target" -> ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_to_location_id;
+            case "unknown-target", "inactive-source", "inactive-target" ->
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_found;
+            case "non-leaf-target" -> ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf;
+            case "wrong-warehouse" -> ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse;
+            default -> ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_location_id;
+        }).getCode(), error.getCode());
+        verifyNoInteractions(transitionService, taskExecutionService, locationMovementService);
+    }
+
+    @Test
+    void savingStagingPickingWithoutTargetFailsBeforeLinesAndFulfillmentAreSaved() {
+        mockGenericPickingSave();
+        TenantWmsConfig config = enabledLogistics();
+        config.setPickingLocationMode(ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode());
+        when(wmsConfigService.getWmsConfig(context)).thenReturn(config);
+        WmsTaskLineDTO line = genericPickingLine();
+        line.setLotId(7L);
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.createTask(context,
+                WmsTaskRequest.builder().header(WmsTaskDTO.builder().taskType("PICKING").build())
+                        .lines(List.of(line)).build()));
+
+        assertEquals(ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_to_location_id.getCode(),
+                error.getCode());
+        verify(taskLineRepo, never()).saveAll(any());
+        verifyNoInteractions(pickingFulfillmentService, transitionService, taskExecutionService);
     }
 
     @ParameterizedTest
@@ -1668,7 +1753,7 @@ class WmsTaskServicePickingTest {
         line.setToLocationCode(blankCode);
         if (hasSourceCode) {
             when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("BIN-01")))
-                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L)
+                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(200L)
                             .code("BIN-01").warehouseId(3L).isLeaf(true).build()));
         }
         WmsTaskRequest request = WmsTaskRequest.builder()
@@ -1804,12 +1889,12 @@ class WmsTaskServicePickingTest {
         if (!"unknown-code".equals(defect)) {
             line.setToLocationId(999L);
             when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(200L, 999L)))
-                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L)
+                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(200L)
                             .code("BIN-01").warehouseId(3L).isLeaf(true).build()));
         }
         if ("mismatched-code-id".equals(defect)) {
             when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("BIN-01")))
-                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L)
+                    .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(200L)
                             .code("BIN-01").warehouseId(3L).isLeaf(true).build()));
         }
 
@@ -1906,7 +1991,7 @@ class WmsTaskServicePickingTest {
                 1L, Set.of(2L), Set.of(3L), Set.of(6L)))
                 .thenAnswer(ignored -> physical.stream());
         lenient().when(warehouseLocationRepo.findByCompanyIdAndIdIn(1L, Set.of(200L)))
-                .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().id(200L).code("BIN-01")
+                .thenAnswer(ignored -> Stream.of(WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(200L).code("BIN-01")
                         .warehouseId(3L).isLeaf(true).build()));
     }
 
@@ -1918,7 +2003,7 @@ class WmsTaskServicePickingTest {
         mockPickingPlanStock(new BigDecimal("20"),
                 List.of(physicalStock(200L, 7L, new BigDecimal("20"))), officialLocation);
         Warehouse warehouse = Warehouse.builder().id(3L).siteId(2L).code("WH-01").build();
-        WarehouseLocation location = WarehouseLocation.builder().id(200L).code("BIN-01")
+        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(200L).code("BIN-01")
                 .warehouseId(3L).isLeaf(true).build();
         LotMaster lot = pickingLot();
         lot.setLocationId(officialLocation);
@@ -2204,12 +2289,12 @@ class WmsTaskServicePickingTest {
                 .executedQuantity(BigDecimal.ZERO)
                 .unit("EA")
                 .build();
-        WarehouseLocation source = WarehouseLocation.builder()
+        WarehouseLocation source = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L)
                 .code("SRC-01")
                 .warehouseId(3L)
                 .build();
-        WarehouseLocation staging = WarehouseLocation.builder()
+        WarehouseLocation staging = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(5L)
                 .code("STAGING-01")
                 .warehouseId(3L)
@@ -2452,7 +2537,7 @@ class WmsTaskServicePickingTest {
         lenient().when(lotMasterRepo.findAllByCompanyIdAndIdIn(1L, Set.of(7L)))
                 .thenReturn(List.of(lot));
         lenient().when(warehouseLocationRepo.findAllByCompanyIdAndIdIn(1L, Set.of(200L)))
-                .thenReturn(List.of(WarehouseLocation.builder().id(200L).code("BIN-01")
+                .thenReturn(List.of(WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(200L).code("BIN-01")
                         .warehouseId(3L).isLeaf(true).build()));
 
         return new RequestPickingSource(task, taskLine);
@@ -2618,7 +2703,7 @@ class WmsTaskServicePickingTest {
         when(lotMasterRepo.streamPickingLots(1L, Set.of(2L), Set.of(3L), Set.of(6L)))
                 .thenAnswer(ignored -> Stream.of(sourceLot));
         Mockito.lenient().when(warehouseLocationRepo.findByCompanyIdAndIdIn(eq(1L), any()))
-                .thenAnswer(ignored -> physicalStocks.stream().map(stock -> WarehouseLocation.builder()
+                .thenAnswer(ignored -> physicalStocks.stream().map(stock -> WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                         .id(stock.getLocationId()).warehouseId(3L).code("LOC-" + stock.getLocationId()).isLeaf(true).build()).distinct());
         when(taskRepo.save(any(WmsTask.class))).thenAnswer(invocation -> {
             WmsTask task = invocation.getArgument(0);

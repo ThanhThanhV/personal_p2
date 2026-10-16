@@ -22,10 +22,20 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Liên kết một phần lượng đã lấy với dòng GI thực tế.
+ * Quyền sử dụng lượng đã lấy của GI, lưu tại {@code wms_picking_issue_link}.
  *
- * <p>Một execution lấy 50 có thể được GI thứ nhất dùng 40 và GI sau dùng 10;
- * bảng này giữ audit nhiều-nhiều và ngăn lượng đã lấy bị sử dụng hai lần.</p>
+ * <p>Lượt lấy từ REQ-GI có trước GI; bảng này nối từng phần
+ * {@link WmsPickingExecution} với dòng GI khi gửi duyệt/claim. Ví dụ lấy 50,
+ * GI thứ nhất nhận 40, GI tiếp theo nhận 10. Service trừ tổng link ACTIVE khi
+ * tính lượng còn tham chiếu để tránh sử dụng hai lần.</p>
+ *
+ * <p>Lưu GI giữ lựa chọn execution trong inv_transaction.picking_execution_id;
+ * snapshot đó chưa là claim. Link ACTIVE mới thể hiện phần GI đã nhận. Link
+ * vẫn ACTIVE sau ghi sổ; không suy ra trạng thái posting chỉ từ status của link.</p>
+ *
+ * <p>Hủy GI chưa ghi sổ hủy link và trả claim về REQ-GI, giữ lượng đã lấy cho
+ * GI sau. {@link #cancel(RequestContext)} chỉ đổi hiệu lực/audit row, không tự
+ * nhả allocation hay di chuyển hàng. Mọi quan hệ phải cùng companyId.</p>
  */
 @Entity
 @Getter
@@ -44,18 +54,23 @@ public class WmsPickingIssueLink extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    /** Execution thực lấy được GI sử dụng; không phải ID task hay task line. */
     @Column(nullable = false)
     Long pickingExecutionId;
 
+    /** Đầu phiếu GI đang nhận quyền sử dụng phần lượng đã lấy. */
     @Column(nullable = false)
     Long invHeaderId;
 
+    /** Dòng GI tham chiếu nhu cầu, lô và bucket tương ứng execution. */
     @Column(nullable = false)
     Long invTransactionId;
 
+    /** Phần lượng execution được dòng GI này nhận, không phải tổng execution. */
     @Column(nullable = false, precision = 38, scale = 12)
     BigDecimal quantity;
 
+    /** Tạo link ACTIVE sau khi service kiểm tra lượng còn lại và quan hệ nguồn. */
     public static WmsPickingIssueLink of(
             RequestContext context,
             Long pickingExecutionId,
@@ -78,6 +93,7 @@ public class WmsPickingIssueLink extends PersistableEntity<Long> {
                 .build();
     }
 
+    /** Vô hiệu claim row, giữ dấu vết; service xử lý allocation và các bảng khác. */
     public void cancel(RequestContext context) {
         setStatus(ApplicationConstants.STATUS_CANCELLED);
         setUpdateBy(context.getRequester());

@@ -107,13 +107,17 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
                    ON targetLocation.id = line.toLocationId
                   AND targetLocation.companyId = :companyId
             WHERE line.companyId = :companyId
-              AND line.headerId = :requestHeaderId
+              AND line.headerId IN :requestHeaderIds
             ORDER BY line.id
             """)
-    List<WmsRequestLineRefProjection> findReferenceLines(
+    List<WmsRequestLineRefProjection> findReferenceLinesByHeaderIds(
             @Param("companyId") Long companyId,
-            @Param("requestHeaderId") Long requestHeaderId
+            @Param("requestHeaderIds") Collection<Long> requestHeaderIds
     );
+
+    default List<WmsRequestLineRefProjection> findReferenceLines(Long companyId, Long requestHeaderId) {
+        return findReferenceLinesByHeaderIds(companyId, List.of(requestHeaderId));
+    }
 
     Stream<WmsRequestLine> streamAllByCompanyIdAndHeaderId(
             Long cid,

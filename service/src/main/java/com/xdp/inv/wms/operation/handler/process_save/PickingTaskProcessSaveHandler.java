@@ -71,6 +71,22 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     }
 
     @Override
+    public List<WmsTaskExecutionDTO> normalizeExecutions(
+            RequestContext context,
+            WmsTask task,
+            List<WmsTaskLine> details,
+            List<WmsTaskExecutionDTO> executions
+    ) {
+        // Dich rong nghia la khong chon. MOVE_TO_STAGING van bi bat buoc dich o buoc validate.
+        for (WmsTaskExecutionDTO execution : executions) {
+            if (execution.getToLocationCode() != null && execution.getToLocationCode().isBlank()) {
+                execution.setToLocationCode(null);
+            }
+        }
+        return executions;
+    }
+
+    @Override
     protected void validateLineCustom(
             RequestContext context,
             WmsTask task,
@@ -722,6 +738,12 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
 
+            if ((location != null && !Objects.equals(location.getStatus(), ApplicationConstants.STATUS_ACTIVE))
+                    || (execution.getToLocationCode() != null
+                    && (target == null || !Objects.equals(target.getStatus(), ApplicationConstants.STATUS_ACTIVE)))) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
+            }
+
             if (line != null
                     && line.getFromLocationId() != null
                     && location != null
@@ -768,10 +790,17 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id);
             }
 
+            // Dich tuy chon van duoc luu vao task line, nen phai hop le o ca CONFIRM_ONLY.
+            if (target != null && !Objects.equals(target.getWarehouseId(), line.getWarehouseId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
+            }
+            if (target != null && !Boolean.TRUE.equals(target.getIsLeaf())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+            }
+
             if (mode == ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING) {
                 boolean validTarget = target != null
-                        && Objects.equals(target.getWarehouseId(), line.getWarehouseId())
-                        && Boolean.TRUE.equals(target.getIsLeaf())
                         && !Objects.equals(target.getId(), location != null ? location.getId() : null)
                         && (line.getToLocationId() == null
                             || Objects.equals(line.getToLocationId(), target.getId()));
