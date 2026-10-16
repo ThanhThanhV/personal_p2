@@ -4,11 +4,7 @@ import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.request.GoodsIssueTransactionSearch;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvRequest;
-import com.xdp.inv.dto.response.InvResponse;
-import com.xdp.inv.dto.response.InvResponseV2;
-import com.xdp.inv.dto.response.ItemTransactionResponse;
-import com.xdp.inv.dto.response.TaskCountResponse;
-import com.xdp.inv.dto.response.TransferV2DetailResponse;
+import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.cancel_document.DocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
@@ -32,8 +28,11 @@ import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness;
+import com.xdp.inv.service.external.ExecuteMdService;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.utils.NumberToWordsUtil;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
@@ -51,6 +50,7 @@ import com.xdp.lib.utils.CompareUtil;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.EmployeeSharedService;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -82,8 +82,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -129,6 +132,8 @@ public class InvHeaderService {
     final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
     final AdjustAuditTransactionBusiness adjustAuditTransactionBusiness;
     final GrPoRefService grPoRefs;
+    final ExecuteMdService executeMdService;
+    final EmployeeSharedService employeeSharedService;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -3142,5 +3147,130 @@ public class InvHeaderService {
     private void cancelSerialDraft(RequestContext context, InvHeader header) {
         serialFacade.cancel(context, header);
     }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> actionAttachment(Long cid, String uid, Map<String, Object> payload) {
+        Long rootId = org.apache.commons.collections.MapUtils.getLong(payload, "rootId", 0L);
+        if (CompareUtil.compare(rootId, 0L)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+        }
+        InvHeader header = repo.findByCompanyIdAndId(cid, rootId)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
+
+        List<ItemTransactionResponseDTO> details = invTransactionRepo.findByCompanyIdAndInvHeader(cid, rootId, null, -1)
+                .map(ItemTransactionResponseDTO::of)
+                .toList();
+
+        getInvTransactionService().enrichItemTransactionResponseDTOs(RequestContext.of(cid, uid), details);
+        getInvTransactionService().enrichPoQuantity(RequestContext.of(cid, uid), header.getCode(), details);
+
+        ZoneId zoneId = ZoneId.of("Asia/Ho_Chi_Minh");
+
+        LocalDate documentDateLocal = header.getDocumentDate() != null
+                ? header.getDocumentDate().atZone(zoneId).toLocalDate()
+                : null;
+
+        LocalDate transDateLocal = header.getTransDate() != null
+                ? header.getTransDate().atZone(zoneId).toLocalDate()
+                : null;
+
+        String documentDateDay = documentDateLocal != null
+                ? String.format("%02d", documentDateLocal.getDayOfMonth()) : "";
+        String documentDateMonth = documentDateLocal != null
+                ? String.format("%02d", documentDateLocal.getMonthValue()) : "";
+        String documentDateYear = documentDateLocal != null
+                ? String.valueOf(documentDateLocal.getYear()) : "";
+
+        String transDateDay = transDateLocal != null
+                ? String.format("%02d", transDateLocal.getDayOfMonth()) : "";
+        String transDateMonth = transDateLocal != null
+                ? String.format("%02d", transDateLocal.getMonthValue()) : "";
+        String transDateYear = transDateLocal != null
+                ? String.valueOf(transDateLocal.getYear()) : "";
+
+        String documentNo = header.getDocumentNo() != null ? header.getDocumentNo() : "";
+        String description = header.getDescription() != null ? header.getDescription() : "";
+
+        String companyName = "";
+        String createByOrgName = "";
+
+        try {
+            Map<String, Object> companyDTO = executeMdService.getCompanyById(cid, uid);
+            Map<String, Object> employeeInfo = employeeSharedService.getEmployeeInfo(cid, header.getCreateBy());
+
+            if (companyDTO != null) {
+                if (companyDTO.get("companyName") != null) {
+                    companyName = companyDTO.get("companyName").toString();
+                }
+            }
+
+            if (employeeInfo != null && employeeInfo.get("orgName") != null){
+                createByOrgName = employeeInfo.get("orgName").toString();
+            }
+
+        } catch (Exception ex) {
+            log.debug("Get summary info error: {}", ex.getMessage());
+        }
+
+        // Bảng chi tiết
+        List<Map<String, Object>> transactions = new ArrayList<>();
+        BigDecimal totalAmount = BigDecimal.ZERO;
+
+        int count = 0;
+        for (ItemTransactionResponseDTO d : details) {
+            Map<String, Object> row = new HashMap<>();
+            row.put("no", ++count);
+            row.put("itemName", d.getItemName() != null ? d.getItemName() : "");
+            row.put("itemCode", d.getItemCode() != null ? d.getItemCode() : "");
+            row.put("unitCode", d.getUnit() != null ? d.getUnit() : "");
+            row.put("refQuantity", d.getPoQuantity() != null ? formatQuantity(d.getPoQuantity()) : "");
+            row.put("quantity", d.getQuantity() != null ? formatQuantity(d.getQuantity()) : "");
+            row.put("unitCost", d.getUnitCost() != null ? formatQuantity(d.getUnitCost()) : "");
+            row.put("totalAmount", d.getTotalAmount() != null ? formatQuantity(d.getTotalAmount()) : "");
+            row.put("siteName", d.getSiteName() != null ? d.getSiteName() : "");
+            row.put("warehouseName", d.getWarehouseName() != null ? d.getWarehouseName() : "");
+            row.put("locationPathName", d.getLocationPath() != null
+                    ? d.getLocationPath() : d.getLocationName() != null
+                    ? d.getLocationName() : "");
+            row.put("accountDebitName", d.getDebit() != null ? d.getDebit() : "");
+            row.put("accountCreditName", d.getCredit() != null ? d.getCredit() : "");
+
+            totalAmount = totalAmount.add(d.getTotalAmount() != null ? d.getTotalAmount() : BigDecimal.ZERO);
+            transactions.add(row);
+        }
+
+        String totalAmountText = NumberToWordsUtil.toVietnameseWords(totalAmount);
+
+        Map<String, Object> props = new HashMap<>();
+        props.put("companyName", companyName);
+        props.put("createByOrgName", createByOrgName);
+
+        props.put("documentDateDay", documentDateDay);
+        props.put("documentDateMonth", documentDateMonth);
+        props.put("documentDateYear", documentDateYear);
+        props.put("documentNo", documentNo);
+
+        props.put("description", description);
+
+        // table
+        props.put("transactions", transactions);
+
+        props.put("totalAmount", formatQuantity(totalAmount));
+        props.put("totalAmountText", totalAmountText);
+
+        props.put("transDateDay", transDateDay);
+        props.put("transDateMonth", transDateMonth);
+        props.put("transDateYear", transDateYear);
+
+        return props;
+    }
+
+    private BigDecimal formatQuantity(BigDecimal quantity) {
+        return quantity != null
+                ? quantity.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+    }
+
+
 
 }

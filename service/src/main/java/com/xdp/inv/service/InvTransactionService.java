@@ -12,6 +12,7 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
@@ -50,14 +51,18 @@ public class InvTransactionService {
 
     private final WmsPutAwayProgressService putAwayProgressService;
 
+    private final PoItemUsageClient poItemUsageClient;
+
     private final InvHeaderRepo invHeaderRepo;
 
     public InvTransactionService(
             WmsPutAwayProgressService putAwayProgressService,
-            InvHeaderRepo invHeaderRepo
+            InvHeaderRepo invHeaderRepo,
+            PoItemUsageClient poItemUsageClient
     ) {
         this.putAwayProgressService = putAwayProgressService;
         this.invHeaderRepo = invHeaderRepo;
+        this.poItemUsageClient = poItemUsageClient;
     }
 
     @Autowired
@@ -545,7 +550,7 @@ public class InvTransactionService {
         return list;
     }
 
-    private void enrichItemTransactionResponseDTOs(RequestContext context, List<ItemTransactionResponseDTO> list) {
+    public void enrichItemTransactionResponseDTOs(RequestContext context, List<ItemTransactionResponseDTO> list) {
         if (ObjectUtils.isEmpty(list)) {
             return;
         }
@@ -596,6 +601,57 @@ public class InvTransactionService {
             WarehouseLocationDTO toLocation = getByCode(locationMap, dto.getToLocationCode());
             if (toLocation != null) dto.setToLocationName(toLocation.getName());
         });
+    }
+
+    public void enrichPoQuantity(
+            RequestContext context,
+            String refCode,
+            List<ItemTransactionResponseDTO> list) {
+
+        Long grHeaderId = poItemUsageClient.searchGrHeaderId(context, refCode);
+        if (refCode == null || grHeaderId == null || ObjectUtils.isEmpty(list)) {
+            return;
+        }
+
+        // Lấy danh sách giao dịch GR từ PO service
+        List<Map<String, Object>> poItems = poItemUsageClient.getGrTransactionHeader(context, grHeaderId);
+
+        if (ObjectUtils.isEmpty(poItems)) {
+            return;
+        }
+
+        // Map itemCode -> quantity từ PO service
+        Map<String, BigDecimal> poQuantityMap = new HashMap<>();
+
+        for (Map<String, Object> item : poItems) {
+            String itemCode = (String) item.get("itemCode");
+
+            if (itemCode == null || itemCode.isBlank()) {
+                continue;
+            }
+
+            Object quantityValue = item.get("quantity");
+
+            BigDecimal quantity = quantityValue == null
+                    ? BigDecimal.ZERO
+                    : new BigDecimal(quantityValue.toString());
+
+            // Nếu trùng itemCode thì cộng số lượng các dòng
+            poQuantityMap.merge(itemCode, quantity, BigDecimal::add);
+        }
+
+        // Gán số lượng PO vào từng ItemTransactionResponseDTO
+        for (ItemTransactionResponseDTO dto : list) {
+            if (dto.getItemCode() == null) {
+                continue;
+            }
+
+            BigDecimal poQuantity = poQuantityMap.get(dto.getItemCode());
+
+            if (poQuantity != null) {
+                dto.setPoQuantity(poQuantity);
+            }
+        }
     }
 
     private <T> T getByCode(Map<String, T> values, String code) {
