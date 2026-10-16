@@ -11,6 +11,8 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -80,5 +82,22 @@ class WmsTaskWorkflowServiceTest {
                 .status(status)
                 .state(state)
                 .build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"tsk-01", "TSK 01", "TSK@01"})
+    void invalidStoredCodeBlocksSubmissionAndApprovalWithoutChangingState(String code) {
+        WmsTask task = newTask(ApplicationConstants.STATUS_NEW, "NEW");
+        task.setCode(code);
+        when(taskRepo.findFirstByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(task));
+
+        assertThrows(BusinessException.class, () -> service.startTask(context, 10L));
+        assertEquals(ApplicationConstants.STATUS_NEW, task.getStatus());
+        task.setStatus(ApplicationConstants.STATUS_PENDING);
+        assertThrows(BusinessException.class, () -> service.approve(context, 10L));
+        assertEquals(ApplicationConstants.STATUS_PENDING, task.getStatus());
+        verify(handler, never()).startWorkflow(any(), any());
+        verify(handler, never()).onApprove(any(), any());
+        verify(taskRepo, never()).save(any());
     }
 }

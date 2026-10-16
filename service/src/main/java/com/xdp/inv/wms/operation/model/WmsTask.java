@@ -2,11 +2,13 @@ package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
+import com.xdp.inv.wms.validation.WmsDocumentCodeValidator;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import jakarta.persistence.*;
 import lombok.*;
@@ -81,7 +83,7 @@ public class WmsTask extends PersistableEntity<Long> {
         return WmsTask.builder()
                 .id(id)
                 .companyId(context.getCompanyId())
-                .code(taskCode)
+                .code(WmsDocumentCodeValidator.normalize(taskCode))
                 .taskType(taskType)
                 .orgId(dto.getOrgId())
                 .operatorId(dto.getOperatorId())
@@ -99,6 +101,31 @@ public class WmsTask extends PersistableEntity<Long> {
 
     public static WmsTask of(RequestContext context, String taskCode, ApplicationConstants.WmsTaskType taskType) {
         return of(context, taskCode, taskType, null);
+    }
+
+    /** Sinh ma task hop le tu nguon; ma tham chieu nguon tren dong van giu nguyen. */
+    public static String generateCodeFromSource(
+            ApplicationConstants.WmsTaskType taskType,
+            String sourceCode,
+            long sourceId,
+            boolean retry
+    ) {
+        String baseCode = taskType.getPrefix() + CodeValidator.normalizeCode(sourceCode);
+
+        // Nguon cu co ky tu sai hoac ma dai khong duoc lam hong ma task moi.
+        // Dung ID nguon de tranh trung ma do xoa ky tu hoac cat ma nguon.
+        if (!CodeValidator.isValidCode(sourceCode)
+                || baseCode.length() > WmsDocumentCodeValidator.MAX_CODE_LENGTH) {
+            baseCode = taskType.getPrefix() + sourceId;
+        }
+
+        if (retry) {
+            String suffix = "-R" + SnowflakeId.getInstance().nextId();
+            int maxBaseLength = WmsDocumentCodeValidator.MAX_CODE_LENGTH - suffix.length();
+            baseCode = baseCode.substring(0, Math.min(baseCode.length(), maxBaseLength)) + suffix;
+        }
+
+        return WmsDocumentCodeValidator.normalize(baseCode);
     }
 
     /**
@@ -130,7 +157,7 @@ public class WmsTask extends PersistableEntity<Long> {
         return WmsTask.builder()
                 .id(id)
                 .companyId(context.getCompanyId())
-                .code(taskCode)
+                .code(WmsDocumentCodeValidator.normalize(taskCode))
                 .taskType(taskType.getCode())
                 .orgId(orgId)
                 .state(ApplicationConstants.WmsTaskState.NEW.getCode())

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -88,6 +89,8 @@ class WmsOfficialPickingExecutionTest {
                 .itemId(30L)
                 .siteId(10L)
                 .warehouseId(20L)
+                .fromLocationId(60L)
+                .inventoryLocationId(60L)
                 .lotId(40L)
                 .stockSource(PickingStockSource.OFFICIAL_STOCK)
                 .requestHeaderId(100L)
@@ -100,6 +103,7 @@ class WmsOfficialPickingExecutionTest {
                 .build();
         execution = WmsTaskExecutionDTO.builder()
                 .taskLineId(201L)
+                .actualLocationCode("SOURCE")
                 .actualLotCode("LOT-40")
                 .actualQuantity(BigDecimal.ONE)
                 .idempotencyKey("PICK-201")
@@ -111,9 +115,34 @@ class WmsOfficialPickingExecutionTest {
                 .itemId(30L)
                 .siteId(10L)
                 .warehouseId(20L)
+                .locationId(60L)
                 .available(new BigDecimal("20"))
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
+        WarehouseLocation source = WarehouseLocation.builder()
+                .id(60L)
+                .warehouseId(20L)
+                .code("SOURCE")
+                .isLeaf(true)
+                .build();
+        WarehouseLocation staging = WarehouseLocation.builder()
+                .id(50L)
+                .warehouseId(20L)
+                .code("STAGING")
+                .isLeaf(true)
+                .build();
+        lenient().when(locationRepo.findByCompanyIdAndCodeIn(eq(137L), anySet()))
+                .thenAnswer(invocation -> {
+                    Set<String> codes = invocation.getArgument(1);
+                    return Stream.of(source, staging)
+                            .filter(location -> codes.contains(location.getCode()));
+                });
+        lenient().when(locationRepo.findByCompanyIdAndIdIn(137L, Set.of(60L)))
+                .thenAnswer(ignored -> Stream.of(source));
+        lenient().when(warehouseRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(20L)))
+                .thenAnswer(ignored -> Stream.of(Warehouse.builder().id(20L).siteId(10L).build()));
+        lenient().when(siteRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(10L)))
+                .thenAnswer(ignored -> Stream.of(Site.builder().id(10L).isLocation(true).build()));
         lenient().when(lotRepo.findByCompanyIdAndCodeIn(eq(137L), anySet())).thenAnswer(i -> Stream.of(lot));
         lenient().when(lotRepo.streamPickingLots(137L, Set.of(10L), Set.of(20L), Set.of(30L))).thenAnswer(i -> Stream.of(lot));
         lenient().when(requestHeaderRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(100L)))
@@ -135,12 +164,10 @@ class WmsOfficialPickingExecutionTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"CONFIRM_ONLY", "MOVE_TO_STAGING"})
-    void validatesAndRecordsActualOfficialLotEvenWithoutSourceLocation(String mode) {
+    void validatesAndRecordsActualOfficialLotAtSourceLocation(String mode) {
         when(configService.getWmsConfig(context)).thenReturn(TenantWmsConfig.builder().pickingLocationMode(mode).build());
         if (mode.equals("MOVE_TO_STAGING")) {
             execution.setToLocationCode("STAGING");
-            when(locationRepo.findByCompanyIdAndCodeIn(eq(137L), anySet())).thenAnswer(i -> Stream.of(WarehouseLocation.builder()
-                    .id(50L).warehouseId(20L).code("STAGING").isLeaf(true).build()));
         }
         assertDoesNotThrow(() -> handler.validate(context, task, List.of(line), List.of(execution)));
         handler.preProcess(context, task, List.of(line), List.of(execution));
@@ -150,7 +177,7 @@ class WmsOfficialPickingExecutionTest {
         assertEquals(40L, actual.getLotId());
         assertEquals(PickingStockSource.OFFICIAL_STOCK, actual.getStockSource());
         assertEquals(102L, actual.getRequestAllocationId());
-        assertNull(actual.getSourceLocationId());
+        assertEquals(60L, actual.getSourceLocationId());
         if (mode.equals("MOVE_TO_STAGING")) {
             @SuppressWarnings("unchecked") ArgumentCaptor<List<WmsTaskLine>> movements = ArgumentCaptor.forClass(List.class);
             verify(movementService).moveToStaging(eq(context), eq(task), movements.capture());
@@ -159,6 +186,28 @@ class WmsOfficialPickingExecutionTest {
         } else {
             verifyNoInteractions(movementService);
         }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" "})
+    void missingActualSourceCannotBeExecuted(String sourceCode) {
+        execution.setActualLocationCode(sourceCode);
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> handler.validate(context, task, List.of(line), List.of(execution)));
+        assertEquals(ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id.getCode(),
+                error.getCode());
+        verifyNoInteractions(executionRepo, movementService, lotTransactionService);
+    }
+
+    @Test
+    void legacyLineWithoutPlannedSourceCannotBeExecuted() {
+        line.setFromLocationId(null);
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> handler.validate(context, task, List.of(line), List.of(execution)));
+        assertEquals(ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id.getCode(),
+                error.getCode());
+        verifyNoInteractions(executionRepo, movementService, lotTransactionService);
     }
 
     @Test

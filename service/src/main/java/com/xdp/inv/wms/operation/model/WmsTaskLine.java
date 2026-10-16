@@ -134,6 +134,9 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .warehouseId(dto.getWarehouseId())
                 .itemId(item != null ? item.getId() : null)
                 .lotId(lot != null ? lot.getId() : null)
+                .stockSource(dto.getStockSource() != null
+                        ? PickingStockSource.normalize(dto.getStockSource())
+                        : null)
                 .fromLocationId(fromLoc != null ? fromLoc.getId() : dto.getFromLocationId())
                 .toLocationId(toLoc != null ? toLoc.getId() : dto.getToLocationId())
                 .requestHeaderId(dto.getRequestHeaderId())
@@ -448,6 +451,9 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String updater = context.getRequester() != null ? context.getRequester() : "system";
 
+        if (dto.getStockSource() != null) {
+            this.stockSource = PickingStockSource.normalize(dto.getStockSource());
+        }
         if (dto.getSiteId() != null) this.siteId = dto.getSiteId();
         if (dto.getWarehouseId() != null) this.warehouseId = dto.getWarehouseId();
         if (dto.getToSiteId() != null) this.toSiteId = dto.getToSiteId();

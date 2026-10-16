@@ -2,6 +2,7 @@ package com.xdp.inv.wms.request.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
+import com.xdp.inv.wms.validation.WmsDocumentCodeValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
@@ -141,7 +142,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
         return WmsRequestHeader.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
-                .code(code)
+                .code(WmsDocumentCodeValidator.normalize(code))
                 .type(type)
                 .mode(ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(type)
                         ? ApplicationConstants.WmsRequestMode.DIRECT.getCode() : null)
@@ -162,7 +163,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
         return WmsRequestHeader.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
-                .code(dto.getCode())
+                .code(WmsDocumentCodeValidator.normalize(dto.getCode()))
                 .type(dto.getType())
                 .mode(dto.getMode())
                 .orgId(dto.getOrgId())

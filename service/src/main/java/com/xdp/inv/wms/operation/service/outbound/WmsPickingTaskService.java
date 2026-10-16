@@ -31,7 +31,6 @@ import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -202,7 +201,12 @@ public class WmsPickingTaskService {
                 requestLineIds
         );
 
-        String taskCode = buildPickingTaskCode(requestCode, !relatedTasks.isEmpty());
+        String taskCode = WmsTask.generateCodeFromSource(
+                ApplicationConstants.WmsTaskType.PICKING,
+                requestCode,
+                request.getId(),
+                !relatedTasks.isEmpty()
+        );
         WmsTask savedTask = taskRepo.save(WmsTask.of(
                 context,
                 taskCode,
@@ -479,8 +483,7 @@ public class WmsPickingTaskService {
         }
         PickingStockSource.normalize(selection.getStockSource());
         if (selection.getFromLocationId() == null
-                && StringUtils.isBlank(selection.getFromLocationCode())
-                && !PickingStockSource.isOfficial(selection.getStockSource())) {
+                && StringUtils.isBlank(selection.getFromLocationCode())) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id
             );
@@ -812,19 +815,6 @@ public class WmsPickingTaskService {
                 ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode()
         ).contains(task.getState());
     }
-
-    private String buildPickingTaskCode(String giCode, boolean retry) {
-        String baseCode = ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode;
-
-        if (!retry) {
-            return baseCode;
-        }
-
-        String suffix = "-R" + SnowflakeId.getInstance().nextId();
-        int maxBaseLength = Math.max(0, 50 - suffix.length());
-        return baseCode.substring(0, Math.min(baseCode.length(), maxBaseLength)) + suffix;
-    }
-
 
     private void validateWmsLogisticsEnabled(RequestContext context) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);

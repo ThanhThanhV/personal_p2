@@ -52,7 +52,7 @@ class WmsPickingStockServiceTest {
     void setUp() {
         context = RequestContext.of(137L, "tester");
         service = new WmsPickingStockService(itemLocationRepo, lotMasterRepo, locationRepo, itemRepo, taskLineRepo, executionRepo);
-        lots = new ArrayList<>(List.of(lot(40L, null, "20")));
+        lots = new ArrayList<>(List.of(lot(40L, 60L, "20")));
         physical = new ArrayList<>();
         plans = new ArrayList<>();
         executions = new ArrayList<>();
@@ -74,10 +74,10 @@ class WmsPickingStockServiceTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void officialWarehouseLotIsReturnedWithoutUserSelectingLotRegardlessOfItemFlag(boolean lotManaged) {
+    void officialLocatedLotIsReturnedWithoutUserSelectingLotRegardlessOfItemFlag(boolean lotManaged) {
         when(itemRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(30L))).thenReturn(Stream.of(
                 Item.builder().id(30L).lotManaged(lotManaged).pricingMethod("FIFO").build()));
-        WmsRequestLineRefDTO line = reference(null);
+        WmsRequestLineRefDTO line = reference(60L);
         new WmsPickingAvailabilityService(service).applyLocationOptions(context, List.of(line));
         List<WmsPickingReferenceLineDTO> rows = new WmsPickingReferenceMapper().expand(
                 WmsRequestHeader.builder().id(100L).code("REQ-GI-100").build(), List.of(line));
@@ -86,7 +86,7 @@ class WmsPickingStockServiceTest {
         assertEquals(40L, row.getLotId());
         assertEquals("LOT-40", row.getLotCode());
         assertEquals(PickingStockSource.OFFICIAL_STOCK, row.getStockSource());
-        assertNull(row.getFromLocationId());
+        assertEquals(60L, row.getFromLocationId());
         assertEquals(new BigDecimal("20"), row.getPhysicalAvailable());
         assertEquals(0, BigDecimal.ONE.compareTo(row.getSuggestedQuantity()));
         verify(itemLocationRepo).streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(137L, Set.of(10L), Set.of(20L), Set.of(30L));
@@ -98,6 +98,13 @@ class WmsPickingStockServiceTest {
         WmsRequestLineRefDTO line = reference(null);
         line.setLocationOptions(List.of());
         assertTrue(new WmsPickingReferenceMapper().expand(WmsRequestHeader.builder().id(100L).build(), List.of(line)).isEmpty());
+    }
+
+    @Test
+    void warehouseStockWithoutSourceLocationCannotBeSelectedForPicking() {
+        lots.getFirst().setLocationId(null);
+        assertTrue(load().candidates().isEmpty());
+        assertDoesNotThrow(() -> service.validateRequestLots(context, List.of(request(null, "1"))));
     }
 
     @Test
@@ -123,8 +130,10 @@ class WmsPickingStockServiceTest {
     @Test
     void subtractsOfficialPlansAndPartiallyIssuedExecutionWithoutSubtractingOwnPlanTwice() {
         plans.add(WmsTaskLine.builder().id(111L).lotId(40L).stockSource(PickingStockSource.OFFICIAL_STOCK)
+                .fromLocationId(60L)
                 .quantity(new BigDecimal("6")).executedQuantity(BigDecimal.ZERO).build());
         executions.add(WmsPickingExecution.builder().lotId(40L).stockSource(PickingStockSource.OFFICIAL_STOCK)
+                .sourceLocationId(60L)
                 .quantity(new BigDecimal("5")).issuedQuantity(new BigDecimal("2")).locationMode("CONFIRM_ONLY").build());
         var available = load();
         assertEquals(new BigDecimal("11"), available.available(candidate(available, PickingStockSource.OFFICIAL_STOCK)));
@@ -177,6 +186,7 @@ class WmsPickingStockServiceTest {
 
     @Test
     void requestValidationIncludesOwnReservationAndAggregatesSameBucketLines() {
+        lots.getFirst().setLocationId(null);
         assertDoesNotThrow(() -> service.validateRequestLots(context, List.of(request(null, "20"))));
         assertThrows(BusinessException.class, () -> service.validateRequestLots(
                 context, List.of(request(null, "11"), request(null, "10"))));
@@ -186,7 +196,7 @@ class WmsPickingStockServiceTest {
     @ValueSource(strings = {"FIFO", "LIFO", "FEFO", "STANDARD_COST"})
     void selectsLotsByOutboundMethod(String method) {
         lots.getFirst().setReceiverDate(Instant.parse("2026-01-01T00:00:00Z"));
-        LotMaster newer = lot(41L, null, "20");
+        LotMaster newer = lot(41L, 60L, "20");
         newer.setReceiverDate(Instant.parse("2026-02-01T00:00:00Z"));
         newer.setExpiredDate(Instant.parse("2099-01-01T00:00:00Z"));
         lots.add(newer);
@@ -198,8 +208,8 @@ class WmsPickingStockServiceTest {
     @Test
     void suggestionsPreserveNamedLotWhenAutomaticLineComesFirst() {
         prepareMixedLots();
-        WmsRequestLineRefDTO automatic = reference(null);
-        WmsRequestLineRefDTO named = reference(null);
+        WmsRequestLineRefDTO automatic = reference(60L);
+        WmsRequestLineRefDTO named = reference(60L);
         named.setId(102L);
         named.setLotId(40L);
 
@@ -214,9 +224,9 @@ class WmsPickingStockServiceTest {
     @Test
     void automaticPlanPreservesNamedLotWhenAutomaticAllocationComesFirst() {
         prepareMixedLots();
-        WmsRequestLine automatic = request(null, "1");
+        WmsRequestLine automatic = request(60L, "1");
         automatic.setId(101L);
-        WmsRequestLine named = request(null, "1");
+        WmsRequestLine named = request(60L, "1");
         named.setId(102L);
         named.setLotId(40L);
         List<ItemWarehouseAllocation> allocations = List.of(
@@ -246,10 +256,97 @@ class WmsPickingStockServiceTest {
         assertThrows(BusinessException.class, () -> PickingStockSource.isOfficial(""));
     }
 
+    @Test
+    void validatesOwnPlanWithoutDoubleCountingAndRejectsAdditionalLine() {
+        WmsTaskLine line = planLine(111L, PickingStockSource.OFFICIAL_STOCK, 60L, "20");
+        plans.add(line);
+
+        assertDoesNotThrow(() -> service.validatePlan(context, List.of(line)));
+        WmsTaskLine additional = planLine(null, PickingStockSource.OFFICIAL_STOCK, 60L, "1");
+        assertThrows(BusinessException.class, () -> service.validatePlan(context, List.of(line, additional)));
+    }
+
+    @Test
+    void planValidationIncludesCompetingPlansAndPickedNotIssued() {
+        plans.add(planLine(110L, PickingStockSource.OFFICIAL_STOCK, 60L, "10"));
+        executions.add(WmsPickingExecution.builder().lotId(40L)
+                .stockSource(PickingStockSource.OFFICIAL_STOCK).locationMode("CONFIRM_ONLY")
+                .sourceLocationId(60L)
+                .quantity(new BigDecimal("6")).issuedQuantity(new BigDecimal("2")).build());
+
+        assertDoesNotThrow(() -> service.validatePlan(context,
+                List.of(planLine(111L, PickingStockSource.OFFICIAL_STOCK, 60L, "6"))));
+        assertThrows(BusinessException.class, () -> service.validatePlan(context,
+                List.of(planLine(111L, PickingStockSource.OFFICIAL_STOCK, 60L, "7"))));
+    }
+
+    @Test
+    void planCannotUsePhysicalSourceWhenOnlyOfficialStockExists() {
+        BusinessException error = assertThrows(BusinessException.class, () -> service.validatePlan(context,
+                List.of(planLine(111L, null, 50L, "1"))));
+
+        assertEquals(ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand.getCode(),
+                error.getCode());
+        assertDoesNotThrow(() -> service.validatePlan(context,
+                List.of(planLine(111L, PickingStockSource.OFFICIAL_STOCK, 60L, "1"))));
+    }
+
+    @Test
+    void planAggregatesPhysicalAndOfficialQuantityOfSameLot() {
+        physical.add(stock(40L, 50L, "5"));
+        assertDoesNotThrow(() -> service.validatePlan(context, List.of(
+                planLine(111L, PickingStockSource.ITEM_LOCATION, 50L, "5"),
+                planLine(112L, PickingStockSource.OFFICIAL_STOCK, 60L, "15"))));
+        assertThrows(BusinessException.class, () -> service.validatePlan(context, List.of(
+                planLine(111L, PickingStockSource.ITEM_LOCATION, 50L, "5"),
+                planLine(112L, PickingStockSource.OFFICIAL_STOCK, 60L, "16"))));
+    }
+
+    @Test
+    void planValidatesRemainingQuantityAfterPartialExecution() {
+        WmsTaskLine line = planLine(111L, PickingStockSource.OFFICIAL_STOCK, 60L, "20");
+        line.setExecutedQuantity(new BigDecimal("5"));
+        plans.add(line);
+        executions.add(WmsPickingExecution.builder().lotId(40L)
+                .stockSource(PickingStockSource.OFFICIAL_STOCK).locationMode("CONFIRM_ONLY")
+                .sourceLocationId(60L)
+                .quantity(new BigDecimal("5")).issuedQuantity(BigDecimal.ZERO).build());
+
+        assertDoesNotThrow(() -> service.validatePlan(context, List.of(line)));
+    }
+
+    @Test
+    void planCannotUseLotFromDifferentOfficialBucket() {
+        lots.getFirst().setLocationId(61L);
+        physical.add(stock(40L, 50L, "20"));
+        WmsTaskLine line = planLine(111L, PickingStockSource.ITEM_LOCATION, 50L, "1");
+
+        assertThrows(BusinessException.class, () -> service.validatePlan(context, List.of(line)));
+        line.setInventoryLocationId(61L);
+        assertDoesNotThrow(() -> service.validatePlan(context, List.of(line)));
+    }
+
+    @Test
+    void cancelledAndCompletedLinesDoNotRequireNewStock() {
+        WmsTaskLine cancelled = planLine(111L, PickingStockSource.OFFICIAL_STOCK, null, "30");
+        cancelled.setState(ApplicationConstants.WmsTaskState.CANCELLED.getCode());
+        WmsTaskLine completed = planLine(112L, PickingStockSource.OFFICIAL_STOCK, null, "30");
+        completed.setExecutedQuantity(new BigDecimal("30"));
+        lots.clear();
+
+        assertDoesNotThrow(() -> service.validatePlan(context, List.of(cancelled, completed)));
+    }
+
+    private WmsTaskLine planLine(Long id, String source, Long fromLocationId, String quantity) {
+        return WmsTaskLine.builder().id(id).companyId(137L).itemId(30L).siteId(10L).warehouseId(20L)
+                .lotId(40L).stockSource(source).fromLocationId(fromLocationId).inventoryLocationId(60L).refType("REQ-GI")
+                .quantity(new BigDecimal(quantity)).executedQuantity(BigDecimal.ZERO).state("NEW").build();
+    }
+
     private void prepareMixedLots() {
         lots.getFirst().setAvailable(BigDecimal.ONE);
         lots.getFirst().setReceiverDate(Instant.parse("2026-01-01T00:00:00Z"));
-        LotMaster second = lot(41L, null, "1");
+        LotMaster second = lot(41L, 60L, "1");
         second.setReceiverDate(Instant.parse("2026-02-01T00:00:00Z"));
         lots.add(second);
         when(itemRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(30L)))
@@ -259,6 +356,7 @@ class WmsPickingStockServiceTest {
     private ItemWarehouseAllocation allocation(Long id, Long requestLineId) {
         return ItemWarehouseAllocation.builder()
                 .id(id).transactionId(requestLineId).itemId(30L).siteId(10L).warehouseId(20L)
+                .locationId(60L)
                 .remainingQuantity(BigDecimal.ONE).itemWarehouseId(600L).build();
     }
 

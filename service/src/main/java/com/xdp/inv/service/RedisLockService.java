@@ -114,6 +114,10 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:wms_task:%d", cid, taskId);
         }
 
+        public static String wmsTaskCode(Long cid, String taskCode) {
+            return String.format("lock:company_id:%d:wms_task_code:%s", cid, taskCode);
+        }
+
         public static String wmsRequest(Long cid, Long requestId) {
             return String.format("lock:company_id:%d:wms_request:%d", cid, requestId);
         }
