@@ -107,7 +107,7 @@ public class InvReceiptReferenceController {
     }
 
     @PostMapping("/inv-ref-usage/inv-codes-by-invoices")
-    @Operation(summary = "Lấy danh sách mã phiếu nhập kho (INV) theo mã hóa đơn (INVOICE)")
+    @Operation(summary = "Lấy Map mã phiếu nhập kho (INV) theo từng mã hóa đơn (INVOICE)")
     @ActionMapping(action = Permission.VIEW)
     public ResponseEntity<?> findInvCodesByInvoices(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

@@ -354,16 +354,19 @@ public class InvReceiptReferenceService {
     }
 
     @Transactional(readOnly = true)
-    public Set<String> findInvCodesByInvoices(RequestContext context, Set<String> invoiceCodes) {
+    public Map<String, List<String>> findInvCodesByInvoices(RequestContext context, Set<String> invoiceCodes) {
         if (ObjectUtils.isEmpty(invoiceCodes)) {
-            return Collections.emptySet();
+            return Collections.emptyMap();
         }
         List<RefUsage> list = refUsageRepo.findInvCodesByInvoiceCodes(
                 context.getCompanyId(), "INVOICE_AP", invoiceCodes, "CANCELLED"
         );
-        return list.stream()
-                .map(RefUsage::getSourceHeaderCode)
-                .filter(StringUtils::isNotBlank)
-                .collect(Collectors.toSet());
+        Map<String, List<String>> result = new HashMap<>();
+        for (RefUsage ru : list) {
+            if (StringUtils.isNotBlank(ru.getTargetHeaderCode()) && StringUtils.isNotBlank(ru.getSourceHeaderCode())) {
+                result.computeIfAbsent(ru.getTargetHeaderCode(), k -> new ArrayList<>()).add(ru.getSourceHeaderCode());
+            }
+        }
+        return result;
     }
 }
