@@ -16,6 +16,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
+/**
+ * Contract dòng giao dịch kho dùng chung cho API và đồng bộ liên service.
+ *
+ * <p>Trong luồng nhập, manufacturedAt/expiredAt là ngày thực tế; snapshot cấu hình
+ * nằm tại data.expiryPolicy kế thừa từ BaseTransactionDTO. Kho chỉ thay khóa HSD,
+ * giữ các khóa metadata khác. expiryDate/refreshExpiryPolicy là input xử lý nháp.</p>
+ *
+ * <p>GR-PO auto phải đủ ngày và kho tự gán catalog khi Item dùng lô thủ công.
+ * GR-PO manual được nhận nháp thiếu ngày/catalog; lưu lại và gửi duyệt tại kho
+ * phải kiểm tra đầy đủ. Các giao dịch dùng lô giữ ngày lô đã có, không tính lại HSD.</p>
+ */
 @Setter
 @Getter
 @SuperBuilder
@@ -23,14 +34,18 @@ import java.util.*;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
-// Giao dich cua Lo, Hang hoa, Site, Warehouse
+@Schema(description = "Dòng giao dịch kho, gồm ngày thực tế và snapshot HSD trong data.expiryPolicy")
 public class InvTransactionDTO extends BaseTransactionDTO {
 
-    @Schema(description = "Ngày sản xuất của dòng nhập; bắt buộc với phương thức MANUFACTURE_DATE", type = "string", format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
+    @Schema(description = "Ngày sản xuất thực tế của dòng nhập; bắt buộc với MANUFACTURE_DATE khi lưu/gửi duyệt "
+            + "tại kho. GR-PO syncAuto=false được nhận nháp thiếu ngày để bổ sung sau.",
+            type = "string", format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
     Instant manufacturedAt;
 
-    @Schema(description = "Mốc hết hạn loại trừ. HSD công thức do server tính, không sửa tay; nhập trực tiếp nên dùng "
-            + "expiryDate.", type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
+    @Schema(description = "Mốc hết hạn loại trừ: 00:00 ngày kế tiếp sau HSD theo Asia/Ho_Chi_Minh. "
+            + "Công thức do server tính, không sửa tay; MANUAL nên nhập expiryDate. "
+            + "Có thể trống với hàng không quản lý HSD hoặc GR-PO thủ công vừa nhận nháp.",
+            type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
     Instant expiredAt;
 
     @Schema(description = "Ngày HSD nhập trực tiếp cho phương thức MANUAL. Backend đổi thành 00:00 ngày kế tiếp theo "
@@ -73,7 +88,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
             + "backend lấy từ Item, không nhận quyết định của client", defaultValue = "false")
     Boolean useManualLot = false;
 
-    @Schema(description = "ID mã lô danh mục được chọn; bắt buộc khi useManualLot=true và phải null khi false")
+    @Schema(description = "ID danh mục lô thủ công; bắt buộc khi lưu/gửi duyệt GR tại kho với useManualLot=true. "
+            + "GR-PO auto do kho tự tìm/tạo và gán; GR-PO manual vừa nhận nháp được thiếu để bổ sung. "
+            + "Item không dùng lô thủ công phải để null.", nullable = true)
     Long selectedLotCatalogId;
 
     @Schema(description = "Mã Lot Catalog nhập từ file GR. Backend tra mã trong company và chuyển thành selectedLotCatalogId; Item AUTO bỏ qua giá trị này",
@@ -89,7 +106,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Đơn vị tính cơ sở")
     String unitBase;
 
-    @Schema(description = "Hạn sử dụng (số ngày)")
+    @Schema(description = "Số ngày tồn kho theo cấu hình hiện hữu; số ngày tính HSD nằm trong "
+            + "cấu hình Item và snapshot data.expiryPolicy.days.")
     Integer shelfLife;
 
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")

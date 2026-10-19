@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Kiểm tra query/mapping/batch bằng JDBC mock; không kết nối DB runtime hoặc H2. */
+// Kiểm tra query/mapping/batch bằng JDBC mock; không kết nối DB runtime hoặc H2.
 class ManualLotReceiptCustomRepoTest {
 
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
@@ -178,6 +178,18 @@ class ManualLotReceiptCustomRepoTest {
                     assertThat(failure.getCause()).isSameAs(error);
                 });
         verify(connection, never()).commit();
+    }
+
+    @Test
+    void newCatalogsUseFinalBatchConnectionWithoutCommittingOrClosingIt() throws Exception {
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeBatch()).thenReturn(new int[] {1, 1}, new int[] {1});
+        repo.processInsertCatalogs(connection, context, List.of(catalog(50L), catalog(51L), catalog(52L)));
+        verify(connection).prepareStatement(argThat(sql -> sql.contains("INSERT INTO scm_inv_service.lot_catalog")));
+        verify(statement, times(3)).addBatch();
+        verify(statement, times(2)).executeBatch();
+        verify(connection, never()).commit();
+        verify(connection, never()).close();
     }
 
     @Test

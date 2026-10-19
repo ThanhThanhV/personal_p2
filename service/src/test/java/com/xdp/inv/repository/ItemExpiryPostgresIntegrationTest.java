@@ -157,7 +157,7 @@ class ItemExpiryPostgresIntegrationTest {
         }
     }
 
-    /** HQL chính từ repo chạy trên PostgreSQL, kiểm tra tenant/history và ghi lại Item null version. */
+    // HQL chính từ repo chạy trên PostgreSQL, kiểm tra tenant/history và ghi lại Item null version.
     private void verifyNullableVersionAndHistoryQuery(SessionFactory factory, NamedParameterJdbcTemplate jdbc,
             String schema) throws Exception {
         jdbc.getJdbcTemplate().execute("UPDATE " + schema + ".item SET expiry_policy_version=NULL,version=0 WHERE id=10");
@@ -177,6 +177,12 @@ class ItemExpiryPostgresIntegrationTest {
                     .setParameter("companyId", 137L).setParameter("itemIds", Set.of(10L)).getResultList();
             assertThat(latest).hasSize(1);
             assertThat(latest.getFirst().getPolicyVersion()).isEqualTo(7L);
+            String recordedHql = ItemExpiryPolicyHistoryRepo.class.getMethod("findPolicies", Long.class,
+                    Set.class, Set.class).getAnnotation(Query.class).value();
+            List<ItemExpiryPolicyHistory> recorded = session.createQuery(recordedHql, ItemExpiryPolicyHistory.class)
+                    .setParameter("companyId", 137L).setParameter("itemIds", Set.of(10L))
+                    .setParameter("versions", Set.of(1L, 7L)).getResultList();
+            assertThat(recorded).hasSize(2).allSatisfy(policy -> assertThat(policy.getCompanyId()).isEqualTo(137L));
             Item item = session.find(Item.class, 10L);
             assertThat(item.getExpiryPolicyVersion()).isNull();
             ItemExpiryPolicyHistoryRepo historyRepo = mock(ItemExpiryPolicyHistoryRepo.class);
@@ -196,7 +202,7 @@ class ItemExpiryPostgresIntegrationTest {
                 Map.of(), Long.class)).isEqualTo(1L);
     }
 
-    /** Thực thi chính SQL/binder batch của migrate, chỉ thay schema và các biên API không được gọi. */
+    // Thực thi chính SQL/binder batch của migrate, chỉ thay schema và các biên API không được gọi.
     private void verifyMigrationBatchWrites(DataSource source, String schema, NamedParameterJdbcTemplate jdbc)
             throws Exception {
         jdbc.getJdbcTemplate().execute("ALTER TABLE " + schema

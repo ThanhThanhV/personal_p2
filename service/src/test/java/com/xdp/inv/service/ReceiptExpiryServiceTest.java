@@ -3,18 +3,24 @@ package com.xdp.inv.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
+import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
+import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo.ReceiptCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.InOrder;
@@ -171,5 +177,133 @@ class ReceiptExpiryServiceTest {
         header.setRefType("DOCUMENT-CANCEL");
         service.validateDraft(context, header, false, true);
         verifyNoInteractions(transactions, items, writer, locks);
+    }
+
+    static Stream<Arguments> warehouseDraftCases() {
+        return Stream.of(false, true).flatMap(manualLot -> Stream.of(false, true).flatMap(freeze -> Stream.of(
+                ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
+                ExpiryCalculationMethod.MANUAL).map(method -> Arguments.of(manualLot, freeze, method))));
+    }
+
+    static Stream<Arguments> incompleteWarehouseDraftCases() {
+        return warehouseDraftCases()
+                .filter(arguments -> !ExpiryCalculationMethod.TRANSACTION_DATE.equals(arguments.get()[2]));
+    }
+
+    @ParameterizedTest
+    @MethodSource("incompleteWarehouseDraftCases")
+    void warehouseSaveAndSubmitRejectMissingDatesInBothLotModes(
+            boolean manualLot, boolean freeze, String method
+    ) {
+        InvTransactionDTO line = warehouseLine(manualLot);
+        ItemDTO item = warehouseItem(manualLot, method);
+        InvHeader header = manualSyncHeader();
+        // Mô phỏng nháp được sync về thiếu ngày; quyền nhận thiếu không đi theo lần lưu/gửi duyệt tại kho.
+        ReceiptExpiryPolicy.capture(line, null, item, header.getTransDate(), true);
+        stub(line, item);
+        ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
+        ReceiptExpiryService warehouseService = warehouseService(catalogRepo, manualLot);
+        ValidationCode expected = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)
+                ? ValidationCode.lot_master_expiry_manufacture_required : ValidationCode.lot_master_expiry_required;
+
+        assertThatThrownBy(() -> warehouseService.validateDraft(context, header, false, freeze))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        failure -> assertThat(failure.getCode()).isEqualTo(expected.getCode()));
+
+        verifyNoInteractions(writer);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(false);
+        assertThat(line.getLotId()).isNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("warehouseDraftCases")
+    void warehouseSaveAndSubmitAcceptCompleteDatesWithoutGeneratingLots(
+            boolean manualLot, boolean freeze, String method
+    ) {
+        InvTransactionDTO line = warehouseLine(manualLot);
+        line.setData(Map.of("custom", "keep"));
+        ItemDTO item = warehouseItem(manualLot, method);
+        InvHeader header = manualSyncHeader();
+        ReceiptExpiryPolicy.capture(line, null, item, header.getTransDate(), true);
+        line.setManufacturedAt(now.minusSeconds(86400));
+        if (ExpiryCalculationMethod.MANUAL.equals(method)) {
+            line.setExpiryDate(LocalDate.of(2026, 11, 10));
+        }
+        stub(line, item);
+        ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
+        ReceiptExpiryService warehouseService = warehouseService(catalogRepo, manualLot);
+
+        warehouseService.validateDraft(context, header, false, freeze);
+
+        LocalDate expected = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)
+                ? LocalDate.of(2026, 11, 8) : LocalDate.of(2026, 11, 10);
+        assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(expected));
+        assertThat(line.getData()).containsEntry("custom", "keep");
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(freeze);
+        assertThat(line.getSelectedLotCatalogId()).isEqualTo(manualLot ? 50L : null);
+        assertThat(line.getLotId()).isNull();
+        assertThat(line.getLotCode()).isNull();
+        if (freeze || !ExpiryCalculationMethod.TRANSACTION_DATE.equals(method)) {
+            verify(writer).updateExpirySnapshots(context, List.of(line));
+        } else {
+            verifyNoInteractions(writer);
+        }
+        if (manualLot) {
+            verify(catalogRepo).findReceiptCatalogs(context, Set.of(50L));
+            verifyNoMoreInteractions(catalogRepo);
+        } else {
+            verifyNoInteractions(catalogRepo);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void warehouseSaveAndSubmitRequireManualCatalogEvenWhenExpiryIsComplete(boolean freeze) {
+        InvTransactionDTO line = warehouseLine(true);
+        line.setSelectedLotCatalogId(null);
+        ItemDTO item = warehouseItem(true, ExpiryCalculationMethod.TRANSACTION_DATE);
+        InvHeader header = manualSyncHeader();
+        ReceiptExpiryPolicy.capture(line, null, item, header.getTransDate(), true);
+        stub(line, item);
+        ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
+        ReceiptExpiryService warehouseService = warehouseService(catalogRepo, false);
+
+        assertThatThrownBy(() -> warehouseService.validateDraft(context, header, false, freeze))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode()));
+
+        verifyNoInteractions(catalogRepo, writer);
+    }
+
+    private ReceiptExpiryService warehouseService(ManualLotReceiptCustomRepo catalogRepo, boolean selectedCatalog) {
+        if (selectedCatalog) {
+            LotCatalog catalog = LotCatalog.builder().id(50L).companyId(137L).code("LOT-A").status(1)
+                    .validFrom(now.minusSeconds(86400)).validTo(now.plusSeconds(86400 * 60)).build();
+            when(catalogRepo.findReceiptCatalogs(context, Set.of(50L)))
+                    .thenReturn(List.of(new ReceiptCatalog(catalog, null, null)));
+        }
+        return new ReceiptExpiryService(transactions, items, locks,
+                new LotAssignmentPolicyService(catalogRepo), writer);
+    }
+
+    private InvHeader manualSyncHeader() {
+        InvHeader header = header();
+        header.setStatus(5);
+        header.setTransType("GR-PO");
+        header.setApplication("scm-po-service");
+        header.setData(Map.of(ApplicationConstants.GR_PO_SYNC_AUTO, false,
+                ApplicationConstants.GR_PO_SOURCE_CODE, "GR-PO-EXPIRY"));
+        return header;
+    }
+
+    private ItemDTO warehouseItem(boolean manualLot, String method) {
+        return ItemDTO.builder().id(10L).code("VT").status(1).useManualLot(manualLot)
+                .expiryManaged(true).expiryPolicyVersion(1L).expiryCalculationMethod(method)
+                .expiryDays(ExpiryCalculationMethod.isFormula(method) ? 30 : null).build();
+    }
+
+    private InvTransactionDTO warehouseLine(boolean manualLot) {
+        return InvTransactionDTO.builder().id(11L).itemId(10L).siteId(30L).warehouseId(40L)
+                .useManualLot(manualLot).selectedLotCatalogId(manualLot ? 50L : null).build();
     }
 }

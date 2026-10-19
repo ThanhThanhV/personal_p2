@@ -3,7 +3,10 @@ package com.xdp.inv.handler.sync.gr;
 import com.xdp.inv.config.JsonObjectConfig;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.model.CoElement;
+import com.xdp.inv.model.ItemExpiryPolicyHistory;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.ItemExpiryPolicyHistoryRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
@@ -29,6 +32,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -37,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Kiểm tra routing thực tế; chỉ thay biên lưu DB, master data và gửi GL. */
+// Kiểm tra routing thực tế; chỉ thay biên lưu DB, master data và gửi GL.
 class GrPoSyncStatusTest {
     @BeforeAll
     static void configureSourceDateMapping() {
@@ -129,6 +133,12 @@ class GrPoSyncStatusTest {
         handler.item.setExpiryManaged(false);
         handler.item.setExpiryPolicyVersion(1L);
         InvHeaderDTO header = expiryHeader(auto, context.getRequestTime());
+        if (auto) {
+            assertThatThrownBy(() -> handler.processSync(context, header, new JsonArray().add(row)))
+                    .isInstanceOf(BusinessException.class);
+            verifyNoInteractions(handler.factory);
+            return;
+        }
         handler.processSync(context, header, new JsonArray().add(row));
         assertThat(ReceiptExpiryPolicy.snapshot(header.getTransactions().getFirst()).get("kind"))
                 .isEqualTo(ReceiptExpiryPolicy.ITEM_POLICY);
@@ -148,7 +158,7 @@ class GrPoSyncStatusTest {
         if (ExpiryCalculationMethod.MANUAL.equals(method)) {
             row.put("expiryDate", "2026-10-31");
         }
-        row.put("data", Map.of(ReceiptExpiryPolicy.KEY, Map.of("managed", false, "days", 999)));
+        row.put("data", Map.of("custom", "keep"));
 
         assertThat(handler.processSync(context, header, new JsonArray().add(row)))
                 .containsEntry("status", "success");
@@ -162,6 +172,7 @@ class GrPoSyncStatusTest {
         assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("policyVersion")).isEqualTo(1L);
         assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("frozen")).isEqualTo(auto);
         assertThat(handler.item.getExpiryPolicyVersion()).isEqualTo(version);
+        assertThat(receipt.getData()).containsEntry("custom", "keep");
     }
 
     static Stream<Arguments> invalidExpiryPolicies() {
@@ -173,7 +184,69 @@ class GrPoSyncStatusTest {
                         ValidationCode.lot_master_expiry_policy_invalid),
                 Arguments.of(auto, ExpiryCalculationMethod.MANUFACTURE_DATE, 30,
                         ValidationCode.lot_master_expiry_manufacture_required),
-                Arguments.of(auto, ExpiryCalculationMethod.MANUAL, null, ValidationCode.lot_master_expiry_required)));
+                Arguments.of(auto, ExpiryCalculationMethod.MANUAL, null, ValidationCode.lot_master_expiry_required))
+                .filter(argument -> auto || argument.get()[3] == ValidationCode.lot_master_expiry_policy_invalid));
+    }
+
+    static Stream<Arguments> incompleteManualSyncCases() {
+        return Stream.of(false, true).flatMap(manualLot -> Stream.of(
+                ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.MANUAL)
+                .map(method -> Arguments.of(manualLot, method)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("incompleteManualSyncCases")
+    void manualSyncMayKeepMissingDatesAndCatalogForWarehouseToComplete(boolean manualLot, String method) {
+        TestHandler handler = new TestHandler();
+        handler.item.setUseManualLot(manualLot);
+        handler.item.setExpiryManaged(true);
+        handler.item.setExpiryCalculationMethod(method);
+        handler.item.setExpiryDays(ExpiryCalculationMethod.isFormula(method) ? 30 : null);
+        RequestContext context = expiryContext();
+        InvHeaderDTO header = expiryHeader(false, context.getRequestTime());
+        handler.processSync(context, header, new JsonArray().add(expiryRow()));
+        assertThat(header.getStatus()).isEqualTo(5);
+        assertThat(header.getTransactions()).singleElement().satisfies(line -> {
+            assertThat(line.getExpiredAt()).isNull();
+            assertThat(line.getManufacturedAt()).isNull();
+            assertThat(line.getUseManualLot()).isEqualTo(manualLot);
+            assertThat(line.getSelectedLotCatalogId()).isNull();
+            assertThat(line.getSelectedLotCatalogCode()).isNull();
+            assertThat(line.getLotId()).isNull();
+            assertThat(line.getLotCode()).isNull();
+            assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(false);
+        });
+        assertThat(handler.saved).isNotNull();
+        assertThat(handler.saved.getLotTransactions()).isNullOrEmpty();
+        assertThat(handler.saved.getItemWarehouses()).isNullOrEmpty();
+        assertThat(handler.glCalls).isZero();
+        verifyNoInteractions(handler.factory);
+    }
+
+    @Test
+    void autoSyncRetainsVerifiedFrozenSourcePolicyWhenCurrentItemHasChanged() {
+        TestHandler handler = new TestHandler();
+        RequestContext context = expiryContext();
+        InvTransactionDTO source = InvTransactionDTO.builder().itemId(20L).itemCode("ITEM")
+                .data(Map.of("custom", "keep")).build();
+        ReceiptExpiryPolicy.capture(source, null, handler.item, context.getRequestTime());
+        ReceiptExpiryPolicy.freeze(source);
+        handler.item.setExpiryPolicyVersion(2L);
+        handler.item.setExpiryManaged(true);
+        handler.item.setExpiryCalculationMethod("MANUFACTURE_DATE");
+        handler.item.setExpiryDays(30);
+        when(handler.history.findPolicies(137L, Set.of(20L), Set.of(1L))).thenReturn(List.of(
+                ItemExpiryPolicyHistory.builder().itemId(20L).companyId(137L)
+                        .policyVersion(1L).expiryManaged(false).build()));
+        InvHeaderDTO header = expiryHeader(true, context.getRequestTime());
+        handler.processSync(context, header, new JsonArray().add(expiryRow().put("data", source.getData())));
+        assertThat(header.getTransactions()).singleElement().satisfies(line -> {
+            assertThat(ReceiptExpiryPolicy.snapshot(line).get("managed")).isEqualTo(false);
+            assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isEqualTo(1L);
+            assertThat(line.getData()).containsEntry("custom", "keep");
+        });
+        verify(handler.history).findPolicies(137L, Set.of(20L), Set.of(1L));
+        verify(handler.factory).calculateSync(eq(context), eq("GR"), any(), eq(false));
     }
 
     @ParameterizedTest
@@ -214,6 +287,52 @@ class GrPoSyncStatusTest {
         verifyNoInteractions(handler.factory);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 5})
+    void acceptedSourceRetryReturnsExistingLifecycleWithoutCreatingOrRecalculatingLots(int status) {
+        TestHandler handler = new TestHandler();
+        RequestContext context = expiryContext();
+        InvHeaderDTO incoming = expiryHeader(true, context.getRequestTime());
+        InvHeader stored = InvHeader.builder().id(1000L).code(incoming.getCode()).transType("GR-PO")
+                .application("scm-po-service").status(status).build();
+        when(handler.headers.findByCompanyIdAndCode(137L, incoming.getCode()))
+                .thenReturn(Optional.of(stored));
+        when(handler.refs.sourceCode(stored)).thenReturn(incoming.getCode());
+        // Cấu hình đổi sau lần nhận đầu không được khiến retry tạo lô hoặc tính lại HSD.
+        handler.item.setExpiryManaged(null);
+
+        assertThat(handler.processSync(context, incoming, new JsonArray().add(expiryRow())))
+                .containsEntry("status", "success");
+        assertThat(incoming.getStatus()).isEqualTo(status);
+        assertThat(handler.saved).isNull();
+        assertThat(handler.glCalls).isZero();
+        verify(handler.refs).lock(context);
+        verifyNoInteractions(handler.factory, handler.itemLookup, handler.accounting, handler.history);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void sourceCannotSelectOrChangeWarehouseLotModeThroughPayload(boolean auto) {
+        TestHandler handler = new TestHandler();
+        handler.item.setUseManualLot(true);
+        RequestContext context = expiryContext();
+        InvHeaderDTO header = expiryHeader(auto, context.getRequestTime());
+        JsonObject row = expiryRow().put("useManualLot", false).put("selectedLotCatalogId", 999L)
+                .put("selectedLotCatalogCode", "UNTRUSTED").put("lotId", 998L).put("lotCode", "UNTRUSTED");
+
+        handler.processSync(context, header, new JsonArray().add(row));
+
+        assertThat(header.getTransactions()).singleElement().satisfies(line -> {
+            assertThat(line.getUseManualLot()).isTrue();
+            assertThat(line.getSelectedLotCatalogId()).isNull();
+            assertThat(line.getSelectedLotCatalogCode()).isNull();
+            assertThat(line.getLotId()).isNull();
+            assertThat(line.getLotCode()).isNull();
+            assertThat(line.getRefId()).isEqualTo(10L);
+            assertThat(line.getRefHeaderCode()).isEqualTo(header.getCode());
+        });
+    }
+
     private RequestContext expiryContext() {
         RequestContext context = mock(RequestContext.class);
         when(context.getCompanyId()).thenReturn(137L);
@@ -232,6 +351,10 @@ class GrPoSyncStatusTest {
     }
 
     private static class TestHandler extends GrSyncHandler {
+        final GrPoRefService refs;
+        final InvHeaderRepo headers = mock(InvHeaderRepo.class);
+        final ItemService itemLookup = mock(ItemService.class);
+        final ItemExpiryPolicyHistoryRepo history = mock(ItemExpiryPolicyHistoryRepo.class);
         final CalculationHandlerFactory factory = mock(CalculationHandlerFactory.class);
         final InvAccountingService accounting = mock(InvAccountingService.class);
         final ItemDTO item = ItemDTO.builder().id(20L).code("ITEM").unit("KG").status(1)
@@ -240,10 +363,15 @@ class GrPoSyncStatusTest {
         int glCalls;
 
         TestHandler() {
-            super(mock(GrPoRefService.class));
-            invHeaderRepo = mock(InvHeaderRepo.class);
+            this(mock(GrPoRefService.class));
+        }
+
+        private TestHandler(GrPoRefService refs) {
+            super(refs);
+            this.refs = refs;
+            invHeaderRepo = headers;
             supportService = mock(SupportService.class);
-            itemService = mock(ItemService.class);
+            itemService = itemLookup;
             executeErpMdService = mock(ExecuteErpMdService.class);
             accountUsageValidator = mock(AccountUsageValidator.class);
             invAccountingService = accounting;
@@ -251,6 +379,11 @@ class GrPoSyncStatusTest {
             when(itemService.findMapByIds(any(), any())).thenReturn(Map.of(20L, item));
             when(factory.calculateSync(any(), eq("GR"), any(), eq(false)))
                     .thenReturn(Map.of("status", "success"));
+        }
+
+        @Override
+        protected GrPoExpirySnapshotService sourceExpiry() {
+            return new GrPoExpirySnapshotService(history);
         }
 
         @Override

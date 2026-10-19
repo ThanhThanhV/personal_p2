@@ -1,0 +1,74 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.model.ItemExpiryPolicyHistory;
+import com.xdp.inv.repository.ItemExpiryPolicyHistoryRepo;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class GrPoExpirySnapshotServiceTest {
+
+    private final ItemExpiryPolicyHistoryRepo history = mock(ItemExpiryPolicyHistoryRepo.class);
+    private final GrPoExpirySnapshotService service = new GrPoExpirySnapshotService(history);
+    private final RequestContext context = RequestContext.of(137L, "tester");
+    private final Instant date = Instant.parse("2026-10-10T05:00:00Z");
+
+    @Test
+    void verifiesCurrentPolicyWithoutReadingHistory() {
+        ItemDTO item = item(1L, false);
+        InvTransactionDTO line = line(item);
+        assertThat(service.verify(context, List.of(line), Map.of(10L, item), date)).containsExactly(100L);
+        verifyNoInteractions(history);
+    }
+
+    @Test
+    void pendingPoRetainsItsFrozenPolicyAfterItemChanges() {
+        InvTransactionDTO line = line(item(1L, false));
+        when(history.findPolicies(137L, Set.of(10L), Set.of(1L))).thenReturn(List.of(
+                ItemExpiryPolicyHistory.builder().companyId(137L).itemId(10L).policyVersion(1L)
+                        .expiryManaged(false).build()));
+        assertThat(service.verify(context, List.of(line), Map.of(10L, item(2L, true)), date)).containsExactly(100L);
+        verify(history).findPolicies(137L, Set.of(10L), Set.of(1L));
+        verifyNoMoreInteractions(history);
+    }
+
+    @Test
+    void doesNotAcceptFabricatedOrMissingHistoricalPolicy() {
+        InvTransactionDTO line = line(item(99L, false));
+        assertThatThrownBy(() -> service.verify(context, List.of(line), Map.of(10L, item(2L, true)), date))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsUnfrozenOrLegacyMarkersFromSource() {
+        InvTransactionDTO line = line(item(1L, false));
+        line.getData().put(ReceiptExpiryPolicy.KEY, Map.of("schemaVersion", 2, "kind", "LEGACY_PRESERVED",
+                "itemId", 10L, "timezone", "Asia/Ho_Chi_Minh", "frozen", true,
+                "migrationId", "ITEM_EXPIRY_CUTOVER_V1"));
+        assertThatThrownBy(() -> service.verify(context, List.of(line), Map.of(10L, item(1L, false)), date))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(history);
+    }
+
+    private InvTransactionDTO line(ItemDTO item) {
+        InvTransactionDTO line = InvTransactionDTO.builder().id(100L).itemId(10L).itemCode("A").build();
+        ReceiptExpiryPolicy.capture(line, null, item, date);
+        ReceiptExpiryPolicy.freeze(line);
+        return line;
+    }
+
+    private static ItemDTO item(Long version, boolean managed) {
+        return ItemDTO.builder().id(10L).code("A").expiryPolicyVersion(version).expiryManaged(managed)
+                .expiryCalculationMethod(managed ? "TRANSACTION_DATE" : null).expiryDays(managed ? 30 : null).build();
+    }
+}
