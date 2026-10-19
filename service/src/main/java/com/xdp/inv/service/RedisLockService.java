@@ -105,7 +105,7 @@ public class RedisLockService {
             );
         }
 
-        /** Khóa tuần tự toàn bộ thao tác sync/resync/rollback GR-PO của một tenant. */
+        // Khóa tuần tự toàn bộ thao tác sync/resync/rollback GR-PO của một tenant.
         public static String grPoMigration(Long cid) {
             return String.format("lock:migration:gr-po:company:%d", cid);
         }

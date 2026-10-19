@@ -29,7 +29,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-/** Xác minh writer cuối luồng và connection transaction bằng mock, không dùng DB. */
+// Xác minh writer cuối luồng và connection transaction bằng mock, không dùng DB.
 class ManualLotReceiptBatchSaveTest {
 
     private final DataSource dataSource = mock(DataSource.class);
@@ -67,6 +67,19 @@ class ManualLotReceiptBatchSaveTest {
         order.verify(handler.manualLotReceiptCustomRepo).processUpdateReceiptDates(connection, context, result.getReceiptCatalogUpdates());
         order.verify(handler.lotBindingCustomRepo).processSaveAll(connection, context, result.getLotBindings());
         order.verify(handler.lotMasterCustomRepo).processSaveAll(connection, context, result.getLots());
+    }
+
+    @Test
+    void autoCatalogInsertRunsBeforeBindingAndFailureStopsAllStockWrites() {
+        CalculationResult result = result();
+        result.setReceiptCatalogInserts(List.of(LotCatalog.builder().id(51L).companyId(137L).build()));
+        BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_persistence_failed);
+        doThrow(failure).when(handler.manualLotReceiptCustomRepo)
+                .processInsertCatalogs(connection, context, result.getReceiptCatalogInserts());
+        assertThatThrownBy(() -> handler.save(result)).isSameAs(failure);
+        verifyNoInteractions(handler.lotBindingCustomRepo, handler.itemSiteCustomRepo,
+                handler.itemSiteHistoryCustomRepo, handler.itemWarehouseHistoryCustomRepo,
+                handler.lotMasterCustomRepo, handler.lotHistoryCustomRepo);
     }
 
     @Test

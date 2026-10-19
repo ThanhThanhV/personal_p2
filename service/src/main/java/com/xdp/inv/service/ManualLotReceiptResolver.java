@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,75 +22,95 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Function;
 
 /**
- * Chuẩn bị batch và tính receipt MANUAL khi duyệt GR.
- *
- * <p>
- * Service kiểm tra lại catalog, resolve đúng một binding độc lập theo cấp
- * Warehouse hoặc Warehouse–Location, tạo LotMaster nếu
- * chưa có hoặc cộng đúng receipt delta vào LotMaster dùng chung. Map batch giúp
- * nhiều dòng cùng binding trong một GR được cộng dồn tuần tự nhưng chỉ lưu một
- * trạng thái cuối của master.
- * </p>
- *
- * <p>
- * HSD dùng snapshot PENDING, không áp lại cấu hình Item. Catalog chưa từng dùng
- * chỉ được bổ sung ngày còn thiếu dưới khóa; ngày đã có và lô từng dùng phải khớp.
- * Catalog/binding được đọc một lượt sau khóa catalog; master đọc sau khóa lot.
- * Resolve từng dòng chỉ dùng bộ nhớ, không query/refresh/save. Mọi thay đổi được
- * chuyển về CalculationResult để ghi cùng batch cuối GR.
- * </p>
+ * Chuẩn bị dữ liệu lô thủ công và tính biến động GR trong bộ nhớ.
+ * Caller giữ transaction; kết quả được gom vào CalculationResult để ghi batch cuối GR.
  */
 @Service
 @RequiredArgsConstructor
 public class ManualLotReceiptResolver {
 
-    private final ManualLotReceiptCustomRepo receiptRepo;
+    private final ManualLotReceiptCustomRepo manualLotReceiptCustomRepo;
 
-    private final RedisLockService locks;
+    private final RedisLockService redisLockService;
 
-    /**
-     * Nạp dữ liệu cho toàn phiếu trước vòng tính toán. Chỉ query theo chunk ID đã
-     * chọn, không query theo từng dòng hoặc từng scope; AUTO không đọc/khóa catalog.
-     * Thứ tự khóa catalog rồi lot tương thích với nghiệp vụ amendment.
-     */
     public ReceiptBatch prepare(RequestContext context, InvHeaderDTO header, List<InvTransactionDTO> lines) {
+        // GR thường phải chọn catalog; không cấp generator để tự tìm/tạo ngầm.
+        return prepare(context, header, lines, null);
+    }
+
+    public ReceiptBatch prepare(RequestContext context, InvHeaderDTO header, List<InvTransactionDTO> lines,
+                                 Function<InvTransactionDTO, String> codeGenerator) {
+        // Chỉ GR-PO auto từ PO được tự tạo catalog khi Item dùng lô thủ công.
+        boolean automatic = codeGenerator != null && Boolean.TRUE.equals(header.getSyncAuto())
+                && ApplicationConstants.TransactionType.GR_PO.getValue().equals(header.getTransType())
+                && ApplicationConstants.Application.scm_po_service.getValue().equals(header.getApplication());
+        List<InvTransactionDTO> missing = new ArrayList<>();
         Set<Long> catalogIds = new LinkedHashSet<>();
+        Set<Long> receiptLineIds = new HashSet<>();
         for (InvTransactionDTO line : lines) {
-            if (line != null && Boolean.TRUE.equals(line.getUseManualLot())) {
-                if (line.getSelectedLotCatalogId() == null || header.getTransDate() == null
-                        || line.getItemId() == null || line.getSiteId() == null || line.getWarehouseId() == null) {
+            if (line == null || !Boolean.TRUE.equals(line.getUseManualLot())) {
+                continue;
+            }
+            if (header.getNullableTransDate() == null || line.getItemId() == null
+                    || line.getSiteId() == null || line.getWarehouseId() == null) {
+                throw notEligible();
+            }
+            if (line.getSelectedLotCatalogId() == null) {
+                if (!automatic) {
                     throw notEligible();
                 }
+                if (line.getId() == null || !receiptLineIds.add(line.getId())) {
+                    throw notEligible();
+                }
+                ReceiptExpiryPolicy.validateStored(line, header.getNullableTransDate());
+                ReceiptExpiryPolicy.validateDates(line, header.getNullableTransDate(), now(context));
+                missing.add(line);
+            } else {
                 catalogIds.add(line.getSelectedLotCatalogId());
             }
         }
         ReceiptBatch batch = new ReceiptBatch(context.getCompanyId());
-        if (catalogIds.isEmpty()) {
+        if (catalogIds.isEmpty() && missing.isEmpty()) {
             return batch;
         }
-        locks.acquireItemLocksUntilTransactionCompletion(catalogIds.stream()
-                .map(id -> RedisLockService.LockKeyBuilder.lotCatalog(context.getCompanyId(), id)).sorted().toList());
-        Set<Long> lotIds = new LinkedHashSet<>();
-        for (ReceiptCatalog selected : receiptRepo.findReceiptCatalogs(context, catalogIds)) {
-            if (!Objects.equals(context.getCompanyId(), selected.catalog().getCompanyId())
-                    || batch.catalogs.putIfAbsent(selected.catalog().getId(), selected) != null) {
-                throw notEligible();
-            }
-            if (selected.lotId() != null) {
-                lotIds.add(selected.lotId());
+        // Khóa catalog theo ID rồi đọc lại để thấy mọi thay đổi vừa commit.
+        if (!catalogIds.isEmpty()) {
+            redisLockService.acquireItemLocksUntilTransactionCompletion(catalogIds.stream()
+                    .map(id -> RedisLockService.LockKeyBuilder.lotCatalog(context.getCompanyId(), id)).sorted().toList());
+            for (ReceiptCatalog selected : manualLotReceiptCustomRepo.findReceiptCatalogs(context, catalogIds)) {
+                if (!Objects.equals(context.getCompanyId(), selected.catalog().getCompanyId())
+                        || batch.catalogs.putIfAbsent(selected.catalog().getId(), selected) != null) {
+                    throw notEligible();
+                }
             }
         }
+        // PO chưa cung cấp định danh lô: mỗi dòng nguồn nhận một catalog riêng,
+        // kể cả trùng Item/NSX/HSD hoặc không có ngày. Retry đã được chặn theo phiếu GR-PO.
+        for (InvTransactionDTO line : missing) {
+            // MD chỉ cấp mã theo pattern hiện hữu; toàn bộ dữ liệu lô ghi batch cuối GR.
+            LotCatalog catalog = newCatalog(context, header, line, codeGenerator.apply(line));
+            batch.catalogs.put(catalog.getId(), new ReceiptCatalog(catalog, null, null));
+            batch.newCatalogs.put(catalog.getId(), catalog);
+            line.setSelectedLotCatalogId(catalog.getId());
+            line.setSelectedLotCatalogCode(catalog.getCode());
+        }
+        Set<Long> lotIds = new LinkedHashSet<>();
         for (InvTransactionDTO line : lines) {
             if (line != null && Boolean.TRUE.equals(line.getUseManualLot())) {
-                validateCatalog(context, header, line, batch);
+                ReceiptCatalog selected = validateCatalog(context, header, line, batch);
+                if (selected.lotId() != null) {
+                    lotIds.add(selected.lotId());
+                }
             }
         }
+        // Khóa lot sau catalog và nạp số dư mới; tránh dùng master cũ trong JPA context.
         if (!lotIds.isEmpty()) {
-            locks.acquireItemLocksUntilTransactionCompletion(lotIds.stream()
+            redisLockService.acquireItemLocksUntilTransactionCompletion(lotIds.stream()
                     .map(id -> RedisLockService.LockKeyBuilder.lot(context.getCompanyId(), id)).sorted().toList());
-            for (LotMasterDTO master : receiptRepo.findReceiptMasters(context, lotIds)) {
+            for (LotMasterDTO master : manualLotReceiptCustomRepo.findReceiptMasters(context, lotIds)) {
                 if (!Objects.equals(context.getCompanyId(), master.getCompanyId())
                         || batch.mastersByBinding.putIfAbsent(master.getLotBindingId(), master) != null) {
                     throw notEligible();
@@ -108,13 +129,10 @@ public class ManualLotReceiptResolver {
         return batch;
     }
 
-    /**
-     * Resolve catalog/binding và trả đồng thời master sau cập nhật, master trước
-     * cập nhật và movement riêng của dòng để caller tạo history/transaction đúng delta.
-     */
     public ResolvedReceipt resolve(RequestContext context, InvHeaderDTO header,
                                    InvTransactionDTO transaction, LotMasterDTO movement,
                                    ReceiptBatch batch) {
+        // Chỉ dùng batch đã prepare, không query/save khi tính từng dòng.
         ReceiptCatalog selected = validateCatalog(context, header, transaction, batch);
         LotCatalog catalog = selected.catalog();
         boolean used = selected.binding() != null;
@@ -123,6 +141,7 @@ public class ManualLotReceiptResolver {
                 used);
         ReceiptExpiryPolicy.validateStored(transaction, header.getTransDate());
         ReceiptExpiryPolicy.validateDates(transaction, header.getTransDate(), now(context));
+        // Catalog chưa dùng chỉ được bổ sung ngày thiếu; ngày đã có/lô đã dùng phải khớp.
         if (!used) {
             boolean filled = (catalog.getManufacturedAt() == null && transaction.getManufacturedAt() != null)
                     || (catalog.getExpiredAt() == null && transaction.getExpiredAt() != null);
@@ -135,7 +154,9 @@ public class ManualLotReceiptResolver {
             if (filled) {
                 catalog.setUpdateBy(context.getRequester());
                 catalog.setModifiedDate(now(context));
-                batch.changedCatalogs.put(catalog.getId(), catalog);
+                if (!batch.newCatalogs.containsKey(catalog.getId())) {
+                    batch.changedCatalogs.put(catalog.getId(), catalog);
+                }
             }
         }
         LotBinding binding = resolveBinding(context, header, transaction, selected, batch.bindingsByCatalog);
@@ -147,6 +168,7 @@ public class ManualLotReceiptResolver {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_dates_mismatch,
                     catalog.getCode());
         }
+        // Chụp số dư trước dòng hiện tại để history giữ đúng delta khi nhiều dòng chung binding.
         LotMasterDTO previous = master == null ? null : LotMasterDTO.copy(master);
         if (master == null) {
             master = createMaster(context, header, transaction, movement, catalog, binding);
@@ -154,6 +176,7 @@ public class ManualLotReceiptResolver {
             mergeIntoExisting(context, master, movement);
         }
         batch.mastersByBinding.put(binding.getId(), master);
+        // Mỗi binding chỉ giữ trạng thái cuối để ghi master một lần ở cuối GR.
         batch.changedMasters.put(binding.getId(), master);
 
         movement.setId(master.getId());
@@ -168,6 +191,24 @@ public class ManualLotReceiptResolver {
         transaction.setLotId(master.getId());
         transaction.setLotCode(master.getCode());
         return new ResolvedReceipt(master, previous, movement);
+    }
+
+    private static LotCatalog newCatalog(RequestContext context, InvHeaderDTO header,
+                                           InvTransactionDTO line, String generatedCode) {
+        String code = CodeValidator.normalizeCode(CodeValidator.validateAndNormalize(generatedCode));
+        // Catalog không HSD dùng mốc cuối miền ngày phổ biến; không suy ra HSD cho hàng sắt/thép.
+        Instant validTo = line.getExpiredAt() == null ? Instant.parse("9999-12-31T23:59:59Z") : line.getExpiredAt();
+        if (!header.getNullableTransDate().isBefore(validTo)) {
+            throw notEligible();
+        }
+        return LotCatalog.builder().id(SnowflakeId.getInstance().nextId()).companyId(context.getCompanyId())
+                .code(code).normalizedCode(code).name(code)
+                .description("Tự tạo khi đồng bộ GR-PO: " + header.getCode())
+                .validFrom(header.getNullableTransDate()).validTo(validTo)
+                .manufacturedAt(line.getManufacturedAt()).expiredAt(line.getExpiredAt())
+                .status(Constants.ENTITY_ACTIVE).version(0L).isNew(true)
+                .createBy(context.getRequester()).updateBy(context.getRequester())
+                .createDate(now(context)).modifiedDate(now(context)).build();
     }
 
     private static ReceiptCatalog validateCatalog(RequestContext context, InvHeaderDTO header,
@@ -260,6 +301,7 @@ public class ManualLotReceiptResolver {
     private static LotMasterDTO createMaster(RequestContext context, InvHeaderDTO header,
                                              InvTransactionDTO transaction, LotMasterDTO movement,
                                              LotCatalog catalog, LotBinding binding) {
+        // Master mới chỉ nằm trong RAM, dùng ngày catalog đã đối chiếu.
         LotMasterDTO master = LotMasterDTO.copy(movement);
         master.setId(SnowflakeId.getInstance().nextId());
         master.setCode(catalog.getCode());
@@ -293,6 +335,7 @@ public class ManualLotReceiptResolver {
         BigDecimal oldAvailable = zero(master.getAvailable());
         BigDecimal receiptQuantity = zero(movement.getAvailable());
         BigDecimal newAvailable = oldAvailable.add(receiptQuantity);
+        // Giá mới dựa trên giá trị tồn còn lại cộng giá trị nhập, không dùng tổng lượng nhập lịch sử.
         BigDecimal remainingValue = oldAvailable.multiply(zero(master.getUnitCost()));
         BigDecimal newValue = remainingValue.add(receiptAmount(movement));
 
@@ -309,6 +352,7 @@ public class ManualLotReceiptResolver {
     }
 
     private static BigDecimal receiptAmount(LotMasterDTO movement) {
+        // Ưu tiên thành tiền đã tính; chỉ suy từ lượng × đơn giá nếu movement chưa có thành tiền.
         return Optional.ofNullable(movement.getTotalAmount())
                 .orElseGet(() -> zero(movement.getAvailable()).multiply(zero(movement.getUnitCost())));
     }
@@ -325,7 +369,11 @@ public class ManualLotReceiptResolver {
         return new BusinessException(ApplicationConstants.ValidationCode.lot_policy_catalog_not_eligible);
     }
 
-    /** Bộ dữ liệu chỉ sống trong một lần tính GR; không dùng làm cache liên request. */
+    /**
+     * Bộ dữ liệu chỉ sống trong một lần tính GR; không dùng làm cache liên request.
+     * Các map khử trùng theo catalog/binding, giữ trạng thái cuối cho CalculationResult.
+     * Các danh sách trả về là kế hoạch ghi, chưa có thao tác persist tại resolver.
+     */
     public static final class ReceiptBatch {
 
         private final Long companyId;
@@ -335,6 +383,8 @@ public class ManualLotReceiptResolver {
         private final Map<Long, LotMasterDTO> mastersByBinding = new LinkedHashMap<>();
 
         private final Map<Long, PendingBinding> bindingsByCatalog = new LinkedHashMap<>();
+
+        private final Map<Long, LotCatalog> newCatalogs = new LinkedHashMap<>();
 
         private final Map<Long, LotCatalog> changedCatalogs = new LinkedHashMap<>();
 
@@ -346,6 +396,10 @@ public class ManualLotReceiptResolver {
 
         public static ReceiptBatch empty(Long companyId) {
             return new ReceiptBatch(companyId);
+        }
+
+        public List<LotCatalog> catalogInserts() {
+            return new ArrayList<>(newCatalogs.values());
         }
 
         public List<LotCatalog> catalogUpdates() {
@@ -361,12 +415,20 @@ public class ManualLotReceiptResolver {
         }
     }
 
+    // Binding chờ ghi; insert=true cho bản mới, false để cập nhật binding đã có.
     public record PendingBinding(
             LotBinding binding,
 
             boolean insert) {
     }
 
+    /**
+     * Kết quả tính riêng một dòng lô thủ công.
+     *
+     * @param master số dư cộng dồn sau dòng hiện tại; tiếp tục được cập nhật nếu có dòng cùng binding
+     * @param previous bản sao trước dòng hiện tại, null khi chưa có master
+     * @param movement lượng/giá trị riêng của dòng dùng để lập history và lot transaction
+     */
     public record ResolvedReceipt(
             LotMasterDTO master,
 

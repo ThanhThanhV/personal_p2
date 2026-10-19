@@ -10,6 +10,7 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.ReceiptExpiryRules;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -38,44 +39,21 @@ public class ItemExpiryPolicyService {
 
     private static final int VERSION_READ_BATCH_SIZE = 1000;
 
-    private final ItemExpiryPolicyHistoryRepo historyRepo;
+    private final ItemExpiryPolicyHistoryRepo itemExpiryPolicyHistoryRepo;
 
-    /**
-     * Kiểm tra cấu hình hiệu lực; riêng phiên bản null của Item cũ được hiểu là 1.
-     * Không biến flag null hoặc cấu hình sai thành cấu hình tắt.
-     * Hàm chỉ kiểm tra bộ nhớ, dùng chung cho API, import, MD và nhập kho.
-     */
     public static void validateEffective(Item item) {
         validateEffective(item.getExpiryManaged(), item.getExpiryCalculationMethod(),
                 item.getExpiryDays(), item.getExpiryPolicyVersion(), item.getCode());
     }
 
     public static void validateEffective(Boolean managed, String method, Integer days, Long version, String code) {
-        boolean valid = managed != null && effectiveVersion(version) > 0;
-        if (valid && managed) {
-            valid = ExpiryCalculationMethod.isSupported(method)
-                    && (ExpiryCalculationMethod.isFormula(method) ? days != null && days > 0 : days == null);
-        } else if (valid) {
-            valid = method == null && days == null;
-        }
-        if (!valid) {
-            throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, code);
-        }
+        ReceiptExpiryRules.validateEffective(managed, method, days, version, code);
     }
 
-    /** Phiên bản đọc mặc định cho dữ liệu cũ; không sửa entity trong luồng chỉ đọc/duyệt GR. */
     public static long effectiveVersion(Long version) {
-        return version == null ? BASELINE_VERSION : version;
+        return ReceiptExpiryRules.effectiveVersion(version);
     }
 
-    /**
-     * Chuẩn hóa Item thiếu phiên bản sau khi caller đã khóa mutation theo company.
-     * Nạp history cuối theo chunk trước vòng tính, không query/save theo từng Item.
-     * Có lịch sử thì tiếp nối để tránh trùng unique; cấu hình khác lịch sử cuối
-     * được cấp số kế tiếp, không sửa lịch sử hay cấu hình hiện có.
-     *
-     * @return ID cần ghi history cùng lần lưu Item cuối transaction
-     */
     public Set<Long> restoreMissingVersions(RequestContext context, Collection<Item> items) {
         List<Item> missing = items.stream().filter(item -> item.getExpiryPolicyVersion() == null).toList();
         if (missing.isEmpty()) {
@@ -83,10 +61,11 @@ public class ItemExpiryPolicyService {
         }
         missing.forEach(ItemExpiryPolicyService::validateEffective);
         List<Long> ids = missing.stream().map(Item::getId).distinct().sorted().toList();
+        // Caller đã khóa mutation; nạp history cuối theo chunk trước vòng tính phiên bản.
         Map<Long, ItemExpiryPolicyHistory> latest = new HashMap<>();
         for (int offset = 0; offset < ids.size(); offset += VERSION_READ_BATCH_SIZE) {
             Set<Long> chunk = Set.copyOf(ids.subList(offset, Math.min(offset + VERSION_READ_BATCH_SIZE, ids.size())));
-            for (ItemExpiryPolicyHistory policy : historyRepo.findLatestPolicies(context.getCompanyId(), chunk)) {
+            for (ItemExpiryPolicyHistory policy : itemExpiryPolicyHistoryRepo.findLatestPolicies(context.getCompanyId(), chunk)) {
                 latest.put(policy.getItemId(), policy);
             }
         }
@@ -101,6 +80,7 @@ public class ItemExpiryPolicyService {
                 boolean matches = Objects.equals(item.getExpiryManaged(), policy.getExpiryManaged())
                         && Objects.equals(item.getExpiryCalculationMethod(), policy.getExpiryCalculationMethod())
                         && Objects.equals(item.getExpiryDays(), policy.getExpiryDays());
+                // Tiếp nối history hiện có để không trùng version; cấu hình khác mới cấp số kế tiếp.
                 version = matches ? effectiveVersion(policy.getPolicyVersion())
                         : incrementVersion(effectiveVersion(policy.getPolicyVersion()), item.getCode());
                 if (!matches) {
@@ -116,16 +96,11 @@ public class ItemExpiryPolicyService {
         return needsHistory;
     }
 
-    /**
-     * Bỏ cả bộ field trên update giữ nguyên cấu hình, phù hợp MD không sở hữu HSD.
-     * Tắt quản lý xóa method/days; MANUAL không dùng days.
-     *
-     * @return cần ghi history khi tạo mới hoặc cấu hình thực sự thay đổi
-     */
     public boolean apply(Item item, ItemRequest request, boolean creating) {
         if (!creating) {
             validateEffective(item);
         }
+        // MD không gửi bộ cấu hình HSD thì giữ nguyên, chỉ chuẩn hóa version null thành giá trị hiệu lực.
         if (!creating && request.getExpiryManaged() == null
                 && request.getExpiryCalculationMethod() == null && request.getExpiryDays() == null) {
             item.setExpiryPolicyVersion(effectiveVersion(item.getExpiryPolicyVersion()));
@@ -139,6 +114,7 @@ public class ItemExpiryPolicyService {
         if (requestedMethod != null && !ExpiryCalculationMethod.isSupported(requestedMethod)) {
             throw new BusinessException(ValidationCode.lot_master_expiry_policy_invalid, item.getCode());
         }
+        // Tắt quản lý thì xóa method/days; MANUAL không dùng số ngày.
         String method = managed ? requestedMethod : null;
         Integer days = managed && ExpiryCalculationMethod.isFormula(method) ? request.getExpiryDays() : null;
         if (managed && (!ExpiryCalculationMethod.isSupported(method)
@@ -169,16 +145,14 @@ public class ItemExpiryPolicyService {
         }
     }
 
-    /**
-     * Thêm bản cấu hình bất biến cùng transaction Item; không cung cấp thao tác sửa/xóa history.
-     */
+    // Thêm bản cấu hình bất biến cùng transaction Item; không cung cấp thao tác sửa/xóa history.
     public void record(RequestContext context, Item item, String source) {
-        historyRepo.save(snapshot(context, item, source));
+        itemExpiryPolicyHistoryRepo.save(snapshot(context, item, source));
     }
 
-    /** Tạo bản cấu hình bất biến trong bộ nhớ; import gom đủ rồi mới ghi cuối transaction. */
     public ItemExpiryPolicyHistory snapshot(RequestContext context, Item item, String source) {
         validateEffective(item);
+        // Chỉ dựng history bất biến trong RAM; caller gom ghi cùng transaction Item.
         return ItemExpiryPolicyHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -197,10 +171,9 @@ public class ItemExpiryPolicyService {
                 .build();
     }
 
-    /** Item và history cùng transaction caller; lỗi ghi lịch sử phải rollback toàn import. */
     public void recordAll(List<ItemExpiryPolicyHistory> histories) {
         if (!histories.isEmpty()) {
-            historyRepo.saveAll(histories);
+            itemExpiryPolicyHistoryRepo.saveAll(histories);
         }
     }
 }

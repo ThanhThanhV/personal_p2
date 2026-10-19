@@ -272,10 +272,12 @@ public class GRCalculationHandler
                 .collect(Collectors.toSet());
         Map<Long, ItemDTO> itemDTOMap = itemService.findMapByIds(context, filterItemIds);
 
+        // Nạp/khóa lô đã chọn trước vòng tính; GR-PO auto tạo catalog riêng từng dòng trong RAM.
         ReceiptBatch manualReceipts = invTransactions.stream()
                 .filter(Objects::nonNull)
                 .anyMatch(line -> Boolean.TRUE.equals(line.getUseManualLot()))
-                ? manualLotReceiptResolver.prepare(context, header, invTransactions)
+                ? manualLotReceiptResolver.prepare(context, header, invTransactions,
+                        line -> generateCode(context, Map.of(GenCodeType.ITEM.getValue(), line.getItemCode())))
                 : ReceiptBatch.empty(context.getCompanyId());
         for (InvTransactionDTO tranDTO : invTransactions) {
             Map<String, Object> unitValidation =
@@ -370,6 +372,7 @@ public class GRCalculationHandler
             LotMasterDTO persistedLot = lotMasterDTO;
             LotMasterDTO previousLot = null;
             if (manualLot) {
+                // Resolve chỉ tính từ batch; movement/history vẫn tách riêng từng dòng.
                 ManualLotReceiptResolver.ResolvedReceipt resolved = manualLotReceiptResolver.resolve(
                         context, header, calculationTransaction, lotMasterDTO, manualReceipts);
                 persistedLot = resolved.master();
@@ -418,6 +421,7 @@ public class GRCalculationHandler
         // trong cùng phiếu có nhiều dòng cùng mã lô.
         processLotMasters.addAll(manualReceipts.masters());
         result.setLotBindings(manualReceipts.bindings());
+        result.setReceiptCatalogInserts(manualReceipts.catalogInserts());
         result.setReceiptCatalogUpdates(manualReceipts.catalogUpdates());
 
         // Lay danh sach va Map ItemWarehouse

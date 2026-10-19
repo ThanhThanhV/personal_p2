@@ -109,14 +109,14 @@ class ItemExpiryPostgresIntegrationTest {
             try (SessionFactory factory = metadata.buildMetadata().buildSessionFactory()) {
                 assertThat(factory.isOpen()).isTrue();
                 jdbc.getJdbcTemplate().execute("INSERT INTO " + schema
-                        + ".category(id,company_id,code,name,item_type,account_id) VALUES"
-                        + " (1,137,'TYPE','Type','item','156'),(2,137,'GROUP','Group','item','156')");
+                        + ".category(id,company_id,code,name,item_type,account_id,version) VALUES"
+                        + " (1,137,'TYPE','Type','item','156',0),(2,137,'GROUP','Group','item','156',0)");
                 jdbc.getJdbcTemplate().execute("INSERT INTO " + schema
                         + ".item(id,company_id,code,name,unit,status,goods_type_id,goods_group_id,expiry_managed,"
                         + "expiry_calculation_method,expiry_days,expiry_policy_version,lot_managed,"
-                        + "use_manual_lot,serial_required,serial_supplier_required) VALUES"
-                        + " (10,137,'ITEM','Item','EA',1,1,2,true,'TRANSACTION_DATE',30,7,false,false,false,false),"
-                        + " (11,138,'OTHER','Other','EA',1,1,2,false,NULL,NULL,1,false,false,false,false)");
+                        + "use_manual_lot,serial_required,serial_supplier_required,version) VALUES"
+                        + " (10,137,'ITEM','Item','EA',1,1,2,true,'TRANSACTION_DATE',30,7,false,false,false,false,0),"
+                        + " (11,138,'OTHER','Other','EA',1,1,2,false,NULL,NULL,1,false,false,false,false,0)");
                 int queries = 0;
                 int counts = 0;
                 try (Session session = factory.openSession()) {
@@ -155,7 +155,7 @@ class ItemExpiryPostgresIntegrationTest {
         }
     }
 
-    /** HQL chính từ repo chạy trên PostgreSQL, kiểm tra tenant/history và ghi lại Item null version. */
+    // HQL chính từ repo chạy trên PostgreSQL, kiểm tra tenant/history và ghi lại Item null version.
     private void verifyNullableVersionAndHistoryQuery(SessionFactory factory, NamedParameterJdbcTemplate jdbc,
             String schema) throws Exception {
         jdbc.getJdbcTemplate().execute("UPDATE " + schema + ".item SET expiry_policy_version=NULL,version=0 WHERE id=10");
@@ -163,10 +163,10 @@ class ItemExpiryPostgresIntegrationTest {
                 + ".item_expiry_policy_history(company_id,item_id,policy_version)");
         jdbc.getJdbcTemplate().execute("INSERT INTO " + schema
                 + ".item_expiry_policy_history(id,company_id,item_id,policy_version,expiry_managed,"
-                + "expiry_calculation_method,expiry_days,source,status) VALUES"
-                + " (1,137,10,1,false,NULL,NULL,'API',1),"
-                + " (2,137,10,7,true,'TRANSACTION_DATE',30,'API',0),"
-                + " (3,138,10,99,false,NULL,NULL,'API',1)");
+                + "expiry_calculation_method,expiry_days,source,status,version) VALUES"
+                + " (1,137,10,1,false,NULL,NULL,'API',1,0),"
+                + " (2,137,10,7,true,'TRANSACTION_DATE',30,'API',0,0),"
+                + " (3,138,10,99,false,NULL,NULL,'API',1,0)");
         String hql = ItemExpiryPolicyHistoryRepo.class.getMethod("findLatestPolicies", Long.class, Set.class)
                 .getAnnotation(Query.class).value();
         try (Session session = factory.openSession()) {
@@ -175,6 +175,12 @@ class ItemExpiryPostgresIntegrationTest {
                     .setParameter("companyId", 137L).setParameter("itemIds", Set.of(10L)).getResultList();
             assertThat(latest).hasSize(1);
             assertThat(latest.getFirst().getPolicyVersion()).isEqualTo(7L);
+            String recordedHql = ItemExpiryPolicyHistoryRepo.class.getMethod("findPolicies", Long.class,
+                    Set.class, Set.class).getAnnotation(Query.class).value();
+            List<ItemExpiryPolicyHistory> recorded = session.createQuery(recordedHql, ItemExpiryPolicyHistory.class)
+                    .setParameter("companyId", 137L).setParameter("itemIds", Set.of(10L))
+                    .setParameter("versions", Set.of(1L, 7L)).getResultList();
+            assertThat(recorded).hasSize(2).allSatisfy(policy -> assertThat(policy.getCompanyId()).isEqualTo(137L));
             Item item = session.find(Item.class, 10L);
             assertThat(item.getExpiryPolicyVersion()).isNull();
             ItemExpiryPolicyHistoryRepo historyRepo = mock(ItemExpiryPolicyHistoryRepo.class);
@@ -194,7 +200,7 @@ class ItemExpiryPostgresIntegrationTest {
                 Map.of(), Long.class)).isEqualTo(1L);
     }
 
-    /** Thực thi chính SQL/binder batch của migrate, chỉ thay schema và các biên API không được gọi. */
+    // Thực thi chính SQL/binder batch của migrate, chỉ thay schema và các biên API không được gọi.
     private void verifyMigrationBatchWrites(DataSource source, String schema, NamedParameterJdbcTemplate jdbc)
             throws Exception {
         jdbc.getJdbcTemplate().execute("ALTER TABLE " + schema

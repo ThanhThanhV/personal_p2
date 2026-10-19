@@ -4,6 +4,7 @@ import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.GrPoRefService;
+import com.xdp.inv.service.GrPoExpirySnapshotService;
 import com.xdp.inv.service.LotAssignmentPolicyService;
 import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.service.RedisLockService;
@@ -29,17 +30,31 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 
+/**
+ * Nhận phiếu nhập từ PO và nguồn bán hàng qua luồng sync Inventory hiện hữu.
+ *
+ * <p>GR-PO tự động xác minh snapshot HSD nguồn bằng Item/history của kho rồi chạy
+ * tính nhập. Kho tạo lô thủ công riêng từng dòng tại bước prepare của GRCalculationHandler.
+ * GR-PO thủ công nhận nháp, cho thiếu ngày/catalog để người dùng kho bổ sung;
+ * lưu lại hoặc gửi duyệt tại kho vẫn phải thỏa validation đầy đủ.</p>
+ *
+ * <p>Giữ nguồn GR-PO để chống nhận lặp: retry trả lifecycle phiếu đã có,
+ * không ghi đè nháp đã sửa hoặc cộng tồn lần hai. Khóa nguồn/Item thuộc transaction sync.</p>
+ */
 @Slf4j
 @Component
 public class GrSyncHandler extends BaseSyncHandler {
+
     protected LotAssignmentPolicyService lotPolicy() {
         return StaticContextAccessor.getBean(LotAssignmentPolicyService.class);
     }
 
-    /**
-     * Khóa Item trong transaction sync để snapshot của các dòng không trộn phiên bản.
-     */
+    protected GrPoExpirySnapshotService sourceExpiry() {
+        return StaticContextAccessor.getBean(GrPoExpirySnapshotService.class);
+    }
+
     protected void lockExpiryItems(RequestContext context, Set<Long> ids) {
+        // Giữ khóa Item đến cuối transaction để các dòng không trộn phiên bản cấu hình.
         StaticContextAccessor.getBean(RedisLockService.class)
                 .acquireItemLocksUntilTransactionCompletion(ids.stream()
                         .map(id -> RedisLockService.LockKeyBuilder
@@ -47,10 +62,10 @@ public class GrSyncHandler extends BaseSyncHandler {
                         .sorted().toList());
     }
 
-    private final GrPoRefService references;
+    private final GrPoRefService grPoRefService;
 
-    public GrSyncHandler(GrPoRefService references) {
-        this.references = references;
+    public GrSyncHandler(GrPoRefService grPoRefService) {
+        this.grPoRefService = grPoRefService;
     }
 
     @Override
@@ -78,14 +93,14 @@ public class GrSyncHandler extends BaseSyncHandler {
             }
             // Kiem tra sau khoa de hai request cung nguon khong cung tao phieu.
             // Dat tai handler de runtime va migrate cung duoc bao ve.
-            references.lock(context);
+            grPoRefService.lock(context);
             Optional<InvHeader> existing = invHeaderRepo.findByCompanyIdAndCode(
                     context.getCompanyId(), refHeaderCode);
             if (existing.isPresent()) {
                 InvHeader receipt = existing.get();
                 boolean sameSource = TransactionType.GR_PO.getValue().equals(receipt.getTransType())
                         && ApplicationConstants.Application.scm_po_service.getValue().equals(receipt.getApplication())
-                        && refHeaderCode.equals(references.sourceCode(receipt));
+                        && refHeaderCode.equals(grPoRefService.sourceCode(receipt));
                 if (!sameSource || Boolean.TRUE.equals(receipt.getCanceled()) || receipt.getStatus() == null
                         || !List.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING,
                                 ApplicationConstants.STATUS_REJECTED, ApplicationConstants.STATUS_APPROVED)
@@ -111,6 +126,10 @@ public class GrSyncHandler extends BaseSyncHandler {
         // [B3a] Tạo InvHeader mới (giữ nguyên code GR, gán id mới)
         if (headerDTO.getNullableTransDate() == null && headerDTO.getDocumentDate() != null) {
             headerDTO.setTransDate(headerDTO.getDocumentDate());
+        }
+        if (TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())
+                && headerDTO.getNullableTransDate() == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_dates_invalid);
         }
         log.info("---> [B3-GR] [B3a] copyHeader() → tạo InvHeader (giữ code, gán Snowflake id)");
 
@@ -184,24 +203,44 @@ public class GrSyncHandler extends BaseSyncHandler {
         // [B3e] Build InvAccounting cho từng dòng
         log.info("---> [B3-GR] [B3e] buildInvAccounting() → build bút toán kế toán");
         LotAssignmentPolicyService lotPolicy = lotPolicy();
-        LotAssignmentPolicyService.ReceiptCatalogs catalogs = lotPolicy.prepareDraftCatalogs(context,
-                invTransactionDTOs, itemDTOByMap.values(), true);
+        LotAssignmentPolicyService.ReceiptCatalogs catalogs = isGrPo
+                ? LotAssignmentPolicyService.ReceiptCatalogs.empty()
+                : lotPolicy.prepareDraftCatalogs(context, invTransactionDTOs, itemDTOByMap.values(), true);
+        // GR-PO auto giữ snapshot nguồn đã xác minh theo Item/history, không áp lại cấu hình mới.
+        Set<Long> frozenSourceLines = isGrPo && syncAuto && invTransactionDTOs.stream()
+                .anyMatch(line -> line.getData() != null && line.getData().containsKey(ReceiptExpiryPolicy.KEY))
+                ? sourceExpiry().verify(context, invTransactionDTOs, itemDTOByMap, headerDTO.getNullableTransDate())
+                : Set.of();
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
             if (itemDTO == null || !Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
             }
             transaction.setItemCode(itemDTO.getCode());
-            // Sync GR dùng cùng HSD/eligibility MANUAL với form và import, không nhận snapshot từ nguồn.
-            ApplicationConstants.ValidationCode lotError = lotPolicy.applyImportDraftPolicy(itemDTO,
-                    headerDTO.getNullableTransDate(), transaction, catalogs);
-            if (lotError != null) {
-                throw new BusinessException(lotError);
+            if (isGrPo) {
+                // PO chỉ cung cấp ngày. Auto tạo catalog riêng từng dòng ở bước prepare GR;
+                // thủ công giữ thiếu catalog để user kho chọn/tạo rồi lưu lại nháp.
+                transaction.setUseManualLot(Boolean.TRUE.equals(itemDTO.getUseManualLot()));
+                transaction.setSelectedLotCatalogId(null);
+                transaction.setSelectedLotCatalogCode(null);
+                transaction.setLotId(null);
+                transaction.setLotCode(null);
+            } else {
+                ApplicationConstants.ValidationCode lotError = lotPolicy.applyImportDraftPolicy(itemDTO,
+                        headerDTO.getNullableTransDate(), transaction, catalogs);
+                if (lotError != null) {
+                    throw new BusinessException(lotError);
+                }
             }
-            ReceiptExpiryPolicy.capture(transaction, null, itemDTO, headerDTO.getNullableTransDate());
-            catalogs.validateDates(transaction, headerDTO.getNullableTransDate());
+            if (!frozenSourceLines.contains(transaction.getId())) {
+                ReceiptExpiryPolicy.capture(transaction, null, itemDTO, headerDTO.getNullableTransDate(),
+                        isGrPo && !syncAuto);
+            }
+            if (!isGrPo) {
+                catalogs.validateDates(transaction, headerDTO.getNullableTransDate());
+            }
             ReceiptExpiryPolicy.validateDates(transaction, headerDTO.getNullableTransDate(), context.getRequestTime());
-            if (Boolean.TRUE.equals(syncAuto)) {
+            if (syncAuto && !frozenSourceLines.contains(transaction.getId())) {
                 ReceiptExpiryPolicy.freeze(transaction);
             }
             transaction.setShelfLife(itemDTO.getShelfLife());
@@ -215,7 +254,7 @@ public class GrSyncHandler extends BaseSyncHandler {
 
         headerDTO.setTransactions(invTransactionDTOs);
         if (isGrPo) {
-            references.validate(context, MapperUtils.copy(headerDTO, new InvHeader()), invTransactionDTOs);
+            grPoRefService.validate(context, MapperUtils.copy(headerDTO, new InvHeader()), invTransactionDTOs);
         }
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
