@@ -102,7 +102,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     String unitBase;
 
     @Schema(description = "Số ngày tồn kho theo cấu hình hiện hữu; số ngày tính HSD nằm trong "
-            + "cấu hình Item và snapshot data.expiryPolicy.days.")
+            + "cấu hình Item và snapshot data.expiryPolicy.expiryDays.")
     Integer shelfLife;
 
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")

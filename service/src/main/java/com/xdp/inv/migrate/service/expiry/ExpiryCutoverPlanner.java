@@ -16,6 +16,7 @@ import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ExpiryDates;
+import com.xdp.scm_inv.sdk.utils.ReceiptExpiryRules;
 
 import java.time.DateTimeException;
 import java.util.LinkedHashMap;
@@ -81,9 +82,9 @@ final class ExpiryCutoverPlanner {
             Map<String, Object> value = new LinkedHashMap<>();
             value.put("id", row.id());
             value.put("item_id", row.itemId());
-            value.put("managed", policy.get("managed"));
-            value.put("method", policy.get("method"));
-            value.put("days", policy.get("days"));
+            value.put("managed", ReceiptExpiryRules.snapshotValue(policy, ReceiptExpiryRules.EXPIRY_MANAGED));
+            value.put("method", ReceiptExpiryRules.snapshotValue(policy, ReceiptExpiryRules.EXPIRY_CALCULATION_METHOD));
+            value.put("days", ReceiptExpiryRules.snapshotValue(policy, ReceiptExpiryRules.EXPIRY_DAYS));
             return value;
         }
 
@@ -97,7 +98,9 @@ final class ExpiryCutoverPlanner {
             boolean restore = action == Action.RESTORE_SNAPSHOT_VERSION;
             value.put("restore_version", restore);
             // Chỉ gửi patch version, không deserialize/serialize lại các field policy mở rộng.
-            value.put("policy", restore ? Map.of("policyVersion", policy.get("policyVersion"),
+            value.put("policy", restore ? Map.of(
+                    ReceiptExpiryRules.snapshotFieldName(policy, ReceiptExpiryRules.EXPIRY_POLICY_VERSION),
+                    ReceiptExpiryRules.snapshotValue(policy, ReceiptExpiryRules.EXPIRY_POLICY_VERSION),
                     "versionMigrationId", ReceiptExpiryPolicy.CUTOVER_MIGRATION_ID) : policy);
             return value;
         }
@@ -179,10 +182,10 @@ final class ExpiryCutoverPlanner {
         Map<String, Object> policy = new LinkedHashMap<>();
         map.forEach((key, value) -> policy.put(key.toString(), value));
         boolean missingVersion = !ReceiptExpiryPolicy.LEGACY_PRESERVED.equals(policy.get("kind"))
-                && policy.get("policyVersion") == null;
+                && ReceiptExpiryRules.snapshotValue(policy, ReceiptExpiryRules.EXPIRY_POLICY_VERSION) == null;
         Map<String, Object> candidate = new LinkedHashMap<>(policy);
         if (missingVersion) {
-            candidate.put("policyVersion", 1L);
+            candidate.put(ReceiptExpiryRules.snapshotFieldName(policy, ReceiptExpiryRules.EXPIRY_POLICY_VERSION), 1L);
         }
         if (!validStored(row, candidate)) {
             return receipt(row, Action.BLOCK_INVALID_OR_AMBIGUOUS_SNAPSHOT);
@@ -195,7 +198,7 @@ final class ExpiryCutoverPlanner {
             return receipt(plan.row(), Action.BLOCK_INVALID_OR_AMBIGUOUS_SNAPSHOT);
         }
         Map<String, Object> policy = new LinkedHashMap<>(plan.policy());
-        policy.put("policyVersion", match.version());
+        policy.put(ReceiptExpiryRules.snapshotFieldName(policy, ReceiptExpiryRules.EXPIRY_POLICY_VERSION), match.version());
         policy.put("versionMigrationId", ReceiptExpiryPolicy.CUTOVER_MIGRATION_ID);
         return new ReceiptPlan(plan.row(), policy, Action.RESTORE_SNAPSHOT_VERSION);
     }
@@ -223,7 +226,8 @@ final class ExpiryCutoverPlanner {
                     .manufacturedAt(row.manufacturedAt()).expiredAt(row.expiredAt())
                     .data(Map.of(ReceiptExpiryPolicy.KEY, policy)).build();
             ReceiptExpiryPolicy.validateStored(line, row.transDate());
-            if (Boolean.TRUE.equals(policy.get("managed")) && row.expiredAt() != null) {
+            if (Boolean.TRUE.equals(ReceiptExpiryRules.snapshotValue(policy, ReceiptExpiryRules.EXPIRY_MANAGED))
+                    && row.expiredAt() != null) {
                 int year = ExpiryDates.date(row.expiredAt()).getYear();
                 return year >= -4712 && year <= 294276;
             }

@@ -10,6 +10,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -166,8 +168,9 @@ class ExpiryCutoverPostgresIntegrationTest {
         assertThat(sync(request).getUpdatedSnapshots()).isEqualTo(2);
     }
 
-    @Test
-    void restoresOnlyUniquePreCutoverHistoryAndKeepsValidHistoricalPolicyDespiteNewItemConfig() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3})
+    void restoresOnlyUniquePreCutoverHistoryAndKeepsValidHistoricalPolicyDespiteNewItemConfig(int snapshotSchema) {
         basicFixture();
         execute("UPDATE " + schema + ".item SET expiry_managed=TRUE,expiry_calculation_method='MANUAL',"
                 + "expiry_policy_version=5 WHERE id=10");
@@ -176,18 +179,20 @@ class ExpiryCutoverPostgresIntegrationTest {
                 + "(20,137,10,1,FALSE,NULL,'API',NULL),"
                 + "(21,137,10,2,FALSE,NULL,'MIGRATION','ITEM_EXPIRY_CUTOVER_V1: current'),"
                 + "(22,137,10,5,TRUE,'MANUAL','API',NULL)");
-        execute("UPDATE " + schema + ".inv_transaction SET data='" + disabledSnapshot("null") + "' WHERE id=1000");
+        execute("UPDATE " + schema + ".inv_transaction SET data='" + disabledSnapshot("null", snapshotSchema) + "' WHERE id=1000");
         ExpiryCutoverResponse result = sync(request(false));
         assertThat(result.isBlocked()).isFalse();
         assertThat(result.getActions()).containsEntry("GR:RESTORE_SNAPSHOT_VERSION", 1);
-        assertThat(count("inv_transaction WHERE id=1000 AND data::JSONB->'expiryPolicy'->>'policyVersion'='1'"
-                + " AND data::JSONB->'expiryPolicy'->>'managed'='false'")).isEqualTo(1);
+        String versionField = snapshotSchema == 3 ? "expiryPolicyVersion" : "policyVersion";
+        String managedField = snapshotSchema == 3 ? "expiryManaged" : "managed";
+        assertThat(count("inv_transaction WHERE id=1000 AND data::JSONB->'expiryPolicy'->>'" + versionField + "'='1'"
+                + " AND data::JSONB->'expiryPolicy'->>'" + managedField + "'='false'")).isEqualTo(1);
         assertThat(sync(request(false)).getUpdatedSnapshots()).isZero();
         execute("INSERT INTO " + schema + ".item_expiry_policy_history(id,company_id,item_id,policy_version,"
                 + "expiry_managed,source) VALUES(23,137,10,3,FALSE,'API')");
-        execute("UPDATE " + schema + ".inv_transaction SET data='" + disabledSnapshot("null") + "' WHERE id=1000");
+        execute("UPDATE " + schema + ".inv_transaction SET data='" + disabledSnapshot("null", snapshotSchema) + "' WHERE id=1000");
         assertThat(sync(request(false)).getActions()).containsEntry("GR:BLOCK_INVALID_OR_AMBIGUOUS_SNAPSHOT", 1);
-        execute("UPDATE " + schema + ".inv_transaction SET data='" + disabledSnapshot("1") + "' WHERE id=1000");
+        execute("UPDATE " + schema + ".inv_transaction SET data='" + disabledSnapshot("1", snapshotSchema) + "' WHERE id=1000");
         assertThat(sync(request(false)).isBlocked()).isFalse();
     }
 
@@ -260,14 +265,15 @@ class ExpiryCutoverPostgresIntegrationTest {
         assertThat(result.getUpdatedSnapshots()).isZero();
     }
 
-    @Test
-    void acceptsBlankLegacyDataAndPreservesExactExtendedNumbersWhenPatchingOnlyVersion() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3})
+    void acceptsBlankLegacyDataAndPreservesExactExtendedNumbersWhenPatchingOnlyVersion(int snapshotSchema) {
         basicFixture();
         jdbc.update("UPDATE " + schema + ".inv_transaction SET data=:data WHERE id=1001",
                 Map.of("data", "\t\n\r \u2003"));
         execute("INSERT INTO " + schema + ".item_expiry_policy_history(id,company_id,item_id,policy_version,"
                 + "expiry_managed,source) VALUES(20,137,10,1,FALSE,'API')");
-        String data = disabledSnapshot("null").replace("\"frozen\":true", "\"frozen\":true,"
+        String data = disabledSnapshot("null", snapshotSchema).replace("\"frozen\":true", "\"frozen\":true,"
                 + "\"futureField\":12345678901234567890.12345678901234567890");
         jdbc.update("UPDATE " + schema + ".inv_transaction SET data=:data WHERE id=1000", Map.of("data", data));
         assertThat(sync(request(false)).getUpdatedSnapshots()).isEqualTo(2);
@@ -518,6 +524,17 @@ class ExpiryCutoverPostgresIntegrationTest {
     private static String disabledSnapshot(String version) {
         return "{\"serialPolicy\":{\"required\":true},\"expiryPolicy\":{\"schemaVersion\":1,\"itemId\":10,"
                 + "\"managed\":false,\"policyVersion\":" + version + ",\"timezone\":\"Asia/Ho_Chi_Minh\",\"frozen\":true}}";
+    }
+
+    private static String disabledSnapshot(String version, int schema) {
+        String data = disabledSnapshot(version);
+        if (schema == 1) {
+            return data;
+        }
+        data = data.replace("\"schemaVersion\":1,", "\"schemaVersion\":" + schema
+                + ",\"kind\":\"ITEM_POLICY\",\"transactionDate\":null,");
+        return schema == 3 ? data.replace("\"managed\"", "\"expiryManaged\"")
+                .replace("\"policyVersion\"", "\"expiryPolicyVersion\"") : data;
     }
 
     private void execute(String sql) {

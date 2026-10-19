@@ -60,7 +60,7 @@ class GrPoMigrationServiceTest {
         InvTransactionDTO line = GrPoMigrationService.prepareReceiptExpiry(context, date,
                 Map.of("data", Map.of("expiryPolicy", Map.of("kind", "LEGACY_PRESERVED"))), item);
         assertEquals(ExpiryDates.calculate(date, 60), line.getExpiredAt());
-        assertEquals(7L, ReceiptExpiryPolicy.snapshot(line).get("policyVersion"));
+        assertEquals(7L, ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion"));
         assertEquals(ReceiptExpiryPolicy.ITEM_POLICY, ReceiptExpiryPolicy.snapshot(line).get("kind"));
         assertDoesNotThrow(() -> ReceiptExpiryPolicy.validateStored(line, date));
         verifyNoInteractions(jdbcTemplate, referenceSupport);
@@ -81,7 +81,7 @@ class GrPoMigrationServiceTest {
         assertEquals(ExpiryDates.calculate(date, 60), draft.getExpiredAt());
         assertEquals(false, ReceiptExpiryPolicy.snapshot(draft).get("frozen"));
         assertEquals(Map.of("required", true), draft.getData().get("serialPolicy"));
-        assertEquals(1L, ReceiptExpiryPolicy.snapshot(stored).get("policyVersion"));
+        assertEquals(1L, ReceiptExpiryPolicy.snapshot(stored).get("expiryPolicyVersion"));
         assertEquals(ExpiryDates.calculate(date, 30), stored.getExpiredAt());
         verifyNoInteractions(jdbcTemplate, referenceSupport);
     }

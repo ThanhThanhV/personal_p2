@@ -43,7 +43,7 @@ class ReceiptDateContractTest {
         assertThat(line.getExpiredAt()).isEqualTo(EXPIRY_TIME);
         assertThat(line.getData()).containsEntry("custom", "keep");
         assertThat(line.getData().get("serialPolicy")).isEqualTo(Map.of("tracked", true));
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("managed")).isEqualTo(true);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryManaged")).isEqualTo(true);
         assertThat(objectMapper.valueToTree(line).has("expiryDate")).isFalse();
     }
 

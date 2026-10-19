@@ -46,7 +46,7 @@ class ReceiptExpiryPolicyTest {
         item.setExpiryPolicyVersion(null);
         InvTransactionDTO stored = line();
         ReceiptExpiryPolicy.capture(stored, null, item, now);
-        assertThat(ReceiptExpiryPolicy.snapshot(stored).get("policyVersion")).isEqualTo(1L);
+        assertThat(ReceiptExpiryPolicy.snapshot(stored).get("expiryPolicyVersion")).isEqualTo(1L);
         assertThat(item.getExpiryPolicyVersion()).isNull();
         InvTransactionDTO candidate = line();
         ReceiptExpiryPolicy.capture(candidate, stored, item, now);
@@ -108,7 +108,7 @@ class ReceiptExpiryPolicyTest {
         ReceiptExpiryPolicy.capture(candidate, stored, newer, now);
         assertThat(candidate.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 12, 9)));
         assertThat(candidate.getData()).containsEntry("serialPolicy", Map.of("required", true));
-        assertThat(ReceiptExpiryPolicy.snapshot(candidate).get("policyVersion")).isEqualTo(2L);
+        assertThat(ReceiptExpiryPolicy.snapshot(candidate).get("expiryPolicyVersion")).isEqualTo(2L);
         ReceiptExpiryPolicy.freeze(candidate);
         assertThat(ReceiptExpiryPolicy.snapshot(candidate).get("frozen")).isEqualTo(true);
     }
@@ -160,7 +160,7 @@ class ReceiptExpiryPolicyTest {
         line.setData(new LinkedHashMap<>(Map.of("expiryPolicy", Map.of("managed", false, "days", 999))));
         ReceiptExpiryPolicy.capture(line, null, item(ExpiryCalculationMethod.MANUAL, 0), now);
         assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 10, 31)));
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("managed")).isEqualTo(true);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryManaged")).isEqualTo(true);
     }
 
     @Test
@@ -228,7 +228,8 @@ class ReceiptExpiryPolicyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "migrationId", "managed", "schemaVersion", "frozen", "itemId" })
+    @ValueSource(strings = { "migrationId", "managed", "schemaVersion", "frozen", "itemId",
+            "expiryManaged", "expiryCalculationMethod", "expiryDays", "expiryPolicyVersion" })
     void malformedLegacyMarkerCannotBypassStoredPolicyValidation(String field) {
         Map<String, Object> policy = new LinkedHashMap<>(legacySnapshot());
         policy.put(field, switch (field) {
@@ -259,17 +260,17 @@ class ReceiptExpiryPolicyTest {
 
     private static Stream<Arguments> invalidSnapshotFields() {
         return Stream.of(
-                Arguments.of("managed", null),
-                Arguments.of("managed", "false"),
+                Arguments.of("expiryManaged", null),
+                Arguments.of("expiryManaged", "false"),
                 Arguments.of("frozen", false),
-                Arguments.of("policyVersion", null),
-                Arguments.of("policyVersion", 1.5),
-                Arguments.of("policyVersion", new BigInteger("9223372036854775808")),
-                Arguments.of("schemaVersion", 3),
+                Arguments.of("expiryPolicyVersion", null),
+                Arguments.of("expiryPolicyVersion", 1.5),
+                Arguments.of("expiryPolicyVersion", new BigInteger("9223372036854775808")),
+                Arguments.of("schemaVersion", 4),
                 Arguments.of("itemId", 20L),
                 Arguments.of("timezone", "UTC"),
                 Arguments.of("kind", "LEGACY_PRESERVED"),
-                Arguments.of("method", "MANUAL"),
+                Arguments.of("expiryCalculationMethod", "MANUAL"),
                 Arguments.of("transactionDate", "not-a-date"));
     }
 
@@ -288,6 +289,10 @@ class ReceiptExpiryPolicyTest {
         ReceiptExpiryPolicy.snapshot(pending).forEach((field, content) -> policy.put(field.toString(), content));
         policy.put("schemaVersion", 1);
         policy.remove("kind");
+        policy.put("managed", policy.remove("expiryManaged"));
+        policy.put("method", policy.remove("expiryCalculationMethod"));
+        policy.put("days", policy.remove("expiryDays"));
+        policy.put("policyVersion", policy.remove("expiryPolicyVersion"));
         pending.getData().put(ReceiptExpiryPolicy.KEY, policy);
         assertThatCode(() -> ReceiptExpiryPolicy.validateStored(pending, now)).doesNotThrowAnyException();
         assertThat(policy.get("schemaVersion")).isEqualTo(1);
@@ -315,7 +320,7 @@ class ReceiptExpiryPolicyTest {
         // Mô phỏng snapshot sai dữ liệu; PENDING không được chuẩn hóa/tính lại bằng cấu hình mới.
         Map<String, Object> policy = new LinkedHashMap<>();
         ReceiptExpiryPolicy.snapshot(line).forEach((key, value) -> policy.put(key.toString(), value));
-        policy.put("method", method);
+        policy.put("expiryCalculationMethod", method);
         line.getData().put(ReceiptExpiryPolicy.KEY, policy);
 
         assertThatThrownBy(() -> ReceiptExpiryPolicy.validateStored(line, now))
@@ -351,7 +356,7 @@ class ReceiptExpiryPolicyTest {
         LocalDate expectedDate = ExpiryCalculationMethod.TRANSACTION_DATE.equals(method)
                 ? LocalDate.of(2026, 11, 9) : LocalDate.of(2026, 10, 31);
         assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(expectedDate));
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("method")).isEqualTo(method).isInstanceOf(String.class);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryCalculationMethod")).isEqualTo(method).isInstanceOf(String.class);
         assertThatCode(() -> ReceiptExpiryPolicy.validateStored(line, now)).doesNotThrowAnyException();
     }
 }

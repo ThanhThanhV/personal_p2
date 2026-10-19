@@ -39,7 +39,7 @@ import java.util.stream.Stream;
 public class ReceiptExpiryService {
 
     private static final Set<String> INTEGER_SNAPSHOT_FIELDS = Set.of(
-            "schemaVersion", "itemId", "policyVersion", "days");
+            "schemaVersion", "itemId", "policyVersion", "days", "expiryPolicyVersion", "expiryDays");
 
     private final InvTransactionRepo transactions;
     private final ItemRepo items;

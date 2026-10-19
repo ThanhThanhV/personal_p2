@@ -83,7 +83,8 @@ public class GrPoExpirySnapshotService {
 
     private static long version(InvTransactionDTO line) {
         // validateStored đã kiểm tra miền số nguyên trước khi đọc giá trị này.
-        return ((Number) ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).longValue();
+        return ((Number) ReceiptExpiryRules.snapshotValue(ReceiptExpiryPolicy.snapshot(line),
+                ReceiptExpiryRules.EXPIRY_POLICY_VERSION)).longValue();
     }
 
     private static BusinessException invalid(InvTransactionDTO line) {

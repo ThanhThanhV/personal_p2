@@ -23,8 +23,15 @@ public final class ReceiptExpiryRules {
     public static final String ITEM_POLICY = "ITEM_POLICY";
     public static final String LEGACY_PRESERVED = "LEGACY_PRESERVED";
     public static final String CUTOVER_MIGRATION_ID = "ITEM_EXPIRY_CUTOVER_V1";
+    public static final String EXPIRY_MANAGED = "expiryManaged";
+    public static final String EXPIRY_CALCULATION_METHOD = "expiryCalculationMethod";
+    public static final String EXPIRY_DAYS = "expiryDays";
+    public static final String EXPIRY_POLICY_VERSION = "expiryPolicyVersion";
 
-    private static final int SNAPSHOT_SCHEMA_VERSION = 2;
+    private static final int SNAPSHOT_SCHEMA_VERSION = 3;
+    private static final Map<String, String> LEGACY_FIELD_NAMES = Map.of(
+            EXPIRY_MANAGED, "managed", EXPIRY_CALCULATION_METHOD, "method",
+            EXPIRY_DAYS, "days", EXPIRY_POLICY_VERSION, "policyVersion");
     private static final int POSTGRES_MIN_YEAR = -4712;
     private static final int POSTGRES_MAX_YEAR = 294276;
 
@@ -53,6 +60,16 @@ public final class ReceiptExpiryRules {
     public static Map<?, ?> snapshot(InvTransactionDTO line) {
         Object value = line == null || line.getData() == null ? null : line.getData().get(KEY);
         return value instanceof Map<?, ?> map ? map : null;
+    }
+
+    public static String snapshotFieldName(Map<?, ?> policy, String itemFieldName) {
+        // Schema 1/2 dùng tên cũ; chỉ đổi cách đọc, không sửa snapshot đã đóng băng.
+        return Objects.equals(number(policy.get("schemaVersion")), (long) SNAPSHOT_SCHEMA_VERSION)
+                ? itemFieldName : LEGACY_FIELD_NAMES.getOrDefault(itemFieldName, itemFieldName);
+    }
+
+    public static Object snapshotValue(Map<?, ?> policy, String itemFieldName) {
+        return policy.get(snapshotFieldName(policy, itemFieldName));
     }
 
     public static void capture(InvTransactionDTO line, InvTransactionDTO stored, ItemDTO item, Instant transDate) {
@@ -126,10 +143,10 @@ public final class ReceiptExpiryRules {
         policy.put("schemaVersion", SNAPSHOT_SCHEMA_VERSION);
         policy.put("kind", ITEM_POLICY);
         policy.put("itemId", item.getId());
-        policy.put("policyVersion", effectiveVersion(item.getExpiryPolicyVersion()));
-        policy.put("managed", managed);
-        policy.put("method", managed ? method : null);
-        policy.put("days", managed ? days : null);
+        policy.put(EXPIRY_POLICY_VERSION, effectiveVersion(item.getExpiryPolicyVersion()));
+        policy.put(EXPIRY_MANAGED, managed);
+        policy.put(EXPIRY_CALCULATION_METHOD, managed ? method : null);
+        policy.put(EXPIRY_DAYS, managed ? days : null);
         policy.put("timezone", ExpiryDates.ZONE.getId());
         policy.put("transactionDate", transDate == null ? null : transDate.toString());
         policy.put("frozen", false);
@@ -157,14 +174,14 @@ public final class ReceiptExpiryRules {
                 throw snapshotInvalid(line);
             }
         }
-        if (!Boolean.TRUE.equals(policy.get("managed"))) {
+        if (!Boolean.TRUE.equals(snapshotValue(policy, EXPIRY_MANAGED))) {
             return;
         }
         if (line.getExpiredAt() == null && !allowIncomplete) {
             throw new BusinessException(ValidationCode.lot_master_expiry_required, line.getItemCode());
         }
 
-        Object storedMethod = policy.get("method");
+        Object storedMethod = snapshotValue(policy, EXPIRY_CALCULATION_METHOD);
         // Snapshot phải chứa mã chuẩn đã lưu; không sửa ngầm hoặc suy đoán mã lạ ở PENDING.
         if (!(storedMethod instanceof String method) || !ExpiryCalculationMethod.isSupported(method)) {
             throw snapshotInvalid(line);
@@ -172,7 +189,7 @@ public final class ReceiptExpiryRules {
         if (ExpiryCalculationMethod.MANUAL.equals(method)) {
             return;
         }
-        Long days = number(policy.get("days"));
+        Long days = number(snapshotValue(policy, EXPIRY_DAYS));
         Instant base = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method) ? line.getManufacturedAt() : transDate;
         // Sync thủ công chỉ nới thiếu ngày; đã nhập ngày thì vẫn phải đúng công thức.
         if (allowIncomplete && base == null && line.getExpiredAt() == null) {
@@ -222,12 +239,13 @@ public final class ReceiptExpiryRules {
         }
         // Đối chiếu cấu hình và phiên bản sau bước kiểm tra schema; không sửa snapshot.
         boolean managed = Boolean.TRUE.equals(item.getExpiryManaged());
-        if (Boolean.TRUE.equals(previous.get("managed")) != managed
-                || (managed && (!Objects.equals(previous.get("method"), item.getExpiryCalculationMethod())
-                        || !Objects.equals(number(previous.get("days")), number(item.getExpiryDays()))))) {
+        if (Boolean.TRUE.equals(snapshotValue(previous, EXPIRY_MANAGED)) != managed
+                || (managed && (!Objects.equals(snapshotValue(previous, EXPIRY_CALCULATION_METHOD),
+                        item.getExpiryCalculationMethod())
+                        || !Objects.equals(number(snapshotValue(previous, EXPIRY_DAYS)), number(item.getExpiryDays()))))) {
             return false;
         }
-        Long previousVersion = number(previous.get("policyVersion"));
+        Long previousVersion = number(snapshotValue(previous, EXPIRY_POLICY_VERSION));
         Long currentVersion = effectiveVersion(item.getExpiryPolicyVersion());
         return Objects.equals(previousVersion, currentVersion);
     }
@@ -251,9 +269,10 @@ public final class ReceiptExpiryRules {
             }
             throw new BusinessException(ValidationCode.lot_master_expiry_snapshot_missing, line.getItemCode());
         }
-        // Giữ tương thích schema 1 đã lưu; schema 2 phải chỉ rõ loại snapshot.
+        // Schema 3 thống nhất tên với Item; schema 1/2 tiếp tục đọc đúng định dạng lịch sử.
         Long schema = number(policy.get("schemaVersion"));
-        if ((!Objects.equals(schema, 1L) && !Objects.equals(schema, 2L))
+        boolean currentSchema = Objects.equals(schema, (long) SNAPSHOT_SCHEMA_VERSION);
+        if ((!Objects.equals(schema, 1L) && !Objects.equals(schema, 2L) && !currentSchema)
                 || line.getItemId() == null || line.getItemId() <= 0
                 || !Objects.equals(number(policy.get("itemId")), line.getItemId())
                 || !ExpiryDates.ZONE.getId().equals(policy.get("timezone"))
@@ -262,30 +281,37 @@ public final class ReceiptExpiryRules {
             throw snapshotInvalid(line);
         }
         boolean legacy = LEGACY_PRESERVED.equals(policy.get("kind"));
+        // Không nhận lẫn hai tên của cùng cấu hình, kể cả alias null hoặc có giá trị giống nhau.
+        for (Map.Entry<String, String> field : LEGACY_FIELD_NAMES.entrySet()) {
+            if ((legacy && (policy.containsKey(field.getKey()) || policy.containsKey(field.getValue())))
+                    || (!legacy && policy.containsKey(currentSchema ? field.getValue() : field.getKey()))) {
+                throw snapshotInvalid(line);
+            }
+        }
         // Phiếu cutover chỉ được giữ ngày cũ khi có đúng marker, không mang cấu hình Item giả.
         if (legacy) {
             if (!Objects.equals(schema, 2L) || !Boolean.TRUE.equals(policy.get("frozen"))
-                    || !CUTOVER_MIGRATION_ID.equals(policy.get("migrationId"))
-                    || policy.containsKey("managed") || policy.containsKey("method")
-                    || policy.containsKey("days") || policy.containsKey("policyVersion")) {
+                    || !CUTOVER_MIGRATION_ID.equals(policy.get("migrationId"))) {
                 throw snapshotInvalid(line);
             }
             return policy;
         }
-        if ((Objects.equals(schema, 2L) && (!ITEM_POLICY.equals(policy.get("kind"))
+        if (((Objects.equals(schema, 2L) || currentSchema) && (!ITEM_POLICY.equals(policy.get("kind"))
                         || !policy.containsKey("transactionDate")))
                 || (Objects.equals(schema, 1L) && policy.containsKey("kind"))) {
             throw snapshotInvalid(line);
         }
-        Long version = number(policy.get("policyVersion"));
-        Long days = number(policy.get("days"));
-        if (!(policy.get("managed") instanceof Boolean managed) || version == null || version <= 0
-                || (managed && (!(policy.get("method") instanceof String method)
+        Long version = number(snapshotValue(policy, EXPIRY_POLICY_VERSION));
+        Object storedDays = snapshotValue(policy, EXPIRY_DAYS);
+        Object storedMethod = snapshotValue(policy, EXPIRY_CALCULATION_METHOD);
+        Long days = number(storedDays);
+        if (!(snapshotValue(policy, EXPIRY_MANAGED) instanceof Boolean managed) || version == null || version <= 0
+                || (managed && (!(storedMethod instanceof String method)
                         || !ExpiryCalculationMethod.isSupported(method)
                         || (ExpiryCalculationMethod.isFormula(method)
                                 ? days == null || days <= 0 || days > Integer.MAX_VALUE
-                                : policy.get("days") != null)))
-                || (!managed && (policy.get("method") != null || policy.get("days") != null))) {
+                                : storedDays != null)))
+                || (!managed && (storedMethod != null || storedDays != null))) {
             throw snapshotInvalid(line);
         }
         Object transactionDate = policy.get("transactionDate");
