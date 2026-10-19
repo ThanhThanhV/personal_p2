@@ -91,7 +91,7 @@ class ReceiptExpiryServiceTest {
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(writer);
         service.validateDraft(context, header(), true, false);
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isEqualTo(2L);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion")).isEqualTo(2L);
     }
 
     @Test
@@ -111,7 +111,7 @@ class ReceiptExpiryServiceTest {
         ObjectMapper mapper = new ObjectMapper();
         line.setData(mapper.readValue(mapper.writeValueAsString(line.getData()), new TypeReference<>() {
         }));
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isInstanceOf(Integer.class);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion")).isInstanceOf(Integer.class);
         stub(line, item());
 
         service.validateDraft(context, header(), false, false);
@@ -142,7 +142,7 @@ class ReceiptExpiryServiceTest {
         stub(line, item());
         service.validateDraft(context, header(), false, freeze);
         assertThat(ReceiptExpiryPolicy.snapshot(line).get("kind")).isEqualTo(ReceiptExpiryPolicy.ITEM_POLICY);
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isEqualTo(1L);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion")).isEqualTo(1L);
         assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(freeze);
         assertThat(line.getExpiredAt()).isNotNull();
         verify(writer).updateExpirySnapshots(context, List.of(line));

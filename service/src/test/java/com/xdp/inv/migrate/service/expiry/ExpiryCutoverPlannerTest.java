@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -86,6 +87,37 @@ class ExpiryCutoverPlannerTest {
         assertThat(planner.restore(plan, new HistoryMatch(0, null)).action())
                 .isEqualTo(Action.BLOCK_INVALID_OR_AMBIGUOUS_SNAPSHOT);
         assertThat(planner.receipt(row(snapshot("7", "30", "2026-10-10T05:00:00Z"))).action()).isEqualTo(Action.KEEP);
+    }
+
+    @Test
+    void restoresCanonicalVersionWithoutAddingLegacyFieldsOrChangingMatchingPayload() {
+        String data = canonicalSnapshot("null", "30");
+        ReceiptPlan plan = planner.receipt(row(data));
+        assertThat(plan.action()).isEqualTo(Action.RESTORE_SNAPSHOT_VERSION);
+        assertThat(plan.matchPayload()).containsEntry("managed", true)
+                .containsEntry("method", "TRANSACTION_DATE").containsEntry("days", 30);
+
+        ReceiptPlan restored = planner.restore(plan, new HistoryMatch(1, 7L));
+        assertThat(restored.policy()).containsEntry("expiryPolicyVersion", 7L)
+                .containsEntry("expiryManaged", true).doesNotContainKeys("policyVersion", "managed", "method", "days");
+        assertThat(restored.payload().get("policy")).isEqualTo(Map.of("expiryPolicyVersion", 7L,
+                "versionMigrationId", ReceiptExpiryPolicy.CUTOVER_MIGRATION_ID));
+        assertThat(planner.receipt(row(canonicalSnapshot("7", "30"))).action()).isEqualTo(Action.KEEP);
+        assertThat(planner.restore(plan, new HistoryMatch(2, 7L)).action())
+                .isEqualTo(Action.BLOCK_INVALID_OR_AMBIGUOUS_SNAPSHOT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "2147483648", "\"30\"", "30.0", "null"})
+    void canonicalDaysStillUseStrictRuntimeValidation(String days) {
+        assertThat(planner.receipt(row(canonicalSnapshot("7", days))).action())
+                .isEqualTo(Action.BLOCK_INVALID_OR_AMBIGUOUS_SNAPSHOT);
+    }
+
+    private static String canonicalSnapshot(String version, String days) {
+        return snapshot(version, days, "2026-10-10T05:00:00Z").replace("\"schemaVersion\":2", "\"schemaVersion\":3")
+                .replace("\"policyVersion\"", "\"expiryPolicyVersion\"").replace("\"managed\"", "\"expiryManaged\"")
+                .replace("\"method\"", "\"expiryCalculationMethod\"").replace("\"days\"", "\"expiryDays\"");
     }
 
     @ParameterizedTest

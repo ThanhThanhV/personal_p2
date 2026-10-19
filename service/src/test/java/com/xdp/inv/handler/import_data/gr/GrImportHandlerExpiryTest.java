@@ -87,9 +87,9 @@ class GrImportHandlerExpiryTest {
                 ? LocalDate.of(2026, 11, 9) : LocalDate.of(2026, 10, 31);
         assertThat(fixture.line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(expectedDate));
         Map<?, ?> snapshot = ReceiptExpiryPolicy.snapshot(fixture.line);
-        assertThat(snapshot.get("managed")).isEqualTo(true);
-        assertThat(snapshot.get("method")).isEqualTo(method);
-        assertThat(snapshot.get("policyVersion")).isEqualTo(1L);
+        assertThat(snapshot.get("expiryManaged")).isEqualTo(true);
+        assertThat(snapshot.get("expiryCalculationMethod")).isEqualTo(method);
+        assertThat(snapshot.get("expiryPolicyVersion")).isEqualTo(1L);
         assertThat(snapshot.get("frozen")).isEqualTo(false);
         assertThat(fixture.item.getExpiryPolicyVersion()).isEqualTo(version);
         assertThat(fixture.line.getUseManualLot()).isEqualTo(manualLot);
@@ -154,7 +154,7 @@ class GrImportHandlerExpiryTest {
 
         assertThat(fixture.process().hasError()).isFalse();
         assertThat(fixture.line.getExpiredAt()).isNull();
-        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("managed")).isEqualTo(false);
+        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("expiryManaged")).isEqualTo(false);
         verifyNoInteractions(fixture.receiptRepo);
     }
 
@@ -199,7 +199,7 @@ class GrImportHandlerExpiryTest {
         assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 10, 31)));
         assertThat(line.getData()).containsEntry("custom", "keep")
                 .containsEntry("serialPolicy", Map.of("tracked", true));
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("method")).isEqualTo(ExpiryCalculationMethod.MANUAL);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryCalculationMethod")).isEqualTo(ExpiryCalculationMethod.MANUAL);
         assertThat(line.getSelectedLotCatalogId()).isEqualTo(manualLot ? 501L : null);
         verify(fixture.receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());
     }

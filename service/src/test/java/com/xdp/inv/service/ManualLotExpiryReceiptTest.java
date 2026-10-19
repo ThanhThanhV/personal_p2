@@ -133,7 +133,7 @@ class ManualLotExpiryReceiptTest {
         assertThat(catalog.getExpiredAt()).isEqualTo(expiry);
         assertThat(result.master().getExpiredDate()).isEqualTo(expiry);
         assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(true);
-        assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isEqualTo(3L);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion")).isEqualTo(3L);
         verify(receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());
     }
 

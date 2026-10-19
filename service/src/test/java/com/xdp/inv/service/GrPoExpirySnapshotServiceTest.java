@@ -7,8 +7,11 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,23 +26,27 @@ class GrPoExpirySnapshotServiceTest {
     private final RequestContext context = RequestContext.of(137L, "tester");
     private final Instant date = Instant.parse("2026-10-10T05:00:00Z");
 
-    @Test
-    void verifiesCurrentPolicyWithoutReadingHistory() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3})
+    void verifiesCurrentPolicyWithoutReadingHistory(int schema) {
         ItemDTO item = item(1L, false);
-        InvTransactionDTO line = line(item);
+        InvTransactionDTO line = line(item, schema);
         assertThat(service.verify(context, List.of(line), Map.of(10L, item), date)).containsExactly(100L);
         verifyNoInteractions(history);
     }
 
-    @Test
-    void pendingPoRetainsItsFrozenPolicyAfterItemChanges() {
-        InvTransactionDTO line = line(item(1L, false));
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3})
+    void pendingPoRetainsItsFrozenPolicyAfterItemChanges(int schema) {
+        InvTransactionDTO line = line(item(1L, false), schema);
+        Map<?, ?> original = new LinkedHashMap<>(ReceiptExpiryPolicy.snapshot(line));
         when(history.findPolicies(137L, Set.of(10L), Set.of(1L))).thenReturn(List.of(
                 ItemExpiryPolicyHistory.builder().companyId(137L).itemId(10L).policyVersion(1L)
                         .expiryManaged(false).build()));
         assertThat(service.verify(context, List.of(line), Map.of(10L, item(2L, true)), date)).containsExactly(100L);
         verify(history).findPolicies(137L, Set.of(10L), Set.of(1L));
         verifyNoMoreInteractions(history);
+        assertThat(ReceiptExpiryPolicy.snapshot(line)).isEqualTo(original);
     }
 
     @Test
@@ -61,9 +68,26 @@ class GrPoExpirySnapshotServiceTest {
     }
 
     private InvTransactionDTO line(ItemDTO item) {
+        return line(item, 3);
+    }
+
+    private InvTransactionDTO line(ItemDTO item, int schema) {
         InvTransactionDTO line = InvTransactionDTO.builder().id(100L).itemId(10L).itemCode("A").build();
         ReceiptExpiryPolicy.capture(line, null, item, date);
         ReceiptExpiryPolicy.freeze(line);
+        if (schema < 3) {
+            Map<String, Object> policy = new LinkedHashMap<>();
+            ReceiptExpiryPolicy.snapshot(line).forEach((key, value) -> policy.put(key.toString(), value));
+            policy.put("schemaVersion", schema);
+            policy.put("managed", policy.remove("expiryManaged"));
+            policy.put("method", policy.remove("expiryCalculationMethod"));
+            policy.put("days", policy.remove("expiryDays"));
+            policy.put("policyVersion", policy.remove("expiryPolicyVersion"));
+            if (schema == 1) {
+                policy.remove("kind");
+            }
+            line.getData().put(ReceiptExpiryPolicy.KEY, policy);
+        }
         return line;
     }
 

@@ -90,10 +90,10 @@ class GrPoSyncStatusTest {
             assertThat(line.getQuantity()).isEqualByComparingTo("2");
             // Item cũ đã migrate có baseline tắt HSD rõ ràng.
             Map<?, ?> policy = ReceiptExpiryPolicy.snapshot(line);
-            assertThat(policy.get("managed")).isEqualTo(false);
-            assertThat(policy.get("method")).isNull();
-            assertThat(policy.get("days")).isNull();
-            assertThat(policy.get("policyVersion")).isEqualTo(1L);
+            assertThat(policy.get("expiryManaged")).isEqualTo(false);
+            assertThat(policy.get("expiryCalculationMethod")).isNull();
+            assertThat(policy.get("expiryDays")).isNull();
+            assertThat(policy.get("expiryPolicyVersion")).isEqualTo(1L);
             assertThat(policy.get("frozen")).isEqualTo(auto);
             assertThat(line.getManufacturedAt()).isNull();
             assertThat(line.getExpiredAt()).isNull();
@@ -167,9 +167,9 @@ class GrPoSyncStatusTest {
         LocalDate expected = ExpiryCalculationMethod.TRANSACTION_DATE.equals(method)
                 ? LocalDate.of(2026, 11, 9) : LocalDate.of(2026, 10, 31);
         assertThat(receipt.getExpiredAt()).isEqualTo(ExpiryDates.boundary(expected));
-        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("managed")).isEqualTo(true);
-        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("method")).isEqualTo(method);
-        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("policyVersion")).isEqualTo(1L);
+        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("expiryManaged")).isEqualTo(true);
+        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("expiryCalculationMethod")).isEqualTo(method);
+        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("expiryPolicyVersion")).isEqualTo(1L);
         assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("frozen")).isEqualTo(auto);
         assertThat(handler.item.getExpiryPolicyVersion()).isEqualTo(version);
         assertThat(receipt.getData()).containsEntry("custom", "keep");
@@ -241,8 +241,8 @@ class GrPoSyncStatusTest {
         InvHeaderDTO header = expiryHeader(true, context.getRequestTime());
         handler.processSync(context, header, new JsonArray().add(expiryRow().put("data", source.getData())));
         assertThat(header.getTransactions()).singleElement().satisfies(line -> {
-            assertThat(ReceiptExpiryPolicy.snapshot(line).get("managed")).isEqualTo(false);
-            assertThat(ReceiptExpiryPolicy.snapshot(line).get("policyVersion")).isEqualTo(1L);
+            assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryManaged")).isEqualTo(false);
+            assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion")).isEqualTo(1L);
             assertThat(line.getData()).containsEntry("custom", "keep");
         });
         verify(handler.history).findPolicies(137L, Set.of(20L), Set.of(1L));

@@ -1,6 +1,6 @@
 spring:
   profiles:
-    active: ${PROFILE:beta}
+    active: ${PROFILE:dev}
 
 # Gradle đọc phần này trước khi biên dịch test; ứng dụng khởi động không tự chạy JUnit.
 # Không cấu hình hoặc enabled: false thì bỏ test. Bật ở đúng application profile được chọn.
