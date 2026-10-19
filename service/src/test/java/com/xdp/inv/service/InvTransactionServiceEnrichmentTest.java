@@ -4,8 +4,10 @@ import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
@@ -124,11 +126,13 @@ class InvTransactionServiceEnrichmentTest {
         InvTransactionService service = new InvTransactionService(
                 mock(WmsPutAwayProgressService.class),
                 mock(InvHeaderRepo.class),
-                mock(ReceiptExpiryService.class)
+                mock(ReceiptExpiryService.class),
+                mock(PoItemUsageClient.class)
         );
         ReflectionTestUtils.setField(service, "siteService", siteService);
         ReflectionTestUtils.setField(service, "warehouseService", warehouseService);
         ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);
+        ReflectionTestUtils.setField(service, "unitSharedService", mock(UnitSharedService.class));
         return service;
     }
 }

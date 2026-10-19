@@ -115,6 +115,8 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Loại vị trí kho (ZONE, RACK, ROW, BIN...)")
     String locationType;
 
+    String locationPath;
+
     @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
     Long lotId;
 
@@ -147,6 +149,9 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
 
+    @Schema(description = "Số lượng giao dịch PO")
+    BigDecimal poQuantity;
+
     @Builder.Default
     @Schema(description = "Số lượng đã được lập kế hoạch trong các tác vụ cất hàng còn hiệu lực")
     BigDecimal plannedPutAwayQuantity = BigDecimal.ZERO;
@@ -161,6 +166,9 @@ public class ItemTransactionResponseDTO {
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
+
+    @Schema(description = "Ten Đơn vị tính giao dịch")
+    String unitName;
 
     @Schema(description = "ID quy cách đóng gói")
     Long itemPackagingId;
@@ -246,6 +254,7 @@ public class ItemTransactionResponseDTO {
                 .locationId(source.getLocationId())
                 .locationCode(source.getLocationCode())
                 .locationType(source.getLocationType())
+                .locationPath(source.getLocationPath())
                 .lotId(source.getLotId())
                 .lotCode(source.getLotCode())
                 .useManualLot(Boolean.TRUE.equals(source.getUseManualLot()))
