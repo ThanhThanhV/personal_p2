@@ -45,7 +45,7 @@ import static org.mockito.Mockito.*;
 class GrPoSyncStatusTest {
     @BeforeAll
     static void configureSourceDateMapping() {
-        // Unit test không khởi tạo Spring; dùng đúng codec runtime để đọc expiryDate dạng YYYY-MM-DD.
+        // Unit test không khởi tạo Spring; dùng đúng codec runtime để đọc NSX/HSD dạng timestamp.
         new JsonObjectConfig().configureVertxCodec();
         // Worker full suite có thể đã cache DTO trước cấu hình, khác startup runtime.
         DatabindCodec.mapper().clearCaches();
@@ -156,7 +156,7 @@ class GrPoSyncStatusTest {
         InvHeaderDTO header = expiryHeader(auto, context.getRequestTime());
         JsonObject row = expiryRow().put("manufacturedAt", "2026-09-30T17:00:00Z");
         if (ExpiryCalculationMethod.MANUAL.equals(method)) {
-            row.put("expiryDate", "2026-10-31");
+            row.put("expiredAt", "2026-11-01T00:00:00+07:00");
         }
         row.put("data", Map.of("custom", "keep"));
 

@@ -13,7 +13,6 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.*;
 
 /**
@@ -21,7 +20,7 @@ import java.util.*;
  *
  * <p>Trong luồng nhập, manufacturedAt/expiredAt là ngày thực tế; snapshot cấu hình
  * nằm tại data.expiryPolicy kế thừa từ BaseTransactionDTO. Kho chỉ thay khóa HSD,
- * giữ các khóa metadata khác. expiryDate/refreshExpiryPolicy là input xử lý nháp.</p>
+ * giữ các khóa metadata khác. refreshExpiryPolicy là input xử lý nháp.</p>
  *
  * <p>GR-PO auto phải đủ ngày và kho tự gán catalog khi Item dùng lô thủ công.
  * GR-PO manual được nhận nháp thiếu ngày/catalog; lưu lại và gửi duyệt tại kho
@@ -43,14 +42,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     Instant manufacturedAt;
 
     @Schema(description = "Mốc hết hạn loại trừ: 00:00 ngày kế tiếp sau HSD theo Asia/Ho_Chi_Minh. "
-            + "Công thức do server tính, không sửa tay; MANUAL nên nhập expiryDate. "
+            + "Công thức do server tính, không sửa tay; MANUAL truyền trực tiếp mốc này, server giữ nguyên. "
             + "Có thể trống với hàng không quản lý HSD hoặc GR-PO thủ công vừa nhận nháp.",
             type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
     Instant expiredAt;
-
-    @Schema(description = "Ngày HSD nhập trực tiếp cho phương thức MANUAL. Backend đổi thành 00:00 ngày kế tiếp theo "
-            + "Asia/Ho_Chi_Minh.", type = "string", format = "date", example = "2026-10-31", nullable = true)
-    LocalDate expiryDate;
 
     @Schema(description = "Bật khi người dùng chủ động cập nhật cấu hình HSD của nháp. Thiếu cờ này, snapshot lệch "
             + "phiên bản bị chặn (7601).", defaultValue = "false", example = "false")

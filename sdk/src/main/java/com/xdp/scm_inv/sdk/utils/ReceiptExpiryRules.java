@@ -92,14 +92,7 @@ public final class ReceiptExpiryRules {
         boolean managed = item.getExpiryManaged();
         String method = item.getExpiryCalculationMethod();
         Integer days = item.getExpiryDays();
-        // Dùng hết ngày HSD theo giờ Việt Nam; expiredAt là đầu ngày kế tiếp, loại trừ mốc đó.
-        if (line.getExpiryDate() != null) {
-            try {
-                line.setExpiredAt(ExpiryDates.boundary(line.getExpiryDate()));
-            } catch (DateTimeException | ArithmeticException exception) {
-                throw invalid(line);
-            }
-        }
+        // MANUAL giữ nguyên mốc expiredAt nhận vào; công thức được tính từ ngày gốc bên dưới.
         if (managed && ExpiryCalculationMethod.isFormula(method)) {
             Instant base = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method) ? line.getManufacturedAt() : transDate;
             if (base == null && !allowIncomplete) {
@@ -142,7 +135,6 @@ public final class ReceiptExpiryRules {
         policy.put("frozen", false);
         data.put(KEY, policy);
         line.setData(data);
-        line.setExpiryDate(null);
     }
 
     public static void validateStored(InvTransactionDTO line, Instant transDate) {
