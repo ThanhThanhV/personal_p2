@@ -102,8 +102,10 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeaderService {
 
-    // Mã tạm cho header khi chạy thử validateV2 - bản ghi luôn bị rollback
-    static final String DRY_RUN_CODE_PREFIX = "DRYRUN-";
+    // Mã tạm cho header khi chạy thử validateV2 - bản ghi luôn bị rollback. inv_header.code chỉ dài
+    // 30 ký tự (InvHeader @Column length = 30) nên mã tạm = tiền tố + phần hex UUID cắt cho vừa
+    static final String DRY_RUN_CODE_PREFIX = "DRY";
+    static final int INV_HEADER_CODE_MAX_LENGTH = 30;
 
     @PersistenceContext
     EntityManager entityManager;
@@ -339,7 +341,8 @@ public class InvHeaderService {
         InvHeader header = InvHeader.of(context, dto);
         if (dryRun) {
             // Chạy thử: không tiêu số thứ tự sinh mã (SupportService), mã tạm duy nhất vì sẽ rollback
-            String dryRunCode = DRY_RUN_CODE_PREFIX + UUID.randomUUID();
+            String dryRunCode = DRY_RUN_CODE_PREFIX + UUID.randomUUID().toString().replace("-", "")
+                    .substring(0, INV_HEADER_CODE_MAX_LENGTH - DRY_RUN_CODE_PREFIX.length());
             header.setDocumentNo(dryRunCode);
             header.setCode(dryRunCode);
         } else {
