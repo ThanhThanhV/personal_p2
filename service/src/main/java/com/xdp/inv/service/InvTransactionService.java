@@ -448,6 +448,7 @@ public class InvTransactionService {
             return;
         }
         dto.setBaseQuantity(entity.getBaseQuantity());
+        dto.setPickingExecutionId(entity.getPickingExecutionId());
         if (ObjectUtils.isNotEmpty(entity.getBaseUnit())) {
             dto.setUnitBase(entity.getBaseUnit());
         }

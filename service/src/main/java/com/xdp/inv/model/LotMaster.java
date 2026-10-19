@@ -32,6 +32,22 @@ import java.util.Map;
 
 import static com.xdp.inv.utils.ValidateUtils.handleError;
 
+/**
+ * Số dư lô chính thức, lưu tại bảng {@code lot_master}.
+ *
+ * <p>Mô tả lô của hàng tại site/kho/bucket chính thức, kèm giá và hạn sử dụng.
+ * Khác {@link ItemLocation} là số dư hàng đã cất tại vị trí WMS; một lô có thể
+ * nằm ở nhiều vị trí vật lý mà vẫn chung lotId.</p>
+ *
+ * <p>Outbound luôn phải tìm lô hợp lệ theo phương pháp xuất, kể cả khi Item
+ * không bật quản lý lô nhập tay. REQ-GI có thể chọn đích danh hoặc AUTO; lập
+ * Picking mới chốt lô kế hoạch, execution giữ lô thực lấy và GI ghi
+ * {@link LotTransaction} theo lô đó. Picking không tự trừ số dư lô chính thức;
+ * Core posting GI/TRANSFER mới ghi biến động lô và lịch sử.</p>
+ *
+ * <p>OFFICIAL_STOCK là cách Picking dùng phần tồn lô chính thức chưa cất vào
+ * ItemLocation, không phải tạo lô giả hay bỏ qua kiểm tra lô/tồn.</p>
+ */
 @Entity
 @Data
 @SuperBuilder
@@ -119,27 +135,30 @@ public class LotMaster extends PersistableEntity<Long> {
     @Schema(description = "Thời điểm hết hạn", example = "2027-09-18T08:30:00Z", nullable = true)
     Instant expiredDate;
 
-    // ID Vi tri trong Kho
+    /** Vị trí bucket chính thức của lô, có thể khác điểm lấy vật lý sau Put-away. */
     @Schema(description = "Định danh vị trí kho", example = "1000000000801", nullable = true)
     Long locationId;
 
-    // Loai Vi tri trong Kho
+    // Loại Vị trí trong Kho
     @Schema(description = "Loại vị trí kho", example = "STORAGE", nullable = true)
     String locationType;
 
-    // Tong so hang nhap ve
+    /** Lượng tạo/nhập của lô; không dùng thay available để tính phần còn lại. */
     @Builder.Default
     @Column(precision = 38, scale = 6)
     @Schema(description = "Tổng số lượng nhập vào lô", example = "100.000000")
     BigDecimal quantity = BigDecimal.ZERO;
 
-    // So luong con lai
+    /**
+     * Số dư lô còn lại theo bộ tính lô, khác ItemWarehouse.available đã trừ giữ.
+     * Gợi ý Picking còn phải đối chiếu bucket, allocation và kế hoạch/execution mở.
+     */
     @Builder.Default
     @Column(precision = 38, scale = 6)
     @Schema(description = "Số lượng còn khả dụng", example = "80.000000")
     BigDecimal available = BigDecimal.ZERO;
 
-    // Hang giu cho
+    // Hàng giữ chỗ
     // @Builder.Default
     // BigDecimal allocated = 0D;
 

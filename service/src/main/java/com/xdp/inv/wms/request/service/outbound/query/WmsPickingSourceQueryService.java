@@ -21,7 +21,10 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +38,8 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class WmsPickingSourceQueryService {
+
+    private static final int SEARCH_BATCH_SIZE = 100;
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
     private final WmsRequestLineRepo requestLineRepo;
@@ -54,32 +59,72 @@ public class WmsPickingSourceQueryService {
                 ApplicationConstants.AllocationState.HOLD.name(),
                 ApplicationConstants.AllocationState.CONFIRMED.name()
         );
-        Page<WmsRequestHeader> page = requestHeaderRepo.searchAvailableForPicking(
-                context.getCompanyId(), criteria.getSafeKeyword(),
-                ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
-                ApplicationConstants.STATUS_APPROVED,
-                ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(),
-                ApplicationConstants.AllocationType.REQ_GI.getValue(),
-                activeAllocationStates, ApplicationConstants.EPSILON, pageable
-        );
-        Set<Long> headerIds = page.getContent().stream()
+        List<WmsRequestHeaderRefDTO> content = new ArrayList<>();
+        long totalElements = 0;
+        long offset = pageable.isPaged() ? pageable.getOffset() : 0;
+        Pageable candidatePage = PageRequest.of(0, SEARCH_BATCH_SIZE,
+                pageable.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
+
+        // Loc nguon hop le truoc khi chia trang; quet theo batch de dem dung total,
+        // khong nap toan bo request/ton vao bo nho hoac query theo tung phieu.
+        while (true) {
+            Slice<WmsRequestHeader> candidates = requestHeaderRepo.searchAvailableForPicking(
+                    context.getCompanyId(), criteria.getSafeKeyword(),
+                    ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                    ApplicationConstants.STATUS_APPROVED,
+                    ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(),
+                    ApplicationConstants.AllocationType.REQ_GI.getValue(),
+                    activeAllocationStates, ApplicationConstants.EPSILON, candidatePage
+            );
+            if (candidates.isEmpty()) {
+                break;
+            }
+
+            List<WmsRequestHeaderRefDTO> available = findAvailableSummaries(context, candidates.getContent());
+            for (WmsRequestHeaderRefDTO header : available) {
+                if (totalElements >= offset && (pageable.isUnpaged() || content.size() < pageable.getPageSize())) {
+                    content.add(header);
+                }
+                totalElements++;
+            }
+            if (!candidates.hasNext()) {
+                break;
+            }
+            candidatePage = candidatePage.next();
+        }
+        return new PageImpl<>(content, pageable, totalElements);
+    }
+
+    private List<WmsRequestHeaderRefDTO> findAvailableSummaries(
+            RequestContext context,
+            List<WmsRequestHeader> headers
+    ) {
+        Set<Long> headerIds = headers.stream()
                 .map(WmsRequestHeader::getId).collect(Collectors.toSet());
-        List<WmsRequestLine> lines = headerIds.isEmpty() ? List.of()
-                : requestLineRepo.findAllByCompanyIdAndHeaderIdIn(
-                        context.getCompanyId(), headerIds);
+        List<WmsRequestLine> lines = requestLineRepo.findAllByCompanyIdAndHeaderIdIn(
+                context.getCompanyId(), headerIds);
         Map<Long, List<WmsRequestLine>> linesByHeader = lines.stream()
                 .collect(Collectors.groupingBy(WmsRequestLine::getHeaderId));
         Map<Long, LineQuantity> quantityByLine = buildQuantityByLine(context, lines);
+        Map<Long, WmsRequestLineRefDTO> dtoByLine = buildReferenceLines(
+                requestLineRepo.findReferenceLinesByHeaderIds(context.getCompanyId(), headerIds), quantityByLine);
+        Map<Long, List<WmsRequestLineRefDTO>> referencesByHeader = linesByHeader.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey,
+                        entry -> selectRequestLines(entry.getValue(), dtoByLine)));
+        pickingAvailabilityService.applyLocationOptionsByRequest(context, referencesByHeader);
 
-        List<WmsRequestHeaderRefDTO> content = page.getContent().stream()
-                .map(header -> summarize(header,
+        List<WmsRequestHeaderRefDTO> result = new ArrayList<>();
+        for (WmsRequestHeader header : headers) {
+            // Dung cung mapper voi API /lines, khong hien header neu khong co dong chon duoc.
+            List<WmsPickingReferenceLineDTO> selectable = pickingReferenceMapper.expand(
+                    header, referencesByHeader.getOrDefault(header.getId(), List.of()));
+            if (!selectable.isEmpty()) {
+                result.add(summarize(header,
                         linesByHeader.getOrDefault(header.getId(), List.of()),
-                        quantityByLine))
-                .filter(dto -> dto.getRemainingToPlan() != null
-                        && dto.getRemainingToPlan() > ApplicationConstants.EPSILON.doubleValue())
-                .toList();
-        long totalElements = Math.max(0, page.getTotalElements() - (page.getContent().size() - content.size()));
-        return new PageImpl<>(content, pageable, totalElements);
+                        quantityByLine, selectable));
+            }
+        }
+        return result;
     }
 
     @Transactional(readOnly = true)
@@ -91,20 +136,34 @@ public class WmsPickingSourceQueryService {
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndHeaderId(
                 context.getCompanyId(), requestId);
         Map<Long, LineQuantity> quantityByLine = buildQuantityByLine(context, lines);
-        Map<Long, WmsRequestLineRefDTO> dtoByLine = requestLineRepo
-                .findReferenceLines(context.getCompanyId(), header.getId()).stream()
+        Map<Long, WmsRequestLineRefDTO> dtoByLine = buildReferenceLines(
+                requestLineRepo.findReferenceLines(context.getCompanyId(), header.getId()), quantityByLine);
+        List<WmsRequestLineRefDTO> result = selectRequestLines(lines, dtoByLine);
+        pickingAvailabilityService.applyLocationOptions(context, result);
+        return result;
+    }
+
+    private Map<Long, WmsRequestLineRefDTO> buildReferenceLines(
+            List<WmsRequestLineRefProjection> projections,
+            Map<Long, LineQuantity> quantityByLine
+    ) {
+        return projections.stream()
                 .map(line -> WmsRequestLineRefDTO.fromProjection(
                         line, available(line).doubleValue()))
+                .map(dto -> applyAvailability(dto, quantityByLine.getOrDefault(dto.getId(), LineQuantity.empty())))
                 .collect(Collectors.toMap(WmsRequestLineRefDTO::getId, Function.identity()));
+    }
 
-        List<WmsRequestLineRefDTO> result = lines.stream()
-                .map(line -> applyAvailability(dtoByLine.get(line.getId()),
-                        quantityByLine.getOrDefault(line.getId(), LineQuantity.empty())))
+    private List<WmsRequestLineRefDTO> selectRequestLines(
+            List<WmsRequestLine> lines,
+            Map<Long, WmsRequestLineRefDTO> dtoByLine
+    ) {
+        return lines.stream()
+                .sorted(Comparator.comparing(WmsRequestLine::getId))
+                .map(line -> dtoByLine.get(line.getId()))
                 .filter(Objects::nonNull)
                 .filter(dto -> dto.getRemainingToPlan() > ApplicationConstants.EPSILON.doubleValue())
                 .toList();
-        pickingAvailabilityService.applyLocationOptions(context, result);
-        return result;
     }
 
     @Transactional(readOnly = true)
@@ -188,20 +247,26 @@ public class WmsPickingSourceQueryService {
     }
 
     private WmsRequestHeaderRefDTO summarize(WmsRequestHeader header,
-            List<WmsRequestLine> lines, Map<Long, LineQuantity> quantities) {
+            List<WmsRequestLine> lines, Map<Long, LineQuantity> quantities,
+            List<WmsPickingReferenceLineDTO> selectable) {
         BigDecimal requested = BigDecimal.ZERO, planned = BigDecimal.ZERO;
         BigDecimal picked = BigDecimal.ZERO, remaining = BigDecimal.ZERO;
-        int availableLines = 0;
         for (WmsRequestLine line : lines) {
             LineQuantity quantity = quantities.getOrDefault(line.getId(), LineQuantity.empty());
             requested = requested.add(safe(line.getReqQuantity()));
             planned = planned.add(quantity.planned());
             picked = picked.add(quantity.picked());
             remaining = remaining.add(quantity.remainingToPlan());
-            if (quantity.remainingToPlan().compareTo(ApplicationConstants.EPSILON) > 0) availableLines++;
         }
-        return WmsRequestHeaderRefDTO.picking(header, availableLines, requested.doubleValue(),
+        int availableLines = (int) selectable.stream()
+                .map(WmsPickingReferenceLineDTO::getRequestLineId).distinct().count();
+        BigDecimal availableQuantity = selectable.stream()
+                .map(WmsPickingReferenceLineDTO::getSuggestedQuantity)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        WmsRequestHeaderRefDTO result = WmsRequestHeaderRefDTO.picking(header, availableLines, requested.doubleValue(),
                 planned.doubleValue(), picked.doubleValue(), remaining.doubleValue());
+        result.setAvailableQuantity(availableQuantity.doubleValue());
+        return result;
     }
 
     private WmsRequestLineRefDTO applyAvailability(WmsRequestLineRefDTO dto, LineQuantity quantity) {

@@ -22,13 +22,20 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Entity đại diện cho Chi tiết Dòng của Yêu cầu Kho WMS (Layer 3 - Request Planning Layer).
- */
-/**
- * Bảng chi tiết số lượng và chiều tồn của yêu cầu kho WMS.
+ * Dòng nhu cầu hàng hóa, lưu tại bảng {@code wms_request_line}.
  *
- * <p>Mỗi dòng xác định hàng hóa, site, kho, vị trí/lô hoạch định và theo dõi
- * số lượng yêu cầu so với số lượng đã nhập hoặc xuất thực tế.</p>
+ * <p>Một {@link WmsRequestHeader} có nhiều dòng. Một dòng có thể được thực hiện
+ * qua nhiều chứng từ, task, lô và lần giao hàng; số lượng đã lập kế hoạch/claim
+ * được theo dõi riêng tại {@link WmsRequestFulfillment}.</p>
+ *
+ * <p>Với REQ-GI, {@code lotId} có giá trị là yêu cầu đích danh; để trống thì hệ
+ * thống chọn lô theo phương pháp xuất khi lập Picking. Không ghi đè dòng AUTO
+ * bằng một lô tự chọn, vì một nhu cầu có thể được tách thành nhiều lô. Lô kế
+ * hoạch lưu ở task line, lô thực lấy lưu ở picking execution.</p>
+ *
+ * <p>Lưu dòng chỉ kiểm tra tồn; gửi duyệt mới giữ tồn. {@code executedQuantity}
+ * phản ánh lượng GR/GI/TRANSFER đã ghi nhận thực hiện theo lifecycle tương ứng,
+ * không phải lượng Picking đã quét và không phải lượng đang giữ.</p>
  */
 @Entity
 @Getter
@@ -50,9 +57,11 @@ public class WmsRequestLine extends PersistableEntity<Long> {
     @IdSnowflake
     Long id;
 
+    /** ID WmsRequestHeader trong cùng company; là liên kết đầu phiếu. */
     @Column(name = "header_id", nullable = false)
     Long headerId;
 
+    /** Mã đầu phiếu phục vụ tham chiếu; không thay thế headerId. */
     @Column(name = "header_code", length = 50)
     String headerCode;
 
@@ -61,13 +70,16 @@ public class WmsRequestLine extends PersistableEntity<Long> {
     @Column(length = 50)
     String itemType;
 
+    /** Tổng nhu cầu hiện tại, có thể được điều chỉnh qua amendment đã duyệt. */
     @Column(nullable = false)
     BigDecimal reqQuantity;
 
+    /** Lượng đã nhận/xuất/điều chuyển; không tăng chỉ vì lập hay duyệt Picking. */
     @Column(nullable = false)
     @Builder.Default
     BigDecimal executedQuantity = BigDecimal.ZERO;
 
+    /** Phần nhu cầu đã đóng/hủy; inbound dùng khi đóng phần chưa nhận. */
     @Column(nullable = false)
     @Builder.Default
     BigDecimal cancelledQuantity = BigDecimal.ZERO;
@@ -84,20 +96,25 @@ public class WmsRequestLine extends PersistableEntity<Long> {
 
     BigDecimal amount;
 
+    /** Site/kho nhận của REQ-GR, hoặc site/kho nguồn của REQ-GI/REQ-TRANSFER. */
     Long siteId;
 
     Long warehouseId;
 
+    /** Vị trí theo nhu cầu/bucket chính thức; không mặc định là vị trí thực lấy. */
     Long locationId;
 
+    /** Chiều đích của yêu cầu điều chuyển; không phải bucket nguồn đang giữ tồn. */
     Long toSiteId;
 
     Long toWarehouseId;
 
     Long toLocationId;
 
+    /** Lô chỉ định; REQ-GI null là tự chọn lô, không có nghĩa là xuất không lô. */
     Long lotId;
 
+    /** Loại/mã/ID dòng nghiệp vụ tạo nhu cầu, ví dụ dòng PO cho REQ-GR. */
     String refType;
 
     @Column(name = "ref_header_code", length = 50)
@@ -105,6 +122,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
 
     Long refId;
 
+    /** Liên kết lệnh sản xuất nếu nhu cầu phát sinh từ sản xuất. */
     @Column(name = "prd_ord_id")
     Long prdOrdId;
 
@@ -161,7 +179,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
     }
 
     /**
-     * Tạo dòng REQ-GI mới khi amendment được duyệt.
+     * Tạo dòng REQ-GI mới khi amendment được duyệt; service xử lý giữ tồn sau đó.
      */
     public static WmsRequestLine fromAmendment(
             RequestContext context,

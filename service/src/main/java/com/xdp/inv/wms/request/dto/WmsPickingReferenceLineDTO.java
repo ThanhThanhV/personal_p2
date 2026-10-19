@@ -12,7 +12,7 @@ import java.util.List;
 @Schema(description = "Dòng tham chiếu Picking đã được backend bung theo vị trí vật lý và lô")
 public class WmsPickingReferenceLineDTO {
 
-    @Schema(description = "Khóa duy nhất của dòng gợi ý, ghép từ requestLineId:fromLocationId:lotId", example = "70001:50001:40001")
+    @Schema(description = "Khóa duy nhất của dòng gợi ý: requestLineId:fromLocationId:lotId:stockSource", example = "70001:50001:40001:ITEM_LOCATION")
     String rowKey;
 
     @Schema(description = "ID phiếu yêu cầu xuất kho REQ-GI nguồn", example = "60001")
@@ -71,6 +71,8 @@ public class WmsPickingReferenceLineDTO {
 
     @Schema(description = "ID lô đang nằm tại vị trí nguồn", example = "40001")
     Long lotId;
+
+    String stockSource;
 
     @Schema(description = "Mã lô cần lấy", example = "LOT_001")
     String lotCode;

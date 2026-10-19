@@ -3,6 +3,7 @@ package com.xdp.inv.wms.operation.service.workflow;
 import com.xdp.inv.wms.operation.handler.workflow.WmsTaskWorkflowHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.inv.wms.validation.WmsDocumentCodeValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -26,6 +27,8 @@ public class WmsTaskWorkflowService {
     public WmsTask approve(RequestContext context, Long id) {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
+
+        WmsDocumentCodeValidator.validateStored(task.getCode());
 
         WmsTaskWorkflowHandler handler = getHandler(task);
         handler.onApprove(context, task);
@@ -69,6 +72,8 @@ public class WmsTaskWorkflowService {
     public WmsTask startTask(RequestContext context, Long id) {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
+
+        WmsDocumentCodeValidator.validateStored(task.getCode());
 
         if (!ApplicationConstants.STATUS_NEW.equals(task.getStatus())) {
             throw new BusinessException(

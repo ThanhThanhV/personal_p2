@@ -26,6 +26,21 @@ import java.util.stream.Stream;
 @Repository
 public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.siteId IN :siteIds
+              AND lot.warehouseId IN :warehouseIds
+              AND lot.itemId IN :itemIds
+            """)
+    Stream<LotMaster> streamPickingLots(
+            @Param("companyId") Long companyId,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds
+    );
+
     Optional<LotMaster> findByCompanyIdAndLotBindingId(Long companyId, Long lotBindingId);
 
     Optional<LotMaster> findByCompanyIdAndLotCatalogId(Long companyId, Long lotCatalogId);
