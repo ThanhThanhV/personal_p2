@@ -103,6 +103,25 @@ public class InvHeaderController {
         }
     }
 
+    @PostMapping("validate")
+    @Operation(summary = "Chạy thử tạo chứng từ kho V2 - không lưu",
+            description = "Cùng payload và bộ validate với POST /inv-header/create nhưng không sinh mã, không lưu "
+                    + "(rollback toàn bộ). Dùng cho hệ thống khác kiểm tra trước khi đẩy chứng từ, vd phiếu yêu cầu "
+                    + "nhập/xuất kho của mrp-service. Truyền item.showError=true để nhận lỗi theo checkId của từng dòng; "
+                    + "lỗi header trả về như create.")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> validateV2(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @Valid @RequestBody InvRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.validateV2(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Update existing invoice header")
     @ActionMapping(action = ApplicationPermission.UPDATE)
