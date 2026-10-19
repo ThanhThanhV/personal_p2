@@ -258,7 +258,7 @@ public class LotAssignmentPolicyService {
         if (line.getManufacturedAt() == null) {
             line.setManufacturedAt(manufacture);
         }
-        if (line.getExpiredAt() == null && line.getExpiryDate() == null) {
+        if (line.getExpiredAt() == null) {
             line.setExpiredAt(expiry);
         }
     }

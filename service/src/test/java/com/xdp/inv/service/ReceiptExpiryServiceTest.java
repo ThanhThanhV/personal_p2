@@ -227,7 +227,7 @@ class ReceiptExpiryServiceTest {
         ReceiptExpiryPolicy.capture(line, null, item, header.getTransDate(), true);
         line.setManufacturedAt(now.minusSeconds(86400));
         if (ExpiryCalculationMethod.MANUAL.equals(method)) {
-            line.setExpiryDate(LocalDate.of(2026, 11, 10));
+            line.setExpiredAt(ExpiryDates.boundary(LocalDate.of(2026, 11, 10)));
         }
         stub(line, item);
         ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
@@ -243,7 +243,8 @@ class ReceiptExpiryServiceTest {
         assertThat(line.getSelectedLotCatalogId()).isEqualTo(manualLot ? 50L : null);
         assertThat(line.getLotId()).isNull();
         assertThat(line.getLotCode()).isNull();
-        if (freeze || !ExpiryCalculationMethod.TRANSACTION_DATE.equals(method)) {
+        // MANUAL đã lưu đúng expiredAt; lưu đầu phiếu không ghi lại khi ngày/snapshot không đổi.
+        if (freeze || ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)) {
             verify(writer).updateExpirySnapshots(context, List.of(line));
         } else {
             verifyNoInteractions(writer);

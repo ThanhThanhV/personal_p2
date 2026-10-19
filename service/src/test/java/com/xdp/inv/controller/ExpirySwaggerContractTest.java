@@ -48,7 +48,7 @@ class ExpirySwaggerContractTest {
     }
 
     @Test
-    void receiptAndLotSchemasDistinguishManufactureExpiryAndDateInput() {
+    void receiptAndLotSchemasExposeManufactureAndExpiryTimestamps() {
         for (Class<?> type : List.of(InvTransactionDTO.class, ItemTransactionResponse.class,
                 ItemTransactionResponseDTO.class, LotMasterDTO.class)) {
             Schema<?> dto = schema(type);
@@ -59,10 +59,10 @@ class ExpirySwaggerContractTest {
             assertThat(property(dto, expiryField).getFormat()).isEqualTo("date-time");
         }
         Schema<?> receipt = schema(InvTransactionDTO.class);
-        assertThat(property(receipt, "expiryDate").getFormat()).isEqualTo("date");
+        assertThat(receipt.getProperties()).doesNotContainKey("expiryDate");
         // Swagger dùng Date nội bộ cho example; kiểm tra JSON được công bố cho client.
-        assertThat(Json.mapper().valueToTree(property(receipt, "expiryDate")).get("example").asText())
-                .isEqualTo("2026-10-31");
+        assertThat(Json.mapper().valueToTree(property(receipt, "expiredAt")).get("example").asText())
+                .isEqualTo("2026-10-31T17:00:00Z");
         assertThat(property(receipt, "refreshExpiryPolicy").getDescription()).contains("7601");
     }
 

@@ -144,7 +144,7 @@ class ReceiptExpiryPolicyTest {
                 item(ExpiryCalculationMethod.MANUFACTURE_DATE, 30), now))
                 .isInstanceOf(BusinessException.class);
         InvTransactionDTO override = line();
-        override.setExpiryDate(LocalDate.of(2026, 11, 15));
+        override.setExpiredAt(ExpiryDates.boundary(LocalDate.of(2026, 11, 15)));
         assertThatThrownBy(() -> ReceiptExpiryPolicy.capture(override, null,
                 item(ExpiryCalculationMethod.TRANSACTION_DATE, 30), now))
                 .isInstanceOf(BusinessException.class);
@@ -154,9 +154,9 @@ class ReceiptExpiryPolicyTest {
     }
 
     @Test
-    void clientPolicyIsIgnoredAndManualDateIsConvertedToExclusiveBoundary() {
+    void clientPolicyIsIgnoredAndManualExpiryTimestampIsPreserved() {
         InvTransactionDTO line = line();
-        line.setExpiryDate(LocalDate.of(2026, 10, 31));
+        line.setExpiredAt(ExpiryDates.boundary(LocalDate.of(2026, 10, 31)));
         line.setData(new LinkedHashMap<>(Map.of("expiryPolicy", Map.of("managed", false, "days", 999))));
         ReceiptExpiryPolicy.capture(line, null, item(ExpiryCalculationMethod.MANUAL, 0), now);
         assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 10, 31)));
@@ -342,7 +342,7 @@ class ReceiptExpiryPolicyTest {
         InvTransactionDTO line = line();
         line.setManufacturedAt(Instant.parse("2026-09-30T17:00:00Z"));
         if (ExpiryCalculationMethod.MANUAL.equals(method)) {
-            line.setExpiryDate(LocalDate.of(2026, 10, 31));
+            line.setExpiredAt(ExpiryDates.boundary(LocalDate.of(2026, 10, 31)));
         }
         ReceiptExpiryPolicy.capture(line, null, item, now);
         ReceiptExpiryPolicy.freeze(line);

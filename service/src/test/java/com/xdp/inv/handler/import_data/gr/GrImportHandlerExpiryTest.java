@@ -1,7 +1,9 @@
 package com.xdp.inv.handler.import_data.gr;
 
+import com.xdp.inv.config.JsonObjectConfig;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
@@ -73,7 +75,7 @@ class GrImportHandlerExpiryTest {
         fixture.item.setExpiryPolicyVersion(version);
         fixture.line.setManufacturedAt(MANUFACTURE_TIME);
         if (ExpiryCalculationMethod.MANUAL.equals(method)) {
-            fixture.line.setExpiryDate(LocalDate.of(2026, 10, 31));
+            fixture.line.setExpiredAt(ExpiryDates.boundary(LocalDate.of(2026, 10, 31)));
         }
         // Snapshot nguồn tự gửi không được dùng thay cấu hình Inventory.
         fixture.line.setData(Map.of(ReceiptExpiryPolicy.KEY, Map.of("managed", false, "days", 999)));
@@ -84,7 +86,6 @@ class GrImportHandlerExpiryTest {
         LocalDate expectedDate = ExpiryCalculationMethod.TRANSACTION_DATE.equals(method)
                 ? LocalDate.of(2026, 11, 9) : LocalDate.of(2026, 10, 31);
         assertThat(fixture.line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(expectedDate));
-        assertThat(fixture.line.getExpiryDate()).isNull();
         Map<?, ?> snapshot = ReceiptExpiryPolicy.snapshot(fixture.line);
         assertThat(snapshot.get("managed")).isEqualTo(true);
         assertThat(snapshot.get("method")).isEqualTo(method);
@@ -113,8 +114,8 @@ class GrImportHandlerExpiryTest {
         switch (scenario) {
             case MISSING_MANUFACTURE -> fixture.line.setManufacturedAt(null);
             case MISSING_MANUAL_EXPIRY -> { }
-            case WRONG_FORMULA -> fixture.line.setExpiryDate(LocalDate.of(2026, 11, 30));
-            case EXPIRED -> fixture.line.setExpiryDate(LocalDate.of(2026, 10, 9));
+            case WRONG_FORMULA -> fixture.line.setExpiredAt(ExpiryDates.boundary(LocalDate.of(2026, 11, 30)));
+            case EXPIRED -> fixture.line.setExpiredAt(ExpiryDates.boundary(LocalDate.of(2026, 10, 9)));
             case FUTURE_MANUFACTURE -> fixture.line.setManufacturedAt(Instant.parse("2026-10-11T03:00:00Z"));
             case USED_CATALOG_MISSING_DATES -> fixture.binding = LotBinding.builder().id(601L).companyId(137L)
                     .itemId(10L).siteId(20L).warehouseId(30L).bindingLevel("WAREHOUSE")
@@ -177,6 +178,32 @@ class GrImportHandlerExpiryTest {
         verify(fixture.receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void importedJsonKeepsManufactureExpiryAndMetadataThroughRealHandler(boolean manualLot) throws Exception {
+        ImportRequest request = new JsonObjectConfig().objectMapper().readValue("""
+                {"type":"GR","headers":[{"transCode":"IN001","transDate":"2026-10-10T10:00:00+07:00",
+                  "transactions":[{"checkId":9001,"itemId":10,"itemCode":"VT-A","siteId":20,"warehouseId":30,
+                    "selectedLotCatalogCode":"LOT-A","manufacturedAt":"2026-10-01T00:00:00+07:00",
+                    "expiredAt":"2026-11-01T00:00:00+07:00","expiryDate":"2026-12-31",
+                    "data":{"custom":"keep","serialPolicy":{"tracked":true}}}]}]}
+                """, ImportRequest.class);
+        InvHeaderDTO header = request.getHeaders().getFirst();
+        InvTransactionDTO line = header.getTransactions().getFirst();
+        Fixture fixture = new Fixture(ExpiryCalculationMethod.MANUAL, manualLot);
+
+        ImportErrors errors = fixture.process(header, line);
+
+        assertThat(errors.hasError()).isFalse();
+        assertThat(line.getManufacturedAt()).isEqualTo(MANUFACTURE_TIME);
+        assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 10, 31)));
+        assertThat(line.getData()).containsEntry("custom", "keep")
+                .containsEntry("serialPolicy", Map.of("tracked", true));
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("method")).isEqualTo(ExpiryCalculationMethod.MANUAL);
+        assertThat(line.getSelectedLotCatalogId()).isEqualTo(manualLot ? 501L : null);
+        verify(fixture.receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());
+    }
+
     private enum InvalidReceipt {
         MISSING_MANUFACTURE, MISSING_MANUAL_EXPIRY, WRONG_FORMULA, EXPIRED,
         FUTURE_MANUFACTURE, USED_CATALOG_MISSING_DATES, INACTIVE_BINDING, WRONG_SCOPE
@@ -214,9 +241,13 @@ class GrImportHandlerExpiryTest {
         }
 
         private ImportErrors process() {
+            return process(header, line);
+        }
+
+        private ImportErrors process(InvHeaderDTO receipt, InvTransactionDTO transaction) {
             ImportErrors errors = new ImportErrors();
-            handler.prepare(context, line, references);
-            handler.processBusinessTransaction(context, header, line, references, errors);
+            handler.prepare(context, transaction, references);
+            handler.processBusinessTransaction(context, receipt, transaction, references, errors);
             return errors;
         }
     }
