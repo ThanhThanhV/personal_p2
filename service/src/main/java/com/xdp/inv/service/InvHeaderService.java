@@ -373,6 +373,9 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
+        // Trả mã / số chứng từ vừa sinh để bên gọi (vd mrp-service) lưu tham chiếu chứng từ kho
+        dto.setCode(header.getCode());
+        dto.setDocumentNo(header.getDocumentNo());
         dto.setRequestSourceType(header.getRequestSourceType());
         dto.setRefType(header.getRefType());
         if (request.getItem() != null) {
