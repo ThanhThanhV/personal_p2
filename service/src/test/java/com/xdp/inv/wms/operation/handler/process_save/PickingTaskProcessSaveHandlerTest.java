@@ -15,29 +15,33 @@ import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
+import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.outbound.PickingLotTransactionService;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingStockService;
+import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
-import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
+import org.junit.jupiter.api.Test;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.Mock;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -49,27 +53,44 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PickingTaskProcessSaveHandlerTest {
 
-    @Mock private InvHeaderRepo invHeaderRepo;
-    @Mock private InvTransactionRepo invTransactionRepo;
-    @Mock private WmsRequestFulfillmentRepo fulfillmentRepo;
-    @Mock private WmsRequestHeaderRepo requestHeaderRepo;
-    @Mock private LotMasterRepo lotMasterRepo;
-    @Mock private ItemLocationRepo itemLocationRepo;
-    @Mock private WmsPickingExecutionRepo pickingExecutionRepo;
-    @Mock private WmsPickingExecutionCodeRepo executionCodeRepo;
-    @Mock private WmsConfigService configService;
-    @Mock private PickingLocationMovementService movementService;
-    @Mock private PickingLotTransactionService lotTransactionService;
-    @Mock private WarehouseLocationRepo warehouseLocationRepo;
-    @Mock private WarehouseRepo warehouseRepo;
-    @Mock private SiteRepo siteRepo;
+    @Mock
+    private InvHeaderRepo invHeaderRepo;
+    @Mock
+    private InvTransactionRepo invTransactionRepo;
+    @Mock
+    private WmsRequestFulfillmentRepo fulfillmentRepo;
+    @Mock
+    private WmsRequestHeaderRepo requestHeaderRepo;
+    @Mock
+    private LotMasterRepo lotMasterRepo;
+    @Mock
+    private ItemLocationRepo itemLocationRepo;
+    @Mock
+    private WmsPickingExecutionRepo pickingExecutionRepo;
+    @Mock
+    private WmsPickingExecutionCodeRepo executionCodeRepo;
+    @Mock
+    private WmsConfigService configService;
+    @Mock
+    private PickingLocationMovementService movementService;
+    @Mock
+    private PickingLotTransactionService lotTransactionService;
+    @Mock
+    private WarehouseLocationRepo warehouseLocationRepo;
+    @Mock
+    private WarehouseRepo warehouseRepo;
+    @Mock
+    private SiteRepo siteRepo;
 
+    @Mock
+    private WmsPickingStockService stockService;
     private PickingTaskProcessSaveHandler handler;
     private RequestContext context;
 
@@ -86,7 +107,7 @@ class PickingTaskProcessSaveHandlerTest {
                 executionCodeRepo,
                 configService,
                 movementService,
-                lotTransactionService
+                lotTransactionService, stockService
         );
         ReflectionTestUtils.setField(handler, "warehouseLocationRepo", warehouseLocationRepo);
         ReflectionTestUtils.setField(handler, "warehouseRepo", warehouseRepo);
@@ -126,11 +147,11 @@ class PickingTaskProcessSaveHandlerTest {
                 .build();
         Warehouse warehouse = Warehouse.builder().id(3L).siteId(2L).build();
         Site site = Site.builder().id(2L).isLocation(true).build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L).warehouseId(3L).code("LOC-01").isLeaf(true).build();
         LotMaster lot = LotMaster.builder()
                 .id(5L).code("LOT-01").itemId(1L).siteId(2L).warehouseId(3L)
-                .locationId(4L).available(new BigDecimal("5")).build();
+                .locationId(4L).status(ApplicationConstants.STATUS_ACTIVE).available(new BigDecimal("5")).build();
         ItemLocation stock = ItemLocation.builder()
                 .id(6L).companyId(1L).itemId(1L).siteId(2L).warehouseId(3L)
                 .locationId(4L).lotId(5L).onHand(new BigDecimal("5")).build();
@@ -473,6 +494,48 @@ class PickingTaskProcessSaveHandlerTest {
         );
     }
 
+    @Test
+    void officialConfirmedQuantityDoesNotConsumePhysicalSourceBalance() {
+        PickingValidationData data = directPicking(new BigDecimal("5"), new BigDecimal("5"), 1L, 3L);
+        data.lot().setAvailable(new BigDecimal("10"));
+        stubDirectPicking(data, false);
+        when(pickingExecutionRepo.streamAllByCompanyIdAndLotIdInAndStateIn(anyLong(), anyCollection(), anySet()))
+                .thenReturn(Stream.of(WmsPickingExecution.builder()
+                        .siteId(2L).warehouseId(3L).sourceLocationId(4L).itemId(1L).lotId(5L)
+                        .stockSource(PickingStockSource.OFFICIAL_STOCK).locationMode("CONFIRM_ONLY")
+                        .quantity(new BigDecimal("2")).issuedQuantity(BigDecimal.ZERO).build()));
+        assertDoesNotThrow(() -> handler.validate(context, data.task(), List.of(data.line()), List.of(data.execution())));
+    }
+
+    @Test
+    void officialExecutionRequiresScannedSourceLocation() {
+        PickingValidationData data = directPicking(BigDecimal.ONE, BigDecimal.ONE, 1L, 3L);
+        data.line().setStockSource(PickingStockSource.OFFICIAL_STOCK);
+        data.execution().setActualLocationCode(null);
+
+        BusinessException error = assertThrows(BusinessException.class, () -> handler.validateLineCustom(
+                context, data.task(), data.line(), data.execution(), Map.of()));
+
+        assertEquals(ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id.getCode(),
+                error.getCode());
+        verifyNoInteractions(movementService, pickingExecutionRepo, lotTransactionService);
+    }
+
+    @Test
+    void executionAggregatesSamePhysicalKeyLikePlanningDoes() {
+        PickingValidationData data = directPicking(new BigDecimal("5"), new BigDecimal("5"), 1L, 3L);
+        stubDirectPicking(data, false);
+        when(itemLocationRepo.streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                anyLong(), anySet(), anySet(), anySet(), anySet())).thenReturn(Stream.of(
+                        ItemLocation.builder()
+                                .siteId(2L).warehouseId(3L).locationId(4L).itemId(1L).lotId(5L)
+                                .onHand(new BigDecimal("2")).build(),
+                        ItemLocation.builder()
+                                .siteId(2L).warehouseId(3L).locationId(4L).itemId(1L).lotId(5L)
+                                .onHand(new BigDecimal("3")).build()));
+        assertDoesNotThrow(() -> handler.validate(context, data.task(), List.of(data.line()), List.of(data.execution())));
+    }
+
     private PickingValidationData directPicking(
             BigDecimal executionQuantity,
             BigDecimal transactionQuantity,
@@ -515,7 +578,7 @@ class PickingTaskProcessSaveHandlerTest {
                 .id(2L)
                 .isLocation(true)
                 .build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L)
                 .warehouseId(locationWarehouseId)
                 .code("LOC-01")
@@ -528,7 +591,7 @@ class PickingTaskProcessSaveHandlerTest {
                 .siteId(2L)
                 .warehouseId(3L)
                 .locationId(4L)
-                .available(new BigDecimal("5"))
+                .status(ApplicationConstants.STATUS_ACTIVE).available(new BigDecimal("5"))
                 .build();
         ItemLocation stock = ItemLocation.builder()
                 .id(6L)

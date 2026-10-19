@@ -1,11 +1,10 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
-import com.xdp.inv.wms.operation.service.outbound.WmsPickingAvailabilityService;
-
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
@@ -17,10 +16,10 @@ import com.xdp.inv.wms.request.dto.WmsRequestLineRefDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
+import org.junit.jupiter.api.Test;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.Mock;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -50,16 +49,15 @@ class WmsPickingAvailabilityServiceTest {
     @Mock
     private WmsPickingExecutionRepo pickingExecutionRepo;
 
+    @Mock
+    private ItemRepo itemRepo;
+
     private WmsPickingAvailabilityService service;
 
     @BeforeEach
     void setUp() {
-        service = new WmsPickingAvailabilityService(
-                itemLocationRepo,
-                warehouseLocationRepo,
-                lotMasterRepo,
-                taskLineRepo,
-                pickingExecutionRepo
+        service = new WmsPickingAvailabilityService(new WmsPickingStockService(
+                itemLocationRepo, lotMasterRepo, warehouseLocationRepo, itemRepo, taskLineRepo, pickingExecutionRepo)
         );
     }
 
@@ -133,17 +131,15 @@ class WmsPickingAvailabilityServiceTest {
                 )
         )).thenReturn(Stream.of(picked));
 
-        when(warehouseLocationRepo.findByCompanyIdAndIdIn(
-                1L,
-                Set.of(101L, 102L)
-        )).thenReturn(Stream.of(
+        when(warehouseLocationRepo.findByCompanyIdAndIdIn(eq(1L), any())).thenReturn(Stream.of(
                 location(101L, "A", "Kệ A"),
                 location(102L, "B", "Kệ B")
         ));
-        when(lotMasterRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(40L)))
+        when(lotMasterRepo.streamPickingLots(eq(1L), any(), any(), any()))
                 .thenReturn(Stream.of(LotMaster.builder()
                         .id(40L)
-                        .code("LOT-001")
+                        .code("LOT-001").itemId(30L).siteId(10L).warehouseId(20L).locationId(999L)
+                        .status(ApplicationConstants.STATUS_ACTIVE).available(new BigDecimal("80"))
                         .build()));
 
         service.applyLocationOptions(context, List.of(line, secondLine));
@@ -217,10 +213,11 @@ class WmsPickingAvailabilityServiceTest {
         )).thenReturn(Stream.empty());
         when(warehouseLocationRepo.findByCompanyIdAndIdIn(1L, Set.of(101L)))
                 .thenReturn(Stream.of(location(101L, "A", "Ká»‡ A")));
-        when(lotMasterRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(40L)))
+        when(lotMasterRepo.streamPickingLots(eq(1L), any(), any(), any()))
                 .thenReturn(Stream.of(LotMaster.builder()
                         .id(40L)
-                        .code("LOT-001")
+                        .code("LOT-001").itemId(30L).siteId(10L).warehouseId(20L)
+                        .status(ApplicationConstants.STATUS_ACTIVE).available(new BigDecimal("50"))
                         .build()));
 
         service.applyLocationOptions(context, List.of(line));
@@ -251,9 +248,9 @@ class WmsPickingAvailabilityServiceTest {
     }
 
     private WarehouseLocation location(Long id, String code, String name) {
-        return WarehouseLocation.builder()
+        return WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(id)
-                .code(code)
+                .warehouseId(20L).isLeaf(true).code(code)
                 .name(name)
                 .build();
     }

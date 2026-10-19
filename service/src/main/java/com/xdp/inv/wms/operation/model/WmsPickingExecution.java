@@ -14,11 +14,27 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Sổ ghi nhận từng lần quét/xác nhận lấy hàng.
+ * Sổ từng lần thực lấy, lưu tại bảng {@code wms_picking_execution}.
  *
- * <p>Bảng lưu delta thực lấy theo task line, lot và vị trí; idempotencyKey ngăn
- * một lần quét PDA bị ghi nhận hai lần. Dữ liệu này là nguồn dựng lại
- * LotTransaction và thực hiện dispatch/put-back tồn vị trí.</p>
+ * <p>Mỗi row là một delta đã quét/xác nhận, không phải tổng của task line.
+ * Service kiểm tra lô, vị trí, số lượng và idempotency trước khi ghi. Duyệt
+ * Picking Web đầy đủ kế hoạch cũng đi qua pipeline execute này.</p>
+ *
+ * <p>Lượt lấy từ REQ-GI xuất hiện trước GI: request/allocation có giá trị,
+ * invHeaderId/invTransactionId để trống. Nhiều GI có thể sử dụng từng phần
+ * execution qua {@link WmsPickingIssueLink}; không gán một GI duy nhất vào row
+ * này để thay thế liên kết nhiều phần. Lượng GI đang claim phải tính từ link
+ * còn hiệu lực, không chỉ lấy quantity trừ issuedQuantity.</p>
+ *
+ * <p>Tồn chính thức chưa giảm khi lấy hàng. ITEM_LOCATION + CONFIRM_ONLY chỉ
+ * ghi ledger, đến GI mới trừ vị trí nguồn; MOVE_TO_STAGING giảm nguồn và tăng
+ * staging lúc lấy. OFFICIAL_STOCK không trừ vị trí nguồn giả: CONFIRM_ONLY chỉ
+ * ghi ledger, MOVE_TO_STAGING chỉ tăng staging. GI dispatch trừ nguồn/staging
+ * tương ứng, đồng thời Core ghi sổ tồn chính thức.</p>
+ *
+ * <p>Lô, nguồn và vị trí ở đây là dấu vết thực lấy để GI tạo LotTransaction,
+ * dispatch và hoàn hàng đúng chỗ. State/issuedQuantity được cập nhật theo
+ * lifecycle; hủy giữ row để truy vết thay vì xóa dấu vết quét.</p>
  */
 @Entity
 @Getter
@@ -40,6 +56,7 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    /** Task và dòng kế hoạch trong cùng companyId; một dòng có nhiều execution. */
     @Column(nullable = false)
     Long taskId;
 
@@ -47,29 +64,32 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     Long taskLineId;
 
     /**
-     * Nullable khi Picking được thực hiện trực tiếp từ REQ-GI trước khi phiếu GI tồn tại.
+     * GI nguồn với nhánh lấy từ GI; null với nhánh REQ-GI, dùng issue link để nối GI.
      */
     Long invHeaderId;
 
     /**
-     * Nullable khi Picking được thực hiện trực tiếp từ REQ-GI trước khi dòng GI tồn tại.
+     * Dòng GI nguồn của nhánh lấy từ GI; null với execution được lấy từ REQ-GI.
      */
     Long invTransactionId;
 
     /**
-     * Yêu cầu và allocation nguồn tồn tại trước GI trong outbound flow chuẩn.
+     * Đầu yêu cầu nguồn khi lấy từ REQ-GI, tồn tại trước GI.
      */
     Long requestHeaderId;
 
+    /** Dòng WmsRequestLine của REQ-GI; không phải ID dòng GI. */
     Long requestLineId;
 
+    /** Allocation REQ-GI cha, nơi giữ phần tồn chính thức được lấy. */
     Long requestAllocationId;
 
     /**
-     * Bucket tồn chính thức được giữ; tách khỏi sourceLocationId vật lý.
+     * ID ItemWarehouse của bucket chính thức sẽ được GI tiêu thụ phần giữ.
      */
     Long inventoryStockId;
 
+    /** Vị trí của bucket chính thức, không thay bằng sourceLocationId vật lý. */
     Long inventoryLocationId;
 
     @Column(nullable = false)
@@ -81,20 +101,30 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long warehouseId;
 
+    /** LotMaster thực lấy đã được kiểm tra; bắt buộc cả khi Item không quản lý lô. */
     @Column(nullable = false)
     Long lotId;
 
-    @Column(nullable = false)
+    /**
+     * Snapshot {@link PickingStockSource}: ITEM_LOCATION hoặc OFFICIAL_STOCK.
+     * Null legacy là ITEM_LOCATION; không suy đoán lại từ tồn lúc xuất/hoàn.
+     */
+    @Column(length = 30)
+    String stockSource;
+
+    /** Điểm lấy đã xác nhận; OFFICIAL_STOCK không bắt buộc có row tồn vị trí này. */
     Long sourceLocationId;
 
     /**
-     * Chỉ bắt buộc với MOVE_TO_STAGING; CONFIRM_ONLY không có vị trí đích.
+     * Vị trí staging: bắt buộc khi MOVE_TO_STAGING; CONFIRM_ONLY để null.
      */
     Long targetLocationId;
 
+    /** Lượng dương của riêng lần lấy này, không đổi thành tổng đã lấy. */
     @Column(nullable = false, precision = 38, scale = 12)
     BigDecimal quantity;
 
+    /** Lượng được lifecycle GI ghi nhận xuất; không thay tổng claim từ issue link. */
     @Column(nullable = false, precision = 38, scale = 12)
     @Builder.Default
     BigDecimal issuedQuantity = BigDecimal.ZERO;
@@ -102,21 +132,27 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20)
     String unit;
 
+    /** Snapshot CONFIRM_ONLY/MOVE_TO_STAGING, giữ đúng cách dispatch/hoàn hàng. */
     @Column(nullable = false, length = 30)
     String locationMode;
 
+    /** Khóa lần xác nhận để service nhận diện retry, không phải mã task/mã lô. */
     @Column(nullable = false, length = 100)
     String idempotencyKey;
 
+    /** Snapshot mã serial, mỗi mã một dòng; row tra cứu nằm ở execution_code. */
     @Column(columnDefinition = "TEXT")
     String serialNumbers;
 
+    /** Snapshot mã pallet/thùng/kiện, mỗi mã một dòng; có thể để trống. */
     @Column(columnDefinition = "TEXT")
     String handlingUnitCodes;
 
+    /** PICKED, PARTIALLY_ISSUED, ISSUED hoặc CANCELLED; tách khỏi workflow task. */
     @Column(nullable = false, length = 20)
     String state;
 
+    /** Ghi delta cho nhánh Picking tham chiếu dòng GI đã tồn tại. */
     public static WmsPickingExecution picked(
             RequestContext context,
             WmsTask task,
@@ -142,6 +178,7 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
                 .siteId(line.getSiteId())
                 .warehouseId(line.getWarehouseId())
                 .lotId(lotId)
+                .stockSource(line.getStockSource())
                 .sourceLocationId(sourceLocationId)
                 .targetLocationId(targetLocationId)
                 .quantity(quantity)
@@ -161,9 +198,8 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     }
 
     /**
-     * Ghi execution lấy hàng từ REQ-GI trước khi tồn tại phiếu GI.
-     * inventoryStockId/inventoryLocationId là nguồn tồn chính thức; sourceLocationId
-     * là vị trí vật lý và hai khái niệm này tuyệt đối không được gán lẫn nhau.
+     * Ghi delta từ REQ-GI trước GI. Giữ riêng bucket tồn chính thức và vị trí
+     * thực lấy; các GI sau này nối qua WmsPickingIssueLink.
      */
     public static WmsPickingExecution pickedFromRequest(
             RequestContext context,
@@ -192,6 +228,7 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
                 .siteId(line.getSiteId())
                 .warehouseId(line.getWarehouseId())
                 .lotId(lotId)
+                .stockSource(line.getStockSource())
                 .sourceLocationId(sourceLocationId)
                 .targetLocationId(targetLocationId)
                 .quantity(quantity)

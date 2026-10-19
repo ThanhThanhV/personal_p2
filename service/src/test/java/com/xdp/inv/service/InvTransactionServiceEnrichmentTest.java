@@ -1,10 +1,15 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import org.junit.jupiter.api.Test;
@@ -13,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -22,6 +28,29 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class InvTransactionServiceEnrichmentTest {
+
+    @Test
+    void returnsPersistedPickingExecutionInGiDetailUsingExistingSnapshotBatch() {
+        InvTransactionService service = service(
+                mock(SiteService.class), mock(WarehouseService.class), mock(WarehouseLocationService.class));
+        InvTransactionRepo repository = mock(InvTransactionRepo.class);
+        ReflectionTestUtils.setField(service, "invTransactionRepo", repository);
+        RequestContext context = RequestContext.of(137L, "tester");
+        InvTransaction entity = InvTransaction.builder().id(101L)
+                .pickingExecutionId(30L)
+                .data(Map.of("serialPolicy", Map.of("required", true)))
+                .build();
+        when(repository.findAllByCompanyIdAndIdIn(137L, Set.of(101L))).thenReturn(List.of(entity));
+        when(repository.getInvTransactionDTOsBy(137L, Set.of(101L), Set.of(-1L)))
+                .thenReturn(Stream.of(InvTransactionDTO.builder().id(101L).build()));
+
+        Map<Long, InvTransactionDTO> result = service.getMapDTOByIds(context, Set.of(101L), Set.of());
+
+        assertThat(result.get(101L).getPickingExecutionId()).isEqualTo(30L);
+        verify(repository).findAllByCompanyIdAndIdIn(137L, Set.of(101L));
+        verify(repository).getInvTransactionDTOsBy(137L, Set.of(101L), Set.of(-1L));
+        verifyNoMoreInteractions(repository);
+    }
 
     @Test
     void resolvesSourceAndDestinationNamesWithOneBatchCallPerReferenceType() {
@@ -97,11 +126,13 @@ class InvTransactionServiceEnrichmentTest {
         InvTransactionService service = new InvTransactionService(
                 mock(WmsPutAwayProgressService.class),
                 mock(InvHeaderRepo.class),
-                mock(ReceiptExpiryService.class)
+                mock(ReceiptExpiryService.class),
+                mock(PoItemUsageClient.class)
         );
         ReflectionTestUtils.setField(service, "siteService", siteService);
         ReflectionTestUtils.setField(service, "warehouseService", warehouseService);
         ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);
+        ReflectionTestUtils.setField(service, "unitSharedService", mock(UnitSharedService.class));
         return service;
     }
 }

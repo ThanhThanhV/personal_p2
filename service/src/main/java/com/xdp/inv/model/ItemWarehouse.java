@@ -13,6 +13,21 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 
+/**
+ * Số dư tồn chính thức theo bucket, lưu tại bảng {@code item_warehouse}.
+ *
+ * <p>Bucket theo company/hàng/site/kho/vị trí và loại vị trí; tồn theo lô nằm
+ * tại {@link LotMaster}, tồn vật lý đã cất nằm tại {@link ItemLocation}.
+ * Vị trí của bucket chính thức có thể khác vị trí WMS thực lấy sau Put-away.</p>
+ *
+ * <p>Gửi duyệt REQ-GI/REQ-TRANSFER tạo {@link ItemWarehouseAllocation}, tăng
+ * phần giữ và giảm available, chưa giảm onHand. GI/TRANSFER claim chuyển quyền
+ * giữ từ request, không cộng giữ lần hai. GR/GI/TRANSFER ghi sổ mới làm thay
+ * đổi tồn chính thức; Picking/Put-away không tự ghi sổ bucket này.</p>
+ *
+ * <p>available = onHand - allocated; các thành phần allocatedSo/Gi/Transfer
+ * phải được xử lý đồng bộ theo bộ tính tồn hiện hữu, cùng tenant và transaction.</p>
+ */
 @Entity
 @Setter
 @Getter
@@ -48,44 +63,45 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long warehouseId;
 
+    /** Vị trí bucket chính thức, được snapshot vào inventoryLocationId của Picking. */
     Long locationId;
 
     String locationType;
 
     String unit;
 
-    // Ton kho thuc te = onHand - allocated
+    /** Tồn khả dụng chính thức = onHand - allocated, khác số dư vật lý WMS. */
     @Column(precision = 38, scale = 6)
     BigDecimal available;
 
-    // So luong hang thuc te
+    /** Tồn đã ghi sổ; gửi duyệt/lấy hàng không tự giảm đại lượng này. */
     @Column(precision = 38, scale = 6)
     BigDecimal onHand;
 
-    // So luong giu
+    /** Tổng phần giữ tồn chính thức, được đồng bộ cùng các thành phần giữ. */
     @Column(precision = 38, scale = 6)
     BigDecimal allocated;
 
-    // So luong giu cua Don ban hang
+    /** Thành phần giữ cho đơn bán hàng. */
     @Builder.Default
     @Column(precision = 38, scale = 6)
     BigDecimal allocatedSo = BigDecimal.ZERO;
 
-    // So luong giu cua Xuat kho
+    /** Thành phần giữ cho yêu cầu xuất/GI; claim request không giữ trùng hai lần. */
     @Builder.Default
     @Column(precision = 38, scale = 6)
     BigDecimal allocatedGi = BigDecimal.ZERO;
 
-    // So luong giu cua Dieu chuyen kho
+    /** Thành phần giữ nguồn cho yêu cầu/chứng từ điều chuyển. */
     @Builder.Default
     BigDecimal allocatedTransfer = BigDecimal.ZERO;
 
-    // So luong PO con lai
+    // Số lượng PO còn lại
     @Builder.Default
     @Column(precision = 38, scale = 6)
     BigDecimal quantityPo = BigDecimal.ZERO;
 
-    // So luong PP con lai
+    // Số lượng PP còn lại
     @Builder.Default
     @Column(precision = 38, scale = 6)
     BigDecimal quantityPp = BigDecimal.ZERO;

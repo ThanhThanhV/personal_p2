@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.request.handler.process_save;
 
+import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ItemService;
@@ -420,7 +421,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
         }
 
         if (!lotIds.isEmpty()) {
-            try (Stream<com.xdp.inv.model.LotMaster> lots = lotMasterRepo
+            try (Stream<LotMaster> lots = lotMasterRepo
                     .streamAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
                 lots.forEach(lot -> {
                     reference.getLotMap().put(lot.getId(), lot);
@@ -442,7 +443,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!lotCodes.isEmpty()) {
-            try (Stream<com.xdp.inv.model.LotMaster> lots = lotMasterRepo
+            try (Stream<LotMaster> lots = lotMasterRepo
                     .findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
                 lots.forEach(lot -> {
                     reference.getLotMap().put(lot.getId(), lot);

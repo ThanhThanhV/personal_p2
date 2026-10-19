@@ -101,7 +101,7 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     @Schema(description = "ID đối tượng tham chiếu. Với refType=AUDIT: ID dòng inv_audit_detail, không phải ID đầu phiếu kiểm kê.")
     Long refId;
 
-    @Schema(description = "ID execution Picking được chọn khi GI tham chiếu kết quả lấy hàng")
+    @Schema(description = "ID lượt lấy hàng của dòng GI; backend kiểm tra và lưu từ dòng tham chiếu, null khi không qua Picking")
     Long pickingExecutionId;
 
     @Schema(description = "Loại đối tượng tham chiếu (SOURCE/TARGET...). Với điều chỉnh kiểm kê type=AUDIT, từng dòng phải truyền AUDIT cùng refHeaderCode và refId.")

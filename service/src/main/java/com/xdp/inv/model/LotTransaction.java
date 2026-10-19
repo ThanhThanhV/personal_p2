@@ -21,6 +21,21 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 
+/**
+ * Chi tiết giao dịch theo lô, lưu tại bảng {@code lot_transaction}.
+ *
+ * <p>{@link LotMaster} giữ số dư hiện tại; bảng này giữ lô, lượng và giá của
+ * chứng từ để Core ghi sổ và truy vết. Row có thể tồn tại trước posting, nên
+ * không xem việc có LotTransaction là bằng chứng tồn đã được tăng/giảm.</p>
+ *
+ * <p>GI từ Picking phải giữ đúng lô thực lấy, liên kết về dòng GI và bucket
+ * chính thức. Dấu vết vị trí vật lý và nguồn Picking vẫn ở execution; không
+ * chọn lại lô khác khi posting hay dùng task line thay chi tiết giao dịch lô.</p>
+ *
+ * <p>TRANSFER V2 lưu cặp nguồn/đích với refCode chung và refType phân biệt hai
+ * vế. Task tham chiếu ID vế nguồn, transfer execution giữ ID cả hai vế. Service
+ * phải giữ cân bằng lượng và cùng companyId, không suy cặp chỉ theo hàng/lô.</p>
+ */
 @Entity
 @Data
 @SuperBuilder
@@ -50,9 +65,11 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Schema(description = "Định danh chứng từ kho", example = "1000000000101")
     Long invHeaderId;
 
+    /** Dòng InvTransaction nếu nghiệp vụ có dòng cha; TRANSFER V2 liên kết theo cặp lô. */
     @Schema(description = "Định danh dòng giao dịch kho", example = "1000000000201")
     Long invTransactionId;
 
+    /** LotMaster của vế giao dịch; với GI từ Picking phải trùng lô execution. */
     @Schema(description = "Định danh lô", example = "1000000000301")
     Long lotId;
 
@@ -68,10 +85,11 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Schema(description = "Định danh kho", example = "1000000000601", requiredMode = Schema.RequiredMode.REQUIRED)
     Long warehouseId;
 
+    /** Vị trí của giao dịch chính thức, không mặc định là vị trí staging WMS. */
     @Schema(description = "Định danh vị trí kho", example = "1000000000701", nullable = true)
     Long locationId;
 
-    // Loai cua Vi tri trong Kho
+    // Loại của Vị trí trong Kho
     @Schema(description = "Loại vị trí kho", example = "STORAGE", nullable = true)
     String locationType;
 
@@ -79,12 +97,15 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Schema(description = "Mã chứng từ tham chiếu", example = "SO-20260918-001", nullable = true)
     String refHeaderCode;
 
+    /** Dòng nhu cầu/nguồn theo nghiệp vụ; vế nguồn TRANSFER có thể trỏ WmsRequestLine. */
     @Schema(description = "Định danh dòng tham chiếu", example = "1000000000801", nullable = true)
     Long refId;
 
+    /** Với TRANSFER V2 là khóa ghép cặp nguồn/đích trong chứng từ. */
     @Schema(description = "Mã dòng tham chiếu", example = "SO-LINE-001", nullable = true)
     String refCode;
 
+    /** Theo nghiệp vụ; TRANSFER dùng mã vế nguồn/đích, không phải loại task. */
     @Schema(description = "Loại tham chiếu", example = "SOURCE", nullable = true)
     String refType;
 
@@ -130,7 +151,8 @@ public class LotTransaction extends PersistableEntity<Long> {
     String debit;
 
     /**
-     * Tạo giao dịch lô theo kết quả picking thực tế để GI sử dụng đúng lô và vị trí đã quét.
+     * Tạo chi tiết lô từ kết quả Picking. Caller cung cấp đúng vị trí giao dịch
+     * theo execution policy; method không tự suy nguồn tồn hay thực hiện movement.
      */
     public static LotTransaction fromPicking(
             RequestContext context,

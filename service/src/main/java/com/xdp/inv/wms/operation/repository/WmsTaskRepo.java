@@ -6,6 +6,7 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -25,7 +26,9 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
 
     Optional<WmsTask> findByCompanyIdAndCode(Long cid, String code);
 
-    List<WmsTask> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+    boolean existsByCompanyIdAndCodeIgnoreCase(Long companyId, String code);
+
+    List<WmsTask> findAllByCompanyIdAndCodeIn(Long companyId, Collection<String> codes);
 
     @Query("""
             SELECT DISTINCT task
@@ -83,7 +86,7 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
               )
             ORDER BY task.createDate DESC
             """)
-    Page<WmsTask> searchAvailableOutboundPickingTasks(
+    Slice<WmsTask> searchAvailableOutboundPickingTasks(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("taskType") String taskType,

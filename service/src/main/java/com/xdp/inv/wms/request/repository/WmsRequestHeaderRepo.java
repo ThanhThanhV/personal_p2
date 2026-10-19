@@ -6,6 +6,7 @@ import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -27,29 +28,35 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
 
     Optional<WmsRequestHeader> findByCompanyIdAndCode(Long cid, String code);
 
+    boolean existsByCompanyIdAndCodeIgnoreCase(Long companyId, String code);
+
     List<WmsRequestHeader> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
     /**
      * Lọc theo chứng từ nguồn (refType bắt buộc); allRefId = true thì không lọc theo refId.
      * refIds rỗng phải truyền giá trị giả vì "IN ()" lỗi SQL, điều kiện đã được bỏ qua bằng cờ.
+     * type null thì không lọc theo loại yêu cầu (nhập/xuất).
      */
     @Query(value = """
             SELECT r FROM WmsRequestHeader r
             WHERE r.companyId = :cid
               AND r.refType = :refType
               AND (:allRefId = true OR r.refId IN :refIds)
+              AND (CAST(:type AS String) IS NULL OR UPPER(r.type) = :type)
             """,
             countQuery = """
             SELECT COUNT(r) FROM WmsRequestHeader r
             WHERE r.companyId = :cid
               AND r.refType = :refType
               AND (:allRefId = true OR r.refId IN :refIds)
+              AND (CAST(:type AS String) IS NULL OR UPPER(r.type) = :type)
             """)
     Page<WmsRequestHeader> searchByRef(
             @Param("cid") Long cid,
             @Param("refType") String refType,
             @Param("allRefId") boolean allRefId,
             @Param("refIds") Collection<Long> refIds,
+            @Param("type") String type,
             Pageable pageable);
 
     Stream<WmsRequestHeader> streamAllByCompanyIdAndIdIn(
@@ -540,7 +547,7 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
               )
             ORDER BY request.createDate DESC
             """)
-    Page<WmsRequestHeader> searchAvailableForPicking(
+    Slice<WmsRequestHeader> searchAvailableForPicking(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("type") String type,

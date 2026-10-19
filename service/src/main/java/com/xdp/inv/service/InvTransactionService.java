@@ -12,12 +12,15 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
@@ -50,17 +53,21 @@ public class InvTransactionService {
 
     private final WmsPutAwayProgressService putAwayProgressService;
 
+    private final PoItemUsageClient poItemUsageClient;
+
     private final InvHeaderRepo invHeaderRepo;
     private final ReceiptExpiryService receiptExpiryService;
 
     public InvTransactionService(
             WmsPutAwayProgressService putAwayProgressService,
             InvHeaderRepo invHeaderRepo,
-            ReceiptExpiryService receiptExpiryService
+            ReceiptExpiryService receiptExpiryService,
+            PoItemUsageClient poItemUsageClient
     ) {
         this.putAwayProgressService = putAwayProgressService;
         this.invHeaderRepo = invHeaderRepo;
         this.receiptExpiryService = receiptExpiryService;
+        this.poItemUsageClient = poItemUsageClient;
     }
 
     @Autowired
@@ -86,6 +93,9 @@ public class InvTransactionService {
 
     @Autowired
     private WarehouseLocationService warehouseLocationService;
+
+    @Autowired
+    private UnitSharedService unitSharedService;
 
     @Autowired
     private RedisLockService redisLockService;
@@ -444,6 +454,7 @@ public class InvTransactionService {
             return;
         }
         dto.setBaseQuantity(entity.getBaseQuantity());
+        dto.setPickingExecutionId(entity.getPickingExecutionId());
         if (ObjectUtils.isNotEmpty(entity.getBaseUnit())) {
             dto.setUnitBase(entity.getBaseUnit());
         }
@@ -551,7 +562,7 @@ public class InvTransactionService {
         return list;
     }
 
-    private void enrichItemTransactionResponseDTOs(RequestContext context, List<ItemTransactionResponseDTO> list) {
+    public void enrichItemTransactionResponseDTOs(RequestContext context, List<ItemTransactionResponseDTO> list) {
         if (ObjectUtils.isEmpty(list)) {
             return;
         }
@@ -561,6 +572,17 @@ public class InvTransactionService {
         Set<String> siteCodes = new HashSet<>();
         Set<String> warehouseCodes = new HashSet<>();
         Set<String> locationCodes = new HashSet<>();
+
+        List<UnitInfo> units = unitSharedService.getAllUnitInfoByCompany(context.getCompanyId(), "all", 1);
+        Map<String, String> unitMap = units == null
+                ? Map.of()
+                : units.stream()
+                .filter(unit -> unit.getCode() != null)
+                .collect(Collectors.toMap(
+                        UnitInfo::getCode,
+                        UnitInfo::getName,
+                        (existing, replacement) -> existing
+                ));
 
         for (ItemTransactionResponseDTO dto : list) {
             addCodes(siteCodes, dto.getSiteCode(), dto.getToSiteCode());
@@ -576,8 +598,14 @@ public class InvTransactionService {
 
         Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty()
                 ? Map.of() : warehouseLocationService.findMapByCodes(context, locationCodes);
-
         list.forEach(dto -> {
+            if (dto.getUnit() != null) {
+                String unitName = unitMap.get(dto.getUnit());
+                if (unitName != null) {
+                    dto.setUnitName(unitName);
+                }
+            }
+
             SiteDTO site = getByCode(siteMap, dto.getSiteCode());
             if (site != null) {
                 dto.setSiteName(site.getName());
@@ -602,6 +630,57 @@ public class InvTransactionService {
             WarehouseLocationDTO toLocation = getByCode(locationMap, dto.getToLocationCode());
             if (toLocation != null) dto.setToLocationName(toLocation.getName());
         });
+    }
+
+    public void enrichPoQuantity(
+            RequestContext context,
+            String refCode,
+            List<ItemTransactionResponseDTO> list) {
+
+        Long grHeaderId = poItemUsageClient.searchGrHeaderId(context, refCode);
+        if (refCode == null || grHeaderId == null || ObjectUtils.isEmpty(list)) {
+            return;
+        }
+
+        // Lấy danh sách giao dịch GR từ PO service
+        List<Map<String, Object>> poItems = poItemUsageClient.getGrTransactionHeader(context, grHeaderId);
+
+        if (ObjectUtils.isEmpty(poItems)) {
+            return;
+        }
+
+        // Map itemCode -> quantity từ PO service
+        Map<String, BigDecimal> poQuantityMap = new HashMap<>();
+
+        for (Map<String, Object> item : poItems) {
+            String itemCode = (String) item.get("itemCode");
+
+            if (itemCode == null || itemCode.isBlank()) {
+                continue;
+            }
+
+            Object quantityValue = item.get("quantity");
+
+            BigDecimal quantity = quantityValue == null
+                    ? BigDecimal.ZERO
+                    : new BigDecimal(quantityValue.toString());
+
+            // Nếu trùng itemCode thì cộng số lượng các dòng
+            poQuantityMap.merge(itemCode, quantity, BigDecimal::add);
+        }
+
+        // Gán số lượng PO vào từng ItemTransactionResponseDTO
+        for (ItemTransactionResponseDTO dto : list) {
+            if (dto.getItemCode() == null) {
+                continue;
+            }
+
+            BigDecimal poQuantity = poQuantityMap.get(dto.getItemCode());
+
+            if (poQuantity != null) {
+                dto.setPoQuantity(poQuantity);
+            }
+        }
     }
 
     private <T> T getByCode(Map<String, T> values, String code) {

@@ -38,7 +38,7 @@ public class WmsTaskController {
     @PostMapping
     @Operation(
             summary = "Tạo task WMS thủ công",
-            description = "Không dùng API này cho PICKING. Màn Lấy hàng chỉ tham chiếu REQ-GI và phải dùng /generate-picking/request/{requestCode}."
+            description = "Tạo task cùng các dòng kế hoạch đã chọn. PICKING phải tham chiếu dòng REQ-GI hợp lệ, có lô và vị trí nguồn. Dòng mới thiếu stockSource được tự chọn nguồn đủ tồn và lưu lại; có thể dùng /generate-picking/request/{requestCode} để backend tự phân bổ cả lô/vị trí."
     )
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
@@ -108,7 +108,7 @@ public class WmsTaskController {
     @PostMapping("/generate-picking/request/{requestCode}")
     @Operation(
             summary = "Tạo Picking từ REQ-GI: tự phân bổ hoặc chọn vị trí",
-            description = "Không truyền body để backend tự phân bổ toàn bộ lượng còn lại. Truyền lines để chọn thủ công vị trí/lô/số lượng. Đây là API duy nhất tạo Picking từ REQ-GI nhằm bảo toàn allocation, fulfillment và giới hạn số lượng."
+            description = "Không truyền body để backend tự phân bổ toàn bộ lượng còn lại. Truyền lines để chọn thủ công vị trí/lô/số lượng và stockSource từ locationOptions. Backend kiểm tra lại allocation, fulfillment và giới hạn số lượng."
     )
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> generatePickingFromRequest(

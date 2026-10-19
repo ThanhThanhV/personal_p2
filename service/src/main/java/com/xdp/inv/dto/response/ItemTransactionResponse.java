@@ -83,6 +83,8 @@ public interface ItemTransactionResponse {
 
     String getToLocationCode();
 
+    String getLocationPath();
+
     /**
      * Lấy ID của site nguồn
      */

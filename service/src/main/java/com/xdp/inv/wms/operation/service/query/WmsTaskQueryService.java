@@ -7,6 +7,10 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.SiteService;
+import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.operation.dto.*;
 import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import com.xdp.inv.wms.operation.dto.projection.WmsTaskProjection;
@@ -21,18 +25,14 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -54,10 +54,10 @@ public class WmsTaskQueryService {
     private final InvHeaderRepo invHeaderRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final ItemClient itemClient;
-    private final SiteClient siteClient;
-    private final WarehouseClient warehouseClient;
-    private final WarehouseLocationClient warehouseLocationClient;
+    private final ItemService itemService;
+    private final SiteService siteService;
+    private final WarehouseService warehouseService;
+    private final WarehouseLocationService warehouseLocationService;
     private final WmsConfigService wmsConfigService;
 
     public Page<WmsTaskDTO> searchTasks(RequestContext context, WmsTaskSearch search, Pageable pageable) {
@@ -420,14 +420,14 @@ public class WmsTaskQueryService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
-        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteClient.getMapByID(context, siteIds);
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
+        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
         Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty()
                 ? Map.of()
-                : warehouseClient.getMapByID(context, warehouseIds);
+                : warehouseService.findMapByIds(context, warehouseIds);
         Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
                 ? Map.of()
-                : warehouseLocationClient.getMapByID(context, locationIds);
+                : warehouseLocationService.findMapByIds(context, locationIds);
         Map<Long, LotMaster> lots;
         try (Stream<LotMaster> stream = lotIds.isEmpty()
                 ? Stream.empty()

@@ -23,7 +23,8 @@ import java.util.Map;
 @Schema(description = "Đầu yêu cầu kho WMS: REQ-GR, REQ-GI, REQ-TRANSFER hoặc REQ-ADJ")
 public class WmsRequestHeaderDTO extends XDPBaseDTO {
 
-    @Schema(description = "Mã yêu cầu kho")
+    @Schema(description = "Mã yêu cầu kho, chữ hoa không dấu/số hoặc - _ ., tối đa 50 ký tự; không đổi mã sau khi tạo",
+            maxLength = 50)
     String code;
 
     @Schema(description = "Loại yêu cầu kho",

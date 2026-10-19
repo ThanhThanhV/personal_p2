@@ -35,6 +35,10 @@ public class WmsPickingLocationOptionDTO {
     @Schema(description = "ID lô đang nằm tại vị trí", example = "40001")
     private Long lotId;
 
+    @Schema(description = "Nguồn tồn backend đã xác định",
+            allowableValues = {"ITEM_LOCATION", "OFFICIAL_STOCK"})
+    private String stockSource;
+
     @Schema(description = "Mã lô đang nằm tại vị trí", example = "LOT-2026-001")
     private String lotCode;
 
