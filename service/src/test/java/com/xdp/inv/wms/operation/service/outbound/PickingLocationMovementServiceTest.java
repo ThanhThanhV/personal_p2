@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -237,9 +238,15 @@ class PickingLocationMovementServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void rejectsExpiredOfficialStockAtDispatchWithoutPhysicalMovement(boolean fromRequest) {
-        WmsPickingExecution picked = execution("CONFIRM_ONLY", null, null);
+    @CsvSource({
+            "false, CONFIRM_ONLY",
+            "false, MOVE_TO_STAGING",
+            "true, CONFIRM_ONLY",
+            "true, MOVE_TO_STAGING"
+    })
+    void rejectsExpiredOfficialStockBeforeDispatch(boolean fromRequest, String mode) {
+        WmsPickingExecution picked = execution(mode, 10L,
+                "MOVE_TO_STAGING".equals(mode) ? 20L : null);
         picked.setStockSource(PickingStockSource.OFFICIAL_STOCK);
         when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(
                 anyLong(), anyLong(), anySet()))

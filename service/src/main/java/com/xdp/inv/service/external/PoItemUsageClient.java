@@ -15,6 +15,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -62,6 +63,83 @@ public class PoItemUsageClient extends XDPAbstractApiClient {
             throw new BusinessException(ValidationCode.item_unit_usage_check_failed);
         }
         return Map.copyOf(result);
+    }
+
+    public List<Map<String, Object>> getGrTransactionHeader(
+            RequestContext context, Long id) {
+
+        if (id == null) {
+            throw new BusinessException(ValidationCode.data_not_found);
+        }
+
+        String url = UriComponentsBuilder.fromUriString(serviceUrl)
+                .path("/gr-transaction/header/{id}")
+                .buildAndExpand(id)
+                .encode()
+                .toUriString();
+
+        List<Map<String, Object>> result = exchange(
+                url,
+                HttpMethod.GET,
+                null,
+                createDefaultHeaders(context, serviceKey),
+                new ParameterizedTypeReference<BaseResponse<List<Map<String, Object>>>>() {},
+                true
+        );
+
+        if (result == null) {
+            throw new BusinessException(ValidationCode.data_not_found);
+        }
+
+        return result;
+    }
+
+    public Long searchGrHeaderId(RequestContext context, String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+
+        String url = UriComponentsBuilder.fromUriString(serviceUrl)
+                .path("/gr-header/search")
+                .queryParam("page", 0)
+                .queryParam("size", 20)
+                .build()
+                .encode()
+                .toUriString();
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("keyword", code);
+        payload.put("status", -1);
+
+        Map<String, Object> response = exchange(
+                url,
+                HttpMethod.POST,
+                payload,
+                createDefaultHeaders(context, serviceKey),
+                new ParameterizedTypeReference<BaseResponse<Map<String, Object>>>() {},
+                true
+        );
+
+        if (response == null) {
+            return null;
+        }
+
+        Object contentObj = response.get("content");
+        if (!(contentObj instanceof List<?> content) || content.isEmpty()) {
+            return null;
+        }
+
+        Object first = content.get(0);
+        if (!(first instanceof Map<?, ?> firstItem)) {
+            return null;
+        }
+
+        Object id = firstItem.get("id");
+        if (id == null) {
+            return null;
+        }
+
+        return Long.valueOf(id.toString());
     }
 
     public Map<String, Map<String, Boolean>> checkUsageBatch(RequestContext context, Set<String> itemCodes) {

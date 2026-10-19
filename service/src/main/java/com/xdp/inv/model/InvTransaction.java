@@ -137,7 +137,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     /** Mã đầu phiếu nguồn, không phải mã task Picking thay thế liên kết request. */
     String refHeaderCode;
 
-    /** Loại tham chiếu của dòng giao dịch, ví dụ AUDIT; không lấy từ header. */
+    /**
+     * Loại tham chiếu của dòng giao dịch, ví dụ AUDIT; không lấy từ header.
+     */
     @Column(name = "ref_type", length = 50)
     String refType;
 
@@ -303,7 +305,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         return quantity.multiply(unitCost);
     }
 
-    /** Lấy tiền thực đã lưu để đối soát snapshot, không tính lại và che sai lệch DB. */
+    /**
+     * Lấy tiền thực đã lưu để đối soát snapshot, không tính lại và che sai lệch DB.
+     */
     @Transient
     @JsonIgnore
     public BigDecimal getStoredTotalAmount() {
