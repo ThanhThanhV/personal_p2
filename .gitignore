@@ -35,8 +35,6 @@ out/
 .vscode/
 /_development/postgres_data/
 /_development/elasticsearch_data/
-/gradle/wrapper/gradle-wrapper.jar
-/gradle/wrapper/gradle-wrapper.properties
 
 ### Local AI/project knowledge (kept outside source at D:\DOCUMENT\scm-inv-service) ###
 /.agents/
