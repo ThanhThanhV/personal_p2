@@ -708,6 +708,55 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("transferTypes") List<String> transferTypes
     );
 
+    @Query(value = """
+            SELECT
+                lt.item_id,
+                lt.site_id,
+                lt.warehouse_id,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_outbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_outbound_amt
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+                AND ih.transaction IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE lt.company_id = :companyId AND lt.status = 1
+              AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
+              AND (:warehouseIdsEmpty = true OR lt.warehouse_id IN (:warehouseIds))
+            GROUP BY lt.item_id, lt.site_id, lt.warehouse_id
+            """, nativeQuery = true)
+    List<Object[]> findTransferWarehouseGapAndPeriod(
+            @Param("companyId") Long companyId,
+            @Param("gapStart") Instant gapStart,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+
     /**
      * Tìm các inv_header_id của phiếu TRANSFER khác site trong khoảng thời gian.
      * Khác site = phiếu có COUNT(DISTINCT site_id) > 1 trong lot_transaction.

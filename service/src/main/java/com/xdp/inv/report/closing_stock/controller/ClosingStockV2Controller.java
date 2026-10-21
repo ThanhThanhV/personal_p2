@@ -36,19 +36,4 @@ public class ClosingStockV2Controller {
             return ResponseUtils.handlerException(e);
         }
     }
-
-    @PostMapping("/closing-stock-test")
-    @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Tồn cuối kỳ (test): SL+GT từ item_warehouse_history")
-    public ResponseEntity<?> closingStockTest(
-            @RequestHeader(name = "cid") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Valid @RequestBody(required = false) ClosingStockV2Request request) {
-        try {
-            return ResponseUtils.handlerSuccess(
-                    service.search(RequestContext.of(cid, uid), request));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
 }
