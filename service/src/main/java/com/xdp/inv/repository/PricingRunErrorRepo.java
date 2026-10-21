@@ -37,7 +37,7 @@ public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
         pre.description,
         item.code,
         pre.errorMessage,
-        it.code,
+        ih.code,
         ih.transaction,
         ih.transDate
     )

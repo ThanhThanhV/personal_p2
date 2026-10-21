@@ -92,9 +92,10 @@ public class PeriodicPricingService {
                     .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
                     .toInstant();
 
-            List<PeriodicCostTransaction> receiptTransactions = loadReceiptTransactions(context, fromDate, toDate);
-            List<PeriodicCostTransaction> issueTransactions = loadIssueTransactions(context, fromDate, toDate);
-            List<PeriodicCostTransaction> adjustOutTransactions = loadAdjustOutTransactions(context, fromDate, toDate);
+            List<PeriodicCostTransaction> receiptTransactions = loadTransactionsByType(context, fromDate, toDate, "GR");
+            List<PeriodicCostTransaction> issueTransactions = loadTransactionsByType(context, fromDate, toDate, "GI");
+            List<PeriodicCostTransaction> adjustOutTransactions = loadTransactionsByType(context, fromDate, toDate, "ADJ-OUT");
+            List<PeriodicCostTransaction> adjustInTransactions = loadTransactionsByType(context, fromDate, toDate, "ADJ-IN");
 
             for (String level : levels){
                 List<TransferEdge> transferTransactions = loadTransferTransactions(context, fromDate, toDate, level);
@@ -118,6 +119,8 @@ public class PeriodicPricingService {
                 processIssue(context, level, balanceByKey, previousBalanceByKey, period, issueTransactions);
                 // Tổng hợp điều chỉnh giảm
                 processAdjustOut(context, level, balanceByKey, previousBalanceByKey, period, adjustOutTransactions);
+                // Tổng hợp điều chỉnh tăng
+                processAdjustIn(context, level, balanceByKey, previousBalanceByKey, period, adjustInTransactions);
                 //Tổng hợp điều chuyển
                 processTransfer(context, level, balanceByKey, previousBalanceByKey, period, transferTransactions);
                 // Xác định giá bình quân
@@ -463,7 +466,6 @@ public class PeriodicPricingService {
             YearMonth period,
             List<PeriodicCostTransaction> adjustOutTransactions
     ) {
-        //String level = resolveLevel(config);
 
         for (PeriodicCostTransaction tx : adjustOutTransactions) {
 
@@ -474,7 +476,34 @@ public class PeriodicPricingService {
                 return createBalance(context, tx, period, prev, level);
             });
 
-            balance.setIssueQty(Optional.ofNullable(balance.getIssueQty()).orElse(ZERO).add(tx.getQuantity()));
+            balance.setAdjustOutQty(Optional.ofNullable(balance.getAdjustOutQty()).orElse(ZERO)
+                    .add(Optional.ofNullable(tx.getQuantity()).orElse(ZERO)));
+            balance.setLevel(level);
+        }
+    }
+
+    private void processAdjustIn(
+            RequestContext context,
+            String level,
+            Map<String, PricingPeriodBalance> balanceByKey,
+            Map<String, PricingPeriodBalance> previousBalanceByKey,
+            YearMonth period,
+            List<PeriodicCostTransaction> adjustInTransactions
+    ) {
+
+        for (PeriodicCostTransaction tx : adjustInTransactions) {
+
+            String key = buildCostingKey(level, tx);
+
+            PricingPeriodBalance balance = balanceByKey.computeIfAbsent(key, k -> {
+                PricingPeriodBalance prev = previousBalanceByKey.get(k);
+                return createBalance(context, tx, period, prev, level);
+            });
+
+            balance.setAdjustInQty(Optional.ofNullable(balance.getAdjustInQty()).orElse(ZERO)
+                    .add(Optional.ofNullable(tx.getQuantity()).orElse(ZERO)));
+            balance.setAdjustInAmount(Optional.ofNullable(balance.getAdjustInAmount()).orElse(ZERO)
+                    .add(Optional.ofNullable(tx.getAmount()).orElse(ZERO)));
             balance.setLevel(level);
         }
     }
@@ -498,7 +527,9 @@ public class PeriodicPricingService {
             BigDecimal openingQty = nz(balance.getOpeningQty());
             BigDecimal openingAmount = nz(balance.getOpeningAmount());
             BigDecimal receiptQty = nz(balance.getReceiptQty());
+            BigDecimal adjustInQty = nz(balance.getAdjustInQty());
             BigDecimal receiptAmount = nz(balance.getReceiptAmount());
+            BigDecimal adjustInAmount = nz(balance.getAdjustInAmount());
             BigDecimal issueQty = nz(balance.getIssueQty());
             BigDecimal transferInQty = nz(balance.getTransferInQty());
             BigDecimal transferOutQty = nz(balance.getTransferOutQty());
@@ -508,11 +539,13 @@ public class PeriodicPricingService {
             BigDecimal closingQty = openingQty
                     .add(receiptQty)
                     .add(transferInQty)
+                    .add(adjustInQty)
                     .subtract(issueQty)
                     .subtract(transferOutQty);
             BigDecimal closingAmount = openingAmount
                     .add(receiptAmount)
                     .add(transferInAmount)
+                    .add(adjustInAmount)
                     .subtract(issueAmount)
                     .subtract(transferOutAmount).setScale(SCALE, RM);
             balance.setAverageCost(avg);
@@ -600,6 +633,11 @@ public class PeriodicPricingService {
         balance.setTransferInQty(ZERO);
         balance.setTransferOutQty(ZERO);
 
+        balance.setAdjustInQty(BigDecimal.ZERO);
+        balance.setAdjustOutQty(BigDecimal.ZERO);
+        balance.setAdjustInAmount(BigDecimal.ZERO);
+        balance.setAdjustOutAmount(BigDecimal.ZERO);
+
         balance.setCreateBy(context.getRequester());
         balance.setCompanyId(context.getCompanyId());
         balance.setLevel(level);
@@ -644,6 +682,7 @@ public class PeriodicPricingService {
                 level);
 
         if (balances == null || balances.isEmpty()) {
+            // Lấy từ bảng tồn nếu có (áp dụng cho chạy lần đầu nhưng kỳ trước vẫn có tồn)
             return new HashMap<>();
         }
 
@@ -705,6 +744,35 @@ public class PeriodicPricingService {
                 fromDate,
                 toDate,
                 "ADJ-OUT",
+                ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
+        );
+    }
+
+    private List<PeriodicCostTransaction> loadAdjustInTransactions(
+            RequestContext context,
+            Instant fromDate,
+            Instant toDate
+    ) {
+        return invTransactionRepo.findAllByTypeAndDateRange(
+                context.getCompanyId(),
+                fromDate,
+                toDate,
+                "ADJ-IN",
+                ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
+        );
+    }
+
+    private List<PeriodicCostTransaction> loadTransactionsByType(
+            RequestContext context,
+            Instant fromDate,
+            Instant toDate,
+            String type
+    ) {
+        return invTransactionRepo.findAllByTypeAndDateRange(
+                context.getCompanyId(),
+                fromDate,
+                toDate,
+                type,
                 ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
@@ -773,16 +841,18 @@ public class PeriodicPricingService {
             violations.add("Đơn vị tính không được để trống");
         }
 
-        if (tx.getQuantity() == null) {
-            violations.add("Số lượng không được để trống");
-        } else if (tx.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-            violations.add("Số lượng phải lớn hơn 0");
-        }
+        if (!"ADJ-OUT".equals(tx.getTransType())) {
+            if (tx.getQuantity() == null) {
+                violations.add("Số lượng không được để trống");
+            } else if (tx.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                violations.add("Số lượng phải lớn hơn 0");
+            }
 
-        if (tx.getAmount() == null) {
-            violations.add("Giá trị không được để trống");
-        } else if (tx.getAmount().compareTo(BigDecimal.ZERO) < 0) {
-            violations.add("Giá trị không được âm");
+            if (tx.getAmount() == null) {
+                violations.add("Giá trị không được để trống");
+            } else if (tx.getAmount().compareTo(BigDecimal.ZERO) < 0) {
+                violations.add("Giá trị không được âm");
+            }
         }
 
         if (tx.getTransDate() == null) {
@@ -857,7 +927,9 @@ public class PeriodicPricingService {
             }
 
             // bắt buộc đủ cặp
-            if (source == null || target == null) {
+            if (source == null || target == null
+                    || ("SITE".equals(level) && Objects.equals(source.getSiteId(), target.getSiteId()))) {
+                // level site nhưng điều chuuyển cùng site thì không tính
                 continue;
             }
 
@@ -990,8 +1062,13 @@ public class PeriodicPricingService {
         for (Map.Entry<String, PricingPeriodBalance> entry : balances.entrySet()) {
 
             PricingPeriodBalance balance = entry.getValue();
-            BigDecimal availableQty = nz(balance.getOpeningQty()).add(nz(balance.getReceiptQty()));
-            BigDecimal availableAmount = nz(balance.getOpeningAmount()).add(nz(balance.getReceiptAmount()));
+
+            BigDecimal availableQty = nz(balance.getOpeningQty()).add(nz(balance.getReceiptQty())
+                    .add(nz(balance.getAdjustInQty())));
+
+            BigDecimal availableAmount = nz(balance.getOpeningAmount()).add(nz(balance.getReceiptAmount())
+                    .add(nz(balance.getAdjustInAmount())));
+
             BigDecimal avg = availableQty.compareTo(ZERO) == 0
                     ? ZERO
                     : availableAmount.divide(availableQty, SCALE, RM);
@@ -1035,14 +1112,16 @@ public class PeriodicPricingService {
 
             BigDecimal openingQty = nz(balance.getOpeningQty());
             BigDecimal receiptQty = nz(balance.getReceiptQty());
+            BigDecimal adjustInQty = nz(balance.getAdjustInQty());
             BigDecimal openingAmount = nz(balance.getOpeningAmount());
             BigDecimal receiptAmount = nz(balance.getReceiptAmount());
+            BigDecimal adjustInAmount = nz(balance.getAdjustInAmount());
             BigDecimal transferInQty = nz(balance.getTransferInQty());
             // tổng "khối lượng cần định giá" của node
             // Hệ số đường chéo chính: tổng lượng hàng vào node i = opening + receipt + transfer-in
-            matrix[i][i] = openingQty.add(receiptQty).add(transferInQty);
+            matrix[i][i] = openingQty.add(receiptQty).add(transferInQty).add(adjustInQty);
             // Vế phải: tổng giá trị đầu kỳ + nhập trong kỳ (chưa bao gồm transfer vì transfer là nội bộ hệ)
-            rhs[i] = openingAmount.add(receiptAmount);
+            rhs[i] = openingAmount.add(receiptAmount).add(adjustInAmount);
         }
 
         for (TransferEdge edge : transfers) {
@@ -1290,6 +1369,12 @@ public class PeriodicPricingService {
 
             balance.setTransferOutQty(ZERO);
             balance.setTransferOutAmount(ZERO);
+
+            balance.setAdjustInQty(ZERO);
+            balance.setAdjustInAmount(ZERO);
+
+            balance.setAdjustOutQty(ZERO);
+            balance.setAdjustOutAmount(ZERO);
 
             balance.setClosingQty(ZERO);
             balance.setClosingAmount(ZERO);
