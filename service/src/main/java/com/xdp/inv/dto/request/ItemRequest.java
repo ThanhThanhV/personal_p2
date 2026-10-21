@@ -196,6 +196,8 @@ public class ItemRequest implements Serializable {
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
 
     @Schema(description = "Bộ quy đổi đầy đủ mới nhất khi tạo/cập nhật Item, kể cả khi không đổi đơn vị gốc. "
+            + "Khi tạo Item mới (kể cả sao chép), itemId/itemCode trong từng quy đổi được gán theo Item mới; không cập nhật quy đổi của hàng nguồn. "
+            + "Identity khóa, rate=1 của đơn vị khác gốc chỉ được bỏ khi không tham gia cạnh quy đổi nào; các cạnh thực tế vẫn phải nối về gốc. "
             + "Đối chiếu DB theo cặp fromUnit/toUnit: giữ ID và cập nhật cạnh khớp, tạo cạnh mới, xóa khỏi bảng cấu hình cạnh bị bỏ; không cần cờ xóa. "
             + "[] chỉ giữ identity unit→unit=1, active và locked; null khi không đổi unit giữ quy đổi hiện tại. "
             + "Khi đổi gốc, hệ thống dựng lại quy đổi từ bộ gửi lên. Item/quy đổi/lịch sử tạo, sửa, xóa cùng transaction. "
