@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -31,7 +32,7 @@ class InvTransactionServiceTransferDetailTest {
         LotTransactionRepo lotTransactionRepo = mock(LotTransactionRepo.class);
         InvAccountingService accountingService = mock(InvAccountingService.class);
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class));
+                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class), mock(PoItemUsageClient.class));
         ReflectionTestUtils.setField(service, "invTransactionRepo", transactionRepo);
         ReflectionTestUtils.setField(service, "lotTransactionRepo", lotTransactionRepo);
         ReflectionTestUtils.setField(service, "invAccountingService", accountingService);

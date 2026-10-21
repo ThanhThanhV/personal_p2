@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -117,6 +118,29 @@ class CategoryServiceTransactionTest {
 
         verify(repo, never()).save(any());
         assertThatNoSynchronizationWasRegistered();
+    }
+
+    @Test
+    void sameCodeInDifferentTypesUpdatesOnlyTheMatchingCategory() {
+        Category group = Category.builder().id(99L).companyId(10L)
+                .code("CAT-01").type("goods-group").name("Group").status(1).build();
+        Category type = Category.builder().id(100L).companyId(10L)
+                .code("CAT-01").type("goods-type").name("Type").status(1).build();
+        CategoryRequest request = newCategoryRequest();
+        request.setId(200L);
+        when(repo.findByCompanyIdAndTypeAndCode(10L, "goods-type", "CAT-01"))
+                .thenReturn(Optional.of(type));
+        when(repo.save(any(Category.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.syncFromMasterData(RequestContext.of(10L, "md-sync"), request,
+                Set.of("id", "code", "type", "name", "status"));
+
+        verify(repo).save(type);
+        verify(repo, never()).findByCompanyIdAndId(any(), any());
+        assertThat(type.getId()).isEqualTo(100L);
+        assertThat(type.getName()).isEqualTo("Category");
+        assertThat(group.getName()).isEqualTo("Group");
+        assertThat(group.getType()).isEqualTo("goods-group");
     }
 
     private static CategoryRequest newCategoryRequest() {
