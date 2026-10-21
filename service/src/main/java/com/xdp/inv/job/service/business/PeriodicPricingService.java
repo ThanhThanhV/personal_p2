@@ -531,9 +531,11 @@ public class PeriodicPricingService {
             BigDecimal receiptAmount = nz(balance.getReceiptAmount());
             BigDecimal adjustInAmount = nz(balance.getAdjustInAmount());
             BigDecimal issueQty = nz(balance.getIssueQty());
+            BigDecimal adjustOutQty = nz(balance.getAdjustOutQty());
             BigDecimal transferInQty = nz(balance.getTransferInQty());
             BigDecimal transferOutQty = nz(balance.getTransferOutQty());
             BigDecimal issueAmount = issueQty.multiply(avg).setScale(SCALE, RM);
+            BigDecimal adjustOutAmount = adjustOutQty.multiply(avg).setScale(SCALE, RM);
             BigDecimal transferOutAmount = transferOutQty.multiply(avg).setScale(SCALE, RM);
             BigDecimal transferInAmount = transferInAmountByKey.getOrDefault(key, ZERO);
             BigDecimal closingQty = openingQty
@@ -541,15 +543,18 @@ public class PeriodicPricingService {
                     .add(transferInQty)
                     .add(adjustInQty)
                     .subtract(issueQty)
+                    .subtract(adjustOutQty)
                     .subtract(transferOutQty);
             BigDecimal closingAmount = openingAmount
                     .add(receiptAmount)
                     .add(transferInAmount)
                     .add(adjustInAmount)
                     .subtract(issueAmount)
+                    .subtract(adjustOutAmount)
                     .subtract(transferOutAmount).setScale(SCALE, RM);
             balance.setAverageCost(avg);
             balance.setIssueAmount(issueAmount);
+            balance.setAdjustOutAmount(adjustOutAmount);
             balance.setTransferInAmount(transferInAmount);
             balance.setTransferOutAmount(transferOutAmount);
             balance.setClosingQty(closingQty);
