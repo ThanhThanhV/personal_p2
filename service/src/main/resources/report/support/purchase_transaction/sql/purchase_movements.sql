@@ -1,5 +1,7 @@
 -- Mã nghiệp vụ bind từ ApplicationConstants ở PurchaseMovementRepository; không khai báo lại trong SQL.
 -- API SUPPORT Kho: chỉ trả dữ liệu thô và danh tính nguồn. PO sở hữu tính tiền/dấu/group.
+-- Giữ tên nội bộ report_transaction; tên wire "transaction" chỉ alias có quote ở SELECT cuối.
+-- PostgreSQL bản cũ không chấp nhận keyword transaction làm alias trần khi thiếu AS.
 -- Ngày lọc document_date; lineage dùng trans_date và chỉ đi ngược tới các liên kết đã có lúc phát sinh.
 -- RECURSIVE UNION khử trùng (lot/cutoff), dừng cả chu trình hỏng mà không giới hạn ngầm số tầng.
 -- Không ép MATERIALIZED/NOT MATERIALIZED trên mọi CTE. PostgreSQL tự tái dùng CTE nhiều tham chiếu
@@ -15,7 +17,7 @@ WITH RECURSIVE headers AS (
 ), lines AS (
     SELECT h.id header_id, h.document_date, h.trans_date, h.code document_code,
            COALESCE(NULLIF(h.document_no, ''), h.code) reference_document,
-           h.report_transaction transaction, h.currency, h.ref_type header_ref_type, h.gl_document_code,
+           h.report_transaction, h.currency, h.ref_type header_ref_type, h.gl_document_code,
            t.id transaction_id, COALESCE(l.id, t.id) movement_id, t.item_id,
            COALESCE(l.lot_id, t.lot_id) lot_id, t.ref_header_code, t.ref_id,
            COALESCE(l.quantity, t.quantity, 0) quantity,
@@ -92,7 +94,7 @@ WITH RECURSIVE headers AS (
     WHERE child.lot_id <> parent.lot_id AND child.event_time <= (SELECT MAX(trans_date) FROM headers)
 ), ancestry(seed_lot_id, item_id, as_of, lot_id, cutoff) AS (
     SELECT DISTINCT lot_id, item_id, trans_date, lot_id, trans_date FROM lines
-    WHERE transaction <> :receiptType AND lot_id IS NOT NULL
+    WHERE report_transaction <> :receiptType AND lot_id IS NOT NULL
     UNION
     SELECT a.seed_lot_id, a.item_id, a.as_of, edge.parent_lot_id, LEAST(a.cutoff, edge.event_time)
     FROM ancestry a JOIN lineage_edges edge
@@ -127,14 +129,14 @@ WITH RECURSIVE headers AS (
     FROM receipt_origins GROUP BY seed_lot_id, item_id, as_of
 ), linked AS (
     SELECT line.*,
-           CASE WHEN line.transaction = :receiptType THEN CASE WHEN line.header_ref_type = :cancelReferenceType
+           CASE WHEN line.report_transaction = :receiptType THEN CASE WHEN line.header_ref_type = :cancelReferenceType
                 THEN CASE WHEN original_header.id IS NOT NULL THEN original.ref_header_code END ELSE line.ref_header_code END
                 ELSE source.gr_code END source_gr_code,
-           CASE WHEN line.transaction = :receiptType THEN CASE WHEN line.header_ref_type = :cancelReferenceType
+           CASE WHEN line.report_transaction = :receiptType THEN CASE WHEN line.header_ref_type = :cancelReferenceType
                 THEN CASE WHEN original_header.id IS NOT NULL THEN original.ref_id END ELSE line.ref_id END
                 ELSE source.gr_id END source_gr_transaction_id,
-           CASE WHEN line.transaction = :receiptType THEN 1 WHEN source.purchase_sources > 0 THEN source.source_count ELSE 0 END source_count,
-           (line.transaction = :receiptType OR source.purchase_sources > 0) purchase_candidate
+           CASE WHEN line.report_transaction = :receiptType THEN 1 WHEN source.purchase_sources > 0 THEN source.source_count ELSE 0 END source_count,
+           (line.report_transaction = :receiptType OR source.purchase_sources > 0) purchase_candidate
     FROM lines line
     LEFT JOIN lot_sources source ON source.seed_lot_id = line.lot_id AND source.item_id = line.item_id AND source.as_of = line.trans_date
     LEFT JOIN {schema}.inv_transaction original ON original.company_id = :companyId AND original.id = line.ref_id
@@ -178,7 +180,7 @@ WITH RECURSIVE headers AS (
     GROUP BY l.inv_header_id, l.item_id, l.ref_code, UPPER(l.ref_type)
 )
 SELECT line.transaction_id, line.movement_id, line.document_date, line.document_code, line.reference_document,
-       line.transaction, COALESCE(line.header_ref_type = :cancelReferenceType, FALSE) reversal,
+       line.report_transaction AS "transaction", COALESCE(line.header_ref_type = :cancelReferenceType, FALSE) reversal,
        line.source_gr_code, line.source_gr_transaction_id, line.source_count, line.item_code, line.item_name,
        lot.code lot_code, serials.serial_numbers, line.unit, line.quantity, line.unit_cost, line.transaction_amount, line.currency,
        line.gl_document_code, line.movement_direction, warehouse.code warehouse_code, warehouse.name warehouse_name,
@@ -186,7 +188,7 @@ SELECT line.transaction_id, line.movement_id, line.document_date, line.document_
 FROM linked line JOIN eligible e ON e.header_id = line.header_id AND e.transaction_id = line.transaction_id
 LEFT JOIN {schema}.lot_master lot ON lot.company_id = :companyId AND lot.id = line.lot_id
 LEFT JOIN serials ON serials.header_id = line.header_id
-    AND serials.transaction_id IS NOT DISTINCT FROM CASE WHEN line.transaction = :transferType THEN NULL::bigint ELSE line.transaction_id END
+    AND serials.transaction_id IS NOT DISTINCT FROM CASE WHEN line.report_transaction = :transferType THEN NULL::bigint ELSE line.transaction_id END
     AND serials.lot_id IS NOT DISTINCT FROM line.lot_id
 LEFT JOIN {schema}.warehouse warehouse ON warehouse.company_id = :companyId AND warehouse.id = line.warehouse_id
 LEFT JOIN pair_locations opposite ON opposite.header_id = line.header_id AND opposite.item_id = line.item_id
