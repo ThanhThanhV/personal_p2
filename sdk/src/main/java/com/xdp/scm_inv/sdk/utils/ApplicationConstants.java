@@ -96,6 +96,8 @@ public class ApplicationConstants extends Constants {
         scm_invoice_service("scm-invoice-service"),
         // Chứng từ kho tạo từ phiếu yêu cầu nhập/xuất kho của mrp-service (refType = MRP-INV-REQ)
         mrp_service("mrp-service"),
+        // Chứng từ kho tạo từ phiếu yêu cầu nhập/xuất kho của maintenance-service (refType = MAINT-INV-REQ)
+        maintenance_service("maintenance-service"),
         pos("pos");
 
         private final String value;
