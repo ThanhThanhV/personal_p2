@@ -121,6 +121,16 @@ class PurchaseMovementPostgresTest {
                 assertThat(rows).anyMatch(row -> row.documentDate().equals(request.getToDate()));
                 assertThat(rows).allMatch(row -> !row.documentDate().isBefore(request.getFromDate()) && !row.documentDate().isAfter(request.getToDate()));
 
+                // Payload dev 137 đã từng lỗi parser tại alias transaction: chỉ GR, không lọc hàng.
+                PurchaseMovementRequest reportedFilter = request();
+                reportedFilter.setToDate(Instant.parse("2026-10-22T16:59:59.999Z"));
+                reportedFilter.setTransactions(List.of("GR"));
+                reportedFilter.setItemCodes(List.of());
+                reportedFilter.setItemKeyword("");
+                assertThat(repository.find(137L, reportedFilter, 50_001))
+                        .hasSize(6)
+                        .allMatch(row -> "GR".equals(row.transaction()));
+
                 request.setTransactions(List.of("ADJ-OUT"));
                 assertThat(repository.find(137L, request, 50_001)).hasSize(1);
                 request.setItemKeyword("hẠt nhỰa");
