@@ -23,6 +23,7 @@ import static org.mockito.Mockito.*;
 /** Gia lap doi kho giua luc doc phieu va lay khoa, phai chan truoc tinh ton. */
 @ExtendWith(MockitoExtension.class)
 class InvHeaderServiceAuditLockSnapshotTest {
+    @org.mockito.Mock com.xdp.inv.service.header.InvHeaderWriter headerWriter;
     @Mock InvTransactionRepo repo;
     @Mock TransactionTemplate transactionTemplate;
     @InjectMocks InvHeaderService service;

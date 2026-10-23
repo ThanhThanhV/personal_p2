@@ -5,12 +5,12 @@ import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
-import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -19,6 +19,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationState;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
@@ -26,8 +27,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -118,9 +117,7 @@ public class GICalculationHandler
         );
 
         // Lay du lieu InvTransaction
-        List<InvTransactionDTO> invTransactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
-                .toList();
+        List<InvTransactionDTO> invTransactions = loadPostingTransactions(context, header);
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
@@ -1195,12 +1192,6 @@ public class GICalculationHandler
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             header.setTotalAmount(totalAmount);
 
-            log.info("---> [GI][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
-                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
-            invHeaderCustomRepo.processSave(connection, context, header);
-        } else {
-            log.info("---> [GI][SAVE-OPT][6a] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
-            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
         // Cap nhap du lieu Ton kho

@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -124,7 +125,7 @@ class InvTransactionServiceEnrichmentTest {
             WarehouseLocationService locationService
     ) {
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class), mock(PoItemUsageClient.class));
+                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class), mock(PoItemUsageClient.class), mock(InvHeaderWriter.class), mock(org.springframework.transaction.support.TransactionTemplate.class));
         ReflectionTestUtils.setField(service, "siteService", siteService);
         ReflectionTestUtils.setField(service, "warehouseService", warehouseService);
         ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);

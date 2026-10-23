@@ -79,9 +79,7 @@ public class GRCalculationHandler
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
-        List<InvTransactionDTO> transactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
-                .toList();
+        List<InvTransactionDTO> transactions = loadPostingTransactions(context, header);
         applyStoredBaseSnapshots(context, header.getId(), transactions);
 
         CalculationResult result = CalculationResult.builder()
@@ -609,10 +607,6 @@ public class GRCalculationHandler
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             header.setTotalAmount(totalAmount);
 
-            // Luu du lieu Phieu
-            log.info("---> [GR][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
-                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
-            invHeaderCustomRepo.processSave(connection, context, header);
         } else {
             // Cap nhap lai Lot cho Giao dich (approve manual)
             log.info("---> [GR][SAVE-OPT][6b] inv_transaction: UPDATE lot_id cho {} records (approve manual)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
@@ -622,9 +616,6 @@ public class GRCalculationHandler
                 invTransactionCustomRepo.processUpdateByLot(connection, context, rs.getInvTransactions());
             }
 
-            // Cap nhap trang thai Phieu
-            log.info("---> [GR][SAVE-OPT][6c] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
-            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
         // GR-PO gui duyet da ghi usage; auto sync van ghi tai lan ghi so dau tien.

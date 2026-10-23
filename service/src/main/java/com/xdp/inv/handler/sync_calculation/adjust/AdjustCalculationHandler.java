@@ -17,8 +17,8 @@ import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -420,10 +420,6 @@ public class AdjustCalculationHandler
 
             // Luu du lieu Tai khoan
             invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
-
-            invHeaderCustomRepo.processSave(connection, context, header);
-        } else {
-            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
     }
 

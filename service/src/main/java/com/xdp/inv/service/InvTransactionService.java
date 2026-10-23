@@ -13,6 +13,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.external.PoItemUsageClient;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
@@ -36,6 +37,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -56,15 +58,21 @@ public class InvTransactionService {
     private final PoItemUsageClient poItemUsageClient;
 
     private final InvHeaderRepo invHeaderRepo;
+    private final InvHeaderWriter headerWriter;
+    private final TransactionTemplate transactionTemplate;
 
     public InvTransactionService(
             WmsPutAwayProgressService putAwayProgressService,
             InvHeaderRepo invHeaderRepo,
-            PoItemUsageClient poItemUsageClient
+            PoItemUsageClient poItemUsageClient,
+            InvHeaderWriter headerWriter,
+            TransactionTemplate transactionTemplate
     ) {
         this.putAwayProgressService = putAwayProgressService;
         this.invHeaderRepo = invHeaderRepo;
         this.poItemUsageClient = poItemUsageClient;
+        this.headerWriter = headerWriter;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Autowired
@@ -130,7 +138,7 @@ public class InvTransactionService {
             }
         }
 
-        return processSaveInternal(context, invHeader, request);
+        return processSaveLocked(context, invHeaderId, request);
     }
 
     // Doc lai header sau khi da lay lock de khong dung snapshot trang thai cu.
@@ -139,8 +147,10 @@ public class InvTransactionService {
             Long invHeaderId,
             TransactionRequest<InvTransactionDTO> request
     ) {
-        InvHeader lockedHeader = getInvHeaderService().findById(context, invHeaderId);
-        return processSaveInternal(context, lockedHeader, request);
+        return transactionTemplate.execute(status -> {
+            InvHeader lockedHeader = getInvHeaderService().findById(context, invHeaderId);
+            return processSaveInternal(context, lockedHeader, request);
+        });
     }
 
     // Luu du lieu sau khi da lay du cac khoa nghiep vu can thiet.
@@ -170,6 +180,7 @@ public class InvTransactionService {
 
         // Xu ly luu du lieu
         Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(context, transType, invHeader, request);
+        if (infoMessages.isEmpty()) headerWriter.update(context, invHeader);
 
         InfoResponse response = InfoResponse.builder().build();
         if (ObjectUtils.isNotEmpty(infoMessages)) {
@@ -431,6 +442,32 @@ public class InvTransactionService {
                 .peek(inv -> applyBaseSnapshot(inv, snapshots.get(inv.getId())))
                 .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvTransactionDTO> getListDTOByHeaderSnapshots(RequestContext context, Map<Long, InvHeaderDTO> headers) {
+        Map<Long, InvTransaction> snapshots = loadBaseSnapshots(context, headers.keySet());
+        Map<Long, List<LotTransactionDTO>> lots;
+        // Đóng cursor đọc lô trước query tiếp theo, kể cả khi chuyển DTO gặp lỗi.
+        try (Stream<LotTransactionDTO> lotRows = lotTransactionRepo.findByHeaderIds(context.getCompanyId(), headers.keySet())) {
+            lots = lotRows.collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        }
+        try (Stream<InvTransactionDTO> rows = invTransactionRepo.findWithUnwrittenHeaders(context.getCompanyId(), headers.keySet(), null)) {
+            return rows.peek(row -> {
+                applyHeaderSnapshot(row, headers.get(row.getInvHeaderId()));
+                applyBaseSnapshot(row, snapshots.get(row.getId()));
+                row.setLotTransactions(lots.getOrDefault(row.getId(), List.of()));
+            }).toList();
+        }
+    }
+
+    public static void applyHeaderSnapshot(InvTransactionDTO row, InvHeaderDTO header) {
+        row.setType(header.getType());
+        row.setTransCode(header.getTransCode());
+        row.setTransType(header.getTransType());
+        row.setTransaction(header.getTransaction());
+        row.setTransDate(header.getTransDate());
+        row.setHeaderStatus(header.getStatus());
     }
 
     private Map<Long, InvTransaction> loadBaseSnapshots(

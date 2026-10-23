@@ -118,7 +118,7 @@ class GrPoSyncIdempotencyTest {
         SharedGrHeaderAPI po = mock(SharedGrHeaderAPI.class);
         SyncTransactionService runtime = new SyncTransactionService(
                 new SyncHandlerFactory(List.of(handler)), headers, mock(LogSyncDataRepo.class),
-                new ObjectMapper(), po);
+                new ObjectMapper(), po, org.mockito.Mockito.mock(com.xdp.inv.service.header.InvHeaderWriter.class), org.mockito.Mockito.mock(org.springframework.transaction.support.TransactionTemplate.class));
         EventRequest<Map<String, Object>> record = mock();
         when(record.getCompanyId()).thenReturn(137L);
         when(record.getPayload()).thenReturn(Map.of(

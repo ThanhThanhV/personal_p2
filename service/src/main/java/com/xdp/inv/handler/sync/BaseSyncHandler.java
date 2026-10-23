@@ -31,6 +31,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -132,11 +134,13 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
-        try {
-            integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
-        } catch (Exception e) {
-            log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
-        }
+        afterCommit(() -> {
+            try {
+                integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+            } catch (Exception e) {
+                log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
+            }
+        });
     }
 
     protected void syncErpGL(
@@ -144,8 +148,20 @@ public abstract class BaseSyncHandler implements SyncHandler {
             List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements,
             Set<String> postableAccountCodes
     ) {
-        integrationService.syncErpGL(
-                context, invHeaderDTO, invAccountingDTOs, elements, postableAccountCodes);
+        afterCommit(() -> integrationService.syncErpGL(
+                context, invHeaderDTO, invAccountingDTOs, elements, postableAccountCodes));
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    });
+        } else action.run();
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
@@ -403,15 +419,11 @@ public abstract class BaseSyncHandler implements SyncHandler {
             log.info("---> BaseSyncHandler.saveBatchAll() → [2] save {} inv_accountings", request.getInvAccountings().size());
             invAccountingCustomRepo.processSaveAll(connection, context, request.getInvAccountings());
 
-            // Luu du lieu Phieu
-            log.info("---> BaseSyncHandler.saveBatchAll() → [3] save inv_header id={} code={} status={}",
-                    request.getHeader().getId(), request.getHeader().getCode(), request.getHeader().getStatus());
-            invHeaderCustomRepo.processSave(connection, context, request.getHeader());
-
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, request);
 
-            invHeaderRepo.updateTotalAmount(context.getCompanyId(), request.getHeader().getId());
+            // Tổng tiền lấy sau batch chi tiết; không INSERT rồi UPDATE header lần nữa.
+            invHeaderCustomRepo.processSaveWithTotals(connection, context, request.getHeader());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

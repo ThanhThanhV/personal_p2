@@ -16,6 +16,7 @@ import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
 import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
+import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
@@ -38,11 +40,19 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.TransactionStatus;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +61,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -62,6 +75,7 @@ import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class InvHeaderServiceApprovalFailureTest {
+    @org.mockito.Mock com.xdp.inv.service.header.InvHeaderWriter headerWriter;
 
     @Mock InvHeaderRepo repo;
     @Mock InvTransactionRepo invTransactionRepo;
@@ -88,6 +102,134 @@ class InvHeaderServiceApprovalFailureTest {
     InvHeaderService service;
 
     @ParameterizedTest
+    @CsvSource({"1,false,false", "1,true,false", "3,false,false", "3,true,false",
+            "1,false,true", "1,true,true", "3,false,true", "3,true,true"})
+    void finishRequestKeepsAuditForOtherJpaCallbacksAndRestoresThreadContext(
+            int status, boolean existingContext, boolean retryLock) throws Exception {
+        RequestContext.clear();
+        RequestContext threadContext = RequestContext.current();
+        Instant previousTime = Instant.parse("2026-10-20T01:00:00Z");
+        if (existingContext) {
+            threadContext.setCompanyId(999L);
+            threadContext.setRequester("previous-requester");
+            threadContext.setRequestTime(previousTime);
+        }
+        RequestContext context = RequestContext.of(137L, "approver");
+        context.setRequestTime(Instant.parse("2026-10-22T08:00:00Z"));
+        InvHeader header = InvHeader.builder().id(100L).companyId(137L).code("GI-AUDIT-TEST")
+                .transaction("GI").transType("GI-OTHER").requestSourceType("DIRECT")
+                .status(ApplicationConstants.STATUS_PENDING).build();
+        InvHeaderDTO dto = InvHeaderDTO.builder().id(header.getId()).code(header.getCode())
+                .transaction("GI").transType("GI-OTHER").requestSourceType("DIRECT")
+                .status(ApplicationConstants.STATUS_PENDING).build();
+        when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
+        when(repo.getById(137L, header.getId())).thenReturn(Optional.of(dto));
+        when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
+                .thenAnswer(call -> Stream.empty());
+        when(wmsTaskLineRepo.streamAllByCompanyIdAndRefHeaderCode(137L, header.getCode()))
+                .thenAnswer(call -> Stream.empty());
+        AtomicReference<InvTransaction> dirtyTransaction = new AtomicReference<>();
+        InvTransaction otherEntity = InvTransaction.builder().id(101L).build();
+        when(headerWriter.update(context, header)).thenAnswer(call -> {
+            dirtyTransaction.set(otherEntity);
+            return header;
+        });
+        when(transactionTemplate.execute(any())).thenAnswer(call -> {
+            Object result = call.<TransactionCallback<?>>getArgument(0)
+                    .doInTransaction(mock(TransactionStatus.class));
+            InvTransaction dirty = dirtyTransaction.getAndSet(null);
+            if (dirty != null) {
+                // Header dùng JDBC; entity khác vẫn cần @PreUpdate thật tại commit.
+                ReflectionTestUtils.invokeMethod(dirty, "updateDate");
+            }
+            return result;
+        });
+        RedissonClient redisson = mock(RedissonClient.class);
+        RLock lock = mock(RLock.class);
+        AtomicInteger lockAttempts = new AtomicInteger();
+        Thread callerThread = Thread.currentThread();
+        when(redisson.getLock(anyString())).thenReturn(lock);
+        when(lock.tryLock(anyLong(), eq(TimeUnit.SECONDS))).thenAnswer(call -> {
+            assertThat(Thread.currentThread()).isSameAs(callerThread);
+            assertThat(RequestContext.current().getCompanyId()).isEqualTo(137L);
+            assertThat(RequestContext.current().getRequester()).isEqualTo("approver");
+            return lockAttempts.incrementAndGet() >= (retryLock ? 2 : 1);
+        });
+        when(lock.isHeldByCurrentThread()).thenReturn(true);
+        RedisLockService realLocks = new RedisLockService(redisson);
+        when(redisLockService.executeMultiLock(anyList(), any(), eq(2), eq(100L)))
+                .thenAnswer(call -> realLocks.executeMultiLock(call.getArgument(0),
+                        call.<Supplier<?>>getArgument(1), call.getArgument(2), call.getArgument(3)));
+        WmsGiExecutionPolicyService policy = mock(WmsGiExecutionPolicyService.class);
+        when(policy.requiresLocalPicking(context, header)).thenReturn(true);
+        if (status == ApplicationConstants.STATUS_APPROVED) {
+            when(policy.requiresLocalPicking(context, dto)).thenReturn(true);
+        }
+        try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
+            accessor.when(() -> StaticContextAccessor.getBean(WmsGiExecutionPolicyService.class)).thenReturn(policy);
+            service.finishRequest(context, status, WorkflowRequest.builder().rootId(header.getId()).build());
+            assertThat(header.getStatus()).isEqualTo(status);
+            assertThat(header.getUpdateBy()).isEqualTo("approver");
+            assertThat(header.getModifiedDate()).isEqualTo(context.getRequestTime());
+            assertThat(otherEntity.getUpdateBy()).isEqualTo("approver");
+            assertThat(otherEntity.getModifiedDate()).isEqualTo(context.getRequestTime());
+            assertThat(lockAttempts.get()).isEqualTo(retryLock ? 2 : 1);
+            verify(headerWriter, times(1)).update(context, header);
+            assertThat(RequestContext.current().getCompanyId()).isEqualTo(existingContext ? 999L : null);
+            assertThat(RequestContext.current().getRequester()).isEqualTo(existingContext ? "previous-requester" : null);
+            assertThat(RequestContext.current().getRequestTime()).isEqualTo(existingContext ? previousTime : null);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidWorkflowAuditContexts")
+    void finishRequestRejectsMissingAuditContextBeforeReadingOrWriting(RequestContext context) {
+        BusinessException failure = assertThrows(BusinessException.class, () -> service.finishRequest(
+                context, ApplicationConstants.STATUS_APPROVED,
+                WorkflowRequest.builder().rootId(100L).build()));
+
+        assertThat(failure.getCode()).isEqualTo(ApplicationConstants.ValidationCode.invalid_request.getCode());
+        verifyNoInteractions(repo, redisLockService, transactionTemplate);
+    }
+
+    private static Stream<RequestContext> invalidWorkflowAuditContexts() {
+        return Stream.of(null,
+                RequestContext.builder().requester("approver").build(),
+                RequestContext.builder().companyId(137L).build(),
+                RequestContext.builder().companyId(137L).requester(" ").build());
+    }
+
+    @Test
+    void finishRequestRestoresThreadContextWhenApprovalFails() {
+        RequestContext.clear();
+        RequestContext threadContext = RequestContext.current();
+        threadContext.setCompanyId(999L);
+        threadContext.setRequester("previous-requester");
+        Instant previousTime = Instant.parse("2026-10-20T01:00:00Z");
+        threadContext.setRequestTime(previousTime);
+        RequestContext context = RequestContext.of(137L, "approver");
+        IllegalStateException failure = new IllegalStateException("approval failed");
+        when(repo.findByCompanyIdAndId(137L, 100L)).thenAnswer(call -> {
+            assertThat(RequestContext.current().getCompanyId()).isEqualTo(137L);
+            assertThat(RequestContext.current().getRequester()).isEqualTo("approver");
+            assertThat(RequestContext.current().getRequestTime()).isEqualTo(context.getRequestTime());
+            throw failure;
+        });
+        try {
+            assertThat(assertThrows(IllegalStateException.class, () -> service.finishRequest(
+                    context, ApplicationConstants.STATUS_APPROVED,
+                    WorkflowRequest.builder().rootId(100L).build()))).isSameAs(failure);
+            assertThat(RequestContext.current().getCompanyId()).isEqualTo(999L);
+            assertThat(RequestContext.current().getRequester()).isEqualTo("previous-requester");
+            assertThat(RequestContext.current().getRequestTime()).isEqualTo(previousTime);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"GR", "TRANSFER", "ADJ-IN", "ADJ-OUT"})
     void approvalCalculationFailureMustPropagate(String transaction) {
         RequestContext context = RequestContext.of(137L, "tester");
@@ -108,7 +250,7 @@ class InvHeaderServiceApprovalFailureTest {
 
         when(invAccountingService.getInvAccountByHeader(context, header.getId()))
                 .thenReturn(List.of());
-        doThrow(serialFailure).when(calculationHandlerFactory).calculate(
+        doThrow(serialFailure).when(calculationHandlerFactory).calculateDetails(
                 any(), anyString(), anyInt(), any(), anyBoolean()
         );
 
@@ -170,7 +312,7 @@ class InvHeaderServiceApprovalFailureTest {
             try {
                 ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction",
                         context, ApplicationConstants.STATUS_APPROVED, id);
-                verify(factory).calculate(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
+                verify(factory).calculateDetails(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
                 verify(prdInvRefService).recordApproved(context, dto);
                 assertThat(dto.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
                 assertThat(AbstractCalculationHandler.SKIP_GL_SYNC.get()).isNotEqualTo(Boolean.TRUE);
@@ -181,7 +323,7 @@ class InvHeaderServiceApprovalFailureTest {
 
                 assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(service,
                         "finishRequestInTransaction", context, ApplicationConstants.STATUS_APPROVED, id));
-                verify(factory, times(1)).calculate(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
+                verify(factory, times(1)).calculateDetails(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
             } finally {
                 TransactionSynchronizationManager.clearSynchronization();
             }
@@ -248,7 +390,7 @@ class InvHeaderServiceApprovalFailureTest {
         RequestContext context = RequestContext.of(137L, "tester");
         InvHeader header = adjustment(type, transaction, ApplicationConstants.STATUS_NEW);
         when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
-        when(repo.save(header)).thenReturn(header);
+        when(headerWriter.update(context, header)).thenReturn(header);
         when(lotTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
                 .thenAnswer(call -> Stream.of(LotTransaction.builder().id(10L).build()));
         if (!type.equals("AUDIT")) {
@@ -283,7 +425,7 @@ class InvHeaderServiceApprovalFailureTest {
         } else {
             verifyNoInteractions(workflowService);
         }
-        verify(repo).save(header);
+        verify(headerWriter).update(context, header);
         verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
     }
 
@@ -317,7 +459,7 @@ class InvHeaderServiceApprovalFailureTest {
         when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
         when(repo.getById(137L, header.getId())).thenReturn(Optional.of(InvHeaderDTO.builder()
                 .id(header.getId()).transaction("GR").transType("GR-PO").build()));
-        when(repo.save(header)).thenReturn(header);
+        when(headerWriter.update(context, header)).thenReturn(header);
         when(invTransactionRepo.getInvTransactionDTOsBy(137L, header.getId(), true))
                 .thenAnswer(call -> Stream.of());
         InvTransactionService transactionService = mock(InvTransactionService.class);

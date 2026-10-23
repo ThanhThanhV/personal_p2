@@ -1,0 +1,150 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.dto.request.InvRequest;
+import com.xdp.inv.handler.transaction.TransactionProcessor;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.support.SupportService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.md.sdk.shared.TransactionTypeSharedService;
+import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.*;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class InvHeaderSingleWriteTest {
+    @Mock InvHeaderRepo repo;
+    @Mock InvHeaderWriter writer;
+    @Mock LotTransactionRepo lotTransactionRepo;
+    @Mock UnitSharedService unitSharedService;
+    @Mock TransactionTypeSharedService transactionTypeSharedService;
+    @Mock TransactionTypeMappingService mapping;
+    @Mock SupportService support;
+    @Mock SerialFacade serial;
+    @Mock TransactionProcessor details;
+    @Spy @InjectMocks InvHeaderService service;
+
+    final RequestContext context = RequestContext.of(137L, "tester");
+    InvHeaderDTO dto;
+
+    @BeforeEach void setup() {
+        Instant now = Instant.parse("2026-10-22T08:00:00Z");
+        dto = InvHeaderDTO.builder().code("GR-TEST").transCode("IN001").transType("GR-INT")
+                .transaction("GR").type("INV-08").requestSourceType("DIRECT")
+                .transDate(now).documentDate(now).documentNo("DOC-TEST").period("202610")
+                .currency("VND").totalAmount(new BigDecimal("9999")).build();
+    }
+
+    void bindType() {
+        TransactionTypeDTO type = new TransactionTypeDTO(); type.setType("GR-INT");
+        when(transactionTypeSharedService.getByCode(137L, "tester", "IN001")).thenReturn(type);
+    }
+
+    InvRequest request() {
+        TransactionRequest<InvTransactionDTO> rows = new TransactionRequest<>();
+        rows.setTransactions(List.of(InvTransactionDTO.builder().id(-1L).build()));
+        return InvRequest.builder().header(dto).item(rows).build();
+    }
+
+    @Test void createV2ChiInsertSauKhiChiTietChotTongTien() {
+        bindType();
+        doReturn("GR-TEST").when(service).generateCode(context, dto);
+        doReturn("DOC-TEST").when(service).generateDocumentNo(context, dto);
+        when(details.process(eq(context), eq("GR-INT"), any(), any())).thenAnswer(call -> {
+            call.<InvHeader>getArgument(2).setTotalAmount(new BigDecimal("120"));
+            return Map.of();
+        });
+        try (var beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(TransactionProcessor.class)).thenReturn(details);
+            service.createV2(context, request());
+        }
+        ArgumentCaptor<InvHeader> finalHeader = ArgumentCaptor.forClass(InvHeader.class);
+        InOrder order = inOrder(details, writer, serial);
+        order.verify(details).process(eq(context), eq("GR-INT"), any(), any());
+        order.verify(writer).insert(eq(context), finalHeader.capture());
+        // Serial import hiện kiểm tra header từ DB, chạy sau final INSERT trong cùng transaction.
+        order.verify(serial).create(context, dto);
+        assertThat(finalHeader.getValue().getTotalAmount()).isEqualByComparingTo("120");
+        assertThat(dto.getTotalAmount()).isEqualByComparingTo("120");
+        verify(writer, never()).update(any(), any());
+        verify(repo, never()).save(any());
+        verify(repo, never()).updateTotalAmount(anyLong(), anyLong());
+    }
+
+    @Test void updateV2ChiGhiSnapshotSauChiTietVaKhongDungJpaSave() {
+        bindType();
+        InvHeader old = InvHeader.builder().id(10L).companyId(137L).code(dto.getCode()).transCode(dto.getTransCode())
+                .transType("GR-INT").transaction("GR").status(ApplicationConstants.STATUS_NEW).version(4L).build();
+        when(repo.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(old));
+        when(details.process(eq(context), eq("GR-INT"), eq(old), any())).thenAnswer(call -> {
+            old.setTotalAmount(new BigDecimal("120")); return Map.of();
+        });
+        try (var beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(TransactionProcessor.class)).thenReturn(details);
+            service.updateV2(context, 10L, request());
+        }
+        InOrder order = inOrder(writer, details, lotTransactionRepo, serial);
+        order.verify(writer).snapshot(old);
+        order.verify(details).process(eq(context), eq("GR-INT"), eq(old), any());
+        order.verify(lotTransactionRepo).flush();
+        order.verify(writer).update(context, old);
+        order.verify(serial).update(context, dto);
+        assertThat(old.getTotalAmount()).isEqualByComparingTo("120");
+        verify(repo, never()).save(any());
+        verify(repo, never()).updateTotalAmount(anyLong(), anyLong());
+    }
+
+    @Test void loiChiTietKhongInsertHeaderTam() {
+        bindType();
+        doReturn("GR-TEST").when(service).generateCode(context, dto);
+        doReturn("DOC-TEST").when(service).generateDocumentNo(context, dto);
+        IllegalStateException failure = new IllegalStateException("detail failed");
+        when(details.process(any(), anyString(), any(), any())).thenThrow(failure);
+        try (var beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(TransactionProcessor.class)).thenReturn(details);
+            assertThatThrownBy(() -> service.createV2(context, request())).isSameAs(failure);
+        }
+        verifyNoInteractions(writer, serial);
+        verify(repo, never()).save(any());
+    }
+
+    @Test void posChiChuanBiHeaderDeCalculationInsertTrangThaiCuoi() {
+        dto.setStatus(ApplicationConstants.STATUS_APPROVED);
+        when(details.process(any(), anyString(), any(), any())).thenAnswer(call -> {
+            call.<InvHeader>getArgument(2).setTotalAmount(new BigDecimal("120")); return Map.of();
+        });
+        InvHeader header;
+        try (var beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(TransactionProcessor.class)).thenReturn(details);
+            header = service.prepareInvHeaderForPos(context, dto, request().getItem(), "GR-INT");
+        }
+        assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
+        assertThat(header.getTotalAmount()).isEqualByComparingTo("120");
+        assertThat(dto.isNew()).isTrue();
+        assertThat(InvHeaderWriter.toDTO(header, true).isNew()).isTrue();
+        verifyNoInteractions(writer);
+        verify(repo, never()).save(any());
+    }
+}

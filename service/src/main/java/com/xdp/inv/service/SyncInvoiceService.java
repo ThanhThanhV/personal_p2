@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.custom.*;
@@ -29,12 +29,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.math.MathContext;
-import java.math.RoundingMode;
 import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
@@ -77,15 +79,20 @@ public class SyncInvoiceService {
     final ItemService itemService;
     final SiteService siteService;
     final WarehouseService warehouseService;
+    final DataSource springDataSource;
+    final TransactionTemplate transactionTemplate;
 
 
-    @Transactional
     public Object processSync(EventRequest<List<Map<String, Object>>> record, boolean isThrow) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
 
         List<Map<String, Object>> rawHeaders = record.getPayload();
 
         HeaderRequest request = prepareData(context, rawHeaders);
+        // Giữ contract cũ: batch hoàn tất từng phiếu độc lập. Spring sở hữu commit,
+        // không commit connection thủ công làm kết thúc nhầm transaction của caller.
+        TransactionTemplate invoiceTransaction = new TransactionTemplate(transactionTemplate.getTransactionManager());
+        invoiceTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         for (Map<String, Object> rawHeader : rawHeaders) {
             String refCode = (String) Optional.ofNullable(rawHeader.get("refCode")).orElse("UNKNOWN_CODE");
@@ -95,7 +102,10 @@ public class SyncInvoiceService {
                     refCode,
                     "SyncInvoiceService.processSync",
                     ApplicationConstants.AdjustType.INVOICE.getValue(),
-                    () -> processHeader(context, rawHeader, request, isThrow),
+                    () -> invoiceTransaction.execute(status -> {
+                        processHeader(context, rawHeader, request, isThrow);
+                        return null;
+                    }),
                     isThrow
             );
         }
@@ -923,7 +933,9 @@ public class SyncInvoiceService {
         try {
             ds = getDataSource(context);
             conn = DataSourceUtils.getConnection(ds);
-            conn.setAutoCommit(false);
+            if (!DataSourceUtils.isConnectionTransactional(conn, ds)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_transaction_required);
+            }
 
             // Save InvTransaction
             invTransactionCustomRepo.processSaveAll(conn, context, req.getInvTransactions());
@@ -964,21 +976,21 @@ public class SyncInvoiceService {
                     header.setLotTransactions(req.getLotTransactions());
                 }
             }
-            syncGL(
-                    context,
-                    header,
-                    req.getInvAccountings(),
-                    req.getPostableAccountCodes()
-            );
-
-            conn.commit();
+            List<InvAccountingDTO> accounts = List.copyOf(req.getInvAccountings());
+            Set<String> postableCodes = req.getPostableAccountCodes();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        syncGL(context, header, accounts, postableCodes);
+                    } catch (RuntimeException failure) {
+                        log.error("Invoice inventory committed but GL sync failed. headerId={}", header.getId(), failure);
+                    }
+                }
+            });
         } catch (Exception e) {
             log.error("---> SyncInvoiceService.saveBatchOptionAll() ---> error: {}", e.getMessage(), e);
-            try {
-                if (conn != null) conn.rollback();
-            } catch (Exception ex) {
-                log.error("---> SyncInvoiceService.saveBatchOptionAll() ---> rollback error: {}", ex.getMessage(), ex);
-            }
+            if (e instanceof RuntimeException failure) throw failure;
             throw new BusinessException(e.getMessage(), e);
         } finally {
             DataSourceUtils.releaseConnection(conn, ds);
@@ -1020,11 +1032,12 @@ public class SyncInvoiceService {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            return tenantManager.getCurrentDataSource();
+            return springDataSource;
         } catch (Exception e) {
-            log.error("---> SyncInvoiceService.getDataSource() ---> Error: {}", e.getMessage(), e);
+            BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(e);
+            throw failure;
         }
-        return null;
     }
 
     private String generateCode(RequestContext context, InvHeaderDTO dto) {

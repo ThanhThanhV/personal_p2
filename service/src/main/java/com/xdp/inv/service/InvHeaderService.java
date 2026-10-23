@@ -18,18 +18,18 @@ import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
+import com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness;
 import com.xdp.inv.handler.transaction.gi.material.GIMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.product.GRProdTransactionHandler;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.external.ExecuteMdService;
-import com.xdp.inv.service.external.PoItemUsageClient;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.NumberToWordsUtil;
@@ -54,7 +54,6 @@ import com.xdp.md.sdk.shared.EmployeeSharedService;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -111,6 +110,7 @@ public class InvHeaderService {
     EntityManager entityManager;
 
     final InvHeaderRepo repo;
+    final InvHeaderWriter headerWriter;
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
@@ -281,12 +281,10 @@ public class InvHeaderService {
             BigDecimal totalAmount = calculateTotalAmount(resultDTOs);
             entity.setTotalAmount(totalAmount);
         }*/
-        entity = repo.save(entity);
-
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
-        return entity;
+        return headerWriter.insert(context, entity);
     }
 
     @Transactional
@@ -358,9 +356,6 @@ public class InvHeaderService {
             header.setTotalAmount(totalAmount);
         }*/
 
-        // save header
-        header = repo.save(header);
-
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, header);
 
@@ -381,6 +376,9 @@ public class InvHeaderService {
             dto.setTransactions(request.getItem().getTransactions());
         }
 
+        // Chi tiết đã chốt tổng tiền; header chỉ INSERT một lần với dữ liệu cuối.
+        headerWriter.insert(context, header);
+        dto.setTotalAmount(header.getTotalAmount());
         serialFacade.create(context, dto);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
@@ -392,36 +390,20 @@ public class InvHeaderService {
      */
     @Transactional
     public void createAndApproveCancelDocumentForPos(RequestContext context, InvHeader originalHeader) {
-        // 1. Lấy code của phiếu gốc trước khi tạo phiếu hủy
-        String originalCode = originalHeader.getCode();
-
-        // 2. Tạo phiếu hủy (status=NEW, refCode=originalCode, refType=DOCUMENT_CANCEL)
-        createCancelDocument(context, Set.of(originalHeader.getId()), "cancel");
-
-        // 3. Tìm phiếu hủy vừa tạo theo refCode + refType
-        InvHeader cancelHeader = repo.findByCompanyIdAndRefCodeAndRefType(
-                context.getCompanyId(),
-                originalCode,
-                ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
-        ).orElseThrow(() -> new BusinessException(ValidationCode.inv_header_validate_not_found));
-
-        repo.updateStatus(context.getCompanyId(), Set.of(cancelHeader.getId()), ApplicationConstants.STATUS_PENDING);
-        // 4. Approve ngay — đảo ngược tồn kho + set cancel document status=1
-        InvHeaderDTO cancelDTO = getByIdInternal(context, cancelHeader.getId());
-        processSyncForPos(context, cancelDTO, ApplicationConstants.STATUS_PENDING);
-
-        // 5. Cập nhật phiếu gốc → status = CANCELLED (4)
-        repo.updateStatus(context.getCompanyId(), Set.of(originalHeader.getId()), ApplicationConstants.STATUS_CANCELLED);
-
-        log.info("---> InvHeaderService.createAndApproveCancelDocumentForPos() ---> Cancel approved. cancelId={}, originalId={}, refCode={}",
-                cancelHeader.getId(), originalHeader.getId(), originalCode);
+        InvHeaderDTO source = InvHeaderWriter.toDTO(originalHeader, false);
+        List<InvHeaderDTO> cancels = getDocumentHandlerFactory().get(originalHeader.getTransaction())
+                .createAndApprove(context, List.of(source));
+        prdInvRefService.recordApproved(context, cancels.getFirst());
+        // BOM hủy theo B3 → B2 → B1: bước kế tiếp phải thấy tồn/serial vừa đảo.
+        entityManager.flush();
+        entityManager.clear();
     }
 
     @Transactional
-    public InvHeader createInvHeaderForPos(RequestContext context,
-                                           InvHeaderDTO headerDTO,
-                                           TransactionRequest<InvTransactionDTO> txRequest,
-                                           String transType) {
+    public InvHeader prepareInvHeaderForPos(RequestContext context,
+                                            InvHeaderDTO headerDTO,
+                                            TransactionRequest<InvTransactionDTO> txRequest,
+                                            String transType) {
         // Lưu status trước để restore sau — init() sẽ reset về STATUS_NEW
         Integer callerStatus = headerDTO.getStatus();
         headerDTO.init(context);
@@ -444,9 +426,6 @@ public class InvHeaderService {
         // Kiểm tra kỳ kế toán mở
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, header.getTransDate());
 
-        // Save header
-        header = repo.save(header);
-
         // Lưu mapping loại giao dịch
         transactionTypeMappingService.processSave(context, header);
 
@@ -458,10 +437,13 @@ public class InvHeaderService {
                     header,
                     txRequest
             );
-            log.info("---> InvHeaderService.createInvHeaderForPos() ---> Transactions saved. headerId={}, msgs={}",
+            log.info("---> InvHeaderService.prepareInvHeaderForPos() ---> Transactions saved. headerId={}, msgs={}",
                     header.getId(), infoMessages.size());
         }
 
+        // POS còn ghi sổ ngay sau đây: trả snapshot, chưa INSERT đầu phiếu tạm.
+        headerDTO.setId(header.getId());
+        headerDTO.setNew(true);
         return header;
     }
 
@@ -488,7 +470,7 @@ public class InvHeaderService {
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
-        return repo.save(entity);
+        return headerWriter.update(context, entity);
     }
 
     @Transactional
@@ -505,7 +487,7 @@ public class InvHeaderService {
                 || ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(dto.getType())) {
             if (adjustAuditTransactionBusiness != null) {
                 adjustAuditTransactionBusiness.lockDocument(context, id);
-                if (entityManager != null) entityManager.refresh(entity);
+                entity = findByIdInternal(context, id);
             }
         }
         rejectLegacyTransfer(entity.getTransaction());
@@ -531,9 +513,6 @@ public class InvHeaderService {
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
-        // save header
-        entity = repo.save(entity);
-
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
@@ -545,6 +524,8 @@ public class InvHeaderService {
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
         }
+        headerWriter.update(context, entity);
+        dto.setTotalAmount(entity.getTotalAmount());
         serialFacade.update(context, dto);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -706,14 +687,14 @@ public class InvHeaderService {
         InvTransaction transaction = InvTransaction.cloneForLot(
                 context, header, lotMaster, pricingMethod);
 
-        repo.save(header);
         invTransactionRepo.save(transaction);
+        invTransactionRepo.flush();
 
         // Gan lai cho Lot
         lotMaster.setInvHeaderId(header.getId());
         lotMaster.setInvTransactionId(transaction.getId());
 
-        return header;
+        return headerWriter.insert(context, header);
     }
 
     @Transactional
@@ -767,12 +748,29 @@ public class InvHeaderService {
 
     @Transactional
     public void updateTotalAmount(RequestContext context, InvHeader header) {
-        repo.updateTotalAmount(context.getCompanyId(), header.getId());
+        headerWriter.snapshot(header);
+        headerWriter.calculateTotal(context, header);
+        headerWriter.update(context, header);
+    }
+
+    /**
+     * Điểm chốt của API lô cũ: caller đã tính tổng và flush chi tiết, không tính lại bằng dòng hàng.
+     */
+    @Transactional
+    public void writeFinalHeader(RequestContext context, InvHeader header) {
+        headerWriter.update(context, header);
     }
 
     @Transactional
     public void updateTotalAmountByLotTrans(RequestContext context, Long headerId) {
-        repo.updateTotalAmountByLotTrans(context.getCompanyId(), headerId, "#", Set.of(-1L));
+        updateTotalAmountByLotTrans(context, headerId, "#", Set.of(-1L));
+    }
+
+    @Transactional
+    public void updateTotalAmountByLotTrans(RequestContext context, Long headerId, String refType, Set<Long> ignoreIds) {
+        InvHeader header = findByIdInternal(context, headerId);
+        header.setTotalAmount(headerWriter.lotTotal(context, headerId, refType, ignoreIds));
+        headerWriter.update(context, header);
     }
 
     @Transactional
@@ -788,7 +786,7 @@ public class InvHeaderService {
     public InvHeader changeStatus(RequestContext context, Long id, Integer status) {
         InvHeader invHeader = findByIdInternal(context, id);
         invHeader.changeStatus(context, status);
-        return invHeader;
+        return headerWriter.update(context, invHeader);
     }
 
     @Transactional
@@ -804,8 +802,10 @@ public class InvHeaderService {
     // Dùng cho các luồng đã có TransactionTemplate/@Transactional bao ngoài.
     // Không gọi lại public method qua self-invocation vì Spring proxy sẽ bị bỏ qua.
     private InvHeader findByIdInternal(RequestContext context, Long id) {
-        return repo.findByCompanyIdAndId(context.getCompanyId(), id)
+        InvHeader header = repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
+        headerWriter.snapshot(header);
+        return header;
     }
 
     @Transactional(readOnly = true)
@@ -948,24 +948,24 @@ public class InvHeaderService {
         return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions);
     }
 
-    @Transactional
+    /**
+     * Chỉ tính snapshot còn lại; API lô ghi header sau khi xóa/sửa và flush chi tiết.
+     */
+    @Transactional(readOnly = true)
     public void calculateTotalAmountByLotTrans(RequestContext context, InvHeader header, Set<Long> ignoreTransactionIds) {
         if (ObjectUtils.isEmpty(header)) {
             return;
         }
+        headerWriter.snapshot(header);
 
-        BigDecimal totalAmount = lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), header.getId(), ignoreTransactionIds)
-                .map(item -> {
-                    BigDecimal quantity = Optional.ofNullable(item.getQuantity()).orElse(BigDecimal.ZERO);
-                    BigDecimal unitCost = Optional.ofNullable(item.getUnitCost()).orElse(BigDecimal.ZERO);
-                    return quantity.multiply(unitCost);
-                })
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        header.setTotalAmount(totalAmount);
-
-        repo.save(header);
+        try (Stream<LotTransaction> rows = lotTransactionRepo.getLotTransactionBy(
+                context.getCompanyId(), header.getId(), ignoreTransactionIds)) {
+            header.setTotalAmount(rows.map(item -> {
+                BigDecimal quantity = Optional.ofNullable(item.getQuantity()).orElse(BigDecimal.ZERO);
+                BigDecimal unitCost = Optional.ofNullable(item.getUnitCost()).orElse(BigDecimal.ZERO);
+                return quantity.multiply(unitCost);
+            }).reduce(BigDecimal.ZERO, BigDecimal::add));
+        }
     }
 
     private void validatePendingLotAvailableForTransfer(RequestContext context, InvHeader invHeader) {
@@ -1335,7 +1335,7 @@ public class InvHeaderService {
         InvHeader invHeader = findByIdInternal(context, id);
         if (adjustAuditTransactionBusiness != null && AdjustAuditTransactionBusiness.isAudit(invHeader.getType(), invHeader.getTransaction())) {
             adjustAuditTransactionBusiness.lockDocument(context, id);
-            if (entityManager != null) entityManager.refresh(invHeader);
+            invHeader = findByIdInternal(context, id);
             adjustAuditTransactionBusiness.validatePersisted(context, invHeader);
         }
         validate(context, invHeader);
@@ -1475,8 +1475,8 @@ public class InvHeaderService {
         workflowService.startRequest(context, invHeader.getId(), entity, rootType, invHeader.getCode(), variables);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
-        InvHeader savedHeader = repo.save(invHeader);
-        synchronizeGrPoTransactionStatus(context, savedHeader);
+        synchronizeGrPoTransactionStatus(context, invHeader);
+        InvHeader savedHeader = headerWriter.update(context, invHeader);
         log.info("---> InvHeaderService.startRequest() ---> Saved pending | companyId={} headerId={} " +
                         "headerCode={} status={}",
                 context.getCompanyId(), savedHeader.getId(), savedHeader.getCode(), savedHeader.getStatus());
@@ -1522,9 +1522,7 @@ public class InvHeaderService {
 
     public InvHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
-        InvHeader snapshot = repo
-                .findByCompanyIdAndId(context.getCompanyId(), rootId)
-                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
+        InvHeader snapshot = findByIdInternal(context, rootId);
 
         boolean localWmsGoodsIssue = Objects.equals(
                 snapshot.getTransaction(),
@@ -1660,13 +1658,11 @@ public class InvHeaderService {
         // Validate trang thai
         ValidateUtils.validateStatusCancel(processStatus);
 
-        InvHeader entity = repo
-                .findByCompanyIdAndId(context.getCompanyId(), rootId)
-                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
+        InvHeader entity = findByIdInternal(context, rootId);
 
         if (adjustAuditTransactionBusiness != null && AdjustAuditTransactionBusiness.isAudit(entity.getType(), entity.getTransaction())) {
             adjustAuditTransactionBusiness.lockDocument(context, rootId);
-            if (entityManager != null) entityManager.refresh(entity);
+            entity = findByIdInternal(context, rootId);
             adjustAuditTransactionBusiness.lockReference(context, entity);
         }
 
@@ -1729,8 +1725,8 @@ public class InvHeaderService {
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
             entity.setStatus(processStatus);
-            repo.save(entity);
             synchronizeGrPoTransactionStatus(context, entity);
+            headerWriter.update(context, entity);
             return entity;
         }
 
@@ -1739,8 +1735,8 @@ public class InvHeaderService {
                 entity.getTransType(), entity.getTransaction());
         workflowService.cancelRequest(context, entity.getId(), entityName, rootType);
         entity.setStatus(processStatus);
-        repo.save(entity);
         synchronizeGrPoTransactionStatus(context, entity);
+        headerWriter.update(context, entity);
 
         return entity;
     }
@@ -1804,9 +1800,31 @@ public class InvHeaderService {
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        if (request == null || status == null || request.getRootId() == null) {
+        if (context == null || context.getCompanyId() == null || StringUtils.isBlank(context.getRequester())
+                || request == null || status == null || request.getRootId() == null) {
             throw new BusinessException(ValidationCode.invalid_request);
         }
+        // RequestContext.of(...) chỉ tạo tham số; @PreUpdate của JPA lại đọc context trên thread.
+        // Giữ context đúng qua cả lấy khóa/retry và commit để callback không ghi audit null hoặc nhầm người.
+        RequestContext threadContext = RequestContext.current();
+        Long previousCompanyId = threadContext.getCompanyId();
+        String previousRequester = threadContext.getRequester();
+        Instant previousRequestTime = threadContext.getRequestTime();
+        threadContext.setCompanyId(context.getCompanyId());
+        threadContext.setRequester(context.getRequester());
+        threadContext.setRequestTime(context.getRequestTime() != null
+                ? context.getRequestTime() : Instant.now());
+        try {
+            finishRequestWithAuditContext(context, status, request);
+        } finally {
+            // Trả lại context của bên gọi, tránh để lần xử lý sau dùng nhầm company/người dùng.
+            threadContext.setCompanyId(previousCompanyId);
+            threadContext.setRequester(previousRequester);
+            threadContext.setRequestTime(previousRequestTime);
+        }
+    }
+
+    private void finishRequestWithAuditContext(RequestContext context, Integer status, WorkflowRequest request) {
         Long id = Optional.ofNullable(request.getRootId()).orElse(0L);
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ValidationCode.invalid_request);
@@ -2041,7 +2059,9 @@ public class InvHeaderService {
         );
     }
 
-    /** Sau khi khoa header, chan bucket moi chua nam trong tap khoa ton da lay. */
+    /**
+     * Sau khi khoa header, chan bucket moi chua nam trong tap khoa ton da lay.
+     */
     private void validateAuditStockLockSnapshot(RequestContext context, Long id, Set<String> acquiredKeys) {
         List<InvTransaction> currentRows = findInvTransactions(context, id);
         for (InvTransaction row : currentRows) {
@@ -2067,8 +2087,8 @@ public class InvHeaderService {
             AdjustAuditTransactionBusiness.validateCompletionStatus(status);
             adjustAuditTransactionBusiness.lockDocument(context, id);
             InvHeader auditHeader = findByIdInternal(context, id);
-            if (entityManager != null) entityManager.refresh(auditHeader);
-            if (ApplicationConstants.STATUS_APPROVED.equals(status)) adjustAuditTransactionBusiness.validatePersisted(context, auditHeader);
+            if (ApplicationConstants.STATUS_APPROVED.equals(status))
+                adjustAuditTransactionBusiness.validatePersisted(context, auditHeader);
             else adjustAuditTransactionBusiness.lockReference(context, auditHeader);
             headerDTO = getByIdInternal(context, id);
         }
@@ -2120,8 +2140,6 @@ public class InvHeaderService {
 
         // Xu ly Phe duyet du lieu
         if (Objects.equals(status, ApplicationConstants.STATUS_APPROVED)) {
-            processSync(context, headerDTO, prevStatus);
-
             boolean postedRequestGi = TransactionType.GI.getValue()
                     .equals(headerDTO.getTransaction())
                     && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
@@ -2131,16 +2149,9 @@ public class InvHeaderService {
                     headerDTO
             );
             if (postedRequestGi) {
-                InvHeader posted = findByIdInternal(context, id);
-                // Calculation JDBC da doi status/version; nap lai truoc khi JPA ghi POSTED.
-                entityManager.refresh(posted);
-                posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
-                posted.setUpdateBy(context.getRequester());
-                posted.setModifiedDate(context.getRequestTime() != null
-                        ? context.getRequestTime()
-                        : Instant.now());
-                repo.save(posted);
+                markExecutionState(headerDTO, InvHeader.WMS_GI_EXECUTION_STATE_KEY, InvHeader.WMS_GI_POSTED);
             }
+            processSync(context, headerDTO, prevStatus);
             return;
         }
 
@@ -2160,8 +2171,8 @@ public class InvHeaderService {
         rejected.setModifiedDate(context.getRequestTime() != null
                 ? context.getRequestTime()
                 : Instant.now());
-        repo.save(rejected);
         synchronizeGrPoTransactionStatus(context, rejected);
+        headerWriter.update(context, rejected);
     }
 
     private void synchronizeGrPoTransactionStatus(RequestContext context, InvHeader header) {
@@ -2207,7 +2218,7 @@ public class InvHeaderService {
         header.setModifiedDate(context.getRequestTime() != null
                 ? context.getRequestTime()
                 : Instant.now());
-        InvHeader released = repo.save(header);
+        InvHeader released = headerWriter.update(context, header);
 
         TenantWmsConfig config = getWmsConfigService().getWmsConfig(
                 context,
@@ -2248,9 +2259,10 @@ public class InvHeaderService {
                     context,
                     released.getCode()
             );
-            clearExecutionError(released, "wmsTransferCreationError");
+            clearExecutionError(context, released, "wmsTransferCreationError");
         } catch (RuntimeException exception) {
             recordExecutionError(
+                    context,
                     released,
                     "wmsTransferCreationError",
                     exception
@@ -2333,44 +2345,47 @@ public class InvHeaderService {
             giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, header);
         }
         headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
+        markExecutionState(headerDTO, InvHeader.WMS_TRANSFER_EXECUTION_STATE_KEY, InvHeader.WMS_TRANSFER_POSTED);
         processSync(
                 context,
                 headerDTO,
                 ApplicationConstants.STATUS_PENDING
         );
 
-        getWmsTaskService().markTransferPosted(context, id);
-        InvHeader posted = findByIdInternal(context, id);
-        posted.markWmsTransferExecutionState(InvHeader.WMS_TRANSFER_POSTED);
-        posted.setUpdateBy(context.getRequester());
-        posted.setModifiedDate(context.getRequestTime() != null
-                ? context.getRequestTime()
-                : Instant.now());
-        repo.save(posted);
         return true;
     }
 
-    private void clearExecutionError(InvHeader header, String key) {
+    private void clearExecutionError(RequestContext context, InvHeader header, String key) {
         if (header.getData() == null || !header.getData().containsKey(key)) {
             return;
         }
-        Map<String, Object> data = new LinkedHashMap<>(header.getData());
-        data.remove(key);
-        header.setData(data);
-        repo.save(header);
+        writeExecutionError(context, header.getId(), key, null);
     }
 
     private void recordExecutionError(
+            RequestContext context,
             InvHeader header,
             String key,
             RuntimeException exception
     ) {
-        Map<String, Object> data = header.getData() != null
-                ? new LinkedHashMap<>(header.getData())
-                : new LinkedHashMap<>();
-        data.put(key, exception.getMessage());
-        header.setData(data);
-        repo.save(header);
+        writeExecutionError(context, header.getId(), key, exception.getMessage());
+    }
+
+    /**
+     * Callback tạo task chạy sau commit: metadata lỗi là một command/transaction mới.
+     */
+    private void writeExecutionError(RequestContext context, Long id, String key, String error) {
+        TransactionTemplate metadataTransaction = new TransactionTemplate(transactionTemplate.getTransactionManager());
+        metadataTransaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        metadataTransaction.execute(status -> {
+            InvHeader current = findByIdInternal(context, id);
+            Map<String, Object> data = current.getData() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(current.getData());
+            if (error == null) data.remove(key);
+            else data.put(key, error);
+            current.setData(data);
+            headerWriter.update(context, current);
+            return null;
+        });
     }
 
     /**
@@ -2391,7 +2406,7 @@ public class InvHeaderService {
         header.setUpdateBy(context.getRequester());
         header.setModifiedDate(context.getRequestTime() != null
                 ? context.getRequestTime() : Instant.now());
-        InvHeader released = repo.save(header);
+        headerWriter.update(context, header);
 
     }
 
@@ -2457,17 +2472,15 @@ public class InvHeaderService {
 
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
         headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
+        markExecutionState(headerDTO, InvHeader.WMS_GI_EXECUTION_STATE_KEY, InvHeader.WMS_GI_POSTED);
         processSync(context, headerDTO, ApplicationConstants.STATUS_PENDING);
-
-        InvHeader posted = findByIdInternal(context, id);
-        // Ghi so lai GI da release cung phai dung version moi sau calculation JDBC.
-        entityManager.refresh(posted);
-        posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
-        posted.setUpdateBy(context.getRequester());
-        posted.setModifiedDate(context.getRequestTime() != null
-                ? context.getRequestTime() : Instant.now());
-        repo.save(posted);
         return true;
+    }
+
+    private static void markExecutionState(InvHeaderDTO header, String key, String value) {
+        Map<String, Object> data = header.getData() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(header.getData());
+        data.put(key, value);
+        header.setData(data);
     }
 
     private boolean isWmsRequestGR(InvHeader header) {
@@ -2602,10 +2615,11 @@ public class InvHeaderService {
                 CancellationExecutionContext.withoutGl(
                         () -> handler.approved(context, List.of(headerDTO)));
             } else {
-                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                getCalculationHandlerFactory().calculateDetails(context, transaction, prevStatus, headerDTO, true);
             }
             // Chi ghi so tham chieu sau khi xu ly ton kho thanh cong.
             prdInvRefService.recordApproved(context, headerDTO);
+            if (!isCancelDocument) headerWriter.post(context, headerDTO);
             // flush() đẩy pending JPA SQL xuống DB connection (vẫn trong TX, chưa commit).
             // clear() xóa JPA L1 cache để bước BOM tiếp theo (B2→B3) đọc lại fresh từ DB,
             // tránh trường hợp raw JDBC trong saveBatchAll() cập nhật item_warehouse nhưng
@@ -2715,8 +2729,14 @@ public class InvHeaderService {
                     getItemWarehouseAllocationService().completeRequestGI(context, id);
                 }
             }
+            if (TransactionType.TRANSFER.getValue().equals(transaction)
+                    && headerDTO.getData() != null
+                    && InvHeader.WMS_TRANSFER_POSTED.equals(headerDTO.getData().get(InvHeader.WMS_TRANSFER_EXECUTION_STATE_KEY))) {
+                getWmsTaskService().markTransferPosted(context, id);
+            }
             // Ghi cung transaction voi ton kho; neu loi thi toan bo phe duyet rollback.
             prdInvRefService.recordApproved(context, headerDTO);
+            if (!isCancelDocument) headerWriter.post(context, headerDTO);
         } catch (RuntimeException e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
@@ -2758,10 +2778,10 @@ public class InvHeaderService {
         String calculationType = requestPickingGoodsIssue
                 ? PickingGICalculationHandler.TYPE
                 : transaction;
-        // updateStatus chưa commit; GL phải được defer sang afterCommit bên caller.
+        // Caller gom marker/ledger rồi mới ghi đầu phiếu, GL chạy sau commit.
         AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
         try {
-            calculationHandlerFactory.calculate(
+            calculationHandlerFactory.calculateDetails(
                     context, calculationType, prevStatus, headerDTO, true);
         } finally {
             AbstractCalculationHandler.SKIP_GL_SYNC.remove();
@@ -2902,7 +2922,9 @@ public class InvHeaderService {
             }
             if (TransactionType.TRANSFER.getValue().equals(trans)) {
                 Set<Long> transactionIds = invTransactions.stream()
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .map(InvTransaction::getId)
                         .collect(Collectors.toSet());
                 List<InvAccounting> accountingRows;
@@ -2926,7 +2948,9 @@ public class InvHeaderService {
             if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(invHeader.getType())) {
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .toList();
 
                 if (ObjectUtils.isEmpty(lotTransactions)) {
@@ -2937,12 +2961,16 @@ public class InvHeaderService {
             } else {
                 List<InvTransaction> invTransactions = invTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .toList();
 
                 List<LotTransaction> lotTransactions = lotTransactionRepo
                         .findByCompanyIdAndInvHeaderId(cid, headerId)
-                        .peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
+                        .peek(tx -> {
+                            if (tx.getItemId() != null) itemIds.add(tx.getItemId());
+                        })
                         .toList();
 
                 if (ObjectUtils.isEmpty(invTransactions)) {
@@ -3093,7 +3121,9 @@ public class InvHeaderService {
         }
     }
 
-    /** TRN chỉ còn được đọc cho lịch sử; mọi command mới phải dùng TRANSFER V2. */
+    /**
+     * TRN chỉ còn được đọc cho lịch sử; mọi command mới phải dùng TRANSFER V2.
+     */
     private void rejectLegacyTransfer(String transaction) {
         if (TransactionType.TRN.getValue().equalsIgnoreCase(transaction)) {
             throw new BusinessException(
@@ -3253,7 +3283,7 @@ public class InvHeaderService {
                 }
             }
 
-            if (employeeInfo != null && employeeInfo.get("orgName") != null){
+            if (employeeInfo != null && employeeInfo.get("orgName") != null) {
                 createByOrgName = employeeInfo.get("orgName").toString();
             }
 
@@ -3324,7 +3354,6 @@ public class InvHeaderService {
                 ? quantity.setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
     }
-
 
 
 }

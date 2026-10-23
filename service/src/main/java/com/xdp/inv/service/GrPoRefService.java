@@ -21,35 +21,18 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import javax.sql.DataSource;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.Application;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.GR_PO_LOCK_NAMESPACE;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.GR_PO_MANUAL;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.GR_PO_SOURCE_CODE;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_APPROVED;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_INACTIVE;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_PENDING;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_REJECTED;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.*;
 
-/** Kiem tra chung luc luu va gui duyet; nhap chi doc inv_transaction, khong ghi ledger moi. */
+/**
+ * Kiem tra chung luc luu va gui duyet; nhap chi doc inv_transaction, khong ghi ledger moi.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -185,6 +168,28 @@ public class GrPoRefService {
                     ? new HashMap<>() : new HashMap<>(header.getData());
             metadata.put(GR_PO_SOURCE_CODE, source);
             header.setData(metadata);
+        }
+    }
+
+    public List<InvTransactionDTO> receiptLines(
+            Connection connection, RequestContext context, InvHeader header
+    ) throws SQLException {
+        if (!Objects.equals(context.getCompanyId(), header.getCompanyId())) {
+            throw new BusinessException(ValidationCode.gr_po_reference_invalid);
+        }
+        // Header mới chưa INSERT: mã chuẩn đã có trong snapshot, không JOIN đầu phiếu tạm.
+        String sql = "SELECT t.*, ? AS header_code FROM " + localTransactions.getDBSchema()
+                + ".inv_transaction t WHERE t.company_id=? AND t.inv_header_id=? AND t.status<>?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, header.getCode());
+            statement.setLong(2, context.getCompanyId());
+            statement.setLong(3, header.getId());
+            statement.setInt(4, STATUS_INACTIVE);
+            try (ResultSet rows = statement.executeQuery()) {
+                List<InvTransactionDTO> lines = new ArrayList<>();
+                while (rows.next()) lines.add(readLine(rows));
+                return lines;
+            }
         }
     }
 

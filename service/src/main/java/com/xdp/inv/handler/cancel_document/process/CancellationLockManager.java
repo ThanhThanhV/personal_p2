@@ -100,6 +100,31 @@ public class CancellationLockManager {
     }
 
     /**
+     * Header mới chỉ tồn tại trong snapshot; nguồn phải vẫn được duyệt và chưa bị đảo.
+     */
+    public void ensureNewApprovable(RequestContext context, List<InvHeaderDTO> headers) {
+        requireTransaction();
+        Set<String> codes = headers.stream().map(InvHeaderDTO::getRefCode).collect(Collectors.toSet());
+        if (codes.contains(null) || codes.size() != headers.size()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
+        }
+        withJdbc(context, jdbc -> {
+            List<Map<String, Object>> sources = jdbc.queryForList("""
+                    SELECT id,status,canceled FROM scm_inv_service.inv_header
+                    WHERE company_id=:companyId AND code IN (:codes)
+                    ORDER BY id FOR UPDATE
+                    """, Map.of("companyId", context.getCompanyId(), "codes", codes));
+            if (sources.size() != codes.size() || sources.stream().anyMatch(row ->
+                    !(row.get("status") instanceof Number status)
+                            || status.intValue() != ApplicationConstants.STATUS_APPROVED
+                            || Boolean.TRUE.equals(row.get("canceled")))) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
+            }
+            return null;
+        });
+    }
+
+    /**
      * Khóa toàn bộ master và lịch sử sẽ được planner đọc/tính lại.
      */
     public void lockInventory(RequestContext context, CancellationSourceData source) {

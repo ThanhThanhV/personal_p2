@@ -52,7 +52,7 @@ class AbstractImportHandlerTransactionTest {
         if (outcome.equals("details")) {
             doThrow(original).when(fixture.headerSql).processSaveAll(any(), any(), any());
         } else if (outcome.equals("total")) {
-            doThrow(original).when(fixture.headers).updateTotalAmount(137L, Set.of(1L));
+            doThrow(original).when(fixture.headerSql).calculateTotals(any(), any(), any());
         } else if (outcome.equals("serialSql")) {
             when(fixture.serials.createForImport(fixture.context, fixture.header)).thenThrow(original);
         }
@@ -77,7 +77,8 @@ class AbstractImportHandlerTransactionTest {
                 assertThatThrownBy(() -> service.importData(fixture.context, request)).isSameAs(original);
             }
         }
-        verify(fixture.headerSql).processSaveAll(eq(fixture.connection), eq(fixture.context), any());
+        if (outcome.equals("total")) verify(fixture.headerSql, never()).processSaveAll(any(), any(), any());
+        else verify(fixture.headerSql).processSaveAll(eq(fixture.connection), eq(fixture.context), any());
         if (outcome.equals("details")) {
             verifyNoInteractions(fixture.headers, fixture.serials);
         }
@@ -114,6 +115,7 @@ class AbstractImportHandlerTransactionTest {
         final TransactionTemplate transaction;
 
         Fixture() throws Exception {
+            doCallRealMethod().when(headerSql).processSaveAllWithTotals(any(), any(), any());
             when(dataSource.getConnection()).thenReturn(connection);
             when(connection.getAutoCommit()).thenReturn(true);
             handler.setSpringDataSource(dataSource);

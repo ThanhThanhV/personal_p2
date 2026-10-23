@@ -7,6 +7,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,11 +24,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.xdp.inv.utils.ValidateUtils.addMessage;
 
@@ -42,6 +45,8 @@ public class SyncTransactionService {
     final LogSyncDataRepo logSyncDataRepo;
     final ObjectMapper objectMapper;
     final SharedGrHeaderAPI grHeaderAPI;
+    final InvHeaderWriter headerWriter;
+    final TransactionTemplate transactionTemplate;
 
     public Object processSync(EventRequest<Map<String, Object>> record) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
@@ -154,17 +159,26 @@ public class SyncTransactionService {
         Map<String, Object> result = new HashMap<>();
         boolean hasError = false;
         try {
-            InvHeader invHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), invHeaderCode)
-                    .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderCode));
+            transactionTemplate.execute(status -> {
+                InvHeader invHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), invHeaderCode)
+                        .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderCode));
+                headerWriter.snapshot(invHeader);
+                if (Objects.equals(invHeader.getInvoiceNo(), erpGLCode)
+                        && invHeader.getData() != null
+                        && Objects.equals(invHeader.getData().get("erpGLCode"), erpGLCode)
+                        && Objects.equals(String.valueOf(invHeader.getData().get("erpGLId")), String.valueOf(erpGLId))) {
+                    return null;
+                }
+                invHeader.setInvoiceNo(erpGLCode);
 
-            invHeader.setInvoiceNo(erpGLCode);
+                Map<String, Object> data = invHeader.getData() != null ? invHeader.getData() : new HashMap<>();
+                data.put("erpGLId", erpGLId);
+                data.put("erpGLCode", erpGLCode);
+                invHeader.setData(data);
 
-            Map<String, Object> data = invHeader.getData() != null ? invHeader.getData() : new HashMap<>();
-            data.put("erpGLId", erpGLId);
-            data.put("erpGLCode", erpGLCode);
-            invHeader.setData(data);
-
-            invHeaderRepo.save(invHeader);
+                headerWriter.update(context, invHeader);
+                return null;
+            });
         } catch (Exception e) {
             hasError = true;
             log.setStatus(ApplicationConstants.STATUS_INACTIVE);

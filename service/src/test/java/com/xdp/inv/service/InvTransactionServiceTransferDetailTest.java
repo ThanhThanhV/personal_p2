@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -32,7 +33,7 @@ class InvTransactionServiceTransferDetailTest {
         LotTransactionRepo lotTransactionRepo = mock(LotTransactionRepo.class);
         InvAccountingService accountingService = mock(InvAccountingService.class);
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class), mock(PoItemUsageClient.class));
+                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class), mock(PoItemUsageClient.class), mock(InvHeaderWriter.class), mock(org.springframework.transaction.support.TransactionTemplate.class));
         ReflectionTestUtils.setField(service, "invTransactionRepo", transactionRepo);
         ReflectionTestUtils.setField(service, "lotTransactionRepo", lotTransactionRepo);
         ReflectionTestUtils.setField(service, "invAccountingService", accountingService);

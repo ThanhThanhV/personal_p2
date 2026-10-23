@@ -389,9 +389,9 @@ public abstract class TransferCalculationHandler
             SiteTransferKey siteTransferKey = new SiteTransferKey(
                     sourceItemSiteKey, targetItemSiteKey, dto.getInvTransactionId());
             siteTransfers.computeIfAbsent(siteTransferKey, ignored ->
-                    new SiteTransferAccumulator(
-                            targetTransactionDTO.getPricingMethod(),
-                            targetTransactionDTO.getStandardCost()))
+                            new SiteTransferAccumulator(
+                                    targetTransactionDTO.getPricingMethod(),
+                                    targetTransactionDTO.getStandardCost()))
                     .add(transferQty, sourceUnitCost);
         });
 
@@ -434,7 +434,6 @@ public abstract class TransferCalculationHandler
                         connection, context, rs.getLotTransactions());
             }
             // Cap nhap Header
-            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
         }
     }
 
@@ -542,8 +541,8 @@ public abstract class TransferCalculationHandler
         String documentReference = ObjectUtils.isNotEmpty(header.getCode())
                 ? header.getCode()
                 : ObjectUtils.isNotEmpty(header.getDocumentNo())
-                    ? header.getDocumentNo()
-                    : String.valueOf(header.getId());
+                ? header.getDocumentNo()
+                : String.valueOf(header.getId());
         String sourceStorage = ObjectUtils.isNotEmpty(source.getLocationCode())
                 ? source.getLocationCode() : source.getWarehouseCode();
         String targetStorage = ObjectUtils.isNotEmpty(target.getLocationCode())
@@ -643,7 +642,7 @@ public abstract class TransferCalculationHandler
         targetDTO.setUnitBase(ObjectUtils.isNotEmpty(targetDTO.getUnitBase())
                 ? targetDTO.getUnitBase()
                 : ObjectUtils.isNotEmpty(targetDTO.getUnit())
-                    ? targetDTO.getUnit() : sourceDTO.getUnitBase());
+                ? targetDTO.getUnit() : sourceDTO.getUnitBase());
         targetDTO.setUnit(ObjectUtils.isNotEmpty(targetDTO.getUnit())
                 ? targetDTO.getUnit() : targetDTO.getUnitBase());
         targetDTO.setQuantity(Optional.ofNullable(targetDTO.getQuantity()).orElse(sourceDTO.getQuantity()));

@@ -31,6 +31,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class InvHeaderSubmissionItemStatusTest {
+    @org.mockito.Mock com.xdp.inv.service.header.InvHeaderWriter headerWriter;
     @Mock InvTransactionRepo invTransactionRepo;
     @Mock LotTransactionRepo lotTransactionRepo;
     @Mock TransactionTemplate transactionTemplate;
