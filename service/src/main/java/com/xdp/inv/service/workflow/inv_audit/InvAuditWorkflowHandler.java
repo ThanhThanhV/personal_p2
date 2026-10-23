@@ -5,6 +5,8 @@ import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.workflow.WorkflowHandler;
+import com.xdp.inv.service.workflow.support.RequestContextScope;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -35,13 +37,17 @@ import java.util.Set;
  * <p><b>Finish:</b> log bao bên ngoài TransactionTemplate. Trong transaction: kiểm callback/PENDING,
  * khóa và đọc lại nguồn, validate khi APPROVED, cập nhật trạng thái detail theo auditId bằng batch
  * rồi saveAndFlush đầu phiếu. Log kết quả chỉ hoàn tất sau transaction nên bắt được cả lỗi commit.</p>
+ * <p>Finish dùng chung RequestContextScope với Header, giữ company/người thao tác/thời gian đến hết
+ * flush/commit và ghi log; khôi phục context caller khi kết thúc. Scope audit không chọn datasource tenant.</p>
  * <p>Kiểm kê duyệt tạo snapshot nguồn cho ADJ, không trực tiếp ghi tồn hay tự sinh phiếu điều chỉnh.
  * Persistence Audit vẫn là JPA hiện hữu; không dùng InvHeaderWriter hoặc ép cùng cách khóa của Header.</p>
+ * <p>Triển khai WorkflowHandler cùng Header. Hợp đồng không quản lý transaction; các annotation
+ * nằm tại public method dưới đây và phải được gọi qua bean Spring, kể cả callback riêng updateAudit.</p>
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class InvAuditWorkflowService {
+public class InvAuditWorkflowHandler implements WorkflowHandler<InvAudit> {
 
     private final InvAuditRepo invAuditRepo;
     private final InvAuditDetailRepo invAuditDetailRepo;
@@ -54,6 +60,7 @@ public class InvAuditWorkflowService {
     /**
      * Transaction phải được Spring mở trước acquireTransactionLock; kiểm nguồn rồi gửi workflow và chốt PENDING.
      */
+    @Override
     @Transactional
     public InvAudit start(RequestContext context, Long id) {
         redisLockService.acquireTransactionLock(RedisLockService.LockKeyBuilder.audit(context.getCompanyId(), id));
@@ -85,6 +92,7 @@ public class InvAuditWorkflowService {
     /**
      * Chỉ thu hồi NEW/PENDING; phiếu nháp không gọi hủy workflow ngoài và vẫn dùng cùng điểm save cuối.
      */
+    @Override
     @Transactional
     public InvAudit cancel(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
@@ -121,16 +129,21 @@ public class InvAuditWorkflowService {
     /**
      * Đặt log bao ngoài transaction nghiệp vụ để lỗi flush/commit cũng được ghi nhận; không thêm transaction bao method này.
      */
+    @Override
     public void finish(RequestContext context, Integer status, WorkflowRequest request) {
-        String code =
-                request == null || request.getRootId() == null ? ApplicationConstants.WorkflowRootType.AUDIT.name() :
-                        request.getRootId().toString();
-        // Log phải bao cả lỗi flush/commit: kết thúc transaction nghiệp vụ rồi mới ghi log REQUIRES_NEW.
-        logSyncDataService.logProcessVoid(context, code,
-                "InvAuditService.finishRequest() ---> Status: " + status,
-                ApplicationConstants.WorkflowRootType.AUDIT.name(),
-                () -> transactionTemplate.executeWithoutResult(
-                        transaction -> finishRequestInTransaction(context, status, request)), true);
+        // Scope bao ngoài cả transaction và log: callback JPA không đọc nhầm context của caller/thread tái dùng.
+        try (RequestContextScope ignored = RequestContextScope.open(context)) {
+            String code =
+                    request == null || request.getRootId() == null ?
+                            ApplicationConstants.WorkflowRootType.AUDIT.name() :
+                            request.getRootId().toString();
+            // Log phải bao cả lỗi flush/commit: kết thúc transaction nghiệp vụ rồi mới ghi log REQUIRES_NEW.
+            logSyncDataService.logProcessVoid(context, code,
+                    "InvAuditService.finishRequest() ---> Status: " + status,
+                    ApplicationConstants.WorkflowRootType.AUDIT.name(),
+                    () -> transactionTemplate.executeWithoutResult(
+                            transaction -> finishRequestInTransaction(context, status, request)), true);
+        }
     }
 
     /**

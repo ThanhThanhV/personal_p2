@@ -16,16 +16,14 @@ import com.xdp.inv.service.header.posting.InvHeaderPostingService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.service.workflow.inv_header.*;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderCancellationService;
-import com.xdp.inv.service.workflow.inv_header.InvHeaderCompletionHandlerFactory;
-import com.xdp.inv.service.workflow.inv_header.InvHeaderCompletionService;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderCompletionValidator;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderSubmissionService;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderSubmissionValidator;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowLockService;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowResources;
-import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowService;
+import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowHandler;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowSnapshotService;
-import com.xdp.inv.service.workflow.inv_header.handler.*;
+import com.xdp.inv.service.workflow.inv_header.InvHeaderApprovalService;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
@@ -56,11 +54,10 @@ import static org.mockito.Mockito.*;
  * Test gọi public use case thay vì giữ private wrapper trong production để phục vụ reflection.
  */
 public record InvHeaderWorkflowTestFixture(
-        InvHeaderCompletionService completion,
         InvHeaderWorkflowLockService locks,
         InvHeaderPostingService posting,
         InvHeaderExecutionService execution,
-        InvHeaderWorkflowService workflow,
+        InvHeaderWorkflowHandler workflow,
         InvHeaderSubmissionValidator submissionValidator
 ) {
     public static InvHeaderWorkflowTestFixture wire(InvHeaderService facade, Object owner) {
@@ -110,13 +107,9 @@ public record InvHeaderWorkflowTestFixture(
                 productionHandler(owner, "giMaterialTransactionHandlerProvider", GIMaterialTransactionHandler.class),
                 productionHandler(owner, "grMaterialTransactionHandlerProvider", GRMaterialTransactionHandler.class),
                 productionHandler(owner, "grProdTransactionHandlerProvider", GRProdTransactionHandler.class));
-        InvHeaderCompletionHandlerFactory factory = new InvHeaderCompletionHandlerFactory(documents, execution,
-                new InvHeaderPostingHandler(posting, beans(WmsGiExecutionPolicyService.class)),
-                new GoodsIssueReleaseHandler(execution), new TransferReleaseHandler(execution, documents),
-                new InvHeaderNonApprovalHandler(documents, resources,
-                        dependency(owner, "grPoRefs", GrPoRefService.class), writer),
+        InvHeaderApprovalService approval = new InvHeaderApprovalService(documents, execution, posting,
+                resources, dependency(owner, "grPoRefs", GrPoRefService.class), writer,
                 beans(WmsGiExecutionPolicyService.class));
-        InvHeaderCompletionService completion = new InvHeaderCompletionService(locks, transactions, validator, factory);
         InvHeaderSubmissionValidator submissionValidator = new InvHeaderSubmissionValidator(
                 dependency(owner, "lotTransactionRepo", LotTransactionRepo.class), rows,
                 dependency(owner, "itemWarehouseAllocationRepo", ItemWarehouseAllocationRepo.class),
@@ -150,17 +143,17 @@ public record InvHeaderWorkflowTestFixture(
                         WmsTransferRequestExecutionService.class),
                 dependency(owner, "workflowService", WorkflowService.class), resources,
                 beans(WmsTaskService.class));
-        InvHeaderWorkflowService workflow =
-                new InvHeaderWorkflowService(locks, transactions, submission, cancellation, completion);
-        ReflectionTestUtils.setField(facade, "headerWorkflowService", workflow);
+        InvHeaderWorkflowHandler workflow =
+                new InvHeaderWorkflowHandler(locks, transactions, submission, cancellation, validator, approval);
+        ReflectionTestUtils.setField(facade, "headerWorkflowHandler", workflow);
         ReflectionTestUtils.setField(facade, "executionService", execution);
         ReflectionTestUtils.setField(facade, "postingService", posting);
         ReflectionTestUtils.setField(facade, "workflowResources", resources);
-        return new InvHeaderWorkflowTestFixture(completion, locks, posting, execution, workflow, submissionValidator);
+        return new InvHeaderWorkflowTestFixture(locks, posting, execution, workflow, submissionValidator);
     }
 
     public void finish(RequestContext context, Integer status, Long id) {
-        completion.finish(context, status, WorkflowRequest.builder().rootId(id).build());
+        workflow.finish(context, status, WorkflowRequest.builder().rootId(id).build());
     }
 
     private static <T> T dependency(Object owner, String field, Class<T> type) {

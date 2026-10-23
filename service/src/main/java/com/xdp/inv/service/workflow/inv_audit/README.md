@@ -1,9 +1,15 @@
 # Workflow kiểm kê (`inv_audit`)
 
 `InvAuditService` giữ CRUD và API tương thích, chuyển tiếp start/cancel/finish và
-callback `updateAudit` sang `InvAuditWorkflowService`. Chỉ dùng hai class:
-service điều phối và `InvAuditScopeValidator` dùng chung cho CRUD/workflow.
+callback `updateAudit` sang `InvAuditWorkflowHandler`. Chỉ dùng hai class:
+handler điều phối và `InvAuditScopeValidator` dùng chung cho CRUD/workflow.
 Chưa tạo handler riêng cho từng trạng thái vì các bước vẫn là cùng một nghiệp vụ.
+
+Handler triển khai `WorkflowHandler<InvAudit>`; start/cancel/finish tuân cùng hợp
+đồng với Header. `updateAudit` vẫn là callback riêng. Annotation transaction ở
+implementation, facade phải gọi bean Spring; không tự khởi tạo handler hoặc dùng
+self-invocation để kỳ vọng transaction mới. Không đặt transaction trên interface
+hay bao ngoài finish vì sẽ làm sai thời điểm log kết quả commit.
 
 ## Luồng và transaction
 
@@ -11,7 +17,7 @@ Chưa tạo handler riêng cho từng trạng thái vì các bước vẫn là c
 |---|---|
 | `start` | `@Transactional` → khóa audit theo company/id → đọc lại → NEW/RE_OPEN → validate nguồn → gọi workflow → PENDING → save |
 | `cancel` | `@Transactional` → validate status → khóa audit → đọc lại → chỉ NEW/PENDING → hủy workflow nếu đã gửi → đổi trạng thái → save |
-| `finish` | log bao `TransactionTemplate` → khóa audit → đọc lại → guard PENDING/status callback → validate nguồn nếu APPROVED → update trạng thái detail bằng batch → saveAndFlush header → kết thúc transaction → log kết quả |
+| `finish` | RequestContextScope → log bao `TransactionTemplate` → khóa audit → đọc lại → guard PENDING/status callback → validate nguồn nếu APPROVED → update trạng thái detail bằng batch → saveAndFlush header → kết thúc transaction → log kết quả → khôi phục context |
 | `updateAudit` | `@Transactional` → khóa audit → đọc lại → cập nhật cờ audit → save |
 
 `acquireTransactionLock` yêu cầu transaction đã mở và giữ khóa đến khi transaction
@@ -21,6 +27,12 @@ method annotation rồi kỳ vọng Spring mở transaction.
 Log finish phải bao cả flush/commit: lỗi commit vẫn được ghi ERROR trong transaction
 log độc lập. Không đặt annotation transaction bao ngoài method `finish` khiến log
 SUCCESS được ghi trước commit nghiệp vụ.
+
+Finish dùng `RequestContextScope` chung với Header: company/requester/requestTime
+được gắn trên thread trước log/transaction, còn hiệu lực khi callback JPA flush,
+commit/rollback và ghi log, rồi mới khôi phục context caller. Không giả định
+RequestContext.of tự gắn ThreadLocal. Scope này không chọn tenant datasource;
+tenant phải được HTTP filter hoặc biên Kafka/job chuẩn bị trước transaction.
 
 ## Kiểm tra snapshot nguồn
 

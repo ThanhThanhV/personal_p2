@@ -7,15 +7,20 @@ và tài liệu liên service vẫn nằm trong `${SCM_DOCS_ROOT}` (mặc địn
 
 ## Bắt đầu từ đâu?
 
+`WorkflowHandler<T>` là hợp đồng chung gồm `start`, `cancel`, `finish`; T là kiểu
+đầu phiếu của nghiệp vụ. Header và Audit triển khai trực tiếp, không thêm factory,
+dispatcher hay lớp cha để chuyển tiếp. Facade inject handler tương ứng; callback
+`updateAudit` chỉ thuộc Audit và không mở rộng hợp đồng chung.
+
 | Nghiệp vụ | Đầu vào từ facade | Luồng chi tiết |
 |---|---|---|
-| Chứng từ kho | `InvHeaderService` → `inv_header.InvHeaderWorkflowService` | [inv_header/README.md](inv_header/README.md) |
-| Kiểm kê | `InvAuditService` → `inv_audit.InvAuditWorkflowService` | [inv_audit/README.md](inv_audit/README.md) |
-| Audit theo thread | `support.RequestContextScope` | Đặt và khôi phục company/người thao tác/thời gian cho callback JPA trong `finish` Header |
+| Chứng từ kho | `InvHeaderService` → `inv_header.InvHeaderWorkflowHandler` | [inv_header/README.md](inv_header/README.md) |
+| Kiểm kê | `InvAuditService` → `inv_audit.InvAuditWorkflowHandler` | [inv_audit/README.md](inv_audit/README.md) |
+| Audit theo thread | `support.RequestContextScope` | Đặt và khôi phục company/người thao tác/thời gian cho callback JPA trong `finish` Header/Audit |
 
 ```text
 controller → facade tương thích API → workflow theo nghiệp vụ
-                                      ├─ lấy khóa và mở transaction
+                                      ├─ khóa/transaction theo nghiệp vụ
                                       ├─ đọc lại, kiểm tra dữ liệu
                                       ├─ xử lý claim/tồn/serial hoặc snapshot kiểm kê
                                       └─ chốt trạng thái, lưu cuối, commit rồi nhả khóa
@@ -25,16 +30,42 @@ Header dùng khóa bao transaction qua `TransactionTemplate`; Audit dùng khóa 
 với transaction qua `acquireTransactionLock`. Đọc README riêng trước khi thay đổi
 thứ tự này. Không áp một cơ chế khóa chung chỉ vì hai API có cùng tên.
 
+Phần dùng chung hiện có là hợp đồng và `RequestContextScope` (composition).
+Chưa cần abstract: không có thuật toán chung start/cancel/finish để kế thừa mà vẫn
+giữ nguyên thứ tự khóa/transaction/log của hai nghiệp vụ.
+
+Phân biệt tenant datasource và audit context:
+
+- HTTP filter `HttpInterceptor` của ns-lib chọn datasource theo `X-TENANT`, rồi
+  `curCid`/`cid`, và clear khi kết thúc request. Không gọi lại setCurrentTenant từ
+  company trong workflow vì có thể ghi đè tenant mà filter đã chọn.
+- Kafka/job hoặc gọi trên thread riêng phải chuẩn bị tenant ở biên trước khi mở
+  transaction/connection; chỉ truyền RequestContext không chọn datasource mới.
+- Finish Header/Audit mở `RequestContextScope` cho callback JPA đọc company,
+  requester/requestTime; scope sống qua commit/rollback và log của Audit rồi
+  khôi phục caller. Scope không đổi tenant datasource hay tự truyền sang thread khác.
+- Không mở/đóng scope audit trong thân start/cancel đang `@Transactional` rồi kỳ
+  vọng scope còn đến commit của Spring proxy; commit xảy ra sau khi method trả về.
+  Nếu gọi start/cancel/updateAudit ngoài HTTP, caller mở scope ở ngoài lần gọi
+  bean Spring và chỉ đóng sau khi bean trả về; finish tự sở hữu scope của mình.
+
+Interface không có annotation transaction hoặc method mặc định gọi qua lại.
+Annotation của Audit ở public method của implementation và phải được gọi qua
+bean Spring. Các facade giữ dependency kiểu handler cụ thể; Spring Boot dùng
+proxy theo class để vẫn gọi được callback riêng `updateAudit`. Khi thay cấu hình
+proxy phải kiểm tra lại wiring, không tự chuyển sang JDK proxy rồi cast về class.
+
 ## Cách mở rộng
 
 - Giữ controller và facade mỏng; không gọi ngược từ workflow về facade.
-- Giống WMS, bộ điều phối quản lý lifecycle; handler chứa nhánh nghiệp vụ riêng.
-  Hiện Header có bốn nhánh hoàn tất thực sự khác nhau. Audit chưa cần handler vì
-  chỉ có một luồng cập nhật snapshot, không ghi sổ tồn kho.
+- Giống WMS, bộ điều phối quản lý lifecycle; một `InvHeaderApprovalService` xử lý
+  các kết quả hoàn tất bằng method trong cùng class. Không tạo factory/interface
+  hoặc một bean cho mỗi nhánh release chỉ để chuyển tiếp một lời gọi.
+  Audit chưa cần tách service xử lý kết quả vì chỉ cập nhật snapshot, không ghi sổ tồn kho.
 - Dùng lại `InvHeaderWorkflowRules`, `InvHeaderWorkflowResources`, reader và các
   service posting/execution. Không tạo base class, interface hoặc handler chỉ để
   bao một lời gọi hay tách từng trạng thái.
-- Mỗi thao tác Header chỉ có một nơi sở hữu lần ghi cuối. Handler đã ghi thì bộ
+- Mỗi thao tác Header chỉ có một nơi sở hữu lần ghi cuối. Service nghiệp vụ đã ghi thì bộ
   điều phối không ghi thêm. Release và posting sau thực thi là hai command riêng.
 - Query theo company và bộ ID của phiếu; gom dữ liệu trước vòng tính toán, không
   query/gọi API theo từng dòng. Stream JPA phải có transaction và
@@ -80,3 +111,11 @@ Chạy test hẹp `com.xdp.inv.service.workflow.*`, các test facade Header/Audi
 Gradle chỉ chạy test khi application YAML bật `scm-build.tests.enabled`; chọn YAML
 qua `-PtestApplication=<file>`. Không xem `SKIPPED` là test đã đạt. Giữ smoke DB
 opt-in theo chính sách test, không dùng DB dev chung để thay cho unit test.
+
+`WorkflowHandlerTransactionTest` đặt cả hai implementation trong cùng Spring
+context, gọi qua hợp đồng chung và dùng transaction manager JDBC thật, mô phỏng
+Connection/Redis I/O. Bao phủ thành công/lỗi nghiệp vụ/lỗi commit cho ba lệnh của
+Header, ba lệnh của Audit và `updateAudit`: kiểm connection gắn với transaction,
+commit/rollback trước nhả khóa, callback sau commit và log sau transaction. Lỗi
+commit từ driver có thể có kết quả DB UNKNOWN; test yêu cầu truyền lỗi và không
+phát thành công, không khẳng định DB đã rollback trong trường hợp chưa rõ kết quả.

@@ -27,7 +27,7 @@ public final class InvAuditWorkflowTestFixture {
     private InvAuditWorkflowTestFixture() {
     }
 
-    public static InvAuditWorkflowService wire(InvAuditService facade, Object owner) {
+    public static InvAuditWorkflowHandler wire(InvAuditService facade, Object owner) {
         InvAuditDetailRepo details = dependency(owner, InvAuditDetailRepo.class);
         InvAuditScopeValidator scope = new InvAuditScopeValidator(details, dependency(owner, LotMasterRepo.class),
                 dependency(owner, ItemRepo.class), dependency(owner, AuditStorageValidator.class));
@@ -41,10 +41,10 @@ public final class InvAuditWorkflowTestFixture {
             call.<Runnable>getArgument(4).run();
             return null;
         }).when(logs).logProcessVoid(any(), any(), any(), any(), any(), anyBoolean());
-        InvAuditWorkflowService workflow = new InvAuditWorkflowService(dependency(owner, InvAuditRepo.class), details,
+        InvAuditWorkflowHandler workflow = new InvAuditWorkflowHandler(dependency(owner, InvAuditRepo.class), details,
                 dependency(owner, WorkflowService.class), dependency(owner, RedisLockService.class),
                 transactions, logs, scope);
-        ReflectionTestUtils.setField(facade, "auditWorkflowService", workflow);
+        ReflectionTestUtils.setField(facade, "auditWorkflowHandler", workflow);
         ReflectionTestUtils.setField(facade, "scopeValidator", scope);
         return workflow;
     }

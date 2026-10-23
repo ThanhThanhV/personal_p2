@@ -36,7 +36,7 @@ import com.xdp.inv.service.header.execution.InvHeaderExecutionService;
 import com.xdp.inv.service.header.posting.InvHeaderPostingService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowResources;
-import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowService;
+import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowHandler;
 import com.xdp.inv.utils.NumberToWordsUtil;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -114,7 +114,7 @@ public class InvHeaderService {
     @PersistenceContext
     EntityManager entityManager;
 
-    final InvHeaderWorkflowService headerWorkflowService;
+    final InvHeaderWorkflowHandler headerWorkflowHandler;
     final InvHeaderExecutionService executionService;
     final InvHeaderPostingService postingService;
     final InvHeaderWorkflowResources workflowResources;
@@ -910,15 +910,15 @@ public class InvHeaderService {
     }
 
     public InvHeader startRequest(RequestContext context, Long id) {
-        return headerWorkflowService.start(context, id);
+        return headerWorkflowHandler.start(context, id);
     }
 
     public InvHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        return headerWorkflowService.cancel(context, status, request);
+        return headerWorkflowHandler.cancel(context, status, request);
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        headerWorkflowService.finish(context, status, request);
+        headerWorkflowHandler.finish(context, status, request);
     }
 
     public boolean postReleasedTransferIfReady(RequestContext context, Long id) {

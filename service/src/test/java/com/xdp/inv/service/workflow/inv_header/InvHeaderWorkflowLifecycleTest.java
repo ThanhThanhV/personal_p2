@@ -29,7 +29,8 @@ class InvHeaderWorkflowLifecycleTest {
         InvHeaderWorkflowLockService locks = mock(InvHeaderWorkflowLockService.class);
         InvHeaderSubmissionService submission = mock(InvHeaderSubmissionService.class);
         InvHeaderCancellationService cancellation = mock(InvHeaderCancellationService.class);
-        InvHeaderCompletionService completion = mock(InvHeaderCompletionService.class);
+        InvHeaderCompletionValidator validator = mock(InvHeaderCompletionValidator.class);
+        InvHeaderApprovalService approval = mock(InvHeaderApprovalService.class);
         ArrayList<String> events = new ArrayList<String>();
         AtomicBoolean held = new AtomicBoolean();
         AbstractPlatformTransactionManager manager = new AbstractPlatformTransactionManager() {
@@ -85,9 +86,9 @@ class InvHeaderWorkflowLifecycleTest {
             when(locks.planCancel(context, 10L)).thenReturn(plan);
             when(cancellation.cancel(context, 4, request)).thenAnswer(business);
         }
-        InvHeaderWorkflowService service =
-                new InvHeaderWorkflowService(locks, new TransactionTemplate(manager), submission, cancellation,
-                        completion);
+        InvHeaderWorkflowHandler service =
+                new InvHeaderWorkflowHandler(locks, new TransactionTemplate(manager), submission, cancellation,
+                        validator, approval);
         Runnable action = () -> {
             if (operation.equals("start")) {
                 service.start(context, 10L);
@@ -102,6 +103,6 @@ class InvHeaderWorkflowLifecycleTest {
         }
         assertThat(events).containsExactly("lock", "begin", "business", fails ? "rollback" : "commit", "unlock");
         verify(locks).validateLockedSnapshot(context, plan);
-        verifyNoInteractions(completion);
+        verifyNoInteractions(validator, approval);
     }
 }

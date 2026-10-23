@@ -25,7 +25,7 @@ import com.xdp.inv.service.support.AuditStorageValidator.Storage;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.service.workflow.inv_audit.InvAuditScopeValidator;
-import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowService;
+import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -57,7 +57,7 @@ import java.util.stream.Stream;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvAuditService {
 
-    final InvAuditWorkflowService auditWorkflowService;
+    final InvAuditWorkflowHandler auditWorkflowHandler;
     final InvAuditScopeValidator scopeValidator;
     final InvAuditRepo invAuditRepo;
     final InvAuditDetailRepo invAuditDetailRepo;
@@ -401,19 +401,19 @@ public class InvAuditService {
     }
 
     public InvAudit startRequest(RequestContext context, Long id) {
-        return auditWorkflowService.start(context, id);
+        return auditWorkflowHandler.start(context, id);
     }
 
     public InvAudit cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        return auditWorkflowService.cancel(context, status, request);
+        return auditWorkflowHandler.cancel(context, status, request);
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        auditWorkflowService.finish(context, status, request);
+        auditWorkflowHandler.finish(context, status, request);
     }
 
     public void updateAudit(RequestContext context, boolean updateAudit, WorkflowRequest request) {
-        auditWorkflowService.updateAudit(context, updateAudit, request);
+        auditWorkflowHandler.updateAudit(context, updateAudit, request);
     }
 
     @Transactional(readOnly = true)

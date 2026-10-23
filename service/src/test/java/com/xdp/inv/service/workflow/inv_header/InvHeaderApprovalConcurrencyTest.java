@@ -6,7 +6,7 @@ import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.posting.InvHeaderPostingService;
-import com.xdp.inv.service.workflow.inv_header.handler.InvHeaderPostingHandler;
+import com.xdp.inv.service.header.execution.InvHeaderExecutionService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -47,7 +47,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Chạy bộ lập khóa, completion, guard PENDING và transaction thật trên hai thread.
+ * Chạy bộ lập khóa, workflow, guard PENDING và transaction thật trên hai thread.
  * Chỉ Redis/DB I/O được mô phỏng; chặn commit bằng latch để chứng minh request sau chưa vào calculation.
  */
 class InvHeaderApprovalConcurrencyTest {
@@ -144,16 +144,16 @@ class InvHeaderApprovalConcurrencyTest {
             });
             return null;
         }).when(posting).post(any(), any(), eq(2));
-        InvHeaderCompletionHandlerFactory factory = mock(InvHeaderCompletionHandlerFactory.class);
-        when(factory.select(any(), eq(1), any())).thenReturn(new InvHeaderPostingHandler(posting, policies));
-        InvHeaderCompletionService completion =
-                new InvHeaderCompletionService(locks, new TransactionTemplate(manager), validator, factory);
+        InvHeaderApprovalService approval = new InvHeaderApprovalService(documents,
+                mock(InvHeaderExecutionService.class), posting, null, null, null, policies);
+        InvHeaderWorkflowHandler workflow = new InvHeaderWorkflowHandler(locks, new TransactionTemplate(manager),
+                null, null, validator, approval);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            Future<?> first = executor.submit(() -> completion.finish(RequestContext.of(137L, "first"), 1,
+            Future<?> first = executor.submit(() -> workflow.finish(RequestContext.of(137L, "first"), 1,
                     WorkflowRequest.builder().rootId(100L).build()));
             assertThat(committing.await(5, TimeUnit.SECONDS)).isTrue();
-            Future<?> second = executor.submit(() -> completion.finish(RequestContext.of(137L, "second"), 1,
+            Future<?> second = executor.submit(() -> workflow.finish(RequestContext.of(137L, "second"), 1,
                     WorkflowRequest.builder().rootId(secondId).build()));
             assertThat(contended.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(second.isDone()).isFalse();

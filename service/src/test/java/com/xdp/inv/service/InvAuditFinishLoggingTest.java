@@ -2,14 +2,13 @@ package com.xdp.inv.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.LogSyncData;
-import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowService;
+import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.*;
@@ -27,8 +26,8 @@ class InvAuditFinishLoggingTest {
         LogSyncDataService logger = spy(new LogSyncDataService(new ObjectMapper(), em));
         doReturn(logger).when(logger).getLogSyncDataService();
         doNothing().when(logger).saveLog(any());
-        InvAuditWorkflowService service =
-                new InvAuditWorkflowService(null, null, null, null, transaction, logger, null);
+        InvAuditWorkflowHandler service =
+                new InvAuditWorkflowHandler(null, null, null, null, transaction, logger, null);
         DataIntegrityViolationException failure =
                 new DataIntegrityViolationException("duplicate key inv_audit_detail_pkey");
         doThrow(failure).when(transaction).executeWithoutResult(any());

@@ -1,12 +1,21 @@
 # Workflow chứng từ kho (`inv_header`)
 
 Đầu vào: `InvHeaderService.startRequest/cancelRequest/finishRequest` chuyển tiếp
-đến `InvHeaderWorkflowService`. API, DTO và trạng thái công khai được giữ nguyên.
+đến `InvHeaderWorkflowHandler`. API, DTO và trạng thái công khai được giữ nguyên.
+
+Handler triển khai `WorkflowHandler<InvHeader>` dùng chung với kiểm kê. Hợp đồng
+chỉ thống nhất start/cancel/finish; chính handler này giữ scope audit, khóa và
+transaction. Submission/cancellation/posting vẫn chốt dữ liệu trong transaction
+đã mở; interface không thêm lần save hoặc transaction lồng ngoài.
+
+Header chỉ có một `WorkflowHandler`: `InvHeaderWorkflowHandler`. Class
+`InvHeaderApprovalService` cùng package xử lý kết quả hoàn tất bên trong transaction
+đó, tương tự SubmissionService/CancellationService. Không có package con `handler`.
 
 ## Start — gửi duyệt
 
 ```text
-WorkflowService.start
+InvHeaderWorkflowHandler.start
   → LockService.planStart (snapshot trước khóa)
   → executeMultiLock cho cả Core và WMS
   → TransactionTemplate.execute
@@ -29,7 +38,7 @@ snapshot mới. `SubmissionValidator` gom Item/lô theo batch, không query từ
 
 ## Cancel — hủy yêu cầu
 
-`WorkflowService.cancel` lập tập khóa hiện hành bằng `planCancel`, rồi mở
+`InvHeaderWorkflowHandler.cancel` lập tập khóa hiện hành bằng `planCancel`, rồi mở
 transaction, kiểm lại tập khóa rồi gọi `CancellationService.cancel [MANDATORY]`:
 
 1. Đọc lại phiếu và kiểm trạng thái: chỉ NEW/PENDING hoặc WMS RELEASED chưa ghi sổ được hủy.
@@ -48,22 +57,28 @@ GI RELEASED phải hoàn reservation/Picking và serial nháp, không chỉ đ�
 ## Finish — callback hoàn tất
 
 ```text
-WorkflowService.finish → CompletionService.finish
+InvHeaderWorkflowHandler.finish
   → RequestContextScope.open (bao cả retry/commit, đóng sẽ khôi phục context cũ)
   → LockService.plan/execute → TransactionTemplate
   → kiểm lại nguồn dưới khóa → CompletionValidator
-  → CompletionHandlerFactory.select → đúng một handler → commit
+  → ApprovalService.complete → đúng một nhánh → commit
 ```
 
-| Handler | Khi nào | Nơi chốt header |
+| Nhánh trong `InvHeaderApprovalService` | Khi nào | Nơi chốt header |
 |---|---|---|
-| `InvHeaderNonApprovalHandler` | Từ chối/hủy callback | Hoàn tài nguyên, đồng bộ dòng, writer cuối |
-| `TransferReleaseHandler` | TRANSFER cần task WMS | Execution release, writer cuối; tạo task sau commit |
-| `GoodsIssueReleaseHandler` | GI trực tiếp cần local Picking | Execution release, writer cuối; tạo task sau commit |
-| `InvHeaderPostingHandler` | Nhánh duyệt ghi sổ ngay | Posting tính tồn/giá/tổng tiền rồi writer cuối |
+| `reject` | Từ chối/hủy callback | Hoàn tài nguyên, đồng bộ dòng, writer cuối |
+| Release Transfer trong `complete` | TRANSFER cần task WMS | Execution release, writer cuối; tạo task sau commit |
+| Release GI trong `complete` | GI trực tiếp cần local Picking | Execution release, writer cuối |
+| `post` | Nhánh duyệt ghi sổ ngay | Posting tính tồn/giá/tổng tiền rồi writer cuối |
 
-Factory xét release trước guard PENDING của posting để giữ cơ chế retry/replay
+ApprovalService xét release trước guard PENDING của posting để giữ cơ chế retry/replay
 hiện hành. Không đổi thứ tự nếu chưa kiểm tra marker RELEASED/POSTED và task đã có.
+
+Package Header còn 10 class: một workflow handler điều phối start/cancel/finish, một approval
+service, submission/cancellation, hai validator, snapshot cấu hình, resources,
+rules và lock service. Không còn CompletionService, factory hoặc interface chọn
+handler. Chính sách local Picking được đọc một lần trong nhánh duyệt rồi dùng lại
+cho release/marker; kiểm dữ liệu dưới khóa và validation nguồn vẫn giữ đúng vị trí.
 
 ## Chỗ dùng chung và quy tắc lưu
 

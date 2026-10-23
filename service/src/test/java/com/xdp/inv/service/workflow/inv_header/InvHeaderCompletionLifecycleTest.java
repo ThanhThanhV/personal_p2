@@ -1,7 +1,6 @@
 package com.xdp.inv.service.workflow.inv_header;
 
 import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowLockService.LockPlan;
-import com.xdp.inv.service.workflow.inv_header.handler.InvHeaderCompletionHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
@@ -38,8 +37,7 @@ class InvHeaderCompletionLifecycleTest {
         request.setRequestTime(Instant.parse("2026-10-23T01:00:00Z"));
         InvHeaderWorkflowLockService locks = mock(InvHeaderWorkflowLockService.class);
         InvHeaderCompletionValidator validator = mock(InvHeaderCompletionValidator.class);
-        InvHeaderCompletionHandlerFactory factory = mock(InvHeaderCompletionHandlerFactory.class);
-        InvHeaderCompletionHandler handler = mock(InvHeaderCompletionHandler.class);
+        InvHeaderApprovalService handler = mock(InvHeaderApprovalService.class);
         LockPlan plan = new InvHeaderWorkflowLockService.LockPlan(10L, List.of("business-key"), false, false);
         InvHeaderDTO dto = InvHeaderDTO.builder().id(10L).build();
         AtomicBoolean held = new AtomicBoolean();
@@ -92,7 +90,6 @@ class InvHeaderCompletionLifecycleTest {
             }
         });
         when(validator.validate(request, 1, 10L)).thenReturn(dto);
-        when(factory.select(request, 1, dto)).thenReturn(handler);
         doAnswer(call -> {
             assertProtected.run();
             events.add("handler");
@@ -108,8 +105,8 @@ class InvHeaderCompletionLifecycleTest {
             }
             return null;
         }).when(handler).complete(request, 1, dto);
-        InvHeaderCompletionService service =
-                new InvHeaderCompletionService(locks, new TransactionTemplate(transactions), validator, factory);
+        InvHeaderWorkflowHandler service = new InvHeaderWorkflowHandler(locks, new TransactionTemplate(transactions),
+                null, null, validator, handler);
         try {
             WorkflowRequest command = WorkflowRequest.builder().rootId(10L).build();
             if (scenario.equals("success")) {

@@ -11,7 +11,6 @@ import com.xdp.workflow.sdk.service.WorkflowService;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -22,7 +21,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -94,7 +92,7 @@ class InvAuditWorkflowTransactionTest {
             });
         }
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
-            context.register(TxConfiguration.class, InvAuditWorkflowService.class);
+            context.register(TxConfiguration.class, InvAuditWorkflowHandler.class);
             context.registerBean(PlatformTransactionManager.class, () -> manager);
             context.registerBean(TransactionTemplate.class, () -> new TransactionTemplate(manager));
             context.registerBean(InvAuditRepo.class, () -> headers);
@@ -104,7 +102,7 @@ class InvAuditWorkflowTransactionTest {
             context.registerBean(InvAuditScopeValidator.class, () -> scope);
             context.registerBean(LogSyncDataService.class, () -> logs);
             context.refresh();
-            InvAuditWorkflowService service = context.getBean(InvAuditWorkflowService.class);
+            InvAuditWorkflowHandler service = context.getBean(InvAuditWorkflowHandler.class);
             WorkflowRequest request = WorkflowRequest.builder().rootId(10L).build();
             switch (operation) {
                 case "start" -> service.start(requestContext, 10L);
