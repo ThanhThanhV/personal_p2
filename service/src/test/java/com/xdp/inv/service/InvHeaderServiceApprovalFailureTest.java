@@ -1,49 +1,54 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.header.InvHeaderWorkflowTestFixture;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
 import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.service.WorkflowService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
-import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionCallback;
-import org.springframework.transaction.TransactionStatus;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
@@ -60,46 +65,74 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class InvHeaderServiceApprovalFailureTest {
-    @org.mockito.Mock com.xdp.inv.service.header.InvHeaderWriter headerWriter;
+    @Mock
+    InvHeaderWriter headerWriter;
 
-    @Mock InvHeaderRepo repo;
-    @Mock InvTransactionRepo invTransactionRepo;
-    @Mock LotTransactionRepo lotTransactionRepo;
-    @Mock ItemWarehouseRepo itemWarehouseRepo;
-    @Mock ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
-    @Mock TransactionTypeMappingService transactionTypeMappingService;
-    @Mock WorkflowService workflowService;
-    @Mock SupportService supportService;
-    @Mock UnitSharedService unitSharedService;
-    @Mock TransactionTypeSharedService transactionTypeSharedService;
-    @Mock WmsInboundRequestExecutionService inboundRequestExecutionService;
-    @Mock WmsTransferRequestExecutionService transferRequestExecutionService;
-    @Mock WmsRequestHeaderRepo wmsRequestHeaderRepo;
-    @Mock WmsTaskLineRepo wmsTaskLineRepo;
-    @Mock RedisLockService redisLockService;
-    @Mock TransactionTemplate transactionTemplate;
-    @Mock SerialFacade serialFacade;
-    @Mock AccountUsageValidator accountUsageValidator;
-    @Mock PrdInvRefService prdInvRefService;
-    @Mock GrPoRefService grPoRefService;
+    @Mock
+    InvHeaderRepo repo;
+    @Mock
+    InvTransactionRepo invTransactionRepo;
+    @Mock
+    LotTransactionRepo lotTransactionRepo;
+    @Mock
+    ItemWarehouseRepo itemWarehouseRepo;
+    @Mock
+    ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
+    @Mock
+    TransactionTypeMappingService transactionTypeMappingService;
+    @Mock
+    WorkflowService workflowService;
+    @Mock
+    SupportService supportService;
+    @Mock
+    UnitSharedService unitSharedService;
+    @Mock
+    TransactionTypeSharedService transactionTypeSharedService;
+    @Mock
+    WmsInboundRequestExecutionService inboundRequestExecutionService;
+    @Mock
+    WmsTransferRequestExecutionService transferRequestExecutionService;
+    @Mock
+    WmsRequestHeaderRepo wmsRequestHeaderRepo;
+    @Mock
+    WmsTaskLineRepo wmsTaskLineRepo;
+    @Mock
+    RedisLockService redisLockService;
+    @Mock
+    TransactionTemplate transactionTemplate;
+    @Mock
+    SerialFacade serialFacade;
+    @Mock
+    AccountUsageValidator accountUsageValidator;
+    @Mock
+    PrdInvRefService prdInvRefService;
+    @Mock
+    GrPoRefService grPoRefService;
 
     @InjectMocks
     InvHeaderService service;
+
+    InvHeaderWorkflowTestFixture workflow;
+
+    @BeforeEach
+    void wireWorkflow() {
+        workflow = InvHeaderWorkflowTestFixture.wire(service, this);
+    }
 
     @ParameterizedTest
     @CsvSource({"1,false,false", "1,true,false", "3,false,false", "3,true,false",
@@ -167,16 +200,20 @@ class InvHeaderServiceApprovalFailureTest {
         }
         try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(WmsGiExecutionPolicyService.class)).thenReturn(policy);
+            accessor.when(() -> StaticContextAccessor.getBean(WmsTaskService.class))
+                    .thenReturn(mock(WmsTaskService.class));
             service.finishRequest(context, status, WorkflowRequest.builder().rootId(header.getId()).build());
             assertThat(header.getStatus()).isEqualTo(status);
             assertThat(header.getUpdateBy()).isEqualTo("approver");
             assertThat(header.getModifiedDate()).isEqualTo(context.getRequestTime());
             assertThat(otherEntity.getUpdateBy()).isEqualTo("approver");
             assertThat(otherEntity.getModifiedDate()).isEqualTo(context.getRequestTime());
-            assertThat(lockAttempts.get()).isEqualTo(retryLock ? 2 : 1);
+            // Cùng phiếu giữ cả invHeader và key WMS tương thích; retry thất bại trước khi lấy key đầu.
+            assertThat(lockAttempts.get()).isEqualTo(retryLock ? 3 : 2);
             verify(headerWriter, times(1)).update(context, header);
             assertThat(RequestContext.current().getCompanyId()).isEqualTo(existingContext ? 999L : null);
-            assertThat(RequestContext.current().getRequester()).isEqualTo(existingContext ? "previous-requester" : null);
+            assertThat(RequestContext.current().getRequester()).isEqualTo(
+                    existingContext ? "previous-requester" : null);
             assertThat(RequestContext.current().getRequestTime()).isEqualTo(existingContext ? previousTime : null);
         } finally {
             RequestContext.clear();
@@ -269,10 +306,7 @@ class InvHeaderServiceApprovalFailureTest {
 
             IllegalStateException exception = assertThrows(
                     IllegalStateException.class,
-                    () -> ReflectionTestUtils.invokeMethod(
-                            service,
-                            "processSync",
-                            context,
+                    () -> workflow.posting().post(context,
                             header,
                             ApplicationConstants.STATUS_PENDING,
                             null
@@ -285,7 +319,8 @@ class InvHeaderServiceApprovalFailureTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"TRANSFER,DIRECT", "ADJ-IN,AUDIT", "ADJ-OUT,AUDIT", "ADJ-IN,DIRECT", "ADJ-OUT,DIRECT", "ADJ-IN,INVOICE", "ADJ-OUT,INVOICE"})
+    @CsvSource({"TRANSFER,DIRECT", "ADJ-IN,AUDIT", "ADJ-OUT,AUDIT", "ADJ-IN,DIRECT", "ADJ-OUT,DIRECT", "ADJ-IN,INVOICE",
+            "ADJ-OUT,INVOICE"})
     void approvalCalculatesOnceAndDefersGlUntilCommit(String transaction, String type) {
         RequestContext context = RequestContext.of(137L, "tester");
         long id = 677134909626882L;
@@ -310,8 +345,7 @@ class InvHeaderServiceApprovalFailureTest {
             accessor.when(() -> StaticContextAccessor.getBean(IntegrationService.class)).thenReturn(integration);
             TransactionSynchronizationManager.initSynchronization();
             try {
-                ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction",
-                        context, ApplicationConstants.STATUS_APPROVED, id);
+                workflow.finish(context, ApplicationConstants.STATUS_APPROVED, id);
                 verify(factory).calculateDetails(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
                 verify(prdInvRefService).recordApproved(context, dto);
                 assertThat(dto.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
@@ -321,9 +355,10 @@ class InvHeaderServiceApprovalFailureTest {
                 TransactionSynchronizationManager.getSynchronizations().getFirst().afterCommit();
                 verify(integration).syncErpGL(context, id, Set.of());
 
-                assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(service,
-                        "finishRequestInTransaction", context, ApplicationConstants.STATUS_APPROVED, id));
-                verify(factory, times(1)).calculateDetails(context, transaction, ApplicationConstants.STATUS_PENDING, dto, true);
+                assertThrows(BusinessException.class,
+                        () -> workflow.finish(context, ApplicationConstants.STATUS_APPROVED, id));
+                verify(factory, times(1)).calculateDetails(context, transaction, ApplicationConstants.STATUS_PENDING,
+                        dto, true);
             } finally {
                 TransactionSynchronizationManager.clearSynchronization();
             }
@@ -385,7 +420,8 @@ class InvHeaderServiceApprovalFailureTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"AUDIT,ADJ-IN", "AUDIT,ADJ-OUT", "DIRECT,ADJ-IN", "DIRECT,ADJ-OUT", "INVOICE,ADJ-IN", "INVOICE,ADJ-OUT"})
+    @CsvSource({"AUDIT,ADJ-IN", "AUDIT,ADJ-OUT", "DIRECT,ADJ-IN", "DIRECT,ADJ-OUT", "INVOICE,ADJ-IN",
+            "INVOICE,ADJ-OUT"})
     void guiDuyetDieuChinhChiChuyenPendingKhongTinhTon(String type, String transaction) {
         RequestContext context = RequestContext.of(137L, "tester");
         InvHeader header = adjustment(type, transaction, ApplicationConstants.STATUS_NEW);
@@ -397,26 +433,29 @@ class InvHeaderServiceApprovalFailureTest {
             when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
                     .thenAnswer(call -> Stream.of(InvTransaction.builder().id(20L).build()));
         }
-        InvHeader pending = ReflectionTestUtils.invokeMethod(service, "startRequestInTransaction", context, header.getId());
+        InvHeader pending = workflow.workflow().start(context, header.getId());
         assertThat(pending.getStatus()).isEqualTo(ApplicationConstants.STATUS_PENDING);
         verify(serialFacade).prepareForSubmission(context, header);
         verify(workflowService).startRequest(any(), any(), anyString(), anyString(), anyString(), any());
         verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
-        assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(service,
-                "startRequestInTransaction", context, header.getId()));
+        assertThrows(BusinessException.class, () -> workflow.workflow().start(context, header.getId()));
+        verify(headerWriter, times(1)).update(context, header);
     }
 
     @ParameterizedTest
-    @CsvSource({"AUDIT,ADJ-IN,false", "AUDIT,ADJ-OUT,false", "DIRECT,ADJ-IN,false", "DIRECT,ADJ-OUT,false", "INVOICE,ADJ-IN,false", "INVOICE,ADJ-OUT,false",
-            "AUDIT,ADJ-IN,true", "AUDIT,ADJ-OUT,true", "DIRECT,ADJ-IN,true", "DIRECT,ADJ-OUT,true", "INVOICE,ADJ-IN,true", "INVOICE,ADJ-OUT,true"})
+    @CsvSource({"AUDIT,ADJ-IN,false", "AUDIT,ADJ-OUT,false", "DIRECT,ADJ-IN,false", "DIRECT,ADJ-OUT,false",
+            "INVOICE,ADJ-IN,false", "INVOICE,ADJ-OUT,false",
+            "AUDIT,ADJ-IN,true", "AUDIT,ADJ-OUT,true", "DIRECT,ADJ-IN,true", "DIRECT,ADJ-OUT,true",
+            "INVOICE,ADJ-IN,true", "INVOICE,ADJ-OUT,true"})
     void huyDieuChinhChuaDuyetGiaiSerialKhongDaoTon(String type, String transaction, boolean pending) {
         RequestContext context = RequestContext.of(137L, "tester");
-        InvHeader header = adjustment(type, transaction, pending ? ApplicationConstants.STATUS_PENDING : ApplicationConstants.STATUS_NEW);
+        InvHeader header = adjustment(type, transaction,
+                pending ? ApplicationConstants.STATUS_PENDING : ApplicationConstants.STATUS_NEW);
         when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
         when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
                 .thenAnswer(call -> Stream.of(InvTransaction.builder().id(20L).build()));
         WorkflowRequest request = WorkflowRequest.builder().rootId(header.getId()).build();
-        ReflectionTestUtils.invokeMethod(service, "cancelRequestInTransaction", context,
+        workflow.workflow().cancel(context,
                 ApplicationConstants.STATUS_CANCELLED, request);
         assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_CANCELLED);
         verify(serialFacade).cancel(context, header);
@@ -430,14 +469,19 @@ class InvHeaderServiceApprovalFailureTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"AUDIT,ADJ-IN", "AUDIT,ADJ-OUT", "DIRECT,ADJ-IN", "DIRECT,ADJ-OUT", "INVOICE,ADJ-IN", "INVOICE,ADJ-OUT"})
-    void khongDuocHuyTrangThaiADJDaGhiSoMaKhongDaoTon(String type, String transaction) {
+    @CsvSource({"AUDIT,ADJ-IN", "AUDIT,ADJ-OUT", "DIRECT,ADJ-IN", "DIRECT,ADJ-OUT", "INVOICE,ADJ-IN",
+            "INVOICE,ADJ-OUT", "DIRECT,GR", "DIRECT,GI", "DIRECT,TRANSFER"})
+    void khongDuocHuyPhieuDaGhiSoChiBangDoiTrangThai(String type, String transaction) {
         RequestContext context = RequestContext.of(137L, "tester");
         InvHeader header = adjustment(type, transaction, ApplicationConstants.STATUS_APPROVED);
         when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
         WorkflowRequest request = WorkflowRequest.builder().rootId(header.getId()).build();
-        assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(service,
-                "cancelRequestInTransaction", context, ApplicationConstants.STATUS_CANCELLED, request));
+        try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
+            accessor.when(() -> StaticContextAccessor.getBean(WmsGiExecutionPolicyService.class))
+                    .thenReturn(mock(WmsGiExecutionPolicyService.class));
+            assertThrows(BusinessException.class,
+                    () -> workflow.workflow().cancel(context, ApplicationConstants.STATUS_CANCELLED, request));
+        }
         assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
         verify(repo, never()).save(any());
         verifyNoInteractions(serialFacade, workflowService, itemWarehouseRepo, itemWarehouseAllocationRepo);
@@ -449,6 +493,21 @@ class InvHeaderServiceApprovalFailureTest {
                 .status(status).requestSourceType("DIRECT").currency("VND").period("202610")
                 .transDate(Instant.parse("2026-10-16T00:00:00Z"))
                 .documentDate(Instant.parse("2026-10-16T00:00:00Z")).build();
+    }
+
+    @Test
+    void callbackGrPoLapKhongBaoRollbackLamMatKetQuaDaDuyet() {
+        RequestContext context = RequestContext.of(137L, "approver");
+        InvHeader header = adjustment("DIRECT", "GR", ApplicationConstants.STATUS_APPROVED);
+        header.setTransType("GR-PO");
+        when(repo.findByCompanyIdAndId(137L, header.getId())).thenReturn(Optional.of(header));
+        when(repo.getById(137L, header.getId())).thenReturn(Optional.of(InvHeaderDTO.builder().id(header.getId())
+                .companyId(137L).transaction("GR").transType("GR-PO").status(ApplicationConstants.STATUS_APPROVED)
+                .build()));
+        assertThrows(BusinessException.class, () -> workflow.finish(context, ApplicationConstants.STATUS_APPROVED,
+                header.getId()));
+        verify(grPoRefService, never()).reportApprovalResult(any(), any());
+        verify(headerWriter, never()).post(any(), any());
     }
 
     @Test
@@ -466,14 +525,16 @@ class InvHeaderServiceApprovalFailureTest {
         when(transactionService.findByHeaderId(context, header.getId())).thenReturn(List.of(
                 InvTransaction.builder().id(20L).itemId(1L).siteId(2L).warehouseId(3L).status(5).build()));
         try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
-            accessor.when(() -> StaticContextAccessor.getBean(InvTransactionService.class)).thenReturn(transactionService);
+            accessor.when(() -> StaticContextAccessor.getBean(InvTransactionService.class))
+                    .thenReturn(transactionService);
             accessor.when(() -> StaticContextAccessor.getBean(ItemService.class)).thenReturn(mock(ItemService.class));
-            ReflectionTestUtils.invokeMethod(service, "startRequestInTransaction", context, header.getId());
+            workflow.workflow().start(context, header.getId());
         }
         assertThat(header.getStatus()).isEqualTo(2);
-        verify(invTransactionRepo).synchronizeGrPoStatus(org.mockito.ArgumentMatchers.eq(137L),
-                org.mockito.ArgumentMatchers.eq(header.getId()), org.mockito.ArgumentMatchers.eq(2), any(),
-                org.mockito.ArgumentMatchers.eq("tester"));
+        verify(invTransactionRepo).synchronizeGrPoStatus(ArgumentMatchers.eq(137L),
+                ArgumentMatchers.eq(header.getId()), ArgumentMatchers.eq(2), any(),
+                ArgumentMatchers.eq("tester"));
+        verify(headerWriter, times(1)).update(context, header);
         verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
     }
 
@@ -487,17 +548,17 @@ class InvHeaderServiceApprovalFailureTest {
         if (target == 3) {
             when(repo.getById(137L, header.getId())).thenReturn(Optional.of(InvHeaderDTO.builder()
                     .id(header.getId()).transaction("GR").transType("GR-PO").status(previous).build()));
-            ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction", context, target, header.getId());
+            workflow.finish(context, target, header.getId());
         } else {
             when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, header.getId()))
                     .thenAnswer(call -> Stream.of(InvTransaction.builder().id(20L).status(previous).build()));
-            ReflectionTestUtils.invokeMethod(service, "cancelRequestInTransaction", context, target,
+            workflow.workflow().cancel(context, target,
                     WorkflowRequest.builder().rootId(header.getId()).build());
         }
         assertThat(header.getStatus()).isEqualTo(target);
-        verify(invTransactionRepo).synchronizeGrPoStatus(org.mockito.ArgumentMatchers.eq(137L),
-                org.mockito.ArgumentMatchers.eq(header.getId()), org.mockito.ArgumentMatchers.eq(target), any(),
-                org.mockito.ArgumentMatchers.eq("tester"));
+        verify(invTransactionRepo).synchronizeGrPoStatus(ArgumentMatchers.eq(137L),
+                ArgumentMatchers.eq(header.getId()), ArgumentMatchers.eq(target), any(),
+                ArgumentMatchers.eq("tester"));
         verifyNoInteractions(itemWarehouseRepo, itemWarehouseAllocationRepo);
     }
 }

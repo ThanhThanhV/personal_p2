@@ -16,17 +16,44 @@ import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.sql.*;
+import java.sql.Array;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
- * Cổng ghi đầu phiếu sau khi đã chốt chi tiết, tổng tiền và trạng thái.
- * Không mở transaction riêng, không commit và không phụ thuộc audit ThreadLocal.
+ * Cổng JDBC chốt InvHeader cho CRUD, workflow, sync/import, POS/BOM và nghiệp vụ đảo chứng từ.
+ * <p><b>Cách dùng:</b> caller hoàn tất validation, dòng chi tiết, calculation và tổng tiền trước;
+ * giữ đầu phiếu detached trong lúc xử lý, sau đó chọn insert/update/post hoặc batch phù hợp để ghi cuối.</p>
+ * <p><b>Audit và đồng thời:</b> lấy company/người thao tác/thời gian từ RequestContext truyền tường minh;
+ * không phụ thuộc ThreadLocal JPA. UPDATE kiểm company/id/version và tăng version cùng lần ghi;
+ * context không hợp lệ hoặc số row không đúng phải báo lỗi để caller rollback.</p>
+ * <p><b>Phạm vi cột:</b> update entity lưu các trường nghiệp vụ của entity; post chỉ chốt
+ * status/tổng tiền/metadata từ DTO để không xóa cột không có trong projection. Patch nhận danh sách
+ * cột nội bộ được cho phép. Batch phân INSERT/UPDATE, execute theo chunk 500 và giữ kiểm tra version.</p>
+ * <p>Writer dùng connection thuộc transaction Spring của caller, không mở transaction riêng hay commit.
+ * Tính tổng chỉ cập nhật đối tượng trong RAM; đọc tổng không phải một lần lưu đầu phiếu.
+ * Phiếu đảo và phiếu gốc là các header khác nhau, mỗi header có điểm chốt riêng trong cùng transaction.</p>
  */
 @Service
 @RequiredArgsConstructor
 public class InvHeaderWriter {
+
     private static final int BATCH_SIZE = 500;
     private final DataSource dataSource;
     private final EntityManager entityManager;
@@ -38,15 +65,21 @@ public class InvHeaderWriter {
      * Tách riêng đầu phiếu để query giữa luồng không tự flush trạng thái chưa chốt.
      */
     public void snapshot(InvHeader header) {
-        if (entityManager.contains(header)) entityManager.detach(header);
-        if (header.getData() != null) header.setData(new LinkedHashMap<>(header.getData()));
+        if (entityManager.contains(header)) {
+            entityManager.detach(header);
+        }
+        if (header.getData() != null) {
+            header.setData(new LinkedHashMap<>(header.getData()));
+        }
     }
 
     public static InvHeaderDTO toDTO(InvHeader header, boolean newHeader) {
         InvHeaderDTO dto = new InvHeaderDTO();
         BeanUtils.copyProperties(header, dto);
         dto.setNew(newHeader);
-        if (header.getData() != null) dto.setData(new LinkedHashMap<>(header.getData()));
+        if (header.getData() != null) {
+            dto.setData(new LinkedHashMap<>(header.getData()));
+        }
         return dto;
     }
 
@@ -54,6 +87,9 @@ public class InvHeaderWriter {
         return writeEntity(context, header, true);
     }
 
+    /**
+     * Ghi đầy đủ trường nghiệp vụ từ entity đã chốt, kèm company/version/audit; không dùng DTO projection thiếu cột thay entity.
+     */
     public InvHeader update(RequestContext context, InvHeader header) {
         return writeEntity(context, header, false);
     }
@@ -83,7 +119,7 @@ public class InvHeaderWriter {
     }
 
     /**
-     * Approval chỉ sở hữu status/tổng tiền/metadata, không ghi đè các cột DTO không có.
+     * Chốt status/tổng tiền/metadata của approval, giữ các cột ngoài projection; DTO mới được chuyển sang đường INSERT batch.
      */
     public void post(RequestContext context, InvHeaderDTO header) {
         validate(context, header.getId(), header.getCompanyId());
@@ -94,7 +130,9 @@ public class InvHeaderWriter {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("status", header.getStatus());
         fields.put("data", DbSanitizer.toSafeJson(header.getData()));
-        if (header.getTotalAmount() != null) fields.put("total_amount", header.getTotalAmount());
+        if (header.getTotalAmount() != null) {
+            fields.put("total_amount", header.getTotalAmount());
+        }
         Instant now = patchWithAudit(context, header.getId(), header.getVersion(), fields);
         header.setVersion(Optional.ofNullable(header.getVersion()).orElse(0L) + 1);
         header.setUpdateBy(context.getRequester());
@@ -124,7 +162,8 @@ public class InvHeaderWriter {
         }
     }
 
-    public void patch(Connection connection, RequestContext context, Long id, Long version, Map<String, Object> fields) {
+    public void patch(Connection connection, RequestContext context, Long id, Long version,
+                      Map<String, Object> fields) {
         validate(context, id, null);
         if (fields.isEmpty() || !PATCH_FIELDS.containsAll(fields.keySet())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_invalid);
@@ -137,8 +176,13 @@ public class InvHeaderWriter {
         }
     }
 
+    /**
+     * Ghi batch trên connection transaction của caller, chia nhóm INSERT/UPDATE và chunk 500; không commit hay execute từng phiếu.
+     */
     public void saveAll(RequestContext context, List<InvHeaderDTO> headers) {
-        if (headers == null || headers.isEmpty()) return;
+        if (headers == null || headers.isEmpty()) {
+            return;
+        }
         validateHeaders(context, headers);
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
@@ -150,29 +194,37 @@ public class InvHeaderWriter {
     }
 
     /**
-     * Batch chỉ bind trong vòng lặp; execute theo chunk, không ghi từng dòng.
+     * Ghi batch trên connection transaction của caller, chia nhóm INSERT/UPDATE và chunk 500; không commit hay execute từng phiếu.
      */
     public void saveAll(Connection connection, RequestContext context, List<InvHeaderDTO> headers) {
-        if (headers == null || headers.isEmpty()) return;
+        if (headers == null || headers.isEmpty()) {
+            return;
+        }
         validateHeaders(context, headers);
         requireTransaction(connection);
         Instant now = auditTime(context);
         for (boolean insert : List.of(true, false)) {
             List<InvHeaderDTO> group = headers.stream().filter(h -> h.isNew() == insert).toList();
-            if (group.isEmpty()) continue;
-            try (PreparedStatement statement = connection.prepareStatement(sql(dtoFields(context, group.getFirst(), insert, now), insert))) {
+            if (group.isEmpty()) {
+                continue;
+            }
+            try (PreparedStatement statement = connection.prepareStatement(
+                    sql(dtoFields(context, group.getFirst(), insert, now), insert))) {
                 for (int offset = 0; offset < group.size(); offset += BATCH_SIZE) {
                     List<InvHeaderDTO> chunk = group.subList(offset, Math.min(offset + BATCH_SIZE, group.size()));
                     for (InvHeaderDTO header : chunk) {
-                        bind(statement, context, header.getId(), header.getVersion(), dtoFields(context, header, insert, now), insert, now);
+                        bind(statement, context, header.getId(), header.getVersion(),
+                                dtoFields(context, header, insert, now), insert, now);
                         statement.addBatch();
                     }
                     int[] counts = statement.executeBatch();
                     // PostgreSQL có thể trả SUCCESS_NO_INFO khi gộp batch INSERT.
                     // UPDATE vẫn phải xác nhận đúng một row để giữ kiểm tra version.
                     if (counts.length != chunk.size() || Arrays.stream(counts).anyMatch(count -> count != 1
-                            && !(insert && count == java.sql.Statement.SUCCESS_NO_INFO))) {
-                        throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_failed, chunk.getFirst().getId());
+                            && !(insert && count == Statement.SUCCESS_NO_INFO))) {
+                        throw new BusinessException(
+                                ApplicationConstants.ValidationCode.inv_header_validate_update_failed,
+                                chunk.getFirst().getId());
                     }
                     statement.clearBatch();
                 }
@@ -189,7 +241,9 @@ public class InvHeaderWriter {
     }
 
     private void validateHeaders(RequestContext context, List<InvHeaderDTO> headers) {
-        if (headers == null || headers.isEmpty()) return;
+        if (headers == null || headers.isEmpty()) {
+            return;
+        }
         Set<Long> ids = new HashSet<>();
         for (InvHeaderDTO header : headers) {
             validate(context, header.getId(), header.getCompanyId());
@@ -203,33 +257,45 @@ public class InvHeaderWriter {
      * Đọc tổng sau batch chi tiết; phiếu xóa hết dòng có tổng bằng 0.
      */
     public Map<Long, BigDecimal> totals(Connection connection, RequestContext context, Set<Long> ids) {
-        if (ids == null || ids.isEmpty()) return Map.of();
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
         Map<Long, BigDecimal> totals = new HashMap<>();
         ids.forEach(id -> totals.put(id, BigDecimal.ZERO));
         String query = "SELECT inv_header_id, COALESCE(SUM(total_amount),0) FROM " + schema
                 + ".inv_transaction WHERE company_id=? AND inv_header_id = ANY(?) GROUP BY inv_header_id";
-        java.sql.Array array = null;
+        Array array = null;
         try (PreparedStatement statement = connection.prepareStatement(query)) {
             array = connection.createArrayOf("bigint", ids.toArray(Long[]::new));
             statement.setLong(1, context.getCompanyId());
             statement.setArray(2, array);
             try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) totals.put(rows.getLong(1), rows.getBigDecimal(2));
+                while (rows.next()) {
+                    totals.put(rows.getLong(1), rows.getBigDecimal(2));
+                }
             }
             return totals;
         } catch (SQLException failure) {
             throw persistenceFailure(failure);
         } finally {
-            if (array != null) try {
-                array.free();
-            } catch (SQLException ignored) { /* Connection sẽ giải phóng tài nguyên còn lại. */ }
+            if (array != null) {
+                try {
+                    array.free();
+                } catch (SQLException ignored) { /* Connection sẽ giải phóng tài nguyên còn lại. */ }
+            }
         }
     }
 
+    /**
+     * Đọc tổng từ các dòng hiện tại và đặt lên entity trong RAM; caller vẫn phải gọi writer cuối sau các bước còn lại.
+     */
     public void calculateTotal(Connection connection, RequestContext context, InvHeader header) {
         header.setTotalAmount(totals(connection, context, Set.of(header.getId())).get(header.getId()));
     }
 
+    /**
+     * Đọc tổng từ các dòng hiện tại và đặt lên entity trong RAM; caller vẫn phải gọi writer cuối sau các bước còn lại.
+     */
     public void calculateTotal(RequestContext context, InvHeader header) {
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
@@ -245,25 +311,29 @@ public class InvHeaderWriter {
     public BigDecimal lotTotal(RequestContext context, Long headerId, String refType, Set<Long> ignoreIds) {
         validate(context, headerId, null);
         Connection connection = DataSourceUtils.getConnection(dataSource);
-        java.sql.Array ignored = null;
+        Array ignored = null;
         String query = "SELECT COALESCE(SUM(unit_cost * ABS(quantity)),0) FROM " + schema
                 + ".lot_transaction WHERE company_id=? AND inv_header_id=? AND (?='#' OR ref_type=?)"
                 + " AND (? OR id<>ALL(?))";
         Set<Long> ids = ignoreIds == null ? Set.of() : ignoreIds;
         try (PreparedStatement statement = connection.prepareStatement(query)) {
             ignored = connection.createArrayOf("bigint", ids.toArray(Long[]::new));
-            JdbcParameterBinder.bind(statement, context.getCompanyId(), headerId, refType, refType, ids.contains(-1L), ignored);
+            JdbcParameterBinder.bind(statement, context.getCompanyId(), headerId, refType, refType, ids.contains(-1L),
+                    ignored);
             try (ResultSet result = statement.executeQuery()) {
-                if (!result.next())
+                if (!result.next()) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found);
+                }
                 return result.getBigDecimal(1);
             }
         } catch (SQLException failure) {
             throw persistenceFailure(failure);
         } finally {
-            if (ignored != null) try {
-                ignored.free();
-            } catch (SQLException ignoredFailure) { /* Đóng cùng connection. */ }
+            if (ignored != null) {
+                try {
+                    ignored.free();
+                } catch (SQLException ignoredFailure) { /* Đóng cùng connection. */ }
+            }
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
@@ -272,7 +342,9 @@ public class InvHeaderWriter {
     }
 
     public void patchAll(Connection connection, RequestContext context, List<Patch> patches) {
-        if (patches.isEmpty()) return;
+        if (patches.isEmpty()) {
+            return;
+        }
         Map<String, Object> shape = patches.getFirst().fields();
         if (shape.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_invalid);
@@ -298,7 +370,8 @@ public class InvHeaderWriter {
                 }
                 int[] counts = statement.executeBatch();
                 if (counts.length != chunk.size() || Arrays.stream(counts).anyMatch(count -> count != 1)) {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_failed, chunk.getFirst().id());
+                    throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_failed,
+                            chunk.getFirst().id());
                 }
                 statement.clearBatch();
             }
@@ -308,10 +381,12 @@ public class InvHeaderWriter {
     }
 
     /**
-     * Phiếu đảo và phiếu gốc là hai header: mỗi header chỉ nhận một lần ghi cuối.
+     * Chốt phiếu đảo và đánh dấu phiếu gốc theo batch; đây là các header khác nhau, không post lại cùng header ở caller.
      */
     public void completeCancellation(Connection connection, RequestContext context, List<InvHeaderDTO> headers) {
-        if (headers.isEmpty()) return;
+        if (headers.isEmpty()) {
+            return;
+        }
         validateHeaders(context, headers);
         requireTransaction(connection);
         boolean createdAndPosted = headers.stream().allMatch(InvHeaderDTO::isNew);
@@ -322,7 +397,7 @@ public class InvHeaderWriter {
         headers.forEach(header -> sourceCodes.add(header.getRefCode()));
         List<Patch> sources = new ArrayList<>();
         String query = "SELECT id,version FROM " + schema + ".inv_header WHERE company_id=? AND code=ANY(?)";
-        java.sql.Array array = null;
+        Array array = null;
         try (PreparedStatement statement = connection.prepareStatement(query)) {
             array = connection.createArrayOf("varchar", sourceCodes.toArray(String[]::new));
             statement.setLong(1, context.getCompanyId());
@@ -331,39 +406,48 @@ public class InvHeaderWriter {
                 while (rows.next()) {
                     Map<String, Object> fields = new LinkedHashMap<>();
                     fields.put("canceled", true);
-                    if (createdAndPosted) fields.put("status", ApplicationConstants.STATUS_CANCELLED);
+                    if (createdAndPosted) {
+                        fields.put("status", ApplicationConstants.STATUS_CANCELLED);
+                    }
                     sources.add(new Patch(rows.getLong(1), rows.getObject(2, Long.class), fields));
                 }
             }
         } catch (SQLException failure) {
             throw persistenceFailure(failure);
         } finally {
-            if (array != null) try {
-                array.free();
-            } catch (SQLException ignored) { /* Đóng cùng connection. */ }
+            if (array != null) {
+                try {
+                    array.free();
+                } catch (SQLException ignored) { /* Đóng cùng connection. */ }
+            }
         }
         if (sources.size() != sourceCodes.size()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found);
         }
         headers.forEach(header -> header.setStatus(ApplicationConstants.STATUS_APPROVED));
-        if (createdAndPosted) saveAll(connection, context, headers);
-        else patchAll(connection, context, headers.stream().map(header -> new Patch(header.getId(), header.getVersion(),
-                Map.<String, Object>of("status", ApplicationConstants.STATUS_APPROVED))).toList());
+        if (createdAndPosted) {
+            saveAll(connection, context, headers);
+        } else {
+            patchAll(connection, context, headers.stream().map(header -> new Patch(header.getId(), header.getVersion(),
+                    Map.<String, Object>of("status", ApplicationConstants.STATUS_APPROVED))).toList());
+        }
         patchAll(connection, context, sources);
     }
 
     private Map<String, Object> dtoFields(RequestContext context, InvHeaderDTO dto, boolean insert, Instant now) {
         InvHeader header = new InvHeader();
         BeanUtils.copyProperties(dto, header);
-        if (header.getRequestSourceType() == null)
+        if (header.getRequestSourceType() == null) {
             header.setRequestSourceType(ApplicationConstants.InventoryRequestSource.DIRECT.getCode());
+        }
         Map<String, Object> fields = businessFields(header);
         fields.replaceAll((key, value) -> value instanceof String text ? DbSanitizer.clean(text) : value);
         // Batch DTO cũ chỉ sở hữu các cột chỉnh sửa dưới đây. Không xóa billId,
         // coaId/sobId, nguồn chứng từ hay syncStatus khi projection không có chúng.
         if (!insert) {
             fields.keySet().retainAll(Set.of("status", "trans_date", "period", "currency", "exchange_rate",
-                    "exchange_type", "exchange_effect_date", "document_date", "expired_date", "total_amount", "description", "data"));
+                    "exchange_type", "exchange_effect_date", "document_date", "expired_date", "total_amount",
+                    "description", "data"));
         } else {
             fields.put("status", Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
             fields.put("id", dto.getId());
@@ -409,16 +493,23 @@ public class InvHeaderWriter {
         return fields;
     }
 
-    private static final Set<String> PATCH_FIELDS = Set.of("status", "total_amount", "data", "canceled", "invoice_no", "sync_status");
+    private static final Set<String> PATCH_FIELDS =
+            Set.of("status", "total_amount", "data", "canceled", "invoice_no", "sync_status");
 
     private String sql(Map<String, Object> fields, boolean insert) {
-        if (insert) return "INSERT INTO " + schema + ".inv_header (" + String.join(",", fields.keySet())
-                + ",update_by,modified_date,version) VALUES (" + String.join(",", Collections.nCopies(fields.size() + 3, "?")) + ")";
-        return "UPDATE " + schema + ".inv_header SET " + String.join(",", fields.keySet().stream().map(key -> key + "=?").toList())
-                + ",update_by=?,modified_date=?,version=COALESCE(version,0)+1 WHERE company_id=? AND id=? AND COALESCE(version,0)=?";
+        if (insert) {
+            return "INSERT INTO " + schema + ".inv_header (" + String.join(",", fields.keySet())
+                    + ",update_by,modified_date,version) VALUES (" +
+                    String.join(",", Collections.nCopies(fields.size() + 3, "?")) + ")";
+        }
+        return "UPDATE " + schema + ".inv_header SET " +
+                String.join(",", fields.keySet().stream().map(key -> key + "=?").toList())
+                +
+                ",update_by=?,modified_date=?,version=COALESCE(version,0)+1 WHERE company_id=? AND id=? AND COALESCE(version,0)=?";
     }
 
-    private void write(Connection connection, RequestContext context, Long id, Long version, Map<String, Object> fields, boolean insert, Instant now) throws SQLException {
+    private void write(Connection connection, RequestContext context, Long id, Long version, Map<String, Object> fields,
+                       boolean insert, Instant now) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(sql(fields, insert))) {
             bind(statement, context, id, version, fields, insert, now);
             if (statement.executeUpdate() != 1) {
@@ -427,12 +518,18 @@ public class InvHeaderWriter {
         }
     }
 
-    private void bind(PreparedStatement statement, RequestContext context, Long id, Long version, Map<String, Object> fields, boolean insert, Instant now) throws SQLException {
+    private void bind(PreparedStatement statement, RequestContext context, Long id, Long version,
+                      Map<String, Object> fields, boolean insert, Instant now) throws SQLException {
         JdbcParameterBinder.Cursor cursor = JdbcParameterBinder.cursor(statement);
-        for (Object value : fields.values()) cursor.bind(value);
+        for (Object value : fields.values()) {
+            cursor.bind(value);
+        }
         cursor.bind(context.getRequester()).bind(timestamp(now), Types.TIMESTAMP);
-        if (insert) cursor.bind(0L);
-        else cursor.bind(context.getCompanyId()).bind(id).bind(Optional.ofNullable(version).orElse(0L));
+        if (insert) {
+            cursor.bind(0L);
+        } else {
+            cursor.bind(context.getCompanyId()).bind(id).bind(Optional.ofNullable(version).orElse(0L));
+        }
     }
 
     private void requireTransaction(Connection connection) {
@@ -442,7 +539,8 @@ public class InvHeaderWriter {
     }
 
     private static void validate(RequestContext context, Long id, Long companyId) {
-        if (context == null || context.getCompanyId() == null || context.getRequester() == null || context.getRequester().isBlank()
+        if (context == null || context.getCompanyId() == null || context.getRequester() == null ||
+                context.getRequester().isBlank()
                 || id == null || (companyId != null && !companyId.equals(context.getCompanyId()))) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_invalid);
         }
@@ -462,13 +560,18 @@ public class InvHeaderWriter {
         header.setVersion(insert ? 0L : Optional.ofNullable(header.getVersion()).orElse(0L) + 1);
         if (insert) {
             header.setCompanyId(context.getCompanyId());
-            if (header.getCreateBy() == null) header.setCreateBy(context.getRequester());
-            if (header.getCreateDate() == null) header.setCreateDate(now);
+            if (header.getCreateBy() == null) {
+                header.setCreateBy(context.getRequester());
+            }
+            if (header.getCreateDate() == null) {
+                header.setCreateDate(now);
+            }
         }
     }
 
     private static BusinessException persistenceFailure(SQLException cause) {
-        BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+        BusinessException failure =
+                new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
         failure.initCause(cause);
         return failure;
     }
