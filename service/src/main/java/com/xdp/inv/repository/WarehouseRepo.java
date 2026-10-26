@@ -370,6 +370,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 JOIN Site s ON s.id = w.siteId
                 WHERE w.companyId = :cid
                   AND s.companyId = :cid
+                  AND s.status = 1
                   AND (
                       ('#' IN :siteCodes AND -1 IN :siteIds)
                       OR w.siteId IN :siteIds
