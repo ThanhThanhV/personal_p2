@@ -96,6 +96,8 @@ public class ApplicationConstants extends Constants {
         scm_invoice_service("scm-invoice-service"),
         // Chứng từ kho tạo từ phiếu yêu cầu nhập/xuất kho của mrp-service (refType = MRP-INV-REQ)
         mrp_service("mrp-service"),
+        // Chứng từ kho tạo từ phiếu yêu cầu nhập/xuất kho của maintenance-service (refType = MAINT-INV-REQ)
+        maintenance_service("maintenance-service"),
         pos("pos");
 
         private final String value;
@@ -1263,6 +1265,10 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
+        // Support dữ liệu mua hàng: giữ mã lỗi wire, quản lý tập trung cùng validation của Kho.
+        support_purchase_movement_invalid_request("SUPPORT_PO_001", "support.purchase_movement.invalid_request", "support.purchase_movement.invalid_request"),
+        support_purchase_movement_limit_exceeded("SUPPORT_PO_002", "support.purchase_movement.limit_exceeded", "support.purchase_movement.limit_exceeded"),
+
         gr_po_reference_invalid("15120", "gr_po.reference.invalid", "gr_po.reference.invalid"),
         gr_po_reference_scope("15121", "gr_po.reference.scope", "gr_po.reference.scope"),
         gr_po_reference_reserved("15122", "gr_po.reference.reserved", "gr_po.reference.reserved"),
