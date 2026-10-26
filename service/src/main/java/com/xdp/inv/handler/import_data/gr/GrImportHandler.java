@@ -8,6 +8,7 @@ import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
@@ -66,7 +67,8 @@ public class GrImportHandler extends AbstractImportHandler {
             response.getReceiptCatalogs().validateDates(transaction, header.getNullableTransDate());
             ReceiptExpiryPolicy.validateDates(transaction, header.getNullableTransDate(), context.getRequestTime());
         } catch (BusinessException exception) {
-            errors.addTransactionText(transaction.getCheckId(), "expiredAt", exception.getMessage());
+            errors.addTransactionText(transaction.getCheckId(), "expiredAt",
+                    MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
             return;
         }
 
