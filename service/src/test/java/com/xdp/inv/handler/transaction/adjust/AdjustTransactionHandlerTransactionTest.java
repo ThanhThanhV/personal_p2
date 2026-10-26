@@ -52,7 +52,7 @@ class AdjustTransactionHandlerTransactionTest {
     void loiTinhTongTienPhaiRollbackChiTiet() {
         try (Fixture f = new Fixture()) {
             doThrow(new IllegalStateException("Loi tinh tong tien"))
-                    .when(f.headerRepo).updateAmount(any(), any(), any());
+                    .when(f.headerRepo).calculateAmount(any(), any(), any());
             assertThatThrownBy(() -> f.tx.executeWithoutResult(status -> f.handler.luu()))
                     .isInstanceOf(RuntimeException.class);
             assertThat(f.jdbc.queryForObject("SELECT COUNT(*) FROM test_detail", Integer.class)).isZero();
@@ -86,7 +86,7 @@ class AdjustTransactionHandlerTransactionTest {
                 }
             });
             assertThat(f.jdbc.queryForObject("SELECT quantity FROM test_detail", Integer.class)).isEqualTo(10);
-            verify(f.headerRepo).updateAmount(any(), any(), any());
+            verify(f.headerRepo).calculateAmount(any(), any(), any());
         }
     }
 

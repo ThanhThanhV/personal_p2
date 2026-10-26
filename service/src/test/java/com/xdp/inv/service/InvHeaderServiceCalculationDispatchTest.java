@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
+import com.xdp.inv.service.header.posting.InvHeaderPostingService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -32,7 +33,7 @@ class InvHeaderServiceCalculationDispatchTest {
                 .transaction(ApplicationConstants.TransactionType.GI.getValue())
                 .build();
 
-        InvHeaderService.calculateApprovedDocumentOnce(
+        InvHeaderPostingService.calculateApprovedDocumentOnce(
                 factory,
                 CONTEXT,
                 ApplicationConstants.TransactionType.GI.getValue(),
@@ -41,14 +42,14 @@ class InvHeaderServiceCalculationDispatchTest {
                 false
         );
 
-        verify(factory, times(1)).calculate(
+        verify(factory, times(1)).calculateDetails(
                 CONTEXT,
                 ApplicationConstants.TransactionType.GI.getValue(),
                 ApplicationConstants.STATUS_PENDING,
                 header,
                 true
         );
-        verify(factory, never()).calculate(
+        verify(factory, never()).calculateDetails(
                 CONTEXT,
                 PickingGICalculationHandler.TYPE,
                 ApplicationConstants.STATUS_PENDING,
@@ -66,7 +67,7 @@ class InvHeaderServiceCalculationDispatchTest {
                 .transaction(ApplicationConstants.TransactionType.GI.getValue())
                 .build();
 
-        InvHeaderService.calculateApprovedDocumentOnce(
+        InvHeaderPostingService.calculateApprovedDocumentOnce(
                 factory,
                 CONTEXT,
                 ApplicationConstants.TransactionType.GI.getValue(),
@@ -75,14 +76,14 @@ class InvHeaderServiceCalculationDispatchTest {
                 true
         );
 
-        verify(factory, times(1)).calculate(
+        verify(factory, times(1)).calculateDetails(
                 CONTEXT,
                 PickingGICalculationHandler.TYPE,
                 ApplicationConstants.STATUS_PENDING,
                 header,
                 true
         );
-        verify(factory, never()).calculate(
+        verify(factory, never()).calculateDetails(
                 CONTEXT,
                 ApplicationConstants.TransactionType.GI.getValue(),
                 ApplicationConstants.STATUS_PENDING,

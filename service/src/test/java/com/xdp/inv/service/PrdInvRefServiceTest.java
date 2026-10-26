@@ -140,6 +140,29 @@ class PrdInvRefServiceTest {
         verify(refRepo, never()).saveAll(anyList());
     }
 
+    @Test
+    void posMoiGhiLedgerTuSnapshotTruocKhiInsertHeader() {
+        InvHeaderDTO header = headerDto("GR-PROD");
+        header.setNew(true);
+        header.setCode("BOM-GR-001");
+        header.setStatus(1);
+        when(transactionRepo.findByCompanyIdAndInvHeaderId(COMPANY_ID, HEADER_ID))
+                .thenReturn(Stream.of(transaction(null)));
+        when(refRepo.findAllByCompanyIdAndIdIn(org.mockito.ArgumentMatchers.eq(COMPANY_ID), anyCollection()))
+                .thenReturn(List.of());
+
+        service.recordApproved(context(), header);
+
+        verify(headerRepo, never()).findByCompanyIdAndId(COMPANY_ID, HEADER_ID);
+        ArgumentCaptor<List<PrdInvRef>> rows = ArgumentCaptor.forClass(List.class);
+        verify(refRepo).saveAll(rows.capture());
+        assertThat(rows.getValue()).singleElement().satisfies(row -> {
+            assertThat(row.getInvHeaderCode()).isEqualTo("BOM-GR-001");
+            assertThat(row.getFlowType()).isEqualTo(PrdInvRef.PRODUCT_RECEIPT);
+            assertThat(row.getId()).isEqualTo(TRANSACTION_ID);
+        });
+    }
+
     private void assertFlow(String transType, String expectedFlow) {
         stubDocument(transType, null, transaction(null));
         when(refRepo.findAllByCompanyIdAndIdIn(

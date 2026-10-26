@@ -51,7 +51,7 @@ class ReceiptExpiryServiceTest {
                 .thenReturn(LotAssignmentPolicyService.ReceiptCatalogs.empty());
         when(context.getCompanyId()).thenReturn(137L);
         when(context.getRequestTime()).thenReturn(now);
-        when(transactions.findByHeaderIds(137L, Set.of(100L))).thenAnswer(call -> Stream.of(line));
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null)).thenAnswer(call -> Stream.of(line));
         when(items.findItemDTOByIds(137L, Set.of(10L))).thenAnswer(call -> Stream.of(item));
     }
 
@@ -121,7 +121,7 @@ class ReceiptExpiryServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
+    @ValueSource(booleans = {false, true})
     void incompleteLegacyItemBlocksSaveAndSubmitUntilMigration(boolean freeze) {
         InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).build();
         ItemDTO legacy = ItemDTO.builder().id(10L).code("VT").shelfLife(7).build();
@@ -132,7 +132,7 @@ class ReceiptExpiryServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
+    @ValueSource(booleans = {false, true})
     void withdrawnLegacyReceiptUsesCurrentPolicyWhenSavedOrSubmitted(boolean freeze) {
         InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L)
                 .data(Map.of(ReceiptExpiryPolicy.KEY, Map.of(
@@ -149,13 +149,13 @@ class ReceiptExpiryServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
+    @ValueSource(booleans = {false, true})
     void incompleteManagedConfigurationBlocksSaveAndSubmitBeforeWritingAnySnapshots(boolean freeze) {
         InvTransactionDTO validLine = InvTransactionDTO.builder().id(11L).itemId(10L).build();
         InvTransactionDTO invalidLine = InvTransactionDTO.builder().id(12L).itemId(20L).build();
         stub(validLine, item());
         ItemDTO invalidItem = ItemDTO.builder().id(20L).code("VT-OLD").expiryManaged(true).build();
-        when(transactions.findByHeaderIds(137L, Set.of(100L)))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
                 .thenAnswer(call -> Stream.of(validLine, invalidLine));
         when(items.findItemDTOByIds(137L, Set.of(10L, 20L)))
                 .thenAnswer(call -> Stream.of(item(), invalidItem));
@@ -258,7 +258,7 @@ class ReceiptExpiryServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
+    @ValueSource(booleans = {false, true})
     void warehouseSaveAndSubmitRequireManualCatalogEvenWhenExpiryIsComplete(boolean freeze) {
         InvTransactionDTO line = warehouseLine(true);
         line.setSelectedLotCatalogId(null);

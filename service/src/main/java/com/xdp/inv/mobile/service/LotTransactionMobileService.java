@@ -8,13 +8,16 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.service.*;
+import com.xdp.inv.service.InvAuditService;
+import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
@@ -52,11 +55,11 @@ public class LotTransactionMobileService {
 
     public Page<LotTransactionMobileResponse> search(RequestContext context, LotTransactionMobileFilter search, Pageable pageable) {
         Page<String> page = lotTransactionRepo.searchMobileRefCode(context.getCompanyId(),
-                        search.getKeyword(),
-                        search.getItemCode(),
-                        search.getLotCode(),
-                        search.getStatus(),
-                        pageable);
+                search.getKeyword(),
+                search.getItemCode(),
+                search.getLotCode(),
+                search.getStatus(),
+                pageable);
 
         if (page.isEmpty()) {
             return Page.empty(pageable);
@@ -65,30 +68,30 @@ public class LotTransactionMobileService {
         List<LotTransactionMobileDTO> transactions = lotTransactionRepo.findByRefCodeIn(page.getContent());
 
         Map<String, List<LotTransactionMobileDTO>> transactionMap = transactions.stream()
-                        .collect(Collectors.groupingBy(
-                                LotTransactionMobileDTO::getRefCode
-                        ));
+                .collect(Collectors.groupingBy(
+                        LotTransactionMobileDTO::getRefCode
+                ));
 
         List<LotTransactionMobileResponse> responses = page.getContent()
-                        .stream()
-                        .map(refCode -> {
-                            List<LotTransactionMobileDTO> rows = transactionMap.getOrDefault(
-                                            refCode,
-                                            Collections.emptyList()
-                                    );
+                .stream()
+                .map(refCode -> {
+                    List<LotTransactionMobileDTO> rows = transactionMap.getOrDefault(
+                            refCode,
+                            Collections.emptyList()
+                    );
 
-                            LotTransactionMobileDTO source = rows.stream()
-                                    .filter(this::isSource)
-                                    .findFirst()
-                                    .orElse(null);
+                    LotTransactionMobileDTO source = rows.stream()
+                            .filter(this::isSource)
+                            .findFirst()
+                            .orElse(null);
 
-                            LotTransactionMobileDTO destination = rows.stream()
-                                    .filter(this::isDestination)
-                                    .findFirst()
-                                    .orElse(null);
+                    LotTransactionMobileDTO destination = rows.stream()
+                            .filter(this::isDestination)
+                            .findFirst()
+                            .orElse(null);
 
-                            return mapToResponse(refCode, source, destination);
-                        }).toList();
+                    return mapToResponse(refCode, source, destination);
+                }).toList();
 
         return new PageImpl<>(responses, pageable, page.getTotalElements());
     }
@@ -128,7 +131,7 @@ public class LotTransactionMobileService {
         String transferType = Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())
                 ? ApplicationConstants.TransferType.SOURCE.getValue()
                 : ApplicationConstants.Symbol.HASHTAG.getValue();
-        invHeaderRepo.updateTotalAmountByLotTrans(context.getCompanyId(), invHeader.getId(), transferType, deleteIds);
+        invHeaderService.updateTotalAmountByLotTrans(context, invHeader.getId(), transferType, deleteIds);
     }
 
     @Transactional
@@ -155,12 +158,14 @@ public class LotTransactionMobileService {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
 
-        if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L)) {
-            invHeaderService.calculateTotalAmountByLotTrans(context, invHeader, deleteIds);
-            lotTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
-        }
-
+        boolean hasDeletes = ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L);
         if (ObjectUtils.isEmpty(DTOs)) {
+            if (hasDeletes) {
+                invHeaderService.calculateTotalAmountByLotTrans(context, invHeader, deleteIds);
+                lotTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
+                lotTransactionRepo.flush();
+                invHeaderService.writeFinalHeader(context, invHeader);
+            }
             return response;
         }
 
@@ -270,7 +275,11 @@ public class LotTransactionMobileService {
         // Xu ly tong tien
         processTotalAmount(existTransactionByMap.values().stream().toList(), invHeader);
 
+        // Xóa/sửa cùng request chỉ chốt header một lần; validation lỗi không xóa dở dữ liệu.
+        if (hasDeletes) lotTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
         lotTransactionRepo.saveAll(processEntities);
+        lotTransactionRepo.flush();
+        invHeaderService.writeFinalHeader(context, invHeader);
 
         return response;
     }
@@ -293,7 +302,7 @@ public class LotTransactionMobileService {
         }
     }
 
-    public void processTotalAmount(List<LotTransaction> transactions, InvHeader header) {
+    private void processTotalAmount(List<LotTransaction> transactions, InvHeader header) {
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (LotTransaction transaction : transactions) {
             BigDecimal unitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(BigDecimal.ZERO);
@@ -302,7 +311,6 @@ public class LotTransactionMobileService {
         }
         header.setTotalAmount(totalAmount);
 
-        invHeaderRepo.save(header);
     }
 
     private boolean isSource(LotTransactionMobileDTO transaction) {

@@ -102,6 +102,7 @@ class BaseSyncHandlerTransactionTest {
         TestHandler() {
             invHeaderRepo = mock(InvHeaderRepo.class);
             invHeaderCustomRepo = mock(InvHeaderCustomRepo.class);
+            doCallRealMethod().when(invHeaderCustomRepo).processSaveWithTotals(any(), any(), any());
             invTransactionCustomRepo = mock(InvTransactionCustomRepo.class);
             invAccountingCustomRepo = mock(InvAccountingCustomRepo.class);
         }

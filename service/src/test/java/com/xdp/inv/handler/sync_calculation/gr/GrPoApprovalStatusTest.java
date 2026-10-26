@@ -25,7 +25,6 @@ class GrPoApprovalStatusTest {
             @Override public String getDBSchema() { return "scm_inv_service_h2"; }
         });
         ReflectionTestUtils.setField(handler, "invTransactionCustomRepo", transactions);
-        ReflectionTestUtils.setField(handler, "invHeaderCustomRepo", mock(InvHeaderCustomRepo.class));
         ReflectionTestUtils.setField(handler, "itemWarehouseCustomRepo", mock(ItemWarehouseCustomRepo.class));
         ReflectionTestUtils.setField(handler, "lotTransactionCustomRepo", mock(LotTransactionCustomRepo.class));
         ReflectionTestUtils.setField(handler, "invAccountingCustomRepo", mock(InvAccountingCustomRepo.class));
