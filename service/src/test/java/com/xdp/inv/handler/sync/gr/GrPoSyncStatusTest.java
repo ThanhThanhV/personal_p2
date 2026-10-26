@@ -175,6 +175,31 @@ class GrPoSyncStatusTest {
         assertThat(receipt.getData()).containsEntry("custom", "keep");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void purchaseSyncUsesDocumentDateWithoutChangingTheInventoryTransactionDate(boolean auto) {
+        TestHandler handler = new TestHandler();
+        handler.item.setExpiryManaged(true);
+        handler.item.setExpiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE);
+        handler.item.setExpiryDays(100);
+        Instant transDate = Instant.parse("2026-10-26T09:23:12Z");
+        Instant documentDate = Instant.parse("2026-10-06T17:00:00Z");
+        RequestContext context = RequestContext.builder().companyId(137L).requester("gr-test")
+                .requestTime(transDate).build();
+        InvHeaderDTO header = expiryHeader(auto, documentDate);
+        header.setTransDate(transDate);
+        JsonObject row = expiryRow().put("expiredAt", "2027-01-15T17:00:00Z");
+
+        assertThat(handler.processSync(context, header, new JsonArray().add(row)))
+                .containsEntry("status", "success");
+        assertThat(header.getTransDate()).isEqualTo(transDate);
+        assertThat(header.getDocumentDate()).isEqualTo(documentDate);
+        InvTransactionDTO receipt = header.getTransactions().getFirst();
+        assertThat(receipt.getExpiredAt()).isEqualTo(Instant.parse("2027-01-15T17:00:00Z"));
+        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("schemaVersion")).isEqualTo(4);
+        assertThat(ReceiptExpiryPolicy.snapshot(receipt).get("frozen")).isEqualTo(auto);
+    }
+
     static Stream<Arguments> invalidExpiryPolicies() {
         return Stream.of(true, false).flatMap(auto -> Stream.of(
                 Arguments.of(auto, null, null, ValidationCode.lot_master_expiry_policy_invalid),

@@ -36,6 +36,11 @@ public class GrPoExpirySnapshotService {
 
     public Set<Long> verify(RequestContext context, List<InvTransactionDTO> lines,
                             Map<Long, ItemDTO> items, Instant transDate) {
+        return verify(context, lines, items, transDate, transDate);
+    }
+
+    public Set<Long> verify(RequestContext context, List<InvTransactionDTO> lines,
+                            Map<Long, ItemDTO> items, Instant transDate, Instant documentDate) {
         Set<Long> accepted = new HashSet<>();
         List<InvTransactionDTO> historical = new ArrayList<>();
         for (InvTransactionDTO line : lines) {
@@ -44,7 +49,7 @@ public class GrPoExpirySnapshotService {
                 continue;
             }
             // Kiểm tra frozen/ngày/công thức; PO không được gửi marker miễn kiểm tra của cutover.
-            ReceiptExpiryPolicy.validateStored(line, transDate);
+            ReceiptExpiryPolicy.validatePurchaseReceipt(line, transDate, documentDate);
             Map<?, ?> policy = ReceiptExpiryPolicy.snapshot(line);
             if (ReceiptExpiryPolicy.LEGACY_PRESERVED.equals(policy.get("kind"))) {
                 throw invalid(line);

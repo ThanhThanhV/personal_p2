@@ -209,7 +209,8 @@ public class GrSyncHandler extends BaseSyncHandler {
         // GR-PO auto giữ snapshot nguồn đã xác minh theo Item/history, không áp lại cấu hình mới.
         Set<Long> frozenSourceLines = isGrPo && syncAuto && invTransactionDTOs.stream()
                 .anyMatch(line -> line.getData() != null && line.getData().containsKey(ReceiptExpiryPolicy.KEY))
-                ? sourceExpiry().verify(context, invTransactionDTOs, itemDTOByMap, headerDTO.getNullableTransDate())
+                ? sourceExpiry().verify(context, invTransactionDTOs, itemDTOByMap,
+                        headerDTO.getNullableTransDate(), headerDTO.getDocumentDate())
                 : Set.of();
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
@@ -233,8 +234,12 @@ public class GrSyncHandler extends BaseSyncHandler {
                 }
             }
             if (!frozenSourceLines.contains(transaction.getId())) {
-                ReceiptExpiryPolicy.capture(transaction, null, itemDTO, headerDTO.getNullableTransDate(),
-                        isGrPo && !syncAuto);
+                if (isGrPo) {
+                    ReceiptExpiryPolicy.captureFromPurchaseReceipt(transaction, null, itemDTO,
+                            headerDTO.getNullableTransDate(), headerDTO.getDocumentDate(), !syncAuto);
+                } else {
+                    ReceiptExpiryPolicy.capture(transaction, null, itemDTO, headerDTO.getNullableTransDate());
+                }
             }
             if (!isGrPo) {
                 catalogs.validateDates(transaction, headerDTO.getNullableTransDate());
