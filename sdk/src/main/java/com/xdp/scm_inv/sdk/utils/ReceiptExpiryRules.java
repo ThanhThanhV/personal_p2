@@ -9,6 +9,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import java.math.BigInteger;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +35,25 @@ public final class ReceiptExpiryRules {
             EXPIRY_DAYS, "days", EXPIRY_POLICY_VERSION, "policyVersion");
     private static final int POSTGRES_MIN_YEAR = -4712;
     private static final int POSTGRES_MAX_YEAR = 294276;
+    private static final String INVALID_DATES_TITLE = "lot_master.validate.expiry.dates.title";
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+
+    private enum DateError {
+        TRANSACTION_REQUIRED("transaction.required"),
+        MANUFACTURE_FORMULA("manufacture.formula"),
+        TRANSACTION_FORMULA("transaction.formula"),
+        MANUFACTURE_FUTURE("manufacture.future"),
+        MANUFACTURE_AFTER_TRANSACTION("manufacture.after.transaction"),
+        EXPIRY_BEFORE_MANUFACTURE("expiry.before.manufacture"),
+        UNSUPPORTED_DATE("unsupported"),
+        CALCULATION_RANGE("calculation.range");
+
+        private final String messageKey;
+
+        DateError(String suffix) {
+            this.messageKey = "lot_master.validate.expiry.dates." + suffix;
+        }
+    }
 
     private ReceiptExpiryRules() {
     }
@@ -81,8 +101,11 @@ public final class ReceiptExpiryRules {
         if (item.getId() == null || item.getId() <= 0 || !Objects.equals(line.getItemId(), item.getId())) {
             throw snapshotInvalid(line);
         }
+        // Tên/mã trong lỗi lấy từ Item server đã nạp theo batch, không tin tên từ payload.
+        line.setItemCode(item.getCode());
+        line.setItemName(item.getName());
         validateEffective(item.getExpiryManaged(), item.getExpiryCalculationMethod(),
-                item.getExpiryDays(), item.getExpiryPolicyVersion(), item.getCode());
+                item.getExpiryDays(), item.getExpiryPolicyVersion(), itemLabel(line));
         // stored là bản DB tin cậy; snapshot trong payload không thay thế cấu hình Item server.
         Map<?, ?> previous = snapshot(stored);
         boolean legacy = false;
@@ -103,7 +126,7 @@ public final class ReceiptExpiryRules {
                 && !legacy
                 && !matchesPolicy(previous, item)
                 && !Boolean.TRUE.equals(line.getRefreshExpiryPolicy())) {
-            throw new BusinessException(ValidationCode.lot_master_expiry_policy_stale, item.getCode());
+            throw new BusinessException(ValidationCode.lot_master_expiry_policy_stale, itemLabel(line));
         }
 
         boolean managed = item.getExpiryManaged();
@@ -113,9 +136,7 @@ public final class ReceiptExpiryRules {
         if (managed && ExpiryCalculationMethod.isFormula(method)) {
             Instant base = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method) ? line.getManufacturedAt() : transDate;
             if (base == null && !allowIncomplete) {
-                throw new BusinessException(ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)
-                        ? ValidationCode.lot_master_expiry_manufacture_required
-                        : ValidationCode.lot_master_expiry_dates_invalid, item.getCode());
+                throw missingBase(line, method);
             }
             // Thiếu NSX chỉ được để trống ở nháp đồng bộ thủ công, không suy đoán ngày.
             Instant calculated = base == null ? null : calculate(line, base, days);
@@ -123,12 +144,12 @@ public final class ReceiptExpiryRules {
             // một ngày khác do client tự sửa vẫn bị chặn.
             if (line.getExpiredAt() != null && !Objects.equals(line.getExpiredAt(), calculated)
                     && (stored == null || !Objects.equals(line.getExpiredAt(), stored.getExpiredAt()))) {
-                throw invalid(line);
+                throw formulaMismatch(line, method, base, days, calculated);
             }
             line.setExpiredAt(calculated);
         }
         if (managed && line.getExpiredAt() == null && !allowIncomplete) {
-            throw new BusinessException(ValidationCode.lot_master_expiry_required, item.getCode());
+            throw new BusinessException(ValidationCode.lot_master_expiry_required, itemLabel(line));
         }
 
         // Gộp metadata đã lưu và đầu vào, chỉ thay expiryPolicy bằng cấu hình server.
@@ -178,7 +199,7 @@ public final class ReceiptExpiryRules {
             return;
         }
         if (line.getExpiredAt() == null && !allowIncomplete) {
-            throw new BusinessException(ValidationCode.lot_master_expiry_required, line.getItemCode());
+            throw new BusinessException(ValidationCode.lot_master_expiry_required, itemLabel(line));
         }
 
         Object storedMethod = snapshotValue(policy, EXPIRY_CALCULATION_METHOD);
@@ -195,9 +216,13 @@ public final class ReceiptExpiryRules {
         if (allowIncomplete && base == null && line.getExpiredAt() == null) {
             return;
         }
-        if (base == null || days == null || days <= 0 || days > Integer.MAX_VALUE
-                || !Objects.equals(line.getExpiredAt(), calculate(line, base, days.intValue()))) {
-            throw invalid(line);
+        if (base == null) {
+            throw missingBase(line, method);
+        }
+        // Miền days đã được kiểm tra trong validateSnapshot trước khi dùng công thức.
+        Instant calculated = calculate(line, base, days.intValue());
+        if (!Objects.equals(line.getExpiredAt(), calculated)) {
+            throw formulaMismatch(line, method, base, days.intValue(), calculated);
         }
     }
 
@@ -208,16 +233,26 @@ public final class ReceiptExpiryRules {
 
         // NSX được so theo ngày Việt Nam, phải hợp lệ ở cả giờ thực hiện và ngày giao dịch.
         Instant manufacture = line.getManufacturedAt();
-        if (manufacture != null && (ExpiryDates.date(manufacture).isAfter(ExpiryDates.date(operationTime))
-                || (transDate != null && ExpiryDates.date(manufacture).isAfter(ExpiryDates.date(transDate)))
-                || (line.getExpiredAt() != null && !line.getExpiredAt().isAfter(manufacture)))) {
-            throw invalid(line);
+        if (manufacture != null) {
+            if (ExpiryDates.date(manufacture).isAfter(ExpiryDates.date(operationTime))) {
+                throw invalid(line, DateError.MANUFACTURE_FUTURE, date(manufacture), date(operationTime));
+            }
+            if (transDate != null && ExpiryDates.date(manufacture).isAfter(ExpiryDates.date(transDate))) {
+                throw invalid(line, DateError.MANUFACTURE_AFTER_TRANSACTION, date(manufacture), date(transDate));
+            }
+            if (line.getExpiredAt() != null && !line.getExpiredAt().isAfter(manufacture)) {
+                throw invalid(line, DateError.EXPIRY_BEFORE_MANUFACTURE,
+                        timestamp(line.getExpiredAt()), timestamp(manufacture));
+            }
         }
         // Backdate không được dùng để nhận hàng đã hết hạn tại giờ thao tác.
         if (!ExpiryDates.usable(line.getExpiredAt(), operationTime)
                 || (transDate != null && !ExpiryDates.usable(line.getExpiredAt(), transDate))) {
-            throw new BusinessException(ValidationCode.lot_master_expiry_expired,
-                    line.getLotCode() == null ? line.getItemCode() : line.getLotCode());
+            throw new BusinessException(ValidationCode.lot_master_expiry_expired.getCode(),
+                    "lot_master.validate.expiry.receipt.expired.title",
+                    "lot_master.validate.expiry.receipt.expired",
+                    new Object[]{itemLabel(line), timestamp(line.getExpiredAt()), timestamp(operationTime),
+                            timestamp(transDate), Objects.toString(line.getLotCode(), "-")});
         }
     }
 
@@ -267,7 +302,7 @@ public final class ReceiptExpiryRules {
             if (line.getData() != null && line.getData().containsKey(KEY)) {
                 throw snapshotInvalid(line);
             }
-            throw new BusinessException(ValidationCode.lot_master_expiry_snapshot_missing, line.getItemCode());
+            throw new BusinessException(ValidationCode.lot_master_expiry_snapshot_missing, itemLabel(line));
         }
         // Schema 3 thống nhất tên với Item; schema 1/2 tiếp tục đọc đúng định dạng lịch sử.
         Long schema = number(policy.get("schemaVersion"));
@@ -329,7 +364,7 @@ public final class ReceiptExpiryRules {
     }
 
     private static BusinessException snapshotInvalid(InvTransactionDTO line) {
-        return new BusinessException(ValidationCode.lot_master_expiry_snapshot_invalid, line.getItemCode());
+        return new BusinessException(ValidationCode.lot_master_expiry_snapshot_invalid, itemLabel(line));
     }
 
     private static void validateSupportedDate(InvTransactionDTO line, Instant value) {
@@ -340,10 +375,10 @@ public final class ReceiptExpiryRules {
             // Chặn ngày vượt miền TIMESTAMPTZ trước khi gửi xuống JDBC/PostgreSQL.
             int year = ExpiryDates.date(value).getYear();
             if (year < POSTGRES_MIN_YEAR || year > POSTGRES_MAX_YEAR) {
-                throw invalid(line);
+                throw invalid(line, DateError.UNSUPPORTED_DATE, value.toString());
             }
         } catch (DateTimeException | ArithmeticException exception) {
-            throw invalid(line);
+            throw invalid(line, DateError.UNSUPPORTED_DATE, value.toString());
         }
     }
 
@@ -354,11 +389,45 @@ public final class ReceiptExpiryRules {
             validateSupportedDate(line, result);
             return result;
         } catch (DateTimeException | ArithmeticException exception) {
-            throw invalid(line);
+            throw invalid(line, DateError.CALCULATION_RANGE, base.toString(), Integer.toString(days));
         }
     }
 
-    private static BusinessException invalid(InvTransactionDTO line) {
-        return new BusinessException(ValidationCode.lot_master_expiry_dates_invalid, line.getItemCode());
+    private static BusinessException missingBase(InvTransactionDTO line, String method) {
+        return ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)
+                ? new BusinessException(ValidationCode.lot_master_expiry_manufacture_required, itemLabel(line))
+                : invalid(line, DateError.TRANSACTION_REQUIRED);
+    }
+
+    private static BusinessException formulaMismatch(InvTransactionDTO line, String method, Instant base,
+                                                      int days, Instant expected) {
+        // Timestamp là mốc loại trừ; thông báo cho khách hàng hiển thị ngày cuối vẫn sử dụng được.
+        return invalid(line, ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)
+                        ? DateError.MANUFACTURE_FORMULA : DateError.TRANSACTION_FORMULA,
+                date(base), Integer.toString(days), timestamp(line.getExpiredAt()), timestamp(expected),
+                date(expected == null ? null : expected.minusNanos(1)));
+    }
+
+    private static BusinessException invalid(InvTransactionDTO line, DateError reason, Object... details) {
+        Object[] args = new Object[details.length + 1];
+        args[0] = itemLabel(line);
+        System.arraycopy(details, 0, args, 1, details.length);
+        // Giữ mã 7604 cho consumer, nhưng message key riêng nêu đúng nguyên nhân và title không có placeholder.
+        return new BusinessException(ValidationCode.lot_master_expiry_dates_invalid.getCode(),
+                INVALID_DATES_TITLE, reason.messageKey, args);
+    }
+
+    private static String itemLabel(InvTransactionDTO line) {
+        String code = Objects.toString(line.getItemCode(), "-");
+        return line.getItemName() == null || line.getItemName().isBlank()
+                ? code : code + " - " + line.getItemName();
+    }
+
+    private static String date(Instant value) {
+        return value == null ? "-" : DATE_FORMAT.format(ExpiryDates.date(value));
+    }
+
+    private static String timestamp(Instant value) {
+        return value == null ? "-" : DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(value.atZone(ExpiryDates.ZONE));
     }
 }
