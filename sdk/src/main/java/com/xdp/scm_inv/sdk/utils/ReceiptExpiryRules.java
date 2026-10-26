@@ -29,7 +29,7 @@ public final class ReceiptExpiryRules {
     public static final String EXPIRY_DAYS = "expiryDays";
     public static final String EXPIRY_POLICY_VERSION = "expiryPolicyVersion";
 
-    private static final int SNAPSHOT_SCHEMA_VERSION = 4;
+    private static final int SNAPSHOT_SCHEMA_VERSION = 3;
     private static final Map<String, String> LEGACY_FIELD_NAMES = Map.of(
             EXPIRY_MANAGED, "managed", EXPIRY_CALCULATION_METHOD, "method",
             EXPIRY_DAYS, "days", EXPIRY_POLICY_VERSION, "policyVersion");
@@ -40,10 +40,8 @@ public final class ReceiptExpiryRules {
 
     private enum DateError {
         TRANSACTION_REQUIRED("transaction.required"),
-        DOCUMENT_REQUIRED("document.required"),
         MANUFACTURE_FORMULA("manufacture.formula"),
         TRANSACTION_FORMULA("transaction.formula"),
-        DOCUMENT_FORMULA("document.formula"),
         MANUFACTURE_FUTURE("manufacture.future"),
         MANUFACTURE_AFTER_TRANSACTION("manufacture.after.transaction"),
         EXPIRY_BEFORE_MANUFACTURE("expiry.before.manufacture"),
@@ -86,13 +84,8 @@ public final class ReceiptExpiryRules {
 
     public static String snapshotFieldName(Map<?, ?> policy, String itemFieldName) {
         // Schema 1/2 dùng tên cũ; chỉ đổi cách đọc, không sửa snapshot đã đóng băng.
-        return usesItemFieldNames(policy)
+        return Objects.equals(number(policy.get("schemaVersion")), (long) SNAPSHOT_SCHEMA_VERSION)
                 ? itemFieldName : LEGACY_FIELD_NAMES.getOrDefault(itemFieldName, itemFieldName);
-    }
-
-    private static boolean usesItemFieldNames(Map<?, ?> policy) {
-        Long schema = number(policy.get("schemaVersion"));
-        return Objects.equals(schema, 3L) || Objects.equals(schema, (long) SNAPSHOT_SCHEMA_VERSION);
     }
 
     public static Object snapshotValue(Map<?, ?> policy, String itemFieldName) {
@@ -105,24 +98,6 @@ public final class ReceiptExpiryRules {
 
     public static void capture(InvTransactionDTO line, InvTransactionDTO stored, ItemDTO item,
                                Instant transDate, boolean allowIncomplete) {
-        // Giao dịch Kho mặc định luôn tính từ transDate, ghi schema 3 như hiện hữu.
-        capture(line, stored, item, transDate, transDate, allowIncomplete, false);
-    }
-
-    public static void capture(InvTransactionDTO line, InvTransactionDTO stored, ItemDTO item,
-                               Instant transDate, Instant documentDate) {
-        capture(line, stored, item, transDate, documentDate, false);
-    }
-
-    public static void capture(InvTransactionDTO line, InvTransactionDTO stored, ItemDTO item,
-                               Instant transDate, Instant documentDate, boolean allowIncomplete) {
-        // Chỉ PO và biên GrSyncHandler dùng ngày chứng từ; không đổi mặc định của Kho.
-        capture(line, stored, item, transDate, documentDate, allowIncomplete, true);
-    }
-
-    private static void capture(InvTransactionDTO line, InvTransactionDTO stored, ItemDTO item,
-                                Instant transDate, Instant documentDate, boolean allowIncomplete,
-                                boolean documentBased) {
         if (item.getId() == null || item.getId() <= 0 || !Objects.equals(line.getItemId(), item.getId())) {
             throw snapshotInvalid(line);
         }
@@ -159,17 +134,17 @@ public final class ReceiptExpiryRules {
         Integer days = item.getExpiryDays();
         // MANUAL giữ nguyên mốc expiredAt nhận vào; công thức được tính từ ngày gốc bên dưới.
         if (managed && ExpiryCalculationMethod.isFormula(method)) {
-            Instant base = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method) ? line.getManufacturedAt() : documentDate;
+            Instant base = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method) ? line.getManufacturedAt() : transDate;
             if (base == null && !allowIncomplete) {
-                throw missingBase(line, method, documentBased);
+                throw missingBase(line, method);
             }
             // Thiếu NSX chỉ được để trống ở nháp đồng bộ thủ công, không suy đoán ngày.
             Instant calculated = base == null ? null : calculate(line, base, days);
-            // HSD cũ bằng bản đã lưu được tính lại khi đổi NSX/ngày gốc của luồng/refresh;
+            // HSD cũ bằng bản đã lưu được tính lại khi đổi NSX/transDate/refresh;
             // một ngày khác do client tự sửa vẫn bị chặn.
             if (line.getExpiredAt() != null && !Objects.equals(line.getExpiredAt(), calculated)
                     && (stored == null || !Objects.equals(line.getExpiredAt(), stored.getExpiredAt()))) {
-                throw formulaMismatch(line, method, base, days, calculated, documentBased);
+                throw formulaMismatch(line, method, base, days, calculated);
             }
             line.setExpiredAt(calculated);
         }
@@ -186,7 +161,7 @@ public final class ReceiptExpiryRules {
             data.putAll(line.getData());
         }
         Map<String, Object> policy = new LinkedHashMap<>();
-        policy.put("schemaVersion", documentBased ? SNAPSHOT_SCHEMA_VERSION : 3);
+        policy.put("schemaVersion", SNAPSHOT_SCHEMA_VERSION);
         policy.put("kind", ITEM_POLICY);
         policy.put("itemId", item.getId());
         policy.put(EXPIRY_POLICY_VERSION, effectiveVersion(item.getExpiryPolicyVersion()));
@@ -195,9 +170,6 @@ public final class ReceiptExpiryRules {
         policy.put(EXPIRY_DAYS, managed ? days : null);
         policy.put("timezone", ExpiryDates.ZONE.getId());
         policy.put("transactionDate", transDate == null ? null : transDate.toString());
-        if (documentBased) {
-            policy.put("documentDate", documentDate == null ? null : documentDate.toString());
-        }
         policy.put("frozen", false);
         data.put(KEY, policy);
         line.setData(data);
@@ -208,27 +180,10 @@ public final class ReceiptExpiryRules {
     }
 
     public static void validateStored(InvTransactionDTO line, Instant transDate, boolean allowIncomplete) {
-        // Caller cũ không có documentDate: chỉ đọc ngày đã chốt, không tính lại snapshot.
-        Map<?, ?> policy = snapshot(line);
-        Instant documentDate = policy != null && Objects.equals(number(policy.get("schemaVersion")), 4L)
-                ? snapshotDate(line, policy.get("documentDate")) : transDate;
-        validateStored(line, transDate, documentDate, allowIncomplete);
-    }
-
-    public static void validateStored(InvTransactionDTO line, Instant transDate, Instant documentDate) {
-        validateStored(line, transDate, documentDate, false);
-    }
-
-    public static void validateStored(InvTransactionDTO line, Instant transDate, Instant documentDate,
-                                      boolean allowIncomplete) {
         // Khi duyệt/sync dùng snapshot frozen, không lấy lại cấu hình Item mới nhất.
         Map<?, ?> policy = validateSnapshot(line, true);
         if (LEGACY_PRESERVED.equals(policy.get("kind"))) {
             return;
-        }
-        boolean documentBased = Objects.equals(number(policy.get("schemaVersion")), 4L);
-        if (documentBased && !Objects.equals(snapshotDate(line, policy.get("documentDate")), documentDate)) {
-            throw snapshotInvalid(line);
         }
         Object recordedDate = policy.get("transactionDate");
         if (recordedDate != null) {
@@ -256,19 +211,18 @@ public final class ReceiptExpiryRules {
             return;
         }
         Long days = number(snapshotValue(policy, EXPIRY_DAYS));
-        Instant base = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method) ? line.getManufacturedAt()
-                : documentBased ? documentDate : transDate;
+        Instant base = ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method) ? line.getManufacturedAt() : transDate;
         // Sync thủ công chỉ nới thiếu ngày; đã nhập ngày thì vẫn phải đúng công thức.
         if (allowIncomplete && base == null && line.getExpiredAt() == null) {
             return;
         }
         if (base == null) {
-            throw missingBase(line, method, documentBased);
+            throw missingBase(line, method);
         }
         // Miền days đã được kiểm tra trong validateSnapshot trước khi dùng công thức.
         Instant calculated = calculate(line, base, days.intValue());
         if (!Objects.equals(line.getExpiredAt(), calculated)) {
-            throw formulaMismatch(line, method, base, days.intValue(), calculated, documentBased);
+            throw formulaMismatch(line, method, base, days.intValue(), calculated);
         }
     }
 
@@ -350,9 +304,9 @@ public final class ReceiptExpiryRules {
             }
             throw new BusinessException(ValidationCode.lot_master_expiry_snapshot_missing, itemLabel(line));
         }
-        // Schema 4 tách ngày chứng từ khỏi ngày giao dịch; schema 1/2/3 giữ cách tính đã chốt.
+        // Schema 3 thống nhất tên với Item; schema 1/2 tiếp tục đọc đúng định dạng lịch sử.
         Long schema = number(policy.get("schemaVersion"));
-        boolean currentSchema = usesItemFieldNames(policy);
+        boolean currentSchema = Objects.equals(schema, (long) SNAPSHOT_SCHEMA_VERSION);
         if ((!Objects.equals(schema, 1L) && !Objects.equals(schema, 2L) && !currentSchema)
                 || line.getItemId() == null || line.getItemId() <= 0
                 || !Objects.equals(number(policy.get("itemId")), line.getItemId())
@@ -379,7 +333,6 @@ public final class ReceiptExpiryRules {
         }
         if (((Objects.equals(schema, 2L) || currentSchema) && (!ITEM_POLICY.equals(policy.get("kind"))
                         || !policy.containsKey("transactionDate")))
-                || (Objects.equals(schema, 4L) && !policy.containsKey("documentDate"))
                 || (Objects.equals(schema, 1L) && policy.containsKey("kind"))) {
             throw snapshotInvalid(line);
         }
@@ -396,25 +349,18 @@ public final class ReceiptExpiryRules {
                 || (!managed && (storedMethod != null || storedDays != null))) {
             throw snapshotInvalid(line);
         }
-        snapshotDate(line, policy.get("transactionDate"));
-        if (Objects.equals(schema, 4L)) {
-            snapshotDate(line, policy.get("documentDate"));
+        Object transactionDate = policy.get("transactionDate");
+        if (transactionDate != null) {
+            try {
+                if (!(transactionDate instanceof String date)) {
+                    throw snapshotInvalid(line);
+                }
+                Instant.parse(date);
+            } catch (DateTimeException exception) {
+                throw snapshotInvalid(line);
+            }
         }
         return policy;
-    }
-
-    private static Instant snapshotDate(InvTransactionDTO line, Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            if (value instanceof String date) {
-                return Instant.parse(date);
-            }
-        } catch (DateTimeException exception) {
-            throw snapshotInvalid(line);
-        }
-        throw snapshotInvalid(line);
     }
 
     private static BusinessException snapshotInvalid(InvTransactionDTO line) {
@@ -447,18 +393,17 @@ public final class ReceiptExpiryRules {
         }
     }
 
-    private static BusinessException missingBase(InvTransactionDTO line, String method, boolean documentBased) {
+    private static BusinessException missingBase(InvTransactionDTO line, String method) {
         return ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)
                 ? new BusinessException(ValidationCode.lot_master_expiry_manufacture_required, itemLabel(line))
-                : invalid(line, documentBased ? DateError.DOCUMENT_REQUIRED : DateError.TRANSACTION_REQUIRED);
+                : invalid(line, DateError.TRANSACTION_REQUIRED);
     }
 
     private static BusinessException formulaMismatch(InvTransactionDTO line, String method, Instant base,
-                                                      int days, Instant expected, boolean documentBased) {
+                                                      int days, Instant expected) {
         // Timestamp là mốc loại trừ; thông báo cho khách hàng hiển thị ngày cuối vẫn sử dụng được.
         return invalid(line, ExpiryCalculationMethod.MANUFACTURE_DATE.equals(method)
-                        ? DateError.MANUFACTURE_FORMULA
-                        : documentBased ? DateError.DOCUMENT_FORMULA : DateError.TRANSACTION_FORMULA,
+                        ? DateError.MANUFACTURE_FORMULA : DateError.TRANSACTION_FORMULA,
                 date(base), Integer.toString(days), timestamp(line.getExpiredAt()), timestamp(expected),
                 date(expected == null ? null : expected.minusNanos(1)));
     }

@@ -40,17 +40,6 @@ public final class ReceiptExpiryPolicy {
         ReceiptExpiryRules.validateStored(line, transDate);
     }
 
-    /** Chỉ luồng GrSyncHandler nhận GR-PO tính theo ngày chứng từ của nguồn PO. */
-    public static void captureFromPurchaseReceipt(InvTransactionDTO line, InvTransactionDTO stored, ItemDTO item,
-                                                  Instant transDate, Instant documentDate, boolean allowIncomplete) {
-        ReceiptExpiryRules.capture(line, stored, item, transDate, documentDate, allowIncomplete);
-    }
-
-    /** Xác minh snapshot nguồn tại biên GrSyncHandler, không chọn ngày tính cho giao dịch Kho. */
-    public static void validatePurchaseReceipt(InvTransactionDTO line, Instant transDate, Instant documentDate) {
-        ReceiptExpiryRules.validateStored(line, transDate, documentDate);
-    }
-
     public static void validateDates(InvTransactionDTO line, Instant transDate, Instant now) {
         ReceiptExpiryRules.validateDates(line, transDate, now);
     }

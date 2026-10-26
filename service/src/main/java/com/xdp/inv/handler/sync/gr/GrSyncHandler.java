@@ -124,7 +124,8 @@ public class GrSyncHandler extends BaseSyncHandler {
                 refHeaderCode, headerDTO.getTransType(), syncAuto, jsonArray.size());
 
         // [B3a] Tạo InvHeader mới (giữ nguyên code GR, gán id mới)
-        if (headerDTO.getNullableTransDate() == null && headerDTO.getDocumentDate() != null) {
+        // Nguồn GR dùng ngày chứng từ làm ngày giao dịch Kho; các bước sau chỉ kiểm tra transDate.
+        if (headerDTO.getDocumentDate() != null) {
             headerDTO.setTransDate(headerDTO.getDocumentDate());
         }
         if (TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())
@@ -209,8 +210,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         // GR-PO auto giữ snapshot nguồn đã xác minh theo Item/history, không áp lại cấu hình mới.
         Set<Long> frozenSourceLines = isGrPo && syncAuto && invTransactionDTOs.stream()
                 .anyMatch(line -> line.getData() != null && line.getData().containsKey(ReceiptExpiryPolicy.KEY))
-                ? sourceExpiry().verify(context, invTransactionDTOs, itemDTOByMap,
-                        headerDTO.getNullableTransDate(), headerDTO.getDocumentDate())
+                ? sourceExpiry().verify(context, invTransactionDTOs, itemDTOByMap, headerDTO.getNullableTransDate())
                 : Set.of();
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
@@ -234,12 +234,8 @@ public class GrSyncHandler extends BaseSyncHandler {
                 }
             }
             if (!frozenSourceLines.contains(transaction.getId())) {
-                if (isGrPo) {
-                    ReceiptExpiryPolicy.captureFromPurchaseReceipt(transaction, null, itemDTO,
-                            headerDTO.getNullableTransDate(), headerDTO.getDocumentDate(), !syncAuto);
-                } else {
-                    ReceiptExpiryPolicy.capture(transaction, null, itemDTO, headerDTO.getNullableTransDate());
-                }
+                ReceiptExpiryPolicy.capture(transaction, null, itemDTO, headerDTO.getNullableTransDate(),
+                        isGrPo && !syncAuto);
             }
             if (!isGrPo) {
                 catalogs.validateDates(transaction, headerDTO.getNullableTransDate());
