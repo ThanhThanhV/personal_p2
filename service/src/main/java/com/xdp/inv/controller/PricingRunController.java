@@ -88,8 +88,8 @@ public class PricingRunController {
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable Id") @PathVariable("id") Long id,
             @Parameter(description = "Payload Search") @RequestBody PricingBalanceFilter search,
-            @Parameter(description = "Year") @RequestParam(value = "itemCode") String itemCode,
-            @Parameter(description = "Year") @RequestParam(value = "level") String level,
+            @Parameter(description = "Item code") @RequestParam(value = "itemCode") String itemCode,
+            @Parameter(description = "Level") @RequestParam(value = "level", defaultValue = "#") String level,
             Pageable pageable
     ) {
         try {

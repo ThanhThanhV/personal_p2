@@ -109,7 +109,7 @@ public class Site extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
+                .status(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_ACTIVE))
                 .isNew(true)
                 .build();
     }

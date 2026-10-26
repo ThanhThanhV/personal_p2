@@ -140,7 +140,8 @@ public class ItemService {
         ItemDTO itemDTO = savedItem.toItemDto();
 
         if (request.getExchanges() != null) {
-            List<ItemExchange> exchanges = createExchange(context, item, request.getExchanges());
+            request.setExchanges(prepareNewItemExchanges(savedItem, request.getExchanges()));
+            List<ItemExchange> exchanges = createExchange(context, savedItem, request.getExchanges());
             itemDTO = savedItem.toItemDto(exchanges);
         }
         itemDTO.setItemType(request.getItemType());
@@ -157,6 +158,35 @@ public class ItemService {
         });
         publisher.publishEvent(new ItemChangeEvent(this, item));
         return savedItem;
+    }
+
+    private List<ItemExchangeRequest> prepareNewItemExchanges(Item item, List<ItemExchangeRequest> requests) {
+        Set<String> conversionUnits = requests.stream()
+                .filter(exchange -> !Objects.equals(exchange.getFromUnit(), exchange.getToUnit()))
+                .flatMap(exchange -> Stream.of(exchange.getFromUnit(), exchange.getToUnit()))
+                .collect(Collectors.toSet());
+        return requests.stream()
+                .filter(exchange -> {
+                    // FE clone co the giu identity bi khoa cua don vi goc cu.
+                    // Chi bo dong rate=1 dung rieng le; canh quy doi that van phai noi ve goc moi.
+                    boolean unusedOldIdentity = !Objects.equals(item.getUnit(), exchange.getFromUnit())
+                            && Objects.equals(exchange.getFromUnit(), exchange.getToUnit())
+                            && Boolean.TRUE.equals(exchange.getLock())
+                            && exchange.getRate() != null && exchange.getRate().compareTo(BigDecimal.ONE) == 0
+                            && !conversionUnits.contains(exchange.getFromUnit());
+                    return !unusedOldIdentity;
+                })
+                // Quy doi cua Item tao moi khong duoc mang dinh danh hang nguon.
+                .map(exchange -> ItemExchangeRequest.builder()
+                        .itemId(item.getId())
+                        .itemCode(item.getCode())
+                        .fromUnit(exchange.getFromUnit())
+                        .toUnit(exchange.getToUnit())
+                        .rate(exchange.getRate())
+                        .wholeQuantityOnly(exchange.getWholeQuantityOnly())
+                        .lock(exchange.getLock())
+                        .build())
+                .toList();
     }
 
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {

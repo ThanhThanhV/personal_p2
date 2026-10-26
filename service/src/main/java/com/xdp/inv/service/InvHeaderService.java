@@ -77,6 +77,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -100,6 +101,11 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeaderService {
+
+    // Mã tạm cho header khi chạy thử validateV2 - bản ghi luôn bị rollback. inv_header.code chỉ dài
+    // 30 ký tự (InvHeader @Column length = 30) nên mã tạm = tiền tố + phần hex UUID cắt cho vừa
+    static final String DRY_RUN_CODE_PREFIX = "DRY";
+    static final int INV_HEADER_CODE_MAX_LENGTH = 30;
 
     @PersistenceContext
     EntityManager entityManager;
@@ -286,6 +292,32 @@ public class InvHeaderService {
 
     @Transactional
     public InvResponse createV2(RequestContext context, InvRequest request) {
+        return createV2Internal(context, request, false);
+    }
+
+    /**
+     * Chạy thử createV2 để hệ thống khác (vd mrp-service lập phiếu yêu cầu nhập/xuất kho) kiểm tra
+     * trước đúng bộ validate tạo chứng từ: header, loại giao dịch, từng dòng theo handler, serial.
+     * Không sinh mã / số chứng từ (dùng mã tạm) và đánh dấu rollback cả transaction nên không lưu gì.
+     * Truyền item.showError = true để nhận lỗi theo checkId từng dòng thay vì exception.
+     */
+    @Transactional
+    public InvResponse validateV2(RequestContext context, InvRequest request) {
+        try {
+            InvResponse response = createV2Internal(context, request, true);
+            // Bản ghi đã rollback - không trả id / mã tạm cho bên gọi
+            if (response.getHeader() != null) {
+                response.getHeader().setId(null);
+                response.getHeader().setCode(null);
+                response.getHeader().setDocumentNo(null);
+            }
+            return response;
+        } finally {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        }
+    }
+
+    private InvResponse createV2Internal(RequestContext context, InvRequest request, boolean dryRun) {
         if (ObjectUtils.isEmpty(request) || ObjectUtils.isEmpty(request.getHeader())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
@@ -308,8 +340,16 @@ public class InvHeaderService {
         if (!auditErrors.isEmpty()) return new InvResponse().buildInfoResponse(dto, auditErrors);
 
         InvHeader header = InvHeader.of(context, dto);
-        header.setDocumentNo(generateDocumentNo(context, dto));
-        header.setCode(generateCode(context, dto));
+        if (dryRun) {
+            // Chạy thử: không tiêu số thứ tự sinh mã (SupportService), mã tạm duy nhất vì sẽ rollback
+            String dryRunCode = DRY_RUN_CODE_PREFIX + UUID.randomUUID().toString().replace("-", "")
+                    .substring(0, INV_HEADER_CODE_MAX_LENGTH - DRY_RUN_CODE_PREFIX.length());
+            header.setDocumentNo(dryRunCode);
+            header.setCode(dryRunCode);
+        } else {
+            header.setDocumentNo(generateDocumentNo(context, dto));
+            header.setCode(generateCode(context, dto));
+        }
 
         // Xu ly tao cac danh sach lot transaction neu co
         /*if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
@@ -333,6 +373,9 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
+        // Trả mã / số chứng từ vừa sinh để bên gọi (vd mrp-service) lưu tham chiếu chứng từ kho
+        dto.setCode(header.getCode());
+        dto.setDocumentNo(header.getDocumentNo());
         dto.setRequestSourceType(header.getRequestSourceType());
         dto.setRefType(header.getRefType());
         if (request.getItem() != null) {

@@ -54,4 +54,9 @@ public class PricingBalanceResponse {
 
     private BigDecimal transferOutQty;
     private BigDecimal transferOutAmount;
+
+    private BigDecimal adjustInQty;
+    private BigDecimal adjustInAmount;
+    private BigDecimal adjustOutQty;
+    private BigDecimal adjustOutAmount;
 }
