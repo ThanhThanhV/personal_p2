@@ -14,6 +14,10 @@ public interface DocumentHandler {
 
     void create(RequestContext context, List<InvHeaderDTO> headers, String action);
 
+    default List<InvHeaderDTO> createAndApprove(RequestContext context, List<InvHeaderDTO> headers) {
+        throw new UnsupportedOperationException("Create-and-approve requires cancellation V2");
+    }
+
     void approved(RequestContext context, List<InvHeaderDTO> headers);
 
 }

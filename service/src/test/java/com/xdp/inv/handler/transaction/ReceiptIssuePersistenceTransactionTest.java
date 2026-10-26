@@ -56,7 +56,7 @@ class ReceiptIssuePersistenceTransactionTest {
         ReflectionTestUtils.setField(handler, "invHeaderCustomRepo", headerRepo);
         // Neu finally van tinh tong, loi nay se che mat loi validation ban dau.
         doThrow(new IllegalStateException("Loi tinh tong sau loi chi tiet"))
-                .when(headerRepo).updateAmount(any(), any(), any());
+                .when(headerRepo).calculateAmount(any(), any(), any());
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> persist(handler)))
@@ -78,7 +78,7 @@ class ReceiptIssuePersistenceTransactionTest {
         BaseTransactionHandler<?> handler = handler(receipt, dataSource, null);
         ReflectionTestUtils.setField(handler, "invHeaderCustomRepo", headerRepo);
         BusinessException original = new BusinessException(ValidationCode.inv_header_validate_update_failed);
-        doThrow(original).when(headerRepo).updateAmount(any(), any(), any());
+        doThrow(original).when(headerRepo).calculateAmount(any(), any(), any());
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
 
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> persist(handler)))

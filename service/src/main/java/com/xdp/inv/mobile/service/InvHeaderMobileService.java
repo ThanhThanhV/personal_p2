@@ -10,11 +10,12 @@ import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.service.TransactionTypeMappingService;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -53,6 +54,7 @@ public class InvHeaderMobileService {
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
     final InvHeaderRepo repo;
+    final InvHeaderWriter headerWriter;
     final UnitSharedService unitSharedService;
     final SupportService supportService;
     final TransactionTypeMappingService transactionTypeMappingService;
@@ -71,6 +73,7 @@ public class InvHeaderMobileService {
         InvHeader entity = repo
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
+        headerWriter.snapshot(entity);
 
         // Trang thai truoc do
         Integer prevStatus = entity.getStatus();
@@ -88,7 +91,7 @@ public class InvHeaderMobileService {
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
             entity.setStatus(processStatus);
-            repo.save(entity);
+            headerWriter.update(context, entity);
             return entity;
         }
 
@@ -97,7 +100,7 @@ public class InvHeaderMobileService {
                 entity.getTransType(), entity.getTransaction());
         workflowService.cancelRequest(context, entity.getId(), entityName, rootType);
         entity.setStatus(processStatus);
-        repo.save(entity);
+        headerWriter.update(context, entity);
 
         return entity;
     }
@@ -142,7 +145,7 @@ public class InvHeaderMobileService {
         workflowService.startRequest(context, invHeader.getId(), entity, rootType, invHeader.getCode(), variables);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
-        return repo.save(invHeader);
+        return headerWriter.update(context, invHeader);
     }
 
     public TaskCountResponse countTask(RequestContext context, String transaction) {
@@ -184,12 +187,11 @@ public class InvHeaderMobileService {
         entity.setDocumentNo(generateDocumentNo(context, dto));
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
-        entity = repo.save(entity);
 
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
-        return entity;
+        return headerWriter.insert(context, entity);
     }
 
     @Transactional
@@ -213,13 +215,15 @@ public class InvHeaderMobileService {
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
-        return repo.save(entity);
+        return headerWriter.update(context, entity);
     }
 
     @Transactional(readOnly = true)
     public InvHeader findById(RequestContext context, Long id) {
-        return repo.findByCompanyIdAndId(context.getCompanyId(), id)
+        InvHeader header = repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
+        headerWriter.snapshot(header);
+        return header;
     }
 
     public String generateCode(RequestContext context, InvHeaderDTO dto) {

@@ -46,7 +46,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
     @Override
     protected void validateBeforeCommit(RequestContext context, Connection connection, InvHeader header,
                                         RefTransactionResponse response, Set<Long> deleteIds) throws Exception {
-        references.validate(connection, context, header, references.receiptLines(connection, context, header.getId()));
+        references.validate(connection, context, header, references.receiptLines(connection, context, header));
     }
 
     @Autowired

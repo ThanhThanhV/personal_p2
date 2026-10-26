@@ -1,5 +1,6 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,6 +24,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class JdbcPersistenceErrorTest {
+    private final javax.sql.DataSource headerDataSource = mock(javax.sql.DataSource.class);
+
+    @org.junit.jupiter.api.AfterEach void cleanup() {
+        org.springframework.transaction.support.TransactionSynchronizationManager.unbindResourceIfPossible(headerDataSource);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"save", "delete", "deleteOther", "header", "headers", "headerFields"})
@@ -37,7 +43,10 @@ class JdbcPersistenceErrorTest {
         when(sql.getUpdateSql()).thenReturn(new StringBuilder("UPDATE test"));
         when(sql.getDeleteSql()).thenReturn(new StringBuilder("DELETE test"));
         when(sql.getDeleteOtherSql()).thenReturn(new StringBuilder("DELETE test"));
-        InvHeaderCustomRepo headerRepo = new InvHeaderCustomRepo();
+        InvHeaderWriter writer = new InvHeaderWriter(headerDataSource, mock(jakarta.persistence.EntityManager.class));
+        org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(
+                headerDataSource, new org.springframework.jdbc.datasource.ConnectionHolder(connection));
+        InvHeaderCustomRepo headerRepo = new InvHeaderCustomRepo(writer);
         Runnable action = switch (operation) {
             case "save" -> () -> XDPBaseBatchSaver.processSaveAll(connection, context, List.of(1L), "test", sql,
                     (ps, ctx, row) -> {}, (ps, ctx, row) -> {}, row -> true, null);
@@ -51,7 +60,7 @@ class JdbcPersistenceErrorTest {
                     Map.of("status", 1));
             default -> throw new IllegalArgumentException(operation);
         };
-        org.springframework.test.util.ReflectionTestUtils.setField(headerRepo, "dbSchema", "scm_inv_jdbc_test");
+        org.springframework.test.util.ReflectionTestUtils.setField(writer, "schema", "scm_inv_jdbc_test");
         assertThatThrownBy(action::run).isInstanceOfSatisfying(BusinessException.class, failure -> {
             assertThat(failure.getCode()).isEqualTo(ValidationCode.inv_header_validate_persistence_failed.getCode());
             assertThat(failure.getMessage()).isEqualTo(ValidationCode.inv_header_validate_persistence_failed.getMsg());

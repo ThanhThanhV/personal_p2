@@ -49,7 +49,8 @@ public abstract class TransferCalculationHandler
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header,
+                                         boolean isThrow) {
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
@@ -69,7 +70,9 @@ public abstract class TransferCalculationHandler
 
         validate = result.getValidate();
 
-        if ("error".equals(validate.get("status"))) return validate;
+        if ("error".equals(validate.get("status"))) {
+            return validate;
+        }
 
         // Save
         super.saveBatchAll(context, header, result, false);
@@ -161,9 +164,13 @@ public abstract class TransferCalculationHandler
             } else if (isSourceTransaction(transaction)) {
                 sourceTransactions.add(transaction);
                 LotTransactionTransferDTO target = transaction.getLotTransactionTransferDTO();
-                if (target != null && target.getItemId() != null) itemIds.add(target.getItemId());
+                if (target != null && target.getItemId() != null) {
+                    itemIds.add(target.getItemId());
+                }
             }
-            if (transaction.getItemId() != null) itemIds.add(transaction.getItemId());
+            if (transaction.getItemId() != null) {
+                itemIds.add(transaction.getItemId());
+            }
         }
         Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
 
@@ -275,7 +282,8 @@ public abstract class TransferCalculationHandler
                 .anyMatch(key -> !lotTransactionMap.containsKey(key));
 
         if (hasMissingTransaction) {
-            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot, isThrow);
+            ValidateUtils.handleError(validate,
+                    ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot, isThrow);
             result.setValidate(validate);
             return;
         }
@@ -320,11 +328,14 @@ public abstract class TransferCalculationHandler
 
             BigDecimal transferQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
             if (transferQty.compareTo(BigDecimal.ZERO) <= 0) {
-                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity, isThrow);
+                ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity, isThrow);
                 return;
             }
             if (sourceDTO.getAvailable().compareTo(transferQty) < 0) {
-                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability, isThrow);
+                ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability,
+                        isThrow);
                 return;
             }
 
@@ -448,7 +459,8 @@ public abstract class TransferCalculationHandler
     }
 
     @Override
-    protected void saveBatchOptionAll(Connection connection, RequestContext context, InvHeaderDTO invHeaderDTO, CalculationResult rs, boolean isSourceOther) {
+    protected void saveBatchOptionAll(Connection connection, RequestContext context, InvHeaderDTO invHeaderDTO,
+                                      CalculationResult rs, boolean isSourceOther) {
         // Luu du lieu Ton kho
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
@@ -460,7 +472,6 @@ public abstract class TransferCalculationHandler
                         connection, context, rs.getLotTransactions());
             }
             // Cap nhap Header
-            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
         }
     }
 
@@ -568,8 +579,8 @@ public abstract class TransferCalculationHandler
         String documentReference = ObjectUtils.isNotEmpty(header.getCode())
                 ? header.getCode()
                 : ObjectUtils.isNotEmpty(header.getDocumentNo())
-                  ? header.getDocumentNo()
-                  : String.valueOf(header.getId());
+                ? header.getDocumentNo()
+                : String.valueOf(header.getId());
         String sourceStorage = ObjectUtils.isNotEmpty(source.getLocationCode())
                 ? source.getLocationCode() : source.getWarehouseCode();
         String targetStorage = ObjectUtils.isNotEmpty(target.getLocationCode())
@@ -669,7 +680,7 @@ public abstract class TransferCalculationHandler
         targetDTO.setUnitBase(ObjectUtils.isNotEmpty(targetDTO.getUnitBase())
                 ? targetDTO.getUnitBase()
                 : ObjectUtils.isNotEmpty(targetDTO.getUnit())
-                  ? targetDTO.getUnit() : sourceDTO.getUnitBase());
+                ? targetDTO.getUnit() : sourceDTO.getUnitBase());
         targetDTO.setUnit(ObjectUtils.isNotEmpty(targetDTO.getUnit())
                 ? targetDTO.getUnit() : targetDTO.getUnitBase());
         targetDTO.setQuantity(Optional.ofNullable(targetDTO.getQuantity()).orElse(sourceDTO.getQuantity()));

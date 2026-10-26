@@ -61,8 +61,9 @@ public class ReceiptExpiryService {
         }
 
         List<InvTransactionDTO> lines;
-        try (Stream<InvTransactionDTO> stream = transactions.findByHeaderIds(
-                context.getCompanyId(), Set.of(header.getId()))) {
+        // createV2 đã lưu dòng nhưng chưa INSERT Header; không INNER JOIN đầu phiếu làm mất lượt kiểm HSD.
+        try (Stream<InvTransactionDTO> stream = transactions.findWithUnwrittenHeaders(
+                context.getCompanyId(), Set.of(header.getId()), null)) {
             lines = stream.toList();
         }
         Set<Long> itemIds = lines.stream().map(InvTransactionDTO::getItemId).collect(Collectors.toSet());

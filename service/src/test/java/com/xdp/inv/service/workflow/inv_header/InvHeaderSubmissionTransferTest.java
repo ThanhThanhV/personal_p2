@@ -1,4 +1,4 @@
-package com.xdp.inv.service;
+package com.xdp.inv.service.workflow.inv_header;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotTransaction;
@@ -11,7 +11,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-class InvHeaderServiceTransferTest {
+class InvHeaderSubmissionTransferTest {
 
     @Test
     void sumsAllSourceLinesOfTheSameLotBeforeCheckingAvailability() {
@@ -22,7 +22,7 @@ class InvHeaderServiceTransferTest {
                 transaction(202L, "source", "12")
         );
 
-        Map<Long, BigDecimal> quantities = InvHeaderService
+        Map<Long, BigDecimal> quantities = InvHeaderSubmissionValidator
                 .sumSourceQuantitiesByLot(transactions);
 
         assertEquals(new BigDecimal("75"), quantities.get(101L));
@@ -37,7 +37,7 @@ class InvHeaderServiceTransferTest {
                 transaction(101L, "source", "3")
         );
 
-        Map<Long, BigDecimal> quantities = InvHeaderService.sumSourceQuantitiesByLot(
+        Map<Long, BigDecimal> quantities = InvHeaderSubmissionValidator.sumSourceQuantitiesByLot(
                 transactions,
                 transaction -> transaction.getQuantity().multiply(BigDecimal.TEN)
         );

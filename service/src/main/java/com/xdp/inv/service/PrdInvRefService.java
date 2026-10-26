@@ -11,16 +11,15 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Objects;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
-/** Ghi so lien ket MRP - Inventory sau khi chung tu kho duoc post thanh cong. */
+/**
+ * Ghi so lien ket MRP - Inventory sau khi chung tu kho duoc post thanh cong.
+ */
 @Service
 @RequiredArgsConstructor
 public class PrdInvRefService {
@@ -47,11 +46,19 @@ public class PrdInvRefService {
             return;
         }
 
-        InvHeader header = invHeaderRepo.findByCompanyIdAndId(
-                        context.getCompanyId(), headerDTO.getId())
-                .orElseThrow(() -> new BusinessException(
-                        ApplicationConstants.ValidationCode.prd_inv_ref_header_not_found,
-                        headerDTO.getId()));
+        // POS/BOM ghi header cuối luồng; ledger dùng snapshot đã chốt của phiếu mới.
+        InvHeader header;
+        if (headerDTO.isNew()) {
+            header = new InvHeader();
+            BeanUtils.copyProperties(headerDTO, header);
+            header.setCompanyId(context.getCompanyId());
+        } else {
+            header = invHeaderRepo.findByCompanyIdAndId(
+                            context.getCompanyId(), headerDTO.getId())
+                    .orElseThrow(() -> new BusinessException(
+                            ApplicationConstants.ValidationCode.prd_inv_ref_header_not_found,
+                            headerDTO.getId()));
+        }
         List<InvTransaction> transactions = invTransactionRepo
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), header.getId())
                 .toList();

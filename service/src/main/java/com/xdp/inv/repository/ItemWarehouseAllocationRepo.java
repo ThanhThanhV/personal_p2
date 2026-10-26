@@ -3,7 +3,9 @@ package com.xdp.inv.repository;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -45,7 +47,8 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     Stream<ItemWarehouseAllocation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
-    @Query("""
+    // Cùng quy tắc tổng hợp cho caller cũ và workflow đọc trực tiếp từ cursor.
+    String ACTIVE_REMAINING_BY_LOT = """
             SELECT allocation.lotId, COALESCE(SUM(allocation.remainingQuantity), 0)
             FROM ItemWarehouseAllocation allocation
             WHERE allocation.companyId = :companyId
@@ -54,8 +57,23 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
               AND allocation.status = 1
               AND allocation.state IN :states
             GROUP BY allocation.lotId
-            """)
+            """;
+
+    @Query(ACTIVE_REMAINING_BY_LOT)
     List<Object[]> sumActiveRemainingByLot(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("type") String type,
+            @Param("states") Set<String> states
+    );
+
+    /**
+     * Caller phải có transaction và đóng stream; fetch theo lô 500 kết quả.
+     */
+    @Query(ACTIVE_REMAINING_BY_LOT)
+    @QueryHints(
+            @QueryHint(name = "org.hibernate.fetchSize", value = "500"))
+    Stream<Object[]> streamSumActiveRemainingByLot(
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds,
             @Param("type") String type,
