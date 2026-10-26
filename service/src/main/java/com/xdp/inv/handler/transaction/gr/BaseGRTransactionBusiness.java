@@ -11,6 +11,7 @@ import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -156,7 +157,8 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         } catch (BusinessException exception) {
             if (!showError)
                 throw exception;
-            ValidateUtils.handleInfoMessageText(true, infoMessages, checkId, "expiredAt", exception.getMessage());
+            ValidateUtils.handleInfoMessageText(true, infoMessages, checkId, "expiredAt",
+                    MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
             return;
         }
         if (ObjectUtils.isEmpty(transaction)) {

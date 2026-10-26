@@ -13,6 +13,7 @@ import com.xdp.inv.service.LotAssignmentPolicyService;
 import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -24,17 +25,22 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.context.support.ResourceBundleMessageSource;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -48,6 +54,31 @@ class GrImportHandlerExpiryTest {
 
     private static final Instant TRANSACTION_TIME = Instant.parse("2026-10-10T03:00:00Z");
     private static final Instant MANUFACTURE_TIME = Instant.parse("2026-09-30T17:00:00Z");
+
+    @Test
+    void formulaErrorOnImportedRowIsTranslatedWithTheServerItemNameAndExpiryDay() {
+        Fixture fixture = new Fixture(ExpiryCalculationMethod.MANUFACTURE_DATE, false);
+        fixture.item.setName("Sữa mè đen");
+        fixture.line.setManufacturedAt(MANUFACTURE_TIME);
+        fixture.line.setExpiredAt(Instant.parse("2026-10-31T16:59:59.999Z"));
+        ResourceBundleMessageSource source = new ResourceBundleMessageSource();
+        source.setBasename("language/message");
+        source.setDefaultEncoding("UTF-8");
+        try (MockedStatic<MessageContext> messages = mockStatic(MessageContext.class)) {
+            messages.when(() -> MessageContext.getMessage(anyString(), any(Object[].class)))
+                    .thenAnswer(call -> source.getMessage(call.getArgument(0), call.getArgument(1),
+                            Locale.forLanguageTag("vi")));
+
+            ImportErrors errors = fixture.process();
+
+            assertThat(errors.getTransactions().get(9001L)).singleElement().satisfies(error -> {
+                assertThat(error.getField()).isEqualTo("expiredAt");
+                assertThat(error.getMessage()).contains("VT-A", "Sữa mè đen", "30",
+                        "31/10/2026").doesNotContain("lot_master.validate", "{0}", "expiredAt", "+07:00");
+            });
+            verifyNoInteractions(fixture.handler.accounting);
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = { ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
