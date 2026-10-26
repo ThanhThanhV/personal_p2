@@ -87,6 +87,18 @@ class GrImportHandlerExpiryTest {
         assertValidReceipt(method, false, 1L);
     }
 
+    @Test
+    void inventoryImportUsesTransDateWhenDocumentDateIsDifferent() {
+        Fixture fixture = new Fixture(ExpiryCalculationMethod.TRANSACTION_DATE, false);
+        fixture.header.setDocumentDate(TRANSACTION_TIME.minusSeconds(19 * 86400));
+        ImportErrors errors = fixture.process();
+
+        assertThat(errors.hasError()).isFalse();
+        assertThat(fixture.line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 11, 9)));
+        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).get("schemaVersion")).isEqualTo(3);
+        assertThat(ReceiptExpiryPolicy.snapshot(fixture.line).containsKey("documentDate")).isFalse();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
             ExpiryCalculationMethod.MANUAL })

@@ -124,7 +124,8 @@ public class GrSyncHandler extends BaseSyncHandler {
                 refHeaderCode, headerDTO.getTransType(), syncAuto, jsonArray.size());
 
         // [B3a] Tạo InvHeader mới (giữ nguyên code GR, gán id mới)
-        if (headerDTO.getNullableTransDate() == null && headerDTO.getDocumentDate() != null) {
+        // Nguồn GR dùng ngày chứng từ làm ngày giao dịch Kho; các bước sau chỉ kiểm tra transDate.
+        if (headerDTO.getDocumentDate() != null) {
             headerDTO.setTransDate(headerDTO.getDocumentDate());
         }
         if (TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())

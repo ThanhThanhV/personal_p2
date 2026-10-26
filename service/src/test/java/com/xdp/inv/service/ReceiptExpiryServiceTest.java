@@ -80,6 +80,29 @@ class ReceiptExpiryServiceTest {
     }
 
     @Test
+    void inventorySaveAndSubmitUseTransDateEvenWhenDocumentDateDiffers() {
+        InvHeader header = header();
+        header.setDocumentDate(now.minusSeconds(19 * 86400));
+        InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).build();
+        ReceiptExpiryPolicy.capture(line, null, item(), header.getTransDate());
+        stub(line, item());
+
+        service.validateDraft(context, header, false, false);
+        header.setDocumentDate(now.minusSeconds(10 * 86400));
+        service.validateDraft(context, header, false, false);
+        assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 11, 10)));
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("schemaVersion")).isEqualTo(3);
+        assertThat(ReceiptExpiryPolicy.snapshot(line).containsKey("documentDate")).isFalse();
+        verifyNoInteractions(writer);
+
+        header.setTransDate(header.getTransDate().plusSeconds(86400));
+        service.validateDraft(context, header, false, true);
+        assertThat(line.getExpiredAt()).isEqualTo(ExpiryDates.boundary(LocalDate.of(2026, 11, 11)));
+        assertThat(ReceiptExpiryPolicy.snapshot(line).get("frozen")).isEqualTo(true);
+        verify(writer).updateExpirySnapshots(context, List.of(line));
+    }
+
+    @Test
     void stalePersistedRowBlocksEvenWithoutDetailPayloadAndRefreshIsExplicit() {
         InvTransactionDTO line = InvTransactionDTO.builder().id(11L).itemId(10L).build();
         ReceiptExpiryPolicy.capture(line, null, item(), now);
