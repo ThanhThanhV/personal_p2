@@ -815,7 +815,7 @@ public class WarehouseService {
                 Set.of(-1L),
                 Set.of("#"),
                 "#",
-                -1,
+                ApplicationConstants.ENTITY_ACTIVE,
                 Pageable.unpaged()
         ).getContent();
     }
