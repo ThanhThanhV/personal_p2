@@ -242,7 +242,7 @@ public class WarehouseService {
         Warehouse warehouse = findById(context, id);
         warehouse.changeStatus(context, status);
         Warehouse warehouseUpdated = repo.save(warehouse);
-        sendWareHouseEvent(context, warehouseUpdated, ApplicationConstants.CMD_CREATE);
+        sendWareHouseEvent(context, warehouseUpdated, ApplicationConstants.CMD_UPDATE);
 
         // Sync Cache
         WarehouseDTO warehouseDTO = MapperUtils.copy(warehouseUpdated, new WarehouseDTO());
