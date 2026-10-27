@@ -6,6 +6,7 @@ import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.LotAssignmentPolicyService;
 import com.xdp.inv.service.LotAssignmentPolicyService.ReceiptCatalogs;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -33,7 +34,7 @@ class GrImportHandlerManualLotTest {
         InvTransactionDTO row = InvTransactionDTO.builder()
                 .checkId(9001L).itemId(10L).siteId(20L).warehouseId(30L).build();
         when(policy.applyImportDraftPolicy(isNull(), eq(transDate), eq(row), any(ReceiptCatalogs.class))).thenReturn(
-                ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required);
+                new BusinessException(ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required));
         ImportErrors errors = new ImportErrors();
 
         handler.process(context, header, row, errors);
@@ -57,7 +58,7 @@ class GrImportHandlerManualLotTest {
                 .checkId(9002L).itemId(10L).siteId(20L).warehouseId(30L)
                 .selectedLotCatalogId(501L).build();
         when(policy.applyImportDraftPolicy(isNull(), eq(transDate), eq(row), any(ReceiptCatalogs.class))).thenReturn(
-                ApplicationConstants.ValidationCode.lot_policy_catalog_not_eligible);
+                new BusinessException(ApplicationConstants.ValidationCode.lot_policy_catalog_not_eligible));
         ImportErrors errors = new ImportErrors();
 
         handler.process(context, header, row, errors);
