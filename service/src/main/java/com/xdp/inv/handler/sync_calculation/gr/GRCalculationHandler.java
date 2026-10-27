@@ -90,7 +90,10 @@ public class GRCalculationHandler
                 .build();
 
         // Xu ly tinh toan du lieu
-        processCalculation(context, header, result, false, isThrow);
+        boolean legacyPendingReceipt = ApplicationConstants.STATUS_PENDING.equals(prevStatus) && !header.isNew()
+                && ApplicationConstants.TransactionType.GR.getValue().equals(header.getTransaction())
+                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType());
+        processCalculation(context, header, result, false, isThrow, legacyPendingReceipt);
 
         validate = result.getValidate();
 
@@ -153,7 +156,7 @@ public class GRCalculationHandler
                 .build();
 
         // Xu ly tinh toan du lieu
-        processCalculation(context, header, result, true, isThrow);
+        processCalculation(context, header, result, true, isThrow, false);
 
         validate = result.getValidate();
 
@@ -226,7 +229,8 @@ public class GRCalculationHandler
             InvHeaderDTO header,
             CalculationResult result,
             boolean isSourceOther,
-            boolean isThrow
+            boolean isThrow,
+            boolean legacyPendingReceipt
     ) {
         if (ObjectUtils.isEmpty(result)) {
             return;
@@ -275,7 +279,8 @@ public class GRCalculationHandler
                 .filter(Objects::nonNull)
                 .anyMatch(line -> Boolean.TRUE.equals(line.getUseManualLot()))
                 ? manualLotReceiptResolver.prepare(context, header, invTransactions,
-                        line -> generateCode(context, Map.of(GenCodeType.ITEM.getValue(), line.getItemCode())))
+                        line -> generateCode(context, Map.of(GenCodeType.ITEM.getValue(), line.getItemCode())),
+                        legacyPendingReceipt ? itemDTOMap : Map.of())
                 : ReceiptBatch.empty(context.getCompanyId());
         for (InvTransactionDTO tranDTO : invTransactions) {
             Map<String, Object> unitValidation =
@@ -299,7 +304,9 @@ public class GRCalculationHandler
                 return;
             }
             boolean manualLot = Boolean.TRUE.equals(tranDTO.getUseManualLot());
-            ReceiptExpiryPolicy.validateStored(tranDTO, header.getTransDate());
+            // Phiếu PENDING cũ thiếu policy không áp HSD Item hiện tại; vẫn kiểm ngày và lô thực tế.
+            ReceiptExpiryPolicy.validateStoredForApproval(tranDTO, header.getTransDate(),
+                    legacyPendingReceipt ? itemDTO : null);
             ReceiptExpiryPolicy.validateDates(tranDTO, header.getTransDate(), context.getRequestTime());
             String lotCode = manualLot
                     ? null

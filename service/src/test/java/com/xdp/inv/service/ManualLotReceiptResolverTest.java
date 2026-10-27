@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -202,8 +203,9 @@ class ManualLotReceiptResolverTest {
         verifyNoInteractions(receiptRepo, locks);
     }
 
-    @Test
-    void catalogCannotBeSharedByDifferentPendingScopesInOneReceipt() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ITEM", "SITE", "WAREHOUSE", "LOCATION"})
+    void approvalRejectsConflictingCatalogScopesBeforeResolvingAnyReceipt(String dimension) {
         Instant time = Instant.parse("2026-10-10T05:00:00Z");
         RequestContext context = RequestContext.of(1L, "tester");
         InvHeaderDTO header = InvHeaderDTO.builder().id(90L).transDate(time).build();
@@ -213,23 +215,30 @@ class ManualLotReceiptResolverTest {
                 .thenReturn(List.of(new ReceiptCatalog(catalog, null, null)));
         InvTransactionDTO first = InvTransactionDTO.builder().id(80L).itemId(10L).siteId(20L).warehouseId(30L)
                 .useManualLot(true).selectedLotCatalogId(50L).build();
-        InvTransactionDTO second = InvTransactionDTO.builder().id(81L).itemId(10L).siteId(20L).warehouseId(31L)
+        InvTransactionDTO second = InvTransactionDTO.builder().id(81L).itemId(10L).siteId(20L).warehouseId(30L)
                 .useManualLot(true).selectedLotCatalogId(50L).build();
+        switch (dimension) {
+            case "ITEM" -> second.setItemId(11L);
+            case "SITE" -> second.setSiteId(21L);
+            case "WAREHOUSE" -> second.setWarehouseId(31L);
+            case "LOCATION" -> second.setLocationId(40L);
+            default -> throw new IllegalArgumentException(dimension);
+        }
         freezeLines(List.of(first, second), time);
-        ReceiptBatch batch = resolver.prepare(context, header, List.of(first, second));
-        resolver.resolve(context, header, first, baseLot().quantity(BigDecimal.ONE).available(BigDecimal.ONE).build(), batch);
-        clearInvocations(receiptRepo, locks);
 
-        assertThatThrownBy(() -> resolver.resolve(context, header, second,
-                baseLot().warehouseId(31L).quantity(BigDecimal.ONE).available(BigDecimal.ONE).build(), batch))
-                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> resolver.prepare(context, header, List.of(first, second)))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode()));
 
-        verifyNoInteractions(receiptRepo, locks);
+        verify(receiptRepo).findReceiptCatalogs(context, Set.of(50L));
+        verifyNoMoreInteractions(receiptRepo);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"WRONG_WAREHOUSE", "LOCATION_REQUIRED", "INACTIVE_BINDING", "INACTIVE_CATALOG", "WRONG_COMPANY"})
-    void batchEligibilityRejectsInvalidCatalogOrBoundScopeBeforeReadingMasters(String scenario) {
+    @ValueSource(strings = {"WRONG_WAREHOUSE", "LOCATION_REQUIRED", "INACTIVE_BINDING", "INACTIVE_BINDING_STATUS",
+            "INACTIVE_CATALOG", "WRONG_COMPANY", "WRONG_BINDING_COMPANY", "NOT_YET_VALID", "VALID_TO_EXCLUDED",
+            "EXPIRED"})
+    void saveSubmitAndApprovalRejectTheSameInvalidCatalogOrBinding(String scenario) {
         Instant time = Instant.parse("2026-10-10T05:00:00Z");
         RequestContext context = RequestContext.of(1L, "tester");
         InvHeaderDTO header = InvHeaderDTO.builder().id(90L).transDate(time).build();
@@ -244,16 +253,40 @@ class ManualLotReceiptResolverTest {
                 binding.setLocationId(40L);
             }
             case "INACTIVE_BINDING" -> binding.setState("INACTIVE");
+            case "INACTIVE_BINDING_STATUS" -> binding.setStatus(0);
             case "INACTIVE_CATALOG" -> catalog.setStatus(0);
             case "WRONG_COMPANY" -> catalog.setCompanyId(2L);
+            case "WRONG_BINDING_COMPANY" -> binding.setCompanyId(2L);
+            case "NOT_YET_VALID" -> catalog.setValidFrom(time.plusSeconds(1));
+            case "VALID_TO_EXCLUDED" -> catalog.setValidTo(time);
+            case "EXPIRED" -> catalog.setExpiredAt(time);
             default -> throw new IllegalArgumentException(scenario);
         }
         when(receiptRepo.findReceiptCatalogs(context, Set.of(50L)))
                 .thenReturn(List.of(new ReceiptCatalog(catalog, binding, 70L)));
         InvTransactionDTO line = InvTransactionDTO.builder().id(80L).itemId(10L).siteId(20L).warehouseId(30L)
                 .useManualLot(true).selectedLotCatalogId(50L).build();
+        ItemDTO item = ItemDTO.builder().id(10L).code("ITEM-A").status(1).useManualLot(true).build();
+        LotAssignmentPolicyService policy = new LotAssignmentPolicyService(receiptRepo);
 
-        assertThatThrownBy(() -> resolver.prepare(context, header, List.of(line))).isInstanceOf(BusinessException.class);
+        if ("WRONG_COMPANY".equals(scenario)) {
+            assertThatThrownBy(() -> policy.prepareDraftCatalogs(context, List.of(line), List.of(item), false))
+                    .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                            .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode()));
+        } else {
+            LotAssignmentPolicyService.ReceiptCatalogs draft =
+                    policy.prepareDraftCatalogs(context, List.of(line), List.of(item), false);
+            assertThat(policy.applyDraftPolicy(item, time, line, draft))
+                    .extracting(BusinessException::getCode)
+                    .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
+        }
+        assertThatThrownBy(() -> policy.prepareReceiptCatalogs(context, List.of(line), time))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode()));
+
+        assertThatThrownBy(() -> resolver.prepare(context, header, List.of(line)))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode()));
 
         verify(receiptRepo, never()).findReceiptMasters(any(), any());
         verify(receiptRepo, never()).processUpdateReceiptDates(any(), any(), any());

@@ -22,6 +22,7 @@ InvHeaderWorkflowHandler.start
   → kiểm lại tập khóa phiếu/nguồn/tồn/lô/task dưới khóa
   → SubmissionService.submit [MANDATORY]
       → đọc lại, guard kiểm kê/trạng thái NEW/trường bắt buộc
+      → ReceiptExpiryService.validateDraft: tái kiểm toàn bộ catalog/binding/phạm vi lô GR và chốt HSD
       → SnapshotService.freeze (cấu hình WMS của phiếu, chỉ sửa trong RAM)
       → kiểm tra kỳ mở
       → normalize dòng REQ-GI theo batch, validate dòng hàng/nguồn/LSX
@@ -35,6 +36,25 @@ InvHeaderWorkflowHandler.start
 `freeze` kế thừa snapshot từ request/chứng từ nguồn khi đúng nghiệp vụ; không tự
 biến chứng từ Core trực tiếp thành WMS. Đây là snapshot cấu hình, không phải bảng
 snapshot mới. `SubmissionValidator` gom Item/lô theo batch, không query từng dòng.
+
+GR dùng chung guard catalog, binding và phạm vi Item–Site–Warehouse–Location tại
+`LotAssignmentPolicyService` cho lưu, gửi duyệt và phê duyệt. Catalog chưa bind
+cũng không được chọn cho nhiều bộ chiều trong cùng phiếu. Gửi duyệt phải chặn
+trước serial/workflow/PENDING; phê duyệt đọc lại dưới khóa và kiểm trong vòng
+prepare sẵn có trước khi resolve tạo binding/master. Không thêm vòng quét hoặc
+query từng dòng để thực hiện kiểm tra này.
+
+Các dòng chung catalog còn phải thống nhất NSX/HSD, kể cả catalog chưa có ngày.
+Snapshot trong RAM giữ ngày đã kiểm của dòng trước để seed ngày còn thiếu và
+chặn ngày khác nhau ngay tại lưu/import/gửi duyệt. Resolver phê duyệt dùng cùng
+guard; catalog không bị cập nhật trong bước kiểm nháp.
+
+GR đã lưu đang PENDING nhưng chưa có `data.expiryPolicy` được duyệt theo dữ liệu
+cũ khi Item server đang active, kể cả Item hiện tại đã bật quản lý HSD. GRCalculationHandler
+chỉ truyền Item batch cho nhánh tương thích này; AUTO/MANUAL đều giữ ngày và data
+hiện có, không giả snapshot lịch sử. Snapshot đã có vẫn phải đúng/frozen, ngày
+đã nhập và điều kiện catalog/binding vẫn kiểm tra đầy đủ. Phiếu mới, sync nguồn
+và lưu/gửi duyệt nháp tiếp tục áp quy tắc HSD hiện hành.
 
 ## Cancel — hủy yêu cầu
 
