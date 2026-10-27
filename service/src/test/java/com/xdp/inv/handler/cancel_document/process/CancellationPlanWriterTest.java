@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.cancel_document.process;
 
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.lib.dto.RequestContext;
@@ -23,7 +24,7 @@ class CancellationPlanWriterTest {
     @Test
     void splitsLargeHistoryUpdateIntoBatchesOf3500() {
         CancellationPlanWriterImpl writer = new CancellationPlanWriterImpl(
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null);
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         List<MapSqlParameterSource> rows = java.util.stream.IntStream.range(0, 7_001)
                 .mapToObj(index -> new MapSqlParameterSource("id", index)).toList();
@@ -55,7 +56,7 @@ class CancellationPlanWriterTest {
         when(connection.getAutoCommit()).thenReturn(true);
         when(planner.prepare(any(), any(), any())).thenReturn(new CancellationPlan(List.of()));
         CancellationPlanWriterImpl writer = new CancellationPlanWriterImpl(tenants, dataSource, planner,
-                historyCreateDates, warehouses, warehouseHistories, sites, siteHistories, lots, lotHistories);
+                historyCreateDates, warehouses, warehouseHistories, sites, siteHistories, lots, lotHistories, mock(InvHeaderWriter.class));
         DocumentResult result = new DocumentResult();
         result.setItemWarehouses(List.of(mock(ItemWarehouseDTO.class)));
         result.setItemWarehouseHistories(List.of(mock(ItemWarehouseHistoryDTO.class)));

@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.service.workflow.inv_header.InvHeaderSubmissionValidator;
+
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.transfer.TransferV2TransactionBusiness;
 import com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics;
@@ -34,7 +36,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/** Đối soát beta opt-in: chỉ đọc, không gửi workflow, không ghi tồn hoặc sửa phiếu. */
+/**
+ * Đối soát beta opt-in: chỉ đọc, không gửi workflow, không ghi tồn hoặc sửa phiếu.
+ */
 @DataJpaTest(properties = {
         "spring.jpa.hibernate.ddl-auto=none", "spring.flyway.enabled=false",
         "spring.data.jpa.repositories.enabled=false", "spring.jpa.show-sql=false"
@@ -46,13 +50,16 @@ import static org.mockito.Mockito.*;
 class TransferPendingPostgresBetaSmokeTest {
     private static final long CID = 665005190681088L;
     private static final long HEADER_ID = 689442292861184L;
-    @Autowired EntityManager em;
-    @Autowired JdbcTemplate jdbc;
+    @Autowired
+    EntityManager em;
+    @Autowired
+    JdbcTemplate jdbc;
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EntityScan(basePackages = "com.xdp.inv")
-    static class TestApplication {}
+    static class TestApplication {
+    }
 
     @Test
     void submissionBlocksOldSnapshotAndResaveReallocatesAcrossAvailableLots() {
@@ -86,14 +93,14 @@ class TransferPendingPostgresBetaSmokeTest {
                 Map.of(lot.getId(), pendingQuantity), Map.of(lot.getId(), tx.getQuantity()), pending))
                 .isInstanceOf(BusinessException.class);
 
-        assertThatThrownBy(() -> InvHeaderService.validateAggregatedLotAvailability(
+        assertThatThrownBy(() -> InvHeaderSubmissionValidator.validateAggregatedLotAvailability(
                 Map.of(lot.getId(), lot), Map.of(lot.getId(), pendingQuantity),
                 Map.of(lot.getId(), tx.getQuantity()))).isInstanceOf(BusinessException.class);
 
         assertThat(runSaveBusiness(header, tx, lots, pending, new BigDecimal("25")))
                 .isEmpty();
         assertThat(runSaveBusiness(header, tx, lots, pending, new BigDecimal("20"))).isEmpty();
-        assertThatCode(() -> InvHeaderService.validateAggregatedLotAvailability(
+        assertThatCode(() -> InvHeaderSubmissionValidator.validateAggregatedLotAvailability(
                 Map.of(lot.getId(), lot), Map.of(lot.getId(), pendingQuantity),
                 Map.of(lot.getId(), new BigDecimal("20")))).doesNotThrowAnyException();
         // Các kiểm tra chỉ tạo DTO; phiếu và số dư trên beta vẫn giữ nguyên.
@@ -176,7 +183,7 @@ class TransferPendingPostgresBetaSmokeTest {
             Map<Long, BigDecimal> pendingByLot = new HashMap<>();
             pending.sumPendingQuantities(CID, sources.keySet(), HEADER_ID)
                     .forEach(r -> pendingByLot.put((Long) r[0], (BigDecimal) r[1]));
-            assertThatCode(() -> InvHeaderService.validateAggregatedLotAvailability(
+            assertThatCode(() -> InvHeaderSubmissionValidator.validateAggregatedLotAvailability(
                     sourceLots, pendingByLot, sources)).doesNotThrowAnyException();
         }
         return errors;

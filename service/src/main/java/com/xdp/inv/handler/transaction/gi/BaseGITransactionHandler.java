@@ -189,7 +189,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
-            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
+            invHeaderCustomRepo.calculateAmount(connection, context, invHeader);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {

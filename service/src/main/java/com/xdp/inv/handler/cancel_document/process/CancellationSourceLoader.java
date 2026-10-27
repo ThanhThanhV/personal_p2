@@ -56,8 +56,9 @@ public class CancellationSourceLoader {
         if (headers == null || headers.isEmpty()) throw new BusinessException(ValidationCode.request_required);
         Map<Long, InvHeaderDTO> headerMap = headers.stream().collect(Collectors.toMap(
                 InvHeaderDTO::getId, Function.identity(), (first, ignored) -> first, LinkedHashMap::new));
-        List<InvTransactionDTO> transactions = transactionService.getListDTOByHeaderIds(
-                context, headerMap.keySet());
+        List<InvTransactionDTO> transactions = headers.stream().anyMatch(InvHeaderDTO::isNew)
+                ? transactionService.getListDTOByHeaderSnapshots(context, headerMap)
+                : transactionService.getListDTOByHeaderIds(context, headerMap.keySet());
         if (transactions.isEmpty()) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
         }
@@ -182,7 +183,9 @@ public class CancellationSourceLoader {
         return "DOCUMENT-CANCEL".equals(header.getRefType());
     }
 
-    /** Doi chieu snapshot phieu huy voi dung giao dich goc truoc khi tinh ton. */
+    /**
+     * Doi chieu snapshot phieu huy voi dung giao dich goc truoc khi tinh ton.
+     */
     private void validateCancelSnapshots(
             RequestContext context,
             List<InvHeaderDTO> headers,
@@ -285,17 +288,17 @@ public class CancellationSourceLoader {
             BigDecimal baseQuantity = sameText(transaction.getUnit(), baseUnit)
                     ? transaction.getQuantity()
                     : item == null ? itemExchangeService.convertQuantity(
-                            context,
-                            transaction.getItemId(),
-                            transaction.getUnit(),
-                            baseUnit,
-                            transaction.getQuantity())
+                    context,
+                    transaction.getItemId(),
+                    transaction.getUnit(),
+                    baseUnit,
+                    transaction.getQuantity())
                     : itemExchangeService.convertQuantity(
-                            transaction.getItemId(),
-                            transaction.getUnit(),
-                            baseUnit,
-                            transaction.getQuantity(),
-                            item);
+                    transaction.getItemId(),
+                    transaction.getUnit(),
+                    baseUnit,
+                    transaction.getQuantity(),
+                    item);
             transaction.setUnitBase(baseUnit);
             transaction.setBaseQuantity(baseQuantity);
             validateBaseSnapshot(transaction);

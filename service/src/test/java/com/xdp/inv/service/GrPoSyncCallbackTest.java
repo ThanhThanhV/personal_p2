@@ -32,7 +32,7 @@ class GrPoSyncCallbackTest {
 
     @BeforeEach void setup() {
         when(handler.getTypes()).thenReturn(List.of(ApplicationConstants.TransactionType.GR_PO));
-        service = new SyncTransactionService(new SyncHandlerFactory(List.of(handler)), headers, logs, new ObjectMapper(), po);
+        service = new SyncTransactionService(new SyncHandlerFactory(List.of(handler)), headers, logs, new ObjectMapper(), po, org.mockito.Mockito.mock(com.xdp.inv.service.header.InvHeaderWriter.class), org.mockito.Mockito.mock(org.springframework.transaction.support.TransactionTemplate.class));
         when(record.getCompanyId()).thenReturn(137L);
         when(record.getPayload()).thenReturn(Map.of("header", Map.of("code", "GR-1", "transType", "GR-PO", "syncAuto", false), "transactions", List.of()));
     }

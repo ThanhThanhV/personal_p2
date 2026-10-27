@@ -5,6 +5,8 @@ import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.service.header.InvHeaderWorkflowTestFixture;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsConfigService;
@@ -21,15 +23,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +54,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class InvHeaderServicePickingPostingVersionTest {
+    @Mock
+    InvHeaderWriter headerWriter;
 
     @Mock
     InvHeaderRepo repo;
@@ -86,9 +93,12 @@ class InvHeaderServicePickingPostingVersionTest {
     @InjectMocks
     InvHeaderService service;
 
+    InvHeaderWorkflowTestFixture workflow;
+
     @BeforeEach
     void injectPersistenceContext() {
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
+        workflow = InvHeaderWorkflowTestFixture.wire(service, this);
     }
 
     @ParameterizedTest
@@ -139,11 +149,11 @@ class InvHeaderServicePickingPostingVersionTest {
         BusinessException calculationFailure = new BusinessException(
                 ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
         if (calculationFails) {
-            when(calculationHandlerFactory.calculate(
+            when(calculationHandlerFactory.calculateDetails(
                     context, "GI", ApplicationConstants.STATUS_PENDING, dto, true))
                     .thenThrow(calculationFailure);
         } else {
-            when(calculationHandlerFactory.calculate(
+            when(calculationHandlerFactory.calculateDetails(
                     context, "GI", ApplicationConstants.STATUS_PENDING, dto, true))
                     .thenReturn(Map.of());
         }
@@ -166,15 +176,12 @@ class InvHeaderServicePickingPostingVersionTest {
             TransactionSynchronizationManager.initSynchronization();
             try {
                 if (calculationFails) {
-                    assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                            service, "finishRequestInTransaction",
-                            context, ApplicationConstants.STATUS_APPROVED, id))
+                    assertThatThrownBy(() -> workflow.finish(context, ApplicationConstants.STATUS_APPROVED, id))
                             .isSameAs(calculationFailure);
                     assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
                     verifyNoInteractions(prdInvRefService, allocationService, integrationService);
                 } else {
-                    ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction",
-                            context, ApplicationConstants.STATUS_APPROVED, id);
+                    workflow.finish(context, ApplicationConstants.STATUS_APPROVED, id);
                     assertThat(dto.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
                     verify(prdInvRefService).recordApproved(context, dto);
                     if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
@@ -189,13 +196,11 @@ class InvHeaderServicePickingPostingVersionTest {
                     TransactionSynchronizationManager.getSynchronizations().getFirst().afterCommit();
                     verify(integrationService).syncErpGL(context, id, Set.of());
 
-                    assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                            service, "finishRequestInTransaction",
-                            context, ApplicationConstants.STATUS_APPROVED, id))
+                    assertThatThrownBy(() -> workflow.finish(context, ApplicationConstants.STATUS_APPROVED, id))
                             .isInstanceOf(BusinessException.class);
                 }
 
-                verify(calculationHandlerFactory, times(1)).calculate(
+                verify(calculationHandlerFactory, times(1)).calculateDetails(
                         context, "GI", ApplicationConstants.STATUS_PENDING, dto, true);
                 verifyNoInteractions(entityManager, taskService);
                 verify(repo, never()).save(header);
@@ -246,25 +251,24 @@ class InvHeaderServicePickingPostingVersionTest {
         when(repo.findByCompanyIdAndId(context.getCompanyId(), id))
                 .thenReturn(Optional.of(header));
         when(executionPolicy.requiresLocalPicking(context, dto)).thenReturn(true);
+        // Cả callback sau Picking cũng lập/kiểm lại tập khóa từ entity như finish-request.
+        when(executionPolicy.requiresLocalPicking(context, header)).thenReturn(true);
         when(accountingService.getInvAccountByHeader(context, id)).thenReturn(List.of());
-        when(calculationHandlerFactory.calculate(
+        dto.setData(new LinkedHashMap<>(header.getData()));
+        when(calculationHandlerFactory.calculateDetails(
                 context, calculationType, ApplicationConstants.STATUS_PENDING, dto, true))
                 .thenAnswer(invocation -> {
-                    // JDBC doi DB nhung entity JPA dang quan ly van giu snapshot cu.
-                    databaseVersion.incrementAndGet();
+                    // Calculation không còn ghi header hay tăng version.
+                    assertThat(databaseVersion.get()).isZero();
                     return Map.of();
                 });
         doAnswer(invocation -> {
-            header.setVersion(databaseVersion.get());
-            header.setStatus(ApplicationConstants.STATUS_APPROVED);
+            assertThat(dto.getVersion()).isEqualTo(databaseVersion.get());
+            assertThat(dto.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
+            assertThat(dto.getData()).containsEntry(InvHeader.WMS_GI_EXECUTION_STATE_KEY, InvHeader.WMS_GI_POSTED);
+            dto.setVersion(databaseVersion.incrementAndGet());
             return null;
-        }).when(entityManager).refresh(header);
-        when(repo.save(header)).thenAnswer(invocation -> {
-            if (header.getVersion() != databaseVersion.get()) {
-                throw new ObjectOptimisticLockingFailureException(InvHeader.class, id);
-            }
-            return header;
-        });
+        }).when(headerWriter).post(context, dto);
         if (released) {
             when(taskService.isPickingCompletedForGi(context, header.getCode())).thenReturn(true);
         }
@@ -287,22 +291,22 @@ class InvHeaderServicePickingPostingVersionTest {
             TransactionSynchronizationManager.initSynchronization();
             try {
                 if (released) {
-                    Boolean posted = ReflectionTestUtils.invokeMethod(
-                            service, "postReleasedGoodsIssueLocked", context, id);
+                    Boolean posted = workflow.execution().postReleasedGoodsIssueIfReady(context, id);
                     assertThat(posted).isTrue();
                 } else {
-                    ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction",
-                            context, ApplicationConstants.STATUS_APPROVED, id);
+                    workflow.finish(context, ApplicationConstants.STATUS_APPROVED, id);
                 }
 
-                assertThat(header.getVersion()).isEqualTo(databaseVersion.get());
-                assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
-                assertThat(header.isPostedGoodsIssue()).isTrue();
-                assertThat(header.getData()).containsEntry("snapshotMarker", "preserved");
-                verify(calculationHandlerFactory).calculate(context, calculationType,
+                assertThat(dto.getVersion()).isEqualTo(databaseVersion.get());
+                assertThat(dto.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
+                assertThat(dto.getData()).containsEntry(InvHeader.WMS_GI_EXECUTION_STATE_KEY, InvHeader.WMS_GI_POSTED);
+                assertThat(dto.getData()).containsEntry("snapshotMarker", "preserved");
+                verify(calculationHandlerFactory).calculateDetails(context, calculationType,
                         ApplicationConstants.STATUS_PENDING, dto, true);
                 verify(taskService).dispatchPickingForGi(context, id, header.getCode());
-                verify(repo).save(header);
+                verify(headerWriter).post(context, dto);
+                verify(repo, Mockito.never()).save(ArgumentMatchers.any());
+                verify(entityManager, Mockito.never()).refresh(ArgumentMatchers.any());
                 verifyNoInteractions(integrationService);
                 assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
             } finally {

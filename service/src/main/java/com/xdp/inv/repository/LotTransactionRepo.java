@@ -5,9 +5,11 @@ import com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -376,10 +378,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                   AND h.transDate BETWEEN :fromDate AND :toDate
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
-            """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
-                                                        @Param("fromDate") Instant fromDate,
-                                                        @Param("toDate") Instant toDate,
-                                                        @Param("pricingMethod") String pricingMethod);
+            """)
+    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
+                                         @Param("fromDate") Instant fromDate,
+                                         @Param("toDate") Instant toDate,
+                                         @Param("pricingMethod") String pricingMethod);
 
     @Query("""
             SELECT COALESCE(SUM(lt.quantity), 0)
@@ -397,7 +400,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
-    @Query("""
+    // Cùng quy tắc tổng hợp cho caller cũ và workflow đọc trực tiếp từ cursor.
+    String PENDING_QUANTITIES_BY_LOT = """
             SELECT lt.lotId, COALESCE(SUM(lt.quantity), 0)
             FROM LotTransaction lt
             JOIN InvHeader h ON h.id = lt.invHeaderId
@@ -407,14 +411,30 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
               AND h.id <> :excludeHeaderId
               AND (lt.refType = 'source' OR lt.refType IS NULL OR lt.refType = '')
             GROUP BY lt.lotId
-            """)
+            """;
+
+    @Query(PENDING_QUANTITIES_BY_LOT)
     List<Object[]> sumPendingQuantities(
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds,
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
-    /** Chi tiết đúng các lượng được cộng khi kiểm tồn, chỉ tải khi validation thất bại. */
+    /**
+     * Caller phải có transaction và đóng stream; fetch theo lô 500 kết quả.
+     */
+    @Query(PENDING_QUANTITIES_BY_LOT)
+    @QueryHints(
+            @QueryHint(name = "org.hibernate.fetchSize", value = "500"))
+    Stream<Object[]> streamSumPendingQuantities(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("excludeHeaderId") Long excludeHeaderId
+    );
+
+    /**
+     * Chi tiết đúng các lượng được cộng khi kiểm tồn, chỉ tải khi validation thất bại.
+     */
     @Query(value = """
             SELECT lt.lot_id, h.code, h.transaction, CAST(h.status AS TEXT),
                    SUM(lt.quantity), lt.unit

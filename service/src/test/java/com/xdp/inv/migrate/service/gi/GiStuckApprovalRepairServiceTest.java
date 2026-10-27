@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.gi;
 
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
@@ -38,6 +39,7 @@ class GiStuckApprovalRepairServiceTest {
     @Mock InvHeaderService headers;
     @Mock CalculationHandlerFactory calculations;
     @Mock IntegrationService integration;
+    @Mock InvHeaderWriter headerWriter;
 
     @Test
     void blocksRealWmsRequestEvenWhenOldReleaseMarkerExists() {
@@ -46,7 +48,7 @@ class GiStuckApprovalRepairServiceTest {
         when(jdbc.queryForList(anyString(), anyMap())).thenReturn(List.of(header));
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         assertEquals("BLOCKED", service.check(RequestContext.of(1L, "tester"),
                 List.of(10L)).getFirst().get("state"));
     }
@@ -58,7 +60,7 @@ class GiStuckApprovalRepairServiceTest {
         when(jdbc.queryForList(anyString(), anyMap())).thenReturn(List.of(header));
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         assertEquals("BLOCKED", service.check(RequestContext.of(1L, "tester"),
                 List.of(10L)).getFirst().get("state"));
     }
@@ -69,7 +71,7 @@ class GiStuckApprovalRepairServiceTest {
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Long.class))).thenReturn(1L);
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         assertEquals("BLOCKED", service.check(RequestContext.of(1L, "tester"),
                 List.of(10L)).getFirst().get("state"));
     }
@@ -106,7 +108,7 @@ class GiStuckApprovalRepairServiceTest {
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Long.class))).thenReturn(0L);
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         assertEquals("ELIGIBLE", service.check(RequestContext.of(1L, "tester"),
                 List.of(10L)).getFirst().get("state"));
     }
@@ -132,7 +134,7 @@ class GiStuckApprovalRepairServiceTest {
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Long.class))).thenReturn(0L);
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         Map<String, Object> result = service.check(RequestContext.of(1L, "tester"),
                 List.of(10L)).getFirst();
         assertEquals("BLOCKED", result.get("state"));
@@ -173,7 +175,7 @@ class GiStuckApprovalRepairServiceTest {
         when(jdbc.update(anyString(), anyMap())).thenReturn(1);
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         assertEquals("REPAIRED_GL_SUCCESS", service.repair(
                 RequestContext.of(1L, "tester"), List.of(10L)).getFirst().get("state"));
         verify(integration).syncErpGL(any(), eq(10L));
@@ -219,7 +221,7 @@ class GiStuckApprovalRepairServiceTest {
         when(locks.executeMultiLock(any(), any(), eq(2), eq(100L)))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
         when(headers.getById(any(), eq(10L))).thenReturn(new InvHeaderDTO());
-        when(calculations.calculate(any(), eq("GI"), eq(2), any(), eq(true)))
+        when(calculations.calculateDetails(any(), eq("GI"), eq(2), any(), eq(true)))
                 .thenAnswer(invocation -> {
                     posted.set(true);
                     return Map.of("status", "success");
@@ -231,10 +233,11 @@ class GiStuckApprovalRepairServiceTest {
         });
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         assertEquals("REPAIRED_GL_SUCCESS", service.repair(
                 RequestContext.of(1L, "tester"), List.of(10L)).getFirst().get("state"));
-        verify(calculations).calculate(any(), eq("GI"), eq(2), any(), eq(true));
+        verify(calculations).calculateDetails(any(), eq("GI"), eq(2), any(), eq(true));
+        verify(headerWriter).post(any(), any());
         verify(integration).syncErpGL(any(), eq(10L));
     }
 
@@ -256,10 +259,10 @@ class GiStuckApprovalRepairServiceTest {
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
 
         var service = new GiStuckApprovalRepairService(jdbc, locks, transactions, headers,
-                calculations, integration);
+                calculations, integration, headerWriter);
         assertEquals("BLOCKED", service.repair(RequestContext.of(1L, "tester"),
                 List.of(10L)).getFirst().get("state"));
-        verify(calculations, never()).calculate(any(), any(), any(), any(), eq(true));
+        verify(calculations, never()).calculateDetails(any(), any(), any(), any(), eq(true));
     }
 
     private Map<String, Object> allocation() {
