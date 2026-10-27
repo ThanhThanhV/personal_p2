@@ -279,6 +279,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     List<InvTransaction> findByCompanyIdAndInvHeaderIdIn(Long cid, Set<Long> invHeaderIds);
 
+    List<InvTransaction> findByCompanyIdAndInvHeaderIdInAndPricingMethod(Long cid, Set<Long> invHeaderIds, String pricingMethod);
+
     Stream<InvTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
     @Query("""

@@ -498,6 +498,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum RefType {
+        DOCUMENT_REPOST("DOCUMENT-REPOST"),
         DOCUMENT_CANCEL("DOCUMENT-CANCEL");
 
         private final String value;

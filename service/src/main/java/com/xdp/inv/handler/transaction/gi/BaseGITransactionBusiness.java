@@ -143,6 +143,14 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         // Dong tao moi khong co ID; snapshot runtime khong cho phep get(null).
         InvTransactionDTO transaction = id == null ? null : refResponse.getInvTransactionDTOMap().get(id);
+
+        // Ap gia = 0 cho case trung binh thang
+        if (ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
+                .equals(pricingMethod)) {
+            record.setUnitCost(BigDecimal.ZERO);
+            record.setTotalAmount(BigDecimal.ZERO);
+        }
+
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
             record.setInvHeaderId(header.getId());
@@ -266,8 +274,15 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             return;
         }
 
+        // Ap gia = 0 cho trung binh thang
+        boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
+                        .equals(transaction.getPricingMethod());
+
         BigDecimal quantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
-        BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
+        BigDecimal unitCost = isAveragePeriod
+                ? BigDecimal.ZERO
+                : Optional.ofNullable(lot.getUnitCost())
+                .orElse(BigDecimal.ZERO);
         transaction.setLotId(lot.getId());
         transaction.setUnitCost(unitCost);
         transaction.setTotalAmount(unitCost.multiply(quantity));
