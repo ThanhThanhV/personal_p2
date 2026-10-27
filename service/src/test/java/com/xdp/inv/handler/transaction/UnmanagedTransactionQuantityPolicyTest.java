@@ -1,0 +1,122 @@
+package com.xdp.inv.handler.transaction;
+
+import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.utils.IdCollector;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class UnmanagedTransactionQuantityPolicyTest {
+    @ParameterizedTest
+    @CsvSource({"GI,GI-MATERIAL,0.042", "GI,GI,0.585", "GR,GR,10.710"})
+    void manuallyCreatedBusinessRejectsFractionalBaseUnitBeforeProcessing(
+            String transaction, String type, String quantity) {
+        RecordingBusiness business = new RecordingBusiness();
+        InvTransactionDTO row = row(quantity);
+        assertThatThrownBy(() -> save(business, transaction, type, List.of(row), true, false))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        failure -> assertThat(failure.getCode()).isEqualTo("6522"));
+        assertThat(business.processed).isZero();
+    }
+
+    @Test
+    void rowValidationCollectsEveryInvalidQuantityWithoutProcessingAnyLine() {
+        RecordingBusiness business = new RecordingBusiness();
+        InvTransactionDTO first = row("0.042");
+        InvTransactionDTO second = row("2.935");
+        second.setCheckId(2L);
+        Map<Long, List<InfoMessageDTO>> errors = save(business, "GI", "GI-MATERIAL",
+                List.of(first, second), true, true);
+        assertThat(errors).containsOnlyKeys(1L, 2L);
+        errors.values().forEach(messages -> assertThat(messages).singleElement()
+                .satisfies(message -> assertThat(message.getField()).isEqualTo("quantity")));
+        assertThat(business.processed).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,5.000", "false,0.042"})
+    void validQuantityKeepsExactBaseSnapshot(boolean wholeOnly, String quantity) {
+        RecordingBusiness business = new RecordingBusiness();
+        InvTransactionDTO row = row(quantity);
+        assertThat(save(business, "GI", "GI-MATERIAL", List.of(row), wholeOnly, true)).isEmpty();
+        assertThat(business.processed).isEqualTo(1);
+        assertThat(row.getBaseQuantity()).isEqualByComparingTo(quantity);
+        assertThat(row.getUnitBase()).isEqualTo("KG");
+    }
+
+    private static ItemExchangeService exchanges() {
+        return new ItemExchangeService(null, null, null, null, null, null, new ScmProperties());
+    }
+
+    private static InvTransactionDTO row(String quantity) {
+        return InvTransactionDTO.builder().checkId(1L).itemCode("MATERIAL").unit("KG")
+                .quantity(new BigDecimal(quantity)).build();
+    }
+
+    private static Map<Long, List<InfoMessageDTO>> save(
+            RecordingBusiness business, String transaction, String type, List<InvTransactionDTO> rows,
+            boolean wholeOnly, boolean rowErrors) {
+        ItemDTO item = ItemDTO.builder().id(10L).companyId(137L).code("MATERIAL").unit("KG")
+                .serialRequired(false).exchanges(List.of(ItemExchangeDTO.builder()
+                        .fromUnit("KG").toUnit("KG").rate(BigDecimal.ONE)
+                        .wholeQuantityOnly(wholeOnly).status(1).build())).build();
+        RefTransactionResponse references = new RefTransactionResponse();
+        references.setItemDTOMap(Map.of("MATERIAL", item));
+        BaseTransactionHandler<InvTransactionDTO> handler = new BaseTransactionHandler<>() {
+            @Override
+            public List<String> getTypes() {
+                return List.of(type);
+            }
+
+            @Override
+            protected BusinessHandler<InvTransactionDTO> getBusinessHandler() {
+                return business;
+            }
+
+            @Override
+            protected RefTransactionResponse loadReferences(RequestContext context, InvHeader header,
+                    IdCollector collector, Set<Long> deleteIds) {
+                return references;
+            }
+
+            @Override
+            protected void completeStorageReferences(RequestContext context, IdCollector collector,
+                    RefTransactionResponse response) {
+                // Fixture này chỉ kiểm policy số lượng trên Item/exchanges đã nạp sẵn.
+            }
+        };
+        handler.configureItemExchangeService(exchanges());
+        return handler.processSave(RequestContext.of(137L, "tester"),
+                InvHeader.builder().transaction(transaction).transType(type).build(),
+                TransactionRequest.<InvTransactionDTO>builder().transactions(rows).showError(rowErrors)
+                        .postableAccountCodes(Set.of()).build());
+    }
+
+    private static class RecordingBusiness extends AbstractBusinessHandler<InvTransactionDTO> {
+        private int processed;
+
+        @Override
+        protected void processRecord(RequestContext context, InvHeader header, InvTransactionDTO record,
+                RefTransactionResponse references, boolean showError, Map<Long, List<InfoMessageDTO>> errors) {
+            processed++;
+        }
+    }
+}

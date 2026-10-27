@@ -6,6 +6,7 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -32,6 +33,10 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
     @Autowired
     private ItemExchangeService quantityPolicyService;
+
+    void configureQuantityPolicy(ItemExchangeService service) {
+        this.quantityPolicyService = service;
+    }
 
     @Override
     public void processBusiness(
@@ -100,9 +105,20 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             record.setUnit(baseUnit);
         }
         record.setUnitBase(baseUnit);
-        if (quantityPolicyService != null) {
+        if (quantityPolicyService == null) {
+            return true;
+        }
+        try {
             record.setBaseQuantity(quantityPolicyService.convertQuantity(
                     item.getId(), record.getUnit(), baseUnit, record.getQuantity(), item));
+        } catch (BusinessException exception) {
+            if (!showError) {
+                throw exception;
+            }
+            handleInfoMessageText(true, infoMessages,
+                    record.getCheckId() != null ? record.getCheckId() : record.getId(), "quantity",
+                    MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
+            return false;
         }
         return true;
     }

@@ -20,7 +20,6 @@ import com.xdp.scm_inv.sdk.dto.search.PrdMatCommitmentSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
@@ -37,8 +36,8 @@ import java.util.stream.Stream;
  *
  * <p>Handler ghep trang thai cu trong database voi du lieu dang sua, khoa theo
  * lenh san xuat va chan nhap tra vuot so luong vat tu da xuat con lai.</p>
+ * <p>Tạm ngừng đăng ký bean; GR-MATERIAL đi qua GR thường, giữ class để phát triển tiếp.</p>
  */
-@Component
 @RequiredArgsConstructor
 public class GRMaterialTransactionHandler extends BaseGRTransactionHandler {
 

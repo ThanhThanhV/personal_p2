@@ -70,22 +70,22 @@ public class InvHeaderCompletionValidator {
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && isGiMaterial(headerDTO)
                 && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
-            // Tái kiểm tra lần cuối khi duyệt. excludeHeaderId trong MRP loại
-            // chính phiếu này khỏi commitment để chỉ so với các phiếu khác.
-            giMaterialTransactionHandlerProvider.getObject()
-                    .validatePersisted(context, documents.findById(context, id));
+            // Handler sản xuất riêng tạm ngừng đăng ký; không gọi MRP khi đi luồng GR/GI thường.
+            giMaterialTransactionHandlerProvider.ifAvailable(handler -> handler.validatePersisted(
+                    context, documents.findById(context, id)));
         }
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && isGrMaterial(headerDTO)
                 && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
-            grMaterialTransactionHandlerProvider.getObject()
-                    .validatePersisted(context, documents.findById(context, id));
+            grMaterialTransactionHandlerProvider.ifAvailable(handler -> handler.validatePersisted(
+                    context, documents.findById(context, id)));
         }
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && isGrProd(headerDTO)
                 && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
-            grProdTransactionHandlerProvider.getObject().validatePersisted(
-                    context, documents.findById(context, id));
+            // Không bắt contract LSX cấp dòng khi GR-PROD đang dùng handler nhập kho thường.
+            grProdTransactionHandlerProvider.ifAvailable(handler -> handler.validatePersisted(
+                    context, documents.findById(context, id)));
         }
 
         return headerDTO;

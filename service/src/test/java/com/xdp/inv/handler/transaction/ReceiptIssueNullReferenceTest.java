@@ -12,6 +12,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,6 +50,10 @@ class ReceiptIssueNullReferenceTest {
         when(accounting.processInvAccounting(any(), any(InvHeader.class), any(), any(), anyBoolean(), anyMap()))
                 .thenReturn(true);
         var business = business(direction, accounting, insufficient);
+        ItemExchangeService exchanges = mock(ItemExchangeService.class);
+        when(exchanges.convertQuantity(anyLong(), anyString(), anyString(), any(), any()))
+                .thenAnswer(call -> call.getArgument(3));
+        ReflectionTestUtils.setField(business, "quantityPolicyService", exchanges);
         var errors = new ConcurrentHashMap<Long, List<InfoMessageDTO>>();
         assertThatCode(() -> business.processBusiness(RequestContext.of(137L, "test"),
                 InvHeader.builder().id(99L).transaction(direction).build(),

@@ -119,16 +119,19 @@ public class InvHeaderSubmissionService {
         // Phiếu đảo phải hợp lệ với chứng từ nguồn trước khi gửi duyệt.
         validator.checkCancelDocument(context, invHeader);
 
-        // GI-MATERIAL là nhánh sản xuất riêng: khóa và đối soát lại BOM ngay
-        // trước khi chuyển phiếu sang PENDING, tránh phiếu nháp cũ vượt số còn lại.
+        // Các handler sản xuất riêng đang ngừng đăng ký; giữ luồng GR/GI thường khi không có bean.
+        InvHeader productionHeader = invHeader;
         if (isGiMaterial(invHeader)) {
-            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+            giMaterialTransactionHandlerProvider.ifAvailable(
+                    handler -> handler.validatePersisted(context, productionHeader));
         }
         if (isGrMaterial(invHeader)) {
-            grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+            grMaterialTransactionHandlerProvider.ifAvailable(
+                    handler -> handler.validatePersisted(context, productionHeader));
         }
         if (isGrProd(invHeader)) {
-            grProdTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+            grProdTransactionHandlerProvider.ifAvailable(
+                    handler -> handler.validatePersisted(context, productionHeader));
         }
 
         // Lấy chính sách Item hiện tại và chốt serial nháp trước khi chuyển sang PENDING.
