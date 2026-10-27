@@ -58,7 +58,7 @@ public class PeriodicPricingService {
     private final PricingPeriodBalanceRepo pricingPeriodBalanceRepo;
     private final ConfigRepo configRepo;
 
-    public record ItemSiteKey(Long itemId, Long siteId) {
+    public record ItemSiteKey(Long itemId, Long siteId, String level) {
 
     }
 
@@ -169,16 +169,22 @@ public class PeriodicPricingService {
         if (!pendingHeaders.isEmpty()) {
 
             Set<Long> headerIds = pendingHeaders.stream().map(InvHeader::getId).collect(Collectors.toSet());
-            List<InvTransaction> invTransactions = invTransactionRepo
-                    .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds);
+            List<InvTransaction> invTransactions = invTransactionRepo.findByCompanyIdAndInvHeaderIdInAndPricingMethod(
+                    context.getCompanyId(),
+                    headerIds,
+                    ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue());
             List<InvAccounting> invAccountings = invAccountingRepo.getInvAccountByHeaders(
                     context.getCompanyId(),
                     headerIds);
             List<PricingPeriodBalance> balances = balanceRepo
                     .findByCompanyIdAndPeriod(context.getCompanyId(), period.toString());
 
-            // Tạo Cancel
-            invHeaderService.createCancelDocument(context, headerIds, "repost");
+            Set<Long> rootCancelHeaderIds = invTransactions.stream()
+                    .map(InvTransaction::getInvHeaderId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            // Tạo Cancel type DOCUMENT-REPOST
+            invHeaderService.createCancelDocument(context, rootCancelHeaderIds, "repost");
 
             Set<String> refCodes = pendingHeaders.stream().map(InvHeader::getCode).collect(Collectors.toSet());
 
@@ -230,23 +236,21 @@ public class PeriodicPricingService {
 
             for (InvAccounting oldAccounting : accountings) {
 
-                Long newAccountingId = SnowflakeId.getInstance().nextId();
+                //Long newAccountingId = SnowflakeId.getInstance().nextId();
+                //InvAccounting newAccounting = CloneUtils.copy(oldAccounting, InvAccounting::new);
+                //newAccounting.setId(newAccountingId);
+                //newAccounting.setInvTransactionId(newTransaction.getId());
+                oldAccounting.setAmount(newTransaction.getTotalAmount());
+                //newAccounting.setHash(null);
+                //newAccounting.setVersion(null);
 
-                InvAccounting newAccounting = CloneUtils.copy(oldAccounting, InvAccounting::new);
-
-                newAccounting.setId(newAccountingId);
-                newAccounting.setInvTransactionId(newTransaction.getId());
-                newAccounting.setAmount(newTransaction.getTotalAmount());
-                newAccounting.setHash(null);
-                newAccounting.setVersion(null);
-
-                accountingsToSave.add(newAccounting);
+                accountingsToSave.add(oldAccounting);
 
                 AverageUpdateHistory history = new AverageUpdateHistory();
-                history.setId(SnowflakeId.getInstance().nextId());
+                history.setId(oldAccounting.getId());
                 history.setType("InvAccounting");
                 history.setReferenceId(oldAccounting.getId());
-                history.setNewEffectiveId(newAccountingId);
+                //history.setNewEffectiveId(newAccountingId);
                 history.setPeriod(period.toString());
 
                 historiesToSave.add(history);
@@ -285,6 +289,27 @@ public class PeriodicPricingService {
         }
     }
 
+    private String buildBalanceKey(
+            String level,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Long lotId
+    ) {
+        return switch (level) {
+            case "COMPANY" ->
+                    "COMPANY:" + itemId;
+            case "SITE" ->
+                    "SITE:" + itemId + ":" + siteId;
+            case "WAREHOUSE" ->
+                    "WAREHOUSE:" + itemId + ":" + warehouseId;
+            case "LOT" ->
+                    "LOT:" + itemId + ":" + lotId;
+            default ->
+                    throw new BusinessException("Unsupported pricing level: " + level);
+        };
+    }
+
     private List<Long> createNewHeaderAndTransaction(RequestContext context,
                                                      List<InvHeader> invHeaders,
                                                      List<InvTransaction> invTransactions,
@@ -304,20 +329,35 @@ public class PeriodicPricingService {
         List<AverageUpdateHistory> historiesToSave = new ArrayList<>();
         List<InvAccounting> accountingsToSave = new ArrayList<>();
 
-        Map<Long, PricingPeriodBalance> companyBalanceMap = Collections.emptyMap();
-        Map<ItemSiteKey, PricingPeriodBalance> siteBalanceMap = Collections.emptyMap();
+/*        Map<Long, PricingPeriodBalance> companyBalanceMap = Collections.emptyMap();
+        Map<ItemSiteKey, PricingPeriodBalance> siteBalanceMap = Collections.emptyMap();*/
 
-        if ("COMPANY".equals(level)) {
+        Map<String, PricingPeriodBalance> balanceMap = balances.stream()
+                .collect(Collectors.toMap(
+                        b -> buildBalanceKey(
+                                b.getLevel(),
+                                b.getItemId(),
+                                b.getSiteId(),
+                                b.getWarehouseId(),
+                                b.getLotId()
+                        ),
+                        Function.identity(),
+                        (a, b) -> {throw new BusinessException("Duplicate pricing balance: level=" + a.getLevel()
+                                            + ", itemId=" + a.getItemId());
+                        }
+                ));
+
+       /* if ("COMPANY".equals(level)) {
             companyBalanceMap = balances.stream().collect(Collectors.toMap(
                             PricingPeriodBalance::getItemId,
                             Function.identity(),
                             (a, b) -> {throw new BusinessException("Duplicate pricing balance: " + a.getItemId());}));
         } else {
             siteBalanceMap = balances.stream().collect(Collectors.toMap(
-                            b -> new ItemSiteKey(b.getItemId(), b.getSiteId()),
+                            b -> new ItemSiteKey(b.getItemId(), b.getSiteId(), level),
                             Function.identity(),
                             (a, b) -> {throw new BusinessException("Duplicate pricing balance");}));
-        }
+        }*/
 
         Map<Long, List<InvTransaction>> transactionMap = invTransactions.stream()
                 .collect(Collectors.groupingBy(InvTransaction::getInvHeaderId));
@@ -327,22 +367,25 @@ public class PeriodicPricingService {
             Map<Long, InvTransaction> newTransactionMap = new HashMap<>();
 
             Long oldHeaderId = oldHeader.getId();
-            Long newHeaderId = SnowflakeId.getInstance().nextId();
+            //Long newHeaderId = SnowflakeId.getInstance().nextId();
 
-            InvHeader newHeader = CloneUtils.copy(oldHeader, InvHeader::new);
+            // snapshot old version
+            /*InvHeader newHeader = CloneUtils.copy(oldHeader, InvHeader::new);
+
             newHeader.setId(newHeaderId);
             newHeader.setCode(invHeaderService.generateRepostCode(context, newHeader.getTransType()));
             newHeader.setData(null);
             newHeader.setRefCode(oldHeader.getCode());
             newHeader.setRefType("DOCUMENT-REPOST");
-            newHeader.setVersion(null);
+            newHeader.setVersion(null);*/
 
             AverageUpdateHistory headerHistory = new AverageUpdateHistory();
             headerHistory.setId(SnowflakeId.getInstance().nextId());
             headerHistory.setType("InvHeader");
             headerHistory.setReferenceId(oldHeaderId);
-            headerHistory.setNewEffectiveId(newHeaderId);
+            //headerHistory.setNewEffectiveId(newHeaderId);
             headerHistory.setPeriod(period.toString());
+            headerHistory.setOldTotalAmount(oldHeader.getTotalAmount());
 
             List<InvTransaction> transactions = transactionMap.getOrDefault(oldHeaderId, Collections.emptyList());
 
@@ -351,52 +394,61 @@ public class PeriodicPricingService {
             for (InvTransaction oldTransaction : transactions) {
 
                 Long oldTransactionId = oldTransaction.getId();
-                Long newTransactionId = SnowflakeId.getInstance().nextId();
+                //Long newTransactionId = SnowflakeId.getInstance().nextId();
 
-                InvTransaction newTransaction = CloneUtils.copy(oldTransaction, InvTransaction::new);
+                //InvTransaction newTransaction = CloneUtils.copy(oldTransaction, InvTransaction::new);
 
-                newTransaction.setId(newTransactionId);
-                newTransaction.setInvHeaderId(newHeaderId);
-                newTransaction.setVersion(null);
+                //newTransaction.setId(newTransactionId);
+                //newTransaction.setInvHeaderId(newHeaderId);
+                //newTransaction.setVersion(null);
 
-                PricingPeriodBalance balance = "COMPANY".equals(level)
-                        ? companyBalanceMap.get(newTransaction.getItemId())
-                        : siteBalanceMap.get(new ItemSiteKey(newTransaction.getItemId(), newTransaction.getSiteId()));
+                String balanceKey = buildBalanceKey(
+                        level,
+                        oldTransaction.getItemId(),
+                        oldTransaction.getSiteId(),
+                        oldTransaction.getWarehouseId(),
+                        oldTransaction.getLotId()
+                );
+
+                PricingPeriodBalance balance = balanceMap.get(balanceKey);
 
                 if (balance == null) {
                     throw new BusinessException(String.format("Cannot find pricing balance for item [%s], site [%s]",
-                                    newTransaction.getItemId(),
-                                    newTransaction.getSiteId()));
+                            oldTransaction.getItemId(),
+                            oldTransaction.getSiteId()));
                 }
 
                 BigDecimal averageCost = balance.getAverageCost();
 
-                if (newTransaction.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
+                /*if (newTransaction.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
                     log.warn("Transaction quantity cannot be ZERO. TransactionId: " + oldTransactionId);
-                }
+                }*/
 
-                if (averageCost.compareTo(BigDecimal.ZERO) == 0) {
+                /*if (averageCost.compareTo(BigDecimal.ZERO) == 0) {
                     log.warn("Average cost cannot be ZERO. ItemId: "  + newTransaction.getItemId());
-                }
+                }*/
 
-                newTransaction.setUnitCost(averageCost);
-                newTransaction.setTotalAmount(averageCost.multiply(newTransaction.getQuantity())
-                        .setScale(SCALE, RM));
-                headerAmount = headerAmount.add(newTransaction.getTotalAmount());
+                oldTransaction.setUnitCost(averageCost);
+                oldTransaction.setTotalAmount(averageCost.multiply(oldTransaction.getQuantity()).setScale(SCALE, RM));
+                headerAmount = headerAmount.add(oldTransaction.getTotalAmount());
 
                 AverageUpdateHistory transactionHistory = new AverageUpdateHistory();
                 transactionHistory.setId(SnowflakeId.getInstance().nextId());
                 transactionHistory.setType("Transaction");
                 transactionHistory.setReferenceId(oldTransactionId);
-                transactionHistory.setNewEffectiveId(newTransactionId);
+                //transactionHistory.setNewEffectiveId(newTransactionId);
                 transactionHistory.setPeriod(period.toString());
 
-                transactionsToSave.add(newTransaction);
                 historiesToSave.add(transactionHistory);
-                newTransactionMap.put(oldTransactionId, newTransaction);
+
+                transactionsToSave.add(oldTransaction);
+
+                newTransactionMap.put(oldTransactionId, oldTransaction);
             }
-            newHeader.setTotalAmount(headerAmount);
-            headersToSave.add(newHeader);
+
+            oldHeader.setTotalAmount(headerAmount);
+            headerHistory.setNewTotalAmount(headerAmount);
+            headersToSave.add(oldHeader);
             historiesToSave.add(headerHistory);
             cloneAccountings(invAccountings, newTransactionMap, accountingsToSave, historiesToSave, period);
         }

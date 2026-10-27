@@ -146,6 +146,10 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         for (InvHeaderDTO sourceHeader : headers) {
             InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, sourceHeader);
             cancelHeader.setCode(headerService().generateCancelCode(context, sourceHeader));
+            // flag cancel by job
+            if ("repost".equalsIgnoreCase(action)) {
+                cancelHeader.setRefType(ApplicationConstants.RefType.DOCUMENT_REPOST.getValue());
+            }
             creation.getHeaders().add(cancelHeader);
             for (InvTransactionDTO sourceTx : source.transactionsByHeader()
                     .getOrDefault(sourceHeader.getId(), List.of())) {
