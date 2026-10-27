@@ -27,6 +27,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.service.WorkflowService;
@@ -51,7 +52,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -526,11 +529,16 @@ class InvHeaderServiceApprovalFailureTest {
                 .thenAnswer(call -> Stream.of());
         InvTransactionService transactionService = mock(InvTransactionService.class);
         when(transactionService.findByHeaderId(context, header.getId())).thenReturn(List.of(
-                InvTransaction.builder().id(20L).itemId(1L).siteId(2L).warehouseId(3L).status(5).build()));
+                InvTransaction.builder().id(20L).itemId(1L).siteId(2L).warehouseId(3L).status(5)
+                        .unit("KG").quantity(BigDecimal.ONE).build()));
+        ItemExchangeService exchanges = mock(ItemExchangeService.class);
+        when(exchanges.getItemMapWithExchanges(context, Set.of(1L))).thenReturn(Map.of(1L,
+                ItemDTO.builder().id(1L).code("ITEM").unit("KG").status(1).build()));
         try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(InvTransactionService.class))
                     .thenReturn(transactionService);
             accessor.when(() -> StaticContextAccessor.getBean(ItemService.class)).thenReturn(mock(ItemService.class));
+            accessor.when(() -> StaticContextAccessor.getBean(ItemExchangeService.class)).thenReturn(exchanges);
             workflow.workflow().start(context, header.getId());
         }
         assertThat(header.getStatus()).isEqualTo(2);

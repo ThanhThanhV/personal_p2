@@ -167,6 +167,8 @@ public class LotAssignmentPolicyService {
 
         private final Map<String, Long> idsByCode = new HashMap<>();
 
+        private final Map<Long, ReceiptScope> receiptScopes = new HashMap<>();
+
         private final Instant transactionTime;
 
         private ReceiptCatalogs(Long companyId, List<ReceiptCatalog> rows, Instant transactionTime) {
@@ -246,7 +248,18 @@ public class LotAssignmentPolicyService {
             if (hasBinding && !matched) {
                 throw notEligible();
             }
+            // Catalog chưa bind cũng chỉ được dùng cho một bộ chiều trong cùng request.
+            // Chặn ngay ở nháp/gửi duyệt, cùng bất biến với resolver lúc ghi sổ; không query thêm.
+            ReceiptScope scope = new ReceiptScope(line.getItemId(), line.getSiteId(),
+                    line.getWarehouseId(), line.getLocationId());
+            ReceiptScope previous = receiptScopes.putIfAbsent(catalog.getId(), scope);
+            if (previous != null && !previous.equals(scope)) {
+                throw notEligible();
+            }
             return catalog;
+        }
+
+        private record ReceiptScope(Long itemId, Long siteId, Long warehouseId, Long locationId) {
         }
     }
 

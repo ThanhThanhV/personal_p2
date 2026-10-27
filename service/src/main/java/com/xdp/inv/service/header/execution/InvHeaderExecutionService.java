@@ -194,7 +194,7 @@ public class InvHeaderExecutionService {
 
         InvHeaderDTO headerDTO = documents.getById(context, id);
         if (isGiMaterial(header)) {
-            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, header);
+            giMaterialTransactionHandlerProvider.ifAvailable(handler -> handler.validatePersisted(context, header));
         }
         headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
         markExecutionState(headerDTO, InvHeader.WMS_TRANSFER_EXECUTION_STATE_KEY, InvHeader.WMS_TRANSFER_POSTED);

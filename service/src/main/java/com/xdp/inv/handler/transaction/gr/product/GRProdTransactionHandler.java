@@ -16,7 +16,6 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
@@ -40,8 +39,10 @@ import java.util.stream.Stream;
  *
  * <p>Moi dong phai map chinh xac LSX, item thanh pham va nha may. Handler khoa
  * LSX, ghep du lieu cu voi payload dang sua va chan tong nhap vuot so con lai.</p>
+ *
+ * <p>Tạm ngừng đăng ký Spring bean: GR-PROD dùng GRTransactionHandler theo yêu cầu
+ * ngày 27/10/2026. Giữ implementation để phát triển lại contract sản xuất sau.</p>
  */
-@Component
 @RequiredArgsConstructor
 public class GRProdTransactionHandler extends BaseGRTransactionHandler {
 

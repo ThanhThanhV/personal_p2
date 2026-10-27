@@ -93,6 +93,8 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     @Autowired
     protected ItemService itemService;
 
+    private ItemExchangeService itemExchangeService;
+
     @Autowired
     protected AccountUsageValidator accountUsageValidator;
 
@@ -109,6 +111,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     @Autowired
     @Qualifier("cpuPool")
     protected ExecutorService CPU_POOL;
+
+    @Autowired
+    void configureItemExchangeService(ItemExchangeService itemExchangeService) {
+        this.itemExchangeService = itemExchangeService;
+    }
 
     @PreDestroy
     public void shutdownPools() {
@@ -171,6 +178,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         // 4, Goi handler nghiep vu tuong ung
         BusinessHandler<H> handler = getBusinessHandler();
+        // Business được tạo bằng new không nhận @Autowired. Truyền dependency từ handler Spring
+        // trước khi validate; service chỉ dùng Item/exchanges đã nạp batch, không query từng dòng.
+        if (handler instanceof AbstractBusinessHandler<?> business) {
+            business.configureQuantityPolicy(itemExchangeService);
+        }
 
         // 5, Neu có xoa thi xu ly Xoa
         if (ObjectUtils.isNotEmpty(deleteIds)) {
