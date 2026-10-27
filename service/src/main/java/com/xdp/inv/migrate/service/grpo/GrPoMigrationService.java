@@ -247,6 +247,7 @@ public class GrPoMigrationService {
     // Đối tượng gom nhóm tất cả các siêu dữ liệu cần tải một lần từ DB
 
     private static class SyncMetadata {
+        private boolean preserveHistoricalExpiry = true;
         public Map<Long, ItemMeta> itemMap;
         public Map<ItemExchangeKey, BigDecimal> exchangeMap;
         public Set<String> existingInvHeaders;
@@ -393,7 +394,8 @@ public class GrPoMigrationService {
             }
         }
 
-        return check(context, codes, showUsed, simulatedTables, month, year, ignoreCodes);
+        return check(context, codes, showUsed, simulatedTables, month, year, ignoreCodes,
+                request == null || !Boolean.FALSE.equals(request.getPreserveHistoricalExpiry()));
     }
 
     public List<Map<String, Object>> check(RequestContext context, List<String> codes, boolean showUsed) {
@@ -409,6 +411,12 @@ public class GrPoMigrationService {
     }
 
     public List<Map<String, Object>> check(RequestContext context, List<String> codes, boolean showUsed, List<String> simulatedTables, Integer month, Integer year, List<String> ignoreCodes) {
+        return check(context, codes, showUsed, simulatedTables, month, year, ignoreCodes, true);
+    }
+
+    private List<Map<String, Object>> check(RequestContext context, List<String> codes, boolean showUsed,
+            List<String> simulatedTables, Integer month, Integer year,
+            List<String> ignoreCodes, boolean preserveHistoricalExpiry) {
         Long companyId = context.getCompanyId();
 
         List<Map<String, Object>> grHeaders;
@@ -449,6 +457,7 @@ public class GrPoMigrationService {
         Map<Long, List<Map<String, Object>>> transactionsByHeaderId = indexTransactionsByHeaderId(grTransactions);
         String siteConfigType = getSiteConfigType(companyId);
         SyncMetadata meta = loadSyncMetadata(context, grHeaders, grTransactions, siteConfigType);
+        meta.preserveHistoricalExpiry = preserveHistoricalExpiry;
 
         List<Map<String, Object>> results = new ArrayList<>();
         Date now = new Date();
@@ -475,6 +484,9 @@ public class GrPoMigrationService {
             List<Map<String, Object>> headerTransactions = transactionsByHeaderId.getOrDefault(grId, Collections.emptyList());
             List<String> errors = validateBusinessInMemory(headerRow, headerTransactions, meta.itemMap,
                     meta.coaMap, meta.exchangeMap, meta.postableAccountCodes);
+            if (errors.isEmpty() && !Boolean.FALSE.equals(headerRow.get("sync_auto"))) {
+                prepareSyncExpiryLines(context, headerRow, headerTransactions, meta, errors);
+            }
 
             if (!errors.isEmpty()) {
                 checkResult.put("status", "error");
@@ -614,7 +626,8 @@ public class GrPoMigrationService {
             }
         }
 
-        return sync(context, codes, month, year, ignoreCodes);
+        return sync(context, codes, month, year, ignoreCodes,
+                request == null || !Boolean.FALSE.equals(request.getPreserveHistoricalExpiry()));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -629,6 +642,11 @@ public class GrPoMigrationService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> sync(RequestContext context, List<String> codes, Integer month, Integer year, List<String> ignoreCodes) {
+        return sync(context, codes, month, year, ignoreCodes, true);
+    }
+
+    private Map<String, Object> sync(RequestContext context, List<String> codes, Integer month, Integer year,
+            List<String> ignoreCodes, boolean preserveHistoricalExpiry) {
         long startTime = System.currentTimeMillis();
         syncLock.lock();
         try {
@@ -708,6 +726,7 @@ public class GrPoMigrationService {
             // 1. Tải siêu dữ liệu bulk từ DB lên RAM
             String siteConfigType = getSiteConfigType(companyId);
             SyncMetadata meta = loadSyncMetadata(context, grHeaders, grTransactions, siteConfigType);
+            meta.preserveHistoricalExpiry = preserveHistoricalExpiry;
 
             // 2. Gom tham số chạy batch insert/update
             BatchParameterSources batchParams = new BatchParameterSources();
@@ -2936,25 +2955,8 @@ public class GrPoMigrationService {
         if (receiverDate == null) {
             errors.add("Phiếu PO thiếu ngày nhập kho/ngày giao dịch");
         }
-        Map<Long, InvTransactionDTO> expiryLines = new HashMap<>();
-        if (errors.isEmpty()) {
-            // Xác minh cả phiếu trước khi sửa map tồn; snapshot nguồn không được tin cậy.
-            for (Map<String, Object> tx : grTransactions) {
-                if (!Objects.equals(grId, getLong(tx, "header_id"))) {
-                    continue;
-                }
-                ItemMeta item = meta.itemMap.get(getLong(tx, "item_id"));
-                try {
-                    if (Boolean.TRUE.equals(item.useManualLot)) {
-                        throw new BusinessException(ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required);
-                    }
-                    expiryLines.put(getLong(tx, "id"), prepareReceiptExpiry(context, receiverDate.toInstant(),
-                            tx, expiryItem(item)));
-                } catch (BusinessException failure) {
-                    errors.add("Transaction row [ID: " + getLong(tx, "id") + "] - HSD: " + failure.getMessage());
-                }
-            }
-        }
+        Map<Long, InvTransactionDTO> expiryLines = errors.isEmpty()
+                ? prepareSyncExpiryLines(context, headerRow, grTransactions, meta, errors) : Map.of();
         if (!errors.isEmpty()) {
             syncResult.put("status", "error");
             syncResult.put("message", "Validation error: " + errors);
@@ -3226,10 +3228,84 @@ public class GrPoMigrationService {
         return "success";
     }
 
-    /** Phiếu mới từ migrate cũng dùng policy nhập kho; không tạo marker legacy từ payload. */
+    /** Cùng preflight HSD cho check và sync; không sửa tồn hoặc ghi DB trong vòng kiểm tra. */
+    private Map<Long, InvTransactionDTO> prepareSyncExpiryLines(
+            RequestContext context, Map<String, Object> header, List<Map<String, Object>> sources,
+            SyncMetadata metadata, List<String> errors) {
+        Map<Long, InvTransactionDTO> result = new LinkedHashMap<>();
+        Date receiptDate = resolveReceiverDate(header, null);
+        if (receiptDate == null) {
+            errors.add("Phiếu PO thiếu ngày nhập kho/ngày giao dịch");
+            return result;
+        }
+        // Chỉ replay nguồn đã duyệt do API PO trả về; không dùng cờ này cho chứng từ nguồn nháp.
+        if (metadata.preserveHistoricalExpiry
+                && !Objects.equals(getInteger(header, "status"), ApplicationConstants.STATUS_APPROVED)) {
+            errors.add("Chỉ được giữ NSX/HSD lịch sử khi tái dựng GR nguồn đã phê duyệt");
+            return result;
+        }
+        for (Map<String, Object> source : sources) {
+            if (!Objects.equals(getLong(header, "id"), getLong(source, "header_id"))) {
+                continue;
+            }
+            ItemMeta item = metadata.itemMap.get(getLong(source, "item_id"));
+            try {
+                if (Boolean.TRUE.equals(item.useManualLot)) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required);
+                }
+                InvTransactionDTO line = metadata.preserveHistoricalExpiry
+                        ? prepareHistoricalReceiptExpiry(receiptDate.toInstant(), source, expiryItem(item))
+                        : prepareReceiptExpiry(context, receiptDate.toInstant(), source, expiryItem(item));
+                result.put(getLong(source, "id"), line);
+            } catch (BusinessException failure) {
+                errors.add("Transaction row [ID: " + getLong(source, "id") + "] - HSD: " + failure.getMessage());
+            }
+        }
+        return result;
+    }
+
+    /** Nhánh preserveHistoricalExpiry=false dùng policy hiện tại; không tạo marker legacy từ payload. */
     static InvTransactionDTO prepareReceiptExpiry(RequestContext context, Instant transDate,
             Map<String, Object> source, ItemDTO item) {
         return prepareReceiptExpiry(context, transDate, source, item, null, true);
+    }
+
+    /**
+     * Replay mặc định giữ nguyên ngày/snapshot của nguồn PO đã duyệt, kể cả ngày null.
+     * Thiếu snapshot không có nghĩa Item hiện tại không quản lý HSD; không ghi policy giả hoặc ngày mới.
+     */
+    static InvTransactionDTO prepareHistoricalReceiptExpiry(
+            Instant receiptDate, Map<String, Object> source, ItemDTO item) {
+        if (receiptDate == null || item.getId() == null || item.getId() <= 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_snapshot_invalid);
+        }
+        Map<String, Object> data = null;
+        Object raw = source.get("data");
+        try {
+            if (raw instanceof Map<?, ?>) {
+                data = OBJECT_MAPPER.convertValue(raw, new TypeReference<Map<String, Object>>() { });
+            } else if (raw instanceof String json && !json.isBlank()) {
+                data = OBJECT_MAPPER.readValue(json, new TypeReference<Map<String, Object>>() { });
+            } else if (raw != null && !(raw instanceof String)) {
+                throw new IllegalArgumentException("Transaction data must be a JSON object");
+            }
+        } catch (JsonProcessingException | IllegalArgumentException exception) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_snapshot_invalid);
+        }
+        InvTransactionDTO line = InvTransactionDTO.builder().itemId(item.getId()).itemCode(item.getCode())
+                .itemName(item.getName()).manufacturedAt(sourceInstant(source.get("manufactured_at")))
+                .expiredAt(sourceInstant(source.get("expired_at"))).data(data).build();
+        if (data != null && data.containsKey(ReceiptExpiryPolicy.KEY)) {
+            Map<?, ?> snapshot = ReceiptExpiryPolicy.snapshot(line);
+            // Marker cutover của Inventory không phải cấu hình nguồn PO để tiếp nhận qua sync.
+            if (snapshot == null || ReceiptExpiryPolicy.LEGACY_PRESERVED.equals(snapshot.get("kind"))) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_snapshot_invalid);
+            }
+            ReceiptExpiryPolicy.validateStored(line, receiptDate);
+            // Hàng phải hợp lệ tại giao dịch gốc; ngày chạy lại chỉ dùng cho audit, không đổi ngày hàng.
+            ReceiptExpiryPolicy.validateDates(line, receiptDate, receiptDate);
+        }
+        return line;
     }
 
     /**
@@ -3242,6 +3318,7 @@ public class GrPoMigrationService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_dates_invalid);
         }
         InvTransactionDTO line = InvTransactionDTO.builder().itemId(item.getId()).itemCode(item.getCode())
+                .itemName(item.getName())
                 .manufacturedAt(sourceInstant(source.get("manufactured_at")))
                 .expiredAt(sourceInstant(source.get("expired_at")))
                 .refreshExpiryPolicy(stored != null)
@@ -3257,7 +3334,7 @@ public class GrPoMigrationService {
     }
 
     private static ItemDTO expiryItem(ItemMeta item) {
-        return ItemDTO.builder().id(item.id).code(item.code).expiryManaged(item.expiryManaged)
+        return ItemDTO.builder().id(item.id).code(item.code).name(item.name).expiryManaged(item.expiryManaged)
                 .expiryCalculationMethod(item.expiryCalculationMethod).expiryDays(item.expiryDays)
                 .expiryPolicyVersion(item.expiryPolicyVersion).build();
     }

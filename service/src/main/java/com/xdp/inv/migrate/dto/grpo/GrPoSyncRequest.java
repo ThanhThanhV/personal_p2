@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.dto.grpo;
 import com.xdp.inv.migrate.dto.common.MigrationKeyRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -26,4 +27,9 @@ public class GrPoSyncRequest extends MigrationKeyRequest {
 
     @Schema(description = "Chạy đồng bộ dưới background", defaultValue = "false")
     private Boolean async;
+
+    @Builder.Default
+    @Schema(description = "Replay GR-PO tự động đã duyệt: giữ NSX/HSD lịch sử và snapshot nguồn, "
+            + "không áp lại cấu hình HSD Item hiện tại; không áp dụng nhánh tạo nháp", defaultValue = "true")
+    private Boolean preserveHistoricalExpiry = true;
 }

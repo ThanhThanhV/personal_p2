@@ -23,4 +23,9 @@ public class GrPoCheckRequest {
 
     @Schema(description = "Danh sách mã phiếu bỏ qua")
     private List<String> ignoreCodes;
+
+    @Builder.Default
+    @Schema(description = "Kiểm tra GR-PO tự động theo chế độ giữ NSX/HSD lịch sử, "
+            + "tương ứng tùy chọn của sync", defaultValue = "true")
+    private Boolean preserveHistoricalExpiry = true;
 }
