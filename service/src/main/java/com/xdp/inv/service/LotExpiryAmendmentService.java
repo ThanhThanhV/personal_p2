@@ -14,6 +14,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +25,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Điều chỉnh hạn sử dụng sau GR mà không sửa trực tiếp một phía Catalog hoặc LotMaster. */
+/**
+ * Điều chỉnh hạn sử dụng sau GR mà không sửa trực tiếp một phía Catalog hoặc LotMaster.
+ */
 @Service
 @RequiredArgsConstructor
 public class LotExpiryAmendmentService {
@@ -33,10 +36,11 @@ public class LotExpiryAmendmentService {
     private final LotMasterRepo lotMasterRepo;
     private final LotHistoryRepo lotHistoryRepo;
     private final RedisLockService redisLockService;
+    private final EntityManager entityManager;
 
     @Transactional
     public LotExpiryAmendmentResponse amend(RequestContext context, Long catalogId,
-                                             LotExpiryAmendmentRequest request) {
+                                            LotExpiryAmendmentRequest request) {
         LotCatalog initialCatalog = catalog(context, catalogId);
         LotMaster initialLot = lotMasterRepo.findByCompanyIdAndLotCatalogId(
                         context.getCompanyId(), initialCatalog.getId())
@@ -56,7 +60,7 @@ public class LotExpiryAmendmentService {
      */
     @Transactional
     public LotExpiryAmendmentResponse amendByLotId(RequestContext context, Long lotId,
-                                                    LotExpiryAmendmentRequest request) {
+                                                   LotExpiryAmendmentRequest request) {
         LotMaster initialLot = lot(context, lotId);
         if (initialLot.getLotCatalogId() == null) {
             throw requiresUsedLot();
@@ -72,11 +76,15 @@ public class LotExpiryAmendmentService {
         return amendLocked(context, catalogId, lotId, request);
     }
 
-    /** Đọc lại cả hai bản ghi sau khi đã lấy lock và thực hiện một logic cập nhật duy nhất. */
+    /**
+     * Đọc lại cả hai bản ghi sau khi đã lấy lock và thực hiện một logic cập nhật duy nhất.
+     */
     private LotExpiryAmendmentResponse amendLocked(RequestContext context, Long catalogId, Long lotId,
-                                                    LotExpiryAmendmentRequest request) {
+                                                   LotExpiryAmendmentRequest request) {
         LotCatalog catalog = catalog(context, catalogId);
         LotMaster lot = lot(context, lotId);
+        entityManager.refresh(catalog);
+        entityManager.refresh(lot);
         if (!catalogId.equals(lot.getLotCatalogId())) {
             throw requiresUsedLot();
         }
@@ -117,9 +125,9 @@ public class LotExpiryAmendmentService {
         if (request == null || request.expiredAt() == null || request.reason() == null
                 || request.reason().isBlank()
                 || (catalog.getManufacturedAt() != null
-                    && request.expiredAt().isBefore(catalog.getManufacturedAt()))
+                && request.expiredAt().isBefore(catalog.getManufacturedAt()))
                 || (lot.getReceiverDate() != null
-                    && !request.expiredAt().isAfter(lot.getReceiverDate()))) {
+                && !request.expiredAt().isAfter(lot.getReceiverDate()))) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.lot_catalog_invalid_expiry_amendment);
         }

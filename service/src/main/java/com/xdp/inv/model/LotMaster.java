@@ -7,7 +7,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
@@ -16,7 +15,6 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.*;
@@ -100,12 +98,16 @@ public class LotMaster extends PersistableEntity<Long> {
     @Schema(description = "Định danh dòng giao dịch kho", example = "1000000000201")
     Long invTransactionId;
 
-    /** Catalog nguồn của lô thủ công; null với lô AUTO/legacy. */
+    /**
+     * Catalog nguồn của lô thủ công; null với lô AUTO/legacy.
+     */
     @Column(name = "lot_catalog_id")
     @Schema(description = "Định danh danh mục lô thủ công", example = "1000000000301", nullable = true)
     Long lotCatalogId;
 
-    /** Binding Warehouse hoặc Location độc lập định danh lô thủ công; null với AUTO/legacy. */
+    /**
+     * Binding Warehouse hoặc Location độc lập định danh lô thủ công; null với AUTO/legacy.
+     */
     @Column(name = "lot_binding_id")
     @Schema(description = "Định danh liên kết lô thủ công", example = "1000000000401", nullable = true)
     Long lotBindingId;
@@ -130,9 +132,11 @@ public class LotMaster extends PersistableEntity<Long> {
     @Schema(description = "Thời điểm nhập kho", example = "2026-09-18T08:30:00Z")
     Instant receiverDate;
 
-    // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
+    @Column(name = "manufactured_at")
+    Instant manufacturedAt;
+
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
-    @Schema(description = "Thời điểm hết hạn", example = "2027-09-18T08:30:00Z", nullable = true)
+    @Schema(description = "Mốc hết hạn loại trừ; giữ nguyên timestamp lịch sử")
     Instant expiredDate;
 
     /** Vị trí bucket chính thức của lô, có thể khác điểm lấy vật lý sau Put-away. */
@@ -242,6 +246,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .transCode(master.getTransCode())
                 .itemId(master.getItemId())
                 .receiverDate(master.getReceiverDate())
+                .manufacturedAt(master.getManufacturedAt())
                 .siteId(master.getSiteId())
                 .warehouseId(master.getWarehouseId())
                 .expiredDate(master.getExpiredDate())
@@ -489,8 +494,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 context,
                 lotActionInfo,
                 this,
-                reason
-        );
+                reason);
     }
 
     public LotHistory createHistory(RequestContext context, String parentType, Long parentId) {
@@ -499,7 +503,7 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
-        Instant expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
+        Instant expiredDate = request.getExpiredAt();
         return LotMaster.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -518,6 +522,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getSiteId())
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(expiredDate)
+                .manufacturedAt(request.getManufacturedAt())
                 .locationId(request.getLocationId())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
@@ -548,6 +553,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getSiteId())
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(request.getExpiredDate())
+                .manufacturedAt(request.getManufacturedAt())
                 .locationId(request.getLocationId())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())

@@ -1,28 +1,31 @@
 
 package com.xdp.inv.migrate.service.grpo;
 
-import com.xdp.inv.migrate.dto.gr.GrAdjustRowRequest;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
+import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.migrate.dto.gr.GrAdjustRequest;
+import com.xdp.inv.migrate.dto.gr.GrAdjustRowRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRollbackRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
-import com.xdp.inv.migrate.constant.MigrationConstants;
-
 import com.xdp.inv.migrate.service.support.MigrationPricingSupport;
-
-import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.service.AccountUsageValidator;
-import com.xdp.inv.service.RedisLockService;
-import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.model.LogSyncData;
-import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.inv.service.AccountUsageValidator;
+import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.service.PoReceivingBalanceService;
+import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -37,20 +40,23 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 
- /**
-  * MigrateDataService - Hỗ trợ kiểm tra và đồng bộ số lượng lớn phiếu GR từ PO sang Kho.
-  * Thiết kế theo kiến trúc Batch Processing tối ưu hóa hiệu năng, xử lý in-memory tránh vòng lặp gọi DB.
-  *
-  * Lưu ý nghiệp vụ:
-  * - document_date bên PO tương ứng là Ngày nhập kho (Được lấy làm trans_date cho inv_header và xuyên suốt các bảng liên quan).
-  * - trans_date bên PO tương ứng là Ngày giao dịch / Ngày nhận hàng (Chỉ dùng làm fallback nếu document_date rỗng).
-  */
+/**
+ * MigrateDataService - Hỗ trợ kiểm tra và đồng bộ số lượng lớn phiếu GR từ PO sang Kho.
+ * Thiết kế theo kiến trúc Batch Processing tối ưu hóa hiệu năng, xử lý in-memory tránh vòng lặp gọi DB.
+ * <p>
+ * Lưu ý nghiệp vụ:
+ * - document_date bên PO tương ứng là Ngày nhập kho (Được lấy làm trans_date cho inv_header và xuyên suốt các bảng liên quan).
+ * - trans_date bên PO tương ứng là Ngày giao dịch / Ngày nhận hàng (Chỉ dùng làm fallback nếu document_date rỗng).
+ */
 @Slf4j
 @Service
 public class GrPoMigrationService {
@@ -135,7 +141,16 @@ public class GrPoMigrationService {
         public String pricingMethod;
         public BigDecimal standardCost;
         public String accountId;
-        public Integer shelfLife;
+
+        public Boolean expiryManaged;
+
+        public String expiryCalculationMethod;
+
+        public Integer expiryDays;
+
+        public Long expiryPolicyVersion;
+
+        public Boolean useManualLot;
     }
 
     private static class ItemExchangeKey {
@@ -224,12 +239,15 @@ public class GrPoMigrationService {
         final Map<Long, BigDecimal> quantityBySourceId = new LinkedHashMap<>();
         final Map<Long, BigDecimal> costBySourceId = new LinkedHashMap<>();
         final Map<Long, BigDecimal> totalBySourceId = new LinkedHashMap<>();
+        final Map<Long, InvTransactionDTO> expiryBySourceId = new LinkedHashMap<>();
+        Instant receiptDate;
         SyncMetadata metadata;
     }
 
     // Đối tượng gom nhóm tất cả các siêu dữ liệu cần tải một lần từ DB
 
     private static class SyncMetadata {
+        private boolean preserveHistoricalExpiry = true;
         public Map<Long, ItemMeta> itemMap;
         public Map<ItemExchangeKey, BigDecimal> exchangeMap;
         public Set<String> existingInvHeaders;
@@ -315,6 +333,11 @@ public class GrPoMigrationService {
         }
 
         SyncMetadata meta = new SyncMetadata();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            // Cùng khóa Item với API/import/MD trước khi chụp bộ cấu hình batch.
+            redisLockService.acquireItemLocksUntilTransactionCompletion(itemIds.stream()
+                    .map(id -> RedisLockService.LockKeyBuilder.itemId(companyId, id)).sorted().toList());
+        }
         meta.itemMap = loadItems(companyId, itemIds);
         meta.exchangeMap = loadExchanges(companyId, itemIds);
         meta.existingInvHeaders = loadExistingInvHeaders(companyId, codes);
@@ -371,7 +394,8 @@ public class GrPoMigrationService {
             }
         }
 
-        return check(context, codes, showUsed, simulatedTables, month, year, ignoreCodes);
+        return check(context, codes, showUsed, simulatedTables, month, year, ignoreCodes,
+                request == null || !Boolean.FALSE.equals(request.getPreserveHistoricalExpiry()));
     }
 
     public List<Map<String, Object>> check(RequestContext context, List<String> codes, boolean showUsed) {
@@ -387,6 +411,12 @@ public class GrPoMigrationService {
     }
 
     public List<Map<String, Object>> check(RequestContext context, List<String> codes, boolean showUsed, List<String> simulatedTables, Integer month, Integer year, List<String> ignoreCodes) {
+        return check(context, codes, showUsed, simulatedTables, month, year, ignoreCodes, true);
+    }
+
+    private List<Map<String, Object>> check(RequestContext context, List<String> codes, boolean showUsed,
+            List<String> simulatedTables, Integer month, Integer year,
+            List<String> ignoreCodes, boolean preserveHistoricalExpiry) {
         Long companyId = context.getCompanyId();
 
         List<Map<String, Object>> grHeaders;
@@ -427,6 +457,7 @@ public class GrPoMigrationService {
         Map<Long, List<Map<String, Object>>> transactionsByHeaderId = indexTransactionsByHeaderId(grTransactions);
         String siteConfigType = getSiteConfigType(companyId);
         SyncMetadata meta = loadSyncMetadata(context, grHeaders, grTransactions, siteConfigType);
+        meta.preserveHistoricalExpiry = preserveHistoricalExpiry;
 
         List<Map<String, Object>> results = new ArrayList<>();
         Date now = new Date();
@@ -453,6 +484,9 @@ public class GrPoMigrationService {
             List<Map<String, Object>> headerTransactions = transactionsByHeaderId.getOrDefault(grId, Collections.emptyList());
             List<String> errors = validateBusinessInMemory(headerRow, headerTransactions, meta.itemMap,
                     meta.coaMap, meta.exchangeMap, meta.postableAccountCodes);
+            if (errors.isEmpty() && !Boolean.FALSE.equals(headerRow.get("sync_auto"))) {
+                prepareSyncExpiryLines(context, headerRow, headerTransactions, meta, errors);
+            }
 
             if (!errors.isEmpty()) {
                 checkResult.put("status", "error");
@@ -592,7 +626,8 @@ public class GrPoMigrationService {
             }
         }
 
-        return sync(context, codes, month, year, ignoreCodes);
+        return sync(context, codes, month, year, ignoreCodes,
+                request == null || !Boolean.FALSE.equals(request.getPreserveHistoricalExpiry()));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -607,6 +642,11 @@ public class GrPoMigrationService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> sync(RequestContext context, List<String> codes, Integer month, Integer year, List<String> ignoreCodes) {
+        return sync(context, codes, month, year, ignoreCodes, true);
+    }
+
+    private Map<String, Object> sync(RequestContext context, List<String> codes, Integer month, Integer year,
+            List<String> ignoreCodes, boolean preserveHistoricalExpiry) {
         long startTime = System.currentTimeMillis();
         syncLock.lock();
         try {
@@ -686,6 +726,7 @@ public class GrPoMigrationService {
             // 1. Tải siêu dữ liệu bulk từ DB lên RAM
             String siteConfigType = getSiteConfigType(companyId);
             SyncMetadata meta = loadSyncMetadata(context, grHeaders, grTransactions, siteConfigType);
+            meta.preserveHistoricalExpiry = preserveHistoricalExpiry;
 
             // 2. Gom tham số chạy batch insert/update
             BatchParameterSources batchParams = new BatchParameterSources();
@@ -725,7 +766,7 @@ public class GrPoMigrationService {
             executeBatchWrites(batchParams);
 
             // 4.5 Đồng bộ dữ liệu PoReceivingBalance và ItemWarehouse.quantityPo
-            Set<String> syncedGrCodes = new java.util.HashSet<>();
+            Set<String> syncedGrCodes = new HashSet<>();
             for (Map<String, Object> det : details) {
                 if ("success".equals(det.get("status"))) {
                     syncedGrCodes.add((String) det.get("code"));
@@ -917,7 +958,7 @@ public class GrPoMigrationService {
             // 3. Thực hiện kiểm tra lot_id đã được sử dụng ở các phiếu khác chưa
             Map<String, List<String>> grCodeToErrors = new HashMap<>();
             if (!lotToGrCodes.isEmpty() && !rollbackHeaderIds.isEmpty()) {
-                var checkSql = """
+                String checkSql = """
                         SELECT lt.lot_id, lm.code as lot_code, ih.code as doc_code, ih.transaction as doc_type,
                                lt.item_id, lt.site_id, lt.warehouse_id, lt.location_id, lt.quantity, lt.unit
                         FROM scm_inv_service.lot_transaction lt
@@ -1152,7 +1193,7 @@ public class GrPoMigrationService {
                     // 7.1 Cập nhật Item Warehouse
                     if (!affectedWhIds.isEmpty()) {
                         replayItemWarehouseHistories(companyId, requester, affectedWhIds);
-                        var bulkUpdateWhSql = """
+                        String bulkUpdateWhSql = """
                                 WITH history_totals AS (
                                     SELECT iw2.id AS item_warehouse_id,
                                            COALESCE(SUM(CASE
@@ -1414,7 +1455,7 @@ public class GrPoMigrationService {
                     if (!affectedLotIds.isEmpty()) {
                         replayLotHistories(companyId, requester, affectedLotIds);
                         // Xóa các Lot Master không còn lịch sử giao dịch nào
-                        var bulkDeleteLotSql = """
+                        String bulkDeleteLotSql = """
                                 DELETE FROM scm_inv_service.lot_master lm
                                 WHERE lm.id IN (:lotIds)
                                   AND lm.company_id = :companyId
@@ -1427,7 +1468,7 @@ public class GrPoMigrationService {
                         jdbcTemplate.update(bulkDeleteLotSql, Map.of("companyId", companyId, "lotIds", affectedLotIds));
 
                         // Cập nhật lại số lượng cho các Lot Master còn lịch sử
-                        var bulkUpdateLotSql = """
+                        String bulkUpdateLotSql = """
                                 WITH history_totals AS (
                                     SELECT lot_id,
                                            SUM(CASE WHEN command = 'INCREASE' THEN quantity ELSE -quantity END) AS quantity
@@ -1577,7 +1618,7 @@ public class GrPoMigrationService {
         }
 
         Set<Long> allInventoryIds = inventoryRows.stream().map(row -> getLong(row, "id"))
-                .filter(Objects::nonNull).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+                .filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
         validateAccountingPairs(companyId, allInventoryIds, "điều chỉnh " + code);
         List<String> downstreamErrors = findUnsafeDownstreamMovements(companyId, allInventoryIds);
         if (!downstreamErrors.isEmpty()) {
@@ -1641,7 +1682,8 @@ public class GrPoMigrationService {
     private List<Map<String, Object>> queryInventoryRowsForGrPo(Long companyId, Long headerId) {
         return jdbcTemplate.queryForList("""
                 SELECT id, ref_id, item_id, site_id, warehouse_id, quantity, unit,
-                       unit_cost, total_amount, lot_id, debit, credit, coa_id, sob_id
+                       unit_cost, total_amount, lot_id, debit, credit, coa_id, sob_id,
+                       manufactured_at, expired_at, data
                 FROM scm_inv_service.inv_transaction
                 WHERE company_id = :companyId AND inv_header_id = :headerId AND status <> 0
                 ORDER BY id
@@ -1659,14 +1701,20 @@ public class GrPoMigrationService {
                 plan.metadata.itemMap, plan.metadata.coaMap, plan.metadata.exchangeMap,
                 plan.metadata.postableAccountCodes));
         if (!plan.validationErrors.isEmpty()) return plan;
+        Date receiptDate = resolveReceiverDate(sourceHeader, null);
+        if (receiptDate == null) {
+            plan.validationErrors.add("Phiếu PO thiếu ngày nhập kho/ngày giao dịch");
+            return plan;
+        }
+        plan.receiptDate = receiptDate.toInstant();
 
         Map<Long, Map<String, Object>> sourceById = sourceRows.stream().collect(
-                java.util.stream.Collectors.toMap(row -> getLong(row, "id"), row -> row));
+                Collectors.toMap(row -> getLong(row, "id"), row -> row));
         Map<Long, Map<String, Object>> inventoryById = inventoryRows.stream().collect(
-                java.util.stream.Collectors.toMap(row -> getLong(row, "id"), row -> row));
+                Collectors.toMap(row -> getLong(row, "id"), row -> row));
         Map<Long, Map<String, Object>> inventoryBySourceId = inventoryRows.stream()
                 .filter(row -> getLong(row, "ref_id") != null).collect(
-                        java.util.stream.Collectors.toMap(row -> getLong(row, "ref_id"), row -> row,
+                        Collectors.toMap(row -> getLong(row, "ref_id"), row -> row,
                                 (first, duplicate) -> {
                                     plan.validationErrors.add("Trùng ref_id=" + getLong(first, "ref_id")
                                             + " trên nhiều inv_transaction");
@@ -1693,6 +1741,17 @@ public class GrPoMigrationService {
             plan.totalBySourceId.put(sourceId, convertedTotal);
 
             Map<String, Object> inventory = inventoryBySourceId.get(sourceId);
+            try {
+                if (Boolean.TRUE.equals(item.useManualLot)) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required);
+                }
+                InvTransactionDTO stored = inventory == null ? null : storedExpiryLine(inventory);
+                plan.expiryBySourceId.put(sourceId, prepareReceiptExpiry(context, plan.receiptDate,
+                        source, expiryItem(item), stored, false));
+            } catch (BusinessException failure) {
+                plan.validationErrors.add("Dòng PO " + sourceId + " - HSD: " + failure.getMessage());
+                continue;
+            }
             if (inventory == null) {
                 plan.changedSourceIds.add(sourceId);
                 plan.newSourceIds.add(sourceId);
@@ -1737,9 +1796,9 @@ public class GrPoMigrationService {
             List<Map<String, Object>> inventoryRows, List<Map<String, Object>> sourceRows
     ) {
         Map<Long, Map<String, Object>> inventoryById = inventoryRows.stream().collect(
-                java.util.stream.Collectors.toMap(row -> getLong(row, "id"), row -> row));
+                Collectors.toMap(row -> getLong(row, "id"), row -> row));
         Map<Long, Map<String, Object>> sourceById = sourceRows.stream().collect(
-                java.util.stream.Collectors.toMap(row -> getLong(row, "id"), row -> row));
+                Collectors.toMap(row -> getLong(row, "id"), row -> row));
         Set<Long> requestedSourceIds = new LinkedHashSet<>();
         for (GrAdjustRowRequest requested : requestedItems) {
             if (requested == null) {
@@ -1811,7 +1870,7 @@ public class GrPoMigrationService {
         String code = getString(sourceHeader, "code");
         CoaMeta coa = plan.metadata.coaMap.get(getString(sourceHeader, "trans_code"));
         Map<Long, Map<String, Object>> sourceById = sourceRows.stream().collect(
-                java.util.stream.Collectors.toMap(row -> getLong(row, "id"), row -> row));
+                Collectors.toMap(row -> getLong(row, "id"), row -> row));
 
         if (!plan.deletedInventoryIds.isEmpty()) {
             Map<String, Object> deleteParams = Map.of("companyId", companyId,
@@ -1827,15 +1886,21 @@ public class GrPoMigrationService {
         }
 
         List<MapSqlParameterSource> updates = new ArrayList<>();
-        for (Long sourceId : plan.updatedSourceIds) {
+        // Cả dòng không đổi lượng cũng phải chuyển khỏi snapshot legacy khi về nháp.
+        for (Map.Entry<Long, Long> entry : plan.inventoryIdBySourceId.entrySet()) {
+            Long sourceId = entry.getKey();
             Map<String, Object> source = sourceById.get(sourceId);
+            InvTransactionDTO expiryLine = plan.expiryBySourceId.get(sourceId);
             updates.add(new MapSqlParameterSource()
                     .addValue("companyId", companyId)
-                    .addValue("id", plan.inventoryIdBySourceId.get(sourceId))
+                    .addValue("id", entry.getValue())
                     .addValue("quantity", plan.quantityBySourceId.get(sourceId))
                     .addValue("unitCost", plan.costBySourceId.get(sourceId))
                     .addValue("totalAmount", plan.totalBySourceId.get(sourceId))
                     .addValue("description", appendSyncDescription(getString(source, "description")))
+                    .addValue("manufacturedAt", expiryLine.getManufacturedAt())
+                    .addValue("expiredAt", expiryLine.getExpiredAt())
+                    .addValue("data", toJson(expiryLine.getData()))
                     .addValue("requester", requester));
         }
         safeBatchUpdate("""
@@ -1843,6 +1908,7 @@ public class GrPoMigrationService {
                 SET quantity = :quantity, base_quantity = :quantity,
                     unit_cost = :unitCost, total_amount = :totalAmount,
                     description = :description, lot_id = NULL, status = 1,
+                    manufactured_at = :manufacturedAt, expired_at = :expiredAt, data = :data,
                     update_by = :requester, modified_date = NOW(), version = COALESCE(version, 0) + 1
                 WHERE company_id = :companyId AND id = :id
                 """, updates);
@@ -1863,6 +1929,9 @@ public class GrPoMigrationService {
                     inventoryHeaderId, item.id, item, resolveSourceSiteId(sourceHeader, source), source, code,
                     plan.quantityBySourceId.get(sourceId), plan.costBySourceId.get(sourceId),
                     plan.totalBySourceId.get(sourceId), coa.accountCode, coa.coaId, coa.sobId, null);
+            InvTransactionDTO expiryLine = plan.expiryBySourceId.get(sourceId);
+            inserts.txInserts.getLast().addValue("manufacturedAt", expiryLine.getManufacturedAt())
+                    .addValue("expiredAt", expiryLine.getExpiredAt()).addValue("data", toJson(expiryLine.getData()));
             buildAccountingParameters(inserts.accountingInserts, companyId, requester, context,
                     inventoryId, item, coa.accountCode, coa.coaId, coa.sobId,
                     plan.totalBySourceId.get(sourceId));
@@ -1876,11 +1945,12 @@ public class GrPoMigrationService {
 
         jdbcTemplate.update("""
                 UPDATE scm_inv_service.inv_header
-                SET total_amount = :totalAmount, status = 5,
+                SET total_amount = :totalAmount, status = 5, trans_date = :receiptDate,
                     update_by = :requester, modified_date = NOW()
                 WHERE company_id = :companyId AND id = :headerId
                 """, Map.of("companyId", companyId, "headerId", inventoryHeaderId,
-                "totalAmount", getBigDecimal(sourceHeader, "total_amount"), "requester", requester));
+                "totalAmount", getBigDecimal(sourceHeader, "total_amount"), "requester", requester,
+                "receiptDate", Timestamp.from(plan.receiptDate)));
 
         // Không ghi ref_usage khi phiếu đang nháp; GRCalculationHandler sẽ tạo lại khi phê duyệt.
         // Không cập nhật bất kỳ gr_header/gr_transaction nào tại đây: PO bắt buộc là nguồn đã sửa trước.
@@ -1910,7 +1980,8 @@ public class GrPoMigrationService {
             List<Map<String, Object>> rows = comparison.rows();
             List<Map<String, Object>> extraRows = comparison.extraRows();
 
-            Set<Long> itemIds = rows.stream().map(r -> getLong(r, "source_item_id")).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+            Set<Long> itemIds = rows.stream().map(r -> getLong(r, "source_item_id")).filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
             Map<Long, ItemMeta> items = loadItems(companyId, itemIds);
             Map<ItemExchangeKey, BigDecimal> exchanges = loadExchanges(companyId, itemIds);
             List<Map<String, Object>> differences = new ArrayList<>();
@@ -2241,7 +2312,7 @@ public class GrPoMigrationService {
     }
 
     private long elapsedMillis(long startedAt) {
-        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
     }
 
     private double elapsedSeconds(long startedAt) {
@@ -2582,7 +2653,9 @@ public class GrPoMigrationService {
         }
     }
 
-    /** Tạo lại movement GR nếu migration cũ có inv_transaction/lot_master nhưng thiếu lot_transaction. */
+    /**
+     * Tạo lại movement GR nếu migration cũ có inv_transaction/lot_master nhưng thiếu lot_transaction.
+     */
     private void insertMissingLotTransactions(Long companyId, String requester, Set<Long> transactionIds) {
         if (transactionIds.isEmpty()) {
             return;
@@ -2642,7 +2715,7 @@ public class GrPoMigrationService {
     }
 
     private void validateResyncDoesNotCreateNegativeStock(Long companyId, List<Long> warehouseIds,
-                                                           Set<Long> lotIds) {
+                                                          Set<Long> lotIds) {
         if (!warehouseIds.isEmpty()) {
             Integer invalid = jdbcTemplate.queryForObject("""
                     SELECT COUNT(*) FROM (
@@ -2841,7 +2914,8 @@ public class GrPoMigrationService {
             creator = context.getRequester();
         }
 
-        Date receiverDate = resolveReceiverDate(headerRow, now);
+        // Phiếu mới không được lấy giờ migrate thay cho ngày nguồn của công thức HSD.
+        Date receiverDate = resolveReceiverDate(headerRow, null);
 
         // Maps to aggregate item_site_history by site, item, unit
         Map<String, List<Long>> siteHistTxIds = new LinkedHashMap<>();
@@ -2878,6 +2952,11 @@ public class GrPoMigrationService {
         // 2. Kiểm tra hợp lệ nghiệp vụ trên RAM
         List<String> errors = validateBusinessInMemory(headerRow, grTransactions, meta.itemMap,
                 meta.coaMap, meta.exchangeMap, meta.postableAccountCodes);
+        if (receiverDate == null) {
+            errors.add("Phiếu PO thiếu ngày nhập kho/ngày giao dịch");
+        }
+        Map<Long, InvTransactionDTO> expiryLines = errors.isEmpty()
+                ? prepareSyncExpiryLines(context, headerRow, grTransactions, meta, errors) : Map.of();
         if (!errors.isEmpty()) {
             syncResult.put("status", "error");
             syncResult.put("message", "Validation error: " + errors);
@@ -3039,15 +3118,8 @@ public class GrPoMigrationService {
             meta.lotSeqMap.put(seqKey, nextSeq);
 
             String lotCode = "LOT-" + item.code + "-" + dateStr + "-" + String.format("%05d", nextSeq);
-            Date expiredDate;
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(receiverDate);
-            if (item.shelfLife != null) {
-                cal.add(Calendar.DAY_OF_YEAR, item.shelfLife);
-            } else {
-                cal.add(Calendar.YEAR, 1);
-            }
-            expiredDate = cal.getTime();
+            InvTransactionDTO expiryLine = expiryLines.get(getLong(tx, "id"));
+            Date expiredDate = expiryLine.getExpiredAt() == null ? null : Date.from(expiryLine.getExpiredAt());
 
             // Cập nhật LotMaster
             LotMasterState lot = meta.lotStateMap.get(lotCode);
@@ -3076,6 +3148,10 @@ public class GrPoMigrationService {
 
             // Ghi nhận tham số dòng giao dịch
             buildTransactionParameters(batchParams.txInserts, invTxId, companyId, creator, context, invHeaderId, itemId, item, siteId, tx, grCode, convertedQty, convertedCost, txTotalAmount, creditAccountId, coaId, sobId, lotIdToUse);
+            batchParams.txInserts.getLast()
+                    .addValue("manufacturedAt", expiryLine.getManufacturedAt())
+                    .addValue("expiredAt", expiryLine.getExpiredAt())
+                    .addValue("data", toJson(expiryLine.getData()));
 
             // Ghi nhận lịch sử kho
             buildWarehouseHistoryParameters(batchParams.warehouseHistoryInserts, companyId, creator,
@@ -3094,6 +3170,7 @@ public class GrPoMigrationService {
             // Ghi nhận Lot Master
             if (lot.isNew) {
                 buildLotMasterParameters(batchParams.lotMasterInserts, lotIdToUse, companyId, creator, context, lotCode, transCode, headerRow, invHeaderId, invTxId, item, siteId, tx, receiverDate, expiredDate, convertedQty, convertedCost, txTotalAmount);
+                batchParams.lotMasterInserts.getLast().addValue("manufacturedAt", expiryLine.getManufacturedAt());
             }
 
             // Ghi nhận Lot History
@@ -3151,6 +3228,139 @@ public class GrPoMigrationService {
         return "success";
     }
 
+    /** Cùng preflight HSD cho check và sync; không sửa tồn hoặc ghi DB trong vòng kiểm tra. */
+    private Map<Long, InvTransactionDTO> prepareSyncExpiryLines(
+            RequestContext context, Map<String, Object> header, List<Map<String, Object>> sources,
+            SyncMetadata metadata, List<String> errors) {
+        Map<Long, InvTransactionDTO> result = new LinkedHashMap<>();
+        Date receiptDate = resolveReceiverDate(header, null);
+        if (receiptDate == null) {
+            errors.add("Phiếu PO thiếu ngày nhập kho/ngày giao dịch");
+            return result;
+        }
+        // Chỉ replay nguồn đã duyệt do API PO trả về; không dùng cờ này cho chứng từ nguồn nháp.
+        if (metadata.preserveHistoricalExpiry
+                && !Objects.equals(getInteger(header, "status"), ApplicationConstants.STATUS_APPROVED)) {
+            errors.add("Chỉ được giữ NSX/HSD lịch sử khi tái dựng GR nguồn đã phê duyệt");
+            return result;
+        }
+        for (Map<String, Object> source : sources) {
+            if (!Objects.equals(getLong(header, "id"), getLong(source, "header_id"))) {
+                continue;
+            }
+            ItemMeta item = metadata.itemMap.get(getLong(source, "item_id"));
+            try {
+                if (Boolean.TRUE.equals(item.useManualLot)) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.lot_policy_manual_catalog_required);
+                }
+                InvTransactionDTO line = metadata.preserveHistoricalExpiry
+                        ? prepareHistoricalReceiptExpiry(receiptDate.toInstant(), source, expiryItem(item))
+                        : prepareReceiptExpiry(context, receiptDate.toInstant(), source, expiryItem(item));
+                result.put(getLong(source, "id"), line);
+            } catch (BusinessException failure) {
+                errors.add("Transaction row [ID: " + getLong(source, "id") + "] - HSD: " + failure.getMessage());
+            }
+        }
+        return result;
+    }
+
+    /** Nhánh preserveHistoricalExpiry=false dùng policy hiện tại; không tạo marker legacy từ payload. */
+    static InvTransactionDTO prepareReceiptExpiry(RequestContext context, Instant transDate,
+            Map<String, Object> source, ItemDTO item) {
+        return prepareReceiptExpiry(context, transDate, source, item, null, true);
+    }
+
+    /**
+     * Replay mặc định giữ nguyên ngày/snapshot của nguồn PO đã duyệt, kể cả ngày null.
+     * Thiếu snapshot không có nghĩa Item hiện tại không quản lý HSD; không ghi policy giả hoặc ngày mới.
+     */
+    static InvTransactionDTO prepareHistoricalReceiptExpiry(
+            Instant receiptDate, Map<String, Object> source, ItemDTO item) {
+        if (receiptDate == null || item.getId() == null || item.getId() <= 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_snapshot_invalid);
+        }
+        Map<String, Object> data = null;
+        Object raw = source.get("data");
+        try {
+            if (raw instanceof Map<?, ?>) {
+                data = OBJECT_MAPPER.convertValue(raw, new TypeReference<Map<String, Object>>() { });
+            } else if (raw instanceof String json && !json.isBlank()) {
+                data = OBJECT_MAPPER.readValue(json, new TypeReference<Map<String, Object>>() { });
+            } else if (raw != null && !(raw instanceof String)) {
+                throw new IllegalArgumentException("Transaction data must be a JSON object");
+            }
+        } catch (JsonProcessingException | IllegalArgumentException exception) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_snapshot_invalid);
+        }
+        InvTransactionDTO line = InvTransactionDTO.builder().itemId(item.getId()).itemCode(item.getCode())
+                .itemName(item.getName()).manufacturedAt(sourceInstant(source.get("manufactured_at")))
+                .expiredAt(sourceInstant(source.get("expired_at"))).data(data).build();
+        if (data != null && data.containsKey(ReceiptExpiryPolicy.KEY)) {
+            Map<?, ?> snapshot = ReceiptExpiryPolicy.snapshot(line);
+            // Marker cutover của Inventory không phải cấu hình nguồn PO để tiếp nhận qua sync.
+            if (snapshot == null || ReceiptExpiryPolicy.LEGACY_PRESERVED.equals(snapshot.get("kind"))) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_snapshot_invalid);
+            }
+            ReceiptExpiryPolicy.validateStored(line, receiptDate);
+            // Hàng phải hợp lệ tại giao dịch gốc; ngày chạy lại chỉ dùng cho audit, không đổi ngày hàng.
+            ReceiptExpiryPolicy.validateDates(line, receiptDate, receiptDate);
+        }
+        return line;
+    }
+
+    /**
+     * Phiếu mới dùng policy hiện tại; điều chỉnh đã được yêu cầu rõ ràng sẽ refresh
+     * toàn bộ nháp trước rollback/ghi batch. Không tin snapshot từ nguồn PO.
+     */
+    static InvTransactionDTO prepareReceiptExpiry(RequestContext context, Instant transDate,
+            Map<String, Object> source, ItemDTO item, InvTransactionDTO stored, boolean frozen) {
+        if (transDate == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_dates_invalid);
+        }
+        InvTransactionDTO line = InvTransactionDTO.builder().itemId(item.getId()).itemCode(item.getCode())
+                .itemName(item.getName())
+                .manufacturedAt(sourceInstant(source.get("manufactured_at")))
+                .expiredAt(sourceInstant(source.get("expired_at")))
+                .refreshExpiryPolicy(stored != null)
+                .build();
+        if (stored != null && Objects.equals(stored.getItemId(), item.getId())) {
+            if (!source.containsKey("manufactured_at")) line.setManufacturedAt(stored.getManufacturedAt());
+            if (!source.containsKey("expired_at")) line.setExpiredAt(stored.getExpiredAt());
+        }
+        ReceiptExpiryPolicy.capture(line, stored, item, transDate);
+        ReceiptExpiryPolicy.validateDates(line, transDate, context.getRequestTime());
+        if (frozen) ReceiptExpiryPolicy.freeze(line);
+        return line;
+    }
+
+    private static ItemDTO expiryItem(ItemMeta item) {
+        return ItemDTO.builder().id(item.id).code(item.code).name(item.name).expiryManaged(item.expiryManaged)
+                .expiryCalculationMethod(item.expiryCalculationMethod).expiryDays(item.expiryDays)
+                .expiryPolicyVersion(item.expiryPolicyVersion).build();
+    }
+
+    private InvTransactionDTO storedExpiryLine(Map<String, Object> row) {
+        Map<String, Object> data = null;
+        String json = getString(row, "data");
+        if (json != null && !json.isBlank()) {
+            try {
+                data = OBJECT_MAPPER.readValue(json, new TypeReference<Map<String, Object>>() { });
+            } catch (JsonProcessingException exception) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_snapshot_invalid);
+            }
+        }
+        return InvTransactionDTO.builder().itemId(getLong(row, "item_id"))
+                .manufacturedAt(sourceInstant(row.get("manufactured_at")))
+                .expiredAt(sourceInstant(row.get("expired_at"))).data(data).build();
+    }
+
+    private static Instant sourceInstant(Object value) {
+        if (value == null) return null;
+        if (value instanceof Instant instant) return instant;
+        if (value instanceof Date date) return date.toInstant();
+        throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_expiry_dates_invalid);
+    }
+
 
     private void buildTransactionParameters(
             List<MapSqlParameterSource> txInserts, Long invTxId, Long companyId, String creator, RequestContext context,
@@ -3200,6 +3410,9 @@ public class GrPoMigrationService {
                 .addValue("lotId", lotId)
                 .addValue("locationId", locationId)
                 .addValue("locationType", locationType)
+                .addValue("manufacturedAt", null)
+                .addValue("expiredAt", null)
+                .addValue("data", null)
                 .addValue("version", 0L));
     }
 
@@ -3775,8 +3988,8 @@ public class GrPoMigrationService {
         if (paramSource == null) return;
         for (String paramName : paramSource.getValues().keySet()) {
             Object value = paramSource.getValue(paramName);
-            if (value instanceof java.time.Instant instant) {
-                paramSource.addValue(paramName, java.sql.Timestamp.from(instant));
+            if (value instanceof Instant instant) {
+                paramSource.addValue(paramName, Timestamp.from(instant));
             }
         }
     }
@@ -3823,8 +4036,20 @@ public class GrPoMigrationService {
         }
 
         if (!txInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.inv_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, inv_header_id, item_id, pricing_method, standard_cost, site_id, warehouse_id, ref_id, ref_code, ref_header_code, quantity, unit, base_quantity, base_unit, unit_cost, total_amount, debit, credit, coa_id, sob_id, description, lot_id, location_id, location_type, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :invHeaderId, :itemId, :pricingMethod, :standardCost, :siteId, :warehouseId, :refId, :refCode, :refHeaderCode, :quantity, :unit, :baseQuantity, :unitBase, :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description, :lotId, :locationId, :locationType, :version)";
+            String sql = """
+                    INSERT INTO scm_inv_service.inv_transaction
+                        (id, company_id, create_by, update_by, create_date, modified_date, status,
+                         inv_header_id, item_id, pricing_method, standard_cost, site_id, warehouse_id,
+                         ref_id, ref_code, ref_header_code, quantity, unit, base_quantity, base_unit,
+                         unit_cost, total_amount, debit, credit, coa_id, sob_id, description,
+                         lot_id, location_id, location_type, version, manufactured_at, expired_at, data)
+                    VALUES
+                        (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status,
+                         :invHeaderId, :itemId, :pricingMethod, :standardCost, :siteId, :warehouseId,
+                         :refId, :refCode, :refHeaderCode, :quantity, :unit, :baseQuantity, :unitBase,
+                         :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description,
+                         :lotId, :locationId, :locationType, :version, :manufacturedAt, :expiredAt, :data)
+                    """;
             safeBatchUpdate(sql, txInserts);
         }
 
@@ -3863,8 +4088,20 @@ public class GrPoMigrationService {
         }
 
         if (!lotMasterInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.lot_master (id, company_id, create_by, update_by, create_date, modified_date, status, code, trans_code, trans_type, type, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id, location_id, location_type, receiver_date, expired_date, quantity, available, index, unit, unit_cost, total_amount, description, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :code, :transCode, :transType, :type, :invHeaderId, :invTransactionId, :itemId, :siteId, :warehouseId, :locationId, :locationType, :receiverDate, :expiredDate, :quantity, :available, :index, :unit, :unitCost, :totalAmount, :description, :version)";
+            String sql = """
+                    INSERT INTO scm_inv_service.lot_master
+                        (id, company_id, create_by, update_by, create_date, modified_date, status,
+                         code, trans_code, trans_type, type, inv_header_id, inv_transaction_id,
+                         item_id, site_id, warehouse_id, location_id, location_type, receiver_date,
+                         manufactured_at, expired_date, quantity, available, index, unit, unit_cost,
+                         total_amount, description, version)
+                    VALUES
+                        (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status,
+                         :code, :transCode, :transType, :type, :invHeaderId, :invTransactionId,
+                         :itemId, :siteId, :warehouseId, :locationId, :locationType, :receiverDate,
+                         :manufacturedAt, :expiredDate, :quantity, :available, :index, :unit, :unitCost,
+                         :totalAmount, :description, :version)
+                    """;
             safeBatchUpdate(sql, lotMasterInserts);
         }
 
@@ -3973,10 +4210,19 @@ public class GrPoMigrationService {
 
     private Map<Long, ItemMeta> loadItems(Long companyId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Collections.emptyMap();
-        String sql = "SELECT i.id, i.code, i.name, i.unit, i.pricing_method, i.standard_cost, c.account_id, i.shelf_life " +
-                "FROM scm_inv_service.item i " +
-                "LEFT JOIN scm_inv_service.category c ON c.id = i.goods_group_id AND c.type = 'goods-group' " +
-                "WHERE i.company_id = :companyId AND i.id IN (:itemIds)";
+        String sql = """
+                SELECT i.id, i.code, i.name, i.unit, i.pricing_method, i.standard_cost,
+                       c.account_id,
+                       i.expiry_managed,
+                       i.expiry_calculation_method,
+                       i.expiry_days,
+                       i.expiry_policy_version,
+                       i.use_manual_lot
+                FROM scm_inv_service.item i
+                LEFT JOIN scm_inv_service.category c
+                  ON c.company_id = i.company_id AND c.id = i.goods_group_id AND c.type = 'goods-group'
+                WHERE i.company_id = :companyId AND i.id IN (:itemIds)
+                """;
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
         params.put("itemIds", itemIds);
@@ -3994,7 +4240,11 @@ public class GrPoMigrationService {
             resolveValuationUnitCost(item, BigDecimal.ZERO);
 
             item.accountId = getString(row, "account_id");
-            item.shelfLife = row.get("shelf_life") != null ? ((Number) row.get("shelf_life")).intValue() : null;
+            item.expiryManaged = (Boolean) row.get("expiry_managed");
+            item.expiryCalculationMethod = getString(row, "expiry_calculation_method");
+            item.expiryDays = row.get("expiry_days") == null ? null : ((Number) row.get("expiry_days")).intValue();
+            item.expiryPolicyVersion = getLong(row, "expiry_policy_version");
+            item.useManualLot = (Boolean) row.get("use_manual_lot");
             map.put(item.id, item);
         }
         return map;
@@ -4305,7 +4555,9 @@ public class GrPoMigrationService {
         return null;
     }
 
-    /** Chon unit_cost neu khop tong tien; neu khong khop moi thu final_unit_cost. */
+    /**
+     * Chon unit_cost neu khop tong tien; neu khong khop moi thu final_unit_cost.
+     */
     private BigDecimal resolveGrUnitCost(Map<String, Object> transaction) {
         return resolveMatchingGrUnitCost(
                 transaction,
@@ -4345,7 +4597,9 @@ public class GrPoMigrationService {
                 && unitCost.multiply(quantity).compareTo(totalAmount) == 0;
     }
 
-    /** Tong tien doi chieu luon lay tu gr_transaction.total_amount. */
+    /**
+     * Tong tien doi chieu luon lay tu gr_transaction.total_amount.
+     */
     private BigDecimal resolveGrTotalAmount(Map<String, Object> transaction) {
         return getBigDecimal(transaction, "total_amount");
     }
@@ -4625,9 +4879,8 @@ public class GrPoMigrationService {
         if (obj == null) return null;
         try {
             return OBJECT_MAPPER.writeValueAsString(obj);
-        } catch (Exception e) {
-            log.warn("Failed to serialize to JSON: {}", e.getMessage());
-            return null;
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Không thể lưu JSON snapshot migrate GR-PO", exception);
         }
     }
 

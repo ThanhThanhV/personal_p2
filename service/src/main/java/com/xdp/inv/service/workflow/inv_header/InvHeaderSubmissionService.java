@@ -10,6 +10,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.GrPoRefService;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.service.ReceiptExpiryService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.support.SupportService;
@@ -69,6 +70,7 @@ public class InvHeaderSubmissionService {
     private final SerialFacade serialFacade;
     private final WmsTransferRequestExecutionService transferRequestExecutionService;
     private final GrPoRefService grPoRefs;
+    private final ReceiptExpiryService receiptExpiryService;
     private final WorkflowService workflowService;
     private final ObjectProvider<ItemWarehouseAllocationService> allocationService;
     private final ObjectProvider<WmsGiExecutionPolicyService> wmsGiExecutionPolicyService;
@@ -94,6 +96,8 @@ public class InvHeaderSubmissionService {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
 
+        // Chốt HSD trước snapshot WMS, các tác động nghiệp vụ và lần ghi Header cuối.
+        receiptExpiryService.validateDraft(context, invHeader, false, true);
         snapshots.freeze(context, invHeader);
 
         // Chặn kỳ đã khóa trước khi thay đổi claim, serial hoặc gọi workflow ngoài.

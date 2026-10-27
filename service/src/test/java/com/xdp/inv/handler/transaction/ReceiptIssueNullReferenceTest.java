@@ -4,6 +4,7 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.gr.BaseGRTransactionBusiness;
 import com.xdp.inv.handler.transaction.gi.BaseGITransactionBusiness;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.lib.dto.RequestContext;
@@ -28,7 +29,7 @@ class ReceiptIssueNullReferenceTest {
         var refs = new RefTransactionResponse();
         refs.setInvTransactionDTOMap(new ConcurrentHashMap<>());
         refs.setItemDTOMap(Map.of("ITEM", ItemDTO.builder().id(11L).code("ITEM").unit("KG").stock(true)
-                .pricingMethod("FIFO").build()));
+                .pricingMethod("FIFO").expiryManaged(false).expiryPolicyVersion(1L).build()));
         refs.setSiteDTOMap(Map.of("SITE", SiteDTO.builder().id(21L).code("SITE").isLocation(false).build()));
         refs.setWarehouseDTOMap(Map.of("WH", WarehouseDTO.builder().id(31L).code("WH")
                 .siteId(21L).siteCode("SITE").build()));
@@ -73,7 +74,7 @@ class ReceiptIssueNullReferenceTest {
     private AbstractBusinessHandler<InvTransactionDTO> business(String direction, InvAccountingService accounting, boolean insufficient) {
         var packaging = mock(PackagingResolverService.class);
         var resolver = new EntityReferenceResolver(null, null, null, null);
-        var lotPolicy = mock(LotAssignmentPolicyService.class);
+        LotAssignmentPolicyService lotPolicy = new LotAssignmentPolicyService(mock(ManualLotReceiptCustomRepo.class));
         var lots = mock(LotService.class);
         when(lots.processUpdateLot(any(), anyBoolean(), anyMap(), any(InvTransactionDTO.class),
                 anyString(), any(), any(InvHeader.class), any())).thenReturn(insufficient ? BigDecimal.ONE : BigDecimal.ZERO);

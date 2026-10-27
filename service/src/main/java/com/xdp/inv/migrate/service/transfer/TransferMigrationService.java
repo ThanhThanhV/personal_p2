@@ -10,8 +10,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -433,6 +435,14 @@ public class TransferMigrationService {
             throw new IllegalStateException("Không tìm thấy lot nguồn (kể cả status=0): " + missing);
         }
         validatePendingSourceAvailability(companyId, params, pairs, lots);
+        Set<String> targetCodes = new LinkedHashSet<>();
+        for (Map<String, Object> pair : pairs) {
+            String code = migrationTargetLotCode(requiredLong(pair, "header_id"), requiredLong(pair, "target_row_id"));
+            if (!targetCodes.add(code)) {
+                throw new IllegalStateException("Trùng mã lô đích trong batch điều chuyển: " + code);
+            }
+        }
+        ensureTargetLotCodesAvailable(companyId, targetCodes);
 
         Map<String, WarehouseSyncState> warehouses = loadWarehouseStates(companyId, pairs);
         Map<String, SiteSyncState> sites = loadSiteStates(companyId, pairs, companyPricing);
@@ -449,6 +459,19 @@ public class TransferMigrationService {
             BigDecimal quantity = positiveDecimal(pair, "source_quantity", transactionId);
             LotSyncState sourceLot = lots.get(requiredLong(pair, "source_lot_id"));
             validateSourceLot(pair, sourceLot, quantity);
+            Map<String, Object> transferHeader = headerById.get(headerId);
+            Instant movementTime = sourceInstant(movementDate(transferHeader));
+            if (movementTime == null) {
+                throw new IllegalStateException("Phiếu điều chuyển thiếu ngày giao dịch gốc: " + headerId);
+            }
+            // Phiếu đã duyệt được replay tại thời gian gốc; phiếu đang chờ còn kiểm tra giờ thực hiện.
+            Instant validationTime = Objects.equals(intNumber(transferHeader.get("status")),
+                    ApplicationConstants.STATUS_APPROVED) ? movementTime : auditTime;
+            Instant expiry = sourceInstant(sourceLot.expiredDate);
+            if (!ExpiryDates.usable(expiry, validationTime) || !ExpiryDates.usable(expiry, movementTime)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.lot_master_expiry_expired, sourceLot.code);
+            }
 
             BigDecimal sourceCost = nvl(sourceLot.unitCost);
             BigDecimal movementAmount = quantity.multiply(sourceCost);
@@ -466,7 +489,6 @@ public class TransferMigrationService {
 
             Long targetLotId = SnowflakeId.getInstance().nextId();
             String targetLotCode = migrationTargetLotCode(headerId, targetRowId);
-            ensureTargetLotCodeAvailable(companyId, targetLotCode);
             LotSyncState targetLot = LotSyncState.targetFrom(
                     targetLotId, targetLotCode, sourceLot, pair, headerId,
                     transactionId, quantity, movementAmount);
@@ -544,7 +566,7 @@ public class TransferMigrationService {
                 SELECT id, code, status, trans_code, trans_type, type,
                        inv_header_id, inv_transaction_id, index, item_id, site_id,
                        warehouse_id, location_id, location_type, receiver_date,
-                       expired_date, quantity, available, unit, unit_cost,
+                       manufactured_at, expired_date, quantity, available, unit, unit_cost,
                        total_amount, description
                 FROM scm_inv_service.lot_master
                 WHERE company_id=:companyId AND id IN (:ids)
@@ -1082,14 +1104,14 @@ public class TransferMigrationService {
                     (id, company_id, create_by, update_by, create_date, modified_date,
                      status, version, code, trans_code, trans_type, type,
                      inv_header_id, inv_transaction_id, index, item_id, site_id,
-                     warehouse_id, receiver_date, expired_date, location_id,
+                     warehouse_id, receiver_date, manufactured_at, expired_date, location_id,
                      location_type, quantity, available, unit, unit_cost,
                      total_amount, description)
                 VALUES
                     (:id,:companyId,:requester,:requester,:auditTime,:auditTime,
                      :status,0,:code,:transCode,:transType,:type,
                      :invHeaderId,:invTransactionId,:lotIndex,:itemId,:siteId,
-                     :warehouseId,:receiverDate,:expiredDate,:locationId,
+                     :warehouseId,:receiverDate,:manufacturedAt,:expiredDate,:locationId,
                      :locationType,:quantity,:available,:unit,:unitCost,
                      :totalAmount,:description)
                 """, plan.lotStates.stream().filter(state -> state.isNew)
@@ -2418,15 +2440,23 @@ public class TransferMigrationService {
         return "MTR-" + headerId + "-" + targetRowId;
     }
 
-    private void ensureTargetLotCodeAvailable(Long companyId, String code) {
+    private void ensureTargetLotCodesAvailable(Long companyId, Set<String> codes) {
+        if (codes.isEmpty()) return;
         Integer count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM scm_inv_service.lot_master
-                WHERE company_id=:companyId AND code=:code
-                """, Map.of("companyId", companyId, "code", code), Integer.class);
+                WHERE company_id=:companyId AND code IN (:codes)
+                """, Map.of("companyId", companyId, "codes", codes), Integer.class);
         if (count != null && count > 0) {
-            throw new IllegalStateException("Mã lot đích migration đã tồn tại: " + code
+            throw new IllegalStateException("Mã lot đích migration đã tồn tại trong batch: " + codes
                     + ". Phiếu có thể đã sync dở hoặc dữ liệu chưa rollback sạch.");
         }
+    }
+
+    private static Instant sourceInstant(Object value) {
+        if (value instanceof Instant instant) return instant;
+        if (value instanceof Date date) return date.toInstant();
+        if (value == null) return null;
+        throw new IllegalStateException("Ngày lô/giao dịch không có kiểu timestamp hợp lệ");
     }
 
     private Object movementDate(Map<String, Object> header) {
@@ -2488,6 +2518,8 @@ public class TransferMigrationService {
         private Long siteId;
         private Long warehouseId;
         private Object receiverDate;
+        private Object manufacturedAt;
+
         private Object expiredDate;
         private Long locationId;
         private String locationType;
@@ -2515,6 +2547,7 @@ public class TransferMigrationService {
             state.siteId = number(row.get("site_id"));
             state.warehouseId = number(row.get("warehouse_id"));
             state.receiverDate = row.get("receiver_date");
+            state.manufacturedAt = row.get("manufactured_at");
             state.expiredDate = row.get("expired_date");
             state.locationId = number(row.get("location_id"));
             state.locationType = text(row.get("location_type"));
@@ -2545,6 +2578,8 @@ public class TransferMigrationService {
             state.siteId = number(pair.get("target_site_id"));
             state.warehouseId = number(pair.get("target_warehouse_id"));
             state.receiverDate = source.receiverDate;
+            // Điều chuyển giữ ngày của lô nguồn, kể cả null; không áp lại cấu hình Item.
+            state.manufacturedAt = source.manufacturedAt;
             state.expiredDate = source.expiredDate;
             state.locationId = number(pair.get("target_location_id"));
             state.locationType = text(pair.get("target_location_type"));
@@ -2586,6 +2621,7 @@ public class TransferMigrationService {
                     .addValue("lotIndex", index).addValue("itemId", itemId)
                     .addValue("siteId", siteId).addValue("warehouseId", warehouseId)
                     .addValue("receiverDate", receiverDate).addValue("expiredDate", expiredDate)
+                    .addValue("manufacturedAt", manufacturedAt)
                     .addValue("locationId", locationId).addValue("locationType", locationType)
                     .addValue("quantity", quantity).addValue("available", available)
                     .addValue("unit", unit).addValue("unitCost", unitCost)

@@ -102,6 +102,9 @@ public abstract class AbstractCalculationHandler {
     protected LotBindingCustomRepo lotBindingCustomRepo;
 
     @Autowired
+    protected ManualLotReceiptCustomRepo manualLotReceiptCustomRepo;
+
+    @Autowired
     protected LotHistoryCustomRepo lotHistoryCustomRepo;
 
     @Autowired
@@ -333,6 +336,17 @@ public abstract class AbstractCalculationHandler {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.inv_header_validate_transaction_required
                 );
+            }
+
+            // Auto GR-PO tạo danh mục cùng transaction; không insert trong vòng tính.
+            if (rs.getReceiptCatalogInserts() != null && !rs.getReceiptCatalogInserts().isEmpty()) {
+                manualLotReceiptCustomRepo.processInsertCatalogs(connection, context, rs.getReceiptCatalogInserts());
+            }
+
+            // Fill ngày catalog trước khi tạo binding; mọi write dùng cùng connection
+            // và chỉ chạy sau khi toàn bộ bước tính toán/validation đã hoàn tất.
+            if (rs.getReceiptCatalogUpdates() != null && !rs.getReceiptCatalogUpdates().isEmpty()) {
+                manualLotReceiptCustomRepo.processUpdateReceiptDates(connection, context, rs.getReceiptCatalogUpdates());
             }
 
             // Ghi binding trước LotMaster trên chính connection của transaction duyệt.

@@ -36,6 +36,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class InvHeaderSubmissionItemStatusTest {
     @Mock
+    ReceiptExpiryService receiptExpiryService;
+    @Mock
     InvHeaderWriter headerWriter;
     @Mock
     InvTransactionRepo invTransactionRepo;

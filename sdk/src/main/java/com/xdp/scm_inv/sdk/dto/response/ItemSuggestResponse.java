@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
 import com.xdp.lib.models.CouchDbEntity;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -10,6 +11,20 @@ import java.util.List;
 public interface ItemSuggestResponse extends CouchDbEntity {
 
     Long getId();
+
+    @Schema(description = "Item có yêu cầu HSD trên dòng nhập kho hay không", defaultValue = "false")
+    Boolean getExpiryManaged();
+
+    @Schema(description = "Phương thức HSD hiện tại của Item; null khi tắt quản lý", allowableValues = {
+            ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
+            ExpiryCalculationMethod.MANUAL}, nullable = true)
+    String getExpiryCalculationMethod();
+
+    @Schema(description = "Số ngày HSD của công thức; độc lập với shelfLife", minimum = "1", nullable = true)
+    Integer getExpiryDays();
+
+    @Schema(description = "Phiên bản cấu hình HSD hiện tại; backend dùng phát hiện nháp đã cũ", accessMode = Schema.AccessMode.READ_ONLY, example = "3")
+    Long getExpiryPolicyVersion();
 
     String getPricingMethod();
 

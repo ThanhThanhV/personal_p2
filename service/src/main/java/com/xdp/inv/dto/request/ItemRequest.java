@@ -1,8 +1,13 @@
 package com.xdp.inv.dto.request;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.xdp.inv.config.json.deserializer.ExpiryCalculationMethodDeserializer;
+import com.xdp.inv.config.json.deserializer.StrictBooleanDeserializer;
+import com.xdp.inv.config.json.deserializer.StrictIntegerDeserializer;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -96,7 +101,26 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Sku")
     String sku;
 
-    @Schema(description = "Hạn sử dụng (số ngày)")
+    @Schema(description = "Quản lý HSD; chỉ nhận JSON boolean true/false, không nhận 0/1 hoặc chuỗi. "
+            + "Mặc định tắt khi tạo mới. Bỏ cả bộ expiryManaged/method/days khi cập nhật để "
+            + "giữ cấu hình hiện tại.", type = "boolean", defaultValue = "false", example = "true")
+    @JsonDeserialize(using = StrictBooleanDeserializer.class)
+    Boolean expiryManaged;
+
+    @Schema(description = "Bắt buộc khi bật quản lý HSD: MANUFACTURE_DATE theo NSX; TRANSACTION_DATE theo ngày giao "
+            + "dịch của phiếu; MANUAL nhập trực tiếp HSD. Gửi mã chuỗi, không nhận số thứ tự 0/1/2.",
+            example = ExpiryCalculationMethod.TRANSACTION_DATE, allowableValues = {
+                    ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
+                    ExpiryCalculationMethod.MANUAL}, nullable = true)
+    @JsonDeserialize(using = ExpiryCalculationMethodDeserializer.class)
+    String expiryCalculationMethod;
+
+    @Schema(description = "Số ngày HSD nguyên dương, bắt buộc với hai công thức. MANUAL hoặc tắt quản lý chuẩn hóa về "
+            + "null.", minimum = "1", type = "integer", example = "30", nullable = true)
+    @JsonDeserialize(using = StrictIntegerDeserializer.class)
+    Integer expiryDays;
+
+    @Schema(description = "Số ngày tồn kho; độc lập với expiryDays")
     Integer shelfLife;
 
     @Schema(description = "Min on hand")

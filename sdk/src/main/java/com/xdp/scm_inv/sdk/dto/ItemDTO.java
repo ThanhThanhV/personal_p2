@@ -1,12 +1,13 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -65,6 +66,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     // Nhom hang hoa
     @Schema(description = "ID goods nhóm")
     Long goodsGroupId;
+
     @Schema(description = "Goods nhóm mã")
     String goodsGroupCode;
 
@@ -82,9 +84,24 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
     @Builder.Default
     @Schema(description = "Có bắt buộc chọn mã lô từ danh mục khi nhập kho hay không. "
-            + "false: hệ thống tự sinh lô như hiện tại; true: người dùng chọn lô thủ công.",
-            defaultValue = "false")
+            + "false: hệ thống tự sinh lô như hiện tại; true: người dùng chọn lô thủ công.", defaultValue = "false")
     Boolean useManualLot = false;
+
+    @Schema(description = "Quản lý hạn sử dụng; dữ liệu hiệu lực bắt buộc có giá trị sau cutover",
+            defaultValue = "false", nullable = false)
+    Boolean expiryManaged;
+
+    @Schema(description = "Phương thức HSD: theo NSX, ngày giao dịch hoặc nhập trực tiếp", allowableValues = {
+            ExpiryCalculationMethod.MANUFACTURE_DATE, ExpiryCalculationMethod.TRANSACTION_DATE,
+            ExpiryCalculationMethod.MANUAL}, nullable = true)
+    String expiryCalculationMethod;
+
+    @Schema(description = "Số ngày HSD nguyên dương; không dùng cho phương thức MANUAL")
+    Integer expiryDays;
+
+    @Schema(description = "Phiên bản cấu hình HSD do backend quản lý; dữ liệu cũ null được hiểu là 1 và chuẩn hóa khi cập nhật",
+            accessMode = Schema.AccessMode.READ_ONLY, minimum = "1", nullable = true, example = "3")
+    Long expiryPolicyVersion;
 
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
     @Schema(description = "Giá tiêu chuẩn")
@@ -109,7 +126,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     Boolean stock;
 
     // So ngay hang ton kho
-    @Schema(description = "Hạn sử dụng (số ngày)")
+    @Schema(description = "Số ngày tồn kho; độc lập với expiryDays")
     Integer shelfLife;
 
     // Muc ton kho nho nhat
@@ -205,6 +222,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                 .useManualLot(Boolean.TRUE.equals(response.getUseManualLot()))
                 .serialRequired(Boolean.TRUE.equals(response.getSerialRequired()))
                 .serialSupplierRequired(Boolean.TRUE.equals(response.getSerialSupplierRequired()))
+                .expiryManaged(response.getExpiryManaged())
+                .expiryCalculationMethod(response.getExpiryCalculationMethod())
+                .expiryDays(response.getExpiryDays()).expiryPolicyVersion(response.getExpiryPolicyVersion())
                 .stockUnits(stockUnits)
                 .build();
     }
@@ -249,7 +269,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    /** Projection constructor including both independent lot flags. */
+    /**
+     * Projection constructor including both independent lot flags.
+     */
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
                    String pricingMethod, Boolean lotManaged, Boolean useManualLot, BigDecimal standardCost,
@@ -266,7 +288,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.useManualLot = Boolean.TRUE.equals(useManualLot);
     }
 
-    /** Projection constructor including lot and serial policies. */
+    /**
+     * Projection constructor including lot and serial policies.
+     */
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
                    String pricingMethod, Boolean lotManaged, Boolean useManualLot,
@@ -333,7 +357,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    /** Extended projection constructor including both independent lot flags. */
+    /**
+     * Extended projection constructor including both independent lot flags.
+     */
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
                    String pricingMethod, Boolean lotManaged, Boolean useManualLot, BigDecimal standardCost,
@@ -352,7 +378,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.useManualLot = Boolean.TRUE.equals(useManualLot);
     }
 
-    /** Extended projection constructor including lot and serial policies. */
+    /**
+     * Extended projection constructor including lot and serial policies.
+     */
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
                    String pricingMethod, Boolean lotManaged, Boolean useManualLot,
@@ -407,5 +435,51 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Override
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
+    }
+
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot,
+                   Boolean serialRequired, Boolean serialSupplierRequired,
+                   BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
+                   Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status,
+                   Boolean expiryManaged, String expiryCalculationMethod, Integer expiryDays,
+                   Long expiryPolicyVersion) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, lotManaged, useManualLot, serialRequired,
+                serialSupplierRequired, standardCost, leadTime, safetyStock, stock, shelfLife, minOnHand, maxOnHand,
+                accountId, revenueAccount, cogsAccount, vendorId, vendorItemCode, orgId, companyId, createDate,
+                createBy, modifiedDate, updateBy, version, status);
+        this.expiryManaged = expiryManaged;
+        this.expiryCalculationMethod = expiryCalculationMethod;
+        this.expiryDays = expiryDays;
+        this.expiryPolicyVersion = expiryPolicyVersion;
+    }
+
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Boolean lotManaged, Boolean useManualLot,
+                   Boolean serialRequired, Boolean serialSupplierRequired,
+                   BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
+                   Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Double grossWeight, String weightUnit, String size, Double netWeight, String oldMaterialNumber,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status,
+                   Boolean expiryManaged, String expiryCalculationMethod, Integer expiryDays,
+                   Long expiryPolicyVersion) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, lotManaged, useManualLot, serialRequired,
+                serialSupplierRequired, standardCost, leadTime,
+                safetyStock, stock, shelfLife, minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount,
+                grossWeight, weightUnit, size, netWeight, oldMaterialNumber, vendorId, vendorItemCode, orgId, companyId,
+                createDate, createBy, modifiedDate, updateBy, version, status);
+        this.expiryManaged = expiryManaged;
+        this.expiryCalculationMethod = expiryCalculationMethod;
+        this.expiryDays = expiryDays;
+        this.expiryPolicyVersion = expiryPolicyVersion;
     }
 }

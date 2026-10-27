@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.projection.ItemLocationViewProjection;
+import com.xdp.inv.dto.projection.PickingLocationStock;
 import com.xdp.inv.model.ItemLocation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -94,6 +95,20 @@ public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
     Optional<ItemLocation> findByCompanyIdAndSiteIdAndWarehouseIdAndLocationIdAndItemIdAndLotId(
             Long companyId, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId
     );
+
+    /** Đọc số dư mới theo chunk ứng viên Picking; tenant và đủ scope được bind rõ ràng. */
+    @Query("""
+            SELECT new com.xdp.inv.dto.projection.PickingLocationStock(
+                il.siteId, il.warehouseId, il.locationId, il.itemId, il.lotId, il.onHand)
+            FROM ItemLocation il
+            WHERE il.companyId = :companyId
+              AND il.siteId IN :siteIds AND il.warehouseId IN :warehouseIds
+              AND il.locationId IN :locationIds AND il.itemId IN :itemIds AND il.lotId IN :lotIds
+            """)
+    List<PickingLocationStock> findPickingStocks(
+            @Param("companyId") Long companyId, @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds, @Param("locationIds") Set<Long> locationIds,
+            @Param("itemIds") Set<Long> itemIds, @Param("lotIds") Set<Long> lotIds);
 
     Optional<ItemLocation> findByCompanyIdAndSiteIdAndWarehouseIdAndLocationIdAndItemId(
             Long companyId, Long siteId, Long warehouseId, Long locationId, Long itemId

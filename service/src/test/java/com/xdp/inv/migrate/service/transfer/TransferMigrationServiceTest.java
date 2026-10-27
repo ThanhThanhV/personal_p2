@@ -4,10 +4,12 @@ import com.xdp.inv.migrate.service.transfer.TransferMigrationService;
 
 import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
 import com.xdp.inv.migrate.dto.transfer.TransferSyncRequest;
+import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -591,6 +593,7 @@ class TransferMigrationServiceTest {
         row.put("site_id", 10L);
         row.put("warehouse_id", 20L);
         row.put("receiver_date", Date.from(Instant.parse("2026-08-01T00:00:00Z")));
+        row.put("manufactured_at", Date.from(Instant.parse("2026-07-01T00:00:00Z")));
         row.put("expired_date", Date.from(Instant.parse("2027-08-01T00:00:00Z")));
         row.put("location_id", null);
         row.put("location_type", "warehouse");
@@ -601,6 +604,48 @@ class TransferMigrationServiceTest {
         row.put("total_amount", new BigDecimal("1000"));
         row.put("description", "source");
         return row;
+    }
+
+    @Test
+    void pendingTransferRejectsExpiredSourceBeforeBatchWrites() {
+        stubValidSyncDryRun();
+        Map<String, Object> lot = syncLot();
+        lot.put("expired_date", Date.from(Instant.parse("2026-01-01T00:00:00Z")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                && sql.contains("FROM scm_inv_service.lot_master") && sql.contains("FOR UPDATE")), anyMap()))
+                .thenReturn(List.of(lot));
+        assertThatThrownBy(() -> service.sync(RequestContext.of(137L, "tester"),
+                TransferSyncRequest.builder().codes(List.of("TRF-001"))
+                        .key(MigrationKeyPolicy.allowedKeys().iterator().next()).check(false).build()))
+                .isInstanceOf(BusinessException.class);
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+    }
+
+    @Test
+    void transferCopiesNullableDatesAndChecksAllTargetCodesInOneQuery() {
+        stubValidSyncDryRun();
+        when(jdbcTemplate.queryForMap(contains("approved_headers"), anyMap())).thenReturn(Map.of(
+                "approved_headers", 1L, "active_transactions", 1L, "posted_lot_rows", 2L,
+                "lot_history_count", 2L, "warehouse_history_count", 2L, "site_history_count", 2L,
+                "invalid_lot_rows", 0L));
+        when(jdbcTemplate.queryForObject(contains("id IN (:itemSiteIds)"), anyMap(), eq(Integer.class)))
+                .thenReturn(0);
+        when(jdbcTemplate.queryForObject(contains("invalid_accounting"), anyMap(), eq(Integer.class)))
+                .thenReturn(0);
+        Map<String, Object> lot = syncLot();
+        lot.put("expired_date", null);
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                && sql.contains("FROM scm_inv_service.lot_master") && sql.contains("FOR UPDATE")), anyMap()))
+                .thenReturn(List.of(lot));
+        service.sync(RequestContext.of(137L, "tester"),
+                TransferSyncRequest.builder().codes(List.of("TRF-001"))
+                        .key(MigrationKeyPolicy.allowedKeys().iterator().next()).check(false).build());
+        verify(jdbcTemplate).queryForObject(contains("code IN (:codes)"), anyMap(), eq(Integer.class));
+        verify(jdbcTemplate, never()).queryForObject(contains("code=:code"), anyMap(), eq(Integer.class));
+        verify(jdbcTemplate).batchUpdate(contains("INSERT INTO scm_inv_service.lot_master"),
+                argThat((SqlParameterSource[] rows) -> rows.length == 1
+                        && rows[0].getValue("manufacturedAt").equals(lot.get("manufactured_at"))
+                        && rows[0].getValue("expiredDate") == null));
     }
 
     private Map<String, Object> syncWarehouse(

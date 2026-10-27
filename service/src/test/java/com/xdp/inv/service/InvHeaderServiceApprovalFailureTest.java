@@ -124,6 +124,8 @@ class InvHeaderServiceApprovalFailureTest {
     @Mock
     GrPoRefService grPoRefService;
 
+    @Mock
+    ReceiptExpiryService receiptExpiryService;
     @InjectMocks
     InvHeaderService service;
 

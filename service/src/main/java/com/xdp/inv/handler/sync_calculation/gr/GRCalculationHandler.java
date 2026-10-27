@@ -9,6 +9,8 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.ManualLotReceiptResolver;
+import com.xdp.inv.service.ManualLotReceiptResolver.ReceiptBatch;
+import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
@@ -248,8 +250,6 @@ public class GRCalculationHandler
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotMasterDTO> receiptLotMovements = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
-        Map<Long, LotMasterDTO> manualMastersByBinding = new LinkedHashMap<>();
-        Map<Long, ManualLotReceiptResolver.PendingBinding> manualBindingsByCatalog = new LinkedHashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -270,6 +270,13 @@ public class GRCalculationHandler
                 .collect(Collectors.toSet());
         Map<Long, ItemDTO> itemDTOMap = itemService.findMapByIds(context, filterItemIds);
 
+        // Nạp/khóa lô đã chọn trước vòng tính; GR-PO auto tạo catalog riêng từng dòng trong RAM.
+        ReceiptBatch manualReceipts = invTransactions.stream()
+                .filter(Objects::nonNull)
+                .anyMatch(line -> Boolean.TRUE.equals(line.getUseManualLot()))
+                ? manualLotReceiptResolver.prepare(context, header, invTransactions,
+                        line -> generateCode(context, Map.of(GenCodeType.ITEM.getValue(), line.getItemCode())))
+                : ReceiptBatch.empty(context.getCompanyId());
         for (InvTransactionDTO tranDTO : invTransactions) {
             Map<String, Object> unitValidation =
                     validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
@@ -292,6 +299,8 @@ public class GRCalculationHandler
                 return;
             }
             boolean manualLot = Boolean.TRUE.equals(tranDTO.getUseManualLot());
+            ReceiptExpiryPolicy.validateStored(tranDTO, header.getTransDate());
+            ReceiptExpiryPolicy.validateDates(tranDTO, header.getTransDate(), context.getRequestTime());
             String lotCode = manualLot
                     ? null
                     : generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
@@ -361,8 +370,9 @@ public class GRCalculationHandler
             LotMasterDTO persistedLot = lotMasterDTO;
             LotMasterDTO previousLot = null;
             if (manualLot) {
+                // Resolve chỉ tính từ batch; movement/history vẫn tách riêng từng dòng.
                 ManualLotReceiptResolver.ResolvedReceipt resolved = manualLotReceiptResolver.resolve(
-                        context, header, calculationTransaction, lotMasterDTO, manualMastersByBinding, manualBindingsByCatalog);
+                        context, header, calculationTransaction, lotMasterDTO, manualReceipts);
                 persistedLot = resolved.master();
                 previousLot = resolved.previous();
                 lotMasterDTO = resolved.movement();
@@ -401,12 +411,16 @@ public class GRCalculationHandler
             // Gan LotId va LotCode cho Transaction
             tranDTO.setLotId(persistedLot.getId());
             tranDTO.setLotCode(persistedLot.getCode());
+            tranDTO.setManufacturedAt(persistedLot.getManufacturedAt());
+            tranDTO.setExpiredAt(persistedLot.getExpiredDate());
         }
 
         // Mỗi binding MANUAL chỉ ghi một trạng thái cuối của LotMaster, kể cả khi
         // trong cùng phiếu có nhiều dòng cùng mã lô.
-        processLotMasters.addAll(manualMastersByBinding.values());
-        result.setLotBindings(new ArrayList<>(manualBindingsByCatalog.values()));
+        processLotMasters.addAll(manualReceipts.masters());
+        result.setLotBindings(manualReceipts.bindings());
+        result.setReceiptCatalogInserts(manualReceipts.catalogInserts());
+        result.setReceiptCatalogUpdates(manualReceipts.catalogUpdates());
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService

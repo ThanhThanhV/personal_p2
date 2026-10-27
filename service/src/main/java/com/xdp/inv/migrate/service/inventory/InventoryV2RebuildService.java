@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
+/** Dựng và đối soát tồn trong sáu bảng *_migrate; các bảng không hậu tố là nguồn chuẩn. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -33,13 +34,13 @@ public class InventoryV2RebuildService {
             "quantity_po", "quantity_pp");
     private static final List<String> COST_COLUMNS = List.of(
             "unit_cost", "last_cost", "average_cost", "standard_cost");
-    private static final Map<String, String> V2_SOURCE_TABLES = Map.of(
-            "item_site_v2", "item_site",
-            "item_site_history_v2", "item_site_history",
-            "item_warehouse_v2", "item_warehouse",
-            "item_warehouse_history_v2", "item_warehouse_history",
-            "lot_master_v2", "lot_master",
-            "lot_history_v2", "lot_history");
+    private static final Map<String, String> MIGRATE_SOURCE_TABLES = Map.of(
+            "item_site_migrate", "item_site",
+            "item_site_history_migrate", "item_site_history",
+            "item_warehouse_migrate", "item_warehouse",
+            "item_warehouse_history_migrate", "item_warehouse_history",
+            "lot_master_migrate", "lot_master",
+            "lot_history_migrate", "lot_history");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final AtomicLong lastHistoryModifiedMillis = new AtomicLong();
@@ -68,9 +69,9 @@ public class InventoryV2RebuildService {
     public void ensureTable(String table) {
         String normalized = table == null ? "" : table.trim().toLowerCase(Locale.ROOT)
                 .replace("scm_inv_service.", "");
-        String source = V2_SOURCE_TABLES.get(normalized);
+        String source = MIGRATE_SOURCE_TABLES.get(normalized);
         if (source == null) {
-            throw new IllegalArgumentException("Unsupported V2 table: " + table);
+            throw new IllegalArgumentException("Unsupported migrate table: " + table);
         }
         jdbcTemplate.update("CREATE TABLE IF NOT EXISTS scm_inv_service." + normalized
                 + " (LIKE scm_inv_service." + source + " INCLUDING ALL)", Collections.emptyMap());
@@ -95,45 +96,45 @@ public class InventoryV2RebuildService {
         long started = System.nanoTime();
         if (pairs.contains(ITEM_SITE)) {
             long pairStarted = System.nanoTime();
-            assertTables("item_site_v2", "item_site_history_v2");
+            assertTables("item_site_migrate", "item_site_history_migrate");
             if (shouldRebuild(request)
-                    || targetHistoryIsEmpty(companyId, request, "item_site_history_v2")) {
+                    || targetHistoryIsEmpty(companyId, request, "item_site_history_migrate")) {
                 result.put("itemSite", rebuildItemSitePair(companyId, requester, request));
             } else {
                 result.put("itemSite", Map.of("reusedExistingV2", true));
             }
-            validateCommands("item_site_history_v2", companyId);
-            validateTransferConservation("item_site_history_v2", companyId);
-            log.info("WAC V2 rebuild pair ITEM_SITE completed companyId={} elapsedMs={}",
+            validateCommands("item_site_history_migrate", companyId);
+            validateTransferConservation("item_site_history_migrate", companyId);
+            log.info("WAC migrate rebuild pair ITEM_SITE completed companyId={} elapsedMs={}",
                     companyId, (System.nanoTime() - pairStarted) / 1_000_000L);
         }
         if (pairs.contains(ITEM_WAREHOUSE)) {
             long pairStarted = System.nanoTime();
-            assertTables("item_warehouse_v2", "item_warehouse_history_v2");
+            assertTables("item_warehouse_migrate", "item_warehouse_history_migrate");
             if (shouldRebuild(request)
-                    || targetHistoryIsEmpty(companyId, request, "item_warehouse_history_v2")) {
+                    || targetHistoryIsEmpty(companyId, request, "item_warehouse_history_migrate")) {
                 result.put("itemWarehouse", rebuildPair(companyId, requester, request,
-                        "item_warehouse", "item_warehouse_v2",
-                        "item_warehouse_history", "item_warehouse_history_v2", "item_warehouse_id"));
+                        "item_warehouse", "item_warehouse_migrate",
+                        "item_warehouse_history", "item_warehouse_history_migrate", "item_warehouse_id"));
             } else {
                 result.put("itemWarehouse", Map.of("reusedExistingV2", true));
             }
             replayWarehouse(companyId, requester, request);
-            log.info("WAC V2 rebuild pair ITEM_WAREHOUSE completed companyId={} elapsedMs={}",
+            log.info("WAC migrate rebuild pair ITEM_WAREHOUSE completed companyId={} elapsedMs={}",
                     companyId, (System.nanoTime() - pairStarted) / 1_000_000L);
         }
         if (pairs.contains(LOT)) {
             long pairStarted = System.nanoTime();
-            assertTables("lot_master_v2", "lot_history_v2");
+            assertTables("lot_master_migrate", "lot_history_migrate");
             if (shouldRebuild(request)
-                    || targetHistoryIsEmpty(companyId, request, "lot_history_v2")) {
+                    || targetHistoryIsEmpty(companyId, request, "lot_history_migrate")) {
                 result.put("lot", rebuildPair(companyId, requester, request,
-                        "lot_master", "lot_master_v2", "lot_history", "lot_history_v2", "lot_id"));
+                        "lot_master", "lot_master_migrate", "lot_history", "lot_history_migrate", "lot_id"));
             } else {
                 result.put("lot", Map.of("reusedExistingV2", true));
             }
             replayLots(companyId, requester, request);
-            log.info("WAC V2 rebuild pair LOT completed companyId={} elapsedMs={}",
+            log.info("WAC migrate rebuild pair LOT completed companyId={} elapsedMs={}",
                     companyId, (System.nanoTime() - pairStarted) / 1_000_000L);
         }
         result.put("elapsedMs", (System.nanoTime() - started) / 1_000_000L);
@@ -143,8 +144,8 @@ public class InventoryV2RebuildService {
     private Map<String, Object> rebuildItemSitePair(Long companyId, String requester,
                                                      WacRecalculateRequest request) {
         if (!isCompanyPricing(companyId)) {
-            return rebuildPair(companyId, requester, request, "item_site", "item_site_v2",
-                    "item_site_history", "item_site_history_v2", "item_site_id");
+            return rebuildPair(companyId, requester, request, "item_site", "item_site_migrate",
+                    "item_site_history", "item_site_history_migrate", "item_site_id");
         }
         List<ItemSiteTarget> originalTargets = request.getTargets();
         List<Long> originalSiteIds = request.getSiteIds();
@@ -159,8 +160,8 @@ public class InventoryV2RebuildService {
         request.setSiteIds(Collections.emptyList());
         request.setItemIds(new ArrayList<>(itemIds));
         try {
-            return rebuildPair(companyId, requester, request, "item_site", "item_site_v2",
-                    "item_site_history", "item_site_history_v2", "item_site_id");
+            return rebuildPair(companyId, requester, request, "item_site", "item_site_migrate",
+                    "item_site_history", "item_site_history_migrate", "item_site_id");
         } finally {
             request.setTargets(originalTargets);
             request.setSiteIds(originalSiteIds);
@@ -190,20 +191,20 @@ public class InventoryV2RebuildService {
         String checkTimeline = timelineExpression(
                 Boolean.TRUE.equals(request.getRebuildFromHeader()), "h", "ih");
         if (pairs.contains(ITEM_WAREHOUSE)) {
-            assertTables("item_warehouse_v2", "item_warehouse_history_v2");
+            assertTables("item_warehouse_migrate", "item_warehouse_history_migrate");
             Integer negative = countNegativeMovements("item_warehouse_history", "item_warehouse_id",
                     companyId, request);
             Integer mismatch = jdbcTemplate.queryForObject("""
                     WITH latest AS (
                       SELECT DISTINCT ON (h.item_warehouse_id) h.item_warehouse_id,h.on_hand,h.available
-                      FROM scm_inv_service.item_warehouse_history_v2 h
+                      FROM scm_inv_service.item_warehouse_history_migrate h
                       LEFT JOIN scm_inv_service.inv_header ih
                         ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                       WHERE h.company_id=:companyId AND h.status=1
                         AND (h.inv_header_id IS NULL OR ih.status=1)
                       ORDER BY h.item_warehouse_id,%s DESC,
                                CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
-                    SELECT COUNT(*) FROM scm_inv_service.item_warehouse_v2 w JOIN latest l ON l.item_warehouse_id=w.id
+                    SELECT COUNT(*) FROM scm_inv_service.item_warehouse_migrate w JOIN latest l ON l.item_warehouse_id=w.id
                     WHERE w.company_id=:companyId AND
                       (ABS(COALESCE(w.on_hand,0)-COALESCE(l.on_hand,0))>:tolerance OR
                        ABS(COALESCE(w.available,0)-COALESCE(l.available,0))>:tolerance)
@@ -215,7 +216,7 @@ public class InventoryV2RebuildService {
                       AND (COALESCE(on_hand,0)<0 OR COALESCE(available,0)<0)
                     """, params, Integer.class));
             result.put("itemWarehouseV2StoredNegativeRows", jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_v2
+                    SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_migrate
                     WHERE company_id=:companyId AND status=1
                       AND (COALESCE(on_hand,0)<0 OR COALESCE(available,0)<0)
                     """, params, Integer.class));
@@ -239,7 +240,7 @@ public class InventoryV2RebuildService {
                     WITH latest AS (
                       SELECT DISTINCT ON (h.item_warehouse_id) h.id history_id,h.item_warehouse_id,
                              h.inv_header_id,h.inv_transaction_id,h.on_hand,h.available,h.trans_date,h.create_date
-                      FROM scm_inv_service.item_warehouse_history_v2 h
+                      FROM scm_inv_service.item_warehouse_history_migrate h
                       LEFT JOIN scm_inv_service.inv_header ih
                         ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                       WHERE h.company_id=:companyId AND h.status=1
@@ -251,7 +252,7 @@ public class InventoryV2RebuildService {
                            w.on_hand master_on_hand,l.on_hand history_on_hand,
                            w.available master_available,l.available history_available,
                            COALESCE(l.trans_date,l.create_date) movement_date
-                    FROM scm_inv_service.item_warehouse_v2 w JOIN latest l ON l.item_warehouse_id=w.id
+                    FROM scm_inv_service.item_warehouse_migrate w JOIN latest l ON l.item_warehouse_id=w.id
                     WHERE w.company_id=:companyId AND
                       (ABS(COALESCE(w.on_hand,0)-COALESCE(l.on_hand,0))>:tolerance OR
                        ABS(COALESCE(w.available,0)-COALESCE(l.available,0))>:tolerance)
@@ -260,19 +261,19 @@ public class InventoryV2RebuildService {
                     """.formatted(checkTimeline), params));
         }
         if (pairs.contains(LOT)) {
-            assertTables("lot_master_v2", "lot_history_v2");
+            assertTables("lot_master_migrate", "lot_history_migrate");
             Integer negative = countNegativeMovements("lot_history", "lot_id", companyId, request);
             Integer mismatch = jdbcTemplate.queryForObject("""
                     WITH latest AS (
                       SELECT DISTINCT ON (h.lot_id) h.lot_id,h.available
-                      FROM scm_inv_service.lot_history_v2 h
+                      FROM scm_inv_service.lot_history_migrate h
                       LEFT JOIN scm_inv_service.inv_header ih
                         ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                       WHERE h.company_id=:companyId AND h.status=1
                         AND (h.inv_header_id IS NULL OR ih.status=1)
                       ORDER BY h.lot_id,%s DESC,
                                CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
-                    SELECT COUNT(*) FROM scm_inv_service.lot_master_v2 l JOIN latest x ON x.lot_id=l.id
+                    SELECT COUNT(*) FROM scm_inv_service.lot_master_migrate l JOIN latest x ON x.lot_id=l.id
                     WHERE l.company_id=:companyId AND
                       (ABS(COALESCE(l.available,0)-COALESCE(x.available,0))>:tolerance OR
                        ABS(COALESCE(l.total_amount,0)-COALESCE(l.unit_cost,0)*COALESCE(l.available,0))>:tolerance)
@@ -283,7 +284,7 @@ public class InventoryV2RebuildService {
                     WHERE company_id=:companyId AND status=1 AND COALESCE(available,0)<0
                     """, params, Integer.class));
             result.put("lotV2StoredNegativeRows", jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM scm_inv_service.lot_history_v2
+                    SELECT COUNT(*) FROM scm_inv_service.lot_history_migrate
                     WHERE company_id=:companyId AND status=1 AND COALESCE(available,0)<0
                     """, params, Integer.class));
             result.put("lotStoredNegativeDetails", jdbcTemplate.queryForList("""
@@ -305,7 +306,7 @@ public class InventoryV2RebuildService {
                     WITH latest AS (
                       SELECT DISTINCT ON (h.lot_id) h.id history_id,h.lot_id,h.inv_header_id,
                              h.inv_transaction_id,h.available,h.unit_cost,h.trans_date,h.create_date
-                      FROM scm_inv_service.lot_history_v2 h
+                      FROM scm_inv_service.lot_history_migrate h
                       LEFT JOIN scm_inv_service.inv_header ih
                         ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                       WHERE h.company_id=:companyId AND h.status=1
@@ -319,7 +320,7 @@ public class InventoryV2RebuildService {
                            l.total_amount master_total_amount,
                            COALESCE(l.unit_cost,0)*COALESCE(l.available,0) calculated_total_amount,
                            COALESCE(x.trans_date,x.create_date) movement_date
-                    FROM scm_inv_service.lot_master_v2 l JOIN latest x ON x.lot_id=l.id
+                    FROM scm_inv_service.lot_master_migrate l JOIN latest x ON x.lot_id=l.id
                     WHERE l.company_id=:companyId AND
                       (ABS(COALESCE(l.available,0)-COALESCE(x.available,0))>:tolerance OR
                        ABS(COALESCE(l.total_amount,0)-COALESCE(l.unit_cost,0)*COALESCE(l.available,0))>:tolerance)
@@ -433,7 +434,7 @@ public class InventoryV2RebuildService {
             batchUpsert(targetHistory, histories);
             historyCount += histories.size();
         }
-        log.info("WAC V2 copied {} -> {} masters={} and {} -> {} histories={} companyId={}",
+        log.info("WAC migrate copied {} -> {} masters={} and {} -> {} histories={} companyId={}",
                 sourceMaster, targetMaster, masterCount, sourceHistory, targetHistory, historyCount, companyId);
         return Map.of("masters", masterCount, "histories", historyCount);
     }
@@ -549,7 +550,7 @@ public class InventoryV2RebuildService {
     /**
      * Production history supplies non-inventory movements (reserve/transfer/split). For approved
      * GR/GI documents, lot_transaction is the allocation source of truth, so replace stale history
-     * quantities and normalize the direction before replaying the V2 timeline.
+     * quantities and normalize the direction before replaying the migrate timeline.
      */
     private void refreshInventoryMovementQuantities(Long companyId,
                                                     WacRecalculateRequest request,
@@ -1019,8 +1020,8 @@ public class InventoryV2RebuildService {
     private List<Map<String, Object>> findNegativeMovements(String historyTable, String parentColumn,
                                                              Long companyId, int limit,
                                                              WacRecalculateRequest request) {
-        Set<String> allowedTables = Set.of("item_warehouse_history", "item_warehouse_history_v2",
-                "lot_history", "lot_history_v2");
+        Set<String> allowedTables = Set.of("item_warehouse_history", "item_warehouse_history_migrate",
+                "lot_history", "lot_history_migrate");
         Set<String> allowedParents = Set.of("item_warehouse_id", "lot_id");
         if (!allowedTables.contains(historyTable) || !allowedParents.contains(parentColumn)) {
             throw new IllegalArgumentException("Unsupported negative movement trace source");
@@ -1062,8 +1063,8 @@ public class InventoryV2RebuildService {
 
     private Integer countNegativeMovements(String historyTable, String parentColumn, Long companyId,
                                            WacRecalculateRequest request) {
-        if (!Set.of("item_warehouse_history", "item_warehouse_history_v2",
-                "lot_history", "lot_history_v2").contains(historyTable)
+        if (!Set.of("item_warehouse_history", "item_warehouse_history_migrate",
+                "lot_history", "lot_history_migrate").contains(historyTable)
                 || !Set.of("item_warehouse_id", "lot_id").contains(parentColumn)) {
             throw new IllegalArgumentException("Unsupported negative movement source");
         }
@@ -1200,14 +1201,14 @@ public class InventoryV2RebuildService {
         Map<String, Object> params = replayParams(companyId, requester, request);
         boolean fromHeader = Boolean.TRUE.equals(request.getRebuildFromHeader());
         String timeline = timelineExpression(fromHeader, "h", "ih");
-        validateCommands("item_warehouse_history_v2", companyId);
-        validateTransferConservation("item_warehouse_history_v2", companyId);
+        validateCommands("item_warehouse_history_migrate", companyId);
+        validateTransferConservation("item_warehouse_history_migrate", companyId);
         Integer negative = countNegativeMovements(
-                "item_warehouse_history_v2", "item_warehouse_id", companyId, request);
+                "item_warehouse_history_migrate", "item_warehouse_id", companyId, request);
         if (negative != null && negative > 0) {
             List<Map<String, Object>> details = findNegativeMovements(
-                    "item_warehouse_history_v2", "item_warehouse_id", companyId, 10, request);
-            throw new IllegalStateException("Cannot rebuild item_warehouse_v2: " + negative
+                    "item_warehouse_history_migrate", "item_warehouse_id", companyId, 10, request);
+            throw new IllegalStateException("Cannot rebuild item_warehouse_migrate: " + negative
                     + " history movement(s) make on_hand negative. First errors: " + details);
         }
         jdbcTemplate.update("""
@@ -1220,12 +1221,12 @@ public class InventoryV2RebuildService {
                            OVER (PARTITION BY h.item_warehouse_id
                                  ORDER BY %s,
                                           CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END,h.create_date,h.id) AS new_on_hand
-                    FROM scm_inv_service.item_warehouse_history_v2 h
+                    FROM scm_inv_service.item_warehouse_history_migrate h
                     JOIN opening o ON o.id=h.item_warehouse_id
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
                       AND (h.inv_header_id IS NULL OR ih.status=1))
-                UPDATE scm_inv_service.item_warehouse_history_v2 h
+                UPDATE scm_inv_service.item_warehouse_history_migrate h
                 SET on_hand=r.new_on_hand,
                     available=r.new_on_hand-COALESCE(h.allocated,0), update_by=:requester,
                     modified_date=statement_timestamp() + r.audit_sequence * INTERVAL '1 millisecond'
@@ -1237,7 +1238,7 @@ public class InventoryV2RebuildService {
                     SELECT h.lot_id, SUM(COALESCE(h.quantity,0)) quantity,
                            (ARRAY_AGG(h.unit_cost ORDER BY COALESCE(h.trans_date,h.create_date),h.id)
                               FILTER (WHERE h.unit_cost IS NOT NULL))[1] unit_cost
-                    FROM scm_inv_service.lot_history_v2 h
+                    FROM scm_inv_service.lot_history_migrate h
                     JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1 AND h.command='INCREASE'
                       AND ih.status=1
@@ -1246,7 +1247,7 @@ public class InventoryV2RebuildService {
                         OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GR','SR'))
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
                     GROUP BY h.lot_id)
-                UPDATE scm_inv_service.lot_master_v2 l
+                UPDATE scm_inv_service.lot_master_migrate l
                 SET quantity=r.quantity, unit_cost=COALESCE(r.unit_cost,l.unit_cost),
                     update_by=:requester, modified_date=NOW()
                 FROM receipts r WHERE l.company_id=:companyId AND l.id=r.lot_id
@@ -1255,13 +1256,13 @@ public class InventoryV2RebuildService {
                 WITH latest AS (
                     SELECT DISTINCT ON (h.item_warehouse_id) h.item_warehouse_id, h.on_hand, h.allocated,
                            h.allocated_so, h.allocated_gi
-                    FROM scm_inv_service.item_warehouse_history_v2 h
+                    FROM scm_inv_service.item_warehouse_history_migrate h
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
                       AND (h.inv_header_id IS NULL OR ih.status=1)
                     ORDER BY h.item_warehouse_id,%s DESC,
                              CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
-                UPDATE scm_inv_service.item_warehouse_v2 w
+                UPDATE scm_inv_service.item_warehouse_migrate w
                 SET on_hand=l.on_hand, allocated=COALESCE(l.allocated,0),
                     available=l.on_hand-COALESCE(l.allocated,0), allocated_so=COALESCE(l.allocated_so,0),
                     allocated_gi=COALESCE(l.allocated_gi,0), update_by=:requester, modified_date=NOW()
@@ -1274,13 +1275,13 @@ public class InventoryV2RebuildService {
         Map<String, Object> params = replayParams(companyId, requester, request);
         boolean fromHeader = Boolean.TRUE.equals(request.getRebuildFromHeader());
         String timeline = timelineExpression(fromHeader, "h", "ih");
-        validateCommands("lot_history_v2", companyId);
-        validateTransferConservation("lot_history_v2", companyId);
-        Integer negative = countNegativeMovements("lot_history_v2", "lot_id", companyId, request);
+        validateCommands("lot_history_migrate", companyId);
+        validateTransferConservation("lot_history_migrate", companyId);
+        Integer negative = countNegativeMovements("lot_history_migrate", "lot_id", companyId, request);
         if (negative != null && negative > 0) {
             List<Map<String, Object>> details = findNegativeMovements(
-                    "lot_history_v2", "lot_id", companyId, 10, request);
-            throw new IllegalStateException("Cannot rebuild lot_master_v2: " + negative
+                    "lot_history_migrate", "lot_id", companyId, 10, request);
+            throw new IllegalStateException("Cannot rebuild lot_master_migrate: " + negative
                     + " history movement(s) make lot available negative. First errors: " + details);
         }
         jdbcTemplate.update("""
@@ -1293,11 +1294,11 @@ public class InventoryV2RebuildService {
                            OVER (PARTITION BY h.lot_id
                                  ORDER BY %s,
                                           CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END,h.create_date,h.id) new_available
-                    FROM scm_inv_service.lot_history_v2 h JOIN opening o ON o.id=h.lot_id
+                    FROM scm_inv_service.lot_history_migrate h JOIN opening o ON o.id=h.lot_id
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
                       AND (h.inv_header_id IS NULL OR ih.status=1))
-                UPDATE scm_inv_service.lot_history_v2 h
+                UPDATE scm_inv_service.lot_history_migrate h
                 SET available=r.new_available, total_amount=COALESCE(h.unit_cost,0)*COALESCE(h.quantity,0),
                     update_by=:requester,
                     modified_date=statement_timestamp() + r.audit_sequence * INTERVAL '1 millisecond'
@@ -1307,13 +1308,13 @@ public class InventoryV2RebuildService {
         jdbcTemplate.update("""
                 WITH latest AS (
                     SELECT DISTINCT ON (h.lot_id) h.lot_id,h.available,h.unit_cost
-                    FROM scm_inv_service.lot_history_v2 h
+                    FROM scm_inv_service.lot_history_migrate h
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
                       AND (h.inv_header_id IS NULL OR ih.status=1)
                     ORDER BY h.lot_id,%s DESC,
                              CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
-                UPDATE scm_inv_service.lot_master_v2 l
+                UPDATE scm_inv_service.lot_master_migrate l
                 SET available=x.available, unit_cost=COALESCE(x.unit_cost,l.unit_cost),
                     total_amount=x.available*COALESCE(x.unit_cost,l.unit_cost,0),
                     status=CASE WHEN x.available=0 THEN 0 ELSE 1 END,
@@ -1328,7 +1329,7 @@ public class InventoryV2RebuildService {
             try {
                 jdbcTemplate.queryForList("SELECT 1 FROM scm_inv_service." + table + " LIMIT 1", Map.of());
             } catch (Exception e) {
-                throw new IllegalStateException("Required V2 table does not exist: scm_inv_service." + table, e);
+                throw new IllegalStateException("Required migrate table does not exist: scm_inv_service." + table, e);
             }
         }
     }

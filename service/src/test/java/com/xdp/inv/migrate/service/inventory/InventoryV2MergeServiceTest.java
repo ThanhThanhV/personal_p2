@@ -21,6 +21,20 @@ import static org.mockito.Mockito.*;
 class InventoryV2MergeServiceTest {
 
     @Test
+    void lotMergeCannotOverwriteManufactureOrExpiryFromOldV2Snapshot() {
+        NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
+        InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
+        when(pairResolver.resolvePairs(any())).thenReturn(Set.of("LOT"));
+        when(jdbc.queryForObject(contains("v.manufactured_at IS DISTINCT FROM l.manufactured_at"),
+                anyMap(), eq(Long.class))).thenReturn(1L);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
+                InventoryV2MergeRequest.builder().pairs(List.of("LOT")).check(false).build()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Ngày NSX/HSD");
+        verify(jdbc, never()).update(anyString(), anyMap());
+    }
+
+    @Test
     void checkReportsFullSyncPlanWithoutWritingProduction() {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
@@ -53,14 +67,14 @@ class InventoryV2MergeServiceTest {
         assertThat(result.get("checkOnly")).isEqualTo(false);
         verify(jdbc).queryForList(contains("pg_advisory_xact_lock"), eq(Map.of("companyId", 10L)));
         verify(jdbc).update(argThat(sql -> sql.startsWith("INSERT INTO scm_inv_service.item_site ")
-                && sql.contains("FROM scm_inv_service.item_site_v2")
+                && sql.contains("FROM scm_inv_service.item_site_migrate")
                 && sql.contains("ON CONFLICT (id) DO UPDATE")), anyMap());
         verify(jdbc).update(argThat(sql -> sql.startsWith("INSERT INTO scm_inv_service.item_site_history ")
-                && sql.contains("FROM scm_inv_service.item_site_history_v2")), anyMap());
+                && sql.contains("FROM scm_inv_service.item_site_history_migrate")), anyMap());
         verify(jdbc).update(argThat(sql -> sql.startsWith("DELETE FROM scm_inv_service.item_site_history ")
-                && sql.contains("item_site_history_v2")), anyMap());
+                && sql.contains("item_site_history_migrate")), anyMap());
         verify(jdbc).update(argThat(sql -> sql.startsWith("DELETE FROM scm_inv_service.item_site ")
-                && sql.contains("item_site_v2")), anyMap());
+                && sql.contains("item_site_migrate")), anyMap());
     }
 
     @Test
@@ -90,7 +104,7 @@ class InventoryV2MergeServiceTest {
         assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
                 InventoryV2MergeRequest.builder().check(false).build()))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("empty V2 pair")
+                .hasMessageContaining("empty migrate pair")
                 .hasMessageContaining("allowEmptySource=true");
 
         verify(jdbc, never()).update(anyString(), anyMap());

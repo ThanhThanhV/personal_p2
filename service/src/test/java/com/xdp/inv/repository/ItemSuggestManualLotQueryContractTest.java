@@ -1,6 +1,8 @@
 package com.xdp.inv.repository;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.jpa.repository.Query;
 
 import java.io.IOException;
@@ -8,6 +10,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,7 +21,11 @@ class ItemSuggestManualLotQueryContractTest {
             "i.use_manual_lot",
             "i.lot_managed",
             "i.serial_required",
-            "i.serial_supplier_required"
+            "i.serial_supplier_required",
+            "i.expiry_managed",
+            "i.expiry_calculation_method",
+            "i.expiry_days",
+            "i.expiry_policy_version"
     );
 
     @Test
@@ -59,34 +66,32 @@ class ItemSuggestManualLotQueryContractTest {
         }
     }
 
-    @Test
-    void aggregateNativeQueriesGroupEveryLotAndSerialPolicyColumn() {
-        List<String> aggregateMethods = List.of(
-                "getItemWithInfoExchanges",
-                "getSuggest",
-                "getAll",
-                "streamAllByCompanyIdForSyncCouchDB",
-                "getByIdForSyncCouchDB"
-        );
+    // Kiểm tra riêng từng query để không bỏ sót cột HSD khi bổ sung projection.
+    @ParameterizedTest(name = "{0}: GROUP BY đủ cấu hình lô, serial và HSD")
+    @ValueSource(strings = {
+            "getItemWithInfoExchanges",
+            "getSuggest",
+            "getAll",
+            "streamAllByCompanyIdForSyncCouchDB",
+            "getByIdForSyncCouchDB"
+    })
+    void aggregateNativeQueriesGroupEveryLotSerialAndExpiryPolicyColumn(String methodName) {
+        Method method = List.of(ItemRepo.class.getDeclaredMethods()).stream()
+                .filter(candidate -> candidate.getName().equals(methodName))
+                .findFirst()
+                .orElseThrow();
+        String sql = method.getAnnotation(Query.class).value()
+                .replaceAll("\\s+", " ")
+                .toLowerCase(Locale.ROOT);
+        int groupBy = sql.lastIndexOf(" group by ");
 
-        for (String methodName : aggregateMethods) {
-            Method method = List.of(ItemRepo.class.getDeclaredMethods()).stream()
-                    .filter(candidate -> candidate.getName().equals(methodName))
-                    .findFirst()
-                    .orElseThrow();
-            String sql = method.getAnnotation(Query.class).value()
-                    .replaceAll("\\s+", " ")
-                    .toLowerCase();
-            int groupBy = sql.lastIndexOf(" group by ");
-
-            assertThat(groupBy)
-                    .as("%s must have an outer GROUP BY", methodName)
-                    .isGreaterThanOrEqualTo(0);
-            String groupedColumns = sql.substring(groupBy);
-            assertThat(groupedColumns)
-                    .as("%s must group every projected lot/serial policy column", methodName)
-                    .contains(POLICY_COLUMNS.toArray(String[]::new));
-        }
+        assertThat(groupBy)
+                .as("%s must have an outer GROUP BY", methodName)
+                .isGreaterThanOrEqualTo(0);
+        String groupedColumns = sql.substring(groupBy).split(" order by ")[0];
+        assertThat(List.of(groupedColumns.substring(" group by ".length()).trim().split(",\\s*")))
+                .as("%s must group every projected lot/serial/expiry policy column", methodName)
+                .containsAll(POLICY_COLUMNS);
     }
 
     private static int occurrencesIgnoringCase(String source, String value) {

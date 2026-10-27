@@ -9,6 +9,7 @@ import com.xdp.inv.wms.operation.service.outbound.*;
 import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
 import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
 import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.wms.request.model.*;
 import com.xdp.inv.wms.request.repository.*;
 import com.xdp.inv.wms.service.WmsConfigService;
@@ -67,6 +68,8 @@ class WmsOfficialPickingExecutionTest {
     ItemRepo itemRepo;
     @Mock
     WmsTaskLineRepo taskLineRepo;
+    @Mock
+    LotExpiryValidationService expiryValidation;
     PickingTaskProcessSaveHandler handler;
     final RequestContext context = RequestContext.of(137L, "tester");
     WmsTask task;
@@ -264,13 +267,14 @@ class WmsOfficialPickingExecutionTest {
         when(taskRepo.save(task)).thenReturn(task);
         when(taskLineRepo.findByCompanyIdAndTaskId(137L, 200L)).thenReturn(List.of(line));
         WmsTaskExecutionService executor = new WmsTaskExecutionService(taskRepo, taskLineRepo, locationRepo,
-                lotRepo, configService, queryService, List.of(handler), itemService);
+                lotRepo, configService, queryService, List.of(handler), itemService, expiryValidation);
 
         assertDoesNotThrow(() -> executor.execute(context, 200L, List.of(execution)));
 
         assertEquals(0, BigDecimal.ONE.compareTo(line.getExecutedQuantity()));
         assertEquals(ApplicationConstants.WmsTaskState.COMPLETED.getCode(), task.getState());
         verify(executionRepo).saveAll(anyList());
+        verify(expiryValidation).requireUsable(context, Set.of(40L));
         verifyNoInteractions(movementService);
     }
 

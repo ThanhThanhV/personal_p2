@@ -15,6 +15,7 @@ import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -125,7 +126,9 @@ class InvTransactionServiceEnrichmentTest {
             WarehouseLocationService locationService
     ) {
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class), mock(PoItemUsageClient.class), mock(InvHeaderWriter.class), mock(org.springframework.transaction.support.TransactionTemplate.class));
+                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
+                mock(ReceiptExpiryService.class), mock(PoItemUsageClient.class),
+                mock(InvHeaderWriter.class), mock(TransactionTemplate.class));
         ReflectionTestUtils.setField(service, "siteService", siteService);
         ReflectionTestUtils.setField(service, "warehouseService", warehouseService);
         ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);

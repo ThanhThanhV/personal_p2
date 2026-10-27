@@ -1,11 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.projection.PickingLocationStock;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemLocationRepo;
-import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
@@ -26,11 +23,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationState;
@@ -82,6 +75,7 @@ public class ItemWarehouseAllocationService {
     final WmsPickingExecutionCodeRepo pickingExecutionCodeRepo;
     final WmsPickingIssueLinkRepo pickingIssueLinkRepo;
     final WmsTaskRepo taskRepo;
+    final LotExpiryValidationService expiryValidation;
 
     private boolean isZero(BigDecimal val) {
         return val == null || val.abs().compareTo(ApplicationConstants.EPSILON) < 0;
@@ -276,66 +270,93 @@ public class ItemWarehouseAllocationService {
             Collection<? extends BaseTransactionDTO> transactions
     ) {
         List<? extends BaseTransactionDTO> unresolved = transactions.stream()
-                .filter(t -> t.getPickingExecutionId() == null && t.getRefId() != null)
-                .filter(t -> t.getRefHeaderCode() != null && !t.getRefHeaderCode().isBlank())
+                .filter(transaction -> transaction.getPickingExecutionId() == null)
+                .filter(transaction -> transaction.getRefId() != null)
+                .filter(transaction -> transaction.getRefHeaderCode() != null
+                        && !transaction.getRefHeaderCode().isBlank())
                 .toList();
-        Set<String> codes = unresolved.stream()
-                .map(BaseTransactionDTO::getRefHeaderCode)
+        if (unresolved.isEmpty()) {
+            return;
+        }
+        Set<String> taskCodes = unresolved.stream().map(BaseTransactionDTO::getRefHeaderCode)
                 .collect(Collectors.toSet());
-        if (codes.isEmpty()) {
-            return;
+        Map<String, WmsTask> tasks = new HashMap<>();
+        List<String> codes = taskCodes.stream().sorted().toList();
+        for (int offset = 0; offset < codes.size(); offset += 1000) {
+            Set<String> chunk = Set.copyOf(codes.subList(offset, Math.min(offset + 1000, codes.size())));
+            taskRepo.findAllByCompanyIdAndCodeIn(context.getCompanyId(), chunk).stream()
+                    .filter(task -> ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType()))
+                    .forEach(task -> tasks.put(task.getCode(), task));
         }
-        Map<String, WmsTask> tasks = taskRepo.findAllByCompanyIdAndCodeIn(context.getCompanyId(), codes).stream()
-                .filter(t -> ApplicationConstants.WmsTaskType.PICKING.getCode().equals(t.getTaskType()))
-                .collect(Collectors.toMap(WmsTask::getCode, Function.identity()));
-        if (tasks.isEmpty()) {
-            return;
+        Map<Long, List<WmsPickingExecution>> executionsByTask = new HashMap<>();
+        List<Long> taskIds = tasks.values().stream().map(WmsTask::getId).distinct().sorted().toList();
+        for (int offset = 0; offset < taskIds.size(); offset += 1000) {
+            Set<Long> chunk = Set.copyOf(taskIds.subList(offset, Math.min(offset + 1000, taskIds.size())));
+            try (Stream<WmsPickingExecution> stream = pickingExecutionRepo.streamAllByCompanyIdAndTaskIdInAndStateIn(
+                    context.getCompanyId(), chunk, Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                            ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()))) {
+                stream.filter(execution -> Objects.equals(ApplicationConstants.STATUS_ACTIVE, execution.getStatus()))
+                        .forEach(execution -> executionsByTask.computeIfAbsent(execution.getTaskId(),
+                                key -> new ArrayList<>()).add(execution));
+            }
         }
-        Set<Long> taskIds = tasks.values().stream().map(WmsTask::getId).collect(Collectors.toSet());
-        Map<Long, List<WmsPickingExecution>> executions;
-        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo.streamAllByCompanyIdAndTaskIdInAndStateIn(
-                context.getCompanyId(), taskIds,
-                Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name(),
-                        ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()))) {
-            executions = stream.filter(e -> Objects.equals(ApplicationConstants.STATUS_ACTIVE, e.getStatus()))
-                    .collect(Collectors.groupingBy(WmsPickingExecution::getTaskId));
-        }
-        for (BaseTransactionDTO transaction : unresolved) {
+        unresolved.forEach(transaction -> {
             WmsTask task = tasks.get(transaction.getRefHeaderCode());
-            if (task == null) {
-                continue;
+            if (task != null) {
+                WmsPickingExecution execution = findPickingExecution(
+                        executionsByTask.getOrDefault(task.getId(), List.of()), transaction)
+                        .orElseThrow(() -> new BusinessException(
+                                ValidationCode.inv_header_validate_request_claim_not_found));
+                transaction.setPickingExecutionId(execution.getId());
+                transaction.setItemId(execution.getItemId());
+                transaction.setSiteId(execution.getSiteId());
+                transaction.setWarehouseId(execution.getWarehouseId());
+                transaction.setLocationId(execution.getInventoryLocationId());
+                transaction.setLotId(execution.getLotId());
             }
-            List<WmsPickingExecution> candidates = executions.getOrDefault(task.getId(), List.of()).stream()
-                    .filter(e -> Objects.equals(e.getRequestLineId(), transaction.getRefId()))
-                    .filter(e -> transaction.getItemId() == null || Objects.equals(e.getItemId(), transaction.getItemId()))
-                    .filter(e -> transaction.getSiteId() == null || Objects.equals(e.getSiteId(), transaction.getSiteId()))
-                    .filter(e -> transaction.getWarehouseId() == null
-                            || Objects.equals(e.getWarehouseId(), transaction.getWarehouseId()))
-                    .filter(e -> transaction.getLotId() == null || Objects.equals(e.getLotId(), transaction.getLotId()))
-                    .filter(e -> transaction.getUnit() == null || transaction.getUnit().equalsIgnoreCase(e.getUnit()))
-                    .toList();
-            if (candidates.size() != 1) {
-                candidates = candidates.stream()
-                        .filter(e -> Objects.equals(transaction.getLocationId(), e.getSourceLocationId())
-                                || Objects.equals(transaction.getLocationId(), e.getTargetLocationId())
-                                || Objects.equals(transaction.getLocationId(), e.getInventoryLocationId()))
-                        .toList();
-            }
-            // Khong tu chon mot luot lay bat ky khi tham chieu task chua du ro rang.
-            if (candidates.size() != 1) {
-                throw new BusinessException(ValidationCode.inv_header_validate_request_claim_not_found);
-            }
-            WmsPickingExecution execution = candidates.getFirst();
-            transaction.setPickingExecutionId(execution.getId());
-            transaction.setItemId(execution.getItemId());
-            transaction.setSiteId(execution.getSiteId());
-            transaction.setWarehouseId(execution.getWarehouseId());
-            transaction.setLocationId(execution.getInventoryLocationId());
-            transaction.setLotId(execution.getLotId());
-        }
+        });
     }
 
-    /** Chuẩn hóa cả phiếu GI nháp cũ trước khi validate/gửi duyệt. */
+    private Optional<WmsPickingExecution> findPickingExecution(
+            List<WmsPickingExecution> executions,
+            BaseTransactionDTO transaction
+    ) {
+        List<WmsPickingExecution> candidates = executions.stream()
+                .filter(execution -> Objects.equals(
+                        ApplicationConstants.STATUS_ACTIVE, execution.getStatus()))
+                .filter(execution -> Objects.equals(
+                        execution.getRequestLineId(), transaction.getRefId()))
+                .filter(execution -> transaction.getItemId() == null
+                        || Objects.equals(execution.getItemId(), transaction.getItemId()))
+                .filter(execution -> transaction.getSiteId() == null
+                        || Objects.equals(execution.getSiteId(), transaction.getSiteId()))
+                .filter(execution -> transaction.getWarehouseId() == null
+                        || Objects.equals(execution.getWarehouseId(), transaction.getWarehouseId()))
+                .filter(execution -> transaction.getLotId() == null
+                        || Objects.equals(execution.getLotId(), transaction.getLotId()))
+                .filter(execution -> transaction.getUnit() == null
+                        || transaction.getUnit().equalsIgnoreCase(execution.getUnit()))
+                .toList();
+        if (candidates.size() == 1) {
+            return Optional.of(candidates.getFirst());
+        }
+
+        List<WmsPickingExecution> locationMatches = candidates.stream()
+                .filter(execution -> Objects.equals(
+                        transaction.getLocationId(), execution.getSourceLocationId())
+                        || Objects.equals(
+                        transaction.getLocationId(), execution.getTargetLocationId())
+                        || Objects.equals(
+                        transaction.getLocationId(), execution.getInventoryLocationId()))
+                .toList();
+        return locationMatches.size() == 1
+                ? Optional.of(locationMatches.getFirst())
+                : Optional.empty();
+    }
+
+    /**
+     * Chuẩn hóa cả phiếu GI nháp cũ trước khi validate/gửi duyệt.
+     */
     @Transactional(readOnly = true)
     public void normalizeRequestGiStorageEntities(
             RequestContext context,
@@ -369,21 +390,7 @@ public class ItemWarehouseAllocationService {
                         || ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
                                 .equals(e.getLocationMode()))
                 .toList();
-        Map<PickingLocationKey, BigDecimal> remainingPhysical = new HashMap<>();
-        if (!physical.isEmpty()) {
-            Set<Long> sites = physical.stream().map(WmsPickingExecution::getSiteId).collect(Collectors.toSet());
-            Set<Long> warehouses = physical.stream().map(WmsPickingExecution::getWarehouseId).collect(Collectors.toSet());
-            Set<Long> locations = physical.stream().map(this::pickingLocation)
-                    .filter(Objects::nonNull).collect(Collectors.toSet());
-            Set<Long> items = physical.stream().map(WmsPickingExecution::getItemId).collect(Collectors.toSet());
-            try (Stream<ItemLocation> stream = itemLocationRepo.streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
-                    context.getCompanyId(), sites, warehouses, locations, items)) {
-                stream.forEach(stock -> remainingPhysical.merge(
-                        new PickingLocationKey(stock.getSiteId(), stock.getWarehouseId(), stock.getLocationId(),
-                                stock.getItemId(), stock.getLotId()),
-                        MapUtils.safe(stock.getOnHand()), BigDecimal::add));
-            }
-        }
+        Map<PickingStockKey, BigDecimal> remainingPhysical = loadPickingLocationStocks(context, physical);
         Set<Long> officialLotIds = claims.stream().map(PickingClaim::execution)
                 .filter(e -> PickingStockSource.isOfficial(e.getStockSource()))
                 .map(WmsPickingExecution::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -420,8 +427,8 @@ public class ItemWarehouseAllocationService {
                 continue;
             }
 
-            Long location = pickingLocation(execution);
-            PickingLocationKey key = new PickingLocationKey(
+            Long location = physicalLocation(execution);
+            PickingStockKey key = new PickingStockKey(
                     execution.getSiteId(), execution.getWarehouseId(), location,
                     execution.getItemId(), execution.getLotId());
             BigDecimal available = remainingPhysical.getOrDefault(key, BigDecimal.ZERO);
@@ -433,12 +440,41 @@ public class ItemWarehouseAllocationService {
         }
     }
 
-    private Long pickingLocation(WmsPickingExecution execution) {
-        return ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode().equals(execution.getLocationMode())
-                ? execution.getTargetLocationId() : execution.getSourceLocationId();
+    private static Long physicalLocation(WmsPickingExecution execution) {
+        return ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                .equals(execution.getLocationMode())
+                ? execution.getTargetLocationId()
+                : execution.getSourceLocationId();
     }
 
-    private record PickingLocationKey(Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId) {
+    /** Nạp projection trước vòng xử lý; deduplicate đủ khóa, query theo chunk thay vì theo dòng. */
+    private Map<PickingStockKey, BigDecimal> loadPickingLocationStocks(
+            RequestContext context, Collection<WmsPickingExecution> executions) {
+        List<PickingStockKey> keys = executions.stream().map(PickingStockKey::of)
+                .filter(key -> key.siteId() != null && key.warehouseId() != null && key.locationId() != null
+                        && key.itemId() != null && key.lotId() != null).distinct().toList();
+        Map<PickingStockKey, BigDecimal> result = new HashMap<>();
+        for (int offset = 0; offset < keys.size(); offset += 500) {
+            List<PickingStockKey> chunk = keys.subList(offset, Math.min(offset + 500, keys.size()));
+            Set<Long> sites = chunk.stream().map(PickingStockKey::siteId).collect(Collectors.toSet());
+            Set<Long> warehouses = chunk.stream().map(PickingStockKey::warehouseId).collect(Collectors.toSet());
+            Set<Long> locations = chunk.stream().map(PickingStockKey::locationId).collect(Collectors.toSet());
+            Set<Long> items = chunk.stream().map(PickingStockKey::itemId).collect(Collectors.toSet());
+            Set<Long> lots = chunk.stream().map(PickingStockKey::lotId).collect(Collectors.toSet());
+            for (PickingLocationStock stock : itemLocationRepo.findPickingStocks(
+                    context.getCompanyId(), sites, warehouses, locations, items, lots)) {
+                result.put(new PickingStockKey(stock.siteId(), stock.warehouseId(), stock.locationId(),
+                        stock.itemId(), stock.lotId()), MapUtils.safe(stock.onHand()));
+            }
+        }
+        return result;
+    }
+
+    private record PickingStockKey(Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId) {
+        private static PickingStockKey of(WmsPickingExecution execution) {
+            return new PickingStockKey(execution.getSiteId(), execution.getWarehouseId(), physicalLocation(execution),
+                    execution.getItemId(), execution.getLotId());
+        }
     }
 
     private Map<Long, WmsPickingExecution> loadPickingExecutions(
@@ -519,6 +555,7 @@ public class ItemWarehouseAllocationService {
             );
         }
     }
+
     private WmsRequestLine requireRequestGiLine(
             Long requestLineId,
             Map<Long, WmsRequestLine> requestLines
@@ -712,12 +749,12 @@ public class ItemWarehouseAllocationService {
         List<WmsPickingExecution> pickedExecutions;
         try (Stream<WmsPickingExecution> stream = requirePicking
                 ? pickingExecutionRepo.streamAllByCompanyIdAndRequestLineIdInAndStateIn(
-                        context.getCompanyId(),
-                        requestLineIds,
-                        Set.of(
-                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
-                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
-                        ))
+                context.getCompanyId(),
+                requestLineIds,
+                Set.of(
+                        ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                        ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
+                ))
                 : Stream.empty()) {
             pickedExecutions = stream
                     .filter(execution -> Objects.equals(
@@ -781,9 +818,9 @@ public class ItemWarehouseAllocationService {
         try (Stream<WmsPickingIssueLink> stream = pickingExecutionIds.isEmpty()
                 ? Stream.empty()
                 : pickingIssueLinkRepo.streamAllByCompanyIdAndPickingExecutionIdIn(
-                        context.getCompanyId(),
-                        pickingExecutionIds
-                )) {
+                context.getCompanyId(),
+                pickingExecutionIds
+        )) {
             linkedByExecution = stream
                     .filter(link -> Objects.equals(
                             ApplicationConstants.STATUS_ACTIVE,
@@ -814,6 +851,10 @@ public class ItemWarehouseAllocationService {
         List<PickingClaim> stockClaims = new ArrayList<>();
         List<ItemWarehouseAllocation> parents = new ArrayList<>();
         List<ItemWarehouseAllocation> children = new ArrayList<>();
+        Set<Long> candidateLotIds = pickedExecutions.stream().map(WmsPickingExecution::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        LotExpiryValidationService.ExpiryBatch expiryBatch = requirePicking
+                ? expiryValidation.prepare(context, candidateLotIds) : null;
 
         for (InvTransaction tran : data.transactions()) {
             if (alreadyClaimedTransactionIds.contains(tran.getId())) {
@@ -942,6 +983,9 @@ public class ItemWarehouseAllocationService {
                 );
             }
             stockClaims.addAll(selectedPicks);
+            expiryBatch.requireUsable(selectedPicks.stream()
+                    .map(claim -> claim.execution().getLotId()).filter(Objects::nonNull)
+                    .collect(Collectors.toSet()));
             selectedPicks.forEach(claim -> linkedByExecution.merge(
                     claim.execution().getId(),
                     claim.quantity(),
@@ -1222,13 +1266,13 @@ public class ItemWarehouseAllocationService {
 
         Map<Long, BigDecimal> requestedByRequest = requestLines.stream()
                 .collect(Collectors.groupingBy(
-                WmsRequestLine::getHeaderId,
-                Collectors.reducing(
-                        BigDecimal.ZERO,
-                        line -> MapUtils.safe(line.getReqQuantity()),
-                        BigDecimal::add
-                )
-        ));
+                        WmsRequestLine::getHeaderId,
+                        Collectors.reducing(
+                                BigDecimal.ZERO,
+                                line -> MapUtils.safe(line.getReqQuantity()),
+                                BigDecimal::add
+                        )
+                ));
 
         Map<Long, BigDecimal> issuedByRequest = requestLines.stream()
                 .collect(Collectors.groupingBy(

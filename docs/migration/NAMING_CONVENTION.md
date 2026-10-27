@@ -16,6 +16,7 @@ com.xdp.inv.migrate
 │   ├── GiMigrationController
 │   ├── TransferMigrationController
 │   ├── WacMigrationController
+│   ├── ExpiryCutoverMigrationController
 │   └── InventoryV2MigrationController
 ├── dto
 │   ├── common
@@ -24,6 +25,7 @@ com.xdp.inv.migrate
 │   ├── gi
 │   ├── transfer
 │   ├── wac
+│   ├── expiry
 │   └── inventory
 ├── policy
 │   └── MigrationKeyPolicy
@@ -33,6 +35,7 @@ com.xdp.inv.migrate
     ├── gi
     ├── transfer
     ├── wac
+    ├── expiry
     ├── inventory
     └── support
 ```
@@ -132,6 +135,7 @@ URL được giữ nguyên để không ảnh hưởng FE hoặc tích hợp ngo
 | `/migrate-data/gi/**` | `GiMigrationController` | `GiMigrationService` |
 | `/migrate-data/transfer/**` | `TransferMigrationController` | `TransferMigrationService` |
 | `/migrate-data/wac/**` | `WacMigrationController` hoặc `InventoryV2MigrationController` | service `wac`/`inventory` |
+| `/migrate-data/item-expiry/**` | `ExpiryCutoverMigrationController` | service `expiry` (plan thuần RAM, repository theo tập) |
 
 ## 6. Quy tắc mở rộng
 

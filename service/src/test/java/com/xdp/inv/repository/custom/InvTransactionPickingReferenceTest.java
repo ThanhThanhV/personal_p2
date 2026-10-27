@@ -4,12 +4,14 @@ import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.sql.PreparedStatement;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +40,10 @@ class InvTransactionPickingReferenceTest {
                 .refCode("REQ-LINE-11")
                 .refHeaderCode("TSK-PICKING-01")
                 .pickingExecutionId(executionId)
+                .manufacturedAt(Instant.parse("2026-10-01T00:00:00Z"))
+                .expiredAt(Instant.parse("2026-11-01T00:00:00Z"))
+                .data(Map.of("serialPolicy", Map.of("required", true),
+                        "expiryPolicy", Map.of("version", 1)))
                 .build();
         InvTransactionDTO created = InvTransactionDTO.create(context, "GI", input);
         InvTransactionDTO updated = InvTransactionDTO.builder().id(101L).build();
@@ -59,12 +65,18 @@ class InvTransactionPickingReferenceTest {
         assertThat(insertParameters).isEqualTo(columns.size());
         verify(insert).setObject(columns.indexOf("picking_execution_id") + 1, executionId);
         verify(insert).setObject(insertParameters, executionId);
+        verify(insert).setObject(columns.indexOf("manufactured_at") + 1, DateUtils.toTimestamp(input.getManufacturedAt()));
+        verify(insert).setObject(columns.indexOf("expired_at") + 1, DateUtils.toTimestamp(input.getExpiredAt()));
+        verify(insert).setObject(columns.indexOf("data") + 1, repository.toJson(input.getData()));
+        verify(update).setObject(updateParameters - 5, DateUtils.toTimestamp(input.getManufacturedAt()));
+        verify(update).setObject(updateParameters - 4, DateUtils.toTimestamp(input.getExpiredAt()));
+        verify(update).setObject(updateParameters - 3, repository.toJson(input.getData()));
         verify(update).setObject(updateParameters - 2, executionId);
         verify(update).setObject(updateParameters - 1, 137L);
         verify(update).setObject(updateParameters, 101L);
-        assertThat(insertSql).doesNotContain("data");
+        assertThat(insertSql).contains("manufactured_at", "expired_at", "data");
         assertThat(updateSql).contains("picking_execution_id = COALESCE(?, picking_execution_id)")
-                .doesNotContain("data =");
+                .contains("manufactured_at = ?", "expired_at = ?", "data = ?");
         assertThat(created.getPickingExecutionId()).isEqualTo(executionId);
         assertThat(updated.getPickingExecutionId()).isEqualTo(executionId);
         if (executionId != null) {
@@ -78,7 +90,8 @@ class InvTransactionPickingReferenceTest {
     void mapsColumnToResponseAndPreservesSerialSnapshotOnEntityUpdate() {
         Map<String, Object> metadata = Map.of(
                 "pickingExecutionId", 29L,
-                "serialPolicy", Map.of("required", true));
+                "serialPolicy", Map.of("required", true),
+                "expiryPolicy", Map.of("version", 1));
         InvTransaction entity = InvTransaction.builder()
                 .pickingExecutionId(30L)
                 .data(metadata)
@@ -98,6 +111,27 @@ class InvTransactionPickingReferenceTest {
 
         assertThat(entity.getPickingExecutionId()).isEqualTo(31L);
         assertThat(entity.getData()).isEqualTo(metadata);
+    }
+
+    @Test
+    void updatesExpirySnapshotWithoutLosingPickingReference() {
+        Map<String, Object> metadata = Map.of(
+                "serialPolicy", Map.of("required", true),
+                "expiryPolicy", Map.of("version", 2));
+        Instant manufacturedAt = Instant.parse("2026-10-01T00:00:00Z");
+        Instant expiredAt = Instant.parse("2026-11-01T00:00:00Z");
+        InvTransaction entity = InvTransaction.builder().pickingExecutionId(30L).build();
+
+        entity.update(RequestContext.of(137L, "tester"), InvTransactionDTO.builder()
+                .manufacturedAt(manufacturedAt)
+                .expiredAt(expiredAt)
+                .data(metadata)
+                .build());
+
+        assertThat(entity.getData()).isEqualTo(metadata);
+        assertThat(entity.getManufacturedAt()).isEqualTo(manufacturedAt);
+        assertThat(entity.getExpiredAt()).isEqualTo(expiredAt);
+        assertThat(entity.getPickingExecutionId()).isEqualTo(30L);
     }
 
     @Test

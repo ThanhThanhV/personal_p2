@@ -6,11 +6,8 @@ import com.xdp.inv.dto.response.LotCatalogResponse;
 import com.xdp.inv.dto.search.LotCatalogSearch;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotCatalog;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.LotBindingRepo;
-import com.xdp.inv.repository.LotCatalogRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.repository.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -18,19 +15,16 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * Quản trị danh mục mã lô thủ công độc lập.
@@ -48,8 +42,12 @@ public class LotCatalogManagementService {
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
     private final WarehouseLocationRepo locationRepo;
+    private final RedisLockService locks;
+    private final EntityManager entityManager;
 
-    /** Tạo trực tiếp một mã lô; mặc định hoạt động. */
+    /**
+     * Tạo trực tiếp một mã lô; mặc định hoạt động.
+     */
     @Transactional
     public LotCatalogResponse create(RequestContext context, LotCatalogRequest request) {
         validateTimes(request);
@@ -83,7 +81,10 @@ public class LotCatalogManagementService {
      */
     @Transactional
     public LotCatalogResponse update(RequestContext context, Long id, LotCatalogRequest request) {
+        locks.acquireItemLocksUntilTransactionCompletion(List.of(RedisLockService.LockKeyBuilder.lotCatalog(
+                context.getCompanyId(), id)));
         LotCatalog entity = getEntity(context, id);
+        entityManager.refresh(entity);
         validateTimes(request);
         String normalizedCode = validateAndNormalizeCode(request.getCode());
         ensureUnique(context, normalizedCode, id);
@@ -120,7 +121,9 @@ public class LotCatalogManagementService {
                 criteria.getStatuses(), pageable);
     }
 
-    /** Tương thích endpoint GET cũ; bộ lọc mới đi qua {@link LotCatalogSearch}. */
+    /**
+     * Tương thích endpoint GET cũ; bộ lọc mới đi qua {@link LotCatalogSearch}.
+     */
     @Transactional(readOnly = true)
     public Page<LotCatalogResponse> search(RequestContext context, String keyword,
                                            Integer status, List<Integer> statuses,
@@ -131,15 +134,17 @@ public class LotCatalogManagementService {
         boolean filterKeyword = normalizedKeyword != null;
         normalizedKeyword = filterKeyword ? normalizedKeyword.toUpperCase(Locale.ROOT) : "";
         return catalogRepo.search(context.getCompanyId(), filterKeyword, normalizedKeyword,
-                filterStatuses, filterStatuses ? normalizedStatuses : List.of(-1), pageable)
+                        filterStatuses, filterStatuses ? normalizedStatuses : List.of(-1), pageable)
                 .map(LotCatalogResponse::from);
     }
 
-    /** Danh sách duy nhất UI được phép dùng cho combobox lô thủ công của GR. */
+    /**
+     * Danh sách duy nhất UI được phép dùng cho combobox lô thủ công của GR.
+     */
     @Transactional(readOnly = true)
     public List<EligibleLotCatalogResponse> eligible(RequestContext context, Long itemId, Long siteId,
-                                                      Long warehouseId, Long locationId,
-                                                      Instant businessTime) {
+                                                     Long warehouseId, Long locationId,
+                                                     Instant businessTime) {
         if (itemId == null || siteId == null || warehouseId == null || businessTime == null) {
             invalid();
         }
@@ -149,7 +154,7 @@ public class LotCatalogManagementService {
         if (!Boolean.TRUE.equals(item.getUseManualLot())) {
             return List.of();
         }
-        var warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), warehouseId)
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), warehouseId)
                 .filter(value -> Objects.equals(value.getStatus(), Constants.ENTITY_ACTIVE))
                 .filter(value -> Objects.equals(value.getSiteId(), siteId))
                 .orElseThrow(LotCatalogManagementService::notEligible);

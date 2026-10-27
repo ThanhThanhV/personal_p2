@@ -4,44 +4,49 @@ import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.request.ItemAttributeRequest;
+import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.model.ItemExchangeHistory;
+import com.xdp.inv.model.ItemExpiryPolicyHistory;
 import com.xdp.inv.model.ItemStandardCostHistory;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Stream;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -49,6 +54,16 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -94,7 +109,7 @@ class ItemServiceTransactionTest {
             itemAttributeRepo,
             publisher,
             itemMutationPolicy
-    );
+            , mock(ItemExpiryPolicyService.class));
 
     @BeforeEach
     void setUp() {
@@ -183,8 +198,8 @@ class ItemServiceTransactionTest {
                 eq(ItemExchangeHistorySource.UI_API));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"service,", "asset,", "service,'   '", "asset,'   '"})
+    @ParameterizedTest
+    @CsvSource({ "service,", "asset,", "service,'   '", "asset,'   '" })
     void categoryServiceOrAssetAllowsApiCreateWithoutPricingAndKeepsTypeInResponse(String type, String pricing) {
         RequestContext context = RequestContext.of(10L, "api-user");
         ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Item").unit("EA")
@@ -202,8 +217,8 @@ class ItemServiceTransactionTest {
                 dtos.size() == 1 && type.equals(dtos.getFirst().getItemType())));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"item", "raw_material", "semi_finished", "finished_goods", "tools_equipment"})
+    @ParameterizedTest
+    @ValueSource(strings = { "item", "raw_material", "semi_finished", "finished_goods", "tools_equipment" })
     void otherCategoryTypesRequirePricingEvenWhenPayloadClaimsService(String type) {
         RequestContext context = RequestContext.of(10L, "api-user");
         ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Item").unit("EA")
@@ -216,8 +231,8 @@ class ItemServiceTransactionTest {
         verify(itemRepo, never()).save(any());
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"service", "asset"})
+    @ParameterizedTest
+    @ValueSource(strings = { "service", "asset" })
     void importResolvesCategoryTypeBeforeCheckingOptionalPricing(String type) {
         ItemRequest request = ItemRequest.builder().id(100L).code("ITEM-01").name("Item").unit("EA")
                 .goodsTypeId(1L).goodsGroupId(2L).itemType("item").build();
@@ -230,8 +245,8 @@ class ItemServiceTransactionTest {
         assertThat(request.getPricingMethod()).isNull();
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"service", "asset"})
+    @ParameterizedTest
+    @ValueSource(strings = { "service", "asset" })
     void mdCreateAllowsCategoryServiceOrAssetWithoutPricing(String type) {
         RequestContext context = RequestContext.of(10L, "md-sync");
         ItemSyncRequest request = newItemRequest();
@@ -244,8 +259,8 @@ class ItemServiceTransactionTest {
         verify(itemRepo).save(argThat(item -> item.getPricingMethod() == null));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"service,", "asset,", "service,'   '", "asset,'   '"})
+    @ParameterizedTest
+    @CsvSource({ "service,", "asset,", "service,'   '", "asset,'   '" })
     void mdCanClearSpecialTypePricingWithoutUsage(String type, String pricing) {
         RequestContext context = RequestContext.of(10L, "md-sync");
         Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA")
@@ -256,7 +271,7 @@ class ItemServiceTransactionTest {
                 CategoryDTO.builder().id(1L).itemType(type).build()));
         when(itemRepo.save(existing)).thenReturn(existing);
         ItemUnitUsageRepository usage = mock(ItemUnitUsageRepository.class);
-        com.xdp.inv.service.external.PoItemUsageClient po = mock(com.xdp.inv.service.external.PoItemUsageClient.class);
+        PoItemUsageClient po = mock(PoItemUsageClient.class);
         when(usage.findUsage(10L, Set.of(100L), Set.of())).thenReturn(Map.of(100L,
                 new ItemUnitUsageRepository.Usage(null, null, List.of())));
         ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po));
@@ -269,8 +284,8 @@ class ItemServiceTransactionTest {
         verifyNoInteractions(po);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"service,1", "service,2", "service,5", "asset,1", "asset,2", "asset,5"})
+    @ParameterizedTest
+    @CsvSource({ "service,1", "service,2", "service,5", "asset,1", "asset,2", "asset,5" })
     void mdCannotClearSpecialTypePricingWhenInventoryUsageExists(String type, int status) {
         RequestContext context = RequestContext.of(10L, "md-sync");
         Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA")
@@ -280,7 +295,7 @@ class ItemServiceTransactionTest {
         when(categoryService.getByIds(context, Set.of(1L))).thenReturn(List.of(
                 CategoryDTO.builder().id(1L).itemType(type).build()));
         ItemUnitUsageRepository usage = mock(ItemUnitUsageRepository.class);
-        com.xdp.inv.service.external.PoItemUsageClient po = mock(com.xdp.inv.service.external.PoItemUsageClient.class);
+        PoItemUsageClient po = mock(PoItemUsageClient.class);
         when(usage.findUsage(10L, Set.of(100L), Set.of())).thenReturn(Map.of(100L,
                 new ItemUnitUsageRepository.Usage("GR-001", status, List.of())));
         ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po));
@@ -332,7 +347,7 @@ class ItemServiceTransactionTest {
         when(itemRepo.findByCompanyIdAndCode(10L, "PHONE")).thenReturn(Optional.empty());
         when(itemRepo.save(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new BusinessException(
-                com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode
+                ApplicationConstants.ValidationCode
                         .item_exchange_serial_decimal_invalid))
                 .when(itemExchangeService).replaceForItem(
                         any(), any(Item.class), anyList(),
@@ -557,7 +572,7 @@ class ItemServiceTransactionTest {
 
         service.updateItemCost(
                 RequestContext.of(10L, "cost-import"),
-                List.of(com.xdp.inv.dto.request.ItemCostRequest.builder()
+                List.of(ItemCostRequest.builder()
                         .itemCode("ITEM-01")
                         .standardCost(new BigDecimal("95"))
                         .build()));
@@ -729,7 +744,7 @@ class ItemServiceTransactionTest {
                 .thenReturn(new ArrayList<>());
         SimpleTransactionStatus transaction = new SimpleTransactionStatus();
         TransactionSynchronizationManager.setActualTransactionActive(true);
-        try (org.mockito.MockedStatic<TransactionAspectSupport> aspect = mockStatic(TransactionAspectSupport.class)) {
+        try (MockedStatic<TransactionAspectSupport> aspect = mockStatic(TransactionAspectSupport.class)) {
             aspect.when(TransactionAspectSupport::currentTransactionStatus).thenReturn(transaction);
             Map<String, Object> result = service.importItems(
                     RequestContext.of(10L, "import-user"), true, false, List.of(request));
@@ -765,6 +780,422 @@ class ItemServiceTransactionTest {
         return ItemRequest.builder().id(100L).code("ITEM-01").name("Item")
                 .goodsTypeId(1L).goodsGroupId(2L).unit("KG").pricingMethod("FIFO")
                 .serialRequired(false).exchanges(new ArrayList<>()).build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void importManyItemsWritesExpiryHistoryOnceAfterAllItemSavesAndDoesNotReadAttributesInCallback(
+            boolean publishFails) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        List<ItemRequest> requests = IntStream.range(0, 100)
+                .mapToObj(index -> expiryImportRequest(index + 1L, " item-" + index + " ")).toList();
+        when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        EventPublish events = mock(EventPublish.class);
+        if (publishFails) {
+            doThrow(new IllegalStateException("MD event unavailable"))
+                    .when(events).publish(eq("md-service"), eq(10L), any());
+        }
+
+        try (MockedStatic<StaticContextAccessor> beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(EventPublish.class)).thenReturn(events);
+            Map<String, Object> result = service.importItems(RequestContext.of(10L, "import"),
+                    false, false, requests);
+
+            assertThat(result).isEmpty();
+            InOrder order = inOrder(itemRepo, histories);
+            order.verify(itemRepo).saveAll(argThat(rows -> {
+                assertThat(rows).hasSize(100);
+                return true;
+            }));
+            order.verify(histories).saveAll(argThat(rows -> {
+                List<ItemExpiryPolicyHistory> values = new ArrayList<>();
+                rows.forEach(values::add);
+                return values.size() == 100 && values.stream().allMatch(history ->
+                        history.getCompanyId().equals(10L) && history.getPolicyVersion().equals(1L)
+                                && history.getExpiryDays().equals(30) && history.getItemId() != null);
+            }));
+            verify(histories, never()).save(any());
+            verify(itemRepo, never()).save(any());
+            assertThat(requests.getFirst().getCode()).isEqualTo("ITEM-0");
+            verifyNoInteractions(events);
+            commitRegisteredSynchronizations();
+            verify(events, times(100)).publish(eq("md-service"), eq(10L), any());
+            verifyNoInteractions(itemAttributeRepo);
+            if (publishFails) {
+                verify(commonSyncErrorLogRepo).saveAll(argThat(rows -> {
+                    assertThat(rows).hasSize(100);
+                    return true;
+                }));
+                verify(commonSyncErrorLogRepo, never()).save(any());
+            } else {
+                verifyNoInteractions(commonSyncErrorLogRepo);
+            }
+        }
+    }
+
+    @Test
+    void importDuplicateNormalizedCodesStopsBeforeAnyPreloadOrWrite() {
+        List<ItemRequest> requests = List.of(expiryImportRequest(1L, " item-01 "),
+                expiryImportRequest(2L, "ITEM-01"));
+
+        assertThat(service.importItems(RequestContext.of(10L, "import"), true, false, requests))
+                .containsKey("errors");
+
+        verifyNoInteractions(itemRepo, itemAttributeRepo, categoryService, exchangeRepo);
+    }
+
+    @Test
+    void importInvalidLaterExpiryConfigurationPreventsAllWritesAndEvents() {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        ItemRequest invalid = expiryImportRequest(2L, "ITEM-02");
+        invalid.setExpiryDays(0);
+
+        assertThat(service.importItems(RequestContext.of(10L, "import"), false, false,
+                List.of(expiryImportRequest(1L, "ITEM-01"), invalid))).containsKey("errors");
+
+        verify(itemRepo, never()).saveAll(anyCollection());
+        verifyNoInteractions(histories, itemClient, publisher);
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+    }
+
+    @Test
+    void importHistoryWriteFailureRollsBackWithoutRegisteringAfterCommit() {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        when(histories.saveAll(any())).thenThrow(new IllegalStateException("history write failed"));
+        TrackingTransactionManager manager = new TrackingTransactionManager();
+
+        assertThatThrownBy(() -> transactionalService(manager).importItems(RequestContext.of(10L, "import"),
+                false, false, List.of(expiryImportRequest(1L, "ITEM-01"))))
+                .isInstanceOf(IllegalStateException.class).hasMessage("history write failed");
+
+        assertThat(manager.commits).isZero();
+        assertThat(manager.rollbacks).isEqualTo(1);
+        verify(itemRepo).saveAll(anyCollection());
+        verify(histories).saveAll(any());
+        verifyNoInteractions(itemClient, publisher, commonSyncErrorLogRepo);
+    }
+
+    private ItemExpiryPolicyHistoryRepo prepareExpiryImport() {
+        ItemExpiryPolicyHistoryRepo histories = mock(ItemExpiryPolicyHistoryRepo.class);
+        ReflectionTestUtils.setField(service, "expiryPolicy", new ItemExpiryPolicyService(histories));
+        when(categoryService.getByIds(any(), anySet())).thenReturn(List.of(
+                CategoryDTO.builder().id(1L).code("TYPE").itemType("item").build(),
+                CategoryDTO.builder().id(2L).code("GROUP").itemType("item").build()));
+        when(categoryService.getTypeAndCodesByMap(any(), anyString(), anySet())).thenReturn(Map.of());
+        when(exchangeRepo.findByCompanyIdAndItemIdIn(eq(10L), anySet())).thenAnswer(call -> Stream.empty());
+        return histories;
+    }
+
+    private ItemRequest expiryImportRequest(Long row, String code) {
+        return ItemRequest.builder().id(row).code(code).name("Item " + row)
+                .goodsTypeId(1L).goodsGroupId(2L).unit("EA").pricingMethod("FIFO")
+                .expiryManaged(true).expiryCalculationMethod(ApplicationConstants.ExpiryCalculationMethod.MANUFACTURE_DATE)
+                .expiryDays(30).build();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, 2", "7, 8"}, nullValues = "NULL")
+    void apiUpdateOfNullVersionContinuesHistoryUnderItemLock(
+            Long historyVersion, long expectedVersion) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        RequestContext context = RequestContext.of(137L, "api-user");
+        long itemId = 693674585352448L;
+        Item existing = Item.builder().id(itemId).companyId(137L).code("TPS-000390")
+                .name("Nho sấy giòn").unit("TA").pricingMethod("FIFO")
+                .expiryPolicyVersion(null).version(6L).build();
+        if (historyVersion != null) {
+            when(histories.findLatestPolicies(137L, Set.of(itemId))).thenReturn(List.of(
+                    ItemExpiryPolicyHistory.builder().companyId(137L).itemId(itemId)
+                            .policyVersion(historyVersion).expiryManaged(false).build()));
+        }
+        ItemRequest request = expiryImportRequest(itemId, "TPS-000390");
+        request.setUnit("TA");
+        request.setName("Nho sấy giòn");
+        when(unitSharedService.getUnitByCompany(137L)).thenReturn(Map.of("TA", mock(UnitInfo.class)));
+        when(itemRepo.findLockIdentityByCompanyIdAndId(137L, itemId))
+                .thenReturn(Optional.of(lockIdentity(itemId, "TPS-000390")));
+        when(itemRepo.findByCompanyIdAndId(137L, itemId)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(137L, Set.of(itemId))).thenReturn(Stream.empty());
+
+        ItemDTO response = service.update(context, itemId, request);
+
+        assertThat(response.getExpiryPolicyVersion()).isEqualTo(expectedVersion);
+        assertThat(response.getExpiryManaged()).isTrue();
+        assertThat(response.getExpiryCalculationMethod())
+                .isEqualTo(ApplicationConstants.ExpiryCalculationMethod.MANUFACTURE_DATE);
+        assertThat(response.getExpiryDays()).isEqualTo(30);
+        assertThat(existing.getVersion()).isEqualTo(6L);
+        InOrder order = inOrder(redisLockService, itemRepo, histories);
+        order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(anyList());
+        order.verify(itemRepo).findByCompanyIdAndId(137L, itemId);
+        order.verify(histories).findLatestPolicies(137L, Set.of(itemId));
+        order.verify(itemRepo).save(existing);
+        order.verify(histories).save(argThat(value -> value.getCompanyId().equals(137L)
+                && value.getItemId().equals(itemId) && value.getPolicyVersion().equals(expectedVersion)));
+        verifyNoInteractions(itemClient);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void importUpdatesItemsWithOneVersionPreloadWhenNeededAndFinalBatchSaves(boolean missingVersion) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        List<Item> existing = IntStream.range(0, 100)
+                .<Item>mapToObj(index -> Item.builder().id(index + 100L).companyId(10L)
+                        .code("ITEM-" + index).unit("EA").pricingMethod("FIFO")
+                        .expiryPolicyVersion(missingVersion ? null : 7L).build()).toList();
+        if (missingVersion) {
+            when(histories.findLatestPolicies(eq(10L), anySet())).thenReturn(existing.stream()
+                    .<ItemExpiryPolicyHistory>map(item -> ItemExpiryPolicyHistory.builder().companyId(10L).itemId(item.getId())
+                            .policyVersion(7L).expiryManaged(false).build()).toList());
+        }
+        List<ItemRequest> requests = IntStream.range(0, 100)
+                .mapToObj(index -> expiryImportRequest(index + 1L, "ITEM-" + index)).toList();
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(eq(10L), anySet()))
+                .thenReturn(existing.stream().map(item -> lockIdentity(item.getId(), item.getCode())).toList());
+        when(itemRepo.findByCompanyIdAndCodeIn(eq(10L), anySet())).thenReturn(existing);
+        when(itemAttributeRepo.findByItemCodes(eq(10L), anySet())).thenReturn(Stream.empty());
+        when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+
+        assertThat(service.importItems(RequestContext.of(10L, "import"), true, false, requests)).isEmpty();
+
+        assertThat(existing).allSatisfy(item -> assertThat(item.getExpiryPolicyVersion()).isEqualTo(8L));
+        InOrder order = inOrder(redisLockService, histories, itemRepo);
+        order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(anyList());
+        if (missingVersion) {
+            order.verify(histories).findLatestPolicies(eq(10L), argThat(ids -> ids.size() == 100));
+        } else {
+            verify(histories, never()).findLatestPolicies(anyLong(), anySet());
+        }
+        order.verify(itemRepo).saveAll(anyCollection());
+        order.verify(histories).saveAll(argThat(rows -> {
+            List<ItemExpiryPolicyHistory> values = new ArrayList<>();
+            rows.forEach(values::add);
+            return values.size() == 100 && values.stream().allMatch(value -> value.getPolicyVersion().equals(8L));
+        }));
+        verify(histories, never()).findLatestVersions(anyLong(), anySet());
+        verify(histories, never()).save(any());
+        verify(itemRepo, never()).save(any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void mdReplayPreservesMigratedVersionAndOwnedExpiryConfiguration() {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Item")
+                .unit("EA").pricingMethod("FIFO").expiryManaged(true)
+                .expiryCalculationMethod(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE)
+                .expiryDays(60).expiryPolicyVersion(7L).build();
+        ItemSyncRequest request = ItemSyncRequest.builder().code("ITEM-01").name("Item").build();
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
+
+        service.syncMdItem(RequestContext.of(10L, "md-sync"), request, Set.of("code", "name"));
+
+        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(7L);
+        assertThat(existing.getExpiryManaged()).isTrue();
+        assertThat(existing.getExpiryDays()).isEqualTo(60);
+        assertThat(existing.getExpiryCalculationMethod())
+                .isEqualTo(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE);
+        verify(itemRepo, never()).save(existing);
+        verify(histories, never()).save(any());
+        verify(histories, never()).saveAll(any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void mdNoOpNormalizesNullVersionAndWritesMissingHistoryOnly(boolean hasHistory) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Item")
+                .unit("EA").pricingMethod("FIFO").expiryManaged(true)
+                .expiryCalculationMethod(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE)
+                .expiryDays(60).expiryPolicyVersion(null).build();
+        if (hasHistory) {
+            when(histories.findLatestPolicies(10L, Set.of(100L))).thenReturn(List.of(
+                    ItemExpiryPolicyHistory.builder().companyId(10L).itemId(100L).policyVersion(7L)
+                            .expiryManaged(true)
+                            .expiryCalculationMethod(ApplicationConstants.ExpiryCalculationMethod.TRANSACTION_DATE)
+                            .expiryDays(60).build()));
+        }
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
+
+        service.syncMdItem(RequestContext.of(10L, "md-sync"),
+                ItemSyncRequest.builder().code("ITEM-01").name("Item").build(), Set.of("code", "name"));
+
+        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(hasHistory ? 7L : 1L);
+        assertThat(existing.getExpiryDays()).isEqualTo(60);
+        verify(itemRepo).save(existing);
+        verify(histories, times(hasHistory ? 0 : 1)).save(any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void statusUpdateNormalizesNullVersionWithinSameTransaction() {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").unit("EA")
+                .expiryPolicyVersion(null).build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
+
+        service.changeStatus(RequestContext.of(10L, "status"), 100L, 0);
+
+        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(1L);
+        verify(histories).save(argThat(row -> row.getPolicyVersion().equals(1L)));
+        verify(itemRepo).save(existing);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "API", "IMPORT", "MD" })
+    void unconvertedItemCannotBeUpdatedOrSilentlyDefaultedByAnyWriter(String entry) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Tên cũ")
+                .unit("EA").pricingMethod("FIFO").expiryManaged(null).expiryPolicyVersion(null).build();
+        ItemRequest request = expiryImportRequest(1L, "ITEM-01");
+        RequestContext context = RequestContext.of(10L, "strict-test");
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01")).thenReturn(Optional.of(existing));
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(eq(10L), anySet()))
+                .thenReturn(List.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndCodeIn(eq(10L), anySet())).thenReturn(List.of(existing));
+        when(itemAttributeRepo.findByItemCodes(eq(10L), anySet())).thenReturn(Stream.empty());
+        if ("IMPORT".equals(entry)) {
+            assertThat(service.importItems(context, true, false, List.of(request))).containsKey("errors");
+        } else if ("MD".equals(entry)) {
+            assertThatThrownBy(() -> service.syncMdItem(context,
+                    ItemSyncRequest.builder().code("ITEM-01").name("Tên mới").build(), Set.of("code", "name")))
+                    .isInstanceOf(BusinessException.class);
+        } else {
+            assertThatThrownBy(() -> service.update(context, 100L, request)).isInstanceOf(BusinessException.class);
+        }
+        assertThat(existing.getName()).isEqualTo("Tên cũ");
+        assertThat(existing.getExpiryManaged()).isNull();
+        assertThat(existing.getExpiryPolicyVersion()).isNull();
+        verify(itemRepo, never()).save(any());
+        verify(itemRepo, never()).saveAll(any());
+        verifyNoInteractions(histories, itemClient);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, 1, false", "NULL, 1, true", "7, 7, false", "7, 7, true"}, nullValues = "NULL")
+    void ordinaryUpdateOfNullVersionWithoutExpiryPreservesConfiguration(
+            Long historyVersion, long expectedVersion, boolean explicitlyDisabled) {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Tên cũ")
+                .unit("EA").pricingMethod("FIFO").expiryManaged(false)
+                .expiryPolicyVersion(null).shelfLife(7).version(6L).build();
+        if (historyVersion != null) {
+            when(histories.findLatestPolicies(10L, Set.of(100L))).thenReturn(List.of(
+                    ItemExpiryPolicyHistory.builder().companyId(10L).itemId(100L)
+                            .policyVersion(historyVersion).expiryManaged(false).build()));
+        }
+        ItemRequest request = ItemRequest.builder().code("ITEM-01").name("Tên mới")
+                .goodsTypeId(1L).goodsGroupId(2L).unit("EA").pricingMethod("FIFO")
+                .shelfLife(7).expiryManaged(explicitlyDisabled ? Boolean.FALSE : null).build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L))).thenReturn(Stream.empty());
+
+        ItemDTO response = service.update(RequestContext.of(10L, "api-user"), 100L, request);
+
+        assertThat(response.getName()).isEqualTo("Tên mới");
+        assertThat(response.getExpiryPolicyVersion()).isEqualTo(expectedVersion);
+        assertThat(response.getExpiryManaged()).isFalse();
+        assertThat(response.getExpiryCalculationMethod()).isNull();
+        assertThat(response.getExpiryDays()).isNull();
+        assertThat(existing.getShelfLife()).isEqualTo(7);
+        assertThat(existing.getVersion()).isEqualTo(6L);
+        verify(itemRepo).save(existing);
+        verify(histories, never()).findLatestVersions(anyLong(), anySet());
+        verify(histories, times(historyVersion == null ? 1 : 0)).save(any());
+        verify(histories, never()).saveAll(any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void importOrdinaryMigratedItemWithoutExpiryColumnsPreservesDisabledPolicy() {
+        ItemExpiryPolicyHistoryRepo histories = prepareExpiryImport();
+        Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01").name("Tên cũ")
+                .unit("EA").pricingMethod("FIFO").expiryManaged(false)
+                .expiryPolicyVersion(1L).shelfLife(7).build();
+        ItemRequest request = ItemRequest.builder().id(1L).code("ITEM-01").name("Tên mới")
+                .goodsTypeId(1L).goodsGroupId(2L).unit("EA").pricingMethod("FIFO").shelfLife(7).build();
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(eq(10L), anySet()))
+                .thenReturn(List.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndCodeIn(eq(10L), anySet())).thenReturn(List.of(existing));
+        when(itemAttributeRepo.findByItemCodes(eq(10L), anySet())).thenReturn(Stream.empty());
+        when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+
+        assertThat(service.importItems(RequestContext.of(10L, "import"), true, false, List.of(request))).isEmpty();
+
+        assertThat(existing.getName()).isEqualTo("Tên mới");
+        assertThat(existing.getExpiryPolicyVersion()).isEqualTo(1L);
+        assertThat(existing.getExpiryManaged()).isFalse();
+        assertThat(existing.getExpiryCalculationMethod()).isNull();
+        assertThat(existing.getExpiryDays()).isNull();
+        assertThat(existing.getShelfLife()).isEqualTo(7);
+        verify(itemRepo).saveAll(anyCollection());
+        verify(itemRepo, never()).save(any());
+        verify(histories, never()).findLatestVersions(anyLong(), anySet());
+        verify(histories, never()).save(any());
+        verify(histories, never()).saveAll(any());
+        verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void importAutoCodePreservesMdPatternAndUsesPreloadedCategoriesBeforeBatchSave() {
+        prepareExpiryImport();
+        ReflectionTestUtils.setField(service, "categoryInfoService", new CategoryInfoService(categoryService));
+        SupportService support = mock(SupportService.class);
+        ReflectionTestUtils.setField(service, "supportService", support);
+        when(categoryService.getByIds(any(), anySet())).thenReturn(List.of(
+                CategoryDTO.builder().id(1L).code("TYPE").itemType("item").build(),
+                CategoryDTO.builder().id(2L).code("GROUP").prefix("HH").itemType("item").build()));
+        when(support.generateCode(any(), eq(ApplicationConstants.EntityType.item), isNull(), anyMap()))
+                .thenAnswer(call -> {
+                    Map<String, Object> params = call.getArgument(3);
+                    assertThat(params).containsEntry("PREFIX", "HH").containsEntry("prefix", "HH")
+                            .containsEntry("type", "TYPE").containsEntry("group", "GROUP")
+                            .containsEntry("origin", "STD");
+                    return " hh-01 ";
+                });
+        when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        ItemRequest request = expiryImportRequest(1L, null);
+
+        assertThat(service.importItems(RequestContext.of(10L, "import"), false, true, List.of(request))).isEmpty();
+
+        assertThat(request.getCode()).isEqualTo("HH-01");
+        verify(categoryService, never()).findById(any(), any());
+        verify(categoryService, times(1)).getByIds(any(), anySet());
+        InOrder order = inOrder(redisLockService, itemRepo);
+        order.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(
+                List.of(RedisLockService.LockKeyBuilder.itemCode(10L, "HH-01")));
+        order.verify(itemRepo).findByCompanyIdAndCodeIn(10L, Set.of("HH-01"));
+        order.verify(itemRepo).saveAll(anyCollection());
+    }
+
+    @Test
+    void afterCommitSyncErrorBatchRequiresAnIndependentTransaction() throws Exception {
+        Transactional transaction = CommonSyncErrorLogRepo.class.getDeclaredMethod("saveAll", Iterable.class)
+                .getAnnotation(Transactional.class);
+        assertThat(transaction).isNotNull();
+        assertThat(transaction.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
     }
 
     @Test
@@ -805,7 +1236,7 @@ class ItemServiceTransactionTest {
 
         assertThat(result).isEmpty();
         verify(exchangeRepo).saveAll(argThat(exchanges -> {
-            java.util.Iterator<ItemExchange> iterator = exchanges.iterator();
+            Iterator<ItemExchange> iterator = exchanges.iterator();
             if (!iterator.hasNext()) {
                 return false;
             }
@@ -990,8 +1421,8 @@ class ItemServiceTransactionTest {
         ItemRequest request = ItemRequest.builder().code(existing.getCode()).name(existing.getName())
                 .unit("BINH").itemType("item").pricingMethod("FIFO").status(1)
                 .exchanges(List.of(originalRule)).build();
-        var historyRepo = mock(ItemExchangeHistoryRepo.class);
-        var exchanges = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo,
+        ItemExchangeHistoryRepo historyRepo = mock(ItemExchangeHistoryRepo.class);
+        ItemExchangeService exchanges = new ItemExchangeService(exchangeRepo, historyRepo, itemClient, itemRepo,
                 unitSharedService, redisLockService, new ScmProperties());
         ReflectionTestUtils.setField(service, "itemExchangeService", exchanges);
         when(unitSharedService.getUnitByCompany(137L)).thenReturn(Map.of(
@@ -1202,8 +1633,8 @@ class ItemServiceTransactionTest {
                 .getMethod("updateCategoryReferencesAfterCommit", RequestContext.class, Category.class)
                 .getAnnotation(Transactional.class);
 
-        org.assertj.core.api.Assertions.assertThat(transactional).isNotNull();
-        org.assertj.core.api.Assertions.assertThat(transactional.propagation())
+        Assertions.assertThat(transactional).isNotNull();
+        Assertions.assertThat(transactional.propagation())
                 .isEqualTo(Propagation.REQUIRES_NEW);
     }
 
@@ -1410,8 +1841,8 @@ class ItemServiceTransactionTest {
         verify(itemExchangeService, never()).ensureBaseExchange(any(), any(), any());
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"create", "update", "status", "cost"})
+    @ParameterizedTest
+    @ValueSource(strings = { "create", "update", "status", "cost" })
     void cacheFailureAfterCommitDoesNotPreventSendingItemToMd(String operation) {
         RequestContext context = RequestContext.of(10L, "api-user");
         Item existing = Item.builder().id(100L).companyId(10L).code("ITEM-01")
@@ -1434,10 +1865,10 @@ class ItemServiceTransactionTest {
         when(itemAttributeRepo.findByCompanyIdAndItemId(10L, 100L)).thenAnswer(call -> Stream.empty());
         doThrow(new IllegalStateException("cache unavailable")).when(itemClient).putCache(eq(context), anyList());
         doThrow(new IllegalStateException("cache unavailable")).when(itemClient).putCache(eq(context), any(ItemDTO.class));
-        var eventPublish = mock(com.xdp.kafka.service.EventPublish.class);
+        EventPublish eventPublish = mock(EventPublish.class);
 
-        try (var beans = mockStatic(com.xdp.lib.utils.StaticContextAccessor.class)) {
-            beans.when(() -> com.xdp.lib.utils.StaticContextAccessor.getBean(com.xdp.kafka.service.EventPublish.class))
+        try (MockedStatic<StaticContextAccessor> beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(EventPublish.class))
                     .thenReturn(eventPublish);
             switch (operation) {
                 case "create" -> service.create(context, request);
@@ -1446,7 +1877,7 @@ class ItemServiceTransactionTest {
                 case "cost" -> {
                     existing.setPricingMethod("STANDARD_COST");
                     existing.setStandardCost(new BigDecimal("80"));
-                    service.updateItemCost(context, List.of(com.xdp.inv.dto.request.ItemCostRequest.builder()
+                    service.updateItemCost(context, List.of(ItemCostRequest.builder()
                             .itemCode("ITEM-01").standardCost(new BigDecimal("95")).build()));
                 }
                 default -> throw new IllegalArgumentException(operation);
@@ -1536,7 +1967,7 @@ class ItemServiceTransactionTest {
         manager.setRollbackOnCommitFailure(true);
 
         assertThatThrownBy(() -> transactionalService(manager).syncMdItem(context, request, Set.of("unit")))
-                .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+                .isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(manager.rollbacks).isEqualTo(1);
         verifyNoInteractions(itemClient);
@@ -1608,7 +2039,7 @@ class ItemServiceTransactionTest {
         @Override
         protected void doCommit(DefaultTransactionStatus status) {
             if (failCommit) {
-                throw new org.springframework.dao.OptimisticLockingFailureException("Concurrent Item update");
+                throw new OptimisticLockingFailureException("Concurrent Item update");
             }
             commits++;
         }

@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
+import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.service.RedisLockService.LockKeyBuilder;
 import jakarta.persistence.EntityManager;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
@@ -28,6 +29,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+/**
+ * Di chuyển tồn vật lý từ Picking sang staging và ghi nhận dispatch GI.
+ * Dispatch kiểm tra lại HSD của lô execution trước khi trừ tồn; put-back/recovery
+ * giữ luồng hoàn hàng hiện hữu để xử lý được cả lô đã hết hạn sau khi Picking.
+ */
 @Service
 @RequiredArgsConstructor
 public class PickingLocationMovementService {
@@ -36,6 +42,7 @@ public class PickingLocationMovementService {
     private final WmsPickingExecutionCodeRepo executionCodeRepo;
     private final WmsPickingIssueLinkRepo issueLinkRepo;
     private final ItemLocationCalculationProcessor itemLocationCalculationProcessor;
+    private final LotExpiryValidationService expiryValidation;
     private final EntityManager entityManager;
 
     /**
@@ -143,6 +150,8 @@ public class PickingLocationMovementService {
                 })
                 .toList();
 
+        expiryValidation.requireUsable(context, executions.stream().map(WmsPickingExecution::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
         if (!dispatchLines.isEmpty()) {
             itemLocationCalculationProcessor.decreaseTaskLocationStock(context, dispatchTask, dispatchLines);
         }
@@ -231,6 +240,8 @@ public class PickingLocationMovementService {
                 .filter(Objects::nonNull)
                 .toList();
 
+        expiryValidation.requireUsable(context, executionById.values().stream().map(WmsPickingExecution::getLotId)
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
         if (!dispatchLines.isEmpty()) {
             itemLocationCalculationProcessor.decreaseTaskLocationStock(context, dispatchTask, dispatchLines);
         }

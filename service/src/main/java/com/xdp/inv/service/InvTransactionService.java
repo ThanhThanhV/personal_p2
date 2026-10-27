@@ -58,18 +58,21 @@ public class InvTransactionService {
     private final PoItemUsageClient poItemUsageClient;
 
     private final InvHeaderRepo invHeaderRepo;
+    private final ReceiptExpiryService receiptExpiryService;
     private final InvHeaderWriter headerWriter;
     private final TransactionTemplate transactionTemplate;
 
     public InvTransactionService(
             WmsPutAwayProgressService putAwayProgressService,
             InvHeaderRepo invHeaderRepo,
+            ReceiptExpiryService receiptExpiryService,
             PoItemUsageClient poItemUsageClient,
             InvHeaderWriter headerWriter,
             TransactionTemplate transactionTemplate
     ) {
         this.putAwayProgressService = putAwayProgressService;
         this.invHeaderRepo = invHeaderRepo;
+        this.receiptExpiryService = receiptExpiryService;
         this.poItemUsageClient = poItemUsageClient;
         this.headerWriter = headerWriter;
         this.transactionTemplate = transactionTemplate;
@@ -179,13 +182,17 @@ public class InvTransactionService {
         String transType = invHeader.getTransType().toUpperCase(Locale.ROOT);
 
         // Xu ly luu du lieu
-        Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(context, transType, invHeader, request);
-        if (infoMessages.isEmpty()) headerWriter.update(context, invHeader);
+        Map<Long, List<InfoMessageDTO>> infoMessages =
+                getTransactionProcessor().process(context, transType, invHeader, request);
 
         InfoResponse response = InfoResponse.builder().build();
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             response.setError(true);
             response.setInfoMessages(infoMessages);
+        } else {
+            receiptExpiryService.validateDraft(context, invHeader, false, false);
+            // Chốt Header sau khi chi tiết và HSD hợp lệ trong transaction bên trong khóa.
+            headerWriter.update(context, invHeader);
         }
 
         return response;

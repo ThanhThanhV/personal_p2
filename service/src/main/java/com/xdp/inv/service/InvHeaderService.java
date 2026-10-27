@@ -137,6 +137,7 @@ public class InvHeaderService {
     final PrdInvRefService prdInvRefService;
     final AdjustAuditTransactionBusiness adjustAuditTransactionBusiness;
     final GrPoRefService grPoRefs;
+    final ReceiptExpiryService receiptExpiryService;
     final ExecuteMdService executeMdService;
     final EmployeeSharedService employeeSharedService;
 
@@ -311,6 +312,10 @@ public class InvHeaderService {
             dto.setTransactions(request.getItem().getTransactions());
         }
 
+        if (ObjectUtils.isEmpty(infoMessages)) {
+            receiptExpiryService.validateDraft(context, header, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()),
+                    false);
+        }
         // Chi tiết đã chốt tổng tiền; header chỉ INSERT một lần với dữ liệu cuối.
         headerWriter.insert(context, header);
         dto.setTotalAmount(header.getTotalAmount());
@@ -395,6 +400,7 @@ public class InvHeaderService {
             grPoRefs.preserveOrigin(entity);
         }
         entity.update(context, dto);
+        receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
 
         // Tao ma chung tu neu chua co
         if (ObjectUtils.isEmpty(dto.getDocumentNo())) {
@@ -466,6 +472,10 @@ public class InvHeaderService {
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
         }
+        if (ObjectUtils.isEmpty(infoMessages)) {
+            receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()),
+                    false);
+        }
         headerWriter.update(context, entity);
         dto.setTotalAmount(entity.getTotalAmount());
         serialFacade.update(context, dto);
@@ -490,6 +500,9 @@ public class InvHeaderService {
                 .equalsIgnoreCase(header.getTransaction())
                 ? ApplicationConstants.TransactionType.TRANSFER.getValue()
                 : transType;
+        if (Boolean.TRUE.equals(request.getHeader().getRefreshExpiryPolicy()) && item.getTransactions() != null) {
+            item.getTransactions().forEach(line -> line.setRefreshExpiryPolicy(true));
+        }
         return getTransactionProcessor().process(
                 context, routingType, header, item);
     }

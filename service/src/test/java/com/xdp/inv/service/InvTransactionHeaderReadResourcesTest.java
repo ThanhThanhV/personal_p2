@@ -36,7 +36,8 @@ class InvTransactionHeaderReadResourcesTest {
         InvHeaderWriter writer = mock(InvHeaderWriter.class);
         InvTransactionService service = new InvTransactionService(
                 mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
-                mock(PoItemUsageClient.class), writer, mock(TransactionTemplate.class));
+                mock(ReceiptExpiryService.class), mock(PoItemUsageClient.class), writer,
+                mock(TransactionTemplate.class));
         ReflectionTestUtils.setField(service, "invTransactionRepo", transactions);
         ReflectionTestUtils.setField(service, "lotTransactionRepo", lots);
         RequestContext context = RequestContext.of(137L, "tester");

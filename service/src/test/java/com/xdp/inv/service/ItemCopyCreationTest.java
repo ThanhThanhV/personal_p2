@@ -55,7 +55,7 @@ class ItemCopyCreationTest {
             exchanges, mock(ItemWarehouseRepo.class), exchangeService, mock(SupportService.class),
             mock(EntityReferenceResolver.class), units, cache, mock(ItemCustomRepo.class),
             mock(ItemSiteCustomRepo.class), locks, mock(ItemAttributeRepo.class),
-            mock(ApplicationEventPublisher.class), mock(ItemMutationPolicy.class));
+            mock(ApplicationEventPublisher.class), mock(ItemMutationPolicy.class), mock(ItemExpiryPolicyService.class));
     private final RequestContext context = RequestContext.of(10L, "copy-user");
     private final ItemLockIdentity identity = mock(ItemLockIdentity.class);
 

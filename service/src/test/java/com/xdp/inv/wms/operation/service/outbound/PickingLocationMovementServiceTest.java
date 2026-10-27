@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
+import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.service.RedisLockService.LockKeyBuilder;
 import jakarta.persistence.EntityManager;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
@@ -13,11 +14,13 @@ import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -32,12 +35,17 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class PickingLocationMovementServiceTest {
@@ -56,6 +64,9 @@ class PickingLocationMovementServiceTest {
     @Mock
     private EntityManager entityManager;
 
+    @Mock
+    private LotExpiryValidationService expiryValidation;
+
     private PickingLocationMovementService service;
     private RequestContext context;
 
@@ -66,8 +77,7 @@ class PickingLocationMovementServiceTest {
                 executionCodeRepo,
                 issueLinkRepo,
                 processor,
-                entityManager
-        );
+                expiryValidation, entityManager);
         context = RequestContext.of(1L, "tester");
     }
 
@@ -254,6 +264,46 @@ class PickingLocationMovementServiceTest {
         assertEquals(20L, lines.getValue().getFirst().getFromLocationId());
         Mockito.verify(processor, Mockito.never()).processTaskLocationStock(any(), any(), any());
         assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), picked.getState());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "direct, CONFIRM_ONLY",
+            "direct, MOVE_TO_STAGING",
+            "request, CONFIRM_ONLY",
+            "request, MOVE_TO_STAGING"
+    })
+    void expiredOfficialLotCannotBeDispatchedOrMarkedIssued(String reference, String mode) {
+        WmsPickingExecution picked = execution(mode, 10L,
+                "MOVE_TO_STAGING".equals(mode) ? 20L : null);
+        picked.setStockSource(PickingStockSource.OFFICIAL_STOCK);
+        if ("direct".equals(reference)) {
+            when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(
+                    anyLong(), anyLong(), anySet())).thenReturn(Stream.of(picked));
+        } else {
+            WmsPickingIssueLink link = WmsPickingIssueLink.builder()
+                    .pickingExecutionId(picked.getId())
+                    .invTransactionId(104L)
+                    .quantity(new BigDecimal("4"))
+                    .status(ApplicationConstants.STATUS_ACTIVE)
+                    .build();
+            when(issueLinkRepo.streamAllByCompanyIdAndInvHeaderId(1L, 100L))
+                    .thenReturn(Stream.of(link));
+            when(executionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(picked.getId())))
+                    .thenReturn(Stream.of(picked));
+        }
+        BusinessException expired = new BusinessException(
+                ApplicationConstants.ValidationCode.lot_master_expiry_expired, "LOT-8");
+        doThrow(expired).when(expiryValidation).requireUsable(context, Set.of(8L));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.dispatch(context, 100L, "GI-001"));
+
+        assertSame(expired, error);
+        assertEquals(ApplicationConstants.WmsFulfillmentState.PICKED.name(), picked.getState());
+        assertEquals(BigDecimal.ZERO, picked.getIssuedQuantity());
+        verifyNoInteractions(processor, executionCodeRepo);
+        verify(executionRepo, never()).saveAll(any());
     }
 
 

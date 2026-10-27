@@ -130,6 +130,7 @@ public record InvHeaderWorkflowTestFixture(
                         dependency(owner, "transferRequestExecutionService",
                                 WmsTransferRequestExecutionService.class),
                         dependency(owner, "grPoRefs", GrPoRefService.class),
+                        dependency(owner, "receiptExpiryService", ReceiptExpiryService.class),
                         dependency(owner, "workflowService", WorkflowService.class),
                         beans(ItemWarehouseAllocationService.class), beans(WmsGiExecutionPolicyService.class),
                         productionHandler(owner, "giMaterialTransactionHandlerProvider",
