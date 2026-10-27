@@ -51,7 +51,7 @@ class ReceiptExpiryServiceTest {
                 .thenReturn(LotAssignmentPolicyService.ReceiptCatalogs.empty());
         when(context.getCompanyId()).thenReturn(137L);
         when(context.getRequestTime()).thenReturn(now);
-        when(transactions.findByHeaderIds(137L, Set.of(100L))).thenAnswer(call -> Stream.of(line));
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null)).thenAnswer(call -> Stream.of(line));
         when(items.findItemDTOByIds(137L, Set.of(10L))).thenAnswer(call -> Stream.of(item));
     }
 
@@ -178,7 +178,7 @@ class ReceiptExpiryServiceTest {
         InvTransactionDTO invalidLine = InvTransactionDTO.builder().id(12L).itemId(20L).build();
         stub(validLine, item());
         ItemDTO invalidItem = ItemDTO.builder().id(20L).code("VT-OLD").expiryManaged(true).build();
-        when(transactions.findByHeaderIds(137L, Set.of(100L)))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
                 .thenAnswer(call -> Stream.of(validLine, invalidLine));
         when(items.findItemDTOByIds(137L, Set.of(10L, 20L)))
                 .thenAnswer(call -> Stream.of(item(), invalidItem));

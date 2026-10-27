@@ -1676,4 +1676,40 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("grTransactionIds") Collection<Long> grTransactionIds
     );
 
+    /** Chi tiết nội bộ của snapshot chưa INSERT header; không dùng cho API đọc chứng từ. */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.prdOrdId, trans.prdOrdCode,
+                trans.invHeaderId, trans.lotId, lot.code, COALESCE(trans.useManualLot, false),
+                trans.selectedLotCatalogId,
+                trans.itemId, it.code, it.unit, it.shelfLife,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
+                trans.state, trans.description, header.status,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status,
+                trans.manufacturedAt, trans.expiredAt, trans.data
+            )
+            FROM InvTransaction trans
+                LEFT JOIN Item it ON it.id = trans.itemId AND it.companyId = trans.companyId
+                LEFT JOIN InvHeader header ON header.id = trans.invHeaderId AND header.companyId = trans.companyId
+                INNER JOIN Site site ON site.id = trans.siteId
+                INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+                LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+            WHERE trans.companyId = :cid
+              AND (:stock IS NULL OR it.status = 1)
+              AND trans.invHeaderId IN :headerIds
+              AND (:stock IS NULL OR (it.stock IS NOT NULL AND it.stock = :stock))
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> findWithUnwrittenHeaders(
+            @Param("cid") Long companyId,
+            @Param("headerIds") Set<Long> headerIds,
+            @Param("stock") Boolean stock);
 }

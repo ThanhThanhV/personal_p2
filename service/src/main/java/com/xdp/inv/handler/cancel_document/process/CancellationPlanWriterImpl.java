@@ -2,6 +2,7 @@ package com.xdp.inv.handler.cancel_document.process;
 
 import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.repository.custom.*;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -17,7 +18,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * Bộ ghi duy nhất của luồng V2. Mỗi nhóm master/history được batch-save đúng một lần,
@@ -38,6 +38,7 @@ public class CancellationPlanWriterImpl implements CancellationPlanWriter {
     private final ItemSiteHistoryCustomRepo siteHistoryRepo;
     private final LotMasterCustomRepo lotRepo;
     private final LotHistoryCustomRepo lotHistoryRepo;
+    private final InvHeaderWriter headerWriter;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -75,23 +76,7 @@ public class CancellationPlanWriterImpl implements CancellationPlanWriter {
 
             var jdbc = CancellationSql.jdbc(connection);
             writePlanBatches(jdbc, plan);
-            Set<Long> headerIds = headers.stream().map(InvHeaderDTO::getId).filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            if (!headerIds.isEmpty()) {
-                Map<String, Object> params = Map.of("companyId", context.getCompanyId(),
-                        "headerIds", headerIds, "requester", requester(context));
-                jdbc.update("""
-                        UPDATE scm_inv_service.inv_header SET status=1,update_by=:requester,modified_date=NOW()
-                        WHERE company_id=:companyId AND id IN (:headerIds)
-                        """, params);
-                jdbc.update("""
-                        UPDATE scm_inv_service.inv_header source SET canceled=TRUE,update_by=:requester,modified_date=NOW()
-                        WHERE source.company_id=:companyId AND source.code IN (
-                          SELECT cancel.ref_code FROM scm_inv_service.inv_header cancel
-                          WHERE cancel.company_id=:companyId AND cancel.id IN (:headerIds)
-                            AND cancel.ref_type='DOCUMENT-CANCEL')
-                        """, params);
-            }
+            headerWriter.completeCancellation(connection, context, headers);
         } catch (Exception e) {
             throw new IllegalStateException("Cancellation plan was not persisted: " + e.getMessage(), e);
         } finally {
@@ -108,11 +93,6 @@ public class CancellationPlanWriterImpl implements CancellationPlanWriter {
         } else {
             afterCommit.run(context, headers, result);
         }
-    }
-
-    private String requester(RequestContext context) {
-        return context.getRequester() == null || context.getRequester().isBlank()
-                ? "system" : context.getRequester();
     }
 
     /**

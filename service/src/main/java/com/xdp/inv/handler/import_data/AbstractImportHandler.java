@@ -399,12 +399,16 @@ public abstract class AbstractImportHandler implements ImportHandler {
         return Optional.ofNullable(header.getTransactions()).orElseGet(List::of);
     }
 
-    /** Validate cấu trúc detail đặc thù; mặc định cho phép import chỉ có header. */
+    /**
+     * Validate cấu trúc detail đặc thù; mặc định cho phép import chỉ có header.
+     */
     protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
         // No-op.
     }
 
-    /** Chuẩn hóa record đặc thù trước collect reference; mặc định không xử lý. */
+    /**
+     * Chuẩn hóa record đặc thù trước collect reference; mặc định không xử lý.
+     */
     protected void preprocessImportRecords(
             RequestContext context, List<InvHeaderDTO> headers, ImportErrors errors
     ) {
@@ -420,7 +424,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }));
     }
 
-    /** Resolve transaction routing từ snapshot type của Master Data. */
+    /**
+     * Resolve transaction routing từ snapshot type của Master Data.
+     */
     protected String resolveImportTransaction(String transType) {
         return (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue())
                 || transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
@@ -428,7 +434,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
     }
 
-    /** Cho phép handler chuyên biệt khai báo alias type tương thích. */
+    /**
+     * Cho phép handler chuyên biệt khai báo alias type tương thích.
+     */
     protected boolean supportsImportTransaction(String transactionType) {
         return getType().name().equalsIgnoreCase(transactionType);
     }
@@ -541,28 +549,28 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // IdCollector uses ordinary collections. Mutating one collector from
         // multiple pool threads may silently lose reference codes under load.
         headers.forEach(header -> {
-                    if (header.getId() == null) {
-                        header.setId(SnowflakeId.getInstance().nextId());
-                    }
-                    header.setCheckId(header.getId());
-                    idCollector.addTransCode(header.getTransCode());
-                    idCollector.addDate(header.getNullableTransDate());
+            if (header.getId() == null) {
+                header.setId(SnowflakeId.getInstance().nextId());
+            }
+            header.setCheckId(header.getId());
+            idCollector.addTransCode(header.getTransCode());
+            idCollector.addDate(header.getNullableTransDate());
 
-                    for (BaseTransactionDTO transaction : getImportRecords(header)) {
-                        if (transaction.getId() == null) {
-                            transaction.setId(SnowflakeId.getInstance().nextId());
-                        }
-                        transaction.setCheckId(transaction.getId());
-                        idCollector.addLocationCode(transaction.getLocationCode());
-                        idCollector.addLocationId(transaction.getLocationId());
-                        idCollector.addItemCode(transaction.getItemCode());
-                        idCollector.addWarehouseCode(transaction.getWarehouseCode());
-                        idCollector.addWarehouseId(transaction.getWarehouseId());
-                        idCollector.addSiteCode(transaction.getSiteCode());
-                        idCollector.addSiteId(transaction.getSiteId());
-                        idCollector.addRefCode(transaction.getRefCode());
-                    }
-                });
+            for (BaseTransactionDTO transaction : getImportRecords(header)) {
+                if (transaction.getId() == null) {
+                    transaction.setId(SnowflakeId.getInstance().nextId());
+                }
+                transaction.setCheckId(transaction.getId());
+                idCollector.addLocationCode(transaction.getLocationCode());
+                idCollector.addLocationId(transaction.getLocationId());
+                idCollector.addItemCode(transaction.getItemCode());
+                idCollector.addWarehouseCode(transaction.getWarehouseCode());
+                idCollector.addWarehouseId(transaction.getWarehouseId());
+                idCollector.addSiteCode(transaction.getSiteCode());
+                idCollector.addSiteId(transaction.getSiteId());
+                idCollector.addRefCode(transaction.getRefCode());
+            }
+        });
 
         return idCollector;
     }
@@ -823,9 +831,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
         transType = transType.toUpperCase();
         String transactionType = (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                                  transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
-                                  ? transType
-                                  : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+                transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                ? transType
+                : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
 
         if (!supportsImportTransType(transType, transactionType)) {
             errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_equals_transaction);
@@ -1031,13 +1039,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Luu du lieu Ton kho
             // itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
 
-            // Luu du lieu Phieu
-            invHeaderCustomRepo.processSaveAll(connection, context, headers);
-
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, response);
 
-            invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getHeaderIds());
+            // Tính tổng theo batch trước, mỗi đầu phiếu chỉ được ghi một lần cuối.
+            invHeaderCustomRepo.processSaveAllWithTotals(connection, context, headers);
 
         } catch (Exception e) {
             log.error("---> {}.calculate() ---> Catch: {}", AbstractImportHandler.class.getSimpleName(), e.getMessage(), e);

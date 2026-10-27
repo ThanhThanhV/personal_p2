@@ -6,6 +6,7 @@ import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.integration.dto.GlSyncResult;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -16,14 +17,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
-/** Khôi phục GI trực tiếp đã duyệt nhầm trạng thái RELEASED_FOR_PICKING nhưng chưa ghi sổ tồn. */
+/**
+ * Khôi phục GI trực tiếp đã duyệt nhầm trạng thái RELEASED_FOR_PICKING nhưng chưa ghi sổ tồn.
+ */
 @Service
 @RequiredArgsConstructor
 public class GiStuckApprovalRepairService {
@@ -34,6 +32,7 @@ public class GiStuckApprovalRepairService {
     private final InvHeaderService invHeaderService;
     private final CalculationHandlerFactory calculationHandlerFactory;
     private final IntegrationService integrationService;
+    private final InvHeaderWriter headerWriter;
 
     public List<Map<String, Object>> check(RequestContext context, List<Long> ids) {
         validateIds(ids);
@@ -92,7 +91,7 @@ public class GiStuckApprovalRepairService {
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
         AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
         try {
-            Map<String, Object> calculation = calculationHandlerFactory.calculate(
+            Map<String, Object> calculation = calculationHandlerFactory.calculateDetails(
                     context, ApplicationConstants.TransactionType.GI.getValue(),
                     ApplicationConstants.STATUS_PENDING, header, true);
             if (calculation == null || !"success".equals(calculation.get("status"))) {
@@ -126,21 +125,11 @@ public class GiStuckApprovalRepairService {
 
         // Xóa marker release sai để WMS không thể post lại; marker khôi phục giúp
         // lần chạy sau chỉ thử lại GL mà không trừ tồn thêm lần nữa.
-        int changed = jdbc.update("""
-                UPDATE scm_inv_service.inv_header
-                   SET data = ((COALESCE(data::jsonb, '{}'::jsonb)
-                               - 'wmsGiExecutionState' - 'wmsExecutionMode'
-                               - 'wmsConfigSnapshot' - 'wmsConfigVersion')
-                               || '{"giStuckApprovalRepaired":true}'::jsonb)::text,
-                       update_by = :requester, modified_date = NOW()
-                 WHERE company_id = :companyId AND id = :headerId
-                   AND status = 1
-                   AND data::jsonb ->> 'wmsGiExecutionState' = 'RELEASED_FOR_PICKING'
-                """, Map.of("companyId", context.getCompanyId(), "headerId", id,
-                "requester", context.getRequester()));
-        if (changed != 1) {
-            throw new IllegalStateException("GI execution marker changed during recovery");
-        }
+        Map<String, Object> data = header.getData() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(header.getData());
+        data.keySet().removeAll(Set.of("wmsGiExecutionState", "wmsExecutionMode", "wmsConfigSnapshot", "wmsConfigVersion"));
+        data.put("giStuckApprovalRepaired", true);
+        header.setData(data);
+        headerWriter.post(context, header);
         return Map.of("headerId", id, "state", "REPAIRED",
                 "posted", true);
     }
@@ -435,7 +424,7 @@ public class GiStuckApprovalRepairService {
                     || allocated.compareTo(held) < 0
                     || onHand.compareTo(allocated) < 0
                     || decimal(warehouse.get("available")).compareTo(
-                            onHand.subtract(allocated)) != 0)
+                    onHand.subtract(allocated)) != 0)
                 return blocked(result, "Warehouse master disagrees with reservation");
         }
         if (heldByLine.size() != lines.size())

@@ -119,9 +119,7 @@ public class GICalculationHandler
         );
 
         // Lay du lieu InvTransaction
-        List<InvTransactionDTO> invTransactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
-                .toList();
+        List<InvTransactionDTO> invTransactions = loadPostingTransactions(context, header);
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
@@ -1206,12 +1204,6 @@ public class GICalculationHandler
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             header.setTotalAmount(totalAmount);
 
-            log.info("---> [GI][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
-                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
-            invHeaderCustomRepo.processSave(connection, context, header);
-        } else {
-            log.info("---> [GI][SAVE-OPT][6a] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
-            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
         // Cap nhap du lieu Ton kho
