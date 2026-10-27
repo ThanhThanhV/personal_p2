@@ -17,7 +17,6 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import javax.sql.DataSource;
@@ -35,7 +34,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-@Component
+/** Tạm ngừng đăng ký bean; GI-MATERIAL đi qua GI thường, giữ class để phát triển tiếp. */
 @RequiredArgsConstructor
 public class GIMaterialTransactionHandler extends BaseGITransactionHandler {
 

@@ -259,6 +259,13 @@ public class InvHeaderSubmissionValidator {
             if (ObjectUtils.isEmpty(invTransactions)) {
                 throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
             }
+            // Chỉ gom ID để nạp cấu hình một batch; kiểm số lượng ngay trong vòng xử lý dòng sẵn có.
+            Set<Long> quantityItemIds = invTransactions.stream().map(InvTransaction::getItemId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+            boolean validateQuantity = !ValidateUtils.isCancelDocument(trans, invHeader.getRefType());
+            ItemExchangeService exchanges = validateQuantity ? itemExchangeService.getObject() : null;
+            Map<Long, ItemDTO> quantityItems = validateQuantity
+                    ? exchanges.getItemMapWithExchanges(context, quantityItemIds) : Map.of();
             invTransactions.forEach(tx -> {
                 if (tx.getItemId() != null) {
                     itemIds.add(tx.getItemId());
@@ -267,6 +274,15 @@ public class InvHeaderSubmissionValidator {
                         || ObjectUtils.isEmpty(tx.getSiteId())
                         || ObjectUtils.isEmpty(tx.getWarehouseId())) {
                     throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_code);
+                }
+                if (validateQuantity) {
+                    ItemDTO item = quantityItems.get(tx.getItemId());
+                    if (item == null) {
+                        throw new BusinessException(ValidationCode.item_not_found_or_inactive);
+                    }
+                    String sourceUnit = tx.getUnit() == null ? item.getUnit() : tx.getUnit();
+                    // Không ghi lại snapshot baseQuantity/baseUnit của giao dịch đã lưu.
+                    exchanges.convertQuantity(tx.getItemId(), sourceUnit, item.getUnit(), tx.getQuantity(), item);
                 }
             });
         }
