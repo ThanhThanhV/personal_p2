@@ -658,7 +658,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                          THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS outbound_amt
             FROM scm_inv_service.lot_transaction lt
             WHERE lt.company_id = :companyId
-              AND lt.status = 1
+              AND lt.status <> 0
               AND lt.inv_header_id IN (:headerIds)
             GROUP BY lt.item_id, lt.site_id
             """, nativeQuery = true)
@@ -683,7 +683,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     AND ih.company_id = :companyId AND ih.status = 1
                     AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
                     AND ih.transaction IN (:transferTypes)
-                WHERE lt.company_id = :companyId AND lt.status = 1
+                WHERE lt.company_id = :companyId AND lt.status <> 0
                   AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
                   AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
                 GROUP BY lt.inv_header_id
@@ -711,7 +711,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             FROM scm_inv_service.lot_transaction lt
             JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
                 AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
-            WHERE lt.company_id = :companyId AND lt.status = 1
+            WHERE lt.company_id = :companyId AND lt.status <> 0
               AND lt.inv_header_id IN (SELECT inv_header_id FROM diff_site_headers)
             GROUP BY lt.item_id, lt.site_id
             """, nativeQuery = true)
@@ -755,7 +755,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 AND ih.transaction IN (:transferTypes)
                 AND (ih.canceled IS NULL OR ih.canceled = FALSE)
                 AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
-            WHERE lt.company_id = :companyId AND lt.status = 1
+            WHERE lt.company_id = :companyId AND lt.status <> 0
               AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
               AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
               AND (:warehouseIdsEmpty = true OR lt.warehouse_id IN (:warehouseIds))
@@ -789,7 +789,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 AND ih.company_id = :companyId AND ih.status = 1
                 AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
                 AND ih.transaction IN (:transferTypes)
-            WHERE lt.company_id = :companyId AND lt.status = 1
+            WHERE lt.company_id = :companyId AND lt.status <> 0
               AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
               AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
             GROUP BY lt.inv_header_id
