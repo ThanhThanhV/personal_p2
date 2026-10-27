@@ -1309,13 +1309,16 @@ public class LotService {
         BigDecimal selectedQuantity = BigDecimal.ZERO;
         Set<Long> selectedLotIds = new LinkedHashSet<>();
         String selectedLotCode = null;
+        // Ap gia = 0 cho trung binh thang
+        boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
+                .equals(invTransactionDTO.getPricingMethod());
 
         for (LotMasterDTO lot : lotMasterDTOsBy) {
             if (remainQuantity.compareTo(BigDecimal.ZERO) <= 0) {
                 break;
             }
 
-            BigDecimal itemPrice = resolveIssueCost(
+            BigDecimal itemPrice = isAveragePeriod ? BigDecimal.ZERO : resolveIssueCost(
                     invTransactionDTO,
                     lot,
                     pricingMethod,
@@ -1493,8 +1496,18 @@ public class LotService {
 
             BigDecimal lotUnitCost = Optional.ofNullable(currentDTO.getUnitCost())
                     .orElse(BigDecimal.ZERO);
-            BigDecimal issueUnitCost = resolveSelectedLotIssueCost(
-                    invTransactionDTO.getPricingMethod(), lotMasterDTO.getUnitCost(), lotUnitCost);
+
+            // Ap gia = 0 cho trung binh thang
+            boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
+                            .equals(invTransactionDTO.getPricingMethod());
+
+            BigDecimal issueUnitCost = isAveragePeriod
+                    ? BigDecimal.ZERO
+                    : resolveSelectedLotIssueCost(
+                    invTransactionDTO.getPricingMethod(),
+                    lotMasterDTO.getUnitCost(),
+                    lotUnitCost
+            );
 
             totalBaseQuantity = totalBaseQuantity.add(convertQuantity);
 
