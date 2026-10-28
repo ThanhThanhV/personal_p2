@@ -8,6 +8,7 @@ import com.xdp.inv.mobile.dto.response.InvHeaderMobileResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -3882,5 +3883,45 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("hasKeyword") boolean hasKeyword,
             @Param("keyword") String keyword
     );
+
+    @Query("""
+        SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
+            it.id,
+            ih.id,
+            ih.code,
+            ih.transType,
+            ih.status,
+            ih.transDate,
+            ih.documentDate,
+            ih.productionOrderId,
+            ih.productionOrderCode,
+            ih.canceled,
+            it.itemId,
+            i.code,
+            i.name,
+            it.quantity,
+            it.unit,
+            it.siteId,
+            it.warehouseId,
+            it.unitCost
+        )
+        FROM InvHeader ih
+        JOIN InvTransaction it
+            ON it.invHeaderId = ih.id
+        LEFT JOIN Item i
+            ON i.id = it.itemId
+        WHERE ih.companyId = :companyId
+          AND ih.status = 1
+          AND ih.transType = 'GR-PROD'
+          AND ih.refType = 'MRP-INV-REQ'
+          AND ih.transDate >= :fromDate
+          AND ih.transDate <= :toDate
+          AND (:itemId IS NULL OR it.itemId = :itemId)
+        ORDER BY ih.transDate ASC, ih.code ASC
+        """)
+    List<PrdProdReceiptLineDTO> findPrdProdReceipts(@Param("companyId") Long companyId,
+                                                    @Param("fromDate") Instant fromDate,
+                                                    @Param("toDate") Instant toDate,
+                                                    @Param("itemId") Long itemId);
 
 }
