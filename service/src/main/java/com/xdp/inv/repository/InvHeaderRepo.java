@@ -8,6 +8,7 @@ import com.xdp.inv.mobile.dto.response.InvHeaderMobileResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -351,6 +352,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS cancelable
             FROM {h-schema}inv_header ih
             WHERE ih.company_id = :cid
+                AND ih.ref_type <> 'DOCUMENT-REPOST'
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
@@ -482,6 +484,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS cancelable
             FROM {h-schema}inv_header ih
             WHERE ih.company_id = :cid
+                AND ih.ref_type <> 'DOCUMENT-REPOST'
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
@@ -570,7 +573,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                               AND wi.role = 'responsible'
                               AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
-                        
+
                 )
             ORDER BY ih.create_date DESC
             """, nativeQuery = true)
@@ -1154,7 +1157,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             inv_header_id,
                             SUM(total_amount) AS sum_total_amount
                         FROM {h-schema}inv_transaction
-                        WHERE company_id = :cid 
+                        WHERE company_id = :cid
                             AND inv_header_id IN (:headerIds)
                         GROUP BY inv_header_id
                     )
@@ -3542,7 +3545,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             -- Với FIFO/AVG, inv_transaction.lot_id luôn NULL vì 1 phiếu xuất có thể trải qua nhiều lô
             -- → LATERAL WHERE lot_id = NULL không trả về gì → unit_cost = NULL → hiển thị 0.
             -- lot_transaction.lot_id luôn có giá trị đúng cho từng lô được xuất.
-             
+
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
@@ -3711,7 +3714,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = ih.company_id
             JOIN scm_inv_service.site site ON site.id = lt.site_id AND site.company_id = ih.company_id
             JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id AND warehouse.company_id = ih.company_id
-            
+
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
               AND (it.id IS NULL OR it.status <> 0)
@@ -3880,5 +3883,44 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("hasKeyword") boolean hasKeyword,
             @Param("keyword") String keyword
     );
+
+    @Query("""
+        SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
+            it.id,
+            ih.id,
+            ih.code,
+            ih.transType,
+            ih.status,
+            ih.transDate,
+            ih.documentDate,
+            ih.productionOrderId,
+            ih.productionOrderCode,
+            it.itemId,
+            i.code,
+            i.name,
+            it.quantity,
+            it.unit,
+            it.siteId,
+            it.warehouseId,
+            it.unitCost
+        )
+        FROM InvHeader ih
+        JOIN InvTransaction it
+            ON it.invHeaderId = ih.id
+        LEFT JOIN Item i
+            ON i.id = it.itemId
+        WHERE ih.companyId = :companyId
+          AND ih.status = 1
+          AND ih.transType = 'GR-PROD'
+          AND ih.refType = 'MRP-INV-REQ'
+          AND ih.transDate >= :fromDate
+          AND ih.transDate <= :toDate
+          AND (:itemId IS NULL OR it.itemId = :itemId)
+        ORDER BY ih.transDate ASC, ih.code ASC
+        """)
+    List<PrdProdReceiptLineDTO> findPrdProdReceipts(@Param("companyId") Long companyId,
+                                                    @Param("fromDate") Instant fromDate,
+                                                    @Param("toDate") Instant toDate,
+                                                    @Param("itemId") Long itemId);
 
 }

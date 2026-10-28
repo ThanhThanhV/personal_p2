@@ -9,6 +9,7 @@ import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.model.*;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -62,6 +63,7 @@ public class LotService {
     private final ItemClient itemClient;
     private final SupportService supportService;
     private final RedisLockService locks;
+    private final InvHeaderRepo invHeaderRepo;
 
     public void lockLotDates(RequestContext context, Set<Long> ids) {
         if (!ids.isEmpty())
@@ -1310,8 +1312,11 @@ public class LotService {
         Set<Long> selectedLotIds = new LinkedHashSet<>();
         String selectedLotCode = null;
         // Ap gia = 0 cho trung binh thang
+        InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), headerId).orElse(null);
         boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
-                .equals(invTransactionDTO.getPricingMethod());
+                .equals(invTransactionDTO.getPricingMethod())
+                && header != null
+                && "GI".equals(header.getTransaction());
 
         for (LotMasterDTO lot : lotMasterDTOsBy) {
             if (remainQuantity.compareTo(BigDecimal.ZERO) <= 0) {
@@ -1497,9 +1502,12 @@ public class LotService {
             BigDecimal lotUnitCost = Optional.ofNullable(currentDTO.getUnitCost())
                     .orElse(BigDecimal.ZERO);
 
+            InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), headerId).orElse(null);
             // Ap gia = 0 cho trung binh thang
             boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
-                            .equals(invTransactionDTO.getPricingMethod());
+                            .equals(invTransactionDTO.getPricingMethod())
+                    && header != null
+                    && "GI".equals(header.getTransaction());
 
             BigDecimal issueUnitCost = isAveragePeriod
                     ? BigDecimal.ZERO
