@@ -73,6 +73,7 @@ public class GrPoMigrationController {
             return ResponseUtils.handlerSuccess(
                     grPoSyncAuditService.search(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
+            log.error("GR-PO sync-audit failed: companyId={}", cid, e);
             return ResponseUtils.handlerException(e);
         }
     }
