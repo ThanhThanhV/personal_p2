@@ -917,7 +917,7 @@ public class PeriodicPricingService {
                 violations.add("WarehouseId không được để trống");
             }
 
-            if (tx.getLotId() == null) {
+            if ("GR".equals(tx.getTransType()) && tx.getLotId() == null) {
                 violations.add("LotId không được để trống");
             }
         }
