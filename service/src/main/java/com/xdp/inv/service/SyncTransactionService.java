@@ -71,6 +71,15 @@ public class SyncTransactionService {
             // Loi map DTO cung phai bao PO chua sync khi van nhan dien duoc ma GR.
             InvHeaderDTO headerDTO = sourceHeader.mapTo(InvHeaderDTO.class);
             TransactionType type = TransactionType.fromValue(headerDTO.getTransType());
+            // DO bán hàng phải được Kho chọn tham chiếu và gửi duyệt tại Inventory.
+            // Odoo/SI và xuất trả mua hàng giữ tuyến tích hợp hiện hữu.
+            boolean odoo = TransactionType.ODOO.getValue().equals(headerDTO.getTransaction())
+                    || type == TransactionType.ODOO || type == TransactionType.SI;
+            if (!odoo && (type == TransactionType.GI_SO
+                    || (ApplicationConstants.Application.scm_so_service.getValue().equals(headerDTO.getApplication())
+                    && type != TransactionType.GI_RET))) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.gi_so_sync_blocked, sourceCode);
+            }
             log.info("---> [B2] SyncTransactionService.processSync() | ROUTING");
             log.info("---> [B2] companyId={} headerCode={} transType={} syncAuto={}",
                     context.getCompanyId(), sourceCode, sourceType, headerDTO.getSyncAuto());

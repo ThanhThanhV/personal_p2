@@ -2,6 +2,8 @@ package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
@@ -13,12 +15,37 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
 public class CommonUtils {
+
+    /**
+     * Phân biệt vị trí thực với alias cấp kho theo contract hiện hữu.
+     * Có locationId luôn là vị trí; locationCode bằng warehouseCode chỉ biểu diễn cấp kho.
+     * Helper thuần, không resolve master-data hoặc chọn bucket thay caller.
+     */
+    public static boolean hasWarehouseLocation(Long locationId, String locationCode, String warehouseCode) {
+        return locationId != null || (StringUtils.isNotBlank(locationCode)
+                && !Objects.equals(locationCode, warehouseCode));
+    }
+
+    public static String warehouseLabel(WarehouseDTO warehouse) {
+        return warehouse == null ? StringUtils.displayOrPlaceholder(null)
+                : StringUtils.displayCodeAndName(warehouse.getCode(), warehouse.getName());
+    }
+
+    /** Chỉ định dạng snapshot đã nạp; không truy vấn từng vị trí khi tạo thông báo lỗi. */
+    public static String locationLabel(Long locationId, Map<Long, WarehouseLocationDTO> locations) {
+        if (locationId == null) {
+            return StringUtils.displayOrPlaceholder(null);
+        }
+        WarehouseLocationDTO location = locations == null ? null : locations.get(locationId);
+        return location == null ? "?" : StringUtils.displayCodeAndName(location.getCode(), location.getName());
+    }
 
     public static Set<Long> normalizePositiveIds(Collection<Long> ids) {
         if (ids == null) {

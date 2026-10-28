@@ -432,15 +432,18 @@ public class GICalculationHandler
             );
         }
 
-        // DO -> SO RESERVATION
-        Long refId = tran.getRefId();
-
-        if (refId == null) {
+        // GI đã claim trực tiếp SO khi gửi duyệt (hoặc DO ở dữ liệu lịch sử).
+        // Chỉ tiêu thụ child GI một lần; không trừ tiếp giữ DO/SO dù giao dịch tham chiếu DO.
+        if (giAllocations.stream().map(ItemWarehouseAllocationDTO::getRefId).anyMatch(Objects::nonNull)) {
             return;
         }
 
+        // Nhánh tương thích cho dữ liệu legacy chưa có claim GI.
+        Long refId = tran.getRefId();
+        if (refId == null) {
+            return;
+        }
         ItemWarehouseAllocationDTO doAllocation = doAllocationMap.get(refId);
-
         if (doAllocation == null) {
             return;
         }
@@ -1063,7 +1066,11 @@ public class GICalculationHandler
     }
 
 
-    private void processQuantityGIDO(
+    /**
+     * Tuyến sync cũ cho Odoo/các loại xuất khác: gom usage toàn phiếu rồi gọi SO một batch.
+     * GI kéo DO tại Kho ghi usage ở posting sau khi chốt tồn/header, không gọi nhánh này để tránh ghi hai lần.
+     */
+    private void syncLegacyDoGiUsage(
             RequestContext context,
             InvHeaderDTO headerDTO,
             List<InvTransactionDTO> DTOs
@@ -1217,8 +1224,12 @@ public class GICalculationHandler
         }
 
         // Luu du lieu ghi nhan So luong (sync ref_usage sang SO)
-        log.info("---> [GI][SAVE-OPT][6g] processQuantityGIDO() → sync ref_usage sang SO | {} transactions", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
-        processQuantityGIDO(context, header, rs.getInvTransactions());
+        if (isSourceOther || !ApplicationConstants.TransactionType.GI_SO.getValue().equals(header.getTransType())) {
+            // Odoo sync giữ tuyến cũ. GI kéo DO ghi usage ở posting sau kiểm DO/SO/tồn.
+            log.info("---> [GI][SAVE-OPT][6g] syncLegacyDoGiUsage() → sync ref_usage sang SO | {} transactions",
+                    rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
+            syncLegacyDoGiUsage(context, header, rs.getInvTransactions());
+        }
     }
 
 }
