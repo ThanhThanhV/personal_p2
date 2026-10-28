@@ -328,10 +328,17 @@ public class GiDoReferenceService {
                 boolean reserved = AllocationPolicy.AUTO.getValue().equals(policyCode);
                 ItemWarehouseAllocation so = soHolds.get(source.getRefId());
                 if (reserved) {
+                    // AUTO là yêu cầu có giữ, không phải bằng chứng đã giữ thành công. Thiếu parent SO
+                    // phải dừng cả nháp/gửi/ghi sổ, kể cả khi GI đã có claim hoặc bucket còn tồn tự do.
+                    if (so == null) {
+                        throw new BusinessException(ValidationCode.gi_so_hold_missing,
+                                header.getCode(), item.getCode(), item.getName(), source.getHeaderCode(),
+                                order.getCode(), warehouse, quantity, item.getUnit());
+                    }
+
                     // DO chỉ là tham chiếu. GI claim trực tiếp đúng giữ SO, cộng dồn cả khi nhiều DO cùng SO.
                     // SO RELEASED chỉ hợp lệ lúc ghi sổ nếu chính GI đã nhận phần giữ đó khi gửi duyệt.
-                    boolean valid = so != null
-                            && Objects.equals(so.getHeaderId(), order.getId())
+                    boolean valid = Objects.equals(so.getHeaderId(), order.getId())
                             && Objects.equals(so.getItemId(), item.getId())
                             && Objects.equals(so.getSiteId(), line.siteId())
                             && Objects.equals(so.getWarehouseId(), line.warehouseId())
@@ -340,9 +347,8 @@ public class GiDoReferenceService {
                             && (active(so)
                             || (posting && AllocationState.RELEASED.name().equals(so.getState())))
                             && (!posting || Objects.equals(own.getRefId(), so.getId()));
-                    BigDecimal holdRequested = so == null ? quantity
-                            : requestedByHold.merge(so.getId(), quantity, BigDecimal::add);
-                    BigDecimal heldRemaining = so == null ? BigDecimal.ZERO : safe(so.getRemainingQuantity());
+                    BigDecimal holdRequested = requestedByHold.merge(so.getId(), quantity, BigDecimal::add);
+                    BigDecimal heldRemaining = safe(so.getRemainingQuantity());
                     if (posting && own != null) {
                         heldRemaining = heldRemaining.add(safe(own.getRemainingQuantity()));
                     }
@@ -350,8 +356,8 @@ public class GiDoReferenceService {
                             || (posting && holdRequested.compareTo(safe(so.getExecutedQuantity())) > 0)) {
                         throw new BusinessException(ValidationCode.gi_so_hold_invalid, item.getCode(), item.getName(),
                                 source.getHeaderCode(), order.getCode(), warehouse, location,
-                                so == null ? "—" : warehouseLabel(warehouseNames.get(so.getWarehouseId())),
-                                so == null ? "—" : locationLabel(so.getLocationId(), locationNames),
+                                warehouseLabel(warehouseNames.get(so.getWarehouseId())),
+                                locationLabel(so.getLocationId(), locationNames),
                                 heldRemaining,
                                 holdRequested, item.getUnit());
                     }

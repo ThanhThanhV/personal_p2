@@ -21,6 +21,8 @@ import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import com.xdp.scm_so.sdk.dto.SoHeaderDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -152,7 +154,75 @@ class GiDoReferenceServiceTest {
     @Test
     void missingSoReservationMustNotFallBackToFreeStock() {
         linkSo("AUTO");
-        assertError("8675");
+        assertError("8696", "GI-001", "HH-001", "Thép tấm", "DO-001", "SO-001", BigDecimal.TEN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NONE", "MANUAL"})
+    void savingOrSubmittingAnUnreservedSoDoesNotRequireAnSoAllocation(String policy) {
+        linkSo(policy);
+        GiDoReferenceService.DoIssuePlan plan = service.validateDoReference(context, header);
+        assertThat(plan.parents()).isEmpty();
+        assertThat(plan.quantities().get(1L)).isEqualByComparingTo("10");
+        verify(sales).validateDoGiUsages(eq(context), anyList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NONE", "MANUAL"})
+    void approvalOfAnUnreservedSoUsesOnlyItsOwnGiClaimAndDoesNotRequireAnSoAllocation(String policy) {
+        linkSo(policy);
+        ItemWarehouseAllocation own = hold(800L, "GI", 1L, 100L, "10");
+        stock.setAllocated(BigDecimal.TEN);
+        stock.setAllocatedGi(BigDecimal.TEN);
+        stock.setAvailable(new BigDecimal("90"));
+        when(allocations.findData(eq(137L), anySet(), eq(Set.of(1L)), eq("GI"), anySet()))
+                .thenAnswer(call -> Stream.of(own));
+
+        GiDoReferenceService.DoIssuePlan plan = service.validateDoReferenceForPosting(context,
+                InvHeaderDTO.builder().id(100L).code("GI-001").transType("GI-SO").build());
+
+        assertThat(plan.parents()).isEmpty();
+        assertThat(plan.usages()).hasSize(1);
+        assertThat(plan.quantities().get(1L)).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void approvalStillRejectsAnAutoSoWhoseAllocationWasLostAfterGiClaimDespiteEnoughFreeStock() {
+        linkSo("AUTO");
+        ItemWarehouseAllocation own = hold(800L, "GI", 1L, 100L, "10");
+        own.setRefId(700L);
+        stock.setAllocated(BigDecimal.TEN);
+        stock.setAllocatedGi(BigDecimal.TEN);
+        stock.setAvailable(new BigDecimal("90"));
+        when(allocations.findData(eq(137L), anySet(), eq(Set.of(1L)), eq("GI"), anySet()))
+                .thenAnswer(call -> Stream.of(own));
+
+        assertThatThrownBy(() -> service.validateDoReferenceForPosting(context,
+                InvHeaderDTO.builder().id(100L).code("GI-001").transType("GI-SO").build()))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo("8696");
+                    assertThat(List.of(failure.getArgs()))
+                            .contains("GI-001", "HH-001", "Thép tấm", "DO-001", "SO-001");
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9", "11"})
+    void approvalRequiresTheGiClaimToEqualTheIssueQuantityRatherThanOnlyBeNonzero(String claimedQuantity) {
+        linkSo("AUTO");
+        reserve("90");
+        so.setExecutedQuantity(BigDecimal.TEN);
+        ItemWarehouseAllocation own = hold(800L, "GI", 1L, 100L, claimedQuantity);
+        own.setRefId(700L);
+        when(allocations.findData(eq(137L), anySet(), eq(Set.of(1L)), eq("GI"), anySet()))
+                .thenAnswer(call -> Stream.of(own));
+
+        assertThatThrownBy(() -> service.validateDoReferenceForPosting(context,
+                InvHeaderDTO.builder().id(100L).code("GI-001").transType("GI-SO").build()))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo("8675");
+                    assertThat(List.of(failure.getArgs())).contains(new BigDecimal(claimedQuantity), BigDecimal.TEN);
+                });
     }
 
     @Test

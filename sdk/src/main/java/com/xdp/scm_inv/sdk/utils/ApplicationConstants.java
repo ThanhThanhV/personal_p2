@@ -1757,6 +1757,7 @@ public class ApplicationConstants extends Constants {
         gi_so_do_exceeded("8673", "gi_so.do.exceeded", "gi_so.do.exceeded"),
         gi_so_so_invalid("8674", "gi_so.so.invalid", "gi_so.so.invalid"),
         gi_so_hold_invalid("8675", "gi_so.hold.invalid", "gi_so.hold.invalid"),
+        gi_so_hold_missing("8696", "gi_so.hold.missing", "gi_so.hold.missing"),
         gi_so_policy_mismatch("8676", "gi_so.policy.mismatch", "gi_so.policy.mismatch"),
         gi_so_stock_missing("8677", "gi_so.stock.missing", "gi_so.stock.missing"),
         gi_so_stock_insufficient("8678", "gi_so.stock.insufficient", "gi_so.stock.insufficient"),
