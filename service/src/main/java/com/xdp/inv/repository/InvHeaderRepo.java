@@ -3895,7 +3895,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             ih.documentDate,
             ih.productionOrderId,
             ih.productionOrderCode,
-            ih.canceled,
             it.itemId,
             i.code,
             i.name,
