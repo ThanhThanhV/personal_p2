@@ -20,6 +20,7 @@ import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
@@ -294,9 +295,124 @@ class ReceiptExpiryServiceTest {
 
         assertThatThrownBy(() -> warehouseService.validateDraft(context, header, false, freeze))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
-                        .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode()));
+                        .isEqualTo(ValidationCode.lot_policy_manual_catalog_required.getCode()));
 
         verifyNoInteractions(catalogRepo, writer);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ITEM,false", "SITE,false", "WAREHOUSE,false", "LOCATION,false",
+            "ITEM,true", "SITE,true", "WAREHOUSE,true", "LOCATION,true"})
+    void saveAndSubmitRejectSharedUnusedManualCatalogBeforeWritingSnapshots(String dimension, boolean freeze) {
+        InvHeader header = header();
+        InvTransactionDTO first = warehouseLine(true);
+        InvTransactionDTO second = warehouseLine(true);
+        second.setId(12L);
+        ItemDTO firstItem = warehouseItem(true, ExpiryCalculationMethod.TRANSACTION_DATE);
+        ItemDTO secondItem = firstItem;
+        switch (dimension) {
+            case "ITEM" -> {
+                second.setItemId(20L);
+                secondItem = warehouseItem(true, ExpiryCalculationMethod.TRANSACTION_DATE);
+                secondItem.setId(20L);
+                secondItem.setCode("VT-B");
+            }
+            case "SITE" -> second.setSiteId(31L);
+            case "WAREHOUSE" -> second.setWarehouseId(41L);
+            case "LOCATION" -> second.setLocationId(70L);
+            default -> throw new IllegalArgumentException(dimension);
+        }
+        ReceiptExpiryPolicy.capture(first, null, firstItem, header.getTransDate());
+        ReceiptExpiryPolicy.capture(second, null, secondItem, header.getTransDate());
+        when(context.getCompanyId()).thenReturn(137L);
+        when(context.getRequestTime()).thenReturn(now);
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+                .thenAnswer(call -> Stream.of(first, second));
+        Set<Long> itemIds = first.getItemId().equals(second.getItemId())
+                ? Set.of(first.getItemId()) : Set.of(first.getItemId(), second.getItemId());
+        ItemDTO policyForSecond = secondItem;
+        when(items.findItemDTOByIds(137L, itemIds)).thenAnswer(call -> itemIds.size() == 1
+                ? Stream.of(firstItem) : Stream.of(firstItem, policyForSecond));
+        ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
+        ReceiptExpiryService warehouseService = warehouseService(catalogRepo, true);
+
+        assertThatThrownBy(() -> warehouseService.validateDraft(context, header, false, freeze))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode()));
+
+        verifyNoInteractions(writer);
+        verify(catalogRepo).findReceiptCatalogs(context, Set.of(50L));
+        verifyNoMoreInteractions(catalogRepo);
+        assertThat(first.getLotId()).isNull();
+        assertThat(second.getLotId()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void saveAndSubmitAcceptRepeatedManualCatalogWithinTheSameScope(boolean freeze) {
+        InvHeader header = header();
+        InvTransactionDTO first = warehouseLine(true);
+        InvTransactionDTO second = warehouseLine(true);
+        second.setId(12L);
+        ItemDTO policy = warehouseItem(true, ExpiryCalculationMethod.TRANSACTION_DATE);
+        ReceiptExpiryPolicy.capture(first, null, policy, header.getTransDate());
+        ReceiptExpiryPolicy.capture(second, null, policy, header.getTransDate());
+        stub(first, policy);
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+                .thenAnswer(call -> Stream.of(first, second));
+        ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
+        ReceiptExpiryService warehouseService = warehouseService(catalogRepo, true);
+
+        warehouseService.validateDraft(context, header, false, freeze);
+
+        assertThat(ReceiptExpiryPolicy.snapshot(first).get("frozen")).isEqualTo(freeze);
+        assertThat(ReceiptExpiryPolicy.snapshot(second).get("frozen")).isEqualTo(freeze);
+        if (freeze) {
+            verify(writer).updateExpirySnapshots(context, List.of(first, second));
+        } else {
+            verifyNoInteractions(writer);
+        }
+        verify(catalogRepo).findReceiptCatalogs(context, Set.of(50L));
+        verifyNoMoreInteractions(catalogRepo);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MANUFACTURE,false", "EXPIRY,false", "NULL_THEN_DATE,false",
+            "MANUFACTURE,true", "EXPIRY,true", "NULL_THEN_DATE,true"})
+    void saveAndSubmitRejectDifferentDatesOfOneUnusedCatalogBeforeWriting(String difference, boolean freeze) {
+        InvHeader header = header();
+        InvTransactionDTO first = warehouseLine(true);
+        InvTransactionDTO second = warehouseLine(true);
+        second.setId(12L);
+        first.setManufacturedAt(now.minusSeconds(86400));
+        second.setManufacturedAt(first.getManufacturedAt());
+        first.setExpiredAt(now.plusSeconds(86400 * 30));
+        second.setExpiredAt(first.getExpiredAt());
+        if ("MANUFACTURE".equals(difference)) {
+            second.setManufacturedAt(now.minusSeconds(86400 * 2));
+        } else {
+            second.setExpiredAt(now.plusSeconds(86400 * 31));
+            if ("NULL_THEN_DATE".equals(difference)) {
+                first.setExpiredAt(null);
+            }
+        }
+        ItemDTO policy = warehouseItem(true, ExpiryCalculationMethod.MANUAL);
+        policy.setExpiryManaged(false);
+        policy.setExpiryCalculationMethod(null);
+        ReceiptExpiryPolicy.capture(first, null, policy, header.getTransDate());
+        ReceiptExpiryPolicy.capture(second, null, policy, header.getTransDate());
+        stub(first, policy);
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+                .thenAnswer(call -> Stream.of(first, second));
+        ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
+        ReceiptExpiryService warehouseService = warehouseService(catalogRepo, true);
+
+        assertThatThrownBy(() -> warehouseService.validateDraft(context, header, false, freeze))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        failure -> assertThat(failure.getMessage()).endsWith(".detail.shared_dates"));
+        verifyNoInteractions(writer);
+        verify(catalogRepo).findReceiptCatalogs(context, Set.of(50L));
+        verifyNoMoreInteractions(catalogRepo);
     }
 
     private ReceiptExpiryService warehouseService(ManualLotReceiptCustomRepo catalogRepo, boolean selectedCatalog) {

@@ -42,10 +42,11 @@ public class GrImportHandler extends AbstractImportHandler {
                                               ImportErrors errors
     ) {
         ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
-        ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService
+        BusinessException lotPolicyError = lotAssignmentPolicyService
                 .applyImportDraftPolicy(itemDTO, header.getTransDate(), transaction, response.getReceiptCatalogs());
         if (lotPolicyError != null) {
-            errors.addTransaction(transaction.getCheckId(), "selectedLotCatalogId", lotPolicyError);
+            errors.addTransactionText(transaction.getCheckId(), "selectedLotCatalogId",
+                    MessageContext.getMessage(lotPolicyError.getMessage(), lotPolicyError.getArgs()));
             return;
         }
 

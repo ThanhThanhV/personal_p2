@@ -4,6 +4,9 @@ import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo.ReceiptCatalog;
+import com.xdp.inv.service.LotAssignmentPolicyService.CatalogFailure;
+import com.xdp.inv.service.LotAssignmentPolicyService.ReceiptDates;
+import com.xdp.inv.service.LotAssignmentPolicyService.ReceiptScope;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.Constants;
@@ -11,6 +14,7 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
@@ -43,6 +47,13 @@ public class ManualLotReceiptResolver {
 
     public ReceiptBatch prepare(RequestContext context, InvHeaderDTO header, List<InvTransactionDTO> lines,
                                  Function<InvTransactionDTO, String> codeGenerator) {
+        return prepare(context, header, lines, codeGenerator, Map.of());
+    }
+
+    /** Item chỉ do luồng duyệt PENDING đã nạp theo batch cung cấp, không đọc lại trong vòng dòng. */
+    public ReceiptBatch prepare(RequestContext context, InvHeaderDTO header, List<InvTransactionDTO> lines,
+                                Function<InvTransactionDTO, String> codeGenerator,
+                                Map<Long, ItemDTO> legacyApprovalItems) {
         // Chỉ GR-PO auto từ PO được tự tạo catalog khi Item dùng lô thủ công.
         boolean automatic = codeGenerator != null && Boolean.TRUE.equals(header.getSyncAuto())
                 && ApplicationConstants.TransactionType.GR_PO.getValue().equals(header.getTransType())
@@ -56,23 +67,25 @@ public class ManualLotReceiptResolver {
             }
             if (header.getNullableTransDate() == null || line.getItemId() == null
                     || line.getSiteId() == null || line.getWarehouseId() == null) {
-                throw notEligible();
+                throw LotAssignmentPolicyService.notEligible(line, header.getNullableTransDate() == null
+                        ? CatalogFailure.MISSING_DATE : CatalogFailure.MISSING_DIMENSIONS);
             }
             if (line.getSelectedLotCatalogId() == null) {
                 if (!automatic) {
-                    throw notEligible();
+                    throw LotAssignmentPolicyService.notEligible(line, CatalogFailure.SELECTION_REQUIRED);
                 }
                 if (line.getId() == null || !receiptLineIds.add(line.getId())) {
                     throw notEligible();
                 }
-                ReceiptExpiryPolicy.validateStored(line, header.getNullableTransDate());
+                ReceiptExpiryPolicy.validateStoredForApproval(line, header.getNullableTransDate(),
+                        legacyApprovalItems.get(line.getItemId()));
                 ReceiptExpiryPolicy.validateDates(line, header.getNullableTransDate(), now(context));
                 missing.add(line);
             } else {
                 catalogIds.add(line.getSelectedLotCatalogId());
             }
         }
-        ReceiptBatch batch = new ReceiptBatch(context.getCompanyId());
+        ReceiptBatch batch = new ReceiptBatch(context.getCompanyId(), legacyApprovalItems);
         if (catalogIds.isEmpty() && missing.isEmpty()) {
             return batch;
         }
@@ -137,9 +150,11 @@ public class ManualLotReceiptResolver {
         LotCatalog catalog = selected.catalog();
         boolean used = selected.binding() != null;
         LotAssignmentPolicyService.seedDates(transaction, catalog.getManufacturedAt(), catalog.getExpiredAt());
+        LotAssignmentPolicyService.requireReceiptDates(transaction, batch.receiptDates);
         LotAssignmentPolicyService.requireCompatible(transaction, catalog.getManufacturedAt(), catalog.getExpiredAt(),
                 used);
-        ReceiptExpiryPolicy.validateStored(transaction, header.getTransDate());
+        ReceiptExpiryPolicy.validateStoredForApproval(transaction, header.getTransDate(),
+                batch.legacyApprovalItems.get(transaction.getItemId()));
         ReceiptExpiryPolicy.validateDates(transaction, header.getTransDate(), now(context));
         // Catalog chưa dùng chỉ được bổ sung ngày thiếu; ngày đã có/lô đã dùng phải khớp.
         if (!used) {
@@ -220,24 +235,16 @@ public class ManualLotReceiptResolver {
         }
         ReceiptCatalog selected = batch.catalogs.get(transaction.getSelectedLotCatalogId());
         if (selected == null) {
-            throw notEligible();
+            throw LotAssignmentPolicyService.notEligible(transaction, CatalogFailure.NOT_FOUND);
         }
-        LotCatalog catalog = selected.catalog();
-        Instant businessTime = header.getTransDate();
-        if (!Objects.equals(catalog.getStatus(), Constants.ENTITY_ACTIVE)
-                || catalog.getValidFrom() == null || catalog.getValidTo() == null
-                || businessTime.isBefore(catalog.getValidFrom()) || !businessTime.isBefore(catalog.getValidTo())
-                || (catalog.getExpiredAt() != null && !businessTime.isBefore(catalog.getExpiredAt()))) {
-            throw notEligible();
-        }
+        LotAssignmentPolicyService.requireCatalogEligibility(context.getCompanyId(), selected.catalog(),
+                header.getTransDate(), transaction);
         LotBinding binding = selected.binding();
         if (binding != null) {
-            if (!Objects.equals(binding.getStatus(), Constants.ENTITY_ACTIVE)
-                    || !ApplicationConstants.LotCatalogState.ACTIVE.name().equals(binding.getState())) {
-                throw notEligible();
-            }
-            requireBindingScope(binding, transaction);
+            LotAssignmentPolicyService.requireBinding(context.getCompanyId(), binding, transaction);
         }
+        // Cùng guard với lưu/gửi duyệt, chạy trong vòng prepare sẵn có trước khi resolve tạo binding/master.
+        LotAssignmentPolicyService.requireReceiptScope(transaction, batch.receiptScopes);
         return selected;
     }
 
@@ -254,7 +261,7 @@ public class ManualLotReceiptResolver {
             LotBinding value = pending.binding();
             // Binding chưa ghi DB cũng phải giữ đúng phạm vi; không dùng chung catalog
             // cho hai Item/kho/vị trí khác nhau trong cùng phiếu.
-            requireBindingScope(value, transaction);
+            LotAssignmentPolicyService.requireBinding(context.getCompanyId(), value, transaction);
             return value;
         }
         Optional<LotBinding> existing = Optional.ofNullable(selected.binding());
@@ -283,19 +290,6 @@ public class ManualLotReceiptResolver {
         binding.setModifiedDate(now);
         batchBindingsByCatalog.put(catalog.getId(), new PendingBinding(binding, existing.isEmpty()));
         return binding;
-    }
-
-    private static void requireBindingScope(LotBinding binding, InvTransactionDTO transaction) {
-        String level = transaction.getLocationId() == null
-                ? ApplicationConstants.LotBindingLevel.WAREHOUSE.name()
-                : ApplicationConstants.LotBindingLevel.LOCATION.name();
-        if (!Objects.equals(binding.getItemId(), transaction.getItemId())
-                || !Objects.equals(binding.getSiteId(), transaction.getSiteId())
-                || !Objects.equals(binding.getWarehouseId(), transaction.getWarehouseId())
-                || !Objects.equals(binding.getLocationId(), transaction.getLocationId())
-                || !Objects.equals(binding.getBindingLevel(), level)) {
-            throw notEligible();
-        }
     }
 
     private static LotMasterDTO createMaster(RequestContext context, InvHeaderDTO header,
@@ -378,7 +372,13 @@ public class ManualLotReceiptResolver {
 
         private final Long companyId;
 
+        private final Map<Long, ItemDTO> legacyApprovalItems;
+
         private final Map<Long, ReceiptCatalog> catalogs = new LinkedHashMap<>();
+
+        private final Map<Long, ReceiptScope> receiptScopes = new HashMap<>();
+
+        private final Map<Long, ReceiptDates> receiptDates = new HashMap<>();
 
         private final Map<Long, LotMasterDTO> mastersByBinding = new LinkedHashMap<>();
 
@@ -390,12 +390,13 @@ public class ManualLotReceiptResolver {
 
         private final Map<Long, LotMasterDTO> changedMasters = new LinkedHashMap<>();
 
-        private ReceiptBatch(Long companyId) {
+        private ReceiptBatch(Long companyId, Map<Long, ItemDTO> legacyApprovalItems) {
             this.companyId = companyId;
+            this.legacyApprovalItems = legacyApprovalItems;
         }
 
         public static ReceiptBatch empty(Long companyId) {
-            return new ReceiptBatch(companyId);
+            return new ReceiptBatch(companyId, Map.of());
         }
 
         public List<LotCatalog> catalogInserts() {

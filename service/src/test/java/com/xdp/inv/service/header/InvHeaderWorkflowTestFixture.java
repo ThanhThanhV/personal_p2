@@ -92,7 +92,7 @@ public record InvHeaderWorkflowTestFixture(
                 beans(InvAccountingService.class), beans(CalculationHandlerFactory.class),
                 beans(DocumentHandlerFactory.class), beans(WmsGiExecutionPolicyService.class),
                 beans(WmsTaskService.class), beans(ItemWarehouseAllocationService.class),
-                beans(LogSyncDataService.class), beans(IntegrationService.class));
+                beans(LogSyncDataService.class), beans(IntegrationService.class), mock(GiDoReferenceService.class));
         AdjustAuditTransactionBusiness audit =
                 dependency(owner, "adjustAuditTransactionBusiness", AdjustAuditTransactionBusiness.class);
         InvHeaderWorkflowLockService locks =

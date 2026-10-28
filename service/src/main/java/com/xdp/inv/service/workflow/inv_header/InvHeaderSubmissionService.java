@@ -96,7 +96,8 @@ public class InvHeaderSubmissionService {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
 
-        // Giữ kiểm tra/chốt HSD từ luồng gửi duyệt cũ trước snapshot WMS và lần ghi Header cuối.
+        // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và chốt HSD trước snapshot WMS,
+        // serial/workflow và lần ghi Header PENDING cuối; không dồn lỗi đến callback finish-request.
         receiptExpiryService.validateDraft(context, invHeader, false, true);
         snapshots.freeze(context, invHeader);
 

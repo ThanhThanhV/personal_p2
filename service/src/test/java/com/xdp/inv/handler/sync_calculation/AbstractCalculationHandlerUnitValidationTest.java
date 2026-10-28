@@ -157,14 +157,17 @@ class AbstractCalculationHandlerUnitValidationTest {
                 .invTransactions(List.of(transaction))
                 .lotTransactions(type.equals("TRANSFER") ? List.of(source, target) : List.of(source)).build();
         InvHeaderDTO header = InvHeaderDTO.builder().id(1L).transaction(type).type("DIRECT").build();
+        Object[] calculationArgs = "GR".equals(type)
+                ? new Object[]{context, header, result, false, isThrow, false}
+                : new Object[]{context, header, result, false, isThrow};
 
         if (isThrow) {
             assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(calculation, "processCalculation",
-                    context, header, result, false, true))
+                    calculationArgs))
                     .isInstanceOfSatisfying(BusinessException.class,
                             error -> assertThat(error.getCode()).isEqualTo(code));
         } else {
-            ReflectionTestUtils.invokeMethod(calculation, "processCalculation", context, header, result, false, false);
+            ReflectionTestUtils.invokeMethod(calculation, "processCalculation", calculationArgs);
             assertThat(result.getValidate().get("status")).isEqualTo("error");
         }
         verify(itemService, times(1)).findMapByIds(context, Set.of(10L));
