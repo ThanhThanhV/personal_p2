@@ -30,8 +30,13 @@ public class ItemWarehouseAllocationController {
 
     @PostMapping("/process/so/{policy}")
     @Operation(
-            summary = "Process inventory by SO Transaction",
-            description = "Process inventory allocation based on Sales Order transaction details"
+            summary = "Giữ tồn cấp kho cho SO",
+            description = "AUTO kiểm tồn cấp kho khớp hàng/Site/kho và đơn vị; "
+                    + "không dùng cờ cấu hình vị trí thay kết quả kiểm tồn. "
+                    + "Kiểm dưới khóa, chặn giữ trùng và thiếu/lệch tồn trước ghi batch. "
+                    + "Mỗi dòng cần headerId/headerCode, id/code, itemCode/siteCode/warehouseCode, quantity/unit. "
+                    + "Thành công trả BaseResponse code=0, không có data; lỗi phải dừng gửi duyệt SO. "
+                    + "NONE/MANUAL không tạo giữ."
     )
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> processSO(
@@ -50,8 +55,10 @@ public class ItemWarehouseAllocationController {
 
     @PostMapping("/process-cancel/so/{policy}")
     @Operation(
-            summary = "Process cancel inventory by SO Transaction",
-            description = "Process cancel inventory allocation based on Sales Order transaction details"
+            summary = "Hoàn giữ tồn của SO",
+            description = "AUTO hoàn phần giữ còn hợp lệ của đúng SO/dòng. Dùng mã hàng/Site/kho; "
+                    + "không dùng cấu hình vị trí mới để chặn hoàn phần giữ cũ. "
+                    + "Lỗi Kho phải dừng đổi trạng thái SO; không bỏ qua lỗi HTTP hoặc code nghiệp vụ."
     )
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> processCancelSO(
