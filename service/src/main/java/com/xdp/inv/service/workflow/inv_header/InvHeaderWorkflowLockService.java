@@ -127,6 +127,13 @@ public class InvHeaderWorkflowLockService {
         }
 
         addOfficialStockLocks(context, transactions, lockKeySet);
+        if (TransactionType.GI_SO.getValue().equals(snapshot.getTransType())) {
+            // Hai GI ở các bucket khác nhau vẫn phải tuần tự hóa cùng một DO nguồn.
+            transactions.stream().map(InvTransaction::getRefHeaderCode).filter(Objects::nonNull).distinct()
+                    .map(code -> RedisLockService.LockKeyBuilder.wmsSourceHeader(
+                            context.getCompanyId(), ApplicationConstants.AllocationType.DO.getValue(), code))
+                    .forEach(lockKeySet::add);
+        }
         // Dòng lô có thể giữ kho/vị trí khác dòng hàng; GI/ADJ/GR phải khóa đủ như Transfer.
         addLotStockLockKeys(context, lots, lockKeySet);
         // Giá/tồn ItemSite cấp công ty dùng siteId=0, phải khóa chung cả khi phiếu nằm ở hai nhà máy khác nhau.

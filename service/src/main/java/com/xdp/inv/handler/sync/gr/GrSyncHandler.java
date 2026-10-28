@@ -227,10 +227,10 @@ public class GrSyncHandler extends BaseSyncHandler {
                 transaction.setLotId(null);
                 transaction.setLotCode(null);
             } else {
-                ApplicationConstants.ValidationCode lotError = lotPolicy.applyImportDraftPolicy(itemDTO,
+                BusinessException lotError = lotPolicy.applyImportDraftPolicy(itemDTO,
                         headerDTO.getNullableTransDate(), transaction, catalogs);
                 if (lotError != null) {
-                    throw new BusinessException(lotError);
+                    throw lotError;
                 }
             }
             if (!frozenSourceLines.contains(transaction.getId())) {

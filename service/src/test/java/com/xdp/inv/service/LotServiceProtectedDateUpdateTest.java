@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -48,7 +49,7 @@ class LotServiceProtectedDateUpdateTest {
     void setUp() {
         service = new LotService(invHeaderService, lotMasterRepo, lotHistoryRepo,
                 lotTransactionRepo, itemWarehouseRepo, itemExchangeService,
-                itemClient, supportService, mock(RedisLockService.class));
+                itemClient, supportService, mock(RedisLockService.class), mock(InvHeaderRepo.class));
     }
 
     @Test
