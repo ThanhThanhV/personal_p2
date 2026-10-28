@@ -12,6 +12,8 @@ import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
+import org.junit.jupiter.api.Test;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -36,12 +38,35 @@ class InvHeaderPostingServiceTest {
     final LogSyncDataService logs = mock(LogSyncDataService.class);
     final IntegrationService integration = mock(IntegrationService.class);
     final PrdInvRefService ledger = mock(PrdInvRefService.class);
+    final GiDoReferenceService sales = mock(GiDoReferenceService.class);
     final InvHeaderPostingService service = new InvHeaderPostingService(mock(SupportService.class),
             mock(AccountUsageValidator.class), ledger, writer, entityManager, provider(accounting),
             provider(calculations), provider(documents), provider(mock(WmsGiExecutionPolicyService.class)),
             provider(mock(WmsTaskService.class)), provider(mock(ItemWarehouseAllocationService.class)),
-            provider(logs), provider(integration));
+            provider(logs), provider(integration), sales);
     final RequestContext context = RequestContext.of(137L, "tester");
+
+    @Test
+    void giDoChecksCurrentSourceBeforeStockAndRecordsUsageAfterTheFinalHeaderWrite() {
+        InvHeaderDTO header = InvHeaderDTO.builder().id(10L).code("GI-001").transaction("GI")
+                .transType("GI-SO").status(1).build();
+        GiDoReferenceService.DoIssuePlan plan = new GiDoReferenceService.DoIssuePlan(Map.of(), Map.of(),
+                List.of(RefUsageSoDTO.builder().targetCode("GI-001").build()));
+        when(sales.validateDoReferenceForPosting(context, header)).thenReturn(plan);
+        when(accounting.getInvAccountByHeader(context, 10L)).thenReturn(List.of());
+        when(calculations.calculateDetails(context, "GI", 2, header, true)).thenReturn(Map.of());
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.post(context, header, 2, Set.of());
+            InOrder order = inOrder(sales, calculations, writer);
+            order.verify(sales).validateDoReferenceForPosting(context, header);
+            order.verify(calculations).calculateDetails(context, "GI", 2, header, true);
+            order.verify(writer).post(context, header);
+            order.verify(sales).recordApprovedDoUsage(context, plan);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

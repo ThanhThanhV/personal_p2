@@ -12,7 +12,18 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.Symbol;
 
 public class StringUtils extends org.apache.commons.lang3.StringUtils {
 
+    private static final String DISPLAY_PLACEHOLDER = "—";
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** Giá trị dùng trong thông báo; không thay đổi mã nghiệp vụ gốc hoặc trim dữ liệu để so khớp. */
+    public static String displayOrPlaceholder(String value) {
+        return defaultIfBlank(value, DISPLAY_PLACEHOLDER);
+    }
+
+    /** Định dạng mã/tên thống nhất cho thông báo của mọi loại chứng từ. */
+    public static String displayCodeAndName(String code, String name) {
+        return displayOrPlaceholder(code) + " - " + displayOrPlaceholder(name);
+    }
 
     public static List<Map<String, Object>> parseToList(String json) {
         if (ObjectUtils.isEmpty(json)) {

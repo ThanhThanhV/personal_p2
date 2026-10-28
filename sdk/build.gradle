@@ -1,4 +1,4 @@
-version '4.0.27'
+version '4.0.29'
 apply plugin: 'maven-publish'
 
 dependencies {

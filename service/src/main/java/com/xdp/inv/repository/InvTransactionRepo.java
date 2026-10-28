@@ -2,6 +2,9 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.PeriodicCostTransaction;
 import com.xdp.inv.dto.projection.ActualReceiptQtyProjection;
+import com.xdp.inv.dto.projection.GiDoIssueLine;
+import com.xdp.inv.dto.projection.GiDoDraftReference;
+import com.xdp.inv.dto.projection.GiDoUsageSummary;
 import com.xdp.inv.dto.projection.InvReceiptDetailProjection;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
@@ -28,6 +31,49 @@ import java.util.stream.Stream;
 
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
+
+    /** Chỉ đọc chi tiết, không JOIN header: lưu phiếu mới có thể chưa INSERT header trong cùng transaction. */
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.projection.GiDoIssueLine(
+                t.id, t.itemId, t.siteId, t.warehouseId, t.locationId,
+                t.refId, t.refCode, t.refHeaderCode, t.unit, t.quantity)
+            FROM InvTransaction t
+            WHERE t.companyId = :cid AND t.invHeaderId = :headerId AND t.status <> 0
+            ORDER BY t.id
+            """)
+    Stream<GiDoIssueLine> streamGiDoLines(@Param("cid") Long cid, @Param("headerId") Long headerId);
+
+    /** Tổng GI khác đã kéo DO: nháp/chờ/đã duyệt, loại phiếu hiện tại và phiếu đã đảo hợp lệ. */
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.projection.GiDoUsageSummary(
+                t.refId, t.refCode, SUM(COALESCE(t.baseQuantity, t.quantity)))
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            WHERE t.companyId = :cid AND h.id <> :headerId
+              AND (t.refId IN :refIds OR t.refCode IN :refCodes)
+              AND h.transType = 'GI-SO' AND h.status IN (1, 2, 5) AND t.status <> 0
+              AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
+              AND NOT EXISTS (SELECT c.id FROM InvHeader c
+                  WHERE c.companyId = h.companyId AND c.refCode = h.code
+                    AND c.refType = 'DOCUMENT-CANCEL' AND c.status = 1)
+            GROUP BY t.refId, t.refCode
+            """)
+    Stream<GiDoUsageSummary> streamOtherGiDoUsage(@Param("cid") Long cid, @Param("headerId") Long headerId,
+                                         @Param("refIds") Set<Long> refIds,
+                                         @Param("refCodes") Set<String> refCodes);
+
+    /** Gửi kèm nháp/pending tới SO để chốt lượng nguồn với ref_usage, vẫn giữ business key từng cặp DO–GI. */
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.projection.GiDoDraftReference(
+                t.id, h.code, t.refId, t.refHeaderCode, t.quantity, t.unit)
+            FROM InvTransaction t JOIN InvHeader h ON h.companyId = t.companyId AND h.id = t.invHeaderId
+            WHERE t.companyId = :cid AND h.id <> :headerId AND h.transType = 'GI-SO'
+              AND h.status IN (2, 5) AND t.status <> 0 AND t.refId IN :refIds
+              AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
+            ORDER BY h.id, t.id
+            """)
+    Stream<GiDoDraftReference> streamOtherGiDoDrafts(@Param("cid") Long cid, @Param("headerId") Long headerId,
+                                          @Param("refIds") Set<Long> refIds);
 
     @Query("""
             SELECT count(t) FROM InvTransaction t JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId

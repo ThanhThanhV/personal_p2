@@ -27,6 +27,7 @@ InvHeaderWorkflowHandler.start
       → kiểm tra kỳ mở
       → normalize dòng REQ-GI theo batch, validate dòng hàng/nguồn/LSX
       → serial, giữ tồn GI hoặc claim Transfer và kiểm lượng khả dụng
+      → GI-SO: đọc lại DO/SO, kiểm phần giữ đúng bucket và chuyển trực tiếp giữ SO sang GI nếu có
       → usage PO nếu GR-PO, gọi workflow ngoài
       → trạng thái PENDING, đồng bộ trạng thái dòng GR-PO
       → InvHeaderWriter.update một lần cuối
@@ -55,6 +56,30 @@ chỉ truyền Item batch cho nhánh tương thích này; AUTO/MANUAL đều gi�
 hiện có, không giả snapshot lịch sử. Snapshot đã có vẫn phải đúng/frozen, ngày
 đã nhập và điều kiện catalog/binding vẫn kiểm tra đầy đủ. Phiếu mới, sync nguồn
 và lưu/gửi duyệt nháp tiếp tục áp quy tắc HSD hiện hành.
+
+## GI lấy nguồn DO
+
+Mã phiếu lưu trữ/API vẫn là `GI-SO`; implementation dùng tên GI–DO để thể hiện
+nguồn người dùng kéo từ DO. SO chỉ được tra tiếp khi DO có liên kết bán hàng.
+
+```text
+GIDOTransactionHandler.processSave
+  → khóa cả DO cũ và DO trong request đến commit
+  → enrichOtherReferences: nạp DO theo batch, kiểm item/Site/kho/vị trí trước cấu hình
+  → batch JDBC → GiDoReferenceService.validateDoReference trên ảnh cuối
+gửi duyệt → validateDoReference → chuyển trực tiếp giữ SO sang allocation GI (không tăng tổng allocated)
+ghi sổ → validateDoReferenceForPosting → trừ tồn/giữ GI → chốt header → recordApprovedDoUsage
+rollback xác định → releaseDoGiUsages đúng snapshot; UNKNOWN cần đối soát
+```
+
+`DoInventoryReferenceClient.getDoLinesForReference` chỉ lấy theo mã phần DO chưa
+có trong batch ID. Các vòng tính chỉ tra snapshot; query/API nằm ngoài vòng và
+ghi allocation/tồn theo batch ở cuối. GI đã claim SO không được trừ SO/DO hoặc
+allocatedSo lần nữa khi ghi sổ. Hủy gửi duyệt trả phần chưa dùng về đúng SO; chỉ hoàn về DO cho claim lịch sử.
+DO start/cancel/finish không tạo/nhả allocation và không tự sync GI.
+
+Contract và giới hạn xuyên service nằm trong kho tài liệu `SCM_DOCS_ROOT`, tại
+`integration/contracts/do-gi-inventory-quantity.md`.
 
 ## Cancel — hủy yêu cầu
 
