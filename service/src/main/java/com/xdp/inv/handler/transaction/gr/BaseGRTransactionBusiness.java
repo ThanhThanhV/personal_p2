@@ -140,11 +140,14 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
         entityReferenceResolver().resolve(record, refResponse);
 
-        ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService()
+        BusinessException lotPolicyError = lotAssignmentPolicyService()
                 .applyDraftPolicy(itemDTO, header.getTransDate(), record, refResponse.getReceiptCatalogs());
         if (lotPolicyError != null) {
-            handleInfoMessages(showError, infoMessages, checkId,
-                    "selectedLotCatalogId", lotPolicyError);
+            if (!showError) {
+                throw lotPolicyError;
+            }
+            ValidateUtils.handleInfoMessageText(true, infoMessages, checkId, "selectedLotCatalogId",
+                    MessageContext.getMessage(lotPolicyError.getMessage(), lotPolicyError.getArgs()));
             return;
         }
 

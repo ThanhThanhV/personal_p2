@@ -74,7 +74,8 @@ class LotAssignmentPolicyServiceTest {
                 context, List.of(line), List.of(item(true)), false);
         clearInvocations(repo);
         assertThat(service.applyDraftPolicy(item(true), time, line, form))
-                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
         verifyNoInteractions(repo);
 
         line.setSelectedLotCatalogCode("LOT-A");
@@ -84,7 +85,8 @@ class LotAssignmentPolicyServiceTest {
                 context, List.of(line), List.of(item(true)), true);
         clearInvocations(repo);
         assertThat(service.applyImportDraftPolicy(item(true), time, line, imported))
-                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
         verifyNoInteractions(repo);
     }
 
@@ -182,7 +184,8 @@ class LotAssignmentPolicyServiceTest {
         line.setSelectedLotCatalogId(null);
         assertThat(service.applyDraftPolicy(item(true), time, line,
                 LotAssignmentPolicyService.ReceiptCatalogs.empty()))
-                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required.getCode());
         verifyNoInteractions(repo);
     }
 
@@ -200,7 +203,8 @@ class LotAssignmentPolicyServiceTest {
         assertThat(first.getSelectedLotCatalogId()).isEqualTo(50L);
         assertThat(first.getSelectedLotCatalogCode()).isEqualTo("LOT-A");
         assertThat(service.applyImportDraftPolicy(item(true), catalog().getValidTo(), second, batch))
-                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
         verify(repo).findReceiptCatalogsByCodes(context, Set.of("LOT-A"));
         verifyNoMoreInteractions(repo);
     }
@@ -211,7 +215,8 @@ class LotAssignmentPolicyServiceTest {
         LotAssignmentPolicyService.ReceiptCatalogs batch = service.prepareDraftCatalogs(
                 context, List.of(line), List.of(item(true)), true);
         assertThat(service.applyImportDraftPolicy(item(true), time, line, batch))
-                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required.getCode());
         assertThat(line.getSelectedLotCatalogId()).isNull();
         verifyNoInteractions(repo);
     }
@@ -276,12 +281,14 @@ class LotAssignmentPolicyServiceTest {
         if (byCode) {
             assertThat(service.applyImportDraftPolicy(item(true), time, first, batch)).isNull();
             assertThat(service.applyImportDraftPolicy(secondItem, time, second, batch))
-                    .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                    .extracting(BusinessException::getCode)
+                    .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
             verify(repo).findReceiptCatalogsByCodes(context, Set.of("LOT-A"));
         } else {
             assertThat(service.applyDraftPolicy(item(true), time, first, batch)).isNull();
             assertThat(service.applyDraftPolicy(secondItem, time, second, batch))
-                    .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                    .extracting(BusinessException::getCode)
+                    .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
             verify(repo).findReceiptCatalogs(context, Set.of(50L));
         }
         verifyNoMoreInteractions(repo);
