@@ -213,13 +213,7 @@ public class ItemService {
         String itemCode = request.getCode() != null ? request.getCode().trim() : null;
         boolean serialRequired = Boolean.TRUE.equals(request.getSerialRequired());
 
-        exchanges.forEach(exchange -> {
-            exchange.setFromUnit(CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()));
-            exchange.setToUnit(CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()));
-            if (exchange.getWholeQuantityOnly() == null) {
-                exchange.setWholeQuantityOnly(serialRequired);
-            }
-        });
+        normalizeItemExchangePolicies(exchanges, serialRequired);
 
         // Check xem đã tồn tại conversion unit -> unit chưa
         boolean exists = exchanges.stream().anyMatch(ex ->
@@ -240,11 +234,22 @@ public class ItemService {
                             && unit.equalsIgnoreCase(ex.getToUnit()))
                     .forEach(ex -> {
                         ex.setRate(BigDecimal.ONE);
-                        ex.setWholeQuantityOnly(Optional.ofNullable(ex.getWholeQuantityOnly())
-                                .orElse(serialRequired));
                         ex.setLock(true);
                     });
         }
+    }
+
+    private void normalizeItemExchangePolicies(List<ItemExchangeRequest> exchanges, boolean serialRequired) {
+        if (exchanges == null) {
+            return;
+        }
+        // Tạo/import lấy policy từ cờ serial, kể cả payload sao chép mang cấu hình trái ngược.
+        // API cấu hình quy đổi riêng và cập nhật Item không đi qua bước khởi tạo này.
+        exchanges.forEach(exchange -> {
+            exchange.setFromUnit(CodeValidator.validateAndNormalizeUnit(exchange.getFromUnit()));
+            exchange.setToUnit(CodeValidator.validateAndNormalizeUnit(exchange.getToUnit()));
+            exchange.setWholeQuantityOnly(serialRequired);
+        });
     }
 
     @Transactional
@@ -1348,6 +1353,9 @@ public class ItemService {
                     && !Objects.equals(CodeValidator.normalizeUnit(item.getUnit()), req.getUnit());
             if (baseUnitChanged) {
                 previousBaseUnits.put(item.getId(), item.getUnit());
+                // Planner kiểm graph/serial trước setItemExchange; chuẩn hóa cờ trước khi gọi,
+                // chưa thêm identity để giữ đúng nhánh đổi tên đơn vị gốc của planner.
+                normalizeItemExchangePolicies(req.getExchanges(), Boolean.TRUE.equals(req.getSerialRequired()));
                 req.setExchanges(itemExchangeService.prepareBaseUnitChangeFromPreloadedUnits(
                         context, item, req.getUnit(), Boolean.TRUE.equals(req.getSerialRequired()),
                         req.getExchanges(), unitMap.keySet()));

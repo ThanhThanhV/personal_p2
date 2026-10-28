@@ -23,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -130,7 +131,54 @@ class ItemCopyCreationTest {
             assertThat(row.getToUnit()).isEqualTo("EA");
             assertThat(row.getRate()).isEqualByComparingTo(BigDecimal.ONE);
             assertThat(row.getLock()).isTrue();
+            assertThat(row.getWholeQuantityOnly()).isFalse();
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,true", "true,false", "false,false", "true,true", "false,", "true,"})
+    void createDerivesEveryExchangePolicyFromSerialInsteadOfCopiedPayload(boolean serial, Boolean payloadPolicy) {
+        ItemRequest request = request();
+        request.setSerialRequired(serial);
+        request.setExchanges(List.of(
+                ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                        .wholeQuantityOnly(payloadPolicy).lock(true).build(),
+                ItemExchangeRequest.builder().fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN)
+                        .wholeQuantityOnly(payloadPolicy).build()));
+
+        service.create(context, request);
+
+        ArgumentCaptor<Collection<ItemExchange>> written = ArgumentCaptor.forClass(Collection.class);
+        verify(exchanges).saveAll(written.capture());
+        assertThat(written.getValue()).hasSize(2).allSatisfy(row -> {
+            assertThat(row.getItemId()).isEqualTo(200L);
+            assertThat(row.getWholeQuantityOnly()).isEqualTo(serial);
+        });
+        ArgumentCaptor<Collection<ItemExchangeHistory>> snapshots = ArgumentCaptor.forClass(Collection.class);
+        verify(histories).saveAll(snapshots.capture());
+        assertThat(snapshots.getValue()).hasSize(2).allSatisfy(row ->
+                assertThat(row.getWholeQuantityOnly()).isEqualTo(serial));
+    }
+
+    @Test
+    void itemUpdateCanExplicitlyConfigureWholeQuantitiesForNonSerialItems() {
+        Item item = Item.builder().id(200L).companyId(10L).code("SOURCE_CLONE").unit("EA")
+                .name("Copy").pricingMethod("FIFO").status(1).serialRequired(false).build();
+        when(items.findLockIdentityByCompanyIdAndId(10L, 200L)).thenReturn(Optional.of(identity));
+        when(items.findByCompanyIdAndId(10L, 200L)).thenReturn(Optional.of(item));
+        ItemRequest request = request();
+        request.setExchanges(List.of(
+                ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                        .wholeQuantityOnly(true).lock(true).build(),
+                ItemExchangeRequest.builder().fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN)
+                        .wholeQuantityOnly(true).build()));
+
+        service.update(context, 200L, request);
+
+        ArgumentCaptor<Collection<ItemExchange>> written = ArgumentCaptor.forClass(Collection.class);
+        verify(exchanges).saveAll(written.capture());
+        assertThat(written.getValue()).hasSize(2).allSatisfy(row ->
+                assertThat(row.getWholeQuantityOnly()).isTrue());
     }
 
     @Test
@@ -206,7 +254,7 @@ class ItemCopyCreationTest {
             assertThat(row.getFromUnit()).isEqualTo("LON");
             assertThat(row.getToUnit()).isEqualTo("LON");
             assertThat(row.getRate()).isEqualByComparingTo(BigDecimal.ONE);
-            assertThat(row.getWholeQuantityOnly()).isTrue();
+            assertThat(row.getWholeQuantityOnly()).isFalse();
             assertThat(row.getLock()).isTrue();
         });
         verify(exchanges).findConfigurationBatch(137L, Set.of(200L));

@@ -12,9 +12,9 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class UnmanagedTransactionQuantityPolicyTest {
     @ParameterizedTest
-    @CsvSource({"GI,GI-MATERIAL,0.042", "GI,GI,0.585", "GR,GR,10.710"})
+    @CsvSource({"GI,GI-MATERIAL,0.042", "GI,GI,0.585", "GR,GR,10.710", "GR,GR-PROD,0.5",
+            "GR,GR-MATERIAL,0.5", "ADJ-IN,ADJ-IN,0.5", "ADJ-OUT,ADJ-OUT,0.5", "TRANSFER,TRANSFER,0.5"})
     void manuallyCreatedBusinessRejectsFractionalBaseUnitBeforeProcessing(
             String transaction, String type, String quantity) {
         RecordingBusiness business = new RecordingBusiness();
@@ -37,13 +38,14 @@ class UnmanagedTransactionQuantityPolicyTest {
         assertThat(business.processed).isZero();
     }
 
-    @Test
-    void rowValidationCollectsEveryInvalidQuantityWithoutProcessingAnyLine() {
+    @ParameterizedTest
+    @ValueSource(strings = {"GR", "GI", "ADJ-IN", "ADJ-OUT", "TRANSFER"})
+    void rowValidationCollectsEveryInvalidQuantityWithoutProcessingAnyLine(String transaction) {
         RecordingBusiness business = new RecordingBusiness();
         InvTransactionDTO first = row("0.042");
         InvTransactionDTO second = row("2.935");
         second.setCheckId(2L);
-        Map<Long, List<InfoMessageDTO>> errors = save(business, "GI", "GI-MATERIAL",
+        Map<Long, List<InfoMessageDTO>> errors = save(business, transaction, transaction,
                 List.of(first, second), true, true);
         assertThat(errors).containsOnlyKeys(1L, 2L);
         errors.values().forEach(messages -> assertThat(messages).singleElement()
@@ -52,11 +54,13 @@ class UnmanagedTransactionQuantityPolicyTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"true,5.000", "false,0.042"})
-    void validQuantityKeepsExactBaseSnapshot(boolean wholeOnly, String quantity) {
+    @CsvSource({"GR,true,5.000", "GR,false,0.042", "GI,true,5.000", "GI,false,0.042",
+            "ADJ-IN,true,5.000", "ADJ-IN,false,0.042", "ADJ-OUT,true,5.000", "ADJ-OUT,false,0.042",
+            "TRANSFER,true,5.000", "TRANSFER,false,0.042"})
+    void validQuantityKeepsExactBaseSnapshot(String transaction, boolean wholeOnly, String quantity) {
         RecordingBusiness business = new RecordingBusiness();
         InvTransactionDTO row = row(quantity);
-        assertThat(save(business, "GI", "GI-MATERIAL", List.of(row), wholeOnly, true)).isEmpty();
+        assertThat(save(business, transaction, transaction, List.of(row), wholeOnly, true)).isEmpty();
         assertThat(business.processed).isEqualTo(1);
         assertThat(row.getBaseQuantity()).isEqualByComparingTo(quantity);
         assertThat(row.getUnitBase()).isEqualTo("KG");

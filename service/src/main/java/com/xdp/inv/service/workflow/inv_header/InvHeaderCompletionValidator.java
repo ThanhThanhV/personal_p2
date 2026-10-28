@@ -41,12 +41,19 @@ public class InvHeaderCompletionValidator {
     private final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
     private final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
     private final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
+    private final InvHeaderSubmissionValidator quantityValidator;
 
     /**
      * Đối soát PO/kiểm kê/LSX trong transaction và trả DTO mới nhất dùng cho nhánh hoàn tất.
      */
     public InvHeaderDTO validate(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = documents.getById(context, id);
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())) {
+            // Kiểm cấu hình hiện tại dưới khóa finish, trước callback PO và mọi bước ghi sổ.
+            // Chỉ kiểm lượng nhập; không tính lại snapshot đã lưu hoặc chạy policy trên migrate lịch sử.
+            quantityValidator.validateQuantitiesForApproval(context, headerDTO);
+        }
         if (Objects.equals(status, ApplicationConstants.STATUS_APPROVED)
                 && ApplicationConstants.STATUS_PENDING.equals(headerDTO.getStatus())
                 && TransactionType.GR_PO.getValue().equals(headerDTO.getTransType())

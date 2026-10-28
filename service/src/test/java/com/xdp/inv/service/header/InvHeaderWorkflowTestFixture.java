@@ -106,7 +106,8 @@ public record InvHeaderWorkflowTestFixture(
                 dependency(owner, "grPoRefs", GrPoRefService.class), audit,
                 productionHandler(owner, "giMaterialTransactionHandlerProvider", GIMaterialTransactionHandler.class),
                 productionHandler(owner, "grMaterialTransactionHandlerProvider", GRMaterialTransactionHandler.class),
-                productionHandler(owner, "grProdTransactionHandlerProvider", GRProdTransactionHandler.class));
+                productionHandler(owner, "grProdTransactionHandlerProvider", GRProdTransactionHandler.class),
+                mock(InvHeaderSubmissionValidator.class));
         InvHeaderApprovalService approval = new InvHeaderApprovalService(documents, execution, posting,
                 resources, dependency(owner, "grPoRefs", GrPoRefService.class), writer,
                 beans(WmsGiExecutionPolicyService.class));

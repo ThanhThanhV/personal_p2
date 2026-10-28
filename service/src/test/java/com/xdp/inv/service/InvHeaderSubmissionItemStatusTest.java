@@ -89,10 +89,8 @@ class InvHeaderSubmissionItemStatusTest {
         ItemRepo itemRepo = mock(ItemRepo.class);
         ItemService items = mock(ItemService.class);
         ItemExchangeService exchanges = mock(ItemExchangeService.class);
-        if (Set.of("GR", "GI").contains(transaction)) {
-            when(exchanges.getItemMapWithExchanges(context, Set.of(20L))).thenReturn(Map.of(20L,
-                    ItemDTO.builder().id(20L).code("TPS-000389").unit("EA").status(1).build()));
-        }
+        when(exchanges.getItemMapWithExchanges(context, Set.of(20L))).thenReturn(Map.of(20L,
+                ItemDTO.builder().id(20L).code("TPS-000389").unit("EA").status(1).build()));
         ReflectionTestUtils.setField(items, "itemRepo", itemRepo);
         doCallRealMethod().when(items).validateActiveItems(context, Set.of(20L));
         when(itemRepo.findItemDTOByIds(137L, Set.of(20L))).thenAnswer(call -> Stream.of(
