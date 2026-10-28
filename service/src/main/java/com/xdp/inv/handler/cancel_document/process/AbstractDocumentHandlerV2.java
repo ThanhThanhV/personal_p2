@@ -74,8 +74,11 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     @Transactional(readOnly = true)
     public void checkValidate(RequestContext context, InvHeader header) {
         if (header == null) throw new BusinessException(ValidationCode.inv_header_validate_not_found);
-        validate(context, sourceLoader.load(context,
-                List.of(MapperUtils.copy(header, new InvHeaderDTO())), false), false);
+        List<InvHeaderDTO> headers = List.of(MapperUtils.copy(header, new InvHeaderDTO()));
+        checkOpenPeriods(context, headers);
+        CancellationSourceData source = sourceLoader.load(context, headers, false);
+        validate(context, source, false);
+        planWriter.validate(context, calculate(context, source));
     }
 
     /**
@@ -86,7 +89,7 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     @Override
     @Transactional
     public void create(RequestContext context, List<InvHeaderDTO> headers, String action) {
-        DocumentResult creation = prepareCreation(context, headers, action);
+        DocumentResult creation = prepareCreation(context, headers, action, true);
         saveCreationDetails(context, creation);
         transactionRepo.flush();
         headerWriter().saveAll(context, creation.getHeaders().stream().map(header -> InvHeaderWriter.toDTO(header, true)).toList());
@@ -98,7 +101,8 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     @Override
     @Transactional
     public List<InvHeaderDTO> createAndApprove(RequestContext context, List<InvHeaderDTO> headers) {
-        DocumentResult creation = prepareCreation(context, headers, "cancel");
+        // POS duyệt ngay trong cùng transaction; planner ở approved kiểm trước ghi tồn, không chạy thử hai lần.
+        DocumentResult creation = prepareCreation(context, headers, "cancel", false);
         saveCreationDetails(context, creation);
         transactionRepo.flush();
         List<InvHeaderDTO> cancels = creation.getHeaders().stream().map(header -> {
@@ -114,7 +118,8 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         return StaticContextAccessor.getBean(InvHeaderWriter.class);
     }
 
-    private DocumentResult prepareCreation(RequestContext context, List<InvHeaderDTO> headers, String action) {
+    private DocumentResult prepareCreation(RequestContext context, List<InvHeaderDTO> headers,
+                                           String action, boolean validateReplay) {
         checkHeaders(headers);
         // Chặn hai request cùng tạo phiếu hủy cho một chứng từ nguồn.
         lockManager.lockHeaders(context, headers);
@@ -141,6 +146,11 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         checkOpenPeriods(context, headers);
         CancellationSourceData source = sourceLoader.load(context, headers);
         validate(context, source, true);
+        if (validateReplay) {
+            // Dùng ngày, lượng và giá của chính phiếu nguồn để mô phỏng movement đảo trước mọi lần ghi.
+            // calculate chỉ sửa bản sao master/history; planner đọc cùng timeline/WAC như lúc duyệt.
+            planWriter.validate(context, calculate(context, source));
+        }
 
         DocumentResult creation = new DocumentResult();
         for (InvHeaderDTO sourceHeader : headers) {
