@@ -639,6 +639,11 @@ public class ItemWarehouseAllocationService {
         );
     }
 
+    /**
+     * Gửi duyệt GI: chốt lại plan DO trước khi ghi lô/giữ, rồi chuyển lượng SO → GI hoặc claim từ available.
+     * Đây chưa phải thực xuất: onHand chỉ giảm ở calculation khi ghi sổ. SO là parent, DO chỉ làm tham chiếu.
+     * Tính đủ cả batch trong bộ nhớ và saveAll cuối transaction; lỗi một dòng phải rollback cả chuyển giữ.
+     */
     @Transactional
     public void processGI(RequestContext context, InvHeader header) {
         if (ObjectUtils.isEmpty(header)) return;

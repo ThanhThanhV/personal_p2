@@ -137,6 +137,14 @@ public class GiDoReferenceService {
         sales.recordDoGiUsages(context, plan.usages());
     }
 
+    /**
+     * Thứ tự đọc luồng: snapshot toàn GI → nạp DO/SO/master/giữ/tồn theo batch → kiểm từng dòng và cộng nhu cầu
+     * chung DO/SO/bucket → chốt lại ref_usage tại SO. Không ghi tồn/allocation trong hàm lập plan này.
+     * posting=false dùng SO remaining hoặc available; posting=true bắt buộc đúng claim GI, cộng lại duy nhất
+     * phần GI đang sở hữu khi kiểm available và đối chiếu parent SO đã cấp. Mọi lượng so sánh dùng đơn vị gốc.
+     * Khi gửi/ghi sổ, caller dùng khóa nguồn/bucket của workflow; snapshot ở lúc lưu vẫn phải kiểm lại sau.
+     * plan.usages chỉ giữ snapshot của GI hiện tại để ghi/bù cuối.
+     */
     private DoIssuePlan buildDoIssuePlan(RequestContext context, InvHeader header, boolean posting) {
         if (!supportsDoReference(header)) {
             return DoIssuePlan.empty();
