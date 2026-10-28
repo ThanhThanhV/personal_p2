@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.controller;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -34,7 +35,8 @@ public class WacMigrationController {
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho *_migrate",
             description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang *_migrate, "
-                    + "ưu tiên kế thừa ID nguồn. check=true chỉ kiểm tra; chỉ useProd=true mới chọn production.")
+                    + "ưu tiên kế thừa ID nguồn. targetTable=v2/migrate luôn chọn *_migrate, "
+                    + "kể cả khi payload còn useProd=true.")
     public ResponseEntity<?> calculateGrAverageCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -53,6 +55,8 @@ public class WacMigrationController {
 
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(wacMigrationService.calculateGrAverageCost(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             log.error("Failed to execute calculateGrAverageCost: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
@@ -63,7 +67,8 @@ public class WacMigrationController {
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Bước 1: Tính lại lịch sử WAC, mặc định ghi item_site_migrate và item_site_history_migrate",
             description = "Quét lịch sử Nhập GR và Xuất GI đã duyệt (status=1), tính lại WAC và tồn khả dụng. "
-                    + "Mặc định dùng item_site_migrate/item_site_history_migrate; chỉ useProd=true mới dùng bảng gốc. "
+                    + "Mặc định dùng item_site_migrate/item_site_history_migrate. "
+                    + "targetTable=v2/migrate ưu tiên hơn useProd=true. "
                     + "Không ghi đè giá các bảng giao dịch GI (lot_transaction, inv_transaction, inv_header).")
     public ResponseEntity<?> recalculateHistory(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -83,6 +88,8 @@ public class WacMigrationController {
 
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(wacMigrationService.recalculateHistory(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             log.error("Failed to execute recalculateHistory: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
@@ -112,6 +119,8 @@ public class WacMigrationController {
 
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(wacMigrationService.checkDifferences(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             log.error("Failed to execute checkDifferences: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
@@ -125,7 +134,7 @@ public class WacMigrationController {
                     + "để cập nhật unit_cost và unit_cost_at_time của từng lot_transaction; các phương pháp còn lại "
                     + "giữ giá thực tế từng lô. Tổng SUM(lot.quantity * lot.unit_cost) cập nhật inv_transaction, "
                     + "sau đó đồng bộ tất cả inv_accounting của transaction và SUM lên inv_header. check=true chỉ "
-                    + "tính và kiểm tra; các bảng giao dịch nguồn chỉ được ghi khi useProd=true.")
+                    + "tính và kiểm tra; targetTable=v2/migrate luôn bảo vệ bảng giao dịch nguồn.")
     public ResponseEntity<?> recalculateGiCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -148,6 +157,8 @@ public class WacMigrationController {
 
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(wacMigrationService.recalculateGiCost(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             log.error("Failed to execute recalculateGiCost: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
@@ -158,7 +169,9 @@ public class WacMigrationController {
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng *_migrate",
             description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
-                    + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp.")
+                    + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp. "
+                    + "targetTable=v2/migrate luôn chọn *_migrate và ưu tiên hơn useProd=true. "
+                    + "Dữ liệu vi phạm tồn/lịch sử sẽ rollback và trả chi tiết đối soát.")
     public ResponseEntity<?> recalculateAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -181,6 +194,8 @@ public class WacMigrationController {
 
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(wacMigrationService.recalculateAll(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             log.error("Failed to execute recalculateAll: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);

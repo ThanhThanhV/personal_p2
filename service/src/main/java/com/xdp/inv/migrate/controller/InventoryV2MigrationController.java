@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.controller;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.inventory.InventoryV2MergeService;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -52,6 +53,8 @@ public class InventoryV2MigrationController {
             }
             return ResponseUtils.handlerSuccess(
                     inventoryV2MergeService.merge(RequestContext.of(cid, uid), request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             log.error("Failed to execute mergeInventoryV2: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);

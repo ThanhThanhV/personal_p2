@@ -29,4 +29,10 @@ public class InventoryV2MergeRequest extends MigrationKeyRequest {
     @Builder.Default
     @Schema(description = "Cho phép xóa dữ liệu company trong bảng gốc khi nguồn *_migrate rỗng", defaultValue = "false")
     private Boolean allowEmptySource = false;
+
+    @Schema(description = "Nhãn tương thích v2 hoặc migrate; nguồn merge luôn là *_migrate", example = "migrate")
+    private String targetTable;
+
+    @Schema(description = "Số dòng chi tiết tối đa cho mỗi lỗi đối soát, mặc định 20, tối đa 1000")
+    private Integer maxDifferenceDetails;
 }
