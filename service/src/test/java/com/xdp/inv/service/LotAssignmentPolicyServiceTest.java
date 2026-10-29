@@ -12,11 +12,13 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -72,7 +74,8 @@ class LotAssignmentPolicyServiceTest {
                 context, List.of(line), List.of(item(true)), false);
         clearInvocations(repo);
         assertThat(service.applyDraftPolicy(item(true), time, line, form))
-                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
         verifyNoInteractions(repo);
 
         line.setSelectedLotCatalogCode("LOT-A");
@@ -82,7 +85,8 @@ class LotAssignmentPolicyServiceTest {
                 context, List.of(line), List.of(item(true)), true);
         clearInvocations(repo);
         assertThat(service.applyImportDraftPolicy(item(true), time, line, imported))
-                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
         verifyNoInteractions(repo);
     }
 
@@ -101,35 +105,38 @@ class LotAssignmentPolicyServiceTest {
 
     @Test
     void oneThousandDifferentScopesUseOneReadAndNoIoWhileApplyingAndValidating() {
-        LotCatalog catalog = catalog();
-        catalog.setExpiredAt(time.plusSeconds(86400));
-        stub(catalog, null);
+        List<ReceiptCatalog> catalogs = unusedCatalogs(1000);
+        Set<Long> ids = catalogs.stream().map(row -> row.catalog().getId()).collect(Collectors.toSet());
+        when(repo.findReceiptCatalogs(context, ids)).thenReturn(catalogs);
         List<InvTransactionDTO> lines = IntStream.range(0, 1000)
                 .<InvTransactionDTO>mapToObj(index -> InvTransactionDTO.builder().itemId(10L).siteId(30L)
                         .warehouseId((long) index + 40).locationId((long) index + 100)
-                        .useManualLot(true).selectedLotCatalogId(50L).build()).toList();
+                        .useManualLot(true).selectedLotCatalogId(50L + index).build()).toList();
         LotAssignmentPolicyService.ReceiptCatalogs batch = service.prepareDraftCatalogs(
                 context, lines, List.of(item(true)), false);
-        verify(repo).findReceiptCatalogs(context, Set.of(50L));
+        verify(repo).findReceiptCatalogs(context, ids);
         verifyNoMoreInteractions(repo);
         clearInvocations(repo);
         for (InvTransactionDTO line : lines) {
             assertThat(service.applyDraftPolicy(item(true), time, line, batch)).isNull();
             batch.validateDates(line, time);
-            assertThat(line.getExpiredAt()).isEqualTo(catalog.getExpiredAt());
+            assertThat(line.getExpiredAt()).isEqualTo(time.plusSeconds(86400));
         }
         verifyNoInteractions(repo);
     }
 
     @Test
     void receiptValidationAcrossDifferentScopesDoesNotReadPerScope() {
-        stub(catalog(), null);
+        List<ReceiptCatalog> catalogs = unusedCatalogs(1000);
+        Set<Long> ids = catalogs.stream().map(row -> row.catalog().getId()).collect(Collectors.toSet());
+        when(repo.findReceiptCatalogs(context, ids)).thenReturn(catalogs);
         List<InvTransactionDTO> lines = IntStream.range(0, 1000)
                 .<InvTransactionDTO>mapToObj(index -> InvTransactionDTO.builder().itemId(10L).siteId(30L)
-                        .warehouseId((long) index + 40).useManualLot(true).selectedLotCatalogId(50L).build()).toList();
+                        .warehouseId((long) index + 40).useManualLot(true)
+                        .selectedLotCatalogId(50L + index).expiredAt(time.plusSeconds(86400)).build()).toList();
         LotAssignmentPolicyService.ReceiptCatalogs batch = service.prepareReceiptCatalogs(context, lines, time);
         lines.forEach(batch::validateDates);
-        verify(repo).findReceiptCatalogs(context, Set.of(50L));
+        verify(repo).findReceiptCatalogs(context, ids);
         verifyNoMoreInteractions(repo);
     }
 
@@ -177,7 +184,8 @@ class LotAssignmentPolicyServiceTest {
         line.setSelectedLotCatalogId(null);
         assertThat(service.applyDraftPolicy(item(true), time, line,
                 LotAssignmentPolicyService.ReceiptCatalogs.empty()))
-                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required.getCode());
         verifyNoInteractions(repo);
     }
 
@@ -195,7 +203,8 @@ class LotAssignmentPolicyServiceTest {
         assertThat(first.getSelectedLotCatalogId()).isEqualTo(50L);
         assertThat(first.getSelectedLotCatalogCode()).isEqualTo("LOT-A");
         assertThat(service.applyImportDraftPolicy(item(true), catalog().getValidTo(), second, batch))
-                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
         verify(repo).findReceiptCatalogsByCodes(context, Set.of("LOT-A"));
         verifyNoMoreInteractions(repo);
     }
@@ -206,7 +215,8 @@ class LotAssignmentPolicyServiceTest {
         LotAssignmentPolicyService.ReceiptCatalogs batch = service.prepareDraftCatalogs(
                 context, List.of(line), List.of(item(true)), true);
         assertThat(service.applyImportDraftPolicy(item(true), time, line, batch))
-                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required);
+                .extracting(BusinessException::getCode)
+                .isEqualTo(ValidationCode.lot_policy_manual_catalog_required.getCode());
         assertThat(line.getSelectedLotCatalogId()).isNull();
         verifyNoInteractions(repo);
     }
@@ -236,9 +246,90 @@ class LotAssignmentPolicyServiceTest {
                 .thenReturn(List.of(new ReceiptCatalog(catalog, binding, null)));
     }
 
+    @ParameterizedTest
+    @CsvSource({"ITEM,false", "SITE,false", "WAREHOUSE,false", "LOCATION,false",
+            "ITEM,true", "SITE,true", "WAREHOUSE,true", "LOCATION,true"})
+    void unusedCatalogCannotServeDifferentScopesWithinTheSameDraftOrSubmission(String dimension, boolean byCode) {
+        LotCatalog catalog = catalog();
+        InvTransactionDTO first = line();
+        first.setItemCode("ITEM-A");
+        first.setSelectedLotCatalogCode("LOT-A");
+        InvTransactionDTO second = line();
+        second.setItemCode("ITEM-A");
+        second.setSelectedLotCatalogCode("LOT-A");
+        ItemDTO secondItem = item(true);
+        switch (dimension) {
+            case "ITEM" -> {
+                second.setItemId(11L);
+                second.setItemCode("ITEM-B");
+                secondItem = ItemDTO.builder().id(11L).code("ITEM-B").useManualLot(true).status(1).build();
+            }
+            case "SITE" -> second.setSiteId(31L);
+            case "WAREHOUSE" -> second.setWarehouseId(41L);
+            case "LOCATION" -> second.setLocationId(70L);
+            default -> throw new IllegalArgumentException(dimension);
+        }
+        if (byCode) {
+            when(repo.findReceiptCatalogsByCodes(context, Set.of("LOT-A")))
+                    .thenReturn(List.of(new ReceiptCatalog(catalog, null, null)));
+        } else {
+            stub(catalog, null);
+        }
+        List<InvTransactionDTO> lines = List.of(first, second);
+        LotAssignmentPolicyService.ReceiptCatalogs batch = service.prepareDraftCatalogs(
+                context, lines, List.of(item(true), secondItem), byCode);
+        if (byCode) {
+            assertThat(service.applyImportDraftPolicy(item(true), time, first, batch)).isNull();
+            assertThat(service.applyImportDraftPolicy(secondItem, time, second, batch))
+                    .extracting(BusinessException::getCode)
+                    .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
+            verify(repo).findReceiptCatalogsByCodes(context, Set.of("LOT-A"));
+        } else {
+            assertThat(service.applyDraftPolicy(item(true), time, first, batch)).isNull();
+            assertThat(service.applyDraftPolicy(secondItem, time, second, batch))
+                    .extracting(BusinessException::getCode)
+                    .isEqualTo(ValidationCode.lot_policy_catalog_not_eligible.getCode());
+            verify(repo).findReceiptCatalogs(context, Set.of(50L));
+        }
+        verifyNoMoreInteractions(repo);
+    }
+
+    @Test
+    void submissionRejectsSharedUnusedCatalogAcrossItemsBeforeFreezingOrPosting() {
+        stub(catalog(), null);
+        InvTransactionDTO second = line();
+        second.setItemId(11L);
+
+        assertThatThrownBy(() -> service.prepareReceiptCatalogs(context, List.of(line(), second), time))
+                .isInstanceOfSatisfying(BusinessException.class, failure ->
+                        assertThat(failure.getCode()).isEqualTo("14502"));
+        verify(repo).findReceiptCatalogs(context, Set.of(50L));
+        verifyNoMoreInteractions(repo);
+    }
+
+    @Test
+    void unusedCatalogAcceptsRepeatedLinesWithinTheSameScope() {
+        stub(catalog(), null);
+        List<InvTransactionDTO> lines = List.of(line(), line());
+        LotAssignmentPolicyService.ReceiptCatalogs batch = service.prepareReceiptCatalogs(context, lines, time);
+        lines.forEach(batch::validateDates);
+        verify(repo).findReceiptCatalogs(context, Set.of(50L));
+        verifyNoMoreInteractions(repo);
+    }
+
     private LotCatalog catalog() {
         return LotCatalog.builder().id(50L).companyId(1L).code("LOT-A").status(1)
                 .validFrom(time).validTo(time.plusSeconds(86400 * 30)).build();
+    }
+
+    private List<ReceiptCatalog> unusedCatalogs(int count) {
+        return IntStream.range(0, count).mapToObj(index -> {
+            LotCatalog catalog = catalog();
+            catalog.setId(50L + index);
+            catalog.setCode("LOT-" + index);
+            catalog.setExpiredAt(time.plusSeconds(86400));
+            return new ReceiptCatalog(catalog, null, null);
+        }).toList();
     }
 
     private LotBinding binding() {

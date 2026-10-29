@@ -11,6 +11,7 @@ import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.service.AccountUsageValidator;
+import com.xdp.inv.service.GiDoReferenceService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.service.LogSyncDataService;
@@ -73,6 +74,7 @@ public class InvHeaderPostingService {
     private final ObjectProvider<ItemWarehouseAllocationService> allocationService;
     private final ObjectProvider<LogSyncDataService> logSyncDataService;
     private final ObjectProvider<IntegrationService> integrationService;
+    private final GiDoReferenceService doReferences;
 
     /**
      * Ghi sổ trong transaction POS/BOM của caller rồi flush/clear để bước sau không đọc tồn cũ từ JPA L1 cache.
@@ -150,6 +152,12 @@ public class InvHeaderPostingService {
                 LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
         try {
+            // Kiểm DO/SO/tồn lần cuối trước calculation; chưa ghi usage SO ở đây vì kho có thể còn bị từ chối.
+            GiDoReferenceService.DoIssuePlan doIssuePlan =
+                    TransactionType.GI_SO.getValue().equals(headerDTO.getTransType())
+                    && !isCancelDocument ? doReferences.validateDoReferenceForPosting(context, headerDTO)
+                    : GiDoReferenceService.DoIssuePlan.empty();
+
             // Chặn kỳ đã khóa trước khi ghi tồn và hạch toán.
             supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
 
@@ -222,6 +230,11 @@ public class InvHeaderPostingService {
             prdInvRefService.recordApproved(context, headerDTO);
             if (!isCancelDocument) {
                 headerWriter.post(context, headerDTO);
+                // Tồn/nhả giữ và header đã chốt trên cùng connection. Ghi usage DO–GI cuối;
+                // lỗi HTTP rollback kho, lỗi commit kho được bù usage trong afterCompletion.
+                if (!doIssuePlan.usages().isEmpty()) {
+                    doReferences.recordApprovedDoUsage(context, doIssuePlan);
+                }
             }
         } catch (RuntimeException e) {
             hasError = true;

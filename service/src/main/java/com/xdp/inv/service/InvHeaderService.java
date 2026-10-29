@@ -140,6 +140,7 @@ public class InvHeaderService {
     final ReceiptExpiryService receiptExpiryService;
     final ExecuteMdService executeMdService;
     final EmployeeSharedService employeeSharedService;
+    final GiDoReferenceService giDoReferences;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -413,6 +414,10 @@ public class InvHeaderService {
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
+        if (TransactionType.GI_SO.getValue().equals(entity.getTransType())) {
+            giDoReferences.validateDoReference(context, entity);
+        }
+
         return headerWriter.update(context, entity);
     }
 
@@ -475,6 +480,10 @@ public class InvHeaderService {
         if (ObjectUtils.isEmpty(infoMessages)) {
             receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()),
                     false);
+            // Lưu riêng header vẫn phải tái kiểm dữ liệu DO/SO hiện tại của toàn bộ dòng đã lưu.
+            if (TransactionType.GI_SO.getValue().equals(entity.getTransType()) && !hasDetailWork(request.getItem())) {
+                giDoReferences.validateDoReference(context, entity);
+            }
         }
         headerWriter.update(context, entity);
         dto.setTotalAmount(entity.getTotalAmount());

@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -87,6 +88,11 @@ class InvHeaderSubmissionItemStatusTest {
         }
         ItemRepo itemRepo = mock(ItemRepo.class);
         ItemService items = mock(ItemService.class);
+        ItemExchangeService exchanges = mock(ItemExchangeService.class);
+        if (Set.of("GR", "GI").contains(transaction)) {
+            when(exchanges.getItemMapWithExchanges(context, Set.of(20L))).thenReturn(Map.of(20L,
+                    ItemDTO.builder().id(20L).code("TPS-000389").unit("EA").status(1).build()));
+        }
         ReflectionTestUtils.setField(items, "itemRepo", itemRepo);
         doCallRealMethod().when(items).validateActiveItems(context, Set.of(20L));
         when(itemRepo.findItemDTOByIds(137L, Set.of(20L))).thenAnswer(call -> Stream.of(
@@ -94,6 +100,7 @@ class InvHeaderSubmissionItemStatusTest {
 
         try (MockedStatic<StaticContextAccessor> beans = mockStatic(StaticContextAccessor.class)) {
             beans.when(() -> StaticContextAccessor.getBean(ItemService.class)).thenReturn(items);
+            beans.when(() -> StaticContextAccessor.getBean(ItemExchangeService.class)).thenReturn(exchanges);
             beans.when(() -> StaticContextAccessor.getBean(InvTransactionService.class)).thenReturn(transactions);
             beans.when(() -> StaticContextAccessor.getBean(InvAccountingRepo.class)).thenReturn(accounts);
             assertThatCode(() -> workflow.submissionValidator().validateTransaction(context, header))

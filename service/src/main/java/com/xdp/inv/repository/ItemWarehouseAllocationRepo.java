@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.inv.dto.projection.GiDoHoldDetail;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
 import jakarta.persistence.QueryHint;
@@ -15,6 +16,19 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAllocation, Long> {
+
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.projection.GiDoHoldDetail(
+                a.itemWarehouseId, a.type, a.headerId, a.remainingQuantity, h.code, r.code)
+            FROM ItemWarehouseAllocation a
+            LEFT JOIN InvHeader h ON h.companyId = a.companyId AND h.id = a.headerId AND a.type = 'GI'
+            LEFT JOIN WmsRequestHeader r ON r.companyId = a.companyId AND r.id = a.headerId
+                AND a.type IN ('REQ_GI', 'REQ_TRANSFER')
+            WHERE a.companyId = :cid AND a.itemWarehouseId IN :stockIds
+              AND a.status = 1 AND a.state IN ('HOLD', 'CONFIRMED') AND a.remainingQuantity > 0
+            ORDER BY a.itemWarehouseId, a.type, a.headerId, a.id
+            """)
+    Stream<GiDoHoldDetail> streamGiDoHoldDetails(@Param("cid") Long cid, @Param("stockIds") Set<Long> stockIds);
 
     List<ItemWarehouseAllocation> findAllByCompanyIdAndTypeAndHeaderIdAndStatus(
             Long companyId, String type, Long headerId, Integer status);

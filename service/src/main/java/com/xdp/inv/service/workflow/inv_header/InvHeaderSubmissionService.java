@@ -96,7 +96,8 @@ public class InvHeaderSubmissionService {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
 
-        // Chốt HSD trước snapshot WMS, các tác động nghiệp vụ và lần ghi Header cuối.
+        // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và HSD phải hợp lệ trước workflow,
+        // serial hoặc chuyển PENDING; không dồn lỗi lựa chọn lô đến callback finish-request.
         receiptExpiryService.validateDraft(context, invHeader, false, true);
         snapshots.freeze(context, invHeader);
 
@@ -119,16 +120,19 @@ public class InvHeaderSubmissionService {
         // Phiếu đảo phải hợp lệ với chứng từ nguồn trước khi gửi duyệt.
         validator.checkCancelDocument(context, invHeader);
 
-        // GI-MATERIAL là nhánh sản xuất riêng: khóa và đối soát lại BOM ngay
-        // trước khi chuyển phiếu sang PENDING, tránh phiếu nháp cũ vượt số còn lại.
+        // Các handler sản xuất riêng đang ngừng đăng ký; giữ luồng GR/GI thường khi không có bean.
+        InvHeader productionHeader = invHeader;
         if (isGiMaterial(invHeader)) {
-            giMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+            giMaterialTransactionHandlerProvider.ifAvailable(
+                    handler -> handler.validatePersisted(context, productionHeader));
         }
         if (isGrMaterial(invHeader)) {
-            grMaterialTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+            grMaterialTransactionHandlerProvider.ifAvailable(
+                    handler -> handler.validatePersisted(context, productionHeader));
         }
         if (isGrProd(invHeader)) {
-            grProdTransactionHandlerProvider.getObject().validatePersisted(context, invHeader);
+            grProdTransactionHandlerProvider.ifAvailable(
+                    handler -> handler.validatePersisted(context, productionHeader));
         }
 
         // Lấy chính sách Item hiện tại và chốt serial nháp trước khi chuyển sang PENDING.
