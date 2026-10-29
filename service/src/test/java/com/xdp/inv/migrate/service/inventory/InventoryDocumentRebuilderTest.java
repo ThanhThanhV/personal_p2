@@ -29,7 +29,7 @@ class InventoryDocumentRebuilderTest {
     @Test
     void restoresLostLotIdAndGeneratesPaddedEightDigitCodeAfterExistingMaximum() {
         Fixture fixture = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        fixture.codes = List.of(Map.of("item_id", 20L, "code", "LOTITEM00000017"));
+        fixture.codes = List.of(Map.of("item_id", 20L, "max_sequence", 17L));
 
         assertThat(fixture.restore(false)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
 
@@ -139,7 +139,7 @@ class InventoryDocumentRebuilderTest {
         Fixture fixture = new Fixture(List.of(missing));
         assertThatThrownBy(() -> fixture.restore(false)).hasMessageContaining("thiếu lotId");
         Fixture overflow = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        overflow.codes = List.of(Map.of("item_id", 20L, "code", "LOTITEM99999999"));
+        overflow.codes = List.of(Map.of("item_id", 20L, "max_sequence", 99_999_999L));
         assertThatThrownBy(() -> overflow.restore(false)).hasMessageContaining("vượt 8 chữ số");
     }
 
@@ -205,7 +205,7 @@ class InventoryDocumentRebuilderTest {
                 if (sql.contains("inventory_document_rebuild_movements")) {
                     return rows.stream().map(row -> (Map<String, Object>) new LinkedHashMap<>(row)).toList();
                 }
-                if (sql.startsWith("SELECT item_id,code")) {
+                if (sql.contains("max_sequence")) {
                     return codes;
                 }
                 if (sql.startsWith("SELECT m.*,(s.id IS NULL) restored_from_documents")) {

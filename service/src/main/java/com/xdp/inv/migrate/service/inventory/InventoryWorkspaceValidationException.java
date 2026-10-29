@@ -12,7 +12,11 @@ public final class InventoryWorkspaceValidationException extends IllegalStateExc
     private final Map<String, Object> report;
 
     public InventoryWorkspaceValidationException(Map<String, Object> report) {
-        super(MessageContext.getMessage(CODE, new Object[]{report.get("totalErrors")}));
+        this(report, MessageContext.getMessage(CODE, new Object[]{report.get("totalErrors")}));
+    }
+
+    public InventoryWorkspaceValidationException(Map<String, Object> report, String message) {
+        super(message);
         this.report = new LinkedHashMap<>(report);
     }
 

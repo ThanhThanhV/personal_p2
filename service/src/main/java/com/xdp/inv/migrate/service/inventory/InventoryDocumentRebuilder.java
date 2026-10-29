@@ -22,8 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Bổ sung master/movement bị thiếu từ chứng từ; mọi thao tác ghi dùng transaction WAC của caller. */
 final class InventoryDocumentRebuilder {
@@ -151,7 +149,7 @@ final class InventoryDocumentRebuilder {
                 if (!conflicts.isEmpty()) {
                     throw new IllegalStateException("Cannot rebuild lots: lotId belongs to another company");
                 }
-                loadCodeSequences(companyId, itemIds, rows);
+                loadCodeSequences(companyId, itemIds);
             }
             List<Map<String, Object>> newParents = new ArrayList<>();
             Map<HistoryKey, Map<String, Object>> candidates = new LinkedHashMap<>();
@@ -335,17 +333,17 @@ final class InventoryDocumentRebuilder {
             String code = Objects.toString(row.get("lot_code"), "");
             if (code.isBlank()) {
                 if (row.get("lot_catalog_id") != null) {
-                    throw invalid(row, "thiếu mã danh mục lô thủ công; cần phục hồi danh mục gốc");
+                    throw invalid(row, "lot_master: thiếu mã danh mục lô thủ công; cần phục hồi danh mục gốc");
                 }
                 Long itemId = id(row.get("item_id"));
                 long sequence = codeSequences.merge(itemId, 1L, Long::sum);
                 if (sequence > 99_999_999L) {
-                    throw invalid(row, "số tự tăng của mã LOT vượt 8 chữ số");
+                    throw invalid(row, "lot_master: số tự tăng của mã LOT vượt 8 chữ số");
                 }
                 code = "LOT" + row.get("item_code") + String.format(Locale.ROOT, "%08d", sequence);
             }
             if (code.length() > 255) {
-                throw invalid(row, "mã lô phục hồi vượt độ dài cho phép");
+                throw invalid(row, "lot_master: mã lô phục hồi vượt độ dài cho phép");
             }
             parent.put("code", code);
             parent.put("inv_header_id", row.get("inv_header_id"));
@@ -415,35 +413,33 @@ final class InventoryDocumentRebuilder {
         return result;
     }
 
-    private void loadCodeSequences(Long companyId, Set<Long> items, List<Map<String, Object>> movements) {
+    private void loadCodeSequences(Long companyId, Set<Long> items) {
         Set<Long> missing = new HashSet<>(items);
         missing.removeAll(codeSequences.keySet());
         if (missing.isEmpty()) {
             return;
         }
-        Map<Long, String> prefixes = new HashMap<>();
-        for (Map<String, Object> row : movements) {
-            prefixes.put(id(row.get("item_id")), "LOT" + row.get("item_code"));
-        }
         for (Long item : missing) {
             codeSequences.put(item, 0L);
         }
+        // Mã lô phải duy nhất trong company, kể cả mã AUTO đã được một hàng khác dùng thủ công.
         List<Map<String, Object>> codes = jdbc.queryForList("""
-                SELECT item_id,code FROM scm_inv_service.lot_master
-                WHERE company_id=:companyId AND item_id IN (:itemIds)
-                UNION SELECT item_id,code FROM scm_inv_service.lot_master_migrate
-                WHERE company_id=:companyId AND item_id IN (:itemIds)
+                WITH prefixes AS (
+                  SELECT id item_id,'LOT'||code prefix FROM scm_inv_service.item
+                  WHERE company_id=:companyId AND id IN (:itemIds)
+                ), existing_codes AS (
+                  SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.lot_master_migrate WHERE company_id=:companyId
+                )
+                SELECT p.item_id,MAX(CASE WHEN SUBSTRING(e.code FROM LENGTH(p.prefix)+1) ~ '^[0-9]{1,8}$'
+                  THEN CAST(SUBSTRING(e.code FROM LENGTH(p.prefix)+1) AS bigint) ELSE 0 END) max_sequence
+                FROM prefixes p LEFT JOIN existing_codes e ON UPPER(LEFT(e.code,LENGTH(p.prefix)))=UPPER(p.prefix)
+                GROUP BY p.item_id,p.prefix
                 """, Map.of("companyId", companyId, "itemIds", missing));
         for (Map<String, Object> row : codes) {
             Long item = id(row.get("item_id"));
-            String prefix = prefixes.get(item);
-            if (prefix == null || row.get("code") == null) {
-                continue;
-            }
-            Matcher matcher = Pattern.compile(Pattern.quote(prefix) + "([0-9]{1,8})")
-                    .matcher(row.get("code").toString());
-            if (matcher.matches()) {
-                codeSequences.merge(item, Long.parseLong(matcher.group(1)), Math::max);
+            if (row.get("max_sequence") instanceof Number maximum) {
+                codeSequences.merge(item, maximum.longValue(), Math::max);
             }
         }
     }
@@ -538,7 +534,7 @@ final class InventoryDocumentRebuilder {
     private static void validateIdentity(Map<String, Object> parent, Map<String, Object> row) {
         for (String dimension : List.of("item_id", "site_id", "warehouse_id", "location_id")) {
             if (!Objects.equals(id(parent.get(dimension)), id(row.get(dimension)))) {
-                throw invalid(row, "lotId hoặc bucket có chiều hàng/kho không khớp: " + dimension);
+                throw invalid(row, "lot_master: lotId hoặc bucket có chiều hàng/kho không khớp: " + dimension);
             }
         }
     }
@@ -570,6 +566,8 @@ final class InventoryDocumentRebuilder {
         if (Boolean.TRUE.equals(row.get("inventory_rebuild_clean"))) {
             Map<String, Object> measured = new LinkedHashMap<>();
             measured.put("cause", message);
+            measured.put("table", message.startsWith("lot_master:") ? "lot_master"
+                    : row.get("lot_transaction_id") == null ? "inv_transaction" : "lot_transaction");
             measured.put("unit_cost", row.get("unit_cost"));
             measured.put("unit_factor", row.get("unit_factor"));
             return InventoryRebuildProblems.failure(row, "inventory_migrate_movement_invalid", measured);
@@ -667,7 +665,7 @@ final class InventoryDocumentRebuilder {
             } else if (cancelled && quantity.signum() > 0) {
                 BigDecimal remainingValue = previousQuantity.multiply(lastCost).subtract(movement.multiply(cost));
                 if (remainingValue.signum() < 0) {
-                    throw invalid(row, "giá trị tồn lô sau hủy nhập âm; cần đối soát giá vốn lịch sử");
+                    throw invalid(row, "lot_master: giá trị tồn lô sau hủy nhập âm; cần đối soát giá vốn lịch sử");
                 }
                 lastCost = remainingValue.divide(quantity, MONEY);
             }

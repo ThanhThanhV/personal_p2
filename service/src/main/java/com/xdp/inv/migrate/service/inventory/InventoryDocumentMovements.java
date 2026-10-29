@@ -70,7 +70,7 @@ final class InventoryDocumentMovements {
                        ih.version header_version,
                        COALESCE(ih.trans_date,ih.create_date) trans_date,
                        ih.create_by header_create_by,ih.create_date header_create_date,
-                       item.code item_code,item.unit base_unit,item.serial_required,
+                       item.code item_code,item.name item_name,item.unit base_unit,item.serial_required,
                        it.lot_id transaction_lot_id,it.quantity transaction_quantity,it.unit transaction_unit,
                        it.version transaction_version,it.ref_id transaction_ref_id,
                        it.id IS NOT NULL transaction_present,

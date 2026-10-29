@@ -120,7 +120,7 @@ class GrPoMigrationServiceTest {
                 mock(ExecuteErpMdService.class),
                 mock(PoReceivingBalanceService.class),
                 mock(RedisLockService.class),
-                mock(AccountUsageValidator.class), logSyncDataService, referenceSupport);
+                mock(AccountUsageValidator.class), logSyncDataService, referenceSupport, null, null);
 
         validateBusiness = GrPoMigrationService.class.getDeclaredMethod(
                 "validateBusinessInMemory", Map.class, List.class, Map.class, Map.class, Map.class, Set.class);
@@ -701,32 +701,6 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
-    void preflightRejectsReducingReceiptBelowAlreadyIssuedQuantity() {
-        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.lot_history lh"), anyMap()))
-                .thenReturn(List.of(
-                        history(1L, 500L, 100L, "10", "INCREASE"),
-                        history(2L, 500L, 200L, "10", "DECREASE")));
-
-        List<String> errors = service.preflightLotResync(
-                1L, Set.of(500L), Map.of(100L, new BigDecimal("9")));
-
-        assertTrue(errors.stream().anyMatch(error -> error.contains("balance after=-1")));
-    }
-
-    @Test
-    void preflightAcceptsIncreasingReceiptAfterLotWasFullyIssued() {
-        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.lot_history lh"), anyMap()))
-                .thenReturn(List.of(
-                        history(1L, 500L, 100L, "10", "INCREASE"),
-                        history(2L, 500L, 200L, "10", "DECREASE")));
-
-        List<String> errors = service.preflightLotResync(
-                1L, Set.of(500L), Map.of(100L, new BigDecimal("11")));
-
-        assertTrue(errors.isEmpty());
-    }
-
-    @Test
     void grPoAdjustRejectsDeleteWhileSourcePoRowIsStillActive() throws Exception {
         Object plan = newSourceReconcilePlan(Set.of(100L));
         GrAdjustRowRequest request = GrAdjustRowRequest.builder()
@@ -846,17 +820,6 @@ class GrPoMigrationServiceTest {
             transaction.put("total_amount", unitCost);
         }
         return transaction;
-    }
-
-    private Map<String, Object> history(Long id, Long lotId, Long transactionId,
-                                        String quantity, String command) {
-        Map<String, Object> history = new HashMap<>();
-        history.put("id", id);
-        history.put("lot_id", lotId);
-        history.put("inv_transaction_id", transactionId);
-        history.put("quantity", new BigDecimal(quantity));
-        history.put("command", command);
-        return history;
     }
 
     private void setField(Object target, String name, Object value) throws Exception {

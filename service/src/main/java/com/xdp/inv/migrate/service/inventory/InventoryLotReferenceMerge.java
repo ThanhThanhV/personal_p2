@@ -42,15 +42,22 @@ final class InventoryLotReferenceMerge {
             )
             """;
     private final NamedParameterJdbcTemplate jdbc;
+    private final List<Long> itemIds;
 
     InventoryLotReferenceMerge(NamedParameterJdbcTemplate jdbc) {
+        this(jdbc, List.of());
+    }
+
+    InventoryLotReferenceMerge(NamedParameterJdbcTemplate jdbc, List<Long> itemIds) {
         this.jdbc = jdbc;
+        this.itemIds = List.copyOf(itemIds);
     }
 
     Map<String, Object> inspect(Long companyId, int limit) {
-        Map<String, Object> params = Map.of("companyId", companyId, "detailLimit", Math.max(1, Math.min(limit, 1000)));
+        Map<String, Object> params = new LinkedHashMap<>(params(companyId));
+        params.put("detailLimit", Math.max(1, Math.min(limit, 1000)));
         List<Map<String, Object>> issues = new ArrayList<>();
-        List<Map<String, Object>> changed = jdbc.queryForList(LINKS + """
+        List<Map<String, Object>> changed = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,l.*,i.code item_code,h.code header_code,
                        s.lot_id current_lot_id,s.quantity current_quantity,s.unit current_unit
                 FROM links l LEFT JOIN sources s ON s.source_table=l.source_table AND s.id=l.source_id
@@ -68,7 +75,7 @@ final class InventoryLotReferenceMerge {
                 ORDER BY l.source_table,l.source_id LIMIT :detailLimit
                 """, params);
         addIssue(issues, "inventory_migrate_lot_source_changed", changed);
-        List<Map<String, Object>> uncovered = jdbc.queryForList(LINKS + """
+        List<Map<String, Object>> uncovered = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,s.source_table,s.id source_id,s.inv_header_id,h.code header_code,
                        s.item_id,i.code item_code,s.quantity,s.unit
                 FROM sources s JOIN scm_inv_service.inv_header h ON h.company_id=:companyId AND h.id=s.inv_header_id
@@ -81,7 +88,7 @@ final class InventoryLotReferenceMerge {
                 ORDER BY s.source_table,s.id LIMIT :detailLimit
                 """, params);
         addIssue(issues, "inventory_migrate_lot_source_changed", uncovered);
-        List<Map<String, Object>> ambiguous = jdbc.queryForList(LINKS + """
+        List<Map<String, Object>> ambiguous = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,source_table,source_id,ARRAY_AGG(DISTINCT lot_id)::text lot_ids
                 FROM links GROUP BY source_table,source_id
                 HAVING COUNT(DISTINCT lot_id)>1 AND (source_table='LOT_TRANSACTION'
@@ -89,7 +96,7 @@ final class InventoryLotReferenceMerge {
                 ORDER BY source_table,source_id LIMIT :detailLimit
                 """, params);
         addIssue(issues, "inventory_migrate_lot_identity_ambiguous", ambiguous);
-        List<Map<String, Object>> missing = jdbc.queryForList(LINKS + """
+        List<Map<String, Object>> missing = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,s.source_table,s.id source_id,s.inv_header_id,h.code header_code,
                        s.item_id,i.code item_code,s.lot_id original_lot_id,COALESCE(p.lot_id,s.lot_id) required_lot_id
                 FROM sources s LEFT JOIN patches p ON p.source_table=s.source_table AND p.source_id=s.id
@@ -107,10 +114,11 @@ final class InventoryLotReferenceMerge {
                 FROM scm_inv_service.item_warehouse_allocation a
                 LEFT JOIN scm_inv_service.item i ON i.company_id=a.company_id AND i.id=a.item_id
                 WHERE a.company_id=:companyId AND a.status=1 AND a.state='HOLD' AND a.remaining_quantity>0
+                  %s
                   AND a.lot_id>0 AND NOT EXISTS (SELECT 1 FROM scm_inv_service.lot_master_migrate m
                     WHERE m.company_id=a.company_id AND m.id=a.lot_id)
                 ORDER BY a.id LIMIT :detailLimit
-                """, params);
+                """.formatted(itemScope("a")), params);
         addIssue(issues, "inventory_migrate_lot_reference_missing", held);
         Map<String, String> dependentTables = Map.of("serial_inventory", "a.quantity>0",
                 "serial_transaction", "a.state IN ('ACTIVE','DRAFT')",
@@ -125,6 +133,7 @@ final class InventoryLotReferenceMerge {
                     + "a.id dependent_id,a.lot_id,a.item_id,i.code item_code FROM scm_inv_service."
                     + dependent.getKey() + " a LEFT JOIN scm_inv_service.item i "
                     + "ON i.company_id=a.company_id AND i.id=a.item_id WHERE a.company_id=:companyId AND a.status=1"
+                    + itemScope("a")
                     + " AND " + dependent.getValue() + " AND a.lot_id>0 AND NOT EXISTS (SELECT 1"
                     + " FROM scm_inv_service.lot_master_migrate m WHERE m.company_id=a.company_id AND m.id=a.lot_id)"
                     + " ORDER BY a.id LIMIT :detailLimit", params);
@@ -134,7 +143,7 @@ final class InventoryLotReferenceMerge {
             addIssue(issues, "inventory_migrate_lot_reference_missing", rows);
         }
         long total = issues.stream().mapToLong(issue -> ((Number) issue.get("totalRows")).longValue()).sum();
-        Long patchCount = jdbc.queryForObject(LINKS + "SELECT COUNT(*) FROM patches", params, Long.class);
+        Long patchCount = jdbc.queryForObject(links() + "SELECT COUNT(*) FROM patches", params, Long.class);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("companyId", companyId);
         result.put("readyToMerge", total == 0);
@@ -145,17 +154,18 @@ final class InventoryLotReferenceMerge {
     }
 
     Map<String, Integer> apply(Long companyId, String requester) {
-        Map<String, Object> params = Map.of("companyId", companyId, "requester", requester);
+        Map<String, Object> params = new LinkedHashMap<>(params(companyId));
+        params.put("requester", requester);
         Map<String, Integer> updated = new LinkedHashMap<>();
         for (String table : List.of("inv_transaction", "lot_transaction")) {
             Map<String, Object> scoped = new LinkedHashMap<>(params);
             scoped.put("sourceTable", table.toUpperCase(Locale.ROOT));
-            Long expected = jdbc.queryForObject(LINKS
+            Long expected = jdbc.queryForObject(links()
                     + "SELECT COUNT(*) FROM patches p JOIN sources s "
                     + "ON s.source_table=p.source_table AND s.id=p.source_id"
                     + " WHERE p.source_table=:sourceTable AND s.lot_id IS NOT DISTINCT FROM p.original_lot_id"
                     + " AND s.version IS NOT DISTINCT FROM p.version", scoped, Long.class);
-            int actual = jdbc.update(LINKS + "UPDATE scm_inv_service." + table + " t"
+            int actual = jdbc.update(links() + "UPDATE scm_inv_service." + table + " t"
                     + " SET lot_id=p.lot_id,update_by=:requester,modified_date=NOW(),version=COALESCE(t.version,0)+1"
                     + " FROM patches p WHERE p.source_table=:sourceTable "
                     + "AND t.company_id=:companyId AND t.id=p.source_id"
@@ -183,5 +193,21 @@ final class InventoryLotReferenceMerge {
             issues.add(Map.of("rule", rule, "message", MessageContext.getMessage(rule),
                     "totalRows", total, "truncated", total > rows.size(), "details", rows));
         }
+    }
+
+    private String links() {
+        return itemIds.isEmpty() ? LINKS : LINKS
+                .replace("WHERE h.company_id=:companyId", "WHERE h.company_id=:companyId" + itemScope("h"))
+                .replace("WHERE company_id=:companyId", "WHERE company_id=:companyId" + itemScope(""));
+    }
+
+    private String itemScope(String alias) {
+        return itemIds.isEmpty() ? "" : " AND " + (alias.isEmpty() ? "" : alias + ".")
+                + "item_id = ANY(CAST(:resyncItemIds AS bigint[]))";
+    }
+
+    private Map<String, Object> params(Long companyId) {
+        return itemIds.isEmpty() ? Map.of("companyId", companyId)
+                : Map.of("companyId", companyId, "resyncItemIds", InventoryResyncScope.bindIds(itemIds));
     }
 }

@@ -15,7 +15,7 @@ final class InventoryRebuildProblems {
                                                          Map<String, Object> measurements) {
         Map<String, Object> detail = new LinkedHashMap<>();
         for (String field : List.of("inv_header_id", "header_code", "inv_transaction_id", "lot_transaction_id",
-                "item_id", "item_code", "site_id", "warehouse_id", "location_id", "lot_id", "quantity", "unit",
+                "item_id", "item_code", "item_name", "site_id", "warehouse_id", "location_id", "lot_id", "quantity", "unit",
                 "trans_date", "command")) {
             detail.put(field, row.get(field));
         }

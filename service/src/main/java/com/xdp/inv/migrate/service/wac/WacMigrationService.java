@@ -2,6 +2,8 @@ package com.xdp.inv.migrate.service.wac;
 
 import com.xdp.inv.migrate.service.inventory.InventoryV2RebuildService;
 import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidator;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
+import com.xdp.inv.migrate.service.inventory.InventoryResyncScope;
 import com.xdp.inv.migrate.service.inventory.InventoryUnitConversionSql;
 import com.xdp.inv.migrate.constant.MigrationConstants;
 
@@ -465,14 +467,16 @@ public class WacMigrationService {
                     throw new IllegalStateException("Negative inventory cost snapshot for TRANSFER "
                             + "header/transaction/itemSite " + headerId + "/" + transactionId + "/" + itemSiteId);
                 }
-                if (headerId == null || transactionId == null || itemSiteId == null
+                if (headerId == null || itemSiteId == null
                         || totalQty.compareTo(BigDecimal.ZERO) <= 0) {
                     throw new IllegalStateException("Invalid TARGET lot quantity for TRANSFER "
                             + "header/transaction/itemSite " + headerId + "/" + transactionId + "/" + itemSiteId);
                 }
                 BigDecimal unitCost = totalAmount.divide(totalQty, MigrationConstants.DECIMAL_CONTEXT);
-                transferCostByTransactionMap.put(
-                        headerId + "_" + itemSiteId + "_" + transactionId, unitCost);
+                if (transactionId != null) {
+                    transferCostByTransactionMap.put(
+                            headerId + "_" + itemSiteId + "_" + transactionId, unitCost);
+                }
                 String headerSiteKey = headerId + "_" + itemSiteId;
                 transferQuantityByHeaderSite.merge(headerSiteKey, totalQty, BigDecimal::add);
                 transferAmountByHeaderSite.merge(headerSiteKey, totalAmount, BigDecimal::add);
@@ -1206,6 +1210,16 @@ public class WacMigrationService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> recalculateGiCost(RequestContext context, WacRecalculateRequest request) {
+        return recalculateGiCost(context, request, false);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> recalculateApprovedGiCost(RequestContext context, WacRecalculateRequest request) {
+        return recalculateGiCost(context, request, true);
+    }
+
+    private Map<String, Object> recalculateGiCost(RequestContext context, WacRecalculateRequest request,
+                                                  boolean approvedOnly) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for sync-gi-cost operation.");
         }
@@ -1303,7 +1317,8 @@ public class WacMigrationService {
                                WHEN reverse_exchange.rate > 0 THEN it.quantity / reverse_exchange.rate
                                ELSE NULL
                            END AS quantity,
-                           it.unit_cost, ih.status AS header_status,
+                           it.unit_cost,it.total_amount current_total_amount,
+                           it.cost_variance_amount current_cost_variance_amount,ih.status AS header_status,
                            COALESCE(it.pricing_method,item.pricing_method) AS pricing_method,
                            COALESCE((SELECT SUM(COALESCE(lt.quantity,0))
                                      FROM scm_inv_service.lot_transaction lt
@@ -1353,6 +1368,9 @@ public class WacMigrationService {
 
                 Map<String, Object> giParams = new HashMap<>();
                 giParams.put("companyId", companyId);
+                if (approvedOnly) {
+                    giTxSql.append(" AND ih.status=1");
+                }
                 if (!targets.isEmpty()) {
                     appendTargetFilter(giTxSql, giParams, targets, "it.site_id", "it.item_id", companyPricing);
                 } else if (!companyPricing && !siteIdsFilter.isEmpty()) {
@@ -1457,6 +1475,7 @@ public class WacMigrationService {
                                 : totalAmt.divide(transactionQty.abs(), MigrationConstants.DECIMAL_CONTEXT);
                         lotTxUpdates.add(new MapSqlParameterSource()
                                 .addValue("invTransactionId", txId)
+                                .addValue("companyId", companyId)
                                 .addValue("unitCost", avgCost)
                                 .addValue("unitCostAtTime", avgCost)
                                 .addValue("updateBy", requester));
@@ -1474,6 +1493,12 @@ public class WacMigrationService {
                         }
                     }
 
+                    if (approvedOnly && totalAmt.compareTo(nvl(getBigDecimal(giTx, "current_total_amount"))) == 0
+                            && invUnitCost.compareTo(nvl(getBigDecimal(giTx, "unit_cost"))) == 0
+                            && nvl(costVarianceAmount).compareTo(nvl(getBigDecimal(giTx, "current_cost_variance_amount"))) == 0) {
+                        // Chỉ sửa phân bổ lô khi cần; không viết lại tiền/hạch toán của phiếu cũ đã đúng.
+                        continue;
+                    }
                     invTxUpdates.add(new MapSqlParameterSource()
                             .addValue("id", txId)
                             .addValue("unitCost", invUnitCost)
@@ -1492,6 +1517,9 @@ public class WacMigrationService {
                     updatedGiTransactions++;
                 }
                 updatedGiAccountingTransactions = accountingUpdates.size();
+                if (approvedOnly && productionWritesEnabled && !invTxUpdates.isEmpty()) {
+                    validateResyncGiAccounting(companyId, invTxUpdates);
+                }
                 if (!affectedTransactionIds.isEmpty()) {
                     Integer accountingRowCount = jdbcTemplate.queryForObject("""
                             SELECT COUNT(*) FROM scm_inv_service.inv_accounting
@@ -1526,7 +1554,7 @@ public class WacMigrationService {
                             update_by = :updateBy,
                             modified_date = NOW(),
                             version = COALESCE(version, 0) + 1
-                        WHERE inv_transaction_id = :invTransactionId
+                        WHERE company_id = :companyId AND inv_transaction_id = :invTransactionId
                           AND status <> 0
                         """;
                     safeBatchUpdate(updateLotTxSql, lotTxUpdates);
@@ -1593,6 +1621,79 @@ public class WacMigrationService {
                         : "GI export cost sync skipped because useProd is not true; production transaction tables were not changed.")
                     : "GI export cost sync for lot_transaction, inv_transaction, inv_accounting, and inv_header completed successfully.");
 
+            return result;
+        } finally {
+            syncLock.unlock();
+            releaseValuationLock(distributedLock);
+        }
+    }
+
+    private void validateResyncGiAccounting(Long companyId, List<MapSqlParameterSource> proposed) {
+        Map<Long, Object> expectedAmounts = new HashMap<>();
+        proposed.forEach(row -> expectedAmounts.put((Long) row.getValue("id"), row.getValue("totalAmount")));
+        List<Map<String, Object>> invalid = jdbcTemplate.queryForList("""
+                SELECT COUNT(*) OVER() total_count,t.id inv_transaction_id,h.code header_code,h.trans_date,i.code item_code,i.name item_name,
+                       t.total_amount,COUNT(a.id) FILTER(WHERE a.status<>0) accounting_count,
+                       COUNT(a.id) FILTER(WHERE a.status<>0 AND UPPER(a.type)='DEBIT') debit_count,
+                       COUNT(a.id) FILTER(WHERE a.status<>0 AND UPPER(a.type)='CREDIT') credit_count,
+                       MIN(a.amount) FILTER(WHERE a.status<>0 AND UPPER(a.type)='DEBIT') debit_amount,
+                       MIN(a.amount) FILTER(WHERE a.status<>0 AND UPPER(a.type)='CREDIT') credit_amount
+                FROM scm_inv_service.inv_transaction t
+                JOIN scm_inv_service.inv_header h ON h.company_id=t.company_id AND h.id=t.inv_header_id
+                JOIN scm_inv_service.item i ON i.company_id=t.company_id AND i.id=t.item_id
+                LEFT JOIN scm_inv_service.inv_accounting a ON a.company_id=t.company_id AND a.inv_transaction_id=t.id
+                WHERE t.company_id=:companyId AND t.id = ANY(CAST(:transactionIds AS bigint[]))
+                GROUP BY t.id,h.code,h.trans_date,i.code,i.name,t.total_amount
+                HAVING COUNT(a.id) FILTER(WHERE a.status<>0)<>2
+                   OR COUNT(a.id) FILTER(WHERE a.status<>0 AND UPPER(a.type)='DEBIT')<>1
+                   OR COUNT(a.id) FILTER(WHERE a.status<>0 AND UPPER(a.type)='CREDIT')<>1
+                   OR COUNT(a.id) FILTER(WHERE a.status<>0 AND
+                        (a.accounting IS NULL OR a.coa_id IS NULL OR a.sob_id IS NULL OR a.amount IS NULL))>0
+                   OR MIN(a.amount) FILTER(WHERE a.status<>0 AND UPPER(a.type)='DEBIT') IS DISTINCT FROM t.total_amount
+                   OR MIN(a.amount) FILTER(WHERE a.status<>0 AND UPPER(a.type)='CREDIT') IS DISTINCT FROM t.total_amount
+                ORDER BY t.id LIMIT 1000
+                """, Map.of("companyId", companyId,
+                "transactionIds", InventoryResyncScope.bindIds(expectedAmounts.keySet())));
+        if (!invalid.isEmpty()) {
+            for (Map<String, Object> detail : invalid) {
+                detail.put("expected_total_amount", expectedAmounts.get(getLong(detail, "inv_transaction_id")));
+                detail.put("cause", "Phiếu xuất phía sau chưa có đủ cặp Nợ/Có cân đối hoặc thiếu tài khoản/COA/SOB. "
+                        + "Vui lòng đối soát hạch toán trước khi tính lại giá vốn.");
+            }
+            long total = ((Number) invalid.getFirst().get("total_count")).longValue();
+            throw new InventoryWorkspaceValidationException(Map.of("companyId", companyId, "readyToMerge", false,
+                    "totalErrors", total, "issues", List.of(Map.of("table", "inv_accounting",
+                    "totalRows", total, "truncated", total > invalid.size(), "details", invalid))));
+        }
+    }
+
+    /** Resync đã giữ khóa company và sao lưu workspace; dựng toàn kỳ của đúng tập hàng, không lọc theo ngày sửa. */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> rebuildApprovedItems(RequestContext context, List<Long> itemIds) {
+        WacRecalculateRequest request = WacRecalculateRequest.builder().itemIds(itemIds)
+                .rebuildFromHeader(false).useProd(false).check(false).maxDifferenceDetails(1000).build();
+        lockWorkspaceForWrite(context, request);
+        RLock distributedLock = acquireValuationLock(context.getCompanyId());
+        syncLock.lock();
+        try {
+            Map<String, Object> physical = inventoryV2RebuildService.rebuildApprovedItems(
+                    context.getCompanyId(), context.getRequester(), itemIds);
+            ensureMigrateDataSeeded("scm_inv_service.item_site_migrate",
+                    "scm_inv_service.item_site_history_migrate", true, context.getCompanyId(),
+                    isCompanyPricing(context.getCompanyId()), context.getRequester(), itemIds);
+            Map<String, Object> history = replayHistory(context, request);
+            if ("error".equals(history.get("status"))) {
+                throw new InventoryWorkspaceValidationException(Map.of(
+                        "companyId", context.getCompanyId(), "readyToMerge", false, "totalErrors", 1,
+                        "issues", List.of(Map.of("rule", "inventory_migrate_movement_invalid",
+                                "table", "item_site_history", "totalRows", 1, "details", List.of(history)))));
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("physicalInventoryV2", physical);
+            result.put("itemSite", history);
+            result.put("workspaceValidation", validateWorkspace(context, request,
+                    Set.of(InventoryV2RebuildService.ITEM_SITE, InventoryV2RebuildService.ITEM_WAREHOUSE,
+                            InventoryV2RebuildService.LOT)));
             return result;
         } finally {
             syncLock.unlock();
@@ -2074,8 +2175,19 @@ public class WacMigrationService {
 
     private void ensureMigrateDataSeeded(String siteTable, String historyTable, boolean forceRebuild,
                                     Long companyId, boolean companyPricing, String requester) {
+        ensureMigrateDataSeeded(siteTable, historyTable, forceRebuild, companyId, companyPricing, requester, List.of());
+    }
+
+    private void ensureMigrateDataSeeded(String siteTable, String historyTable, boolean forceRebuild,
+                                        Long companyId, boolean companyPricing, String requester,
+                                        List<Long> itemIds) {
         if ("scm_inv_service.item_site_migrate".equals(siteTable) && "scm_inv_service.item_site_history_migrate".equals(historyTable)) {
             try {
+                Map<String, Object> seedParams = new HashMap<>();
+                seedParams.put("companyId", companyId);
+                seedParams.put("resyncItemIds", InventoryResyncScope.bindIds(itemIds));
+                String itemScope = itemIds.isEmpty() ? "" : " AND it.item_id = ANY(CAST(:resyncItemIds AS bigint[])) ";
+                String transferItemScope = itemIds.isEmpty() ? "" : " AND lt.item_id = ANY(CAST(:resyncItemIds AS bigint[])) ";
                 String pricingSiteSql = companyPricing ? "CAST(0 AS bigint)" : "it.site_id";
                 String seedSiteJoin = companyPricing ? "s.site_id = 0" : "s.site_id = it.site_id";
                 Long migrateHistoryCount = jdbcTemplate.queryForObject(
@@ -2116,11 +2228,12 @@ public class WacMigrationService {
                               AND source_site.site_id=%s AND source_site.item_id=it.item_id
                             WHERE ih.status = 1 AND it.status <> 0 AND it.company_id = :companyId
                               AND it.site_id IS NOT NULL AND it.item_id IS NOT NULL
+                              %s
                             ORDER BY it.company_id, %s, it.item_id, it.create_date, it.id
-                            """.formatted(pricingSiteSql, pricingSiteSql, pricingSiteSql, pricingSiteSql);
+                            """.formatted(pricingSiteSql, pricingSiteSql, pricingSiteSql, itemScope, pricingSiteSql);
                         List<Map<String, Object>> siteCandidates = new ArrayList<>(
                                 jdbcTemplate.queryForList(
-                                        seedSiteCandidateSql, Map.of("companyId", companyId)));
+                                        seedSiteCandidateSql, seedParams));
                         // TRANSFER V2 chỉ có site nguồn trên inv_transaction; site
                         // đích nằm ở lot_transaction TARGET. Nạp cả hai vế để rebuild
                         // không bỏ sót item_site đích khi master production chưa có.
@@ -2142,11 +2255,12 @@ public class WacMigrationService {
                               AND ih.transaction LIKE 'TRANSFER%%'
                               AND LOWER(COALESCE(lt.ref_type,'')) IN ('source','target')
                               AND lt.site_id IS NOT NULL AND lt.item_id IS NOT NULL
+                              %s
                             ORDER BY lt.company_id, %s, lt.item_id, lt.create_date, lt.id
                             """.formatted(
                                 transferPricingSiteSql, transferPricingSiteSql,
-                                transferPricingSiteSql, transferPricingSiteSql),
-                                Map.of("companyId", companyId)));
+                                transferPricingSiteSql, transferItemScope, transferPricingSiteSql),
+                                seedParams));
                         String insertSiteSql = """
                             INSERT INTO scm_inv_service.item_site_migrate
                                 (id, company_id, site_id, item_id, unit, available, average_cost,

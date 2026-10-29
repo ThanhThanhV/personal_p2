@@ -39,6 +39,192 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class InventoryDocumentPostgresTest {
 
     @Test
+    void resyncRecreatesSixTablesRepricesLaterIssuesAndPreservesOtherItemsAndWorkspace() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            resyncSource(sql);
+            service.prepareWorkspace();
+            sql.execute("INSERT INTO fixture.item(id,company_id,code,unit) VALUES(21,137,'OTHER','EA')");
+            sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,code,quantity,available,unit_cost,total_amount)"
+                    + " VALUES(700,137,21,'lotitem00000001',77,77,1,77)");
+            sql.execute("INSERT INTO fixture.item_site(id,company_id,item_id,site_id,available) VALUES(701,137,21,0,77)");
+            sql.execute("INSERT INTO fixture.item_warehouse(id,company_id,item_id,on_hand,available)"
+                    + " VALUES(702,137,21,77,77)");
+            seedResyncWorkspace(sql);
+
+            resync(jdbc, service, false, () -> { });
+
+            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500", Map.of(),
+                    String.class)).isEqualTo("LOTITEM00000002");
+            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=501", Map.of(),
+                    String.class)).isEqualTo("LOTITEM00000003");
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_transaction WHERE id=103",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("120");
+            assertThat(jdbc.queryForList("SELECT amount FROM scm_inv_service.inv_accounting ORDER BY id", Map.of()))
+                    .allSatisfy(row -> assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo("120"));
+            // Lô giữ giá riêng theo receipt; giá vốn GI dùng WAC 30 của cả hàng, không ép hai loại giá bằng nhau.
+            assertThat(jdbc.queryForObject("SELECT SUM(total_amount) FROM scm_inv_service.lot_master"
+                    + " WHERE company_id=137 AND item_id=20", Map.of(), BigDecimal.class))
+                    .isEqualByComparingTo("520");
+            assertThat(jdbc.queryForObject("SELECT unit_cost FROM scm_inv_service.lot_history WHERE inv_header_id=3",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("30");
+            assertThat(jdbc.queryForObject("SELECT unit_cost FROM scm_inv_service.lot_transaction WHERE id=9998",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("999");
+            for (String table : List.of("item_site", "item_warehouse")) {
+                assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service." + table
+                        + " WHERE company_id=137 AND item_id=20", Map.of(), BigDecimal.class))
+                        .isEqualByComparingTo("16");
+            }
+            for (String table : List.of("item_site_history", "item_warehouse_history", "lot_history")) {
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service." + table
+                        + " WHERE company_id=137", Map.of(), Integer.class)).isEqualTo(3);
+            }
+            assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.lot_master WHERE id=700", Map.of(),
+                    BigDecimal.class)).isEqualByComparingTo("77");
+            assertResyncWorkspace(jdbc);
+
+            sql.execute("DELETE FROM fixture.item_site WHERE company_id=137 AND item_id=20");
+            sql.execute("DELETE FROM fixture.lot_history WHERE company_id=137");
+            sql.execute("DELETE FROM fixture.item_warehouse_history WHERE company_id=137");
+            resync(jdbc, service, false, () -> { });
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master"
+                    + " WHERE company_id=137 AND item_id=20", Map.of(), Integer.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500", Map.of(),
+                    String.class)).isEqualTo("LOTITEM00000002");
+            assertResyncWorkspace(jdbc);
+        });
+    }
+
+    @Test
+    void resyncPreviewRollsBackSourceDatesStockAccountingAndExistingWorkspace() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            resyncSource(sql);
+            service.prepareWorkspace();
+            seedResyncWorkspace(sql);
+            resync(jdbc, service, true, () -> jdbc.update("UPDATE scm_inv_service.inv_header"
+                    + " SET trans_date='2026-09-29' WHERE company_id=137 AND id=1", Map.of()));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master"
+                    + " WHERE company_id=137", Map.of(), Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_transaction WHERE id=103",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("80");
+            assertThat(jdbc.queryForObject("SELECT trans_date::date::text FROM scm_inv_service.inv_header WHERE id=1",
+                    Map.of(), String.class)).isEqualTo("2026-10-01");
+            assertResyncWorkspace(jdbc);
+        });
+    }
+
+    @Test
+    void resyncRejectsBackdatedNegativeHistoryAndRollsBackAllTables() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            resyncSource(sql);
+            service.prepareWorkspace();
+            seedResyncWorkspace(sql);
+            assertThatThrownBy(() -> resync(jdbc, service, true, () -> jdbc.update(
+                    "UPDATE scm_inv_service.inv_header SET trans_date='2026-09-29' WHERE id=3", Map.of())))
+                    .isInstanceOfSatisfying(InventoryWorkspaceValidationException.class, failure ->
+                            assertThat(failure.getReport().toString()).contains("GI-3", "ITEM", "history"));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master"
+                    + " WHERE company_id=137", Map.of(), Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT trans_date::date::text FROM scm_inv_service.inv_header WHERE id=3",
+                    Map.of(), String.class)).isEqualTo("2026-10-03");
+            assertResyncWorkspace(jdbc);
+        });
+    }
+
+    @Test
+    void resyncRecreatesAMissingReceiptLotIdAndKeepsItOnRetry() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            receipt(sql, 1, 500, 10, 20);
+            sql.execute("UPDATE fixture.inv_transaction SET lot_id=NULL");
+            resync(jdbc, service, false, () -> { });
+            Long lotId = jdbc.queryForObject("SELECT lot_id FROM scm_inv_service.inv_transaction WHERE id=101",
+                    Map.of(), Long.class);
+            assertThat(lotId).isPositive();
+            resync(jdbc, service, false, () -> { });
+            assertThat(jdbc.queryForObject("SELECT lot_id FROM scm_inv_service.inv_transaction WHERE id=101",
+                    Map.of(), Long.class)).isEqualTo(lotId);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master WHERE company_id=137",
+                    Map.of(), Integer.class)).isEqualTo(1);
+        });
+    }
+
+    static void resyncSource(Statement sql) throws Exception {
+        receipt(sql, 1, 500, 10, 20);
+        receipt(sql, 2, 501, 10, 40);
+        sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,trans_date)"
+                + " VALUES(3,137,'GI-3','GI','GI','2026-10-03')");
+        sql.execute("INSERT INTO fixture.inv_transaction(id,company_id,inv_header_id,item_id,site_id,warehouse_id,"
+                + "lot_id,unit,quantity,unit_cost,total_amount) VALUES(103,137,3,20,30,40,500,'EA',4,20,80)");
+        sql.execute("INSERT INTO fixture.lot_transaction(id,company_id,inv_header_id,inv_transaction_id,item_id,"
+                + "site_id,warehouse_id,lot_id,unit,quantity,unit_cost,unit_cost_at_time)"
+                + " VALUES(203,137,3,103,20,30,40,500,'EA',4,20,20)");
+        sql.execute("INSERT INTO fixture.inv_accounting(id,company_id,inv_transaction_id,type,amount,accounting,coa_id,sob_id)"
+                + " VALUES(303,137,103,'DEBIT',80,'632',1,1),(304,137,103,'CREDIT',80,'156',1,1)");
+        sql.execute("INSERT INTO fixture.lot_transaction(id,company_id,inv_transaction_id,unit_cost)"
+                + " VALUES(9998,138,103,999)");
+    }
+
+    @Test
+    void resyncRejectsReceiptReductionBelowTheQuantityAlreadyIssuedFromThatLot() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            resyncSource(sql);
+            sql.execute("UPDATE fixture.inv_transaction SET quantity=10,total_amount=200 WHERE id=103");
+            sql.execute("UPDATE fixture.lot_transaction SET quantity=10 WHERE id=203");
+            sql.execute("UPDATE fixture.inv_accounting SET amount=200 WHERE inv_transaction_id=103");
+            assertThatThrownBy(() -> resync(jdbc, service, true, () -> jdbc.update(
+                    "UPDATE scm_inv_service.inv_transaction SET quantity=9,total_amount=180 WHERE id=101", Map.of())))
+                    .isInstanceOfSatisfying(InventoryWorkspaceValidationException.class, failure ->
+                            assertThat(failure.getReport().toString()).contains("lot_history", "GI-3", "-1"));
+            assertThat(jdbc.queryForObject("SELECT quantity FROM scm_inv_service.inv_transaction WHERE id=101",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("10");
+        });
+    }
+
+    @Test
+    void resyncAllowsIncreasingAnAlreadyFullyIssuedReceiptAndPreviewLeavesTheOriginalQuantity() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            resyncSource(sql);
+            sql.execute("UPDATE fixture.inv_transaction SET quantity=10,total_amount=200 WHERE id=103");
+            sql.execute("UPDATE fixture.lot_transaction SET quantity=10 WHERE id=203");
+            sql.execute("UPDATE fixture.inv_accounting SET amount=200 WHERE inv_transaction_id=103");
+            Map<String, Object> result = resync(jdbc, service, true, () -> jdbc.update(
+                    "UPDATE scm_inv_service.inv_transaction SET quantity=11,total_amount=220 WHERE id=101", Map.of()));
+            assertThat(result).containsEntry("replayAllPeriods", true);
+            assertThat(jdbc.queryForObject("SELECT quantity FROM scm_inv_service.inv_transaction WHERE id=101",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("10");
+        });
+    }
+
+    private static void seedResyncWorkspace(Statement sql) throws Exception {
+        for (String table : List.of("item_site_migrate", "item_site_history_migrate", "item_warehouse_migrate",
+                "item_warehouse_history_migrate", "lot_master_migrate", "lot_history_migrate")) {
+            sql.execute("INSERT INTO fixture." + table + "(id,company_id,item_id,available) VALUES(8000,137,777,123)");
+        }
+    }
+
+    private static void assertResyncWorkspace(NamedParameterJdbcTemplate jdbc) {
+        for (String table : List.of("item_site_migrate", "item_site_history_migrate", "item_warehouse_migrate",
+                "item_warehouse_history_migrate", "lot_master_migrate", "lot_history_migrate")) {
+            assertThat(jdbc.queryForList("SELECT id,available FROM scm_inv_service." + table
+                    + " WHERE company_id=137", Map.of())).singleElement().satisfies(row -> {
+                        assertThat(row.get("id")).isEqualTo(8000L);
+                        assertThat((BigDecimal) row.get("available")).isEqualByComparingTo("123");
+                    });
+        }
+    }
+
+    private static Map<String, Object> resync(NamedParameterJdbcTemplate jdbc, InventoryV2RebuildService service,
+                                             boolean checkOnly, Runnable stage) {
+        DataSource source = jdbc.getJdbcTemplate().getDataSource();
+        WacMigrationService wac = new WacMigrationService(jdbc);
+        ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", service);
+        InventoryResyncReplayService replay = new InventoryResyncReplayService(jdbc, source, service, wac,
+                new InventoryV2MergeService(jdbc, service));
+        TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
+        return transaction.execute(status -> replay.replay(RequestContext.of(137L, "test"), List.of(20L),
+                checkOnly, stage));
+    }
+
+    @Test
     void emptyOriginalsRebuildAllFourTablesAndRetryWithoutTouchingSourceOrOtherTenant() throws Exception {
         runFixture((sql, jdbc, service) -> {
             receipt(sql, 1, 500, 10, 20);
@@ -667,7 +853,7 @@ class InventoryDocumentPostgresTest {
                 + ",20,30,40," + lot + ",'EA'," + quantity + "," + cost + "," + quantity * cost + ")");
     }
 
-    private static void runFixture(Scenario scenario) throws Exception {
+    static void runFixture(Scenario scenario) throws Exception {
         String url = System.getenv("WAC_TEST_DB_URL");
         assertThat(url).startsWith("jdbc:postgresql://127.0.0.1:").contains("/scm_wac_it");
         DriverManagerDataSource source = new DriverManagerDataSource(url, System.getenv("WAC_TEST_DB_USER"), "");
@@ -764,6 +950,8 @@ class InventoryDocumentPostgresTest {
                 + "parent_id BIGINT,parent_type VARCHAR,old_data TEXT,average_cost NUMERIC,"
                 + "last_cost NUMERIC,item_site_id BIGINT,"
                 + "config TEXT,pricing_method VARCHAR DEFAULT 'MOVING_AVERAGE',transaction_ids TEXT,data TEXT,"
+                + "goods_group_id BIGINT,account_id VARCHAR,expiry_managed BOOLEAN,expiry_calculation_method VARCHAR,"
+                + "expiry_days INT,expiry_policy_version BIGINT,use_manual_lot BOOLEAN,application VARCHAR,"
                 + "code VARCHAR,type VARCHAR,trans_type VARCHAR,transaction VARCHAR,trans_code VARCHAR,action VARCHAR,"
                 + "command VARCHAR,ref_type VARCHAR,ref_code VARCHAR,ref_id BIGINT,inv_header_id BIGINT,"
                 + "inv_transaction_id BIGINT,lot_transaction_id BIGINT,lot_id BIGINT,item_warehouse_id BIGINT,"
@@ -773,12 +961,13 @@ class InventoryDocumentPostgresTest {
                 + "expired_at TIMESTAMPTZ,quantity NUMERIC,available NUMERIC,on_hand NUMERIC,allocated NUMERIC,"
                 + "allocated_so NUMERIC,allocated_gi NUMERIC,allocated_transfer NUMERIC,"
                 + "quantity_po NUMERIC,quantity_pp NUMERIC,unit_cost NUMERIC,unit_cost_at_time NUMERIC,"
-                + "standard_cost NUMERIC,total_amount NUMERIC,cancelled BOOLEAN,canceled BOOLEAN,"
+                + "standard_cost NUMERIC,total_amount NUMERIC,amount NUMERIC,accounting VARCHAR,coa_id BIGINT,sob_id BIGINT,"
+                + "cost_variance_amount NUMERIC,period VARCHAR,document_date TIMESTAMPTZ,cancelled BOOLEAN,canceled BOOLEAN,"
                 + "stock BOOLEAN DEFAULT TRUE,"
                 + "serial_required BOOLEAN DEFAULT FALSE,"
                 + "from_unit VARCHAR,to_unit VARCHAR,rate NUMERIC,state VARCHAR,remaining_quantity NUMERIC";
         for (String table : List.of("lot_master", "lot_history", "item_warehouse", "item_warehouse_history", "item",
-                "item_site", "item_site_history", "config", "inv_accounting", "site",
+                "item_site", "item_site_history", "config", "inv_accounting", "site", "warehouse", "warehouse_location", "category",
                 "item_exchange", "inv_header", "inv_transaction", "lot_transaction", "lot_catalog", "lot_binding",
                 "item_warehouse_allocation")) {
             sql.execute("CREATE TABLE " + schema + "." + table + "(" + columns + ")");
@@ -787,7 +976,7 @@ class InventoryDocumentPostgresTest {
     }
 
     @FunctionalInterface
-    private interface Scenario {
+    interface Scenario {
         void run(Statement sql, NamedParameterJdbcTemplate jdbc, InventoryV2RebuildService service) throws Exception;
     }
 }

@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.controller;
 
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
+
 import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRetryBatchRequest;
@@ -178,7 +180,8 @@ public class GrPoMigrationController {
     @Operation(summary = "Doi soat va sua phieu GR-PO tu dong da phe duyet",
             description = "Chi sua toan bo nguon cho phieu PO day syncAuto=true. Nhap, pending, phieu keo tay "
                     + "va syncAuto=false duoc bo qua trong skippedReceipts de giu luong nhap mot phan. "
-                    + "Doc PO qua SDK, cap nhat usage qua API; chan movement phia sau. check=true chi xem. "
+                    + "Doc PO qua SDK, cap nhat usage qua API; phuc hoi du ba cap ton/history va replay toan ky "
+                    + "cua cac hang lien quan, gom ca movement phia sau. check=true mo phong va rollback moi thay doi. "
                     + "Giu nguyen NSX/HSD va snapshot dang luu o Kho, khong tinh lai theo Item.")
     public ResponseEntity<?> resync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -193,6 +196,8 @@ public class GrPoMigrationController {
             }
             return ResponseUtils.handlerSuccess(
                     grMigrationService.resync(RequestContext.of(cid, uid), request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

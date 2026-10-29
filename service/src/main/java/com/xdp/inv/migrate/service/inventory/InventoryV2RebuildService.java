@@ -89,8 +89,24 @@ public class InventoryV2RebuildService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> rebuild(Long companyId, String requester,
-                                                     WacRecalculateRequest request,
-                                                     Set<String> pairs) {
+                                       WacRecalculateRequest request, Set<String> pairs) {
+        return rebuild(companyId, requester, request, pairs, false);
+    }
+
+    /** Chỉ caller resync nội bộ được dựng toàn lịch sử của tập hàng đã khóa; API WAC vẫn giữ gate toàn công ty. */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> rebuildApprovedItems(Long companyId, String requester, List<Long> itemIds) {
+        if (itemIds == null || itemIds.isEmpty() || itemIds.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Cần xác định đầy đủ hàng hóa trước khi phục hồi tồn GR-PO.");
+        }
+        WacRecalculateRequest request = WacRecalculateRequest.builder()
+                .itemIds(List.copyOf(new LinkedHashSet<>(itemIds))).rebuildFromHeader(true).check(false)
+                .maxDifferenceDetails(1000).build();
+        return rebuild(companyId, requester, request, SUPPORTED, true);
+    }
+
+    private Map<String, Object> rebuild(Long companyId, String requester,
+                                        WacRecalculateRequest request, Set<String> pairs, boolean itemScoped) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (companyId == null || companyId <= 0 || request == null) {
             throw new IllegalArgumentException("Cần chọn công ty hợp lệ và truyền yêu cầu dựng tồn kho.");
@@ -125,7 +141,7 @@ public class InventoryV2RebuildService {
             return result;
         }
         if (Boolean.TRUE.equals(request.getRebuildFromHeader())) {
-            return rebuildFromDocuments(companyId, requester, request, result);
+            return rebuildFromDocuments(companyId, requester, request, result, itemScoped);
         }
         long started = System.nanoTime();
         List<InventoryWorkspaceValidationException> timelineErrors = new ArrayList<>();
@@ -205,9 +221,9 @@ public class InventoryV2RebuildService {
     }
 
     private Map<String, Object> rebuildFromDocuments(Long companyId, String requester,
-            WacRecalculateRequest request, Map<String, Object> result) {
+            WacRecalculateRequest request, Map<String, Object> result, boolean itemScoped) {
         if (request.getMonths() != null && !request.getMonths().isEmpty()
-                || request.getItemIds() != null && !request.getItemIds().isEmpty()
+                || !itemScoped && request.getItemIds() != null && !request.getItemIds().isEmpty()
                 || request.getSiteIds() != null && !request.getSiteIds().isEmpty()
                 || request.getTargets() != null && !request.getTargets().isEmpty()) {
             throw InventoryRebuildProblems.failure(Map.of("company_id", companyId),
@@ -908,8 +924,9 @@ public class InventoryV2RebuildService {
                 movements AS (
                     SELECT h.id AS history_id, h.%s AS parent_id, h.inv_header_id,
                            h.inv_transaction_id, h.item_id, h.site_id, h.warehouse_id,
-                           h.location_id, h.command, h.quantity, h.trans_date,
-                           ih.code AS header_code, ih.transaction AS header_transaction,i.code item_code,
+                           h.location_id, h.command, h.quantity, h.unit, h.trans_date,
+                           ih.code AS header_code, ih.transaction AS header_transaction,i.code item_code,i.name item_name,
+                           s.code site_code,w.code warehouse_code,loc.code location_code,
                            ih.trans_date AS header_trans_date,
                            CASE WHEN h.command='INCREASE' THEN COALESCE(h.quantity,0)
                                 WHEN h.command='DECREASE' THEN -COALESCE(h.quantity,0) ELSE 0 END AS movement,
@@ -923,11 +940,16 @@ public class InventoryV2RebuildService {
                     LEFT JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     LEFT JOIN scm_inv_service.item i ON i.company_id=h.company_id AND i.id=h.item_id
+                    LEFT JOIN scm_inv_service.site s ON s.company_id=h.company_id AND s.id=h.site_id
+                    LEFT JOIN scm_inv_service.warehouse w ON w.company_id=h.company_id AND w.id=h.warehouse_id
+                    LEFT JOIN scm_inv_service.warehouse_location loc
+                      ON loc.company_id=h.company_id AND loc.id=h.location_id
                     WHERE h.company_id=:companyId AND h.status=1
                       AND (h.inv_header_id IS NULL OR ih.status=1))
                 SELECT history_id,parent_id,inv_header_id,header_code,header_transaction,
-                       inv_transaction_id,item_id,item_code,site_id,warehouse_id,location_id,
-                       command,quantity,TO_CHAR(%s,'YYYY-MM-DD') AS movement_date,
+                       inv_transaction_id,item_id,item_code,item_name,site_id,warehouse_id,location_id,
+                       site_code,warehouse_code,location_code,command,quantity,unit,
+                       COALESCE(header_trans_date,trans_date) trans_date,TO_CHAR(%s,'YYYY-MM-DD') AS movement_date,
                        balance_after-movement AS balance_before,balance_after
                 FROM movements WHERE balance_after < 0
                 ORDER BY movement_date,parent_id,history_id LIMIT :detailLimit
@@ -1188,8 +1210,7 @@ public class InventoryV2RebuildService {
                 SET quantity=r.quantity, unit_cost=COALESCE(r.unit_cost,l.unit_cost),
                     update_by=:requester, modified_date=NOW()
                 FROM receipts r WHERE l.company_id=:companyId AND l.id=r.lot_id
-                  AND (NOT :restoreFromHeaders OR EXISTS (SELECT 1 FROM scm_inv_service.lot_master source
-                    WHERE source.company_id=l.company_id AND source.id=l.id))
+                  AND NOT :restoreFromHeaders
                 """, params);
         jdbcTemplate.update("""
                 WITH %s,

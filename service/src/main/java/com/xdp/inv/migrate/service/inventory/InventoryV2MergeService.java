@@ -37,6 +37,22 @@ public class InventoryV2MergeService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> merge(RequestContext context, InventoryV2MergeRequest request) {
+        return merge(context, request, List.of());
+    }
+
+    /** Workspace của resync chỉ chứa tập hàng đã dựng; tuyệt đối không dọn master/history của hàng khác. */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> mergeApprovedItems(RequestContext context, List<Long> itemIds, boolean checkOnly) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            throw new IllegalArgumentException("Cần chọn hàng hóa trước khi đồng bộ các cặp tồn GR-PO.");
+        }
+        InventoryV2MergeRequest request = InventoryV2MergeRequest.builder().check(checkOnly)
+                .pairs(List.of(InventoryV2RebuildService.ITEM_SITE, InventoryV2RebuildService.ITEM_WAREHOUSE,
+                        InventoryV2RebuildService.LOT)).maxDifferenceDetails(1000).build();
+        return merge(context, request, List.copyOf(itemIds));
+    }
+
+    private Map<String, Object> merge(RequestContext context, InventoryV2MergeRequest request, List<Long> itemIds) {
         if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0) {
             throw new IllegalArgumentException("A valid company id is required");
         }
@@ -59,7 +75,7 @@ public class InventoryV2MergeService {
         long totalDeleted = 0;
         for (String pairName : requestedPairs) {
             TablePair pair = TABLE_PAIRS.get(pairName);
-            Map<String, Object> pairResult = planPair(companyId, pair, allowEmptySource);
+            Map<String, Object> pairResult = planPair(companyId, pair, allowEmptySource, itemIds);
             pairResults.put(pairName, pairResult);
             totalInserted += number(pairResult.get("inserted"));
             totalUpdated += number(pairResult.get("updated"));
@@ -69,7 +85,7 @@ public class InventoryV2MergeService {
         InventoryWorkspaceValidator validator = new InventoryWorkspaceValidator(jdbcTemplate);
         Map<String, Object> validation = validator.inspect(companyId, requestedPairs,
                 request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(), null);
-        InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbcTemplate);
+        InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbcTemplate, itemIds);
         boolean hasLinks = requestedPairs.contains(InventoryV2RebuildService.LOT)
                 && number(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM scm_inv_service.lot_history_migrate
@@ -125,10 +141,10 @@ public class InventoryV2MergeService {
             }
             for (String pairName : requestedPairs) {
                 TablePair pair = TABLE_PAIRS.get(pairName);
-                deleteMissing(companyId, pair.history(), pair.historyMigrate());
-                deleteMissing(companyId, pair.master(), pair.masterMigrate());
-                verifyExactRows(companyId, pair.master(), pair.masterMigrate());
-                verifyExactRows(companyId, pair.history(), pair.historyMigrate());
+                deleteMissing(companyId, pair.history(), pair.historyMigrate(), itemIds);
+                deleteMissing(companyId, pair.master(), pair.masterMigrate(), itemIds);
+                verifyExactRows(companyId, pair.master(), pair.masterMigrate(), itemIds);
+                verifyExactRows(companyId, pair.history(), pair.historyMigrate(), itemIds);
             }
         }
 
@@ -152,7 +168,7 @@ public class InventoryV2MergeService {
     }
 
     private Map<String, Object> planPair(Long companyId, TablePair pair,
-                                          boolean allowEmptySource) {
+                                          boolean allowEmptySource, List<Long> itemIds) {
         validateCompatibleColumns(pair.master(), pair.masterMigrate());
         validateCompatibleColumns(pair.history(), pair.historyMigrate());
         validateIdsBelongToCompany(companyId, pair.master(), pair.masterMigrate());
@@ -183,8 +199,8 @@ public class InventoryV2MergeService {
             }
         }
 
-        Map<String, Object> masterPlan = planTable(companyId, pair.master(), pair.masterMigrate());
-        Map<String, Object> historyPlan = planTable(companyId, pair.history(), pair.historyMigrate());
+        Map<String, Object> masterPlan = planTable(companyId, pair.master(), pair.masterMigrate(), itemIds);
+        Map<String, Object> historyPlan = planTable(companyId, pair.history(), pair.historyMigrate(), itemIds);
         long negativeRows = countNegativeRows(companyId, pair);
         boolean emptySourceBlocked = number(masterPlan.get("v2Rows")) == 0
                 && number(historyPlan.get("v2Rows")) == 0
@@ -206,21 +222,21 @@ public class InventoryV2MergeService {
         return result;
     }
 
-    private Map<String, Object> planTable(Long companyId, String target, String source) {
+    private Map<String, Object> planTable(Long companyId, String target, String source, List<Long> itemIds) {
         String sql = """
                 SELECT
                   COUNT(*) FILTER (WHERE t.id IS NULL) AS to_insert,
                   COUNT(*) FILTER (WHERE t.id IS NOT NULL) AS to_update,
                   (SELECT COUNT(*) FROM %1$s.%2$s old
-                   WHERE old.company_id=:companyId
+                   WHERE old.company_id=:companyId %4$s
                      AND NOT EXISTS (SELECT 1 FROM %1$s.%3$s src
                                      WHERE src.company_id=:companyId AND src.id=old.id)) AS to_delete,
                   COUNT(*) AS v2_rows
                 FROM %1$s.%3$s s
                 LEFT JOIN %1$s.%2$s t ON t.id=s.id AND t.company_id=:companyId
                 WHERE s.company_id=:companyId
-                """.formatted(SCHEMA, target, source);
-        Map<String, Object> row = jdbcTemplate.queryForMap(sql, Map.of("companyId", companyId));
+                """.formatted(SCHEMA, target, source, itemScope(target, "old", itemIds));
+        Map<String, Object> row = jdbcTemplate.queryForMap(sql, scopeParams(companyId, itemIds));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("source", source);
         result.put("target", target);
@@ -244,11 +260,12 @@ public class InventoryV2MergeService {
         jdbcTemplate.update(sql, Map.of("companyId", companyId));
     }
 
-    private void deleteMissing(Long companyId, String target, String source) {
+    private void deleteMissing(Long companyId, String target, String source, List<Long> itemIds) {
         jdbcTemplate.update("DELETE FROM " + SCHEMA + "." + target + " t"
-                        + " WHERE t.company_id=:companyId AND NOT EXISTS (SELECT 1 FROM " + SCHEMA + "."
+                        + " WHERE t.company_id=:companyId" + itemScope(target, "t", itemIds)
+                        + " AND NOT EXISTS (SELECT 1 FROM " + SCHEMA + "."
                         + source + " s WHERE s.company_id=:companyId AND s.id=t.id)",
-                Map.of("companyId", companyId));
+                scopeParams(companyId, itemIds));
     }
 
     private void validateCompatibleColumns(String target, String source) {
@@ -304,18 +321,18 @@ public class InventoryV2MergeService {
         return count == null ? 0 : count;
     }
 
-    private void verifyExactRows(Long companyId, String target, String source) {
+    private void verifyExactRows(Long companyId, String target, String source, List<Long> itemIds) {
         String selectedColumns = String.join(",", columns(target));
         Long differences = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM (
-                  (SELECT %4$s FROM %1$s.%2$s WHERE company_id=:companyId
+                  (SELECT %4$s FROM %1$s.%2$s t WHERE company_id=:companyId %5$s
                    EXCEPT SELECT %4$s FROM %1$s.%3$s WHERE company_id=:companyId)
                   UNION ALL
                   (SELECT %4$s FROM %1$s.%3$s WHERE company_id=:companyId
-                   EXCEPT SELECT %4$s FROM %1$s.%2$s WHERE company_id=:companyId)
+                   EXCEPT SELECT %4$s FROM %1$s.%2$s t WHERE company_id=:companyId %5$s)
                 ) differences
-                """.formatted(SCHEMA, target, source, selectedColumns),
-                Map.of("companyId", companyId), Long.class);
+                """.formatted(SCHEMA, target, source, selectedColumns, itemScope(target, "t", itemIds)),
+                scopeParams(companyId, itemIds), Long.class);
         if (differences != null && differences > 0) {
             throw new IllegalStateException("Post-merge row verification failed for " + target);
         }
@@ -323,6 +340,29 @@ public class InventoryV2MergeService {
 
     private long number(Object value) {
         return value instanceof Number number ? number.longValue() : 0L;
+    }
+
+    private Map<String, Object> scopeParams(Long companyId, List<Long> itemIds) {
+        return itemIds.isEmpty() ? Map.of("companyId", companyId)
+                : Map.of("companyId", companyId, "resyncItemIds", InventoryResyncScope.bindIds(itemIds));
+    }
+
+    private String itemScope(String table, String alias, List<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return "";
+        }
+        String predicate = alias + ".item_id = ANY(CAST(:resyncItemIds AS bigint[]))";
+        for (TablePair pair : TABLE_PAIRS.values()) {
+            if (table.equals(pair.history())) {
+                predicate += " OR " + alias + "." + pair.parentColumn()
+                        + " IN (SELECT id FROM " + SCHEMA + "." + pair.master()
+                        + " WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[])))"
+                        + " OR " + alias + "." + pair.parentColumn()
+                        + " IN (SELECT id FROM " + SCHEMA + "." + pair.masterMigrate()
+                        + " WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[])))";
+            }
+        }
+        return " AND (" + predicate + ")";
     }
 
     private record TablePair(String master, String masterMigrate, String history, String historyMigrate,
