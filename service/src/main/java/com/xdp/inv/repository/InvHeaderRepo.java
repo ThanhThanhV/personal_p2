@@ -352,7 +352,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS cancelable
             FROM {h-schema}inv_header ih
             WHERE ih.company_id = :cid
-                AND ih.ref_type <> 'DOCUMENT-REPOST'
+                AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-REPOST')
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
@@ -484,7 +484,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS cancelable
             FROM {h-schema}inv_header ih
             WHERE ih.company_id = :cid
-                AND ih.ref_type <> 'DOCUMENT-REPOST'
+                AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-REPOST')
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
@@ -907,6 +907,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
                 FROM {h-schema}inv_header ih
                 WHERE ih.company_id = :cid
+                AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-REPOST')
                 AND (
                        (EXISTS (
                             SELECT 1
