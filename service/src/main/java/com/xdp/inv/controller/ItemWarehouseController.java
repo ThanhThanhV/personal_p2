@@ -2,20 +2,26 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
+import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.InfoExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.request.ItemSiteContextRequest;
+import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
 import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
-
-import java.util.Map;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +29,17 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @RestController
@@ -36,7 +50,84 @@ import java.util.List;
 public class ItemWarehouseController {
 
     final ItemWarehouseService service;
+
     final SoTransactionService soTransactionService;
+
+    final ItemWarehouseAvailabilityService availabilityService;
+
+    @PostMapping("/availability")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(
+            summary = "Tra cứu số tồn, giữ SO/DO/GI và khả dụng",
+            description = """
+                    Mỗi dòng trả onHand (tồn), allocated (tổng giữ), available (khả dụng),
+                    allocatedSo, allocatedDo, allocatedGi. Số giữ theo loại chỉ xuất hiện khi có lượng > 0.
+                    SO và DO tách riêng; nhóm GI gồm GI và REQ_GI. Không lấy chi tiết hoặc gọi service khác.
+                    Không truyền ngày: onHand từ item_warehouse hiện tại. Có fromDate hoặc toDate: tính onHand
+                    trước toDate từ item_warehouse_history, gồm cả số dư trước fromDate và biến động [fromDate,toDate).
+                    Chỉ fromDate: toDate là thời điểm request; chỉ toDate: từ đầu lịch sử.
+
+                    Số giữ luôn là HIỆN TẠI. available = onHand - allocated theo nguồn tồn đã chọn;
+                    không diễn giải thành lịch sử giữ tại toDate. Không trả nhóm history/current hay cột nhập/xuất.
+                    Trả ID/mã/tên item, site, kho, vị trí tồn chính thức; không dùng item_location vật lý WMS.
+
+                    Phân trang bucket, mặc định page=0 và size=50 khi không truyền.
+                    Tổng giữ vẫn gồm các loại khác như TRANSFER để không tăng sai khả dụng.
+                    Không ép khả dụng âm về 0; API chỉ đọc, không sửa số dư hoặc allocation.
+
+                    Dùng headers cid/uid/key và policy VIEW hiện hữu.
+                    Response envelope code=0, data theo schema bên dưới.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "BaseResponse: code=0 và data là kết quả; "
+                    + "lỗi nghiệp vụ code=1701 khi ID/ngày/phân trang không hợp lệ.",
+                    content = @Content(schema = @Schema(implementation = AvailabilityEnvelope.class))),
+            @ApiResponse(responseCode = "400", description = "JSON hoặc Instant không hợp lệ")
+    })
+    ResponseEntity<?> availability(
+            @Parameter(description = "Company/tenant theo cơ chế xác thực hiện hữu", required = true)
+            @RequestHeader(name = "cid") Long cid,
+
+            @Parameter(description = "Người gọi")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(schema = @Schema(implementation = ItemWarehouseAvailabilityRequest.class),
+                            examples = {
+                                    @ExampleObject(name = "Hiện tại", value = """
+                                            {
+                                              "itemIds": [101],
+                                              "siteIds": [201],
+                                              "warehouseIds": [301],
+                                              "page": 0,
+                                              "size": 50
+                                            }
+                                            """),
+                                    @ExampleObject(name = "Lịch sử và giữ hiện tại", value = """
+                                            {
+                                              "itemIds": [101],
+                                              "warehouseIds": [301],
+                                              "locationIds": [401],
+                                              "fromDate": "2026-10-01T00:00:00+07:00",
+                                              "toDate": "2026-11-01T00:00:00+07:00",
+                                              "page": 0,
+                                              "size": 50
+                                            }
+                                            """)
+                            }))
+            @RequestBody ItemWarehouseAvailabilityRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(availabilityService.search(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @Schema(name = "ItemWarehouseAvailabilityEnvelope", description = "Envelope chuẩn; data chứa trang tồn/giữ")
+    public static class AvailabilityEnvelope extends BaseResponse<ItemWarehouseAvailabilityResponse> {
+    }
 
     @PostMapping("/search")
     @Operation(summary = "Search Data")

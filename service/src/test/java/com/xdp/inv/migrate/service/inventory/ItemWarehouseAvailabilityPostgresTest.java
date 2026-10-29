@@ -1,0 +1,401 @@
+package com.xdp.inv.migrate.service.inventory;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
+import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityRow;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static com.xdp.inv.migrate.service.inventory.InventoryDocumentPostgresTest.runFixture;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Tái dùng cluster loopback/database/data_directory guard và schema UUID; không đọc DB công ty, không H2. */
+@EnabledIfEnvironmentVariable(named = "WAC_POSTGRES_TEST", matches = "true")
+class ItemWarehouseAvailabilityPostgresTest {
+
+    private static final Instant FROM = Instant.parse("2026-10-02T00:00:00Z");
+
+    private static final Instant TO = Instant.parse("2026-10-03T00:00:00Z");
+
+    @Test
+    void currentStockReturnsNamesAndRemainingHoldTotalsWithoutCountingParentAndChildTwice() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+
+            ItemWarehouseAvailabilityResponse response = repository(jdbc).search(137L, request(), null, false);
+            assertThat(response.getTotalElements()).isEqualTo(1);
+
+            ItemWarehouseAvailabilityRow row = response.getContent().getFirst();
+            assertThat(row.getItemCode()).isEqualTo("ITEM");
+            assertThat(row.getItemName()).isEqualTo("Hàng kiểm thử");
+            assertThat(row.getSiteCode()).isEqualTo("SITE");
+            assertThat(row.getSiteName()).isEqualTo("Chi nhánh");
+            assertThat(row.getWarehouseCode()).isEqualTo("WH");
+            assertThat(row.getWarehouseName()).isEqualTo("Kho");
+            assertThat(row.getLocationId()).isNull();
+            assertThat(row.getOnHand()).isEqualByComparingTo("100");
+            assertThat(row.getAllocated()).isEqualByComparingTo("30");
+            assertThat(row.getAvailable()).isEqualByComparingTo("70");
+            assertThat(row.getAllocatedSo()).isEqualByComparingTo("20");
+            assertThat(row.getAllocatedDo()).isNull();
+            assertThat(row.getAllocatedGi()).isEqualByComparingTo("10");
+
+            // Khả dụng tính lại từ tồn và giữ chính thức, không trả cache available đang lệch.
+            sql.execute("UPDATE fixture.item_warehouse SET allocated=35,available=66 WHERE id=500");
+            row = repository(jdbc).search(137L, request(), null, false).getContent().getFirst();
+            assertThat(row.getAllocated()).isEqualByComparingTo("35");
+            assertThat(row.getAvailable()).isEqualByComparingTo("65");
+        });
+    }
+
+    @Test
+    void historicalRangeUsesSignedMovementsExactInstantsAndReversalsInsteadOfSnapshots() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            movement(sql, 1, "2026-10-01T23:59:59.999999Z", "INCREASE", "100");
+            movement(sql, 2, "2026-10-02T00:00:00Z", "DECREASE", "10");
+            movement(sql, 3, "2026-10-02T00:00:00.000001Z", "INCREASE", "5.123456");
+            movement(sql, 4, "2026-10-03T00:00:00Z", "DECREASE", "9");
+            movement(sql, 5, "2026-10-02T12:00:00Z", "DECREASE", "3");
+            movement(sql, 6, "2026-10-02T12:00:01Z", "INCREASE", "3");
+            sql.execute("UPDATE fixture.item_warehouse_history SET cancelled=true WHERE id=5");
+
+            movement(sql, 7, "2026-10-02T13:00:00Z", "INCREASE", "999");
+            sql.execute("UPDATE fixture.inv_header SET status=5 WHERE id=107");
+            movement(sql, 8, "2026-10-02T13:00:00Z", "INCREASE", "999");
+            sql.execute("UPDATE fixture.item_warehouse_history SET status=0 WHERE id=8");
+            movement(sql, 9, "2026-10-02T13:00:00Z", "INCREASE", "999");
+            sql.execute("UPDATE fixture.inv_header SET data='{\"wmsGiExecutionState\":\"RELEASED\"}' WHERE id=109");
+
+            ItemWarehouseAvailabilityRequest request = request();
+            request.setFromDate(FROM);
+            ItemWarehouseAvailabilityRow row = repository(jdbc).search(137L, request, TO, true).getContent().getFirst();
+
+            assertThat(row.getOnHand()).isEqualByComparingTo("95.123456");
+            assertThat(row.getAllocated()).isEqualByComparingTo("30");
+            assertThat(row.getAvailable()).isEqualByComparingTo("65.123456");
+            assertThat(row.getAllocatedSo()).isEqualByComparingTo("20");
+            assertThat(row.getAllocatedGi()).isEqualByComparingTo("10");
+
+            request.setFromDate(Instant.parse("2026-10-02T07:00:00+07:00"));
+            assertThat(repository(jdbc).search(137L, request, TO, true).getContent().getFirst().getOnHand())
+                    .isEqualByComparingTo(row.getOnHand());
+
+            request.setFromDate(null);
+            row = repository(jdbc).search(137L, request, TO, true).getContent().getFirst();
+            assertThat(row.getOnHand()).isEqualByComparingTo("95.123456");
+            assertThat(row.getAvailable()).isEqualByComparingTo("65.123456");
+        });
+    }
+
+    @Test
+    void historicalStockNeverBorrowsCurrentOrFutureStockAndStillSubtractsCurrentHolds() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            movement(sql, 1, "2026-10-03T00:00:00Z", "INCREASE", "100");
+
+            ItemWarehouseAvailabilityRequest request = request();
+            request.setFromDate(FROM);
+            ItemWarehouseAvailabilityRow historical = repository(jdbc).search(137L, request, TO, true)
+                    .getContent().getFirst();
+
+            assertThat(historical.getOnHand()).isZero();
+            assertThat(historical.getAllocated()).isEqualByComparingTo("30");
+            assertThat(historical.getAvailable()).isEqualByComparingTo("-30");
+            assertThat(historical.getAllocatedSo()).isEqualByComparingTo("20");
+            assertThat(historical.getAllocatedGi()).isEqualByComparingTo("10");
+
+            ItemWarehouseAvailabilityRow current = repository(jdbc).search(137L, request(), null, false)
+                    .getContent().getFirst();
+
+            assertThat(current.getOnHand()).isEqualByComparingTo("100");
+            assertThat(current.getAllocated()).isEqualByComparingTo(historical.getAllocated());
+            assertThat(current.getAvailable()).isEqualByComparingTo("70");
+        });
+    }
+
+    @Test
+    void filtersLocationsAndTenantsAndRetainsHistoricalAndOrphanAllocationBuckets() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            movement(sql, 1, "2026-10-01T00:00:00Z", "INCREASE", "7");
+            sql.execute("UPDATE fixture.item_warehouse_history SET location_id=40 WHERE id=1");
+            sql.execute("INSERT INTO fixture.warehouse_location(id,company_id,code,name)"
+                    + " VALUES(40,137,'LOC','Vị trí')");
+
+            ItemWarehouseAvailabilityRequest request = request();
+            request.setLocationIds(Set.of(40L));
+            request.setSiteIds(Set.of(30L));
+            request.setWarehouseIds(Set.of(31L));
+            ItemWarehouseAvailabilityRow row = repository(jdbc).search(137L, request, TO, true)
+                    .getContent().getFirst();
+
+            assertThat(row.getLocationCode()).isEqualTo("LOC");
+            assertThat(row.getLocationName()).isEqualTo("Vị trí");
+            assertThat(row.getOnHand()).isEqualByComparingTo("7");
+            assertThat(row.getAllocated()).isZero();
+            assertThat(row.getAvailable()).isEqualByComparingTo("7");
+            assertThat(row.getAllocatedSo()).isNull();
+            assertThat(row.getAllocatedDo()).isNull();
+            assertThat(row.getAllocatedGi()).isNull();
+
+            assertThat(new ObjectMapper().valueToTree(row).has("allocatedSo")).isFalse();
+            assertThat(repository(jdbc).search(137L, request, null, false).getContent()).isEmpty();
+
+            request.setLocationIds(null);
+            request.setSiteIds(Set.of(999L));
+            assertThat(repository(jdbc).search(137L, request, TO, true).getTotalElements()).isZero();
+
+            request.setSiteIds(null);
+            request.setWarehouseIds(Set.of(999L));
+            assertThat(repository(jdbc).search(137L, request, TO, true).getTotalElements()).isZero();
+
+            request.setWarehouseIds(null);
+            ItemWarehouseAvailabilityRow foreign = repository(jdbc).search(138L, request, TO, true)
+                    .getContent().getFirst();
+            assertThat(foreign.getAllocated()).isEqualByComparingTo("100");
+            assertThat(foreign.getAllocatedSo()).isEqualByComparingTo("100");
+            assertThat(foreign.getItemCode()).isNull();
+            assertThat(foreign.getSiteCode()).isNull();
+            assertThat(foreign.getWarehouseCode()).isNull();
+
+            sql.execute("DELETE FROM fixture.item_warehouse WHERE id=500");
+            row = repository(jdbc).search(137L, request, null, false).getContent().getFirst();
+            assertThat(row.getOnHand()).isZero();
+            assertThat(row.getAllocated()).isEqualByComparingTo("30");
+            assertThat(row.getAvailable()).isEqualByComparingTo("-30");
+            assertThat(row.getAllocatedSo()).isEqualByComparingTo("20");
+            assertThat(row.getAllocatedGi()).isEqualByComparingTo("10");
+        });
+    }
+
+    @Test
+    void emptyPagesKeepTotalCountAndFiltersDoNotChangeHoldTotals() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            ItemWarehouseAvailabilityRepo repository = repository(jdbc);
+            ItemWarehouseAvailabilityRequest request = request();
+            ItemWarehouseAvailabilityRow row = repository.search(137L, request, null, false).getContent().getFirst();
+            assertThat(row.getAllocated()).isEqualByComparingTo("30");
+            assertThat(row.getAllocatedSo()).isEqualByComparingTo("20");
+            assertThat(row.getAllocatedGi()).isEqualByComparingTo("10");
+
+            request.setPage(Integer.MAX_VALUE);
+            ItemWarehouseAvailabilityResponse empty = repository.search(137L, request, null, false);
+            assertThat(empty.getContent()).isEmpty();
+            assertThat(empty.getTotalElements()).isEqualTo(1);
+
+            request.setPage(0);
+            request.setItemIds(Set.of(999L));
+            assertThat(repository.search(137L, request, TO, true).getTotalElements()).isZero();
+        });
+    }
+
+    @Test
+    void oneSelectPerPageAndNoHistoryReadWithoutDates() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            AtomicInteger selects = new AtomicInteger();
+            NamedParameterJdbcTemplate counted = new NamedParameterJdbcTemplate(
+                    jdbc.getJdbcTemplate().getDataSource()) {
+                @Override
+                public <T> T queryForObject(String query, SqlParameterSource params, RowMapper<T> mapper) {
+                    selects.incrementAndGet();
+                    assertThat(query).doesNotContain("item_warehouse_history", "AS MATERIALIZED", "UPDATE ", "DELETE ",
+                            "inv_header", "wms_request_header", "allocation_details", "ranked_allocations",
+                            "ROW_NUMBER");
+
+                    return super.queryForObject(query, params, mapper);
+                }
+            };
+
+            ItemWarehouseAvailabilityRepo reference = repository(jdbc);
+            ItemWarehouseAvailabilityRepo repository = new ItemWarehouseAvailabilityRepo(counted, new ObjectMapper());
+            ReflectionTestUtils.setField(repository, "schema", ReflectionTestUtils.getField(reference, "schema"));
+
+            assertThat(repository.search(137L, request(), null, false).getContent()).hasSize(1);
+            assertThat(selects).hasValue(1);
+        });
+    }
+
+    @Test
+    void separatesSoDoAndGiWhileOtherHoldsStillReduceAvailabilityAndLocationTypesStaySeparate() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            sql.execute("""
+                    INSERT INTO fixture.item_warehouse_allocation (
+                        id, company_id, item_id, site_id, warehouse_id, location_type,
+                        type, header_id, state, remaining_quantity
+                    ) VALUES
+                        (10, 137, 20, 30, 31, 'WAREHOUSE', 'DO', 10, 'HOLD', 2),
+                        (11, 137, 20, 30, 31, 'WAREHOUSE', 'REQ_TRANSFER', 11, 'HOLD', 3),
+                        (12, 137, 20, 30, 31, 'WAREHOUSE', 'TRANSFER', 12, 'CONFIRMED', 4),
+                        (13, 137, 20, 30, 31, 'WAREHOUSE', 'OTHER', 13, 'HOLD', 5),
+                        (14, 137, 20, 30, 31, 'STAGING', 'GI', 14, 'HOLD', 6)
+                    """);
+            sql.execute("UPDATE fixture.item_warehouse SET allocated = 44, available = 56 WHERE id = 500");
+
+            ItemWarehouseAvailabilityResponse response = repository(jdbc).search(137L, request(), null, false);
+
+            assertThat(response.getTotalElements()).isEqualTo(2);
+            assertThat(response.getContent()).filteredOn(row -> "WAREHOUSE".equals(row.getLocationType()))
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getOnHand()).isEqualByComparingTo("100");
+                        assertThat(row.getAllocated()).isEqualByComparingTo("44");
+                        assertThat(row.getAvailable()).isEqualByComparingTo("56");
+                        assertThat(row.getAllocatedSo()).isEqualByComparingTo("20");
+                        assertThat(row.getAllocatedDo()).isEqualByComparingTo("2");
+                        assertThat(row.getAllocatedGi()).isEqualByComparingTo("10");
+                    });
+
+            assertThat(response.getContent()).filteredOn(row -> "STAGING".equals(row.getLocationType()))
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getOnHand()).isZero();
+                        assertThat(row.getAllocated()).isEqualByComparingTo("6");
+                        assertThat(row.getAvailable()).isEqualByComparingTo("-6");
+                        assertThat(row.getAllocatedSo()).isNull();
+                        assertThat(row.getAllocatedDo()).isNull();
+                        assertThat(row.getAllocatedGi()).isEqualByComparingTo("6");
+                    });
+
+            ItemWarehouseAvailabilityRequest request = request();
+            request.setSize(1);
+            ItemWarehouseAvailabilityResponse first = repository(jdbc).search(137L, request, null, false);
+
+            request.setPage(1);
+            ItemWarehouseAvailabilityResponse second = repository(jdbc).search(137L, request, null, false);
+
+            assertThat(first.getTotalElements()).isEqualTo(2);
+            assertThat(second.getTotalElements()).isEqualTo(2);
+            assertThat(first.getContent().getFirst().getLocationType())
+                    .isNotEqualTo(second.getContent().getFirst().getLocationType());
+        });
+    }
+
+    @Test
+    void pagesHundredsOfBucketsAndAggregatesAllHoldsWithoutReturningDetails() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            sql.execute("""
+                    INSERT INTO fixture.item_warehouse (
+                        id, company_id, item_id, site_id, warehouse_id, location_id,
+                        location_type, unit, on_hand, allocated, available
+                    )
+                    SELECT 1000 + n, 137, 20, 30, 31, 10000 + n, 'WAREHOUSE', 'EA', 10, 3, 7
+                    FROM generate_series(1, 501) n
+                    """);
+
+            sql.execute("""
+                    INSERT INTO fixture.item_warehouse_allocation (
+                        id, company_id, item_warehouse_id, item_id, site_id, warehouse_id, location_id,
+                        location_type, type, header_id, state, remaining_quantity
+                    )
+                    SELECT 1000 + n * 3 + j, 137, 1000 + n, 20, 30, 31, 10000 + n, 'WAREHOUSE', 'GI', 2, 'HOLD', 1
+                    FROM generate_series(1, 501) n
+                    CROSS JOIN generate_series(1, 3) j
+                    """);
+
+            ItemWarehouseAvailabilityRequest request = request();
+            request.setSize(200);
+
+            ItemWarehouseAvailabilityResponse first = repository(jdbc).search(137L, request, null, false);
+            assertThat(first.getTotalElements()).isEqualTo(502);
+            assertThat(first.getContent()).hasSize(200);
+            assertThat(first.getContent()).allSatisfy(row -> {
+                assertThat(row.getAllocated()).isPositive();
+                assertThat(row.getAvailable()).isEqualByComparingTo(row.getOnHand().subtract(row.getAllocated()));
+                assertThat(row.getAllocatedGi()).isPositive();
+            });
+
+            request.setPage(2);
+            ItemWarehouseAvailabilityResponse last = repository(jdbc).search(137L, request, null, false);
+            assertThat(last.getTotalElements()).isEqualTo(502);
+            assertThat(last.getContent()).hasSize(102).allSatisfy(row -> {
+                assertThat(row.getAllocated()).isEqualByComparingTo("3");
+                assertThat(row.getAvailable()).isEqualByComparingTo("7");
+                assertThat(row.getAllocatedGi()).isEqualByComparingTo("3");
+                assertThat(row.getAllocatedSo()).isNull();
+                assertThat(row.getAllocatedDo()).isNull();
+            });
+        });
+    }
+
+    private ItemWarehouseAvailabilityRequest request() {
+        ItemWarehouseAvailabilityRequest request = new ItemWarehouseAvailabilityRequest();
+        request.setItemIds(Set.of(20L));
+
+        return request;
+    }
+
+    private ItemWarehouseAvailabilityRepo repository(NamedParameterJdbcTemplate fixture) {
+        String qualified = fixture.queryForObject("SELECT tableoid::regclass::text FROM scm_inv_service.item LIMIT 1",
+                Map.of(), String.class);
+        ItemWarehouseAvailabilityRepo repository = new ItemWarehouseAvailabilityRepo(
+                new NamedParameterJdbcTemplate(fixture.getJdbcTemplate().getDataSource()), new ObjectMapper());
+        ReflectionTestUtils.setField(repository, "schema", qualified.substring(0, qualified.indexOf('.')));
+
+        return repository;
+    }
+
+    private void seed(Statement sql) throws Exception {
+        sql.execute("""
+                ALTER TABLE fixture.item_warehouse_allocation
+                    ADD COLUMN header_id BIGINT,
+                    ADD COLUMN transaction_id BIGINT,
+                    ADD COLUMN reserved_quantity NUMERIC,
+                    ADD COLUMN executed_quantity NUMERIC
+                """);
+        sql.execute("UPDATE fixture.item SET name = 'Hàng kiểm thử' WHERE id = 20");
+        sql.execute("INSERT INTO fixture.site (id, company_id, code, name) VALUES (30, 137, 'SITE', 'Chi nhánh')");
+        sql.execute("INSERT INTO fixture.warehouse (id, company_id, code, name) VALUES (31, 137, 'WH', 'Kho')");
+        sql.execute("""
+                INSERT INTO fixture.item_warehouse (
+                    id, company_id, item_id, site_id, warehouse_id, location_type, unit, on_hand, allocated, available
+                ) VALUES (500, 137, 20, 30, 31, 'WAREHOUSE', 'EA', 100, 30, 70)
+                """);
+
+        // SO còn giữ 20, GI con còn 6, REQ_GI còn 4; các dòng nhả/hủy/inactive/khác tenant không được cộng.
+        sql.execute("""
+                INSERT INTO fixture.item_warehouse_allocation (
+                    id, company_id, item_warehouse_id, item_id, site_id, warehouse_id, location_type,
+                    type, header_id, transaction_id, ref_id, state,
+                    reserved_quantity, executed_quantity, remaining_quantity, status
+                ) VALUES
+                    (1, 137, 500, 20, 30, 31, 'WAREHOUSE', 'SO', 1, 11, NULL, 'HOLD', 30, 10, 20, 1),
+                    (2, 137, 500, 20, 30, 31, 'WAREHOUSE', 'GI', 2, 22, 1, 'CONFIRMED', 10, 4, 6, 1),
+                    (3, 137, 500, 20, 30, 31, 'WAREHOUSE', 'REQ_GI', 3, 33, NULL, 'HOLD', 4, 0, 4, 1),
+                    (4, 137, 500, 20, 30, 31, 'WAREHOUSE', 'SO', 4, 44, NULL, 'RELEASED', 100, 0, 100, 1),
+                    (5, 137, 500, 20, 30, 31, 'WAREHOUSE', 'SO', 5, 55, NULL, 'CANCELLED', 100, 0, 100, 1),
+                    (6, 137, 500, 20, 30, 31, 'WAREHOUSE', 'SO', 6, 66, NULL, 'HOLD', 100, 0, 100, 0),
+                    (7, 138, 500, 20, 30, 31, 'WAREHOUSE', 'SO', 7, 77, NULL, 'HOLD', 100, 0, 100, 1),
+                    (8, 137, 500, 20, 30, 31, 'WAREHOUSE', 'SO', 8, 88, NULL, 'CONFIRMED', 100, 100, 0, 1)
+                """);
+    }
+
+    private void movement(Statement sql, long id, String date, String command, String quantity) throws Exception {
+        sql.execute("INSERT INTO fixture.inv_header (id, company_id, code, trans_date) VALUES ("
+                + (100 + id) + ", 137, 'DOC-" + id + "', '" + date + "')");
+
+        // Snapshot cố tình sai để chứng minh query chỉ cộng movement quantity/command.
+        sql.execute("""
+                INSERT INTO fixture.item_warehouse_history (
+                    id, company_id, item_warehouse_id, item_id, site_id, warehouse_id, location_type,
+                    unit, inv_header_id, trans_date, command, quantity, on_hand, available
+                ) VALUES (
+                """
+                + id + ", 137, 500, 20, 30, 31, 'WAREHOUSE', 'EA', " + (100 + id)
+                + ", '" + date + "', '" + command + "', " + quantity + ", 99999, 88888)");
+    }
+}
