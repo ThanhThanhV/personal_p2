@@ -1,5 +1,7 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.stock.HistoricalStockValidator;
+
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.RedisLockService;
@@ -145,7 +147,8 @@ class InvHeaderApprovalConcurrencyTest {
             return null;
         }).when(posting).post(any(), any(), eq(2));
         InvHeaderApprovalService approval = new InvHeaderApprovalService(documents,
-                mock(InvHeaderExecutionService.class), posting, null, null, null, policies);
+                mock(InvHeaderExecutionService.class), posting, null, null, null, policies,
+                mock(HistoricalStockValidator.class));
         InvHeaderWorkflowHandler workflow = new InvHeaderWorkflowHandler(locks, new TransactionTemplate(manager),
                 null, null, validator, approval);
         ExecutorService executor = Executors.newFixedThreadPool(2);

@@ -7,6 +7,7 @@ import com.xdp.inv.migrate.dto.gi.GiRollbackRequest;
 import com.xdp.inv.migrate.dto.gi.GiStuckApprovalRepairRequest;
 import com.xdp.inv.migrate.dto.gi.GiStuckApprovalRepairResult;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import com.xdp.inv.migrate.service.gi.GiMigrationService;
 import com.xdp.inv.migrate.service.gi.GiStuckApprovalRepairService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -105,7 +106,10 @@ public class GiMigrationController {
     @PostMapping("/gi/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback lịch sử kho của phiếu GI/GI-RET đã phê duyệt",
-            description = "Chỉ rollback khi phiếu là movement cuối trên toàn bộ site, kho/vị trí và lô liên quan; chặn khi có history, lot reference hoặc allocation phía sau. GI-RET bị chặn nếu GR gốc đã có AP/credit note. keepDocument=true (mặc định) giữ inv_header/inv_transaction/lot_transaction/inv_accounting và đưa header về status=5; false hoàn tồn rồi xóa hẳn bộ chứng từ. Không can thiệp GL.")
+            description = "Chỉ rollback khi phiếu là movement cuối trên toàn bộ site, kho/vị trí và lô liên quan; "
+                    + "chặn history, lot reference hoặc allocation phía sau. check=true chạy thử cả hoàn tồn/WAC "
+                    + "rồi rollback dữ liệu thử; lỗi trả kèm chi tiết. GI-RET bị chặn nếu GR gốc đã có AP/credit note. "
+                    + "keepDocument=true (mặc định) giữ bộ chứng từ về nháp; false xóa chứng từ. Không can thiệp GL.")
     public ResponseEntity<?> rollback(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -129,6 +133,8 @@ public class GiMigrationController {
             request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.rollback(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -161,6 +167,8 @@ public class GiMigrationController {
             request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.regenerate(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -193,6 +201,8 @@ public class GiMigrationController {
             request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.delete(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -225,6 +235,8 @@ public class GiMigrationController {
             request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.adjust(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

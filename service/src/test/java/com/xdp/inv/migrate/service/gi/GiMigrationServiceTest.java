@@ -18,6 +18,10 @@ import com.xdp.inv.handler.transaction.gi.GITransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.migrate.service.inventory.InventoryRollbackTrialService;
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.Savepoint;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -48,13 +52,14 @@ import static org.mockito.Mockito.*;
 class GiMigrationServiceTest {
 
     private NamedParameterJdbcTemplate jdbcTemplate;
+    private Connection rollbackConnection;
     private GiMigrationService service;
     private GiRollbackDependencyValidator dependencyValidator;
     private SharedInvoiceAPI sharedInvoiceAPI;
     private WacMigrationService wacMigrationService;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         dependencyValidator = mock(GiRollbackDependencyValidator.class);
         sharedInvoiceAPI = mock(SharedInvoiceAPI.class);
@@ -65,7 +70,7 @@ class GiMigrationServiceTest {
                 .thenReturn(new GiRollbackDependencyValidator.ValidationSummary(Map.of(), 0, 0));
         service = new GiMigrationService(jdbcTemplate, mock(PoReceivingBalanceService.class),
                 mock(RedisLockService.class), dependencyValidator, sharedInvoiceAPI,
-                wacMigrationService);
+                wacMigrationService, rollbackTrial());
         when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.inv_header"), anyMap()))
                 .thenReturn(List.of(Map.of("id", 100L, "code", "GI-001", "transaction", "GI", "status", 1)));
         when(jdbcTemplate.queryForList(contains("item_warehouse_history"), anyMap(), eq(Long.class)))
@@ -83,7 +88,7 @@ class GiMigrationServiceTest {
     }
 
     @Test
-    void rollback_checkReturnsAffectedDataWithoutWriting() {
+    void rollback_checkReturnsAffectedDataWithoutWriting() throws Exception {
         GiRollbackRequest request = GiRollbackRequest.builder()
                 .key("vip.hieuboy").code("GI-001").check(true).build();
 
@@ -96,7 +101,8 @@ class GiMigrationServiceTest {
                 .containsEntry("targetStatus", 5)
                 .containsEntry("historyRowsExist", false);
         verify(dependencyValidator).validate(10L, 100L, "GI-001");
-        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.lot_history"), anyMap());
+        verify(rollbackConnection).rollback(any(Savepoint.class));
     }
 
     @Test
@@ -236,7 +242,7 @@ class GiMigrationServiceTest {
     }
 
     @Test
-    void rollback_deleteModeDryRunReportsImpactWithoutWriting() {
+    void rollback_deleteModeDryRunReportsImpactWithoutWriting() throws Exception {
         GiRollbackRequest request = GiRollbackRequest.builder()
                 .key("vip.hieuboy").code("GI-001").keepDocument(false).check(true).build();
 
@@ -249,7 +255,8 @@ class GiMigrationServiceTest {
         assertThat((List<?>) result.get("keptTables")).isEmpty();
         assertThat((List<String>) result.get("deletedDocumentTables"))
                 .containsExactly("inv_accounting", "lot_transaction", "inv_transaction", "inv_header");
-        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.lot_history"), anyMap());
+        verify(rollbackConnection).rollback(any(Savepoint.class));
     }
 
     @Test
@@ -716,4 +723,12 @@ class GiMigrationServiceTest {
         when(handler.processSave(any(), same(draftHeader), any())).thenReturn(Collections.emptyMap());
         return handler;
     }
-}
+    private InventoryRollbackTrialService rollbackTrial() throws Exception {
+        DataSource source = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        rollbackConnection = connection;
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(false);
+        when(connection.setSavepoint()).thenReturn(mock(Savepoint.class));
+        return new InventoryRollbackTrialService(source);
+    }}

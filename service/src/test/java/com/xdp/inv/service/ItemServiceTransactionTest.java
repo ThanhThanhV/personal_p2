@@ -328,7 +328,7 @@ class ItemServiceTransactionTest {
     }
 
     @Test
-    void apiCreateForSerialDoesNotSilentlyCorrectExplicitDecimalPolicy() {
+    void apiCreateForSerialForcesWholeQuantityOnEveryProvidedRule() {
         ItemExchangeRequest box = ItemExchangeRequest.builder()
                 .fromUnit(" box ")
                 .toUnit(" ea ")
@@ -346,22 +346,13 @@ class ItemServiceTransactionTest {
                 .build();
         when(itemRepo.findByCompanyIdAndCode(10L, "PHONE")).thenReturn(Optional.empty());
         when(itemRepo.save(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        doThrow(new BusinessException(
-                ApplicationConstants.ValidationCode
-                        .item_exchange_serial_decimal_invalid))
-                .when(itemExchangeService).replaceForItem(
-                        any(), any(Item.class), anyList(),
-                        eq(ItemExchangeHistorySource.UI_API));
-
-        assertThatThrownBy(() -> service.create(
-                RequestContext.of(10L, "api-user"), request))
-                .isInstanceOf(BusinessException.class);
+        service.create(RequestContext.of(10L, "api-user"), request);
 
         assertThat(request.getExchanges()).hasSize(2);
         assertThat(request.getExchanges()).filteredOn(exchange ->
                         "BOX".equals(exchange.getFromUnit()))
                 .singleElement().satisfies(exchange ->
-                        assertThat(exchange.getWholeQuantityOnly()).isFalse());
+                        assertThat(exchange.getWholeQuantityOnly()).isTrue());
         assertThat(request.getExchanges()).filteredOn(exchange ->
                         "EA".equals(exchange.getFromUnit()))
                 .singleElement().satisfies(exchange ->
@@ -732,6 +723,59 @@ class ItemServiceTransactionTest {
         order.verify(itemExchangeService).replaceAfterBaseUnitChanges(
                 any(), eq(List.of(existing)), eq(Map.of(100L, "EA")), anyMap(), eq(ItemExchangeHistorySource.ITEM_IMPORT));
         verify(exchangeRepo, never()).saveAll(anyCollection());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "false,true", "true,true"})
+    void importUpdateNormalizesProvidedRulesBeforePlanningBaseChanges(boolean serial, boolean changeBase) {
+        Item existing = prepareImportUpdate();
+        ItemRequest request = importBaseChangeRequest();
+        request.setSerialRequired(serial);
+        request.setUnit(changeBase ? "KG" : "EA");
+        request.setExchanges(List.of(
+                ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA").rate(BigDecimal.ONE)
+                        .wholeQuantityOnly(!serial).lock(true).build(),
+                ItemExchangeRequest.builder().fromUnit("BOX").toUnit("EA").rate(BigDecimal.TEN)
+                        .wholeQuantityOnly(!serial).build()));
+        when(itemRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        if (changeBase) {
+            ItemExchangeService planner = new ItemExchangeService(null, null, null, null, null, null,
+                    new ScmProperties());
+            when(itemExchangeService.prepareBaseUnitChangeFromPreloadedUnits(any(), eq(existing), eq("KG"),
+                    eq(serial), anyList(), anySet())).thenAnswer(call -> {
+                List<ItemExchangeRequest> rules = call.getArgument(4);
+                assertThat(rules).hasSize(2).allSatisfy(rule -> {
+                    assertThat(rule.getWholeQuantityOnly()).isEqualTo(serial);
+                    assertThat(rule.getFromUnit()).isNotEqualTo("KG");
+                });
+                return planner.prepareBaseUnitChangeFromPreloadedUnits(call.getArgument(0), existing,
+                        "KG", serial, rules, call.getArgument(5));
+            });
+        } else {
+            when(exchangeRepo.saveAll(anyCollection())).thenAnswer(call -> List.copyOf(call.getArgument(0)));
+        }
+
+        assertThat(service.importItems(RequestContext.of(10L, "import-user"), true, false, List.of(request)))
+                .isEmpty();
+        assertThat(existing.getSerialRequired()).isEqualTo(serial);
+        assertThat(request.getExchanges()).hasSize(2).allSatisfy(rule ->
+                assertThat(rule.getWholeQuantityOnly()).isEqualTo(serial));
+        if (changeBase) {
+            assertThat(request.getExchanges()).anySatisfy(rule -> {
+                assertThat(rule.getFromUnit()).isEqualTo("BOX");
+                assertThat(rule.getToUnit()).isEqualTo("KG");
+            });
+            verify(itemExchangeService).replaceAfterBaseUnitChanges(any(), eq(List.of(existing)),
+                    eq(Map.of(100L, "EA")), anyMap(), eq(ItemExchangeHistorySource.ITEM_IMPORT));
+            verify(exchangeRepo, never()).saveAll(anyCollection());
+        } else {
+            verify(exchangeRepo).saveAll(argThat(rows -> {
+                List<ItemExchange> saved = new ArrayList<>();
+                rows.forEach(saved::add);
+                return saved.size() == 2 && saved.stream().allMatch(row ->
+                        Boolean.valueOf(serial).equals(row.getWholeQuantityOnly()));
+            }));
+        }
     }
 
     @Test
@@ -1198,8 +1242,9 @@ class ItemServiceTransactionTest {
         assertThat(transaction.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
     }
 
-    @Test
-    void itemImportAlwaysPersistsDefaultSerialBaseExchange() {
+    @ParameterizedTest
+    @CsvSource({"false,", "true,", "false,true", "true,false", "false,false", "true,true"})
+    void itemImportDerivesPolicyFromSerialEvenWhenPayloadContradictsIt(boolean serial, Boolean payloadPolicy) {
         CategoryDTO goodsType = CategoryDTO.builder()
                 .id(1L).code("PHONE").name("Phone").itemType("item").build();
         CategoryDTO goodsGroup = CategoryDTO.builder()
@@ -1212,8 +1257,12 @@ class ItemServiceTransactionTest {
                 .goodsGroupId(2L)
                 .unit(" ea ")
                 .pricingMethod("FIFO")
-                .serialRequired(true)
+                .serialRequired(serial)
                 .build();
+        if (payloadPolicy != null) {
+            request.setExchanges(List.of(ItemExchangeRequest.builder().fromUnit("EA").toUnit("EA")
+                    .rate(BigDecimal.ONE).wholeQuantityOnly(payloadPolicy).build()));
+        }
         when(categoryService.getByIds(any(RequestContext.class), anySet()))
                 .thenReturn(List.of(goodsType, goodsGroup));
         when(categoryService.getTypeAndCodesByMap(any(), anyString(), anySet()))
@@ -1245,7 +1294,7 @@ class ItemServiceTransactionTest {
                     && "EA".equals(base.getFromUnit())
                     && "EA".equals(base.getToUnit())
                     && base.getRate().compareTo(BigDecimal.ONE) == 0
-                    && Boolean.TRUE.equals(base.getWholeQuantityOnly())
+                    && Boolean.valueOf(serial).equals(base.getWholeQuantityOnly())
                     && Boolean.TRUE.equals(base.getLock());
         }));
         verify(itemExchangeService).ensureBaseExchanges(

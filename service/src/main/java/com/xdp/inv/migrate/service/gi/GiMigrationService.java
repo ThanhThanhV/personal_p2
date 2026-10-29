@@ -13,6 +13,7 @@ import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.support.MigrationPricingSupport;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
+import com.xdp.inv.migrate.service.inventory.InventoryRollbackTrialService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
@@ -82,6 +83,7 @@ public class GiMigrationService {
     private final GiRollbackDependencyValidator dependencyValidator;
     private final SharedInvoiceAPI sharedInvoiceAPI;
     private final WacMigrationService wacMigrationService;
+    private final InventoryRollbackTrialService rollbackTrial;
 
     @Value("${migrate.po-schema:scm_po_service}")
     private String poSchema;
@@ -104,17 +106,23 @@ public class GiMigrationService {
             RedisLockService redisLockService,
             GiRollbackDependencyValidator dependencyValidator,
             SharedInvoiceAPI sharedInvoiceAPI,
-            WacMigrationService wacMigrationService) {
+            WacMigrationService wacMigrationService, InventoryRollbackTrialService rollbackTrial) {
         this.jdbcTemplate = jdbcTemplate;
         this.poReceivingBalanceService = poReceivingBalanceService;
         this.redisLockService = redisLockService;
         this.dependencyValidator = dependencyValidator;
         this.sharedInvoiceAPI = sharedInvoiceAPI;
         this.wacMigrationService = wacMigrationService;
+        this.rollbackTrial = rollbackTrial;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> rollback(RequestContext context, GiRollbackRequest request) {
+        return rollbackTrial.run(context, request != null && Boolean.TRUE.equals(request.getCheck()),
+                () -> executeRollback(context, request));
+    }
+
+    private Map<String, Object> executeRollback(RequestContext context, GiRollbackRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
         }
@@ -204,37 +212,6 @@ public class GiMigrationService {
             // Mặc định giữ chứng từ để tương thích client cũ. Chỉ xóa hẳn khi
             // caller truyền rõ keepDocument=false.
             boolean keepDocument = !Boolean.FALSE.equals(request.getKeepDocument());
-
-            if (Boolean.TRUE.equals(request.getCheck())) {
-                Map<String, Object> preview = new LinkedHashMap<>();
-                preview.put("status", "success");
-                preview.put("checkOnly", true);
-                preview.put("invHeaderId", invHeaderId);
-                preview.put("code", code);
-                preview.put("currentStatus", status);
-                preview.put("keepDocument", keepDocument);
-                preview.put("mode", MigrationConstants.RollbackMode.of(keepDocument));
-                preview.put("targetStatus", keepDocument ? 5 : null);
-                preview.put("affectedWarehouseIds", affectedWhIds);
-                preview.put("affectedItemSiteIds", affectedSiteIds);
-                preview.put("affectedLotIds", affectedLotIds);
-                preview.put("affectedGrCodes", affectedGrCodes);
-                preview.put("affectedAllocationIds", affectedAllocationIds);
-                preview.put("allocationReleaseQuantity", allocationReleaseQuantity);
-                preview.put("giReturn", isGiReturn(transactionType, transType));
-                preview.put("dependencyValidation", dependencySummary);
-                preview.put("historyRowsExist", !affectedWhIds.isEmpty() || !affectedSiteIds.isEmpty() || !affectedLotIds.isEmpty());
-                preview.put("keptTables", keepDocument
-                        ? List.of("inv_header", "inv_transaction", "lot_transaction", "inv_accounting")
-                        : Collections.emptyList());
-                preview.put("deletedDocumentTables", keepDocument
-                        ? Collections.emptyList()
-                        : List.of("inv_accounting", "lot_transaction", "inv_transaction", "inv_header"));
-                preview.put("deletedData", List.of("item_warehouse_history", "item_site_history", "lot_history",
-                        "item_warehouse_allocation", poSchema + ".ref_usage"));
-                preview.put("message", "GI rollback validation completed; no database data was changed.");
-                return preview;
-            }
 
             // 3. Delete history records for this voucher
             Map<String, Object> deleteParams = Map.of("companyId", companyId, "invHeaderId", invHeaderId);
@@ -633,7 +610,7 @@ public class GiMigrationService {
                     companyId, affectedSiteIds, affectedWhIds, affectedLotIds, code);
             recalculateAuthoritativeWac(context, request.getKey(), affectedSiteIds);
 
-            if (affectedGrCodes != null && !affectedGrCodes.isEmpty()) {
+            if (!Boolean.TRUE.equals(request.getCheck()) && affectedGrCodes != null && !affectedGrCodes.isEmpty()) {
                 poReceivingBalanceService.syncFromGrHeaderCodes(context, new HashSet<>(affectedGrCodes));
             }
 
@@ -653,6 +630,20 @@ public class GiMigrationService {
             result.put("affectedWarehousesCount", affectedWhIds.size());
             result.put("affectedSitesCount", affectedSiteIds.size());
             result.put("affectedLotsCount", affectedLotIds.size());
+            result.put("code", code);
+            result.put("affectedWarehouseIds", affectedWhIds);
+            result.put("affectedItemSiteIds", affectedSiteIds);
+            result.put("affectedLotIds", affectedLotIds);
+            result.put("affectedGrCodes", affectedGrCodes);
+            result.put("affectedAllocationIds", affectedAllocationIds);
+            result.put("allocationReleaseQuantity", allocationReleaseQuantity);
+            result.put("historyRowsExist", !affectedWhIds.isEmpty() || !affectedSiteIds.isEmpty() || !affectedLotIds.isEmpty());
+            result.put("keptTables", keepDocument
+                    ? List.of("inv_header", "inv_transaction", "lot_transaction", "inv_accounting") : List.of());
+            result.put("deletedDocumentTables", keepDocument ? List.of()
+                    : List.of("inv_accounting", "lot_transaction", "inv_transaction", "inv_header"));
+            result.put("deletedData", List.of("item_warehouse_history", "item_site_history", "lot_history",
+                    "item_warehouse_allocation", poSchema + ".ref_usage"));
             return result;
 
         } finally {

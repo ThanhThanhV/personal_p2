@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.controller;
 
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
+
 import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRetryBatchRequest;
@@ -73,6 +75,7 @@ public class GrPoMigrationController {
             return ResponseUtils.handlerSuccess(
                     grPoSyncAuditService.search(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
+            log.error("GR-PO sync-audit failed: companyId={}", cid, e);
             return ResponseUtils.handlerException(e);
         }
     }
@@ -177,7 +180,8 @@ public class GrPoMigrationController {
     @Operation(summary = "Doi soat va sua phieu GR-PO tu dong da phe duyet",
             description = "Chi sua toan bo nguon cho phieu PO day syncAuto=true. Nhap, pending, phieu keo tay "
                     + "va syncAuto=false duoc bo qua trong skippedReceipts de giu luong nhap mot phan. "
-                    + "Doc PO qua SDK, cap nhat usage qua API; chan movement phia sau. check=true chi xem. "
+                    + "Doc PO qua SDK, cap nhat usage qua API; phuc hoi du ba cap ton/history va replay toan ky "
+                    + "cua cac hang lien quan, gom ca movement phia sau. check=true mo phong va rollback moi thay doi. "
                     + "Giu nguyen NSX/HSD va snapshot dang luu o Kho, khong tinh lai theo Item.")
     public ResponseEntity<?> resync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -192,6 +196,8 @@ public class GrPoMigrationController {
             }
             return ResponseUtils.handlerSuccess(
                     grMigrationService.resync(RequestContext.of(cid, uid), request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -227,7 +233,8 @@ public class GrPoMigrationController {
             description = "Hoan ton/history va go dung usage cua tung dong INV qua API PO. "
                     + "keepDocument=true giu phieu nhap va scope goc; false xoa phieu INV. "
                     + "Sau commit danh dau inventorySynced=false cho cac GR nguon, khong dung ma phieu kho. "
-                    + "Bu lai usage neu transaction INV rollback. check=true chi xem. "
+                    + "Bu lai usage neu transaction INV rollback. check=true tinh thu rollback, ton/WAC/gia xuat "
+                    + "va history toan ky cua hang lien quan, sau do rollback du lieu thu. Loi tra chi tiet bang/phieu/hang/ngay/so du. "
                     + "Day la thao tac bao tri, khong phai cancel-document huy nghiep vu GR/FM; khong xu ly GL.")
     public ResponseEntity<?> rollback(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -251,6 +258,8 @@ public class GrPoMigrationController {
 
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(grMigrationService.rollback(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
