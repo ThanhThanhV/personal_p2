@@ -38,8 +38,9 @@ import java.util.stream.Stream;
 /**
  * Handler rieng cho GR-PROD nhap thanh pham/BTP tu lenh san xuat.
  *
- * <p>Moi dong phai map chinh xac LSX, item thanh pham va nha may. Handler khoa
- * LSX, ghep du lieu cu voi payload dang sua va chan tong nhap vuot so con lai.</p>
+ * <p>Moi dong phai map chinh xac LSX va nha may. Dong thanh pham cua LSX doi soat them don vi va chan tong nhap vuot
+ * so con lai; dong ma hang khac (phe pham tu phieu xac nhan san xuat) chi kiem LSX va nha may. Handler khoa LSX va ghep
+ * du lieu cu voi payload dang sua.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -116,10 +117,10 @@ public class GRProdTransactionHandler extends BaseGRTransactionHandler {
                         key.orderId(), sample.orderCode());
             }
             if (!Objects.equals(order.getProductItemId(), key.itemId())) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.gr_prod_validate_item_mismatch,
-                        order.getProductionOrderCode(), order.getProductItemCode(),
-                        sample.itemCode() == null ? key.itemId() : sample.itemCode());
+                // Dong phe pham (ma hang khac thanh pham cua LSX, lay tu phieu xac nhan san xuat): van bat buoc dung LSX
+                // va nha may san xuat, khong doi soat ma hang / don vi / so luong con lai cua thanh pham
+                validateProductionSites(lines.values(), order);
+                continue;
             }
             if (!ProductionInventoryUtils.sameUnit(order.getProductUnit(), sample.baseUnit())) {
                 throw new BusinessException(

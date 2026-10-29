@@ -90,7 +90,28 @@ class GRProdTransactionHandlerTest {
     }
 
     @Test
-    void rejectsItemDifferentFromProductionOrderProduct() {
+    void acceptsScrapItemDifferentFromProductWithoutAvailabilityLimit() {
+        assertThatCode(() -> handler.validateBeforeCommit(
+                RequestContext.of(COMPANY_ID, "tester"),
+                connection,
+                header(),
+                response(ITEM_ID + 1, SITE_ID, "100"),
+                Set.of())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsScrapItemOnSiteDifferentFromProductionSite() {
+        assertThatThrownBy(() -> handler.validateBeforeCommit(
+                RequestContext.of(COMPANY_ID, "tester"),
+                connection,
+                header(),
+                response(ITEM_ID + 1, SITE_ID + 1, "1"),
+                Set.of())).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsScrapItemOnUnknownProductionOrder() {
+        when(receiptAPI.calculateReceipts(any(), any())).thenReturn(List.of());
         assertThatThrownBy(() -> handler.validateBeforeCommit(
                 RequestContext.of(COMPANY_ID, "tester"),
                 connection,
