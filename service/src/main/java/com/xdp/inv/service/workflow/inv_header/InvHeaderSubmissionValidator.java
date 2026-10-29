@@ -19,6 +19,7 @@ import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
+import com.xdp.inv.service.support.ItemExchangeConversionEngine;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
 import com.xdp.lib.dto.RequestContext;
@@ -241,6 +242,7 @@ public class InvHeaderSubmissionValidator {
         Long cid = context.getCompanyId();
         Long headerId = invHeader.getId();
         Set<Long> itemIds = new HashSet<>();
+        boolean validateQuantity = !ValidateUtils.isCancelDocument(trans, invHeader.getRefType());
 
         // Mỗi nhóm chứng từ có cấu trúc dòng khác nhau; gom Item để kiểm trạng thái một batch cuối.
         boolean isGRorGI =
@@ -262,7 +264,6 @@ public class InvHeaderSubmissionValidator {
             // Chỉ gom ID để nạp cấu hình một batch; kiểm số lượng ngay trong vòng xử lý dòng sẵn có.
             Set<Long> quantityItemIds = invTransactions.stream().map(InvTransaction::getItemId)
                     .filter(Objects::nonNull).collect(Collectors.toSet());
-            boolean validateQuantity = !ValidateUtils.isCancelDocument(trans, invHeader.getRefType());
             ItemExchangeService exchanges = validateQuantity ? itemExchangeService.getObject() : null;
             Map<Long, ItemDTO> quantityItems = validateQuantity
                     ? exchanges.getItemMapWithExchanges(context, quantityItemIds) : Map.of();
@@ -313,10 +314,15 @@ public class InvHeaderSubmissionValidator {
                 throw new BusinessException(pairValidation);
             }
             if (TransactionType.TRANSFER.getValue().equals(trans)) {
+                Map<Long, ItemDTO> quantityItems = loadQuantityItems(context, invTransactions.stream()
+                        .map(InvTransaction::getItemId), invHeader.getTransaction(), invHeader.getRefType());
                 Set<Long> transactionIds = invTransactions.stream()
                         .peek(tx -> {
                             if (tx.getItemId() != null) {
                                 itemIds.add(tx.getItemId());
+                            }
+                            if (validateQuantity) {
+                                validateQuantityPolicy(quantityItems, tx.getItemId(), tx.getUnit(), tx.getQuantity());
                             }
                         })
                         .map(InvTransaction::getId)
@@ -337,15 +343,21 @@ public class InvHeaderSubmissionValidator {
         // Điều chỉnh từ kiểm kê dùng snapshot lô; điều chỉnh thường phải có số dòng hàng/lô tương ứng.
         if (isAdj) {
             if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(invHeader.getType())) {
-                long lotCount;
+                List<LotTransaction> lotTransactions;
                 try (Stream<LotTransaction> stream = lotTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)) {
-                    lotCount = stream.mapToLong(tx -> {
-                        if (tx.getItemId() != null) {
-                            itemIds.add(tx.getItemId());
-                        }
-                        return 1L;
-                    }).sum();
+                    lotTransactions = stream.toList();
                 }
+                Map<Long, ItemDTO> quantityItems = loadQuantityItems(context, lotTransactions.stream()
+                        .map(LotTransaction::getItemId), trans, invHeader.getRefType());
+                long lotCount = lotTransactions.stream().mapToLong(tx -> {
+                    if (tx.getItemId() != null) {
+                        itemIds.add(tx.getItemId());
+                    }
+                    if (validateQuantity) {
+                        validateQuantityPolicy(quantityItems, tx.getItemId(), tx.getUnit(), tx.getQuantity());
+                    }
+                    return 1L;
+                }).sum();
 
                 if (lotCount == 0) {
                     throw new BusinessException(
@@ -353,24 +365,35 @@ public class InvHeaderSubmissionValidator {
                     );
                 }
             } else {
-                long transactionCount;
+                List<InvTransaction> invTransactions;
                 try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)) {
-                    transactionCount = stream.mapToLong(tx -> {
-                        if (tx.getItemId() != null) {
-                            itemIds.add(tx.getItemId());
-                        }
-                        return 1L;
-                    }).sum();
+                    invTransactions = stream.toList();
                 }
-                long lotCount;
+                List<LotTransaction> lotTransactions;
                 try (Stream<LotTransaction> stream = lotTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)) {
-                    lotCount = stream.mapToLong(tx -> {
-                        if (tx.getItemId() != null) {
-                            itemIds.add(tx.getItemId());
-                        }
-                        return 1L;
-                    }).sum();
+                    lotTransactions = stream.toList();
                 }
+                Map<Long, ItemDTO> quantityItems = loadQuantityItems(context, Stream.concat(
+                        invTransactions.stream().map(InvTransaction::getItemId),
+                        lotTransactions.stream().map(LotTransaction::getItemId)), trans, invHeader.getRefType());
+                long transactionCount = invTransactions.stream().mapToLong(tx -> {
+                    if (tx.getItemId() != null) {
+                        itemIds.add(tx.getItemId());
+                    }
+                    if (validateQuantity) {
+                        validateQuantityPolicy(quantityItems, tx.getItemId(), tx.getUnit(), tx.getQuantity());
+                    }
+                    return 1L;
+                }).sum();
+                long lotCount = lotTransactions.stream().mapToLong(tx -> {
+                    if (tx.getItemId() != null) {
+                        itemIds.add(tx.getItemId());
+                    }
+                    if (validateQuantity) {
+                        validateQuantityPolicy(quantityItems, tx.getItemId(), tx.getUnit(), tx.getQuantity());
+                    }
+                    return 1L;
+                }).sum();
 
                 if (transactionCount == 0) {
                     throw new BusinessException(
@@ -392,6 +415,57 @@ public class InvHeaderSubmissionValidator {
         if (!itemIds.isEmpty()) {
             itemService.getObject().validateActiveItems(context, itemIds);
         }
+    }
+
+    /**
+     * Callback duyệt đọc lại policy một batch; không dùng baseQuantity để bỏ qua lượng/đơn vị người dùng nhập.
+     * Chỉ chạy trong workflow PENDING → APPROVED, không tác động rebuild hoặc các lần callback đã hoàn tất.
+     */
+    public void validateQuantitiesForApproval(RequestContext context, InvHeaderDTO header) {
+        boolean adjustment = TransactionType.ADJ_IN.getValue().equals(header.getTransaction())
+                || TransactionType.ADJ_OUT.getValue().equals(header.getTransaction());
+        boolean supported = adjustment || TransactionType.GR.getValue().equals(header.getTransaction())
+                || TransactionType.GI.getValue().equals(header.getTransaction())
+                || TransactionType.TRANSFER.getValue().equals(header.getTransaction());
+        if (!supported || ValidateUtils.isCancelDocument(header.getTransaction(), header.getRefType())) {
+            return;
+        }
+        List<InvTransaction> rows = invTransactionService.getObject().findByHeaderId(context, header.getId());
+        if (rows.isEmpty() && adjustment) {
+            // Điều chỉnh kiểm kê legacy có thể chỉ có dòng lô; đóng cursor trước khi nạp cấu hình Item.
+            List<LotTransaction> lots;
+            try (Stream<LotTransaction> stream = lotTransactionRepo.findByCompanyIdAndInvHeaderId(
+                    context.getCompanyId(), header.getId())) {
+                lots = stream.toList();
+            }
+            Map<Long, ItemDTO> items = loadQuantityItems(context, lots.stream().map(LotTransaction::getItemId),
+                    header.getTransaction(), header.getRefType());
+            lots.forEach(row -> validateQuantityPolicy(items, row.getItemId(), row.getUnit(), row.getQuantity()));
+            return;
+        }
+        Map<Long, ItemDTO> items = loadQuantityItems(context, rows.stream().map(InvTransaction::getItemId),
+                header.getTransaction(), header.getRefType());
+        rows.forEach(row -> validateQuantityPolicy(items, row.getItemId(), row.getUnit(), row.getQuantity()));
+    }
+
+    private Map<Long, ItemDTO> loadQuantityItems(
+            RequestContext context, Stream<Long> itemIds, String transaction, String refType) {
+        Set<Long> ids = itemIds.filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty() || ValidateUtils.isCancelDocument(transaction, refType)) {
+            return Map.of();
+        }
+        return itemExchangeService.getObject().getItemMapWithExchanges(context, ids);
+    }
+
+    private void validateQuantityPolicy(Map<Long, ItemDTO> items, Long itemId, String unit, BigDecimal quantity) {
+        if (quantity == null || quantity.stripTrailingZeros().scale() <= 0) {
+            return;
+        }
+        ItemDTO item = items.get(itemId);
+        if (item == null) {
+            throw new BusinessException(ValidationCode.item_not_found_or_inactive);
+        }
+        ItemExchangeConversionEngine.validateQuantityPolicy(item, unit, quantity);
     }
 
     /**

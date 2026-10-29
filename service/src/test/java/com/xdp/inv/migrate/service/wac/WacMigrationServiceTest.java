@@ -910,8 +910,8 @@ class WacMigrationServiceTest {
     }
 
     @Test
-    @DisplayName("Bảng production bị thiếu vẫn trả thông báo lỗi có cấu trúc")
-    void recalculateAll_returnsError_whenProductionTableNotFound() {
+    @DisplayName("Bảng production bị thiếu phải ném lỗi để rollback cả các bước đã chạy")
+    void recalculateAllThrowsToRollbackWhenProductionTableNotFound() {
         RequestContext context = RequestContext.of(10L, "test-user");
         WacRecalculateRequest request = WacRecalculateRequest.builder()
                 .key("vip.hieuboy")
@@ -923,11 +923,8 @@ class WacMigrationServiceTest {
                 eq("SELECT to_regclass(:tableName) IS NOT NULL"), anyMap(), eq(Boolean.class)))
                 .thenReturn(false);
 
-        Map<String, Object> result = wacMigrationService.recalculateAll(context, request);
-
-        assertThat(result.get("status")).isEqualTo("error");
-        assertThat(result.get("errorCode")).isEqualTo("TABLE_NOT_FOUND");
-        assertThat(result.get("sqlInstructions")).isNotNull();
+        assertThatThrownBy(() -> wacMigrationService.recalculateAll(context, request))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("TABLE_NOT_FOUND");
     }
 
     @Test
@@ -1074,7 +1071,7 @@ class WacMigrationServiceTest {
 
         wacMigrationService.calculateGrAverageCost(context, request);
 
-        verify(jdbcTemplate).queryForList(argThat(sql -> sql.contains("SELECT it.inv_header_id, 0 AS site_id")
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql.contains("SELECT it.inv_header_id, CAST(0 AS bigint) AS site_id")
                         && !sql.contains("it.site_id IN (:siteIds)")), anyMap());
     }
 

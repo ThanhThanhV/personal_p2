@@ -2,6 +2,7 @@ package com.xdp.inv.service.header;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
+import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -34,7 +36,8 @@ class InvHeaderWriterTest {
     final DataSource dataSource = mock(DataSource.class);
     final Connection connection = mock(Connection.class);
     final EntityManager entityManager = mock(EntityManager.class);
-    final InvHeaderWriter writer = new InvHeaderWriter(dataSource, entityManager);
+    final HistoricalStockValidator historicalStock = mock(HistoricalStockValidator.class);
+    final InvHeaderWriter writer = new InvHeaderWriter(dataSource, entityManager, historicalStock);
     final RequestContext context = RequestContext.of(137L, "approver");
     final List<StatementLog> statements = new ArrayList<>();
     int affected = 1;
@@ -282,6 +285,66 @@ class InvHeaderWriterTest {
         assertThat(statements.get(1).sql).contains("SET canceled=?,status=?,");
         assertThat(statements.get(1).batches.getFirst()).containsEntry(1, true).containsEntry(2, 4);
         assertThat(statements.get(1).last(3)).containsExactly(137L, 99L, 4L);
+    }
+
+    @Test
+    void draftHistoryFailureStopsHeaderSqlAndRollsBackTheCommand() throws Exception {
+        TransactionSynchronizationManager.unbindResource(dataSource);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true);
+        InvHeader header = header();
+        header.setTransaction("GI");
+        header.setTransType("GI-OTHER");
+        header.setStatus(ApplicationConstants.STATUS_NEW);
+        BusinessException failure = new BusinessException(
+                ApplicationConstants.ValidationCode.inv_header_historical_stock_insufficient);
+        doThrow(failure).when(historicalStock).validate(eq(connection), eq(context), anyList());
+        TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        assertThatThrownBy(() -> transaction.execute(status -> writer.insert(context, header))).isSameAs(failure);
+        assertThat(statements).isEmpty();
+        verify(connection).rollback();
+        verify(connection, never()).commit();
+    }
+
+    @Test
+    void importChecks502HeadersOnceBeforeAnyBatchWrite() throws Exception {
+        List<InvHeaderDTO> headers = IntStream.rangeClosed(1, 502).mapToObj(id -> {
+            InvHeaderDTO dto = InvHeaderWriter.toDTO(header(), true);
+            dto.setId((long) id);
+            dto.setTransaction("GI");
+            dto.setTransType("GI-OTHER");
+            dto.setStatus(ApplicationConstants.STATUS_NEW);
+            return dto;
+        }).toList();
+        writer.saveAll(context, headers);
+        InOrder order = inOrder(historicalStock, connection);
+        order.verify(historicalStock).validate(eq(connection), eq(context), argThat(documents ->
+                documents.size() == 502 && documents.getFirst().transDate().equals(context.getRequestTime())));
+        order.verify(connection).prepareStatement(anyString());
+        verifyNoMoreInteractions(historicalStock);
+        assertThat(statements.getFirst().chunkSizes).containsExactly(500, 2);
+    }
+
+    @Test
+    void approvalHistoryFailureStopsFinalHeaderPosting() {
+        InvHeader header = header();
+        header.setTransaction("GI");
+        InvHeaderDTO dto = InvHeaderWriter.toDTO(header, false);
+        BusinessException failure = new BusinessException(
+                ApplicationConstants.ValidationCode.inv_header_historical_stock_insufficient);
+        doThrow(failure).when(historicalStock).validate(eq(context), any(HistoricalStockValidator.Document.class));
+        assertThatThrownBy(() -> writer.post(context, dto)).isSameAs(failure);
+        assertThat(statements).isEmpty();
+    }
+
+    @Test
+    void cancellationKeepsItsOwnPlannerAndIsNotValidatedAsANewIssue() {
+        InvHeader header = header();
+        header.setTransaction("GI");
+        header.setRefType(ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue());
+        writer.post(context, InvHeaderWriter.toDTO(header, false));
+        verifyNoInteractions(historicalStock);
+        assertThat(statements).hasSize(1);
     }
 
     private InvHeader header() {

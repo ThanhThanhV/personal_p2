@@ -13,6 +13,7 @@ import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.service.ReceiptExpiryService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
@@ -77,6 +78,7 @@ public class InvHeaderSubmissionService {
     private final ObjectProvider<GIMaterialTransactionHandler> giMaterialTransactionHandlerProvider;
     private final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
     private final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
+    private final HistoricalStockValidator historicalStockValidator;
 
     /**
      * Chạy trong transaction đã có; mọi validation/claim/workflow phải xong trước writer.update ở cuối hàm.
@@ -96,8 +98,8 @@ public class InvHeaderSubmissionService {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
 
-        // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và HSD phải hợp lệ trước workflow,
-        // serial hoặc chuyển PENDING; không dồn lỗi lựa chọn lô đến callback finish-request.
+        // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và chốt HSD trước snapshot WMS,
+        // serial/workflow và lần ghi Header PENDING cuối; không dồn lỗi đến callback finish-request.
         receiptExpiryService.validateDraft(context, invHeader, false, true);
         snapshots.freeze(context, invHeader);
 
@@ -116,6 +118,13 @@ public class InvHeaderSubmissionService {
         // Đối soát dòng hàng và nguồn tham chiếu theo batch trước khi giữ tồn.
         validator.validateTransaction(context, invHeader);
         validator.validateInboundRequestReference(context, invHeader);
+
+        // Kiểm ngày và toàn bộ phân bổ trước serial/claim/workflow. Dùng cùng guard với lưu/import/phê duyệt.
+        HistoricalStockValidator.Document stockDocument = HistoricalStockValidator.Document.of(invHeader);
+        if (stockDocument.consumesStock()) {
+            invTransactionRepo.flush();
+            historicalStockValidator.validate(context, stockDocument);
+        }
 
         // Phiếu đảo phải hợp lệ với chứng từ nguồn trước khi gửi duyệt.
         validator.checkCancelDocument(context, invHeader);

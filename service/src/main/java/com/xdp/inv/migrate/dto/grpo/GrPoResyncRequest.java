@@ -18,6 +18,6 @@ import lombok.experimental.SuperBuilder;
 public class GrPoResyncRequest extends MigrationCodesRequest {
 
     @Builder.Default
-    @Schema(description = "Chỉ báo chênh lệch, không cập nhật tồn", defaultValue = "true")
+    @Schema(description = "Tính thử đủ nguồn/tồn/history/WAC/giá xuất rồi rollback toàn bộ dữ liệu thử", defaultValue = "true")
     private Boolean check = true;
 }

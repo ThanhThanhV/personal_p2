@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.controller;
 import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
 import com.xdp.inv.migrate.dto.transfer.TransferSyncRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import com.xdp.inv.migrate.service.transfer.TransferMigrationService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -59,6 +60,8 @@ public class TransferMigrationController {
             request.setKey(key);
             return ResponseUtils.handlerSuccess(transferMigrationService.sync(
                     RequestContext.of(cid, uid), request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -70,7 +73,7 @@ public class TransferMigrationController {
             description = "Hoàn nguyên chính xác item_site, item_warehouse, lot_master từ old_data và xóa "
                     + "các history của phiếu. keepDocument=true giữ chứng từ, đưa header về status=5 và "
                     + "đưa lot đích về lot_id=0 để phê duyệt lại; false xóa toàn bộ chứng từ. "
-                    + "check=true chỉ kiểm tra phạm vi và ràng buộc, không thay đổi dữ liệu. "
+                    + "check=true chạy thử toàn bộ kế hoạch hoàn tồn rồi rollback dữ liệu thử; lỗi trả kèm chi tiết. "
                     + "Chỉ cho phép rollback khi phiếu là movement mới nhất trên toàn bộ master bị tác động.")
     public ResponseEntity<?> rollback(
             @Parameter(description = "Id of Company")
@@ -92,6 +95,8 @@ public class TransferMigrationController {
             request.setKey(key);
             return ResponseUtils.handlerSuccess(transferMigrationService.rollback(
                     RequestContext.of(cid, uid), request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

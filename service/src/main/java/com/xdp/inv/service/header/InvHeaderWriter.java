@@ -2,6 +2,7 @@ package com.xdp.inv.service.header;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.custom.JdbcParameterBinder;
+import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -57,6 +58,7 @@ public class InvHeaderWriter {
     private static final int BATCH_SIZE = 500;
     private final DataSource dataSource;
     private final EntityManager entityManager;
+    private final HistoricalStockValidator historicalStockValidator;
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
@@ -101,6 +103,13 @@ public class InvHeaderWriter {
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
             requireTransaction(connection);
+            HistoricalStockValidator.Document document = HistoricalStockValidator.Document.of(header);
+            if (document.consumesStock() && (ApplicationConstants.STATUS_NEW.equals(header.getStatus())
+                    || ApplicationConstants.STATUS_APPROVED.equals(header.getStatus()))) {
+                // Chi tiết đã ghi batch trong cùng transaction; kiểm ảnh cuối trước khi chốt header một lần.
+                entityManager.flush();
+                historicalStockValidator.validate(connection, context, List.of(document));
+            }
             Map<String, Object> fields = businessFields(header);
             if (insert) {
                 fields.put("id", header.getId());
@@ -126,6 +135,12 @@ public class InvHeaderWriter {
         if (header.isNew()) {
             saveAll(context, List.of(header));
             return;
+        }
+        HistoricalStockValidator.Document document = HistoricalStockValidator.Document.of(header);
+        if (ApplicationConstants.STATUS_APPROVED.equals(header.getStatus()) && document.consumesStock()) {
+            // Guard cuối dùng nguồn/phân bổ vừa tính, không dùng snapshot available của master.
+            entityManager.flush();
+            historicalStockValidator.validate(context, document);
         }
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("status", header.getStatus());
@@ -183,7 +198,6 @@ public class InvHeaderWriter {
         if (headers == null || headers.isEmpty()) {
             return;
         }
-        validateHeaders(context, headers);
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
             requireTransaction(connection);
@@ -200,8 +214,12 @@ public class InvHeaderWriter {
         if (headers == null || headers.isEmpty()) {
             return;
         }
-        validateHeaders(context, headers);
+        List<HistoricalStockValidator.Document> stockDocuments = validateHeaders(context, headers);
         requireTransaction(connection);
+        if (!stockDocuments.isEmpty()) {
+            entityManager.flush();
+            historicalStockValidator.validate(connection, context, stockDocuments);
+        }
         Instant now = auditTime(context);
         for (boolean insert : List.of(true, false)) {
             List<InvHeaderDTO> group = headers.stream().filter(h -> h.isNew() == insert).toList();
@@ -240,9 +258,10 @@ public class InvHeaderWriter {
         });
     }
 
-    private void validateHeaders(RequestContext context, List<InvHeaderDTO> headers) {
+    private List<HistoricalStockValidator.Document> validateHeaders(RequestContext context, List<InvHeaderDTO> headers) {
+        List<HistoricalStockValidator.Document> stockDocuments = new ArrayList<>();
         if (headers == null || headers.isEmpty()) {
-            return;
+            return stockDocuments;
         }
         Set<Long> ids = new HashSet<>();
         for (InvHeaderDTO header : headers) {
@@ -250,7 +269,14 @@ public class InvHeaderWriter {
             if (!ids.add(header.getId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_invalid);
             }
+            // Gom ngay trong lượt validate sẵn có; toàn batch import chỉ chạy một SELECT lịch sử.
+            HistoricalStockValidator.Document document = HistoricalStockValidator.Document.of(header);
+            if (document.consumesStock() && (ApplicationConstants.STATUS_NEW.equals(header.getStatus())
+                    || ApplicationConstants.STATUS_APPROVED.equals(header.getStatus()))) {
+                stockDocuments.add(document);
+            }
         }
+        return stockDocuments;
     }
 
     /**

@@ -7,6 +7,7 @@ import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.header.execution.InvHeaderExecutionService;
 import com.xdp.inv.service.header.posting.InvHeaderPostingService;
+import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -48,6 +49,7 @@ public class InvHeaderApprovalService {
     private final GrPoRefService grPoRefs;
     private final InvHeaderWriter headerWriter;
     private final ObjectProvider<WmsGiExecutionPolicyService> wmsGiExecutionPolicyService;
+    private final HistoricalStockValidator historicalStockValidator;
 
     /**
      * Hoàn tất đúng một nhánh trong transaction và tập khóa của caller.
@@ -60,6 +62,9 @@ public class InvHeaderApprovalService {
 
         InvHeader current = documents.findById(context, header.getId());
         if (executionService.requiresTransferTask(context, current)) {
+            if (ApplicationConstants.STATUS_PENDING.equals(current.getStatus())) {
+                historicalStockValidator.validate(context, HistoricalStockValidator.Document.of(current));
+            }
             // Dùng ngay entity vừa đọc để release Transfer, không query lại chỉ vì chuyển tầng.
             executionService.releaseTransferForExecution(context, current);
             return;
@@ -71,6 +76,9 @@ public class InvHeaderApprovalService {
         boolean requestGoodsIssue = ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 .equals(header.getRequestSourceType());
         if (localPicking && !requestGoodsIssue) {
+            if (ApplicationConstants.STATUS_PENDING.equals(current.getStatus())) {
+                historicalStockValidator.validate(context, HistoricalStockValidator.Document.of(current));
+            }
             executionService.releaseGoodsIssueForPicking(context, header.getId());
             return;
         }

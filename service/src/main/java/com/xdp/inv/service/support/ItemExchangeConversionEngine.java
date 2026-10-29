@@ -30,6 +30,19 @@ public final class ItemExchangeConversionEngine {
     private ItemExchangeConversionEngine() {
     }
 
+    /** Kiểm cờ của đơn vị nhập trên cấu hình đã nạp; không tính lại snapshot hoặc truy cập DB. */
+    public static void validateQuantityPolicy(ItemDTO item, String unit, BigDecimal quantity) {
+        if (item == null || quantity == null || !hasFraction(quantity)) {
+            return;
+        }
+        String source = normalizeUnit(unit == null ? item.getUnit() : unit);
+        boolean wholeQuantityOnly = item.getExchanges() != null && item.getExchanges().stream()
+                .filter(ItemExchangeConversionEngine::isUsable)
+                .anyMatch(exchange -> Objects.equals(source, normalizeUnit(exchange.getFromUnit()))
+                        && Boolean.TRUE.equals(exchange.getWholeQuantityOnly()));
+        validateWholeQuantity(quantity, wholeQuantityOnly, Boolean.TRUE.equals(item.getSerialRequired()));
+    }
+
     public static BigDecimal convert(
             Object itemReference,
             String fromUnit,

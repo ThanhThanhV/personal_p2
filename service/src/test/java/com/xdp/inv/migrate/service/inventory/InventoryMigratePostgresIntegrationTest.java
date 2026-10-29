@@ -139,7 +139,8 @@ class InventoryMigratePostgresIntegrationTest {
                 for (String table : ORIGINAL_TABLES) {
                     rebuild.ensureTable(table + "_migrate");
                     sql.execute("INSERT INTO " + schema + "." + table + "_migrate SELECT * FROM " + schema + "." + table);
-                    sql.execute("UPDATE " + schema + "." + table + "_migrate SET available=20 WHERE company_id=137");
+                    sql.execute("UPDATE " + schema + "." + table
+                            + "_migrate SET available=20,on_hand=20,allocated=0 WHERE company_id=137");
                 }
                 Map<String, String> originalRows = fingerprint(sql, schema, "");
                 merge.merge(RequestContext.of(137L, "test"), InventoryV2MergeRequest.builder().check(true).build());
@@ -174,12 +175,24 @@ class InventoryMigratePostgresIntegrationTest {
         sql.execute("CREATE SCHEMA " + schema);
         for (String table : ORIGINAL_TABLES) {
             sql.execute("CREATE TABLE " + schema + "." + table + "(id BIGINT PRIMARY KEY,company_id BIGINT,"
-                    + "available NUMERIC,on_hand NUMERIC,item_site_id BIGINT,item_warehouse_id BIGINT,lot_id BIGINT,"
-                    + "manufactured_at TIMESTAMPTZ,expired_date TIMESTAMPTZ)");
+                    + "available NUMERIC,on_hand NUMERIC,item_site_id BIGINT,item_warehouse_id BIGINT,lot_id BIGINT,old_data TEXT,"
+                    + "manufactured_at TIMESTAMPTZ,expired_date TIMESTAMPTZ,"
+                    + "item_id BIGINT DEFAULT 20,site_id BIGINT DEFAULT 30,warehouse_id BIGINT DEFAULT 40,"
+                    + "location_id BIGINT,unit VARCHAR DEFAULT 'EA',status INT DEFAULT 1,"
+                    + "inv_header_id BIGINT,inv_transaction_id BIGINT,quantity NUMERIC,command VARCHAR,"
+                    + "allocated NUMERIC,allocated_so NUMERIC,allocated_gi NUMERIC,"
+                    + "average_cost NUMERIC,unit_cost NUMERIC,total_amount NUMERIC,"
+                    + "create_date TIMESTAMPTZ DEFAULT NOW(),trans_date TIMESTAMPTZ)");
             sql.execute("INSERT INTO " + schema + "." + table
                     + "(id,company_id,available,on_hand,item_site_id,item_warehouse_id,lot_id)"
                     + " VALUES(10,137,10,10,10,10,10),(30,138,30,30,30,30,30)");
         }
+        sql.execute("CREATE TABLE " + schema + ".item(id BIGINT,company_id BIGINT,code VARCHAR)");
+        sql.execute("CREATE TABLE " + schema + ".inv_header(id BIGINT,company_id BIGINT,code VARCHAR,"
+                + "status INT,trans_date TIMESTAMPTZ)");
+        sql.execute("CREATE TABLE " + schema + ".config(id BIGINT,company_id BIGINT,type VARCHAR,"
+                + "config TEXT,status INT,create_date TIMESTAMPTZ)");
+        sql.execute("INSERT INTO " + schema + ".config VALUES(1,137,'item_site','{\"type\":\"SITE\"}',1,NOW())");
     }
 
     /** Chỉ thay schema fixture; mọi SQL, tham số và thứ tự gọi từ service thật vẫn được thực thi. */

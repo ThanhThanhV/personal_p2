@@ -1,5 +1,7 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.stock.HistoricalStockValidator;
+
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.GrPoRefService;
@@ -11,6 +13,7 @@ import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,6 +24,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -42,8 +47,9 @@ class InvHeaderApprovalServiceTest {
     private final WmsGiExecutionPolicyService policy = mock(WmsGiExecutionPolicyService.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<WmsGiExecutionPolicyService> policies = mock(ObjectProvider.class);
+    private final HistoricalStockValidator historicalStock = mock(HistoricalStockValidator.class);
     private final InvHeaderApprovalService service = new InvHeaderApprovalService(documents, execution, posting,
-            resources, grPoRefs, writer, policies);
+            resources, grPoRefs, writer, policies, historicalStock);
     private final RequestContext context = RequestContext.of(137L, "tester");
 
     @ParameterizedTest
@@ -74,6 +80,7 @@ class InvHeaderApprovalServiceTest {
         verify(execution).releaseTransferForExecution(context, header);
         verify(documents, times(1)).findById(context, 10L);
         verifyNoInteractions(posting, resources, writer, policy);
+        verifyNoInteractions(historicalStock);
     }
 
     @ParameterizedTest
@@ -119,6 +126,19 @@ class InvHeaderApprovalServiceTest {
         assertThatThrownBy(() -> service.complete(context, 1, dto)).isSameAs(failure);
         verify(posting, times(1)).post(context, dto, 2);
         verifyNoInteractions(writer, resources);
+    }
+
+    @Test
+    void invalidTransferHistoryStopsReleaseBeforeAnyExecutionWrite() {
+        InvHeader current = header("TRANSFER", 2);
+        when(execution.requiresTransferTask(context, current)).thenReturn(true);
+        BusinessException failure = new BusinessException(
+                ApplicationConstants.ValidationCode.inv_header_historical_stock_insufficient);
+        doThrow(failure).when(historicalStock).validate(eq(context), any(HistoricalStockValidator.Document.class));
+        assertThatThrownBy(() -> service.complete(context, 1, dto("TRANSFER", 2, "WMS_REQUEST")))
+                .isSameAs(failure);
+        verify(execution, never()).releaseTransferForExecution(any(), any());
+        verifyNoInteractions(posting, writer, resources);
     }
 
     private InvHeader header(String transaction, int status) {
