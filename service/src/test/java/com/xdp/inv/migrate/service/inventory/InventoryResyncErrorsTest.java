@@ -26,7 +26,9 @@ class InventoryResyncErrorsTest {
     @ParameterizedTest
     @CsvSource({"message.properties,gr_po.resync", "message_vi.properties,gr_po.resync",
             "message_lo.properties,gr_po.resync", "message.properties,inventory_migrate.rollback",
-            "message_vi.properties,inventory_migrate.rollback", "message_lo.properties,inventory_migrate.rollback"})
+            "message_vi.properties,inventory_migrate.rollback", "message_lo.properties,inventory_migrate.rollback",
+            "message.properties,inventory_migrate.replace_item", "message_vi.properties,inventory_migrate.replace_item",
+            "message_lo.properties,inventory_migrate.replace_item"})
     void firstErrorIsReadableWithoutOpeningTheReportAndKeepsAllDetailedIssues(String bundle, String prefix)
             throws Exception {
         Properties messages = new Properties();

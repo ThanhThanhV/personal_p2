@@ -26,8 +26,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Kiểm lượng vật lý theo Instant transDate và mọi mốc phía sau; một SELECT cho toàn phiếu/batch, không ghi dữ liệu. */
 @Service
@@ -79,6 +81,11 @@ public class HistoricalStockValidator {
 
     /** Caller truyền đúng ảnh cuối đã resolve/saved chi tiết trong cùng transaction, trước lần chốt header. */
     public void validate(Connection connection, RequestContext context, List<Document> documents) {
+        validate(connection, context, documents, null);
+    }
+
+    /** Migrate chỉ kiểm các hàng bị thay đổi, không kéo lỗi cũ của hàng khác cùng phiếu vào phạm vi sửa. */
+    public void validate(Connection connection, RequestContext context, List<Document> documents, List<Long> itemIds) {
         if (documents.isEmpty()) {
             return;
         }
@@ -98,8 +105,20 @@ public class HistoricalStockValidator {
                 new SingleConnectionDataSource(connection, true));
         List<Map<String, Object>> errors;
         try {
-            errors = jdbc.queryForList(HistoricalStockSql.VALIDATE.replace("scm_inv_service.", schema + "."),
-                    Map.of("companyId", context.getCompanyId(), "documents", payload));
+            String sql = HistoricalStockSql.VALIDATE;
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("companyId", context.getCompanyId());
+            params.put("documents", payload);
+            if (itemIds != null) {
+                if (itemIds.isEmpty() || itemIds.stream().anyMatch(id -> id == null || id <= 0)) {
+                    throw new IllegalArgumentException("Affected item IDs are required");
+                }
+                sql = sql.replace("candidate AS (", "candidate_unfiltered AS (")
+                        .replace("), buckets AS (", "), candidate AS (SELECT * FROM candidate_unfiltered"
+                                + " WHERE item_id = ANY(CAST(:itemIds AS bigint[]))), buckets AS (");
+                params.put("itemIds", itemIds.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}")));
+            }
+            errors = jdbc.queryForList(sql.replace("scm_inv_service.", schema + "."), params);
         } catch (DataAccessException cause) {
             BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_datasource_unavailable);
             failure.initCause(cause);

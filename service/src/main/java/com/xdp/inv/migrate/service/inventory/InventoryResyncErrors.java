@@ -29,6 +29,9 @@ public final class InventoryResyncErrors {
         Map<?, ?> issue = firstMap(report.get("issues"));
         Map<?, ?> detail = firstMap(issue.get("details"));
         String table = text(first(issue.get("table"), detail.get("table")));
+        if (prefix.equals("inventory_migrate.replace_item") && detail.get("source_table") != null) {
+            table = text(detail.get("source_table"));
+        }
         if ("-".equals(table)) {
             table = text(issue.get("rule")).contains("lot") ? "lot_history / lot_master" : "inventory history";
         } else if (table.endsWith("_migrate")) {
@@ -44,9 +47,12 @@ public final class InventoryResyncErrors {
         if (name != null) {
             item += " - " + text(name);
         }
+        if (prefix.equals("inventory_migrate.replace_item") && detail.get("newItemCode") != null) {
+            item += " → " + text(detail.get("newItemCode")) + " - " + text(detail.get("newItemName"));
+        }
         String explanation = text(first(detail.get("message"), detail.get("cause"),
                 detail.get("reasonMessage"), issue.get("message"), issue.get("rule")));
-        if (prefix.equals("inventory_migrate.rollback") && Set.of("MASTER_BALANCE", "HISTORY_BALANCE",
+        if (prefix.startsWith("inventory_migrate.") && Set.of("MASTER_BALANCE", "HISTORY_BALANCE",
                 "HISTORY_PARENT", "MASTER_LAST_HISTORY", "WAREHOUSE_LOT_BALANCE", "SITE_WAREHOUSE_BALANCE")
                 .contains(String.valueOf(issue.get("rule")))) {
             explanation = MessageContext.getMessage(prefix + ".reconciliation", new Object[]{
