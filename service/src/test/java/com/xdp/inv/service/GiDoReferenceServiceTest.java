@@ -22,12 +22,18 @@ import com.xdp.scm_so.sdk.dto.SoHeaderDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -485,6 +491,127 @@ class GiDoReferenceServiceTest {
                 30L, WarehouseDTO.builder().id(30L).siteId(999L).siteCode("OTHER-SITE")
                         .code("WH-A").name("Kho A").build()));
         assertError("8693", "SITE-A", "OTHER-SITE", "WH-A - Kho A");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4,false", "10,false", "100,false", "4,true", "10,true", "100,true"})
+    void multipleOrdersAndDeliveriesKeepTheExactPartiallySelectedSources(int selected, boolean posting) {
+        ManySourceFixture fixture = manySources(selected, posting);
+
+        GiDoReferenceService.DoIssuePlan plan = posting
+                ? service.validateDoReferenceForPosting(context,
+                InvHeaderDTO.builder().id(100L).code("GI-001").transType("GI-SO").build())
+                : service.validateDoReference(context, header);
+
+        Set<Long> lineIds = fixture.lines().stream().map(GiDoIssueLine::id).collect(Collectors.toSet());
+        Set<Long> sourceIds = fixture.sources().stream().map(DoTransactionDTO::getId).collect(Collectors.toSet());
+        Set<String> sourceCodes = fixture.sources().stream()
+                .map(DoTransactionDTO::getCode).collect(Collectors.toSet());
+        assertThat(plan.parents()).containsExactlyInAnyOrderEntriesOf(fixture.parents());
+        assertThat(plan.quantities().keySet()).containsExactlyInAnyOrderElementsOf(lineIds);
+        assertThat(plan.usages()).hasSize(selected);
+        Map<Long, RefUsageSoDTO> byLine = plan.usages().stream()
+                .collect(Collectors.toMap(RefUsageSoDTO::getTargetTransId, Function.identity()));
+        for (GiDoIssueLine line : fixture.lines()) {
+            assertThat(plan.quantities().get(line.id())).isEqualByComparingTo(line.quantity());
+            assertThat(byLine.get(line.id()).getSourceTransId()).isEqualTo(line.refId());
+            assertThat(byLine.get(line.id()).getSourceCode()).isEqualTo(line.refHeaderCode());
+            assertThat(byLine.get(line.id()).getQuantity()).isEqualByComparingTo(line.quantity());
+        }
+        assertThat(fixture.sources()).allSatisfy(row ->
+                assertThat(row.getQuantity()).isEqualByComparingTo("10"));
+        // Lưu/chốt plan chỉ kiểm; không xuất hết nguồn hoặc tự thay phần giữ còn lại trong lúc validate.
+        assertThat(stock.getOnHand()).isEqualByComparingTo("1000");
+        verify(sales).getDoLinesForReference(context, sourceIds, sourceCodes);
+        verify(sales).getApprovedDoLinesForInventory(context, sourceIds);
+    }
+
+    @Test
+    void hundredPartialBranchesStillShareTheLimitOfTheExactSoReservation() {
+        ManySourceFixture fixture = manySources(100, false);
+        fixture.parents().get(1L).setRemainingQuantity(new BigDecimal("55"));
+
+        assertError("8675", new BigDecimal("55"), new BigDecimal("60"));
+    }
+
+    @Test
+    void oneOverdrawnSourceInAHundredBranchIssueCannotBorrowAnotherDeliverysQuantity() {
+        ManySourceFixture fixture = manySources(100, false);
+        fixture.sources().getLast().setQuantity(new BigDecimal("5"));
+
+        assertError("8673", "DO-10", new BigDecimal("5"), new BigDecimal("6"));
+    }
+
+    private record ManySourceFixture(List<GiDoIssueLine> lines, List<DoTransactionDTO> sources,
+                                     Map<Long, ItemWarehouseAllocation> parents) {
+    }
+
+    /** 10 DO chia cùng 10 SO; chọn 4 dòng rời rạc, 10 dòng chéo hoặc 100 dòng, luôn lấy một phần lượng. */
+    private ManySourceFixture manySources(int selected, boolean posting) {
+        List<GiDoIssueLine> lines = new ArrayList<>();
+        List<DoTransactionDTO> sources = new ArrayList<>();
+        Map<Long, SoHeaderDTO> orders = new LinkedHashMap<>();
+        Map<Long, ItemWarehouseAllocation> holds = new LinkedHashMap<>();
+        Map<Long, ItemWarehouseAllocation> parents = new LinkedHashMap<>();
+        List<ItemWarehouseAllocation> own = new ArrayList<>();
+        Map<Long, BigDecimal> executed = new HashMap<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (int index = 0; index < selected; index++) {
+            int position = selected == 4 ? List.of(0, 1, 35, 90).get(index)
+                    : selected == 10 ? index * 11 : index;
+            int delivery = position / 10 + 1;
+            int order = position % 10 + 1;
+            long sourceId = 10000L + position;
+            long soId = 30000L + order;
+            long soHeaderId = 50000L + order;
+            String doCode = "DO-" + delivery;
+            String soCode = "SO-" + order;
+            BigDecimal quantity = BigDecimal.valueOf(selected == 4 ? List.of(2, 3, 4, 1).get(index)
+                    : selected == 100 ? 6 : order % 4 + 1);
+            GiDoIssueLine line = new GiDoIssueLine(index + 1L, 10L, 20L, 30L, null,
+                    sourceId, doCode + "-" + order, doCode, "PCS", quantity);
+            lines.add(line);
+            sources.add(DoTransactionDTO.builder().id(sourceId).headerId(20000L + delivery)
+                    .code(line.refCode()).headerCode(doCode).itemCode("HH-001").siteCode("SITE-A")
+                    .warehouseCode("WH-A").unit("PCS").quantity(BigDecimal.TEN)
+                    .refId(soId).refCode(soCode + "-1").refHeaderCode(soCode).build());
+            orders.putIfAbsent(soId, SoHeaderDTO.builder().id(soHeaderId).code(soCode).status(1)
+                    .configs(Map.of("policy", "AUTO")).build());
+            ItemWarehouseAllocation parent = holds.computeIfAbsent(soId,
+                    id -> hold(40000L + order, "SO", id, soHeaderId, "100"));
+            parents.put(line.id(), parent);
+            total = total.add(quantity);
+            if (posting) {
+                executed.merge(soId, quantity, BigDecimal::add);
+                ItemWarehouseAllocation claim = hold(60000L + index, "GI", line.id(), 100L,
+                        quantity.toPlainString());
+                claim.setRefId(parent.getId());
+                own.add(claim);
+            }
+        }
+        for (Map.Entry<Long, BigDecimal> entry : executed.entrySet()) {
+            ItemWarehouseAllocation parent = holds.get(entry.getKey());
+            parent.setExecutedQuantity(entry.getValue());
+            parent.setRemainingQuantity(new BigDecimal("100").subtract(entry.getValue()));
+        }
+        stock.setOnHand(new BigDecimal("1000"));
+        stock.setAllocatedSo(new BigDecimal("1000").subtract(posting ? total : BigDecimal.ZERO));
+        stock.setAllocatedGi(posting ? total : BigDecimal.ZERO);
+        stock.setAllocated(new BigDecimal("1000"));
+        stock.setAvailable(BigDecimal.ZERO);
+        Set<Long> ids = sources.stream().map(DoTransactionDTO::getId).collect(Collectors.toSet());
+        Set<String> codes = sources.stream().map(DoTransactionDTO::getCode).collect(Collectors.toSet());
+        Set<String> soCodes = orders.values().stream().map(SoHeaderDTO::getCode).collect(Collectors.toSet());
+        Set<Long> lineIds = lines.stream().map(GiDoIssueLine::id).collect(Collectors.toSet());
+        when(transactions.streamGiDoLines(137L, 100L)).thenAnswer(call -> lines.stream());
+        when(sales.getDoLinesForReference(context, ids, codes)).thenReturn(sources);
+        when(sales.getApprovedDoLinesForInventory(context, ids)).thenReturn(sources);
+        when(sales.getSoHeadersByCodes(context, soCodes)).thenReturn(List.copyOf(orders.values()));
+        when(allocations.findData(eq(137L), anySet(), eq(holds.keySet()), eq("SO"), anySet()))
+                .thenAnswer(call -> holds.values().stream());
+        when(allocations.findData(eq(137L), anySet(), eq(lineIds), eq("GI"), anySet()))
+                .thenAnswer(call -> own.stream());
+        return new ManySourceFixture(lines, sources, parents);
     }
 
     private void linkSo(String policy) {
