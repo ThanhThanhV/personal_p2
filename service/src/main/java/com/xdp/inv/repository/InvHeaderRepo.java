@@ -44,7 +44,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND ih.transDate <= :toDate
                 AND ih.transaction IN :types
                 AND ih.status = 1
-
+                AND (
+                    ih.refType IS NULL
+                    OR ih.refType NOT IN ('DOCUMENT-CANCEL', 'DOCUMENT-REPOST')
+                )
                 AND ih.syncStatus IS NULL
                  AND NOT EXISTS (
                       SELECT 1
