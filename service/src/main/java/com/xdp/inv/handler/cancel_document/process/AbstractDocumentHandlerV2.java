@@ -145,7 +145,10 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         }
         checkOpenPeriods(context, headers);
         CancellationSourceData source = sourceLoader.load(context, headers);
-        validate(context, source, true);
+        // Repost của job giá kỳ giữ ngoại lệ đối soát nguồn; vẫn phải qua planner tồn/WAC trước khi ghi.
+        if (!"repost".equalsIgnoreCase(action)) {
+            validate(context, source, true);
+        }
         if (validateReplay) {
             // Dùng ngày, lượng và giá của chính phiếu nguồn để mô phỏng movement đảo trước mọi lần ghi.
             // calculate chỉ sửa bản sao master/history; planner đọc cùng timeline/WAC như lúc duyệt.
