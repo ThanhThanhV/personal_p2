@@ -28,8 +28,9 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -62,9 +63,6 @@ public abstract class AbstractCalculationHandler {
             ApplicationConstants.STATUS_NEW,
             ApplicationConstants.STATUS_PENDING
     );*/
-
-    @Autowired
-    protected InvHeaderCustomRepo invHeaderCustomRepo;
 
     @Autowired
     protected InvTransactionRepo invTransactionRepo;
@@ -101,6 +99,9 @@ public abstract class AbstractCalculationHandler {
 
     @Autowired
     protected LotBindingCustomRepo lotBindingCustomRepo;
+
+    @Autowired
+    protected ManualLotReceiptCustomRepo manualLotReceiptCustomRepo;
 
     @Autowired
     protected LotHistoryCustomRepo lotHistoryCustomRepo;
@@ -302,6 +303,15 @@ public abstract class AbstractCalculationHandler {
         saveBatchAll(context, invHeaderDTO, rs, isSourceOther, true);
     }
 
+    protected List<InvTransactionDTO> loadPostingTransactions(RequestContext context, InvHeaderDTO header) {
+        if (!header.isNew()) {
+            return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true).toList();
+        }
+        try (var rows = invTransactionRepo.findWithUnwrittenHeaders(context.getCompanyId(), Set.of(header.getId()), true)) {
+            return rows.peek(row -> InvTransactionService.applyHeaderSnapshot(row, header)).toList();
+        }
+    }
+
     protected void saveBatchAll(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
@@ -325,6 +335,17 @@ public abstract class AbstractCalculationHandler {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.inv_header_validate_transaction_required
                 );
+            }
+
+            // Auto GR-PO tạo danh mục cùng transaction; không insert trong vòng tính.
+            if (rs.getReceiptCatalogInserts() != null && !rs.getReceiptCatalogInserts().isEmpty()) {
+                manualLotReceiptCustomRepo.processInsertCatalogs(connection, context, rs.getReceiptCatalogInserts());
+            }
+
+            // Fill ngày catalog trước khi tạo binding; mọi write dùng cùng connection
+            // và chỉ chạy sau khi toàn bộ bước tính toán/validation đã hoàn tất.
+            if (rs.getReceiptCatalogUpdates() != null && !rs.getReceiptCatalogUpdates().isEmpty()) {
+                manualLotReceiptCustomRepo.processUpdateReceiptDates(connection, context, rs.getReceiptCatalogUpdates());
             }
 
             // Ghi binding trước LotMaster trên chính connection của transaction duyệt.
@@ -384,11 +405,18 @@ public abstract class AbstractCalculationHandler {
             if (allowSyncPO) {
                 log.info("---> [SAVE][9] poReceivingBalanceService.syncFromGrHeaderCodes() | transType={} refHeaderCodes={}",
                         invHeaderDTO.getTransType(), rs.getRefHeaderCodes());
-                try {
-                    poReceivingBalanceService.syncFromGrHeaderCodes(context, rs.getRefHeaderCodes());
-                } catch (Exception e) {
-                    log.error("---> [SAVE][9] poReceivingBalanceService.syncFromGrHeaderCodes() → FAILED (non-critical, bỏ qua): {}", e.getMessage());
-                }
+                // Header mới được writer chốt sau calculation; chỉ đọc số dư PO khi đã commit.
+                Set<String> codes = Set.copyOf(rs.getRefHeaderCodes());
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            poReceivingBalanceService.syncFromGrHeaderCodes(context, codes);
+                        } catch (Exception e) {
+                            log.error("Cannot sync PO receiving balances after commit: {}", e.getMessage(), e);
+                        }
+                    }
+                });
             } else {
                 log.info("---> [SAVE][9] poReceivingBalanceService.syncFromGrHeaderCodes() → SKIP (allowSyncPO=false)");
             }

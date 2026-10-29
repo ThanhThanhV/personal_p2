@@ -9,6 +9,7 @@ import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.model.*;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -18,8 +19,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.LotInventoryResponse;
 import com.xdp.scm_inv.sdk.dto.search.LotSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -30,13 +31,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -61,6 +62,14 @@ public class LotService {
     private final ItemExchangeService itemExchangeService;
     private final ItemClient itemClient;
     private final SupportService supportService;
+    private final RedisLockService locks;
+    private final InvHeaderRepo invHeaderRepo;
+
+    public void lockLotDates(RequestContext context, Set<Long> ids) {
+        if (!ids.isEmpty())
+            locks.acquireItemLocksUntilTransactionCompletion(ids.stream()
+                    .map(id -> RedisLockService.LockKeyBuilder.lot(context.getCompanyId(), id)).sorted().toList());
+    }
 
     @Transactional(readOnly = true)
     public LotMasterDTO findById(RequestContext context, Long id) {
@@ -93,7 +102,9 @@ public class LotService {
                 .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
 
         if ((dto.getReceiverDate() != null && !Objects.equals(dto.getReceiverDate(), entity.getReceiverDate()))
-                || (dto.getExpiredDate() != null && !Objects.equals(dto.getExpiredDate(), entity.getExpiredDate()))) {
+                || (dto.getExpiredDate() != null && !Objects.equals(dto.getExpiredDate(), entity.getExpiredDate()))
+                || (dto.getManufacturedAt() != null
+                && !Objects.equals(dto.getManufacturedAt(), entity.getManufacturedAt()))) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.lot_master_protected_date_immutable);
         }
@@ -105,11 +116,21 @@ public class LotService {
 
     @Transactional
     public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
-        if (Set.of(ApplicationConstants.TransactionType.TRANSFER.name(), ApplicationConstants.TransactionType.ADJ.name())
+        if (Set.of(ApplicationConstants.TransactionType.TRANSFER.name(), ApplicationConstants.TransactionType.ADJ
+                        .name())
                 .contains(invHeader.getTransaction())) {
             return;
         }
-        //todo test thì remove all lot
+        // Đường xóa lô AUTO cũ không được xóa master MANUAL đang dùng chung.
+        List<InvTransactionDTO> lines = invHeaderService.getById(context, invHeader.getId()).getTransactions();
+        if (lines != null) {
+            for (InvTransactionDTO line : lines) {
+                if (Boolean.TRUE.equals(line.getUseManualLot())) {
+                    throw new BusinessException(ValidationCode.lot_policy_catalog_not_eligible);
+                }
+                ReceiptExpiryPolicy.validateStored(line, invHeader.getTransDate());
+            }
+        }
         removeAllLot(context, invHeader.getId());
         List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
         List<LotHistory> histories = new ArrayList<>();
@@ -1290,13 +1311,19 @@ public class LotService {
         BigDecimal selectedQuantity = BigDecimal.ZERO;
         Set<Long> selectedLotIds = new LinkedHashSet<>();
         String selectedLotCode = null;
+        // Ap gia = 0 cho trung binh thang
+        InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), headerId).orElse(null);
+        boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
+                .equals(invTransactionDTO.getPricingMethod())
+                && header != null
+                && "GI".equals(header.getTransaction());
 
         for (LotMasterDTO lot : lotMasterDTOsBy) {
             if (remainQuantity.compareTo(BigDecimal.ZERO) <= 0) {
                 break;
             }
 
-            BigDecimal itemPrice = resolveIssueCost(
+            BigDecimal itemPrice = isAveragePeriod ? BigDecimal.ZERO : resolveIssueCost(
                     invTransactionDTO,
                     lot,
                     pricingMethod,
@@ -1474,8 +1501,21 @@ public class LotService {
 
             BigDecimal lotUnitCost = Optional.ofNullable(currentDTO.getUnitCost())
                     .orElse(BigDecimal.ZERO);
-            BigDecimal issueUnitCost = resolveSelectedLotIssueCost(
-                    invTransactionDTO.getPricingMethod(), lotMasterDTO.getUnitCost(), lotUnitCost);
+
+            InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), headerId).orElse(null);
+            // Ap gia = 0 cho trung binh thang
+            boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
+                            .equals(invTransactionDTO.getPricingMethod())
+                    && header != null
+                    && "GI".equals(header.getTransaction());
+
+            BigDecimal issueUnitCost = isAveragePeriod
+                    ? BigDecimal.ZERO
+                    : resolveSelectedLotIssueCost(
+                    invTransactionDTO.getPricingMethod(),
+                    lotMasterDTO.getUnitCost(),
+                    lotUnitCost
+            );
 
             totalBaseQuantity = totalBaseQuantity.add(convertQuantity);
 
@@ -1558,7 +1598,8 @@ public class LotService {
         if (selected.getId() != null) {
             return Objects.equals(current.getId(), selected.getId());
         }
-        return ObjectUtils.isNotEmpty(selected.getCode())
+        return ObjectUtils.isNotEmpty(selected
+                .getCode())
                 && StringUtils.equalsIgnoreCase(current.getCode(), selected.getCode());
     }
 
@@ -1588,7 +1629,7 @@ public class LotService {
     }
 
     public static boolean isNotExpired(Instant expiredAt, Instant businessTime) {
-        return expiredAt == null || expiredAt.isAfter(businessTime);
+        return expiredAt == null || expiredAt.isAfter(businessTime == null ? Instant.now() : businessTime);
     }
 
     static boolean requiresUnexpiredLot(String transaction) {
@@ -1604,8 +1645,8 @@ public class LotService {
     }
 
     private static Instant effectiveBusinessTime(Instant transDate, RequestContext context) {
-        if (transDate != null) return transDate;
-        return context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+        Instant now = context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+        return transDate != null && transDate.isAfter(now) ? transDate : now;
     }
 
     static boolean restrictToSelectedLot(String pricingMethod) {
@@ -1636,7 +1677,9 @@ public class LotService {
         return manualCost;
     }
 
-    /** Giá UI nhập trên lô được chọn được ưu tiên; bỏ trống thì dùng giá gốc của lô. */
+    /**
+     * Giá UI nhập trên lô được chọn được ưu tiên; bỏ trống thì dùng giá gốc của lô.
+     */
     static BigDecimal resolveSelectedLotIssueCost(
             String pricingMethod,
             BigDecimal requestedUnitCost,
@@ -1656,13 +1699,13 @@ public class LotService {
 
     /**
      * Tổng hợp nhiều lớp lô về một dòng xuất MANUAL_SPECIFIC_COST.
-     *
+     * <p>
      * Công thức:
      * - manualAmount    = SUM(lot.quantity * lot.unitCost)
      * - inventoryAmount = SUM(lot.quantity * lot.unitCostAtTime)
      * - variance        = manualAmount - inventoryAmount
      * - transaction.unitCost = manualAmount / tổng số lượng (đơn giá bình quân hiển thị)
-     *
+     * <p>
      * Ví dụ: lô A xuất 4, giá gốc 10, giá tay 15; lô B xuất 6, giá gốc 20, giá tay 25.
      * manualAmount = 4*15 + 6*25 = 210; inventoryAmount = 4*10 + 6*20 = 160;
      * variance = 50 và unitCost tổng hợp = 210/10 = 21.
@@ -1847,7 +1890,7 @@ public class LotService {
         if (target.isEmpty()) {
             List<LotMaster> candidates = lotMasterRepo.findTransferTargetsByPlace(
                     context.getCompanyId(), itemId, siteId, warehouseId,
-                    storageLocationId, org.springframework.data.domain.PageRequest.of(0, 1));
+                    storageLocationId, PageRequest.of(0, 1));
             if (!candidates.isEmpty()) {
                 target = Optional.of(candidates.get(0));
             }

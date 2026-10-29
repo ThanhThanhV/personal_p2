@@ -1,29 +1,27 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CodeValidator;
-import com.xdp.scm_inv.sdk.utils.DbSanitizer;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.inv.model.InvTransaction;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.*;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.stereotype.Service;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.*;
-import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -38,12 +36,54 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
             "ref_id", "ref_code", "ref_header_code", "ref_type", "prd_ord_id", "prd_ord_code",
             "quantity", "unit", "base_quantity", "base_unit", "item_packaging_id",
-            "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
-            "adjust_diff_amount", "state", "description"
+            "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost",
+            "total_amount", "cost_variance_amount",
+            "adjust_diff_amount", "state", "description", "manufactured_at", "expired_at", "data",
+            "picking_execution_id"
     );
 
     public String getName() {
         return InvTransactionCustomRepo.class.getSimpleName();
+    }
+
+    /**
+     * Ghi batch ngày và snapshot HSD sau khi lưu chi tiết nhập kho.
+     * Dùng connection của Spring để cùng commit/rollback với phiếu, giữ tenant scope.
+     * Caller chỉ gửi dòng đã thay đổi để tránh tăng version khi lưu lại nháp không đổi.
+     */
+    public void updateExpirySnapshots(RequestContext context, List<InvTransactionDTO> lines) {
+        if (lines.isEmpty()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_transaction_required);
+        }
+        DataSource source = getDataSource(context);
+        Connection connection = DataSourceUtils.getConnection(source);
+        String sql = "UPDATE " + getDBSchema() + ".inv_transaction SET manufactured_at = ?, expired_at = ?, data = ?, "
+                + "update_by = ?, modified_date = ?, version = version + 1 WHERE company_id = ? AND id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (InvTransactionDTO line : lines) {
+                JdbcParameterBinder.bind(statement,
+                        DateUtils.toTimestamp(line.getManufacturedAt()),
+                        DateUtils.toTimestamp(line.getExpiredAt()), toJson(line.getData()),
+                        DbSanitizer.clean(context.getRequester()), Timestamp.from(context.getRequestTime()),
+                        context.getCompanyId(), line.getId());
+                statement.addBatch();
+            }
+            int[] counts = statement.executeBatch();
+            if (counts.length != lines.size()
+                    || Arrays.stream(counts).anyMatch(count -> count != 1 && count != Statement.SUCCESS_NO_INFO)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            }
+        } catch (SQLException exception) {
+            BusinessException failure = new BusinessException(
+                    ApplicationConstants.ValidationCode.inv_header_validate_persistence_failed);
+            failure.initCause(exception);
+            throw failure;
+        } finally {
+            DataSourceUtils.releaseConnection(connection, source);
+        }
     }
 
     @Override
@@ -70,7 +110,9 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 ref_id = ?, ref_code = ?, ref_header_code = ?, ref_type = ?, prd_ord_id = ?, prd_ord_code = ?,
                 quantity = ?, unit = ?, base_quantity = ?, base_unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
-                standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
+                standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ?,
+                manufactured_at = ?, expired_at = ?, data = COALESCE(?, data),
+                picking_execution_id = COALESCE(?, picking_execution_id)
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -134,9 +176,12 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         }
         DataSource dataSource = getDataSource(context);
         Connection connection = DataSourceUtils.getConnection(dataSource);
+        // Chỉ merge serialPolicy; không ghi đè expiryPolicy đã chụp khi lưu/gửi duyệt.
         String sql = """
                 UPDATE %s.inv_transaction
-                SET data = ?, update_by = ?, modified_date = NOW(), version = version + 1
+                SET data = (COALESCE(NULLIF(data, '')::jsonb, '{}'::jsonb)
+                || jsonb_build_object('serialPolicy', CAST(? AS jsonb)->'serialPolicy'))::text,
+                    update_by = ?, modified_date = NOW(), version = version + 1
                 WHERE company_id = ? AND id = ?
                 """.formatted(getDBSchema());
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -187,7 +232,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             dto.setPricingMethod(CodeValidator.validateAndNormalizePricingMethod(dto.getPricingMethod()));
             if (ApplicationConstants.PricingMethod.isStandardCost(dto.getPricingMethod())
                     && (dto.getStandardCost() == null
-                    || dto.getStandardCost().compareTo(java.math.BigDecimal.ZERO) <= 0)) {
+                    || dto.getStandardCost().compareTo(BigDecimal.ZERO) <= 0)) {
                 missingStandardCost = true;
             }
         }
@@ -258,7 +303,11 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getCostVarianceAmount(),
                 dto.getAdjustDiffAmount(),
                 DbSanitizer.clean(dto.getState()),
-                DbSanitizer.clean(dto.getDescription()));
+                DbSanitizer.clean(dto.getDescription()),
+                DateUtils.toTimestamp(dto.getManufacturedAt()),
+                DateUtils.toTimestamp(dto.getExpiredAt()),
+                toJson(dto.getData()),
+                dto.getPickingExecutionId());
     }
 
     void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -306,6 +355,10 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getAdjustDiffAmount(),
                 DbSanitizer.clean(dto.getState()),
                 DbSanitizer.clean(dto.getDescription()),
+                DateUtils.toTimestamp(dto.getManufacturedAt()),
+                DateUtils.toTimestamp(dto.getExpiredAt()),
+                toJson(dto.getData()),
+                dto.getPickingExecutionId(),
                 context.getCompanyId(),
                 dto.getId());
     }
@@ -313,7 +366,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     public StringBuilder getUpdateSqlByLot() {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
-                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ? \s
+                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, manufactured_at = ?, expired_at = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -367,7 +420,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         }
     }
 
-    void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
+    void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto)
+            throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         JdbcParameterBinder.bind(preparedStatement,
@@ -376,6 +430,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
                 dto.getStatus(),
                 dto.getLotId(),
+                DateUtils.toTimestamp(dto.getManufacturedAt()),
+                DateUtils.toTimestamp(dto.getExpiredAt()),
                 context.getCompanyId(),
                 dto.getId());
     }

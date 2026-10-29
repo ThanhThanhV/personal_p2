@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation;
 
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -34,7 +35,7 @@ class CalculationHandlerFactoryTest {
     void setUp() {
         when(regularGiHandler.getType()).thenReturn("GI");
         when(pickingGiHandler.getType()).thenReturn(PickingGICalculationHandler.TYPE);
-        factory = new CalculationHandlerFactory(List.of(regularGiHandler, pickingGiHandler));
+        factory = new CalculationHandlerFactory(List.of(regularGiHandler, pickingGiHandler), org.mockito.Mockito.mock(InvHeaderWriter.class));
     }
 
     @Test

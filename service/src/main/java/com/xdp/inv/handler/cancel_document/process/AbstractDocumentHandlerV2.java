@@ -13,6 +13,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.AccountUsageValidator;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
@@ -85,6 +86,35 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     @Override
     @Transactional
     public void create(RequestContext context, List<InvHeaderDTO> headers, String action) {
+        DocumentResult creation = prepareCreation(context, headers, action);
+        saveCreationDetails(context, creation);
+        transactionRepo.flush();
+        headerWriter().saveAll(context, creation.getHeaders().stream().map(header -> InvHeaderWriter.toDTO(header, true)).toList());
+    }
+
+    /**
+     * POS tạo và đảo tồn trong một command, không lưu các trạng thái NEW/PENDING tạm.
+     */
+    @Override
+    @Transactional
+    public List<InvHeaderDTO> createAndApprove(RequestContext context, List<InvHeaderDTO> headers) {
+        DocumentResult creation = prepareCreation(context, headers, "cancel");
+        saveCreationDetails(context, creation);
+        transactionRepo.flush();
+        List<InvHeaderDTO> cancels = creation.getHeaders().stream().map(header -> {
+            InvHeaderDTO dto = InvHeaderWriter.toDTO(header, true);
+            dto.setStatus(ApplicationConstants.STATUS_APPROVED);
+            return dto;
+        }).toList();
+        approved(context, cancels);
+        return cancels;
+    }
+
+    protected InvHeaderWriter headerWriter() {
+        return StaticContextAccessor.getBean(InvHeaderWriter.class);
+    }
+
+    private DocumentResult prepareCreation(RequestContext context, List<InvHeaderDTO> headers, String action) {
         checkHeaders(headers);
         // Chặn hai request cùng tạo phiếu hủy cho một chứng từ nguồn.
         lockManager.lockHeaders(context, headers);
@@ -116,6 +146,10 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         for (InvHeaderDTO sourceHeader : headers) {
             InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, sourceHeader);
             cancelHeader.setCode(headerService().generateCancelCode(context, sourceHeader));
+            // flag cancel by job
+            if ("repost".equalsIgnoreCase(action)) {
+                cancelHeader.setRefType(ApplicationConstants.RefType.DOCUMENT_REPOST.getValue());
+            }
             creation.getHeaders().add(cancelHeader);
             for (InvTransactionDTO sourceTx : source.transactionsByHeader()
                     .getOrDefault(sourceHeader.getId(), List.of())) {
@@ -131,7 +165,7 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
                 buildCreationDetails(context, sourceHeader, sourceTx, cancelHeader, cancelTx, creation);
             }
         }
-        saveCreation(context, creation);
+        return creation;
     }
 
     /**
@@ -143,7 +177,9 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     public void approved(RequestContext context, List<InvHeaderDTO> cancelHeaders) {
         checkHeaders(cancelHeaders);
         lockManager.lockHeaders(context, cancelHeaders);
-        lockManager.ensureApprovable(context, cancelHeaders);
+        if (cancelHeaders.stream().allMatch(InvHeaderDTO::isNew))
+            lockManager.ensureNewApprovable(context, cancelHeaders);
+        else lockManager.ensureApprovable(context, cancelHeaders);
         for (InvHeaderDTO header : cancelHeaders) {
             if (!ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType())
                     || !getType().equalsIgnoreCase(header.getTransaction())) {
@@ -188,10 +224,9 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
             headers.forEach(header -> integrationService.syncCancelErpGL(context, header));
     }
 
-    private void saveCreation(RequestContext context, DocumentResult result) {
+    private void saveCreationDetails(RequestContext context, DocumentResult result) {
         accountUsageValidator.validateEntities(
                 context, result.getAccountings(), "CancelDocumentV2.create");
-        headerRepo.saveAll(result.getHeaders());
         transactionRepo.saveAll(result.getTransactions());
         if (!result.getAccountings().isEmpty()) accountingRepo.saveAll(result.getAccountings());
         if (!result.getLotTransactions().isEmpty()) lotTransactionRepo.saveAll(result.getLotTransactions());

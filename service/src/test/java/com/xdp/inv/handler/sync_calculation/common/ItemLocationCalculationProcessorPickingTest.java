@@ -1,19 +1,20 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
-import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationHistoryRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
@@ -21,21 +22,22 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.Mock;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -179,19 +181,19 @@ class ItemLocationCalculationProcessorPickingTest {
                 Set.of(100L),
                 historyCaptor.getValue().stream()
                         .map(ItemLocationHistory::getInvHeaderId)
-                        .collect(java.util.stream.Collectors.toSet())
+                        .collect(Collectors.toSet())
         );
         assertEquals(
                 Set.of(101L),
                 historyCaptor.getValue().stream()
                         .map(ItemLocationHistory::getInvTransactionId)
-                        .collect(java.util.stream.Collectors.toSet())
+                        .collect(Collectors.toSet())
         );
         assertEquals(
                 Set.of(102L),
                 historyCaptor.getValue().stream()
                         .map(ItemLocationHistory::getLotTransactionId)
-                        .collect(java.util.stream.Collectors.toSet())
+                        .collect(Collectors.toSet())
         );
         assertEquals(
                 Set.of(
@@ -200,7 +202,7 @@ class ItemLocationCalculationProcessorPickingTest {
                 ),
                 historyCaptor.getValue().stream()
                         .map(ItemLocationHistory::getCommand)
-                        .collect(java.util.stream.Collectors.toSet())
+                        .collect(Collectors.toSet())
         );
         verify(itemLocationRepo).saveAll(anyList());
     }
@@ -303,7 +305,7 @@ class ItemLocationCalculationProcessorPickingTest {
                 Set.of(ApplicationConstants.Command.INCREASE.name()),
                 historyCaptor.getValue().stream()
                         .map(ItemLocationHistory::getCommand)
-                        .collect(java.util.stream.Collectors.toSet())
+                        .collect(Collectors.toSet())
         );
     }
 
@@ -428,6 +430,34 @@ class ItemLocationCalculationProcessorPickingTest {
                 .allocated(allocatedQuantity)
                 .available(onHandQuantity.subtract(allocatedQuantity))
                 .build();
+    }
+
+    @Test
+    void officialPickingAddsStagingStockAndHistoryWithoutDebitingMissingPhysicalSource() {
+        RequestContext context = RequestContext.of(1L, "picker");
+        WmsTask task = WmsTask.builder().id(20L).taskType("PICKING").build();
+        WmsTaskLine movement = WmsTaskLine.builder().id(30L).siteId(2L).warehouseId(3L).itemId(6L).lotId(7L)
+                .stockSource(PickingStockSource.OFFICIAL_STOCK)
+                .toLocationId(5L).executedQuantity(new BigDecimal("4")).unit("EA").refType("REQ-GI").refId(101L).build();
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(Warehouse.builder().id(3L).siteId(2L).build()));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(Site.builder().id(2L).isLocation(true).build()));
+        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(5L)))
+                .thenReturn(Stream.of(WarehouseLocation.builder().id(5L).warehouseId(3L).isLeaf(true).build()));
+
+        processor.processTaskLocationStock(context, task, List.of(movement));
+
+        @SuppressWarnings("unchecked") ArgumentCaptor<List<ItemLocation>> stocks = ArgumentCaptor.forClass(List.class);
+        verify(itemLocationRepo).saveAll(stocks.capture());
+        assertEquals(1, stocks.getValue().size());
+        assertEquals(5L, stocks.getValue().getFirst().getLocationId());
+        assertEquals(new BigDecimal("4"), stocks.getValue().getFirst().getOnHand());
+        @SuppressWarnings("unchecked") ArgumentCaptor<List<ItemLocationHistory>> histories = ArgumentCaptor.forClass(List.class);
+        verify(historyRepo).saveAll(histories.capture());
+        assertEquals(1, histories.getValue().size());
+        assertEquals("INCREASE", histories.getValue().getFirst().getCommand());
+        assertEquals("PICKING", histories.getValue().getFirst().getTransType());
     }
 
     private WmsTaskLine inPlacePutAwayLine(

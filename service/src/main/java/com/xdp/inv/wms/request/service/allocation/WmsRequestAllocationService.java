@@ -4,6 +4,7 @@ import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingStockService;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
@@ -11,6 +12,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -31,6 +35,68 @@ public class WmsRequestAllocationService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemWarehouseAllocationRepo allocationRepo;
     private final WmsRequestFulfillmentRepo fulfillmentRepo;
+    private final WmsPickingStockService stockService;
+
+    /** Kiem tra snapshot ton cho ban nhap, khong tao allocation hoac sua so du. */
+    @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
+    public Map<Long, List<InfoMessageDTO>> validateDraftStock(
+            RequestContext context,
+            List<WmsRequestLine> lines,
+            boolean showError
+    ) {
+        validateLines(lines);
+        Set<Long> items = lines.stream().map(WmsRequestLine::getItemId).collect(Collectors.toSet());
+        Set<Long> warehouses = lines.stream().map(WmsRequestLine::getWarehouseId).collect(Collectors.toSet());
+        Set<Long> sites = lines.stream().map(WmsRequestLine::getSiteId).collect(Collectors.toSet());
+        Map<StockDimension, BigDecimal> available = new HashMap<>();
+        try (Stream<ItemWarehouse> stocks = itemWarehouseRepo.findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
+                context.getCompanyId(), items, warehouses, sites)) {
+            stocks.filter(stock -> Objects.equals(stock.getStatus(), ApplicationConstants.STATUS_ACTIVE))
+                    .forEach(stock -> available.merge(
+                            StockDimension.of(stock), safe(stock.getAvailable()), BigDecimal::add));
+        }
+        Map<StockDimension, BigDecimal> requested = new HashMap<>();
+        lines.forEach(line -> requested.merge(
+                StockDimension.of(line), safe(line.getReqQuantity()), BigDecimal::add));
+        Map<Long, List<InfoMessageDTO>> messages = new LinkedHashMap<>();
+        for (int i = 0; i < lines.size(); i++) {
+            WmsRequestLine line = lines.get(i);
+            StockDimension dimension = StockDimension.of(line);
+            if (safe(line.getReqQuantity()).compareTo(ApplicationConstants.EPSILON) < 0) {
+                handleInfoMessages(!showError, messages, line.getId() != null ? line.getId() : (long) i + 1,
+                        "reqQuantity", ApplicationConstants.ValidationCode.invalid_request);
+            } else if (requested.get(dimension).subtract(available.getOrDefault(dimension, BigDecimal.ZERO))
+                    .compareTo(ApplicationConstants.EPSILON) >= 0) {
+                handleInfoMessages(!showError, messages, line.getId() != null ? line.getId() : (long) i + 1,
+                        "reqQuantity", ApplicationConstants.ValidationCode.wms_request_validate_not_enough_stock);
+            }
+        }
+        if (!messages.isEmpty()) {
+            return messages;
+        }
+
+        // Kiem tra toan bo nhu cau, khong cho so thuc hien/huy tu client lam giam luong can ton.
+        List<WmsRequestLine> fullQuantityLines = lines.stream()
+                .<WmsRequestLine>map(line -> WmsRequestLine.builder()
+                        .id(line.getId())
+                        .itemId(line.getItemId())
+                        .siteId(line.getSiteId())
+                        .warehouseId(line.getWarehouseId())
+                        .locationId(line.getLocationId())
+                        .lotId(line.getLotId())
+                        .reqQuantity(line.getReqQuantity())
+                        .build())
+                .toList();
+        Set<WmsRequestLine> lotShortages = new HashSet<>(stockService.findRequestLotShortages(context, fullQuantityLines));
+        for (int i = 0; i < fullQuantityLines.size(); i++) {
+            WmsRequestLine line = fullQuantityLines.get(i);
+            if (lotShortages.contains(line)) {
+                handleInfoMessages(!showError, messages, line.getId() != null ? line.getId() : (long) i + 1,
+                        "reqQuantity", ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+            }
+        }
+        return messages;
+    }
 
     public void reserve(RequestContext context, WmsRequestHeader header) {
         List<WmsRequestLine> lines;
@@ -42,6 +108,7 @@ public class WmsRequestAllocationService {
             lines = stream.toList();
         }
         validateLines(lines);
+        stockService.validateRequestLots(context, lines);
 
         List<ItemWarehouseAllocation> activeAllocations;
         try (Stream<ItemWarehouseAllocation> stream = allocationRepo
@@ -75,6 +142,11 @@ public class WmsRequestAllocationService {
 
         allocationRepo.saveAll(allocations);
         itemWarehouseRepo.saveAll(stocks);
+    }
+
+    public void validateRequestLots(RequestContext context, WmsRequestHeader header) {
+        stockService.validateRequestLots(
+                context, requestLineRepo.findByCompanyIdAndHeaderId(context.getCompanyId(), header.getId()));
     }
 
     public void release(RequestContext context, WmsRequestHeader header) {
@@ -171,6 +243,8 @@ public class WmsRequestAllocationService {
                 )) {
             stocks = new ArrayList<>(stream.toList());
         }
+
+        stockService.validateRequestLots(context, lines);
 
         Map<Long, ItemWarehouse> stockById = stocks.stream()
                 .collect(Collectors.toMap(ItemWarehouse::getId, Function.identity()));

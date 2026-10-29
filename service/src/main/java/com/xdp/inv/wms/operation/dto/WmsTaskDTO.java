@@ -27,7 +27,8 @@ public class WmsTaskDTO extends XDPBaseDTO {
     @Schema(description = "Company ID", example = "1")
     Long companyId;
 
-    @Schema(description = "Task code", example = "TSK-PUT-2026-0001")
+    @Schema(description = "Task code, uppercase ASCII letters/digits or - _ ., max 50 characters; immutable after creation",
+            example = "TSK-PUT-2026-0001", maxLength = 50)
     String code;
 
     @Schema(description = "Task type (PUT_AWAY, PICKING, TRANSFER)", example = "PUT_AWAY")

@@ -4,17 +4,19 @@ import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.SiteService;
+import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.operation.dto.WmsPickingPlanLineRequest;
 import com.xdp.inv.wms.operation.dto.WmsPickingPlanRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
-import com.xdp.inv.wms.operation.model.WmsPickingExecution;
+import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
@@ -29,11 +31,6 @@ import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -60,16 +57,15 @@ public class WmsPickingTaskService {
     private final WmsRequestFulfillmentRepo requestFulfillmentRepo;
     private final ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final ItemLocationRepo itemLocationRepo;
     private final WarehouseLocationRepo warehouseLocationRepo;
-    private final ItemClient itemClient;
     private final ItemService itemService;
-    private final SiteClient siteClient;
-    private final WarehouseClient warehouseClient;
-    private final WarehouseLocationClient warehouseLocationClient;
+    private final SiteService siteService;
+    private final WarehouseService warehouseService;
+    private final WarehouseLocationService warehouseLocationService;
     private final WmsConfigService wmsConfigService;
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
+    private final WmsPickingStockService stockService;
 
     public WmsTaskDTO generatePickingTaskFromRequest(
             RequestContext context,
@@ -205,7 +201,12 @@ public class WmsPickingTaskService {
                 requestLineIds
         );
 
-        String taskCode = buildPickingTaskCode(requestCode, !relatedTasks.isEmpty());
+        String taskCode = WmsTask.generateCodeFromSource(
+                ApplicationConstants.WmsTaskType.PICKING,
+                requestCode,
+                request.getId(),
+                !relatedTasks.isEmpty()
+        );
         WmsTask savedTask = taskRepo.save(WmsTask.of(
                 context,
                 taskCode,
@@ -392,37 +393,7 @@ public class WmsPickingTaskService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        List<ItemLocation> physicalStocks;
-        try (Stream<ItemLocation> stream = itemLocationRepo
-                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
-                        context.getCompanyId(),
-                        siteIds,
-                        warehouseIds,
-                        itemIds
-                )) {
-            physicalStocks = stream
-                    .filter(stock -> stock.getLocationId() != null
-                            && stock.getLotId() != null
-                            && safe(stock.getAvailable()).compareTo(ApplicationConstants.EPSILON) > 0)
-                    .toList();
-        }
-
-        Map<PickingPlanStockKey, ItemLocation> stockByKey = physicalStocks.stream()
-                .collect(Collectors.toMap(
-                        this::toPickingPlanStockKey,
-                        Function.identity(),
-                        (first, ignored) -> first,
-                        LinkedHashMap::new
-                ));
-        Map<PickingPlanStockKey, BigDecimal> remainingPhysical = physicalStocks.stream()
-                .collect(Collectors.toMap(
-                        this::toPickingPlanStockKey,
-                        stock -> safe(stock.getAvailable()),
-                        BigDecimal::add,
-                        LinkedHashMap::new
-                ));
-        subtractOpenPhysicalPlans(context, siteIds, warehouseIds, itemIds, remainingPhysical);
-        subtractPickedNotIssued(context, itemIds, remainingPhysical);
+        WmsPickingStockService.Snapshot snapshot = stockService.load(context, siteIds, warehouseIds, itemIds, Set.of());
 
         List<WmsTaskLine> result = new ArrayList<>();
         for (WmsPickingPlanLineRequest selection : selections) {
@@ -447,25 +418,18 @@ public class WmsPickingTaskService {
                 );
             }
 
-            PickingPlanStockKey stockKey = new PickingPlanStockKey(
-                    requestLine.getSiteId(),
-                    requestLine.getWarehouseId(),
-                    selection.getFromLocationId(),
-                    requestLine.getItemId(),
-                    selection.getLotId()
-            );
-            ItemLocation physicalStock = stockByKey.get(stockKey);
-            BigDecimal physicalAvailable = remainingPhysical.getOrDefault(
-                    stockKey,
-                    BigDecimal.ZERO
-            );
-            if (physicalStock == null
-                    || physicalAvailable.compareTo(selection.getQuantity()) < 0) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand
-                );
-            }
-
+            WmsPickingStockService.Candidate candidate = snapshot.candidates().stream()
+                    .filter(c -> c.matches(
+                            requestLine.getSiteId(), requestLine.getWarehouseId(), requestLine.getItemId(),
+                            requestLine.getLocationId(), selection.getLotId()))
+                    .filter(c -> Objects.equals(c.key().locationId(), selection.getFromLocationId()))
+                    .filter(c -> selection.getStockSource() == null
+                            || Objects.equals(c.key().source(), selection.getStockSource()))
+                    .filter(c -> snapshot.available(c).compareTo(selection.getQuantity()) >= 0)
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(
+                            ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity));
+            ItemLocation physicalStock = candidate.stock();
             BigDecimal quantityToAllocate = selection.getQuantity();
             for (ItemWarehouseAllocation allocation : allocationsByLine.getOrDefault(
                     requestLine.getId(),
@@ -480,14 +444,16 @@ public class WmsPickingTaskService {
                 }
 
                 BigDecimal planned = quantityToAllocate.min(allocationAvailable);
-                result.add(WmsTaskLine.requestPickingPlan(
+                WmsTaskLine plannedLine = WmsTaskLine.requestPickingPlan(
                         context,
                         taskId,
                         requestLine,
                         allocation,
                         physicalStock,
                         planned
-                ));
+                );
+                plannedLine.setStockSource(candidate.key().source());
+                result.add(plannedLine);
                 remainingByAllocation.put(
                         allocation.getId(),
                         allocationAvailable.subtract(planned)
@@ -504,7 +470,7 @@ public class WmsPickingTaskService {
                         ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_remaining_quantity
                 );
             }
-            remainingPhysical.put(stockKey, physicalAvailable.subtract(selection.getQuantity()));
+            snapshot.take(candidate, selection.getQuantity());
         }
         return result;
     }
@@ -515,6 +481,7 @@ public class WmsPickingTaskService {
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id
             );
         }
+        PickingStockSource.normalize(selection.getStockSource());
         if (selection.getFromLocationId() == null
                 && StringUtils.isBlank(selection.getFromLocationCode())) {
             throw new BusinessException(
@@ -582,6 +549,9 @@ public class WmsPickingTaskService {
                                 allocation.getId(),
                                 BigDecimal.ZERO
                         )).compareTo(ApplicationConstants.EPSILON) > 0)
+                // Uu tien reservation cua dong dich danh, tranh dong AUTO dung het lo da chi dinh.
+                .sorted(Comparator.comparing(allocation ->
+                        lineById.get(allocation.getTransactionId()).getLotId() == null))
                 .toList();
 
         Set<Long> siteIds = availableAllocations.stream()
@@ -598,45 +568,7 @@ public class WmsPickingTaskService {
             return List.of();
         }
 
-        List<ItemLocation> physicalStocks;
-        try (Stream<ItemLocation> stream = itemLocationRepo
-                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
-                        context.getCompanyId(),
-                        siteIds,
-                        warehouseIds,
-                        itemIds
-                )) {
-            physicalStocks = stream
-                    .filter(stock -> stock.getLocationId() != null
-                            && stock.getLotId() != null
-                            && safe(stock.getAvailable()).compareTo(ApplicationConstants.EPSILON) > 0)
-                    .toList();
-        }
-
-        Map<PickingPlanStockKey, BigDecimal> remainingPhysical = physicalStocks.stream()
-                .collect(Collectors.toMap(
-                        this::toPickingPlanStockKey,
-                        stock -> safe(stock.getAvailable()),
-                        BigDecimal::add,
-                        LinkedHashMap::new
-                ));
-        subtractOpenPhysicalPlans(
-                context,
-                siteIds,
-                warehouseIds,
-                itemIds,
-                remainingPhysical
-        );
-        subtractPickedNotIssued(
-                context,
-                itemIds,
-                remainingPhysical
-        );
-
-        List<ItemLocation> orderedStocks = physicalStocks.stream()
-                .sorted(Comparator.comparing(ItemLocation::getLocationId)
-                        .thenComparing(ItemLocation::getLotId))
-                .toList();
+        WmsPickingStockService.Snapshot snapshot = stockService.load(context, siteIds, warehouseIds, itemIds, Set.of());
         List<WmsTaskLine> result = new ArrayList<>();
 
         for (ItemWarehouseAllocation allocation : availableAllocations) {
@@ -647,37 +579,23 @@ public class WmsPickingTaskService {
                             BigDecimal.ZERO
                     ));
 
-            for (ItemLocation stock : orderedStocks) {
-                boolean sameDimension = Objects.equals(stock.getSiteId(), allocation.getSiteId())
-                        && Objects.equals(stock.getWarehouseId(), allocation.getWarehouseId())
-                        && Objects.equals(stock.getItemId(), allocation.getItemId())
-                        && (requestLine.getLotId() == null
-                        || Objects.equals(stock.getLotId(), requestLine.getLotId()));
-                if (!sameDimension) {
+            for (WmsPickingStockService.Candidate candidate : snapshot.candidates()) {
+                if (!candidate.matches(
+                        allocation.getSiteId(), allocation.getWarehouseId(), allocation.getItemId(),
+                        allocation.getLocationId(), requestLine.getLotId())) {
                     continue;
                 }
-
-                PickingPlanStockKey stockKey = toPickingPlanStockKey(stock);
-                BigDecimal physicalAvailable = remainingPhysical.getOrDefault(
-                        stockKey,
-                        BigDecimal.ZERO
-                );
-                if (physicalAvailable.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                BigDecimal available = snapshot.available(candidate);
+                if (available.compareTo(ApplicationConstants.EPSILON) <= 0) {
                     continue;
                 }
-
-                BigDecimal planned = remaining.min(physicalAvailable);
-                result.add(WmsTaskLine.requestPickingPlan(
-                        context,
-                        taskId,
-                        requestLine,
-                        allocation,
-                        stock,
-                        planned
-                ));
-                remainingPhysical.put(stockKey, physicalAvailable.subtract(planned));
+                BigDecimal planned = remaining.min(available);
+                WmsTaskLine plannedLine = WmsTaskLine.requestPickingPlan(
+                        context, taskId, requestLine, allocation, candidate.stock(), planned);
+                plannedLine.setStockSource(candidate.key().source());
+                result.add(plannedLine);
+                snapshot.take(candidate, planned);
                 remaining = remaining.subtract(planned);
-
                 if (remaining.compareTo(ApplicationConstants.EPSILON) <= 0) {
                     break;
                 }
@@ -691,84 +609,6 @@ public class WmsPickingTaskService {
         }
 
         return result;
-    }
-
-    private void subtractOpenPhysicalPlans(
-            RequestContext context,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds,
-            Set<Long> itemIds,
-            Map<PickingPlanStockKey, BigDecimal> remainingPhysical
-    ) {
-        Set<Integer> excludedStatuses = Set.of(
-                ApplicationConstants.STATUS_REJECTED,
-                ApplicationConstants.STATUS_CANCELLED
-        );
-        try (Stream<WmsTaskLine> stream = taskLineRepo.streamActivePhysicalPlans(
-                context.getCompanyId(),
-                ApplicationConstants.WmsTaskType.PICKING.getCode(),
-                excludedStatuses,
-                ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
-                siteIds,
-                warehouseIds,
-                itemIds
-        )) {
-            stream.forEach(line -> {
-                PickingPlanStockKey key = new PickingPlanStockKey(
-                        line.getSiteId(),
-                        line.getWarehouseId(),
-                        line.getFromLocationId(),
-                        line.getItemId(),
-                        line.getLotId()
-                );
-                BigDecimal outstanding = safe(line.getQuantity())
-                        .subtract(safe(line.getExecutedQuantity()))
-                        .max(BigDecimal.ZERO);
-                remainingPhysical.computeIfPresent(
-                        key,
-                        (ignored, available) -> available.subtract(outstanding)
-                                .max(BigDecimal.ZERO)
-                );
-            });
-        }
-    }
-
-    private void subtractPickedNotIssued(
-            RequestContext context,
-            Set<Long> itemIds,
-            Map<PickingPlanStockKey, BigDecimal> remainingPhysical
-    ) {
-        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
-                .streamAllByCompanyIdAndItemIdInAndStateIn(
-                        context.getCompanyId(),
-                        itemIds,
-                        Set.of(
-                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
-                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
-                        )
-                )) {
-            stream.forEach(execution -> {
-                Long physicalLocationId = ApplicationConstants.PickingLocationMode
-                        .MOVE_TO_STAGING.getCode().equals(execution.getLocationMode())
-                        ? execution.getTargetLocationId()
-                        : execution.getSourceLocationId();
-                PickingPlanStockKey key = new PickingPlanStockKey(
-                        execution.getSiteId(),
-                        execution.getWarehouseId(),
-                        physicalLocationId,
-                        execution.getItemId(),
-                        execution.getLotId()
-                );
-                BigDecimal outstanding = safe(execution.getQuantity())
-                        .subtract(safe(execution.getIssuedQuantity()))
-                        .max(BigDecimal.ZERO);
-                remainingPhysical.computeIfPresent(
-                        key,
-                        (ignored, available) -> available.subtract(outstanding)
-                                .max(BigDecimal.ZERO)
-                );
-            });
-        }
     }
 
     /**
@@ -855,14 +695,14 @@ public class WmsPickingTaskService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
-        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteClient.getMapByID(context, siteIds);
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
+        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
         Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty()
                 ? Map.of()
-                : warehouseClient.getMapByID(context, warehouseIds);
+                : warehouseService.findMapByIds(context, warehouseIds);
         Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
                 ? Map.of()
-                : warehouseLocationClient.getMapByID(context, locationIds);
+                : warehouseLocationService.findMapByIds(context, locationIds);
         Map<Long, LotMaster> lots;
         try (Stream<LotMaster> stream = lotIds.isEmpty()
                 ? Stream.empty()
@@ -976,19 +816,6 @@ public class WmsPickingTaskService {
         ).contains(task.getState());
     }
 
-    private String buildPickingTaskCode(String giCode, boolean retry) {
-        String baseCode = ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode;
-
-        if (!retry) {
-            return baseCode;
-        }
-
-        String suffix = "-R" + SnowflakeId.getInstance().nextId();
-        int maxBaseLength = Math.max(0, 50 - suffix.length());
-        return baseCode.substring(0, Math.min(baseCode.length(), maxBaseLength)) + suffix;
-    }
-
-
     private void validateWmsLogisticsEnabled(RequestContext context) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableWarehouseLogistics()) {
@@ -999,25 +826,6 @@ public class WmsPickingTaskService {
 
     private BigDecimal safe(BigDecimal value) {
         return value != null ? value : BigDecimal.ZERO;
-    }
-
-    private PickingPlanStockKey toPickingPlanStockKey(ItemLocation stock) {
-        return new PickingPlanStockKey(
-                stock.getSiteId(),
-                stock.getWarehouseId(),
-                stock.getLocationId(),
-                stock.getItemId(),
-                stock.getLotId()
-        );
-    }
-
-    private record PickingPlanStockKey(
-            Long siteId,
-            Long warehouseId,
-            Long locationId,
-            Long itemId,
-            Long lotId
-    ) {
     }
 
 }

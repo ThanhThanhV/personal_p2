@@ -58,7 +58,7 @@ public class PeriodicPricingService {
     private final PricingPeriodBalanceRepo pricingPeriodBalanceRepo;
     private final ConfigRepo configRepo;
 
-    public record ItemSiteKey(Long itemId, Long siteId) {
+    public record ItemSiteKey(Long itemId, Long siteId, String level) {
 
     }
 
@@ -92,9 +92,10 @@ public class PeriodicPricingService {
                     .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
                     .toInstant();
 
-            List<PeriodicCostTransaction> receiptTransactions = loadReceiptTransactions(context, fromDate, toDate);
-            List<PeriodicCostTransaction> issueTransactions = loadIssueTransactions(context, fromDate, toDate);
-            List<PeriodicCostTransaction> adjustOutTransactions = loadAdjustOutTransactions(context, fromDate, toDate);
+            List<PeriodicCostTransaction> receiptTransactions = loadTransactionsByType(context, fromDate, toDate, "GR");
+            List<PeriodicCostTransaction> issueTransactions = loadTransactionsByType(context, fromDate, toDate, "GI");
+            List<PeriodicCostTransaction> adjustOutTransactions = loadTransactionsByType(context, fromDate, toDate, "ADJ-OUT");
+            List<PeriodicCostTransaction> adjustInTransactions = loadTransactionsByType(context, fromDate, toDate, "ADJ-IN");
 
             for (String level : levels){
                 List<TransferEdge> transferTransactions = loadTransferTransactions(context, fromDate, toDate, level);
@@ -118,6 +119,8 @@ public class PeriodicPricingService {
                 processIssue(context, level, balanceByKey, previousBalanceByKey, period, issueTransactions);
                 // Tổng hợp điều chỉnh giảm
                 processAdjustOut(context, level, balanceByKey, previousBalanceByKey, period, adjustOutTransactions);
+                // Tổng hợp điều chỉnh tăng
+                processAdjustIn(context, level, balanceByKey, previousBalanceByKey, period, adjustInTransactions);
                 //Tổng hợp điều chuyển
                 processTransfer(context, level, balanceByKey, previousBalanceByKey, period, transferTransactions);
                 // Xác định giá bình quân
@@ -166,16 +169,23 @@ public class PeriodicPricingService {
         if (!pendingHeaders.isEmpty()) {
 
             Set<Long> headerIds = pendingHeaders.stream().map(InvHeader::getId).collect(Collectors.toSet());
-            List<InvTransaction> invTransactions = invTransactionRepo
-                    .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds);
+            List<InvTransaction> invTransactions = invTransactionRepo.findByCompanyIdAndInvHeaderIdInAndPricingMethod(
+                    context.getCompanyId(),
+                    headerIds,
+                    ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue());
+            List<LotTransaction> lotTransactions = lotTransactionRepo.findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds);
             List<InvAccounting> invAccountings = invAccountingRepo.getInvAccountByHeaders(
                     context.getCompanyId(),
                     headerIds);
             List<PricingPeriodBalance> balances = balanceRepo
                     .findByCompanyIdAndPeriod(context.getCompanyId(), period.toString());
 
-            // Tạo Cancel
-            invHeaderService.createCancelDocument(context, headerIds, "repost");
+            Set<Long> rootCancelHeaderIds = invTransactions.stream()
+                    .map(InvTransaction::getInvHeaderId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            // Tạo Cancel type DOCUMENT-REPOST
+            invHeaderService.createCancelDocument(context, rootCancelHeaderIds, "repost");
 
             Set<String> refCodes = pendingHeaders.stream().map(InvHeader::getCode).collect(Collectors.toSet());
 
@@ -189,6 +199,7 @@ public class PeriodicPricingService {
                     context,
                     pendingHeaders,
                     invTransactions,
+                    lotTransactions,
                     invAccountings,
                     balances,
                     period
@@ -227,23 +238,21 @@ public class PeriodicPricingService {
 
             for (InvAccounting oldAccounting : accountings) {
 
-                Long newAccountingId = SnowflakeId.getInstance().nextId();
+                //Long newAccountingId = SnowflakeId.getInstance().nextId();
+                //InvAccounting newAccounting = CloneUtils.copy(oldAccounting, InvAccounting::new);
+                //newAccounting.setId(newAccountingId);
+                //newAccounting.setInvTransactionId(newTransaction.getId());
+                oldAccounting.setAmount(newTransaction.getTotalAmount());
+                //newAccounting.setHash(null);
+                //newAccounting.setVersion(null);
 
-                InvAccounting newAccounting = CloneUtils.copy(oldAccounting, InvAccounting::new);
-
-                newAccounting.setId(newAccountingId);
-                newAccounting.setInvTransactionId(newTransaction.getId());
-                newAccounting.setAmount(newTransaction.getTotalAmount());
-                newAccounting.setHash(null);
-                newAccounting.setVersion(null);
-
-                accountingsToSave.add(newAccounting);
+                accountingsToSave.add(oldAccounting);
 
                 AverageUpdateHistory history = new AverageUpdateHistory();
-                history.setId(SnowflakeId.getInstance().nextId());
+                history.setId(oldAccounting.getId());
                 history.setType("InvAccounting");
                 history.setReferenceId(oldAccounting.getId());
-                history.setNewEffectiveId(newAccountingId);
+                //history.setNewEffectiveId(newAccountingId);
                 history.setPeriod(period.toString());
 
                 historiesToSave.add(history);
@@ -282,9 +291,31 @@ public class PeriodicPricingService {
         }
     }
 
+    private String buildBalanceKey(
+            String level,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Long lotId
+    ) {
+        return switch (level) {
+            case "COMPANY" ->
+                    "COMPANY:" + itemId;
+            case "SITE" ->
+                    "SITE:" + itemId + ":" + siteId;
+            case "WAREHOUSE" ->
+                    "WAREHOUSE:" + itemId + ":" + warehouseId;
+            case "LOT" ->
+                    "LOT:" + itemId + ":" + lotId;
+            default ->
+                    throw new BusinessException("Unsupported pricing level: " + level);
+        };
+    }
+
     private List<Long> createNewHeaderAndTransaction(RequestContext context,
                                                      List<InvHeader> invHeaders,
                                                      List<InvTransaction> invTransactions,
+                                                     List<LotTransaction> lotTransactions,
                                                      List<InvAccounting> invAccountings,
                                                      List<PricingPeriodBalance> balances,
                                                      YearMonth period) {
@@ -298,48 +329,43 @@ public class PeriodicPricingService {
 
         List<InvHeader> headersToSave = new ArrayList<>();
         List<InvTransaction> transactionsToSave = new ArrayList<>();
+        List<LotTransaction> lotTransactionsToSave = new ArrayList<>();
         List<AverageUpdateHistory> historiesToSave = new ArrayList<>();
         List<InvAccounting> accountingsToSave = new ArrayList<>();
 
-        Map<Long, PricingPeriodBalance> companyBalanceMap = Collections.emptyMap();
-        Map<ItemSiteKey, PricingPeriodBalance> siteBalanceMap = Collections.emptyMap();
-
-        if ("COMPANY".equals(level)) {
-            companyBalanceMap = balances.stream().collect(Collectors.toMap(
-                            PricingPeriodBalance::getItemId,
-                            Function.identity(),
-                            (a, b) -> {throw new BusinessException("Duplicate pricing balance: " + a.getItemId());}));
-        } else {
-            siteBalanceMap = balances.stream().collect(Collectors.toMap(
-                            b -> new ItemSiteKey(b.getItemId(), b.getSiteId()),
-                            Function.identity(),
-                            (a, b) -> {throw new BusinessException("Duplicate pricing balance");}));
-        }
+        Map<String, PricingPeriodBalance> balanceMap = balances.stream()
+                .collect(Collectors.toMap(
+                        b -> buildBalanceKey(
+                                b.getLevel(),
+                                b.getItemId(),
+                                b.getSiteId(),
+                                b.getWarehouseId(),
+                                b.getLotId()
+                        ),
+                        Function.identity(),
+                        (a, b) -> {throw new BusinessException("Duplicate pricing balance: level=" + a.getLevel()
+                                            + ", itemId=" + a.getItemId());
+                        }
+                ));
 
         Map<Long, List<InvTransaction>> transactionMap = invTransactions.stream()
                 .collect(Collectors.groupingBy(InvTransaction::getInvHeaderId));
+        Map<Long, List<LotTransaction>> lotTransactionMap = lotTransactions.stream()
+                .collect(Collectors.groupingBy(LotTransaction::getInvTransactionId));
 
         for (InvHeader oldHeader : invHeaders) {
 
             Map<Long, InvTransaction> newTransactionMap = new HashMap<>();
 
             Long oldHeaderId = oldHeader.getId();
-            Long newHeaderId = SnowflakeId.getInstance().nextId();
-
-            InvHeader newHeader = CloneUtils.copy(oldHeader, InvHeader::new);
-            newHeader.setId(newHeaderId);
-            newHeader.setCode(invHeaderService.generateRepostCode(context, newHeader.getTransType()));
-            newHeader.setData(null);
-            newHeader.setRefCode(oldHeader.getCode());
-            newHeader.setRefType("DOCUMENT-REPOST");
-            newHeader.setVersion(null);
-
+            // create header history
             AverageUpdateHistory headerHistory = new AverageUpdateHistory();
             headerHistory.setId(SnowflakeId.getInstance().nextId());
             headerHistory.setType("InvHeader");
             headerHistory.setReferenceId(oldHeaderId);
-            headerHistory.setNewEffectiveId(newHeaderId);
+            headerHistory.setOldReferenceInfo(oldHeader.getDocumentNo());
             headerHistory.setPeriod(period.toString());
+            headerHistory.setOldTotalAmount(oldHeader.getTotalAmount());
 
             List<InvTransaction> transactions = transactionMap.getOrDefault(oldHeaderId, Collections.emptyList());
 
@@ -348,58 +374,75 @@ public class PeriodicPricingService {
             for (InvTransaction oldTransaction : transactions) {
 
                 Long oldTransactionId = oldTransaction.getId();
-                Long newTransactionId = SnowflakeId.getInstance().nextId();
 
-                InvTransaction newTransaction = CloneUtils.copy(oldTransaction, InvTransaction::new);
+                String balanceKey = buildBalanceKey(
+                        level,
+                        oldTransaction.getItemId(),
+                        oldTransaction.getSiteId(),
+                        oldTransaction.getWarehouseId(),
+                        oldTransaction.getLotId()
+                );
 
-                newTransaction.setId(newTransactionId);
-                newTransaction.setInvHeaderId(newHeaderId);
-                newTransaction.setVersion(null);
-
-                PricingPeriodBalance balance = "COMPANY".equals(level)
-                        ? companyBalanceMap.get(newTransaction.getItemId())
-                        : siteBalanceMap.get(new ItemSiteKey(newTransaction.getItemId(), newTransaction.getSiteId()));
+                PricingPeriodBalance balance = balanceMap.get(balanceKey);
 
                 if (balance == null) {
                     throw new BusinessException(String.format("Cannot find pricing balance for item [%s], site [%s]",
-                                    newTransaction.getItemId(),
-                                    newTransaction.getSiteId()));
+                            oldTransaction.getItemId(),
+                            oldTransaction.getSiteId()));
                 }
 
                 BigDecimal averageCost = balance.getAverageCost();
 
-                if (newTransaction.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
+                if (oldTransaction.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
                     log.warn("Transaction quantity cannot be ZERO. TransactionId: " + oldTransactionId);
                 }
 
                 if (averageCost.compareTo(BigDecimal.ZERO) == 0) {
-                    log.warn("Average cost cannot be ZERO. ItemId: "  + newTransaction.getItemId());
+                    log.warn("Average cost cannot be ZERO. ItemId: "  + oldTransaction.getItemId());
                 }
 
-                newTransaction.setUnitCost(averageCost);
-                newTransaction.setTotalAmount(averageCost.multiply(newTransaction.getQuantity())
-                        .setScale(SCALE, RM));
-                headerAmount = headerAmount.add(newTransaction.getTotalAmount());
+                // update price transaction
+                oldTransaction.setUnitCost(averageCost);
+                oldTransaction.setTotalAmount(averageCost.multiply(oldTransaction.getQuantity()).setScale(SCALE, RM));
+                headerAmount = headerAmount.add(oldTransaction.getTotalAmount());
 
+                // create transaction history
                 AverageUpdateHistory transactionHistory = new AverageUpdateHistory();
                 transactionHistory.setId(SnowflakeId.getInstance().nextId());
                 transactionHistory.setType("Transaction");
                 transactionHistory.setReferenceId(oldTransactionId);
-                transactionHistory.setNewEffectiveId(newTransactionId);
                 transactionHistory.setPeriod(period.toString());
 
-                transactionsToSave.add(newTransaction);
                 historiesToSave.add(transactionHistory);
-                newTransactionMap.put(oldTransactionId, newTransaction);
+                transactionsToSave.add(oldTransaction);
+                newTransactionMap.put(oldTransactionId, oldTransaction);
+
+                // update price lot transaction
+                List<LotTransaction> lots = lotTransactionMap.getOrDefault(oldTransactionId, Collections.emptyList());
+                for(LotTransaction lotTransaction : lots) {
+                    AverageUpdateHistory lotTransactionHistory = new AverageUpdateHistory();
+                    lotTransactionHistory.setId(SnowflakeId.getInstance().nextId());
+                    transactionHistory.setType("LotTransaction");
+                    transactionHistory.setOldTotalAmount(lotTransaction.getUnitCost());
+
+                    lotTransaction.setUnitCost(averageCost);
+                    lotTransactionsToSave.add(lotTransaction);
+                    lotTransactionHistory.setNewTotalAmount(averageCost);
+                    historiesToSave.add(lotTransactionHistory);
+                }
             }
-            newHeader.setTotalAmount(headerAmount);
-            headersToSave.add(newHeader);
+
+            // update amount header
+            oldHeader.setTotalAmount(headerAmount);
+            headerHistory.setNewTotalAmount(headerAmount);
+            headersToSave.add(oldHeader);
             historiesToSave.add(headerHistory);
             cloneAccountings(invAccountings, newTransactionMap, accountingsToSave, historiesToSave, period);
         }
 
         invHeaderRepo.saveAll(headersToSave);
         invTransactionRepo.saveAll(transactionsToSave);
+        lotTransactionRepo.saveAll(lotTransactionsToSave);
         invAccountingRepo.saveAll(accountingsToSave);
         averageUpdateHistoryRepo.saveAll(historiesToSave);
         return headersToSave.stream().map(InvHeader::getId).toList();
@@ -463,7 +506,6 @@ public class PeriodicPricingService {
             YearMonth period,
             List<PeriodicCostTransaction> adjustOutTransactions
     ) {
-        //String level = resolveLevel(config);
 
         for (PeriodicCostTransaction tx : adjustOutTransactions) {
 
@@ -474,7 +516,34 @@ public class PeriodicPricingService {
                 return createBalance(context, tx, period, prev, level);
             });
 
-            balance.setIssueQty(Optional.ofNullable(balance.getIssueQty()).orElse(ZERO).add(tx.getQuantity()));
+            balance.setAdjustOutQty(Optional.ofNullable(balance.getAdjustOutQty()).orElse(ZERO)
+                    .add(Optional.ofNullable(tx.getQuantity()).orElse(ZERO)));
+            balance.setLevel(level);
+        }
+    }
+
+    private void processAdjustIn(
+            RequestContext context,
+            String level,
+            Map<String, PricingPeriodBalance> balanceByKey,
+            Map<String, PricingPeriodBalance> previousBalanceByKey,
+            YearMonth period,
+            List<PeriodicCostTransaction> adjustInTransactions
+    ) {
+
+        for (PeriodicCostTransaction tx : adjustInTransactions) {
+
+            String key = buildCostingKey(level, tx);
+
+            PricingPeriodBalance balance = balanceByKey.computeIfAbsent(key, k -> {
+                PricingPeriodBalance prev = previousBalanceByKey.get(k);
+                return createBalance(context, tx, period, prev, level);
+            });
+
+            balance.setAdjustInQty(Optional.ofNullable(balance.getAdjustInQty()).orElse(ZERO)
+                    .add(Optional.ofNullable(tx.getQuantity()).orElse(ZERO)));
+            balance.setAdjustInAmount(Optional.ofNullable(balance.getAdjustInAmount()).orElse(ZERO)
+                    .add(Optional.ofNullable(tx.getAmount()).orElse(ZERO)));
             balance.setLevel(level);
         }
     }
@@ -498,25 +567,34 @@ public class PeriodicPricingService {
             BigDecimal openingQty = nz(balance.getOpeningQty());
             BigDecimal openingAmount = nz(balance.getOpeningAmount());
             BigDecimal receiptQty = nz(balance.getReceiptQty());
+            BigDecimal adjustInQty = nz(balance.getAdjustInQty());
             BigDecimal receiptAmount = nz(balance.getReceiptAmount());
+            BigDecimal adjustInAmount = nz(balance.getAdjustInAmount());
             BigDecimal issueQty = nz(balance.getIssueQty());
+            BigDecimal adjustOutQty = nz(balance.getAdjustOutQty());
             BigDecimal transferInQty = nz(balance.getTransferInQty());
             BigDecimal transferOutQty = nz(balance.getTransferOutQty());
             BigDecimal issueAmount = issueQty.multiply(avg).setScale(SCALE, RM);
+            BigDecimal adjustOutAmount = adjustOutQty.multiply(avg).setScale(SCALE, RM);
             BigDecimal transferOutAmount = transferOutQty.multiply(avg).setScale(SCALE, RM);
             BigDecimal transferInAmount = transferInAmountByKey.getOrDefault(key, ZERO);
             BigDecimal closingQty = openingQty
                     .add(receiptQty)
                     .add(transferInQty)
+                    .add(adjustInQty)
                     .subtract(issueQty)
+                    .subtract(adjustOutQty)
                     .subtract(transferOutQty);
             BigDecimal closingAmount = openingAmount
                     .add(receiptAmount)
                     .add(transferInAmount)
+                    .add(adjustInAmount)
                     .subtract(issueAmount)
+                    .subtract(adjustOutAmount)
                     .subtract(transferOutAmount).setScale(SCALE, RM);
             balance.setAverageCost(avg);
             balance.setIssueAmount(issueAmount);
+            balance.setAdjustOutAmount(adjustOutAmount);
             balance.setTransferInAmount(transferInAmount);
             balance.setTransferOutAmount(transferOutAmount);
             balance.setClosingQty(closingQty);
@@ -600,6 +678,11 @@ public class PeriodicPricingService {
         balance.setTransferInQty(ZERO);
         balance.setTransferOutQty(ZERO);
 
+        balance.setAdjustInQty(BigDecimal.ZERO);
+        balance.setAdjustOutQty(BigDecimal.ZERO);
+        balance.setAdjustInAmount(BigDecimal.ZERO);
+        balance.setAdjustOutAmount(BigDecimal.ZERO);
+
         balance.setCreateBy(context.getRequester());
         balance.setCompanyId(context.getCompanyId());
         balance.setLevel(level);
@@ -644,6 +727,7 @@ public class PeriodicPricingService {
                 level);
 
         if (balances == null || balances.isEmpty()) {
+            // Lấy từ bảng tồn nếu có (áp dụng cho chạy lần đầu nhưng kỳ trước vẫn có tồn)
             return new HashMap<>();
         }
 
@@ -709,6 +793,35 @@ public class PeriodicPricingService {
         );
     }
 
+    private List<PeriodicCostTransaction> loadAdjustInTransactions(
+            RequestContext context,
+            Instant fromDate,
+            Instant toDate
+    ) {
+        return invTransactionRepo.findAllByTypeAndDateRange(
+                context.getCompanyId(),
+                fromDate,
+                toDate,
+                "ADJ-IN",
+                ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
+        );
+    }
+
+    private List<PeriodicCostTransaction> loadTransactionsByType(
+            RequestContext context,
+            Instant fromDate,
+            Instant toDate,
+            String type
+    ) {
+        return invTransactionRepo.findAllByTypeAndDateRange(
+                context.getCompanyId(),
+                fromDate,
+                toDate,
+                type,
+                ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
+        );
+    }
+
     private void resetBalances(Collection<PricingPeriodBalance> balances) {
 
         for (PricingPeriodBalance b : balances) {
@@ -765,7 +878,7 @@ public class PeriodicPricingService {
 
         List<String> violations = new ArrayList<>();
 
-        if (tx.getItemCode() == null || StringUtils.isBlank(tx.getItemCode())) {
+        if (tx.getItemId() == null) {
             violations.add("Item không được để trống");
         }
 
@@ -773,16 +886,18 @@ public class PeriodicPricingService {
             violations.add("Đơn vị tính không được để trống");
         }
 
-        if (tx.getQuantity() == null) {
-            violations.add("Số lượng không được để trống");
-        } else if (tx.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-            violations.add("Số lượng phải lớn hơn 0");
-        }
+        if (!"ADJ-OUT".equals(tx.getTransType())) {
+            if (tx.getQuantity() == null) {
+                violations.add("Số lượng không được để trống");
+            } else if (tx.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                violations.add("Số lượng phải lớn hơn 0");
+            }
 
-        if (tx.getAmount() == null) {
-            violations.add("Giá trị không được để trống");
-        } else if (tx.getAmount().compareTo(BigDecimal.ZERO) < 0) {
-            violations.add("Giá trị không được âm");
+            if (tx.getAmount() == null) {
+                violations.add("Giá trị không được để trống");
+            } else if (tx.getAmount().compareTo(BigDecimal.ZERO) < 0) {
+                violations.add("Giá trị không được âm");
+            }
         }
 
         if (tx.getTransDate() == null) {
@@ -794,16 +909,16 @@ public class PeriodicPricingService {
         }
 
         if (!"COMPANY".equals(level)) {
-            if (StringUtils.isBlank(tx.getSiteCode())) {
-                violations.add("SiteCode không được để trống");
+            if (tx.getSiteId() == null) {
+                violations.add("SiteId không được để trống");
             }
 
-            if (StringUtils.isBlank(tx.getWarehouseCode())) {
-                violations.add("WarehouseCode không được để trống");
+            if (tx.getWarehouseId() == null) {
+                violations.add("WarehouseId không được để trống");
             }
 
-            if (StringUtils.isBlank(tx.getLotCode())) {
-                violations.add("LotCode không được để trống");
+            if ("GR".equals(tx.getTransType()) && tx.getLotId() == null) {
+                violations.add("LotId không được để trống");
             }
         }
 
@@ -857,7 +972,9 @@ public class PeriodicPricingService {
             }
 
             // bắt buộc đủ cặp
-            if (source == null || target == null) {
+            if (source == null || target == null
+                    || ("SITE".equals(level) && Objects.equals(source.getSiteId(), target.getSiteId()))) {
+                // level site nhưng điều chuuyển cùng site thì không tính
                 continue;
             }
 
@@ -990,8 +1107,13 @@ public class PeriodicPricingService {
         for (Map.Entry<String, PricingPeriodBalance> entry : balances.entrySet()) {
 
             PricingPeriodBalance balance = entry.getValue();
-            BigDecimal availableQty = nz(balance.getOpeningQty()).add(nz(balance.getReceiptQty()));
-            BigDecimal availableAmount = nz(balance.getOpeningAmount()).add(nz(balance.getReceiptAmount()));
+
+            BigDecimal availableQty = nz(balance.getOpeningQty()).add(nz(balance.getReceiptQty())
+                    .add(nz(balance.getAdjustInQty())));
+
+            BigDecimal availableAmount = nz(balance.getOpeningAmount()).add(nz(balance.getReceiptAmount())
+                    .add(nz(balance.getAdjustInAmount())));
+
             BigDecimal avg = availableQty.compareTo(ZERO) == 0
                     ? ZERO
                     : availableAmount.divide(availableQty, SCALE, RM);
@@ -1035,14 +1157,16 @@ public class PeriodicPricingService {
 
             BigDecimal openingQty = nz(balance.getOpeningQty());
             BigDecimal receiptQty = nz(balance.getReceiptQty());
+            BigDecimal adjustInQty = nz(balance.getAdjustInQty());
             BigDecimal openingAmount = nz(balance.getOpeningAmount());
             BigDecimal receiptAmount = nz(balance.getReceiptAmount());
+            BigDecimal adjustInAmount = nz(balance.getAdjustInAmount());
             BigDecimal transferInQty = nz(balance.getTransferInQty());
             // tổng "khối lượng cần định giá" của node
             // Hệ số đường chéo chính: tổng lượng hàng vào node i = opening + receipt + transfer-in
-            matrix[i][i] = openingQty.add(receiptQty).add(transferInQty);
+            matrix[i][i] = openingQty.add(receiptQty).add(transferInQty).add(adjustInQty);
             // Vế phải: tổng giá trị đầu kỳ + nhập trong kỳ (chưa bao gồm transfer vì transfer là nội bộ hệ)
-            rhs[i] = openingAmount.add(receiptAmount);
+            rhs[i] = openingAmount.add(receiptAmount).add(adjustInAmount);
         }
 
         for (TransferEdge edge : transfers) {
@@ -1290,6 +1414,12 @@ public class PeriodicPricingService {
 
             balance.setTransferOutQty(ZERO);
             balance.setTransferOutAmount(ZERO);
+
+            balance.setAdjustInQty(ZERO);
+            balance.setAdjustInAmount(ZERO);
+
+            balance.setAdjustOutQty(ZERO);
+            balance.setAdjustOutAmount(ZERO);
 
             balance.setClosingQty(ZERO);
             balance.setClosingAmount(ZERO);

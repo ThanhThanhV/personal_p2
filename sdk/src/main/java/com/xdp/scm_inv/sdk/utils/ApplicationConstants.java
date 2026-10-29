@@ -1,31 +1,24 @@
 package com.xdp.scm_inv.sdk.utils;
 
-import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import io.swagger.v3.oas.annotations.media.Schema;
-import org.apache.commons.lang3.StringUtils;
-
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MessageContext;
-
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import org.apache.commons.lang3.StringUtils;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
 
 public class ApplicationConstants extends Constants {
 
     public static final String GR_PO_SOURCE_CODE = "grPoSourceCode";
     public static final String GR_PO_SYNC_AUTO = "grPoSyncAuto";
     public static final String GR_PO_MANUAL = "grPoManual";
-    public static final int GR_PO_LOCK_NAMESPACE = 15120;
+    public static final String GR_PO_LOCK_NAMESPACE = "scm-inv:gr-po:";
 
     // Status Business
     public static final int STATUS_ACTIVE = 1;
@@ -82,7 +75,8 @@ public class ApplicationConstants extends Constants {
                         .collect(Collectors.toMap(CommonStatus::getCode, e -> e));
 
         public static String toText(Integer code) {
-            if (code == null) return org.apache.commons.lang3.StringUtils.EMPTY;
+            if (code == null)
+                return StringUtils.EMPTY;
             CommonStatus st = MAP.get(code);
             return st != null ? MessageContext.getMessage(st.getText().msg) : StringUtils.EMPTY;
         }
@@ -166,7 +160,9 @@ public class ApplicationConstants extends Constants {
             throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
         }
 
-        /** Chỉ chuẩn hóa định dạng; không ánh xạ hoặc chấp nhận mã phương pháp cũ. */
+        /**
+         * Chỉ chuẩn hóa định dạng; không ánh xạ hoặc chấp nhận mã phương pháp cũ.
+         */
         public static String canonicalValue(String value) {
             String normalized = normalize(value);
             if (normalized == null || normalized.isEmpty()) {
@@ -206,7 +202,9 @@ public class ApplicationConstants extends Constants {
             return MANUAL_SPECIFIC_COST.value.equals(canonicalValue(value));
         }
 
-        /** Các phương pháp bắt buộc người dùng chỉ định chính xác lô xuất. */
+        /**
+         * Các phương pháp bắt buộc người dùng chỉ định chính xác lô xuất.
+         */
         public static boolean isSpecificLotSelection(String value) {
             String canonical = canonicalValue(value);
             return LOT.value.equals(canonical) || MANUAL_SPECIFIC_COST.value.equals(canonical);
@@ -214,6 +212,34 @@ public class ApplicationConstants extends Constants {
 
         private static String normalize(String value) {
             return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
+        }
+    }
+
+    /**
+     * Mã phương thức HSD dùng chung; entity/DTO lưu String để map trực tiếp với DB/JSON.
+     * MANUAL là nhập ngày HSD trực tiếp, độc lập với cơ chế chọn mã lô thủ công.
+     */
+    public static final class ExpiryCalculationMethod {
+        public static final String MANUFACTURE_DATE = "MANUFACTURE_DATE";
+        public static final String TRANSACTION_DATE = "TRANSACTION_DATE";
+        public static final String MANUAL = "MANUAL";
+
+        private ExpiryCalculationMethod() {
+        }
+
+        /** Chuẩn hóa input; caller vẫn phải kiểm tra mã có được hỗ trợ trước khi lưu/tính ngày. */
+        public static String canonicalValue(String value) {
+            return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
+        }
+
+        /** Kiểm tra mã chuẩn, không tự ánh xạ mã lạ sang một công thức mặc định. */
+        public static boolean isSupported(String value) {
+            return MANUFACTURE_DATE.equals(value) || TRANSACTION_DATE.equals(value) || MANUAL.equals(value);
+        }
+
+        /** Chỉ hai phương thức công thức mới yêu cầu số ngày HSD nguyên dương. */
+        public static boolean isFormula(String value) {
+            return MANUFACTURE_DATE.equals(value) || TRANSACTION_DATE.equals(value);
         }
     }
 
@@ -271,7 +297,9 @@ public class ApplicationConstants extends Constants {
         DIRECT, PO, PROD, RETURN, SUB, ICR
     }
 
-    /** Legacy transfer subtype retained for historical and WMS compatibility. */
+    /**
+     * Legacy transfer subtype retained for historical and WMS compatibility.
+     */
     public enum TRN {
         IN
     }
@@ -437,7 +465,9 @@ public class ApplicationConstants extends Constants {
         );
     }
 
-    /** Loai dong tham chieu giua giao dich kho da ghi so va lenh san xuat. */
+    /**
+     * Loai dong tham chieu giua giao dich kho da ghi so va lenh san xuat.
+     */
     @Getter
     public enum PrdInvRefFlowType {
         MATERIAL_ISSUE("MATERIAL_ISSUE"),
@@ -451,7 +481,9 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    /** Dau vao ledger: dong goc hoac dong dao khi huy chung tu. */
+    /**
+     * Dau vao ledger: dong goc hoac dong dao khi huy chung tu.
+     */
     @Getter
     public enum PrdInvRefEntryType {
         NORMAL("NORMAL"),
@@ -466,6 +498,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum RefType {
+        DOCUMENT_REPOST("DOCUMENT-REPOST"),
         DOCUMENT_CANCEL("DOCUMENT-CANCEL");
 
         private final String value;
@@ -760,7 +793,9 @@ public class ApplicationConstants extends Constants {
             this.value = value;
         }
 
-        /** Physical table name; preserve legacy business values such as "lot". */
+        /**
+         * Physical table name; preserve legacy business values such as "lot".
+         */
         public String getTableName() {
             return this == lot ? lot_master.value : value;
         }
@@ -1250,9 +1285,13 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum KeyMapper {
-        id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"), subject("subject"), content("content"), title("title"),
-        from("from"), cid("cid"), application("application"), refId("refId"), refType("refType"), web("web"), email("email"), status("status"), type("type"),
-        startDate("startDate"), endDate("endDate"), parentCode("parentCode"), data("data"), name("name"), parentId("parentId"), description("description"), keyword("keyword"),
+        id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"),
+        subject("subject"), content("content"), title("title"),
+        from("from"), cid("cid"), application("application"), refId("refId"), refType("refType"), web("web"),
+        email("email"), status("status"), type("type"),
+        startDate("startDate"),
+        endDate("endDate"), parentCode("parentCode"), data("data"), name("name"), parentId("parentId"),
+        description("description"), keyword("keyword"),
         rootId("rootId"), task("task"), log("log"), info("info"), projectCode("projectCode"), message("message"), totalEffort("totalEffort"), percentComplete("percentComplete"),
         startTime("startTime"), endTime("endTime"), effort("effort"), percent("percent"), parent("parent"), week("week");
 
@@ -1265,6 +1304,10 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
+        // Support dữ liệu mua hàng: giữ mã lỗi wire, quản lý tập trung cùng validation của Kho.
+        support_purchase_movement_invalid_request("SUPPORT_PO_001", "support.purchase_movement.invalid_request", "support.purchase_movement.invalid_request"),
+        support_purchase_movement_limit_exceeded("SUPPORT_PO_002", "support.purchase_movement.limit_exceeded", "support.purchase_movement.limit_exceeded"),
+
         gr_po_reference_invalid("15120", "gr_po.reference.invalid", "gr_po.reference.invalid"),
         gr_po_reference_scope("15121", "gr_po.reference.scope", "gr_po.reference.scope"),
         gr_po_reference_reserved("15122", "gr_po.reference.reserved", "gr_po.reference.reserved"),
@@ -1371,6 +1414,7 @@ public class ApplicationConstants extends Constants {
         invalid_data_type("1801", "common.validate.invalid.data_type", "common.validate.invalid.data_type"),
         invalid_code_utf_8("1802", "common.validate.invalid.code.utf_8", "common.validate.invalid.code.utf_8"),
         invalid_code_special("1803", "common.validate.invalid.code.special", "common.validate.invalid.code.special"),
+        invalid_code_format("11460", "common.validate.invalid.code.format", "common.validate.invalid.code.format"),
         invalid_unit_format("1804", "common.validate.invalid.unit.format", "common.validate.invalid.unit.format"),
         invalid_pricing_method_format("1805", "common.validate.invalid.pricing_method.format", "common.validate.invalid.pricing_method.format"),
         // Workflow
@@ -1448,6 +1492,16 @@ public class ApplicationConstants extends Constants {
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
         item_warehouse_validate_not_enough_detail("5002", "item_warehouse.validate.not_enough_detail", "item_warehouse.validate.not_enough_detail"),
 
+        // SO reservation - source scope, configuration and stock
+        so_reservation_site_inactive("8694", "so_reservation.site_inactive", "so_reservation.site_inactive"),
+        so_reservation_scope_invalid("8684", "so_reservation.scope_invalid", "so_reservation.scope_invalid"),
+        so_reservation_line_invalid("8687", "so_reservation.line_invalid", "so_reservation.line_invalid"),
+        so_reservation_duplicate("8688", "so_reservation.duplicate", "so_reservation.duplicate"),
+        so_reservation_stock_missing("8689", "so_reservation.stock_missing", "so_reservation.stock_missing"),
+        so_reservation_stock_insufficient("8690", "so_reservation.stock_insufficient", "so_reservation.stock_insufficient"),
+        so_reservation_balance_invalid("8691", "so_reservation.balance_invalid", "so_reservation.balance_invalid"),
+        so_reservation_unit_invalid("8692", "so_reservation.unit_invalid", "so_reservation.unit_invalid"),
+
         // Item Warehouse Allocation
         item_warehouse_allocation_validate_not_found("5001", "item_warehouse_allocation.validate.not_found", "item_warehouse_allocation.validate.not_found"),
         item_warehouse_allocation_validate_not_enough("5002", "item_warehouse_allocation.validate.not_enough", "item_warehouse_allocation.validate.not_enough"),
@@ -1460,6 +1514,7 @@ public class ApplicationConstants extends Constants {
         item_site_validate_not_enough_cost("5003", "item_site.validate.not_enough.cost", "item_site.validate.not_enough.cost"),
 
         // Item
+        // Item - Ma loi cu
         item_code_exists("4040", "item_code_exists", "item_code_exists"),
         item_code_required("4041", "item_code_required", "item_code_required"),
         item_name_required("4042", "item_name_required", "item_name_required"),
@@ -1467,6 +1522,8 @@ public class ApplicationConstants extends Constants {
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
         item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
         item_not_found_or_inactive("4046", "item_not_found_or_inactive", "item_not_found_or_inactive"),
+
+        // Item - Ma va truong bat buoc
         item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
         item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
         item_validate_required_name("6202", "item.validate.required.name", "item.validate.required.name"),
@@ -1482,6 +1539,8 @@ public class ApplicationConstants extends Constants {
         item_validate_required_account_id("6212", "item.validate.required.account_id", "item.validate.required.account_id"),
         item_validate_required_shelf_life("6213", "item.validate.required.shelf_life", "item.validate.required.shelf_life"),
         item_validate_required_attribute("6214", "item.validate.required.attribute", "item.validate.required.attribute"),
+
+        // Item - Du lieu khong ton tai
         item_validate_not_found("6300", "item.validate.not_found", "item.validate.not_found"),
         item_validate_not_found_detail("6300", "item.validate.not_found_detail", "item.validate.not_found_detail"),
         item_validate_not_found_group("6301", "item.validate.not_found.group", "item.validate.not_found.group"),
@@ -1492,32 +1551,41 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_pricing_method("6306", "item.validate.not_found.pricing_method", "item.validate.not_found.pricing_method"),
         item_validate_not_found_unit("6307", "item.validate.not_found.unit", "item.validate.not_found.unit"),
         item_validate_not_found_attribute("6308", "item.validate.not_found.attribute", "item.validate.not_found.attribute"),
-        item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
-        item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
+        item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
+
+        // Item - Trang thai, loai va ngung su dung
         item_validate_inactive("6403", "item.validate.inactive", "item.validate.inactive"),
-        item_validate_inactive_stock("6404", "item.validate.inactive.stock", "item.validate.inactive.stock"),
-        item_unit_inventory_usage("6405", "item.validate.unit.inventory_usage", "item.validate.unit.inventory_usage"),
-        item_unit_storage_usage("6406", "item.validate.unit.storage_usage", "item.validate.unit.storage_usage"),
-        item_unit_usage_batch_limit("6407", "item.validate.unit.usage_batch_limit", "item.validate.unit.usage_batch_limit"),
-        item_pricing_inventory_usage("6408", "item.validate.pricing_method.inventory_usage", "item.validate.pricing_method.inventory_usage"),
-        item_unit_po_usage("6409", "item.validate.unit.po_usage", "item.validate.unit.po_usage"),
-        item_unit_usage_check_failed("6410", "item.validate.unit.usage_check_failed", "item.validate.unit.usage_check_failed"),
-        item_mutation_blocked("6411", "item.validate.mutation.blocked", "item.validate.mutation.blocked"),
-        item_exchange_base_change_config_required("6412", "item_exchange.validate.base_change.config_required", "item_exchange.validate.base_change.config_required"),
         item_validate_non_inventory_type("6413", "item.validate.non_inventory_type", "item.validate.non_inventory_type"),
-        item_validate_usage_request_invalid("6414", "item.validate.usage.request.invalid", "item.validate.usage.request.invalid"),
-        item_validate_usage_query_failed("6415", "item.validate.usage.query.failed", "item.validate.usage.query.failed"),
+        item_validate_inactive_stock("6404", "item.validate.inactive.stock", "item.validate.inactive.stock"),
         item_validate_inactive_inventory_usage("6416", "item.validate.inactive.inventory_usage", "item.validate.inactive.inventory_usage"),
         item_validate_inactive_po_usage("6417", "item.validate.inactive.po_usage", "item.validate.inactive.po_usage"),
+
+        // Item - Doi ma, don vi va phuong phap tinh gia
+        item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
+        item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
+        item_unit_inventory_usage("6405", "item.validate.unit.inventory_usage", "item.validate.unit.inventory_usage"),
+        item_unit_storage_usage("6406", "item.validate.unit.storage_usage", "item.validate.unit.storage_usage"),
+        item_unit_po_usage("6409", "item.validate.unit.po_usage", "item.validate.unit.po_usage"),
+        item_unit_usage_batch_limit("6407", "item.validate.unit.usage_batch_limit", "item.validate.unit.usage_batch_limit"),
+        item_unit_usage_check_failed("6410", "item.validate.unit.usage_check_failed", "item.validate.unit.usage_check_failed"),
         item_validate_not_change_pricing_method("6402", "item.validate.not_change.pricing_method", "item.validate.not_change.pricing_method"),
+        item_pricing_inventory_usage("6408", "item.validate.pricing_method.inventory_usage", "item.validate.pricing_method.inventory_usage"),
+
+        // Item - Rang buoc cau hinh
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
+        item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
+
+        // Item - Kiem tra su dung va cap nhat
+        item_mutation_blocked("6411", "item.validate.mutation.blocked", "item.validate.mutation.blocked"),
+        item_validate_usage_request_invalid("6414", "item.validate.usage.request.invalid", "item.validate.usage.request.invalid"),
+        item_validate_usage_query_failed("6415", "item.validate.usage.query.failed", "item.validate.usage.query.failed"),
+
+        // Item - Khoa cap nhat
         item_validate_lock_timeout("6503", "item.validate.lock.timeout", "item.validate.lock.timeout"),
         item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
         item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
-        item_validate_serial_supplier_requires_serial("6506", "item.validate.serial_supplier_requires_serial", "item.validate.serial_supplier_requires_serial"),
-        item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Quy doi don vi hang hoa - Du lieu dau vao
         item_exchange_request_required("6507", "item_exchange.validate.request.required", "item_exchange.validate.request.required"),
@@ -1536,15 +1604,18 @@ public class ApplicationConstants extends Constants {
         item_exchange_item_config_missing("6517", "item_exchange.validate.item_config.missing", "item_exchange.validate.item_config.missing"),
         item_exchange_base_unit_missing("6518", "item_exchange.validate.base_unit.missing", "item_exchange.validate.base_unit.missing"),
         item_exchange_path_ambiguous("6519", "item_exchange.validate.path.ambiguous", "item_exchange.validate.path.ambiguous"),
+        item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.title", "item_exchange.validate.base_path.missing"),
         // Quy doi don vi hang hoa - Cap nhat cau hinh
+        item_exchange_base_change_config_required("6412", "item_exchange.validate.base_change.config_required", "item_exchange.validate.base_change.config_required"),
         item_exchange_item_immutable("6520", "item_exchange.validate.item.immutable", "item_exchange.validate.item.immutable"),
+        // Quy doi don vi hang hoa - So luong va ket qua
         item_exchange_whole_quantity_required("6522", "item_exchange.validate.whole_quantity.required", "item_exchange.validate.whole_quantity.required"),
         item_exchange_result_non_terminating("6523", "item_exchange.validate.result.non_terminating", "item_exchange.validate.result.non_terminating"),
         item_exchange_precision_exceeded("6524", "item_exchange.validate.precision.exceeded", "item_exchange.validate.precision.exceeded"),
+        item_exchange_serial_decimal_invalid("6527", "item_exchange.validate.serial_decimal.invalid", "item_exchange.validate.serial_decimal.invalid"),
+        // Quy doi don vi hang hoa - Phan trang lich su
         item_exchange_paging_invalid("6525", "item_exchange.validate.paging.invalid", "item_exchange.validate.paging.invalid"),
         item_exchange_sort_invalid("6526", "item_exchange.validate.sort.invalid", "item_exchange.validate.sort.invalid"),
-        item_exchange_serial_decimal_invalid("6527", "item_exchange.validate.serial_decimal.invalid", "item_exchange.validate.serial_decimal.invalid"),
-        item_exchange_base_path_missing("6528", "item_exchange.validate.base_path.title", "item_exchange.validate.base_path.missing"),
 
         // Item Material
         item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),
@@ -1574,6 +1645,31 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_source_mismatch("7307", "lot_master.validate.source_mismatch", "lot_master.validate.source_mismatch"),
         lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
         lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
+        // Hạn sử dụng lô: cấu hình, snapshot nhập kho và ngày thực tế.
+        lot_master_expiry_policy_invalid("7600", "lot_master.validate.expiry.policy.invalid",
+                "lot_master.validate.expiry.policy.invalid"),
+        lot_master_expiry_policy_stale("7601", "lot_master.validate.expiry.policy.stale",
+                "lot_master.validate.expiry.policy.stale"),
+        lot_master_expiry_required("7602", "lot_master.validate.expiry.required",
+                "lot_master.validate.expiry.required"),
+        lot_master_expiry_manufacture_required("7603", "lot_master.validate.expiry.manufacture.required",
+                "lot_master.validate.expiry.manufacture.required"),
+        lot_master_expiry_dates_invalid("7604", "lot_master.validate.expiry.dates.invalid",
+                "lot_master.validate.expiry.dates.invalid"),
+        lot_master_expiry_expired("7605", "lot_master.validate.expiry.expired", "lot_master.validate.expiry.expired"),
+        lot_master_expiry_dates_mismatch("7606", "lot_master.validate.expiry.dates.mismatch",
+                "lot_master.validate.expiry.dates.mismatch"),
+        lot_master_expiry_snapshot_missing("7607", "lot_master.validate.expiry.snapshot.missing",
+                "lot_master.validate.expiry.snapshot.missing"),
+        lot_master_expiry_snapshot_invalid("7608", "lot_master.validate.expiry.snapshot.invalid",
+                "lot_master.validate.expiry.snapshot.invalid"),
+        lot_master_expiry_migration_busy("7609", "lot_master.validate.expiry.migration.busy",
+                "lot_master.validate.expiry.migration.busy"),
+        lot_master_expiry_migration_write_changed("7610", "lot_master.validate.expiry.migration.write.changed",
+                "lot_master.validate.expiry.migration.write.changed"),
+        lot_master_expiry_migration_schema_changed("7611", "lot_master.validate.expiry.migration.schema.changed",
+                "lot_master.validate.expiry.migration.schema.changed"),
+
         // Vong doi lo
         lot_master_protected_date_immutable("14510", "lot_master.validate.protected_date.immutable", "lot_master.validate.protected_date.immutable"),
         lot_master_expired_not_allowed("14511", "lot_master.validate.expired.not_allowed", "lot_master.validate.expired.not_allowed"),
@@ -1655,6 +1751,23 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_update_invalid("8604", "inv_header.validate.update.invalid", "inv_header.validate.update.invalid"),
         inv_header_validate_update_failed("8605", "inv_header.validate.update.failed", "inv_header.validate.update.failed"),
         inv_header_validate_transaction_required("8606", "inv_header.validate.transaction.required", "inv_header.validate.transaction.required"),
+        gi_so_source_unavailable("8670", "gi_so.source.unavailable", "gi_so.source.unavailable"),
+        gi_so_do_invalid("8671", "gi_so.do.invalid", "gi_so.do.invalid"),
+        gi_so_do_mismatch("8672", "gi_so.do.mismatch", "gi_so.do.mismatch"),
+        gi_so_do_exceeded("8673", "gi_so.do.exceeded", "gi_so.do.exceeded"),
+        gi_so_so_invalid("8674", "gi_so.so.invalid", "gi_so.so.invalid"),
+        gi_so_hold_invalid("8675", "gi_so.hold.invalid", "gi_so.hold.invalid"),
+        gi_so_hold_missing("8696", "gi_so.hold.missing", "gi_so.hold.missing"),
+        gi_so_policy_mismatch("8676", "gi_so.policy.mismatch", "gi_so.policy.mismatch"),
+        gi_so_stock_missing("8677", "gi_so.stock.missing", "gi_so.stock.missing"),
+        gi_so_stock_insufficient("8678", "gi_so.stock.insufficient", "gi_so.stock.insufficient"),
+        gi_so_hold_duplicate("8679", "gi_so.hold.duplicate", "gi_so.hold.duplicate"),
+        gi_so_sync_blocked("8680", "gi_so.sync.blocked", "gi_so.sync.blocked"),
+        gi_so_usage_rejected("8681", "gi_so.usage.rejected", "gi_so.usage.rejected"),
+        gi_so_location_not_supported("8682", "gi_so.location.not_supported", "gi_so.location.not_supported"),
+        gi_so_storage_configuration_invalid("8683", "gi_so.storage.configuration.invalid", "gi_so.storage.configuration.invalid"),
+        gi_so_warehouse_site_invalid("8693", "gi_so.warehouse.site_invalid", "gi_so.warehouse.site_invalid"),
+        gi_so_site_inactive("8695", "gi_so.site_inactive", "gi_so.site_inactive"),
         inv_header_validate_persistence_failed("8607", "inv_header.validate.persistence.failed", "inv_header.validate.persistence.failed"),
         inv_header_validate_datasource_unavailable("8608", "inv_header.validate.datasource.unavailable", "inv_header.validate.datasource.unavailable"),
         inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
@@ -2201,7 +2314,9 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    /** RefId cau hinh MD GenCode danh rieng cho ma serial he thong. */
+    /**
+     * RefId cau hinh MD GenCode danh rieng cho ma serial he thong.
+     */
     @Getter
     public enum SerialGenCodeType {
         SERIAL("SERIAL");

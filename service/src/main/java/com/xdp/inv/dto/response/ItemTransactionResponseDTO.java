@@ -19,6 +19,13 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "ID dòng giao dịch")
     Long id;
 
+    @Schema(description = "Ngày sản xuất ghi nhận trên dòng nhập; không suy ra từ Item hiện tại", type = "string", format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
+    Instant manufacturedAt;
+
+    @Schema(description = "Mốc hết hạn loại trừ của dòng nhập. HSD 31/10/2026 dùng hết ngày, lưu 01/11/2026 00:00 "
+            + "theo Asia/Ho_Chi_Minh.", type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
+    Instant expiredAt;
+
     @Schema(description = "ID dòng tham chiếu chứng từ (PO/SO Line ID)")
     Long refId;
 
@@ -108,6 +115,8 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Loại vị trí kho (ZONE, RACK, ROW, BIN...)")
     String locationType;
 
+    String locationPath;
+
     @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
     Long lotId;
 
@@ -140,6 +149,9 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
 
+    @Schema(description = "Số lượng giao dịch PO")
+    BigDecimal poQuantity;
+
     @Builder.Default
     @Schema(description = "Số lượng đã được lập kế hoạch trong các tác vụ cất hàng còn hiệu lực")
     BigDecimal plannedPutAwayQuantity = BigDecimal.ZERO;
@@ -154,6 +166,9 @@ public class ItemTransactionResponseDTO {
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
+
+    @Schema(description = "Ten Đơn vị tính giao dịch")
+    String unitName;
 
     @Schema(description = "ID quy cách đóng gói")
     Long itemPackagingId;
@@ -214,6 +229,7 @@ public class ItemTransactionResponseDTO {
             return null;
         }
         return ItemTransactionResponseDTO.builder()
+                .manufacturedAt(source.getManufacturedAt()).expiredAt(source.getExpiredAt())
                 .id(source.getId())
                 .refId(source.getRefId())
                 .refCode(source.getRefCode())
@@ -238,6 +254,7 @@ public class ItemTransactionResponseDTO {
                 .locationId(source.getLocationId())
                 .locationCode(source.getLocationCode())
                 .locationType(source.getLocationType())
+                .locationPath(source.getLocationPath())
                 .lotId(source.getLotId())
                 .lotCode(source.getLotCode())
                 .useManualLot(Boolean.TRUE.equals(source.getUseManualLot()))

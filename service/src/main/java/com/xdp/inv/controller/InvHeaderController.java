@@ -45,6 +45,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -595,6 +596,18 @@ public class InvHeaderController {
             return ResponseUtils.handlerSuccess(getExportHandlerFactory().exportData(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/action/attachment")
+    @ActionMapping(action = Permission.UPDATE)
+    protected ResponseEntity<?> actionAttachmentGR(@RequestHeader Long cid
+            , @RequestHeader String uid
+            , @RequestBody Map<String, Object> data) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.actionAttachment(cid, uid, data));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
         }
     }
 

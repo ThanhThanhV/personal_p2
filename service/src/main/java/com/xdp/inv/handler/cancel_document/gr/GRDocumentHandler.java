@@ -177,6 +177,15 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         // Chỉ tác động workflow/vị trí sau khi toàn bộ nghiệp vụ hủy GR đã validate thành công.
         prepareWarehouseLogisticsCancellation(context, headers, resp);
 
+        log.info("---> GRDocumentHandler.approved() ---> Calculated | companyId={} lots={} " +
+                        "itemWarehouses={} itemSites={} lotHistories={} itemWarehouseHistories={} itemSiteHistories={}",
+                context.getCompanyId(), result.getLotMasters().size(), result.getItemWarehouses().size(),
+                result.getItemSites().size(), result.getLotHistories().size(),
+                result.getItemWarehouseHistories().size(), result.getItemSiteHistories().size());
+
+        // Chỉ tác động workflow/vị trí sau khi toàn bộ nghiệp vụ hủy GR đã validate thành công.
+        prepareWarehouseLogisticsCancellation(context, headers, resp);
+
         // Xu ly luu
         saveBatchAll(context, resp.getHeaderIds(), headers, result);
 

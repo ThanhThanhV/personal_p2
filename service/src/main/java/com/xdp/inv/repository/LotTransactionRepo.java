@@ -5,9 +5,11 @@ import com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -25,6 +27,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     List<LotTransaction> findAllByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
 
     Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
+
+    List<LotTransaction> findByCompanyIdAndInvHeaderIdIn(Long companyId, Set<Long> invHeaderId);
 
     List<LotTransaction> findAllByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
@@ -376,10 +380,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                   AND h.transDate BETWEEN :fromDate AND :toDate
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
-            """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
-                                                        @Param("fromDate") Instant fromDate,
-                                                        @Param("toDate") Instant toDate,
-                                                        @Param("pricingMethod") String pricingMethod);
+            """)
+    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
+                                         @Param("fromDate") Instant fromDate,
+                                         @Param("toDate") Instant toDate,
+                                         @Param("pricingMethod") String pricingMethod);
 
     @Query("""
             SELECT COALESCE(SUM(lt.quantity), 0)
@@ -397,7 +402,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
-    @Query("""
+    // Cùng quy tắc tổng hợp cho caller cũ và workflow đọc trực tiếp từ cursor.
+    String PENDING_QUANTITIES_BY_LOT = """
             SELECT lt.lotId, COALESCE(SUM(lt.quantity), 0)
             FROM LotTransaction lt
             JOIN InvHeader h ON h.id = lt.invHeaderId
@@ -407,14 +413,30 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
               AND h.id <> :excludeHeaderId
               AND (lt.refType = 'source' OR lt.refType IS NULL OR lt.refType = '')
             GROUP BY lt.lotId
-            """)
+            """;
+
+    @Query(PENDING_QUANTITIES_BY_LOT)
     List<Object[]> sumPendingQuantities(
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds,
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
-    /** Chi tiết đúng các lượng được cộng khi kiểm tồn, chỉ tải khi validation thất bại. */
+    /**
+     * Caller phải có transaction và đóng stream; fetch theo lô 500 kết quả.
+     */
+    @Query(PENDING_QUANTITIES_BY_LOT)
+    @QueryHints(
+            @QueryHint(name = "org.hibernate.fetchSize", value = "500"))
+    Stream<Object[]> streamSumPendingQuantities(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("excludeHeaderId") Long excludeHeaderId
+    );
+
+    /**
+     * Chi tiết đúng các lượng được cộng khi kiểm tồn, chỉ tải khi validation thất bại.
+     */
     @Query(value = """
             SELECT lt.lot_id, h.code, h.transaction, CAST(h.status AS TEXT),
                    SUM(lt.quantity), lt.unit
@@ -638,7 +660,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                          THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS outbound_amt
             FROM scm_inv_service.lot_transaction lt
             WHERE lt.company_id = :companyId
-              AND lt.status = 1
+              AND lt.status <> 0
               AND lt.inv_header_id IN (:headerIds)
             GROUP BY lt.item_id, lt.site_id
             """, nativeQuery = true)
@@ -663,7 +685,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     AND ih.company_id = :companyId AND ih.status = 1
                     AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
                     AND ih.transaction IN (:transferTypes)
-                WHERE lt.company_id = :companyId AND lt.status = 1
+                WHERE lt.company_id = :companyId AND lt.status <> 0
                   AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
                   AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
                 GROUP BY lt.inv_header_id
@@ -691,7 +713,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             FROM scm_inv_service.lot_transaction lt
             JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
                 AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
-            WHERE lt.company_id = :companyId AND lt.status = 1
+            WHERE lt.company_id = :companyId AND lt.status <> 0
               AND lt.inv_header_id IN (SELECT inv_header_id FROM diff_site_headers)
             GROUP BY lt.item_id, lt.site_id
             """, nativeQuery = true)
@@ -707,6 +729,55 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("transferTypes") List<String> transferTypes
     );
 
+    @Query(value = """
+            SELECT
+                lt.item_id,
+                lt.site_id,
+                lt.warehouse_id,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_outbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_outbound_amt
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+                AND ih.transaction IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE lt.company_id = :companyId AND lt.status <> 0
+              AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
+              AND (:warehouseIdsEmpty = true OR lt.warehouse_id IN (:warehouseIds))
+            GROUP BY lt.item_id, lt.site_id, lt.warehouse_id
+            """, nativeQuery = true)
+    List<Object[]> findTransferWarehouseGapAndPeriod(
+            @Param("companyId") Long companyId,
+            @Param("gapStart") Instant gapStart,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+
     /**
      * Tìm các inv_header_id của phiếu TRANSFER khác site trong khoảng thời gian.
      * Khác site = phiếu có COUNT(DISTINCT site_id) > 1 trong lot_transaction.
@@ -720,7 +791,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 AND ih.company_id = :companyId AND ih.status = 1
                 AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
                 AND ih.transaction IN (:transferTypes)
-            WHERE lt.company_id = :companyId AND lt.status = 1
+            WHERE lt.company_id = :companyId AND lt.status <> 0
               AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
               AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
             GROUP BY lt.inv_header_id

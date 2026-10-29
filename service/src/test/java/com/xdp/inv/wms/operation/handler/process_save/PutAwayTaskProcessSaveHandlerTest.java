@@ -17,6 +17,7 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayTaskService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -36,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,12 +71,15 @@ class PutAwayTaskProcessSaveHandlerTest {
     @Mock
     private SiteRepo siteRepo;
 
+    @Mock
+    private WmsPutAwayTaskService putAwayTaskService;
+
     private PutAwayTaskProcessSaveHandler handler;
     private RequestContext context;
 
     @BeforeEach
     void setUp() {
-        handler = new PutAwayTaskProcessSaveHandler();
+        handler = new PutAwayTaskProcessSaveHandler(putAwayTaskService);
         ReflectionTestUtils.setField(handler, "invHeaderRepo", invHeaderRepo);
         ReflectionTestUtils.setField(handler, "invTransactionRepo", invTransactionRepo);
         ReflectionTestUtils.setField(handler, "taskLineRepo", taskLineRepo);
@@ -283,10 +289,23 @@ class PutAwayTaskProcessSaveHandlerTest {
 
         handler.postProcess(context, task, List.of(completedLine));
 
+        verify(putAwayTaskService).validateRemainingStock(context, List.of(completedLine));
         verify(itemLocationCalculationProcessor)
                 .processTaskLocationStock(context, task, List.of(completedLine));
         verify(lotLocationBindingService)
                 .recordPutAwayBindings(context, List.of(completedLine));
+    }
+
+    @Test
+    void cannotWritePhysicalStockWhenRemainingLotStockIsInsufficient() {
+        WmsTask task = putAwayTask();
+        List<WmsTaskLine> deltas = List.of(taskLine(11L, 101L, 1L));
+        doThrow(new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity))
+                .when(putAwayTaskService).validateRemainingStock(context, deltas);
+
+        assertThrows(BusinessException.class, () -> handler.postProcess(context, task, deltas));
+
+        verifyNoInteractions(itemLocationCalculationProcessor, lotLocationBindingService);
     }
 
     private WmsTaskLine taskLine(Long id, Long refId, Long itemId) {

@@ -1,18 +1,35 @@
 package com.xdp.inv.repository;
 
-import java.time.OffsetDateTime;
+import java.time.Instant;
 
-/** Projection native query; giữ Instant để PostgreSQL so sánh timestamptz chính xác. */
+/**
+ * Projection danh mục lô: mốc hiệu lực, NSX và HSD dùng Instant,
+ * đồng nhất với entity và response khi đọc PostgreSQL timestamptz.
+ */
 public interface EligibleLotCatalogProjection {
     Long getCatalogId();
+
     String getCode();
+
     String getName();
-    OffsetDateTime getValidFrom();
-    OffsetDateTime getValidTo();
+
+    Instant getValidFrom();
+
+    Instant getValidTo();
+
     String getUsageStatus();
+
     Long getLotId();
+
     String getBindingLevel();
+
     Long getWarehouseBindingId();
+
     Long getLocationBindingId();
+
     Long getMatchedLocationId();
+
+    Instant getManufacturedAt();
+
+    Instant getExpiredAt();
 }

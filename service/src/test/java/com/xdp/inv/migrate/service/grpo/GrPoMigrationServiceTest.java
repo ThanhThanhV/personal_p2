@@ -12,6 +12,12 @@ import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.inv.service.ReceiptExpiryPolicy;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
+import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,15 +38,70 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 
 class GrPoMigrationServiceTest {
+
+    @Test
+    void newReceiptMigrationCapturesServerPolicyAndNeverUsesShelfLifeOrSourceSnapshot() {
+        Instant date = Instant.parse("2026-10-10T05:00:00Z");
+        RequestContext context = mock(RequestContext.class);
+        when(context.getRequestTime()).thenReturn(date);
+        ItemDTO item = ItemDTO.builder().id(10L).expiryManaged(true).expiryPolicyVersion(7L)
+                .expiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE).expiryDays(60).shelfLife(3).build();
+        InvTransactionDTO line = GrPoMigrationService.prepareReceiptExpiry(context, date,
+                Map.of("data", Map.of("expiryPolicy", Map.of("kind", "LEGACY_PRESERVED"))), item);
+        assertEquals(ExpiryDates.calculate(date, 60), line.getExpiredAt());
+        assertEquals(7L, ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion"));
+        assertEquals(ReceiptExpiryPolicy.ITEM_POLICY, ReceiptExpiryPolicy.snapshot(line).get("kind"));
+        assertDoesNotThrow(() -> ReceiptExpiryPolicy.validateStored(line, date));
+        verifyNoInteractions(jdbcTemplate, referenceSupport);
+    }
+
+    @Test
+    void adjustmentRefreshesDraftSnapshotAndKeepsOtherStoredDataBeforeAnyWrite() {
+        Instant date = Instant.parse("2026-10-10T05:00:00Z");
+        RequestContext context = mock(RequestContext.class);
+        when(context.getRequestTime()).thenReturn(date);
+        ItemDTO item = ItemDTO.builder().id(10L).expiryManaged(true).expiryPolicyVersion(1L)
+                .expiryCalculationMethod(ExpiryCalculationMethod.TRANSACTION_DATE).expiryDays(30).build();
+        InvTransactionDTO stored = GrPoMigrationService.prepareReceiptExpiry(context, date, Map.of(), item);
+        stored.getData().put("serialPolicy", Map.of("required", true));
+        item.setExpiryDays(60);
+        item.setExpiryPolicyVersion(2L);
+        InvTransactionDTO draft = GrPoMigrationService.prepareReceiptExpiry(context, date, Map.of(), item, stored, false);
+        assertEquals(ExpiryDates.calculate(date, 60), draft.getExpiredAt());
+        assertEquals(false, ReceiptExpiryPolicy.snapshot(draft).get("frozen"));
+        assertEquals(Map.of("required", true), draft.getData().get("serialPolicy"));
+        assertEquals(1L, ReceiptExpiryPolicy.snapshot(stored).get("expiryPolicyVersion"));
+        assertEquals(ExpiryDates.calculate(date, 30), stored.getExpiredAt());
+        verifyNoInteractions(jdbcTemplate, referenceSupport);
+    }
+
+    @Test
+    void migrationRejectsInvalidCurrentConfigMissingBaseDateAndExpiredReceipts() {
+        Instant date = Instant.parse("2026-10-10T05:00:00Z");
+        RequestContext context = mock(RequestContext.class);
+        when(context.getRequestTime()).thenReturn(date);
+        ItemDTO item = ItemDTO.builder().id(10L).expiryManaged(null).expiryPolicyVersion(null).build();
+        assertThrows(BusinessException.class,
+                () -> GrPoMigrationService.prepareReceiptExpiry(context, date, Map.of(), item));
+        item.setExpiryManaged(false);
+        item.setExpiryPolicyVersion(1L);
+        assertThrows(BusinessException.class,
+                () -> GrPoMigrationService.prepareReceiptExpiry(context, null, Map.of(), item));
+        assertThrows(BusinessException.class, () -> GrPoMigrationService.prepareReceiptExpiry(context, date,
+                Map.of("expired_at", Date.from(date.minusSeconds(1))), item));
+        verifyNoInteractions(jdbcTemplate, referenceSupport);
+    }
 
     private GrPoMigrationService service;
     private NamedParameterJdbcTemplate jdbcTemplate;

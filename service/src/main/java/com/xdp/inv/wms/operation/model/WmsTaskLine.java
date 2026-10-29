@@ -1,38 +1,45 @@
 package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.model.ItemLocation;
+import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.annotation.IdSnowflake;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-
-import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.model.ItemLocation;
-import com.xdp.inv.model.ItemWarehouseAllocation;
-import com.xdp.inv.wms.request.model.WmsRequestLine;
-import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
-
 import java.time.Instant;
 
 /**
- * Bảng chi tiết tác vụ vận hành kho.
+ * Kế hoạch thực hiện một phần công việc, lưu tại {@code wms_task_line}.
  *
- * <p>Mỗi dòng chỉ rõ hàng/lô, vị trí nguồn-đích, số lượng kế hoạch và số lượng
- * đã thực hiện; refId liên kết về giao dịch GR/GI làm nguồn của task.</p>
+ * <p>Một {@link WmsTask} có nhiều dòng; một dòng có thể execute nhiều lần.
+ * {@code quantity} là kế hoạch, {@code executedQuantity} là tổng đã thực hiện;
+ * từng delta Picking/TRANSFER được lưu tại execution riêng để chống ghi lặp.</p>
+ *
+ * <p>refType quyết định refId: REQ-GI trỏ đến WmsRequestLine; GR/GI trỏ đến
+ * InvTransaction; TRANSFER trỏ đến LotTransaction vế nguồn. Không dùng refLineId
+ * thay refId: refLineId mang tham chiếu nghiệp vụ trước đó của dòng nguồn.</p>
+ *
+ * <p>Với Picking, service phải chốt lô, vị trí nguồn và stockSource khi lưu/gửi
+ * duyệt/duyệt. inventoryStockId/inventoryLocationId là bucket tồn chính thức
+ * đang giữ, fromLocationId/toLocationId là điểm lấy/staging vật lý. Hai nhóm
+ * này có thể khác nhau sau Put-away; không gán thay cho nhau.</p>
  */
 @Entity
 @Getter
@@ -55,46 +62,63 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     @IdSnowflake
     Long id;
 
+    /** ID WmsTask trong cùng companyId. */
     @Column(nullable = false)
     Long taskId;
 
     Long itemId;
 
+    /** Chiều site/kho nguồn; với PUT_AWAY là site/kho của GR. */
     Long siteId;
 
     Long warehouseId;
 
+    /** Site/kho đích của TRANSFER; Picking staging vẫn thuộc kho nguồn. */
     Long toSiteId;
 
     Long toWarehouseId;
 
+    /** LotMaster của lô kế hoạch; Picking phải có lô dù item có quản lý lô hay không. */
     Long lotId;
 
-    /** Mã quét lô vật lý tại vị trí, tách khỏi LotMaster tồn chính thức. */
+    /**
+     * ITEM_LOCATION là tồn vị trí, OFFICIAL_STOCK là tồn lô chính thức chưa cất.
+     * Lưu String theo {@link PickingStockSource}; null legacy là ITEM_LOCATION.
+     * Marker được sao chép sang execution, không suy đoán lại lúc dispatch/hoàn.
+     */
+    @Column(length = 30)
+    String stockSource;
+
+    /** Mã quét lô tại vị trí; không thay thế lotId của tồn chính thức. */
     @Column(length = 120)
     String locationLotCode;
 
+    /** Lô đích của cặp TRANSFER, có thể khác lotId lô nguồn. */
     Long toLotId;
 
+    /** Điểm lấy vật lý của Picking/TRANSFER; PUT_AWAY chỉ mang tham chiếu GR. */
     Long fromLocationId;
 
+    /** Vị trí cất hàng/đích TRANSFER; Picking chỉ dùng khi MOVE_TO_STAGING. */
     Long toLocationId;
 
-    /** Header REQ-GI nguồn của dòng Picking; tồn tại trước khi tạo GI. */
+    /** Header REQ-GI nguồn; không phải ID GI sẽ được tạo sau Picking. */
     Long requestHeaderId;
 
-    /** Allocation REQ-GI xác định phần tồn chính thức mà dòng Picking sử dụng. */
+    /** Allocation REQ-GI cha xác định phần tồn chính thức dòng này sử dụng. */
     Long requestAllocationId;
 
-    /** ID ItemWarehouse phải bị trừ khi GI ghi sổ; không phải vị trí lấy vật lý. */
+    /** ID ItemWarehouse của bucket được giữ và sẽ bị trừ khi GI ghi sổ. */
     Long inventoryStockId;
 
-    /** Vị trí bucket tồn chính thức; có thể khác fromLocationId sau Put-away. */
+    /** Vị trí bucket chính thức, có thể khác fromLocationId vật lý sau Put-away. */
     Long inventoryLocationId;
 
+    /** Lượng được lập kế hoạch trên dòng, không phải delta của lần execute. */
     @Column(nullable = false)
     BigDecimal quantity;
 
+    /** Tổng đã execute; với Picking đây là lượng đã lấy, chưa chắc đã xuất GI. */
     @Column(nullable = false)
     @Builder.Default
     BigDecimal executedQuantity = BigDecimal.ZERO;
@@ -102,18 +126,23 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20)
     String unit;
 
+    /** Loại dòng nguồn, đi cùng refId và refHeaderCode. */
     @Column(length = 20)
     String refType;
 
+    /** Mã đầu phiếu nguồn; task code có thể được sinh khác mã này. */
     @Column(name = "ref_header_code", length = 50)
     String refHeaderCode;
 
+    /** Tham chiếu trước đó của dòng nguồn, được sao chép để truy vết. */
     Long refLineId;
 
+    /** ID dòng nguồn thực sự, diễn giải theo refType, không phải ID execution. */
     Long refId;
 
+    /** Tiến độ dòng theo WmsTaskState; không phải status workflow của đầu phiếu. */
     @Column(nullable = false, length = 20)
-    String state; // NEW, COMPLETED, CANCELLED
+    String state;
 
     @Column(columnDefinition = "TEXT")
     String description;
@@ -133,6 +162,9 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .warehouseId(dto.getWarehouseId())
                 .itemId(item != null ? item.getId() : null)
                 .lotId(lot != null ? lot.getId() : null)
+                .stockSource(dto.getStockSource() != null
+                        ? PickingStockSource.normalize(dto.getStockSource())
+                        : null)
                 .fromLocationId(fromLoc != null ? fromLoc.getId() : dto.getFromLocationId())
                 .toLocationId(toLoc != null ? toLoc.getId() : dto.getToLocationId())
                 .requestHeaderId(dto.getRequestHeaderId())
@@ -159,8 +191,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     }
 
     /**
-     * Chuẩn hóa loại tham chiếu theo nghiệp vụ của task.
-     * PUT_AWAY luôn tham chiếu giao dịch GR; FE không cần truyền refType.
+     * Chuẩn hóa tham chiếu PUT_AWAY về GR, không yêu cầu UI tự suy ra refType.
      */
     public void normalizeReferenceType(String taskType) {
         if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
@@ -203,9 +234,8 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     }
 
     /**
-     * Create a picking plan from the current physical stock location.
-     * One GI transaction can be split into several lines when its stock is stored
-     * in more than one location or lot.
+     * Lập Picking từ GI theo vị trí thực tế. Một dòng GI có thể tách thành nhiều
+     * task line nếu hàng nằm ở nhiều vị trí/lô; method chỉ tạo kế hoạch.
      */
     public static WmsTaskLine pickingPlan(
             RequestContext context,
@@ -230,8 +260,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     }
 
     /**
-     * Lập kế hoạch lấy từ REQ-GI trước khi có GI.
-     * Allocation giữ bucket tồn chính thức, còn physicalStock chỉ ra vị trí lấy thực tế.
+     * Lập Picking từ REQ-GI trước GI: allocation giữ bucket chính thức,
+     * physicalStock mô tả lô/vị trí lấy. Caller chốt stockSource từ nguồn đã chọn;
+     * với OFFICIAL_STOCK, physicalStock chỉ là snapshot để lập kế hoạch, không
+     * có nghĩa đã có row ItemLocation trong DB.
      */
     public static WmsTaskLine requestPickingPlan(
             RequestContext context,
@@ -278,7 +310,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .build();
     }
 
-    /** Tạo dòng TRANSFER từ đúng một cặp LotTransaction SOURCE/TARGET. */
+    /** Lập TRANSFER từ đúng cặp LotTransaction nguồn/đích, refId trỏ về nguồn. */
     public static WmsTaskLine transferPlan(
             RequestContext context,
             Long taskId,
@@ -323,7 +355,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .build();
     }
 
-    /** Tạo bản sao chỉ mang delta thực hiện để chuyển cho handler hậu xử lý. */
+    /** Bản sao tạm mang executedQuantity là delta lần này, không lưu ghi đè tổng cũ. */
     public static WmsTaskLine executedDelta(WmsTaskLine source, BigDecimal executedDelta) {
         return WmsTaskLine.builder()
                 .id(source.getId())
@@ -335,6 +367,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .toSiteId(source.getToSiteId())
                 .toWarehouseId(source.getToWarehouseId())
                 .lotId(source.getLotId())
+                .stockSource(source.getStockSource())
                 .toLotId(source.getToLotId())
                 .fromLocationId(source.getFromLocationId())
                 .toLocationId(source.getToLocationId())
@@ -355,7 +388,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .build();
     }
 
-    /** Tạo dòng movement theo lot/vị trí thực tế của một lần picking. */
+    /** Dòng tạm cho movement theo lô/vị trí thực lấy; không là kế hoạch mới. */
     public static WmsTaskLine pickingMovement(
             WmsTaskLine source,
             Long lotId,
@@ -371,6 +404,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .siteId(source.getSiteId())
                 .warehouseId(source.getWarehouseId())
                 .lotId(lotId)
+                .stockSource(source.getStockSource())
                 .fromLocationId(sourceLocationId)
                 .toLocationId(targetLocationId)
                 .requestHeaderId(source.getRequestHeaderId())
@@ -389,7 +423,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     }
 
     /**
-     * Điều chỉnh số lượng kế hoạch lấy hàng, nhưng không được thấp hơn phần đã quét.
+     * Cập nhật kế hoạch và tiến độ; caller phải kiểm tra không dưới lượng đã lấy.
      */
     public void adjustPlannedQuantity(
             RequestContext context,
@@ -411,7 +445,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         return value == null ? BigDecimal.ZERO : value;
     }
 
-    /** Tạo dòng movement từ execution ledger để dispatch hoặc put-back. */
+    /** Dùng snapshot execution để dispatch/hoàn hàng; không chọn lại lô hay nguồn. */
     public static WmsTaskLine pickingMovement(
             WmsPickingExecution execution,
             Long sourceLocationId,
@@ -425,6 +459,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .siteId(execution.getSiteId())
                 .warehouseId(execution.getWarehouseId())
                 .lotId(execution.getLotId())
+                .stockSource(execution.getStockSource())
                 .fromLocationId(sourceLocationId)
                 .toLocationId(targetLocationId)
                 .requestHeaderId(execution.getRequestHeaderId())
@@ -444,6 +479,9 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String updater = context.getRequester() != null ? context.getRequester() : "system";
 
+        if (dto.getStockSource() != null) {
+            this.stockSource = PickingStockSource.normalize(dto.getStockSource());
+        }
         if (dto.getSiteId() != null) this.siteId = dto.getSiteId();
         if (dto.getWarehouseId() != null) this.warehouseId = dto.getWarehouseId();
         if (dto.getToSiteId() != null) this.toSiteId = dto.getToSiteId();
@@ -469,7 +507,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     }
 
     /**
-     * Trả cặp ID/code master data; dữ liệu master đã được service nạp theo batch.
+     * Trả cặp ID/code từ master data đã nạp batch; entity không tự query danh mục.
      */
     public WmsTaskLineDTO toDTO(
             ItemDTO item,
@@ -497,6 +535,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .itemCode(item != null ? item.getCode() : null)
                 .itemName(item != null ? item.getName() : null)
                 .lotId(this.getLotId())
+                .stockSource(this.getStockSource())
                 .lotCode(lot != null ? lot.getCode() : null)
                 .locationLotCode(this.getLocationLotCode())
                 .toLotId(this.getToLotId())
@@ -523,7 +562,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .build();
     }
 
-    /** Tương thích các client/test cũ không cần chiều đích site/kho/lô. */
+    /** Tương thích caller cũ không cần chiều đích site/kho/lô. */
     public WmsTaskLineDTO toDTO(
             ItemDTO item,
             SiteDTO site,

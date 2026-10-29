@@ -38,7 +38,7 @@ class BaseSyncHandlerPersistenceTest {
         if (outcome.equals("details")) {
             doThrow(original).when(fixture.transactions).processSaveAll(any(), any(), any());
         } else if (outcome.equals("total")) {
-            doThrow(original).when(fixture.headers).updateTotalAmount(137L, 1L);
+            doThrow(original).when(fixture.headerSql).calculateTotals(any(), any(), any());
         }
 
         try (var accessor = mockStatic(StaticContextAccessor.class)) {
@@ -58,7 +58,7 @@ class BaseSyncHandlerPersistenceTest {
         if (outcome.equals("details")) {
             verifyNoInteractions(fixture.headers, fixture.headerSql, fixture.accountings);
         } else {
-            verify(fixture.headers).updateTotalAmount(137L, 1L);
+            verify(fixture.headerSql).calculateTotals(eq(fixture.connection), any(), any());
         }
         verify(fixture.connection).close();
     }
@@ -89,6 +89,7 @@ class BaseSyncHandlerPersistenceTest {
                 .invTransactions(List.of()).invAccountings(List.of()).build();
 
         Fixture() throws Exception {
+            doCallRealMethod().when(headerSql).processSaveWithTotals(any(), any(), any());
             when(dataSource.getConnection()).thenReturn(connection);
             when(connection.getAutoCommit()).thenReturn(true);
             handler.setSpringDataSource(dataSource);

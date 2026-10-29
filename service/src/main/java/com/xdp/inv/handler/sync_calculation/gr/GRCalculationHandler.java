@@ -9,6 +9,8 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.ManualLotReceiptResolver;
+import com.xdp.inv.service.ManualLotReceiptResolver.ReceiptBatch;
+import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
@@ -79,9 +81,7 @@ public class GRCalculationHandler
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
-        List<InvTransactionDTO> transactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
-                .toList();
+        List<InvTransactionDTO> transactions = loadPostingTransactions(context, header);
         applyStoredBaseSnapshots(context, header.getId(), transactions);
 
         CalculationResult result = CalculationResult.builder()
@@ -90,7 +90,10 @@ public class GRCalculationHandler
                 .build();
 
         // Xu ly tinh toan du lieu
-        processCalculation(context, header, result, false, isThrow);
+        boolean legacyPendingReceipt = ApplicationConstants.STATUS_PENDING.equals(prevStatus) && !header.isNew()
+                && ApplicationConstants.TransactionType.GR.getValue().equals(header.getTransaction())
+                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType());
+        processCalculation(context, header, result, false, isThrow, legacyPendingReceipt);
 
         validate = result.getValidate();
 
@@ -153,7 +156,7 @@ public class GRCalculationHandler
                 .build();
 
         // Xu ly tinh toan du lieu
-        processCalculation(context, header, result, true, isThrow);
+        processCalculation(context, header, result, true, isThrow, false);
 
         validate = result.getValidate();
 
@@ -226,7 +229,8 @@ public class GRCalculationHandler
             InvHeaderDTO header,
             CalculationResult result,
             boolean isSourceOther,
-            boolean isThrow
+            boolean isThrow,
+            boolean legacyPendingReceipt
     ) {
         if (ObjectUtils.isEmpty(result)) {
             return;
@@ -250,8 +254,6 @@ public class GRCalculationHandler
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotMasterDTO> receiptLotMovements = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
-        Map<Long, LotMasterDTO> manualMastersByBinding = new LinkedHashMap<>();
-        Map<Long, ManualLotReceiptResolver.PendingBinding> manualBindingsByCatalog = new LinkedHashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -272,6 +274,14 @@ public class GRCalculationHandler
                 .collect(Collectors.toSet());
         Map<Long, ItemDTO> itemDTOMap = itemService.findMapByIds(context, filterItemIds);
 
+        // Nạp/khóa lô đã chọn trước vòng tính; GR-PO auto tạo catalog riêng từng dòng trong RAM.
+        ReceiptBatch manualReceipts = invTransactions.stream()
+                .filter(Objects::nonNull)
+                .anyMatch(line -> Boolean.TRUE.equals(line.getUseManualLot()))
+                ? manualLotReceiptResolver.prepare(context, header, invTransactions,
+                        line -> generateCode(context, Map.of(GenCodeType.ITEM.getValue(), line.getItemCode())),
+                        legacyPendingReceipt ? itemDTOMap : Map.of())
+                : ReceiptBatch.empty(context.getCompanyId());
         for (InvTransactionDTO tranDTO : invTransactions) {
             Map<String, Object> unitValidation =
                     validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
@@ -294,6 +304,10 @@ public class GRCalculationHandler
                 return;
             }
             boolean manualLot = Boolean.TRUE.equals(tranDTO.getUseManualLot());
+            // Phiếu PENDING cũ thiếu policy không áp HSD Item hiện tại; vẫn kiểm ngày và lô thực tế.
+            ReceiptExpiryPolicy.validateStoredForApproval(tranDTO, header.getTransDate(),
+                    legacyPendingReceipt ? itemDTO : null);
+            ReceiptExpiryPolicy.validateDates(tranDTO, header.getTransDate(), context.getRequestTime());
             String lotCode = manualLot
                     ? null
                     : generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
@@ -363,8 +377,9 @@ public class GRCalculationHandler
             LotMasterDTO persistedLot = lotMasterDTO;
             LotMasterDTO previousLot = null;
             if (manualLot) {
+                // Resolve chỉ tính từ batch; movement/history vẫn tách riêng từng dòng.
                 ManualLotReceiptResolver.ResolvedReceipt resolved = manualLotReceiptResolver.resolve(
-                        context, header, calculationTransaction, lotMasterDTO, manualMastersByBinding, manualBindingsByCatalog);
+                        context, header, calculationTransaction, lotMasterDTO, manualReceipts);
                 persistedLot = resolved.master();
                 previousLot = resolved.previous();
                 lotMasterDTO = resolved.movement();
@@ -403,12 +418,16 @@ public class GRCalculationHandler
             // Gan LotId va LotCode cho Transaction
             tranDTO.setLotId(persistedLot.getId());
             tranDTO.setLotCode(persistedLot.getCode());
+            tranDTO.setManufacturedAt(persistedLot.getManufacturedAt());
+            tranDTO.setExpiredAt(persistedLot.getExpiredDate());
         }
 
         // Mỗi binding MANUAL chỉ ghi một trạng thái cuối của LotMaster, kể cả khi
         // trong cùng phiếu có nhiều dòng cùng mã lô.
-        processLotMasters.addAll(manualMastersByBinding.values());
-        result.setLotBindings(new ArrayList<>(manualBindingsByCatalog.values()));
+        processLotMasters.addAll(manualReceipts.masters());
+        result.setLotBindings(manualReceipts.bindings());
+        result.setReceiptCatalogInserts(manualReceipts.catalogInserts());
+        result.setReceiptCatalogUpdates(manualReceipts.catalogUpdates());
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
@@ -609,10 +628,6 @@ public class GRCalculationHandler
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             header.setTotalAmount(totalAmount);
 
-            // Luu du lieu Phieu
-            log.info("---> [GR][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
-                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
-            invHeaderCustomRepo.processSave(connection, context, header);
         } else {
             // Cap nhap lai Lot cho Giao dich (approve manual)
             log.info("---> [GR][SAVE-OPT][6b] inv_transaction: UPDATE lot_id cho {} records (approve manual)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
@@ -622,9 +637,6 @@ public class GRCalculationHandler
                 invTransactionCustomRepo.processUpdateByLot(connection, context, rs.getInvTransactions());
             }
 
-            // Cap nhap trang thai Phieu
-            log.info("---> [GR][SAVE-OPT][6c] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
-            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
         // GR-PO gui duyet da ghi usage; auto sync van ghi tai lan ghi so dau tien.

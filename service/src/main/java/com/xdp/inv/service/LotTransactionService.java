@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotTransactionRequest;
-import com.xdp.inv.dto.request.LotTransactionTransferRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.model.*;
@@ -9,7 +8,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -31,17 +30,12 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -127,7 +121,8 @@ public class LotTransactionService {
                 MapperUtils.copy(invHeader, new InvHeaderDTO()),
                 "LotTransactionService.testCalculate"
         );
-        return calculationHandlerFactory.calculate(context, invHeader.getTransaction(), invHeader.getStatus(), invHeader, true);
+        return calculationHandlerFactory.calculate(context, invHeader.getTransaction(), invHeader.getStatus(),
+                InvHeaderWriter.toDTO(invHeader, false), true);
     }
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
@@ -570,7 +565,7 @@ public class LotTransactionService {
         }
 
         // Cap nhap tong tien
-        invHeaderRepo.updateTotalAmountByLotTrans(context.getCompanyId(), invHeaderId, TransferType.SOURCE.getValue(), Set.of(-1L));
+        invHeaderService.updateTotalAmountByLotTrans(context, invHeaderId, TransferType.SOURCE.getValue(), Set.of(-1L));
 
         return DTOs;
     }*/
@@ -599,12 +594,14 @@ public class LotTransactionService {
             throw new BusinessException(ValidationCode.request_required);
         }
 
-        if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L)) {
-            invHeaderService.calculateTotalAmountByLotTrans(context, invHeader, deleteIds);
-            lotTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
-        }
-
+        boolean hasDeletes = ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L);
         if (ObjectUtils.isEmpty(DTOs)) {
+            if (hasDeletes) {
+                invHeaderService.calculateTotalAmountByLotTrans(context, invHeader, deleteIds);
+                lotTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
+                lotTransactionRepo.flush();
+                invHeaderService.writeFinalHeader(context, invHeader);
+            }
             return response;
         }
 
@@ -718,7 +715,11 @@ public class LotTransactionService {
         // Xu ly tong tien
         processTotalAmount(existTransactionByMap.values().stream().toList(), invHeader);
 
+        // Xóa/sửa cùng request chỉ chốt header một lần; validation lỗi không xóa dở dữ liệu.
+        if (hasDeletes) lotTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
         lotTransactionRepo.saveAll(processEntities);
+        lotTransactionRepo.flush();
+        invHeaderService.writeFinalHeader(context, invHeader);
 
         return response;
     }
@@ -758,10 +759,10 @@ public class LotTransactionService {
         String transferType = Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())
                 ? TransferType.SOURCE.getValue()
                 : Symbol.HASHTAG.getValue();
-        invHeaderRepo.updateTotalAmountByLotTrans(context.getCompanyId(), invHeader.getId(), transferType, deleteIds);
+        invHeaderService.updateTotalAmountByLotTrans(context, invHeader.getId(), transferType, deleteIds);
     }
 
-    public void processTotalAmount(List<LotTransaction> transactions, InvHeader header) {
+    private void processTotalAmount(List<LotTransaction> transactions, InvHeader header) {
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (LotTransaction transaction : transactions) {
             BigDecimal unitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(BigDecimal.ZERO);
@@ -770,7 +771,6 @@ public class LotTransactionService {
         }
         header.setTotalAmount(totalAmount);
 
-        invHeaderRepo.save(header);
     }
 
     private void validateConfirm(

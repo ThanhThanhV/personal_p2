@@ -23,7 +23,16 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Chi tiết thay đổi số lượng hoặc bổ sung dòng mới của amendment REQ-GI.
+ * Snapshot dòng điều chỉnh, lưu tại {@code wms_outbound_amendment_line}.
+ *
+ * <p>Thuộc một {@link WmsOutboundAmendment}. Dòng đã có giữ requestLineId và
+ * số lượng tại lúc đề nghị; dòng mới chưa có requestLineId, oldQuantity bằng 0.
+ * Khi duyệt tạo dòng mới thành công, service gán lại ID WmsRequestLine vào
+ * requestLineId để truy vết. Vì vậy không dùng riêng null/non-null sau duyệt
+ * để kết luận đây vốn là dòng mới hay dòng cũ.</p>
+ *
+ * <p>Chỉ lưu đề nghị, không là reservation hay phân bổ lô thực lấy. Khi duyệt,
+ * service áp dụng newQuantity, kiểm tra phần đã claim và điều chỉnh tồn giữ.</p>
  */
 @Entity
 @Getter
@@ -45,36 +54,45 @@ public class WmsOutboundAmendmentLine extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    /** Đầu phiếu điều chỉnh trong cùng companyId. */
     @Column(nullable = false)
     Long amendmentId;
 
+    /** Dòng nhu cầu gốc; dòng bổ sung chỉ được gán ID sau khi duyệt tạo thành công. */
     Long requestLineId;
 
+    /** Snapshot hàng và chiều tồn để tái hiện đề nghị, hoặc tạo dòng nhu cầu mới. */
     Long itemId;
 
     Long siteId;
 
     Long warehouseId;
 
+    /** Vị trí của nhu cầu/bucket; không phải kết quả quét vị trí Picking. */
     Long locationId;
 
+    /** Ràng buộc lô của nhu cầu; null với REQ-GI tự chọn lô khi lập Picking. */
     Long lotId;
 
     @Column(length = 20)
     String unit;
 
+    /** Lượng nhu cầu tại lúc lập đề nghị; không đọc lại từ request khi hiển thị. */
     @Column(nullable = false)
     BigDecimal oldQuantity;
 
+    /** Tổng nhu cầu muốn áp dụng, không phải lượng cộng thêm. */
     @Column(nullable = false)
     BigDecimal newQuantity;
 
+    /** newQuantity - oldQuantity; có dấu để phân biệt tăng/giảm nhu cầu. */
     @Column(nullable = false)
     BigDecimal deltaQuantity;
 
     @Column(columnDefinition = "TEXT")
     String description;
 
+    /** Chụp nhu cầu của dòng đã có; không thay đổi trực tiếp dòng nguồn. */
     public static WmsOutboundAmendmentLine existing(
             RequestContext context,
             WmsOutboundAmendment amendment,
@@ -98,6 +116,7 @@ public class WmsOutboundAmendmentLine extends PersistableEntity<Long> {
         );
     }
 
+    /** Ghi đề nghị bổ sung dòng, chờ đến lúc duyệt mới tạo WmsRequestLine. */
     public static WmsOutboundAmendmentLine newLine(
             RequestContext context,
             WmsOutboundAmendment amendment,

@@ -1,13 +1,15 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.model.*;
 import com.xdp.inv.dto.request.AuditDetailRequest;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.AuditStorageValidator;
+import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowTestFixture;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.*;
@@ -20,27 +22,47 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
-/** Pham vi header va snapshot lot phai khop truoc tao detail/gui/duyet. */
+/**
+ * Pham vi header va snapshot lot phai khop truoc tao detail/gui/duyet.
+ */
 @ExtendWith(MockitoExtension.class)
 class InvAuditLocationFlowTest {
-    @Mock InvAuditRepo audits;
-    @Mock InvAuditDetailRepo details;
-    @Mock LotMasterRepo lots;
-    @Mock ItemRepo items;
-    @Mock LotService lotService;
-    @Mock WarehouseRepo warehouses;
-    @Mock RedisLockService locks;
-    @Mock AuditStorageValidator storage;
-    @Mock WorkflowService workflow;
-    @InjectMocks InvAuditService service;
+    @Mock
+    InvAuditRepo audits;
+    @Mock
+    InvAuditDetailRepo details;
+    @Mock
+    LotMasterRepo lots;
+    @Mock
+    ItemRepo items;
+    @Mock
+    LotService lotService;
+    @Mock
+    WarehouseRepo warehouses;
+    @Mock
+    RedisLockService locks;
+    @Mock
+    AuditStorageValidator storage;
+    @Mock
+    WorkflowService workflow;
+    @InjectMocks
+    InvAuditService service;
+
+    @BeforeEach
+    void wireWorkflow() {
+        InvAuditWorkflowTestFixture.wire(service, this);
+    }
+
     final RequestContext context = RequestContext.of(137L, "test");
 
     InvAudit audit(int status) {
-        return InvAudit.builder().id(10L).companyId(137L).siteId(2L).warehouseId(3L).locationId(4L).status(status).build();
+        return InvAudit.builder().id(10L).companyId(137L).siteId(2L).warehouseId(3L).locationId(4L).status(status)
+                .build();
     }
+
     LotMaster lot(long location) {
         return LotMaster.builder().id(20L).companyId(137L).siteId(2L).warehouseId(3L).locationId(location)
                 .itemId(1L).status(1).unit("KG").available(BigDecimal.TEN).unitCost(BigDecimal.ONE).build();
@@ -49,7 +71,8 @@ class InvAuditLocationFlowTest {
     @Test
     void khongDoiPhamViKhiDaCoDetailNhungChoSuaCungPhamVi() {
         when(details.existsByCompanyIdAndAuditId(137L, 10L)).thenReturn(true);
-        assertThatThrownBy(() -> service.validateScopeChange(context, audit(5), 2L, 3L, 99L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.validateScopeChange(context, audit(5), 2L, 3L, 99L)).isInstanceOf(
+                BusinessException.class);
         assertThatCode(() -> service.validateScopeChange(context, audit(5), 2L, 3L, 4L)).doesNotThrowAnyException();
     }
 
@@ -70,7 +93,8 @@ class InvAuditLocationFlowTest {
     @Test
     void chonLoKhongHoatDongHoacTrungIdBiChanTruocKhiLuu() {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
-        LotMaster inactive = lot(4); inactive.setStatus(0);
+        LotMaster inactive = lot(4);
+        inactive.setStatus(0);
         assertThatThrownBy(() -> service.createAuditDetailsFromLotMasters(context, audit(5), List.of(inactive)))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.createAuditDetailsFromLotMasters(context, audit(5), List.of(lot(4), lot(4))))
@@ -83,10 +107,13 @@ class InvAuditLocationFlowTest {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
         when(warehouses.findByCompanyIdAndCode(137L, "WH"))
                 .thenReturn(Optional.of(Warehouse.builder().id(3L).build()));
-        LotMaster first = lot(4); first.setCode("DUP");
-        LotMaster second = lot(4); second.setId(21L); second.setCode("DUP");
+        LotMaster first = lot(4);
+        first.setCode("DUP");
+        LotMaster second = lot(4);
+        second.setId(21L);
+        second.setCode("DUP");
         when(lotService.findByCodes(context, Set.of("DUP"))).thenReturn(Stream.of(first, second));
-        var request = AuditDetailRequest.builder().auditId(10L).warehouseCode("WH")
+        AuditDetailRequest request = AuditDetailRequest.builder().auditId(10L).warehouseCode("WH")
                 .lots(Set.of("DUP")).build();
         assertThatThrownBy(() -> service.createAuditDetail(context, request)).isInstanceOf(BusinessException.class);
         verify(details, never()).saveAll(any());
@@ -97,9 +124,10 @@ class InvAuditLocationFlowTest {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
         when(warehouses.findByCompanyIdAndCode(137L, "WH"))
                 .thenReturn(Optional.of(Warehouse.builder().id(3L).build()));
-        LotMaster wrong = lot(99); wrong.setCode("LOT-OUTSIDE");
+        LotMaster wrong = lot(99);
+        wrong.setCode("LOT-OUTSIDE");
         when(lotService.findByCodes(context, Set.of("LOT-OUTSIDE"))).thenReturn(Stream.of(wrong));
-        var request = AuditDetailRequest.builder().auditId(10L).warehouseCode("WH")
+        AuditDetailRequest request = AuditDetailRequest.builder().auditId(10L).warehouseCode("WH")
                 .lots(Set.of("LOT-OUTSIDE")).build();
         assertThatThrownBy(() -> service.createAuditDetail(context, request))
                 .isInstanceOf(BusinessException.class);
@@ -135,7 +163,8 @@ class InvAuditLocationFlowTest {
         when(lots.findByCompanyIdAndIdIn(eq(137L), anySet())).thenReturn(Stream.of(lot(99)));
         assertThatThrownBy(() -> service.startRequest(context, 10L)).isInstanceOf(BusinessException.class);
         verify(storage).resolve(context, null, 2L, null, 3L, null, 4L);
-        verifyNoInteractions(workflow); verify(audits, never()).save(any());
+        verifyNoInteractions(workflow);
+        verify(audits, never()).save(any());
     }
 
     @Test
@@ -144,7 +173,7 @@ class InvAuditLocationFlowTest {
         when(details.findByCompanyIdAndAuditIdOrderById(137L, 10L))
                 .thenReturn(List.of(InvAuditDetail.builder().id(11L).lotId(20L).build()));
         when(lots.findByCompanyIdAndIdIn(eq(137L), anySet())).thenReturn(Stream.of(lot(99)));
-        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "finishRequestInTransaction", context, 1, WorkflowRequest.builder().rootId(10L).build()))
+        assertThatThrownBy(() -> service.finishRequest(context, 1, WorkflowRequest.builder().rootId(10L).build()))
                 .isInstanceOf(BusinessException.class);
         verify(audits, never()).save(any());
     }

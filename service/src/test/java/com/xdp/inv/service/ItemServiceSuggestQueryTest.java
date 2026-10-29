@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.repository.CommonSyncErrorLogRepo;
+import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
@@ -54,7 +54,7 @@ class ItemServiceSuggestQueryTest {
             mock(ItemAttributeRepo.class),
             mock(ApplicationEventPublisher.class),
             mock(ItemMutationPolicy.class)
-    );
+            , mock(ItemExpiryPolicyService.class));
 
     private final RequestContext context = RequestContext.of(137L, "query-test");
 

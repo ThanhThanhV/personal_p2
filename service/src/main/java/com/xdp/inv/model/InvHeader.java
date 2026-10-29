@@ -1,9 +1,9 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.mobile.dto.response.InvHeaderMobileResponse;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -18,11 +18,28 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
-
+/**
+ * Đầu chứng từ kho chính thức; WMS Request và WMS Task tham gia các bước riêng.
+ *
+ * <p>GR/GI/TRANSFER ghi sổ qua Core mới cập nhật tồn tổng hợp, lô và lịch sử
+ * chính thức. Với WMS, status APPROVED có thể chỉ là đã release cho thực hiện:
+ * nhánh GI trước Picking và TRANSFER còn có gate execution trước posting.
+ * Phải đọc marker trong data và policy hiện hữu để biết đã ghi sổ hay chưa.</p>
+ *
+ * <p>requestSourceType=WMS_REQUEST xác định chứng từ nhận nhu cầu WMS. Với
+ * outbound từ REQ-GI, request giữ tồn trước, Picking ghi nhận thực lấy, GI nhận
+ * claim rồi ghi sổ. DIRECT không tự động có nghĩa bỏ qua Logistics; mode
+ * execution còn phụ thuộc cấu hình/snapshot và nguồn nghiệp vụ.</p>
+ *
+ * <p>data giữ snapshot cấu hình và marker thực hiện; không đọc lại cấu hình
+ * hiện tại để tự ý đổi luồng của chứng từ đã chốt chính sách.</p>
+ */
 @Entity
 @Data
 @SuperBuilder
@@ -45,9 +62,15 @@ import java.util.Optional;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeader extends PersistableEntity<Long> {
 
+    /**
+     * Marker cho nhánh GI được duyệt trước Picking: release khác với posting.
+     */
     public static final String WMS_GI_EXECUTION_STATE_KEY = "wmsGiExecutionState";
     public static final String WMS_GI_RELEASED = "RELEASED_FOR_PICKING";
     public static final String WMS_GI_POSTED = "POSTED";
+    /**
+     * Marker chứng từ điều chuyển: chờ task, đã ghi sổ hoặc đã hủy trước posting.
+     */
     public static final String WMS_TRANSFER_EXECUTION_STATE_KEY =
             "wmsTransferExecutionState";
     public static final String WMS_TRANSFER_RELEASED =
@@ -61,6 +84,9 @@ public class InvHeader extends PersistableEntity<Long> {
 
     String application;
 
+    /**
+     * Loại/mã chứng từ tạo nhu cầu; liên kết dòng cụ thể nằm tại transaction.
+     */
     String refType;
 
     String refCode;
@@ -71,35 +97,38 @@ public class InvHeader extends PersistableEntity<Long> {
     @Deprecated(since = "2026-09", forRemoval = true)
     String productionOrderCode;
 
-    // Ma giao dich
+    // Mã giao dịch
     @Column(nullable = false, length = 30)
     String code;
 
-    // Loai giao dich lay tu MD transactionType lay truong Code
+    // Loại giao dịch lấy từ MD transactionType lấy trường Code
     @Column(nullable = false, length = 15)
     String transCode;
 
-    // Loai giao dich lay tu MD transactionType lay truong Type
+    // Loại giao dịch lấy từ MD transactionType lấy trường Type
     @Column(nullable = false, length = 15)
     String transType;
 
     String transaction;
 
-    // Loai IN/OUT/TRANSFER
+    // Loại IN/OUT/TRANSFER
     String type;
 
+    /**
+     * DIRECT hoặc WMS_REQUEST; không thay thế transaction/type hay execution mode.
+     */
     @Column(name = "request_source_type", nullable = false, length = 20)
     @Builder.Default
     String requestSourceType = ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
 
-    // Ky hach toan
+    // Kỳ hạch toán
     String period;
 
-    // Ngay giao dich
+    // Ngày giao dịch
     @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant transDate;
 
-    // Loai tien te
+    // Loại tiền tệ
     @Column(nullable = false, length = 15)
     String currency;
 
@@ -107,39 +136,39 @@ public class InvHeader extends PersistableEntity<Long> {
 
     Long sobId;
 
-    // Ty gia
+    // Tỷ giá
     @Column(precision = 38, scale = 6)
     BigDecimal exchangeRate;
 
-    // Loai ty gia
+    // Loại tỷ giá
     String exchangeType;
 
-    // Ngay hieu luc ty gia
+    // Ngày hiệu lực tỷ giá
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant exchangeEffectDate;
 
-    // So hoa don
+    // Số hóa đơn
     String invoiceNo;
 
     @Column(name = "bill_id")
     String billId;
 
-    // So chung tu
+    // Số chứng từ
     String documentNo;
 
-    // Ngay chung tu
+    // Ngày chứng từ
     @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant documentDate;
 
-    // Tong gia von hang hoa
+    // Tổng giá vốn hàng hóa
     @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
 
-    // Ngay het han giao dich
+    // Ngày hết hạn giao dịch
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expiredDate;
 
-    // Da huy chung tu
+    // Đã hủy chứng từ
     Boolean canceled;
 
     @Column(columnDefinition = "text")
@@ -147,6 +176,11 @@ public class InvHeader extends PersistableEntity<Long> {
 
     String syncStatus;
 
+    /**
+     * Metadata dùng chung, bao gồm wmsConfigSnapshot/wmsConfigVersion và marker
+     * wmsGiExecutionState/wmsTransferExecutionState. Marker do service ghi khi
+     * release/post/hủy, không phải lệnh từ payload để bỏ qua gate.
+     */
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> data;
@@ -154,19 +188,26 @@ public class InvHeader extends PersistableEntity<Long> {
     @Transient
     Boolean autoFindTargetLot;
 
-    /** Kiểm tra phiếu có phải GI đang chờ workflow xử lý hay không. */
+    /**
+     * Kiểm tra GI đang chờ workflow; chưa khẳng định tiến độ lấy hàng.
+     */
     public boolean isPendingGoodsIssue() {
         return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
                 && ApplicationConstants.STATUS_PENDING.equals(getStatus());
     }
 
-    /** GI đã được workflow phê duyệt và được phép làm nguồn cho Picking, nhưng chưa ghi sổ xuất kho. */
+    /**
+     * GI đã duyệt để làm nguồn Picking trong nhánh GI trước Picking, chưa ghi sổ.
+     */
     public boolean isReleasedGoodsIssue() {
         return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
                 && ApplicationConstants.STATUS_APPROVED.equals(getStatus())
                 && WMS_GI_RELEASED.equals(getWmsGiExecutionState());
     }
 
+    /**
+     * Đọc marker posting WMS; không thay thế mọi cách nhận diện GI Core/legacy.
+     */
     public boolean isPostedGoodsIssue() {
         return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
                 && WMS_GI_POSTED.equals(getWmsGiExecutionState());
@@ -177,6 +218,9 @@ public class InvHeader extends PersistableEntity<Long> {
         return value != null ? value.toString() : null;
     }
 
+    /**
+     * Chỉ ghi marker; caller phải hoàn thành release/posting tương ứng.
+     */
     public void markWmsGiExecutionState(String state) {
         Map<String, Object> mutableData = data != null
                 ? new LinkedHashMap<>(data)
@@ -185,17 +229,24 @@ public class InvHeader extends PersistableEntity<Long> {
         data = mutableData;
     }
 
+    /**
+     * Đã duyệt cho task TRANSFER, chưa đồng nghĩa đã ghi sổ hai vế tồn.
+     */
     public boolean isReleasedTransfer() {
-        return ApplicationConstants.TransactionType.TRN.getValue()
-                .equals(transaction)
+        return isTransferDocument()
                 && ApplicationConstants.STATUS_APPROVED.equals(getStatus())
                 && WMS_TRANSFER_RELEASED.equals(getWmsTransferExecutionState());
     }
 
     public boolean isPostedTransfer() {
-        return ApplicationConstants.TransactionType.TRN.getValue()
-                .equals(transaction)
+        return isTransferDocument()
                 && WMS_TRANSFER_POSTED.equals(getWmsTransferExecutionState());
+    }
+
+    private boolean isTransferDocument() {
+        // Phiếu mới lưu TRANSFER; vẫn đọc marker TRN lịch sử để retry/cancel không nhận sai trạng thái.
+        return TransactionType.TRANSFER.getValue().equals(transaction)
+                || TransactionType.TRN.getValue().equals(transaction);
     }
 
     public String getWmsTransferExecutionState() {
@@ -205,6 +256,9 @@ public class InvHeader extends PersistableEntity<Long> {
         return value != null ? value.toString() : null;
     }
 
+    /**
+     * Ghi marker trong transaction do service quản lý, không tự di chuyển/ghi sổ.
+     */
     public void markWmsTransferExecutionState(String state) {
         Map<String, Object> mutableData = data != null
                 ? new LinkedHashMap<>(data)
@@ -213,13 +267,17 @@ public class InvHeader extends PersistableEntity<Long> {
         data = mutableData;
     }
 
-    /** Kiểm tra GI có lấy nguồn từ yêu cầu xuất kho WMS hay không. */
+    /**
+     * Xác định nguồn WMS_REQUEST của chứng từ, không chỉ riêng GI.
+     */
     public boolean isWmsRequestSource() {
         return ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 .equals(requestSourceType);
     }
 
-    /** Tạo phiếu điều chuyển vị trí phát sinh sau khi hoàn thành cất hàng. */
+    /**
+     * Tạo phiếu điều chuyển vị trí phát sinh sau khi hoàn thành cất hàng.
+     */
     public static InvHeader locationTransfer(RequestContext context, String taskCode) {
         Instant now = context.getRequestTime() != null
                 ? context.getRequestTime()
@@ -259,7 +317,8 @@ public class InvHeader extends PersistableEntity<Long> {
                 .status(ApplicationConstants.STATUS_NEW)
                 .application(TransactionType.GR_PO.getValue().equals(dto.getTransType())
                         ? ApplicationConstants.Application.scm_po_service.getValue()
-                        : Optional.ofNullable(dto.getApplication()).orElse(ApplicationConstants.Application.scm_inv_service.getValue()))
+                        : Optional.ofNullable(dto.getApplication())
+                        .orElse(ApplicationConstants.Application.scm_inv_service.getValue()))
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .productionOrderId(dto.getProductionOrderId())
@@ -354,9 +413,10 @@ public class InvHeader extends PersistableEntity<Long> {
     public void update(RequestContext context, InvHeaderDTO dto) {
         if (TransactionType.GR_PO.getValue().equals(this.transType)
                 && (!TransactionType.GR_PO.getValue().equals(dto.getTransType())
-                    || !java.util.Objects.equals(this.code, dto.getCode())
-                    || !java.util.Objects.equals(this.refType, dto.getRefType()))) {
-            throw new com.xdp.lib.exceptions.BusinessException(ApplicationConstants.ValidationCode.gr_po_reference_invalid);
+                || !Objects.equals(this.code, dto.getCode())
+                || !Objects.equals(this.refType, dto.getRefType()))) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.gr_po_reference_invalid);
         }
         Map<String, Object> oldData = this.data;
         String transType = dto.getTransType().toUpperCase();
@@ -394,7 +454,8 @@ public class InvHeader extends PersistableEntity<Long> {
             this.application = ApplicationConstants.Application.scm_po_service.getValue();
             this.data = manualGrPoData(dto);
             if (oldData != null && oldData.containsKey(ApplicationConstants.GR_PO_SOURCE_CODE)) {
-                this.data.put(ApplicationConstants.GR_PO_SOURCE_CODE, oldData.get(ApplicationConstants.GR_PO_SOURCE_CODE));
+                this.data.put(ApplicationConstants.GR_PO_SOURCE_CODE,
+                        oldData.get(ApplicationConstants.GR_PO_SOURCE_CODE));
                 this.data.put(ApplicationConstants.GR_PO_SYNC_AUTO, oldData.get(ApplicationConstants.GR_PO_SYNC_AUTO));
             }
         }
@@ -405,7 +466,8 @@ public class InvHeader extends PersistableEntity<Long> {
     }
 
     private static Map<String, Object> manualGrPoData(InvHeaderDTO dto) {
-        Map<String, Object> metadata = dto.getData() == null ? new java.util.HashMap<>() : new java.util.HashMap<>(dto.getData());
+        Map<String, Object> metadata =
+                dto.getData() == null ? new HashMap<>() : new HashMap<>(dto.getData());
         if (TransactionType.GR_PO.getValue().equals(dto.getTransType())) {
             metadata.remove(ApplicationConstants.GR_PO_SOURCE_CODE);
             metadata.remove(ApplicationConstants.GR_PO_SYNC_AUTO);
@@ -414,7 +476,9 @@ public class InvHeader extends PersistableEntity<Long> {
         return metadata;
     }
 
-    /** Mã Master Data INV_TRN/INV-TRN chỉ là cấu hình; phiếu kho luôn lưu TRANSFER. */
+    /**
+     * Mã Master Data INV_TRN/INV-TRN chỉ là cấu hình; phiếu kho luôn lưu TRANSFER.
+     */
     static String resolveTransaction(String transType, String requestedTransaction) {
         String normalizedType = transType.toUpperCase();
         if (normalizedType.startsWith(TransactionType.INV_TRN.name())

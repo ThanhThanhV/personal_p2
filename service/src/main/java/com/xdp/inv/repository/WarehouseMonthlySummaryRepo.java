@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -18,6 +19,53 @@ import java.util.List;
 
 @Repository
 public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMonthlySummary, Long> {
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM scm_inv_service.lot_history history
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date < :beforeDate
+                  AND history.command IN ('INCREASE', 'DECREASE')
+            )
+            """, nativeQuery = true)
+    boolean existsInventoryHistoryBefore(
+            @Param("companyId") Long companyId,
+            @Param("beforeDate") Instant beforeDate
+    );
+
+    @Query("""
+            SELECT summary
+            FROM WarehouseMonthlySummary summary
+            WHERE summary.companyId = :companyId
+              AND summary.monthDate = :monthDate
+              AND summary.status = 1
+              AND summary.closed = true
+            """)
+    Stream<WarehouseMonthlySummary> findClosedByCompanyIdAndMonthDate(
+            @Param("companyId") Long companyId,
+            @Param("monthDate") LocalDate monthDate
+    );
+
+    @Modifying
+    @Query("""
+            UPDATE WarehouseMonthlySummary summary
+            SET summary.closed = false,
+                summary.closedDate = null,
+                summary.modifiedDate = :modifiedDate,
+                summary.updateBy = :requester
+            WHERE summary.companyId = :companyId
+              AND summary.monthDate > :monthDate
+              AND summary.status = 1
+              AND summary.closed = true
+            """)
+    int invalidateClosedMonthsAfter(
+            @Param("companyId") Long companyId,
+            @Param("monthDate") LocalDate monthDate,
+            @Param("modifiedDate") Instant modifiedDate,
+            @Param("requester") String requester
+    );
 
     @Query("""
             SELECT MAX(s.monthDate)
@@ -33,7 +81,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             WHERE s.companyId = :companyId
               AND s.monthDate = :monthDate
             """)
-    Stream<WarehouseMonthlySummary> findByCompanyIdAndMonthDate(
+    Stream<WarehouseMonthlySummary> findCurrentByCompanyIdAndMonthDate(
             @Param("companyId") Long companyId,
             @Param("monthDate") LocalDate monthDate
     );
@@ -173,20 +221,22 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             SELECT
                 h.company_id AS companyId,
                 h.site_id AS siteId,
+                MAX(site.code) AS siteCode,
                 h.warehouse_id AS warehouseId,
+                MAX(warehouse.code) AS warehouseCode,
                 h.location_id AS locationId,
                 COALESCE(NULLIF(LOWER(h.location_type), ''),
                          CASE WHEN h.location_id IS NULL THEN 'warehouse' ELSE 'location' END) AS locationType,
                 h.item_id AS itemId,
                 MAX(h.unit) AS unit,
-            
+
                 SUM(
                     CASE WHEN h.command = 'INCREASE'
                          THEN ABS(COALESCE(h.quantity, 0))
                          ELSE 0
                     END
                 ) AS importQty,
-            
+
                 SUM(
                     CASE WHEN h.command = 'DECREASE'
                               AND UPPER(COALESCE(item.pricing_method, ''))
@@ -212,12 +262,16 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                          ELSE 0
                     END
                 ) AS fixedExportQty
-            
+
             FROM scm_inv_service.item_warehouse_history h
             LEFT JOIN scm_inv_service.inv_header movement_header
                 ON movement_header.company_id = h.company_id
                AND movement_header.id = h.inv_header_id
-            JOIN scm_inv_service.item item ON item.id = h.item_id
+            LEFT JOIN scm_inv_service.site site
+                ON site.company_id = h.company_id AND site.id = h.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse
+                ON warehouse.company_id = h.company_id AND warehouse.id = h.warehouse_id
+            JOIN scm_inv_service.item item ON item.id = h.item_id AND item.company_id = h.company_id
             WHERE h.company_id = :companyId
               AND h.trans_date >= :fromDate
               AND h.trans_date < :toDate
@@ -276,7 +330,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
 
     @Query(value = """
             WITH money_movement AS (
-            
+
                 -- 1. GR - nhập kho
                 SELECT
                     ih.company_id,
@@ -329,9 +383,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   )
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
-            
+
                 UNION ALL
-            
+
                 -- 2. GI của hàng tính giá bình quân; GI-RET giữ giá phiếu/lô gốc.
                 SELECT
                     ih.company_id,
@@ -396,9 +450,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   )
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
-            
+
                 UNION ALL
-            
+
                 -- 3. GI không tính bình quân: Standard Cost dùng snapshot xuất;
                 -- FIFO/LIFO/FEFO/LOT giữ nguyên giá thực tế của lô.
                 SELECT
@@ -477,9 +531,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   )
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
-            
+
                 UNION ALL
-            
+
                 -- 4. Điều chỉnh tăng/giảm; phiếu hủy đảo ngược chiều chứng từ gốc.
                 -- STANDARD_COST luôn tăng/giảm theo snapshot cost layer, không trộn giá thực tế.
                 SELECT
@@ -534,9 +588,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
-            
+
                 UNION ALL
-            
+
                 -- 5. Điều chuyển: SOURCE giảm, TARGET tăng và phải mang cùng giá trị.
                 -- STANDARD_COST lấy snapshot được kế thừa từ lô nguồn sang lô đích.
                 SELECT
@@ -582,9 +636,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND ih.transaction = 'TRANSFER'
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
-            
+
                 UNION ALL
-            
+
                 -- 6. Tách/gộp lô giữ nguyên đúng hệ giá của lô.
                 SELECT
                     ih.company_id,
@@ -643,25 +697,25 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             )
-            
+
             SELECT
                 mm.company_id AS companyId,
                 mm.site_id AS siteId,
                 mm.warehouse_id AS warehouseId,
                 mm.location_id AS locationId,
                 mm.item_id AS itemId,
-            
+
                 MAX(mm.unit) AS unit,
                 COALESCE(NULLIF(LOWER(mm.location_type), ''),
                          CASE WHEN mm.location_id IS NULL THEN 'warehouse' ELSE 'location' END) AS locationType,
-            
+
                 SUM(
                     CASE WHEN mm.amount > 0
                          THEN mm.amount
                          ELSE 0
                     END
                 ) AS importAmount,
-            
+
                 SUM(
                     CASE WHEN mm.amount < 0 AND NOT mm.fixed_export
                          THEN ABS(mm.amount)
@@ -675,7 +729,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                          ELSE 0
                     END
                 ) AS fixedExportAmount
-            
+
             FROM money_movement mm
             GROUP BY
                 mm.company_id,

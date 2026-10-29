@@ -1,15 +1,16 @@
 package com.xdp.inv.wms.request.repository;
 
-import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
+import com.xdp.inv.wms.request.dto.WmsRequestTransactionDTO;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Collection;
+import java.util.List;
 import java.util.stream.Stream;
 
 @Repository
@@ -20,7 +21,7 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
      * (cùng tham chiếu dùng để cộng executedQuantity của dòng yêu cầu).
      */
     @Query("""
-            SELECT new com.xdp.inv.wms.request.dto.WmsRequestTransactionDTO(
+            SELECT NEW com.xdp.inv.wms.request.dto.WmsRequestTransactionDTO(
                 l.headerId, l.id, h.transaction, h.id, t.id, h.code,
                 h.transDate, h.documentDate, h.status, h.canceled,
                 t.itemId, t.quantity, t.unit, t.unitCost)
@@ -34,7 +35,7 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
               AND h.status = :approvedStatus
             ORDER BY h.transDate, h.code
             """)
-    List<com.xdp.inv.wms.request.dto.WmsRequestTransactionDTO> findReceiptTransactions(
+    List<WmsRequestTransactionDTO> findReceiptTransactions(
             @Param("cid") Long cid,
             @Param("requestIds") Collection<Long> requestIds,
             @Param("transaction") String transaction,
@@ -106,13 +107,17 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
                    ON targetLocation.id = line.toLocationId
                   AND targetLocation.companyId = :companyId
             WHERE line.companyId = :companyId
-              AND line.headerId = :requestHeaderId
+              AND line.headerId IN :requestHeaderIds
             ORDER BY line.id
             """)
-    List<WmsRequestLineRefProjection> findReferenceLines(
+    List<WmsRequestLineRefProjection> findReferenceLinesByHeaderIds(
             @Param("companyId") Long companyId,
-            @Param("requestHeaderId") Long requestHeaderId
+            @Param("requestHeaderIds") Collection<Long> requestHeaderIds
     );
+
+    default List<WmsRequestLineRefProjection> findReferenceLines(Long companyId, Long requestHeaderId) {
+        return findReferenceLinesByHeaderIds(companyId, List.of(requestHeaderId));
+    }
 
     Stream<WmsRequestLine> streamAllByCompanyIdAndHeaderId(
             Long cid,

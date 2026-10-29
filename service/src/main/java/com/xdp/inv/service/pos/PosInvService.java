@@ -3,6 +3,7 @@ package com.xdp.inv.service.pos;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
@@ -14,7 +15,6 @@ import com.xdp.mrp.sdk.dto.search.BomSharedSearch;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.pos.*;
-import com.xdp.scm_inv.sdk.dto.pos.BomGLSyncEvent;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
@@ -29,10 +29,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GI_BOM_FG_TRANS_CODE;
-import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GI_BOM_NVL_TRANS_CODE;
-import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GI_POS_TRANS_CODE;
-import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.GR_BOM_FG_TRANS_CODE;
+import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.*;
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 
 /**
@@ -102,9 +99,9 @@ public class PosInvService {
             transactionRequest.setPostableAccountCodes(postableAccountCodes);
             transactionRequest.setTransactions(transactionDTOs);
 
-            InvHeader invHeader = invHeaderService.createInvHeaderForPos(context, headerDTO, transactionRequest, TransactionType.GI_POS.getValue());
+            InvHeader invHeader = invHeaderService.prepareInvHeaderForPos(context, headerDTO, transactionRequest, TransactionType.GI_POS.getValue());
 
-            InvHeaderDTO approvedDTO = invHeaderService.getById(context, invHeader.getId());
+            InvHeaderDTO approvedDTO = InvHeaderWriter.toDTO(invHeader, true);
             invHeaderService.processSyncForPos(
                     context, approvedDTO, ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
@@ -232,8 +229,8 @@ public class PosInvService {
 
         Map<Long, Category> goodsGroupCategoryMap = goodsGroupIds.isEmpty() ? Map.of() :
                 categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(goodsGroupIds, companyId, List.of("goods-group"))
-                .stream()
-                .collect(Collectors.toMap(Category::getId, Function.identity()));
+                        .stream()
+                        .collect(Collectors.toMap(Category::getId, Function.identity()));
 
         // Validate toàn bộ trước khi map — gom hết lỗi cùng lúc
         validateGoodsGroupAccounts(items, itemMap, goodsGroupCategoryMap, ignoredGoodsTypeIds, doHeaderDTO.getBillId());
@@ -392,9 +389,9 @@ public class PosInvService {
             if (tranGI_FG == null)
                 throw new BusinessException("Không tìm thấy loại giao dịch xuất TP BOM mã code: " + GI_BOM_FG_TRANS_CODE);
 
-            Map<Long, ErpAccountDTO> accountDTOMap = erpMdModuleService.getAllAccount(companyId,userId)
+            Map<Long, ErpAccountDTO> accountDTOMap = erpMdModuleService.getAllAccount(companyId, userId)
                     .stream()
-                    .collect(Collectors.toMap(ErpAccountDTO::getId,Function.identity()));
+                    .collect(Collectors.toMap(ErpAccountDTO::getId, Function.identity()));
 
             if (accountDTOMap.isEmpty()) throw new BusinessException("Danh sach tài khoản đang trống!");
 
@@ -409,7 +406,7 @@ public class PosInvService {
                     .map(Item::getGoodsTypeId).filter(Objects::nonNull).collect(Collectors.toSet());
             Map<Long, Category> goodsTypeMap = goodsTypeIds.isEmpty() ? Map.of() :
                     categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(goodsTypeIds, companyId, List.of("goods-type"))
-                    .stream().collect(Collectors.toMap(Category::getId, Function.identity()));
+                            .stream().collect(Collectors.toMap(Category::getId, Function.identity()));
 
             List<DoDetailsDTO> fbDetails = details.stream()
                     .filter(d -> {
@@ -495,19 +492,19 @@ public class PosInvService {
     }
 
     private List<Long> processSingleBomItem(RequestContext context, DoHeaderDTO doHeaderDTO,
-                                      DoDetailsDTO fbDetail, Item fbItem, PosBomSharedDTO bom,
-                                      Map<String, Long> invOrgMap, Map<Long, Warehouse> warehouseById,
-                                      TransCoaDTO tranGI, TransCoaDTO tranGR, TransCoaDTO tranGI_FG,
-                                      Map<Long, ErpAccountDTO> accountDTOMap,
-                                      Set<String> postableAccountCodes) {
+                                            DoDetailsDTO fbDetail, Item fbItem, PosBomSharedDTO bom,
+                                            Map<String, Long> invOrgMap, Map<Long, Warehouse> warehouseById,
+                                            TransCoaDTO tranGI, TransCoaDTO tranGR, TransCoaDTO tranGI_FG,
+                                            Map<Long, ErpAccountDTO> accountDTOMap,
+                                            Set<String> postableAccountCodes) {
         Long companyId = context.getCompanyId();
         String billId = doHeaderDTO.getBillId();
         String billPrefix = extractBillIdPrefix(billId);
 
         List<PosBomMaterialSharedDTO> nvlMaterials = bom.getMaterials() == null ? List.of() :
                 bom.getMaterials().stream()
-                .filter(m -> "PRIMARY".equals(m.getType()))
-                .collect(Collectors.toList());
+                        .filter(m -> "PRIMARY".equals(m.getType()))
+                        .collect(Collectors.toList());
 
         // Kho lấy từ NVL đầu tiên (đã validate tất cả cùng kho)
         String warehouseCode = resolveInvOrgCode(billPrefix, nvlMaterials.get(0).getMaterialCode());
@@ -542,7 +539,7 @@ public class PosInvService {
                 .map(Item::getGoodsGroupId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, Category> nvlGoodsGroupMap = nvlGoodsGroupIds.isEmpty() ? Map.of() :
                 categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(nvlGoodsGroupIds, companyId, List.of("goods-group"))
-                .stream().collect(Collectors.toMap(Category::getId, Function.identity()));
+                        .stream().collect(Collectors.toMap(Category::getId, Function.identity()));
 
         // goodsGroup TP (debit B2, credit/debit B3)
         if (fbItem.getGoodsGroupId() == null) {
@@ -585,8 +582,8 @@ public class PosInvService {
         // tranGI    : accountRefType=1 (Nợ) → B1 debit (154)
         // tranGR    : accountRefType=2 (Có) → B2 credit (154)
         // tranGI_FG : accountRefType=1 (Nợ) → B3 debit (632)
-        String giDebitAccount   = extractAccountCode(tranGI, 1, accountDTOMap);    // B1 Nợ
-        String grCreditAccount  = extractAccountCode(tranGR, 2, accountDTOMap);    // B2 Có
+        String giDebitAccount = extractAccountCode(tranGI, 1, accountDTOMap);    // B1 Nợ
+        String grCreditAccount = extractAccountCode(tranGR, 2, accountDTOMap);    // B2 Có
         String giFgDebitAccount = extractAccountCode(tranGI_FG, 1, accountDTOMap); // B3 Nợ
 
         if (giDebitAccount == null)
@@ -604,9 +601,9 @@ public class PosInvService {
         b1Req.setPostableAccountCodes(postableAccountCodes);
         b1Req.setTransactions(buildNvlTransactions(companyId, nvlMaterials, nvlItemById, itemSiteByItemId,
                 nvlGoodsGroupMap, actualQtyByMaterialId, warehouse, siteCode, giDebitAccount));
-        InvHeader step1 = invHeaderService.createInvHeaderForPos(context, step1Header, b1Req, TransactionType.GI_MATERIAL.getValue());
+        InvHeader step1 = invHeaderService.prepareInvHeaderForPos(context, step1Header, b1Req, TransactionType.GI_MATERIAL.getValue());
         invHeaderService.processCalculationOnlyForPos(
-                context, invHeaderService.getById(context, step1.getId()),
+                context, InvHeaderWriter.toDTO(step1, true),
                 ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
         // B2: Nhập TP (GR / IN019 / GR-PROD)
@@ -616,9 +613,9 @@ public class PosInvService {
         b2Req.setPostableAccountCodes(postableAccountCodes);
         b2Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
                 fbGoodsGroup.getAccountId(), grCreditAccount)));
-        InvHeader step2 = invHeaderService.createInvHeaderForPos(context, step2Header, b2Req, TransactionType.GR_PROD.getValue());
+        InvHeader step2 = invHeaderService.prepareInvHeaderForPos(context, step2Header, b2Req, TransactionType.GR_PROD.getValue());
         invHeaderService.processCalculationOnlyForPos(
-                context, invHeaderService.getById(context, step2.getId()),
+                context, InvHeaderWriter.toDTO(step2, true),
                 ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
         // B3: Xuất TP (GI / IN020 / GI-SEMI)
@@ -628,9 +625,9 @@ public class PosInvService {
         b3Req.setPostableAccountCodes(postableAccountCodes);
         b3Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
                 giFgDebitAccount, fbGoodsGroup.getAccountId())));
-        InvHeader step3 = invHeaderService.createInvHeaderForPos(context, step3Header, b3Req, TransactionType.GI_SEMI.getValue());
+        InvHeader step3 = invHeaderService.prepareInvHeaderForPos(context, step3Header, b3Req, TransactionType.GI_SEMI.getValue());
         invHeaderService.processCalculationOnlyForPos(
-                context, invHeaderService.getById(context, step3.getId()),
+                context, InvHeaderWriter.toDTO(step3, true),
                 ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
         log.info("---> processSingleBomItem ---> Done B1={}, B2={}, B3={}, itemCode={}, billId={}",
@@ -705,7 +702,7 @@ public class PosInvService {
 
             List<PosBomMaterialSharedDTO> primaryMaterials = bom.getMaterials() == null ? List.of() :
                     bom.getMaterials().stream()
-                    .filter(m -> "PRIMARY".equals(m.getType())).collect(Collectors.toList());
+                            .filter(m -> "PRIMARY".equals(m.getType())).collect(Collectors.toList());
 
             if (primaryMaterials.isEmpty()) {
                 errors.append(String.format("[Item %s] BOM '%s' không có NVL PRIMARY nào.%n", itemCode, bom.getBomCode()));
@@ -804,7 +801,7 @@ public class PosInvService {
                                 && !itemBaseUnit.equals(site.getUnit())) {
                             errors.append(String.format(
                                     "[Item %s] NVL '%s' đơn vị tính kho (ItemSite.unit='%s') khác đơn vị cơ bản hàng hóa (Item.unit='%s'). " +
-                                    "Cần cấu hình lại giá trung bình kho theo đúng đơn vị cơ bản.%n",
+                                            "Cần cấu hình lại giá trung bình kho theo đúng đơn vị cơ bản.%n",
                                     itemCode, mat.getMaterialCode(), site.getUnit(), itemBaseUnit));
                         }
                     }
@@ -921,8 +918,8 @@ public class PosInvService {
      */
     /**
      * Lấy mã tài khoản (accountCode) từ TransCoaDTO theo loại:
-     *   accountRefType = 1 → Nợ (Debit)
-     *   accountRefType = 2 → Có (Credit)
+     * accountRefType = 1 → Nợ (Debit)
+     * accountRefType = 2 → Có (Credit)
      */
     private String extractAccountCode(TransCoaDTO transCoa, int accountRefType,
                                       Map<Long, ErpAccountDTO> accountDTOMap) {

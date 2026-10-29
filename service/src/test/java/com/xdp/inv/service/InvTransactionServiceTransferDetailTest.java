@@ -1,8 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -11,6 +13,7 @@ import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -31,7 +34,9 @@ class InvTransactionServiceTransferDetailTest {
         LotTransactionRepo lotTransactionRepo = mock(LotTransactionRepo.class);
         InvAccountingService accountingService = mock(InvAccountingService.class);
         InvTransactionService service = new InvTransactionService(
-                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class));
+                mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
+                mock(ReceiptExpiryService.class), mock(PoItemUsageClient.class),
+                mock(InvHeaderWriter.class), mock(TransactionTemplate.class));
         ReflectionTestUtils.setField(service, "invTransactionRepo", transactionRepo);
         ReflectionTestUtils.setField(service, "lotTransactionRepo", lotTransactionRepo);
         ReflectionTestUtils.setField(service, "invAccountingService", accountingService);

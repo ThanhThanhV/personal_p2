@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Repository
@@ -39,17 +40,17 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
                             Pageable pageable);
 
     /**
-     * Trả catalog chưa từng bind hoặc đã bind đúng Item–Site–Warehouse đang chọn.
-     * Catalog đã có WAREHOUSE binding ở bộ chiều khác bị loại khỏi kết quả.
+     * SQL eligibility dùng chung cho combobox và receipt để tránh lệch quy tắc binding.
      */
-    @Query(value = """
+    String ELIGIBLE_QUERY = """
             SELECT c.id AS "catalogId", c.code AS "code", c.name AS "name",
                    c.valid_from AS "validFrom", c.valid_to AS "validTo",
                    CASE WHEN b.id IS NULL THEN 'UNUSED' ELSE 'MATCHED' END AS "usageStatus",
                    lm.id AS "lotId", b.binding_level AS "bindingLevel",
                    CASE WHEN b.binding_level = 'WAREHOUSE' THEN b.id END AS "warehouseBindingId",
                    CASE WHEN b.binding_level = 'LOCATION' THEN b.id END AS "locationBindingId",
-                   b.location_id AS "matchedLocationId"
+                   b.location_id AS "matchedLocationId",
+                   c.manufactured_at AS "manufacturedAt", c.expired_at AS "expiredAt"
             FROM {h-schema}lot_catalog c
             LEFT JOIN {h-schema}lot_binding b ON b.company_id = :companyId
                 AND b.lot_catalog_id = c.id
@@ -72,8 +73,9 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
                     WHERE other.company_id = :companyId AND other.lot_catalog_id = c.id
                       AND other.state = 'ACTIVE' AND other.status = 1
               ))
-            ORDER BY c.valid_from, c.code
-            """, nativeQuery = true)
+            """;
+
+    @Query(value = ELIGIBLE_QUERY + " ORDER BY c.valid_from, c.code", nativeQuery = true)
     List<EligibleLotCatalogProjection> findEligibleNative(
             @Param("companyId") Long companyId,
             @Param("itemId") Long itemId,
@@ -82,15 +84,46 @@ public interface LotCatalogRepo extends BaseRepo<LotCatalog, Long> {
             @Param("locationId") Long locationId,
             @Param("businessTime") Instant businessTime);
 
+    /**
+     * Receipt chỉ đọc mã lô đã chọn, không quét toàn bộ danh mục như combobox.
+     */
+    @Query(value = ELIGIBLE_QUERY + " AND c.id IN (:catalogIds) ORDER BY c.valid_from, c.code", nativeQuery = true)
+    List<EligibleLotCatalogProjection> findReceiptEligibleNative(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("businessTime") Instant businessTime,
+            @Param("catalogIds") Set<Long> catalogIds);
+
+    default List<EligibleLotCatalogResponse> findReceiptEligible(
+            Long companyId, Long itemId, Long siteId, Long warehouseId,
+            Long locationId, Instant businessTime, Set<Long> catalogIds) {
+        if (catalogIds.isEmpty()) {
+            return List.of();
+        }
+        return toEligibleResponses(findReceiptEligibleNative(
+                companyId, itemId, siteId, warehouseId, locationId, businessTime, catalogIds));
+    }
+
     default List<EligibleLotCatalogResponse> findEligible(
             Long companyId, Long itemId, Long siteId, Long warehouseId,
             Long locationId, Instant businessTime) {
-        return findEligibleNative(companyId, itemId, siteId, warehouseId, locationId, businessTime)
-                .stream()
-                .map(value -> new EligibleLotCatalogResponse(value.getCatalogId(), value.getCode(), value.getName(),
-                        value.getValidFrom().toInstant(), value.getValidTo().toInstant(), value.getUsageStatus(), value.getLotId(),
-                        value.getBindingLevel(), value.getWarehouseBindingId(), value.getLocationBindingId(),
-                        value.getMatchedLocationId()))
+        return toEligibleResponses(findEligibleNative(
+                companyId, itemId, siteId, warehouseId, locationId, businessTime));
+    }
+
+    private static List<EligibleLotCatalogResponse> toEligibleResponses(List<EligibleLotCatalogProjection> rows) {
+        return rows.stream()
+                .map(value -> new EligibleLotCatalogResponse(
+                        value.getCatalogId(), value.getCode(), value.getName(),
+                        value.getValidFrom(), value.getValidTo(),
+                        value.getUsageStatus(), value.getLotId(), value.getBindingLevel(),
+                        value.getWarehouseBindingId(), value.getLocationBindingId(), value.getMatchedLocationId(),
+                        value.getManufacturedAt(),
+                        value.getExpiredAt()))
                 .collect(Collectors.toList());
     }
 }
+

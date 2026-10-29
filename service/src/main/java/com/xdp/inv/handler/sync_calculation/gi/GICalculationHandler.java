@@ -5,12 +5,13 @@ import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
-import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
+import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -19,6 +20,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationState;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
@@ -27,11 +29,10 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import com.xdp.scm_inv.sdk.utils.StringUtils;
-
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -112,15 +113,14 @@ public class GICalculationHandler
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header,
+                                         boolean isThrow) {
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
         // Lay du lieu InvTransaction
-        List<InvTransactionDTO> invTransactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
-                .toList();
+        List<InvTransactionDTO> invTransactions = loadPostingTransactions(context, header);
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
@@ -141,7 +141,9 @@ public class GICalculationHandler
                 validate.get("status"), result.getLots() != null ? result.getLots().size() : 0,
                 result.getLotHistories() != null ? result.getLotHistories().size() : 0);
 
-        if ("error".equals(validate.get("status"))) return validate;
+        if ("error".equals(validate.get("status"))) {
+            return validate;
+        }
 
         // Save
         super.saveBatchAll(context, header, result, false);
@@ -154,7 +156,9 @@ public class GICalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
-        if (ObjectUtils.isEmpty(request)) return null;
+        if (ObjectUtils.isEmpty(request)) {
+            return null;
+        }
 
         InvHeaderDTO header = request.getHeader();
         List<InvTransactionDTO> invTransactions = request.getInvTransactions();
@@ -177,7 +181,9 @@ public class GICalculationHandler
 
         validate = result.getValidate();
 
-        if ("error".equals(validate.get("status"))) return validate;
+        if ("error".equals(validate.get("status"))) {
+            return validate;
+        }
 
         // Save
         super.saveBatchAll(context, header, result, true);
@@ -213,7 +219,9 @@ public class GICalculationHandler
         Map<Long, InvTransactionDTO> transactionsById = new HashMap<>();
         for (InvTransactionDTO transaction : invTransactions) {
             if (transaction != null && transactionsById.putIfAbsent(transaction.getId(), transaction) == null) {
-                if (transaction.getItemId() != null) itemIds.add(transaction.getItemId());
+                if (transaction.getItemId() != null) {
+                    itemIds.add(transaction.getItemId());
+                }
             }
         }
         return transactionsById;
@@ -433,15 +441,18 @@ public class GICalculationHandler
             );
         }
 
-        // DO -> SO RESERVATION
-        Long refId = tran.getRefId();
-
-        if (refId == null) {
+        // GI đã claim trực tiếp SO khi gửi duyệt (hoặc DO ở dữ liệu lịch sử).
+        // Chỉ tiêu thụ child GI một lần; không trừ tiếp giữ DO/SO dù giao dịch tham chiếu DO.
+        if (giAllocations.stream().map(ItemWarehouseAllocationDTO::getRefId).anyMatch(Objects::nonNull)) {
             return;
         }
 
+        // Nhánh tương thích cho dữ liệu legacy chưa có claim GI.
+        Long refId = tran.getRefId();
+        if (refId == null) {
+            return;
+        }
         ItemWarehouseAllocationDTO doAllocation = doAllocationMap.get(refId);
-
         if (doAllocation == null) {
             return;
         }
@@ -622,7 +633,8 @@ public class GICalculationHandler
             BigDecimal returnValue = returnValueByKey.getOrDefault(key, BigDecimal.ZERO);
 
             if (returnQty.compareTo(BigDecimal.ZERO) == 0) {
-                log.debug("---> GICalculationHandler.recalculateAvgCostForReturn() ---> skip key={} (returnQty=0)", key);
+                log.debug("---> GICalculationHandler.recalculateAvgCostForReturn() ---> skip key={} (returnQty=0)",
+                        key);
                 continue;
             }
 
@@ -631,7 +643,8 @@ public class GICalculationHandler
             BigDecimal newAvgCost = calculateGiReturnAverage(
                     priorAvailable, priorAvgCost, returnQty, returnValue, key);
 
-            log.info("---> GICalculationHandler.recalculateAvgCostForReturn() ---> key={} | priorAvg={} priorAvailable={} returnQty={} returnValue={} newAvailable={} => newAvgCost={}",
+            log.info(
+                    "---> GICalculationHandler.recalculateAvgCostForReturn() ---> key={} | priorAvg={} priorAvailable={} returnQty={} returnValue={} newAvailable={} => newAvgCost={}",
                     key, priorAvgCost, priorAvailable, returnQty, returnValue, newAvailable, newAvgCost);
 
             itemSiteDTO.setAverageCost(newAvgCost);
@@ -769,23 +782,32 @@ public class GICalculationHandler
                 totalAvailableByMap,
                 pricingMethodByMap,
                 pricingMethodItemByMap,
-                invTransactionMap
-        );
+                invTransactionMap);
         result.setValidate(unitValidation);
         if ("error".equals(unitValidation.get("status"))) {
             return;
         }
 
-        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap =
-                itemWarehouseService.getItemWarehouseDTOByIdsMap(
-                        context, siteIds, warehouseIds, locationIds, itemIds);
+        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = itemWarehouseService.getItemWarehouseDTOByIdsMap(
+                context, siteIds, warehouseIds, locationIds, itemIds);
 
-        Map<String, ItemSiteDTO> itemSiteDTOByMap =
-                itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
 
-        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap =
-                loadLotMasterData(
-                        context, header, lotIds, itemIds, siteIds, warehouseIds, locationIds);
+        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = loadLotMasterData(
+                context, header, lotIds, itemIds, siteIds, warehouseIds, locationIds);
+
+        if (!isGiRet) {
+            Set<Long> checkedIds = lotMasterDTOGroupByMap.values().stream().flatMap(List::stream)
+                    .map(LotMasterDTO::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+            lotService.lockLotDates(context, checkedIds);
+            lotMasterDTOGroupByMap = loadLotMasterData(context, header, lotIds, itemIds, siteIds, warehouseIds,
+                    locationIds);
+            Instant now = context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+            lotMasterDTOGroupByMap.replaceAll((key, lots) -> lots.stream()
+                    .filter(lot -> LotService.isNotExpired(lot.getExpiredDate(), now)
+                            && LotService.isNotExpired(lot.getExpiredDate(), header.getTransDate()))
+                    .toList());
+        }
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(
@@ -805,7 +827,8 @@ public class GICalculationHandler
                             Optional.ofNullable(site.getAverageCost()).orElse(BigDecimal.ZERO)
                     )
             );
-            log.info("---> GICalculationHandler.processCalculation() ---> GI_RET: snapshot priorAvgCost for {} itemSites: {}",
+            log.info(
+                    "---> GICalculationHandler.processCalculation() ---> GI_RET: snapshot priorAvgCost for {} itemSites: {}",
                     priorAvgCostByItemSiteKey.size(), priorAvgCostByItemSiteKey);
         }
 
@@ -827,9 +850,10 @@ public class GICalculationHandler
         Map<Long, BigDecimal> invTransactionTotalAmountMap = new HashMap<>();
         Map<Long, BigDecimal> invTransactionInventoryAmountMap = new HashMap<>();
         Map<Long, BigDecimal> invTransactionStandardAmountMap = new HashMap<>();
+        final Map<String, List<LotMasterDTO>> eligibleLots = lotMasterDTOGroupByMap;
 
         lotTransactionWarehouseMap.forEach((itemWarehouseKey, listDTO) -> {
-            List<LotMasterDTO> listLotMasterDTO = lotMasterDTOGroupByMap.get(itemWarehouseKey);
+            List<LotMasterDTO> listLotMasterDTO = eligibleLots.get(itemWarehouseKey);
 
             if (ObjectUtils.isEmpty(listLotMasterDTO)) {
                 ValidateUtils.handleError(
@@ -1024,7 +1048,8 @@ public class GICalculationHandler
             itemWarehouseAllocations.addAll(doAllocationMap.values());
         }
 
-        log.info("[GI][BOM-DEBUG] processCalculation DONE | lots={} lotHistories={} itemSites={} itemWarehouses={} itemWarehouseHistories={}",
+        log.info(
+                "[GI][BOM-DEBUG] processCalculation DONE | lots={} lotHistories={} itemSites={} itemWarehouses={} itemWarehouseHistories={}",
                 updateLotMasterDTOByMap.size(), processLotHistories.size(),
                 processItemSites.size(), itemWarehouseDTOByMap.size(), processItemWarehouseHistories.size());
 
@@ -1054,7 +1079,11 @@ public class GICalculationHandler
     }
 
 
-    private void processQuantityGIDO(
+    /**
+     * Tuyến sync cũ cho Odoo/các loại xuất khác: gom usage toàn phiếu rồi gọi SO một batch.
+     * GI kéo DO tại Kho ghi usage ở posting sau khi chốt tồn/header, không gọi nhánh này để tránh ghi hai lần.
+     */
+    private void syncLegacyDoGiUsage(
             RequestContext context,
             InvHeaderDTO headerDTO,
             List<InvTransactionDTO> DTOs
@@ -1177,15 +1206,18 @@ public class GICalculationHandler
     ) {
         if (isSourceOther) {
             // Luu du lieu Giao dich
-            log.info("---> [GI][SAVE-OPT][6a] inv_transaction: save {} records", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
+            log.info("---> [GI][SAVE-OPT][6a] inv_transaction: save {} records",
+                    rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 
             // Luu du lieu Giao dich Lot
-            log.info("---> [GI][SAVE-OPT][6b] lot_transaction: save {} records", rs.getLotTransactions() != null ? rs.getLotTransactions().size() : 0);
+            log.info("---> [GI][SAVE-OPT][6b] lot_transaction: save {} records",
+                    rs.getLotTransactions() != null ? rs.getLotTransactions().size() : 0);
             lotTransactionCustomRepo.processSaveAll(connection, context, rs.getLotTransactions());
 
             // Luu du lieu Tai khoan
-            log.info("---> [GI][SAVE-OPT][6c] inv_accounting: save {} records", rs.getInvAccountings() != null ? rs.getInvAccountings().size() : 0);
+            log.info("---> [GI][SAVE-OPT][6c] inv_accounting: save {} records",
+                    rs.getInvAccountings() != null ? rs.getInvAccountings().size() : 0);
             invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
 
             // Tong tien
@@ -1195,27 +1227,27 @@ public class GICalculationHandler
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             header.setTotalAmount(totalAmount);
 
-            log.info("---> [GI][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
-                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
-            invHeaderCustomRepo.processSave(connection, context, header);
-        } else {
-            log.info("---> [GI][SAVE-OPT][6a] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
-            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
         // Cap nhap du lieu Ton kho
-        log.info("---> [GI][SAVE-OPT][6e] item_warehouse: save {} records", rs.getItemWarehouses() != null ? rs.getItemWarehouses().size() : 0);
+        log.info("---> [GI][SAVE-OPT][6e] item_warehouse: save {} records",
+                rs.getItemWarehouses() != null ? rs.getItemWarehouses().size() : 0);
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
         if (ObjectUtils.isNotEmpty(rs.getItemWarehouseAllocations())) {
-            log.info("---> [GI][SAVE-OPT][6f] item_warehouse_allocation: save {} records", rs.getItemWarehouseAllocations().size());
+            log.info("---> [GI][SAVE-OPT][6f] item_warehouse_allocation: save {} records",
+                    rs.getItemWarehouseAllocations().size());
             // Cap nhap du lieu dat hang truoc
             itemWarehouseAllocationCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseAllocations());
         }
 
         // Luu du lieu ghi nhan So luong (sync ref_usage sang SO)
-        log.info("---> [GI][SAVE-OPT][6g] processQuantityGIDO() → sync ref_usage sang SO | {} transactions", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
-        processQuantityGIDO(context, header, rs.getInvTransactions());
+        if (isSourceOther || !ApplicationConstants.TransactionType.GI_SO.getValue().equals(header.getTransType())) {
+            // Odoo sync giữ tuyến cũ. GI kéo DO ghi usage ở posting sau kiểm DO/SO/tồn.
+            log.info("---> [GI][SAVE-OPT][6g] syncLegacyDoGiUsage() → sync ref_usage sang SO | {} transactions",
+                    rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
+            syncLegacyDoGiUsage(context, header, rs.getInvTransactions());
+        }
     }
 
 }

@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotExpiryAmendmentRequest;
+import com.xdp.inv.dto.response.LotExpiryAmendmentResponse;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
@@ -9,6 +10,7 @@ import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,7 +42,8 @@ class LotExpiryAmendmentServiceTest {
     @BeforeEach
     void setUp() {
         service = new LotExpiryAmendmentService(
-                catalogRepo, lotMasterRepo, lotHistoryRepo, redisLockService);
+                catalogRepo, lotMasterRepo, lotHistoryRepo, redisLockService,
+                mock(EntityManager.class));
     }
 
     @Test
@@ -51,7 +55,7 @@ class LotExpiryAmendmentServiceTest {
         when(lotMasterRepo.getById(1L, 20L)).thenReturn(Optional.of(lot));
         Instant nextExpiry = Instant.parse("2028-01-01T00:00:00Z");
 
-        var result = service.amend(RequestContext.of(1L, "qa-user"), 10L,
+        LotExpiryAmendmentResponse result = service.amend(RequestContext.of(1L, "qa-user"), 10L,
                 new LotExpiryAmendmentRequest(nextExpiry, "QA certificate"));
 
         assertThat(catalog.getExpiredAt()).isEqualTo(nextExpiry);
@@ -105,7 +109,7 @@ class LotExpiryAmendmentServiceTest {
         when(lotMasterRepo.getById(1L, 20L)).thenReturn(Optional.of(lot));
         Instant nextExpiry = Instant.parse("2028-01-01T00:00:00Z");
 
-        var result = service.amend(RequestContext.of(1L, "qa-user"), 10L,
+        LotExpiryAmendmentResponse result = service.amend(RequestContext.of(1L, "qa-user"), 10L,
                 new LotExpiryAmendmentRequest(nextExpiry, "Bổ sung hạn dùng từ QA"));
 
         assertThat(result.oldCatalogExpiredAt()).isNull();
@@ -127,7 +131,7 @@ class LotExpiryAmendmentServiceTest {
         when(catalogRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(catalog));
         Instant nextExpiry = Instant.parse("2028-02-01T00:00:00Z");
 
-        var result = service.amendByLotId(RequestContext.of(1L, "qa-user"), 20L,
+        LotExpiryAmendmentResponse result = service.amendByLotId(RequestContext.of(1L, "qa-user"), 20L,
                 new LotExpiryAmendmentRequest(nextExpiry, "Gia hạn theo QA"));
 
         assertThat(result.catalogId()).isEqualTo(10L);

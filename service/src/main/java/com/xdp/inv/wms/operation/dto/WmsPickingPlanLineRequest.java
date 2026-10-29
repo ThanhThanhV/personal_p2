@@ -23,6 +23,10 @@ public class WmsPickingPlanLineRequest {
     @Schema(description = "ID lô tại vị trí nguồn trả trong locationOptions", example = "40001", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long lotId;
 
+    @Schema(description = "Nguồn tồn của dòng tham chiếu; backend kiểm tra lại trong snapshot tồn",
+            allowableValues = {"ITEM_LOCATION", "OFFICIAL_STOCK"})
+    private String stockSource;
+
     @Schema(description = "Số lượng cần lấy tại vị trí này", example = "40.000", requiredMode = Schema.RequiredMode.REQUIRED)
     private BigDecimal quantity;
 }

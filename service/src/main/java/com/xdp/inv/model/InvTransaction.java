@@ -1,8 +1,9 @@
 package com.xdp.inv.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -10,11 +11,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
@@ -26,6 +23,19 @@ import java.util.Objects;
 import java.util.Optional;
 
 
+/**
+ * Dòng chứng từ kho chính thức, liên kết {@link InvHeader} và chi tiết lô.
+ *
+ * <p>Trong luồng WMS, refId của GR/GI có thể trỏ đến WmsRequestLine. GI tạo từ
+ * Picking giữ lô và bucket chính thức của execution; vị trí tại đây không được
+ * tự thay bằng vị trí lấy/staging vật lý. {@link LotTransaction} giữ chi tiết
+ * lô để ghi sổ và xem lại, không thay bằng tổng số lượng của request.</p>
+ *
+ * <p>UI chọn execution thì ID được lưu trong pickingExecutionId ngay lúc
+ * lưu GI. Gửi duyệt mới claim qua allocation/fulfillment và picking issue link.
+ * Snapshot lựa chọn không là reservation và không cho phép tự thay execution
+ * khác nếu lượng đã chọn không còn đủ.</p>
+ */
 @Entity
 @Data
 @SuperBuilder
@@ -62,14 +72,19 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long invHeaderId;
 
+    /** Lô của dòng chứng từ; GI từ Picking giữ đúng lô thực lấy, không chọn lại. */
     Long lotId;
 
-    /** Snapshot cách cấp lô tại lần lưu dòng; không đọc lại Item khi chứng từ đã duyệt. */
+    /**
+     * Snapshot cách cấp lô tại lần lưu dòng; không đọc lại Item khi chứng từ đã duyệt.
+     */
     @Column(name = "use_manual_lot", nullable = false)
     @Builder.Default
     Boolean useManualLot = false;
 
-    /** Catalog được người dùng chọn cho MANUAL; null với AUTO. */
+    /**
+     * Catalog được người dùng chọn cho MANUAL; null với AUTO.
+     */
     @Column(name = "selected_lot_catalog_id")
     Long selectedLotCatalogId;
 
@@ -87,18 +102,19 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long warehouseId;
 
-    // Tai khoan ghi co
+    // Tài khoản ghi có
     String credit;
 
-    // Tai khoan ghi no
+    // Tài khoản ghi nợ
     String debit;
 
-    // He thong tai khoan
+    // Hệ thống tài khoản
     Long coaId;
 
-    // So ke toan
+    // Sổ kế toán
     Long sobId;
 
+    /** Vị trí bucket tồn chính thức; khác sourceLocationId/targetLocationId của execution. */
     Long locationId;
 
     Long toSiteId;
@@ -107,21 +123,33 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     Long toLocationId;
 
-    // Duong dan Vi tri trong kho
+    // Đường dẫn Vị trí trong kho
     String locationPath;
 
-    // Loai Vi tri trong kho
+    // Loại Vị trí trong kho
     String locationType;
 
+    /** ID dòng nguồn theo nghiệp vụ; GI từ REQ-GI giữ ID WmsRequestLine tại đây. */
     Long refId;
 
     String refCode;
 
+    /** Mã đầu phiếu nguồn, không phải mã task Picking thay thế liên kết request. */
     String refHeaderCode;
 
-    /** Loai tham chieu cua dong giao dich, vi du AUDIT; khong lay tu header. */
+    /**
+     * Loại tham chiếu của dòng giao dịch, ví dụ AUDIT; không lấy từ header.
+     */
     @Column(name = "ref_type", length = 50)
     String refType;
+
+    /**
+     * Lượt lấy hàng được chọn cho dòng GI, do backend kiểm tra và gán khi lưu.
+     * Null khi không qua Picking hoặc dữ liệu cũ chưa lưu lựa chọn. Trường này
+     * chưa giữ lượng; wms_picking_issue_link ghi lượng claim khi gửi duyệt.
+     */
+    @Column(name = "picking_execution_id")
+    Long pickingExecutionId;
 
     @Column(name = "prd_ord_id")
     Long prdOrdId;
@@ -140,7 +168,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(name = "base_unit")
     String unitBase; // Base Unit
 
-    /** Compatibility accessor for callers using the database-oriented name. */
+    /**
+     * Compatibility accessor for callers using the database-oriented name.
+     */
     public String getBaseUnit() {
         return unitBase;
     }
@@ -174,7 +204,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(name = "cost_variance_amount", precision = 38, scale = 6)
     BigDecimal costVarianceAmount;
 
-    // Gia tri chenh lech dung cho Dieu chinh
+    // Giá trị chênh lệch dùng cho Điều chỉnh
     @Column(precision = 38, scale = 6)
     BigDecimal adjustDiffAmount;
 
@@ -183,12 +213,21 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
+    @Column(name = "manufactured_at")
+    Instant manufacturedAt;
+
+    @Column(name = "expired_at")
+    Instant expiredAt;
+
     /**
-     * Du lieu snapshot rieng cua dong giao dich.
+     * Dữ liệu snapshot riêng của dòng giao dịch.
      *
-     * <p>Serial luu cau hinh Item tai day de phieu dang cho duyet khong bi thay
-     * doi hanh vi khi nguoi dung bat/tat serial tren danh muc Item. Truong nay
-     * do backend quan ly, khong nhan gia tri serialPolicy tu payload UI.</p>
+     * <p>Serial lưu cấu hình Item tại đây để phiếu đang chờ duyệt không bị thay
+     * đổi hành vi khi người dùng bật/tắt serial trên danh mục Item. Trường này
+     * do backend quản lý, không nhận giá trị serialPolicy từ payload UI.</p>
+     *
+     * <p>Tham chiếu Picking dùng cột pickingExecutionId riêng. Lưu/sửa lựa chọn
+     * đó không thay đổi các snapshot trong map này.</p>
      */
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
@@ -221,7 +260,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         );
     }
 
-    /** Tạo dòng giao dịch điều chuyển vị trí từ kết quả thực hiện task cất hàng. */
+    /**
+     * Tạo dòng giao dịch điều chuyển vị trí từ kết quả thực hiện task cất hàng.
+     */
     public static InvTransaction locationTransfer(
             RequestContext context,
             InvHeader header,
@@ -264,9 +305,11 @@ public class InvTransaction extends PersistableEntity<Long> {
         return quantity.multiply(unitCost);
     }
 
-    /** Lay tien thuc da luu de doi soat snapshot, khong tinh lai va che sai lech DB. */
+    /**
+     * Lấy tiền thực đã lưu để đối soát snapshot, không tính lại và che sai lệch DB.
+     */
     @Transient
-    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JsonIgnore
     public BigDecimal getStoredTotalAmount() {
         return this.totalAmount;
     }
@@ -310,11 +353,15 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeaderDTO oldHeader, InvHeader cancelHeader, InvTransactionDTO transactionDTO) {
-        return InvTransaction.builder()
+    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeaderDTO oldHeader,
+                                                  InvHeader cancelHeader, InvTransactionDTO transactionDTO) {
+        return InvTransaction
+                .builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
+                .manufacturedAt(transactionDTO.getManufacturedAt()).expiredAt(transactionDTO.getExpiredAt())
+                .data(transactionDTO.getData())
                 .useManualLot(Boolean.TRUE.equals(transactionDTO.getUseManualLot()))
                 .selectedLotCatalogId(transactionDTO.getSelectedLotCatalogId())
                 .itemId(transactionDTO.getItemId())
@@ -402,8 +449,18 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.state = dto.getState();
         this.description = dto.getDescription();
         this.lotId = dto.getLotId();
+        this.manufacturedAt = dto.getManufacturedAt();
+        this.expiredAt = dto.getExpiredAt();
+        // DTO tính toán có thể có map mặc định rỗng; giữ snapshot như JDBC update.
+        if (dto.getData() != null && !dto.getData().isEmpty()) {
+            this.data = dto.getData();
+        }
         this.useManualLot = Boolean.TRUE.equals(dto.getUseManualLot());
         this.selectedLotCatalogId = dto.getSelectedLotCatalogId();
+        // DTO tính toán có thể thiếu tham chiếu; không xóa lựa chọn đã lưu.
+        if (dto.getPickingExecutionId() != null) {
+            this.pickingExecutionId = dto.getPickingExecutionId();
+        }
         this.prdOrdId = dto.getPrdOrdId();
         this.prdOrdCode = dto.getPrdOrdCode();
 

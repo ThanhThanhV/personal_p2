@@ -9,8 +9,8 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -113,6 +113,21 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(name = "use_manual_lot", nullable = false)
     @Builder.Default
     Boolean useManualLot = false;
+
+    @Column(name = "expiry_managed", nullable = false)
+    @Builder.Default
+    Boolean expiryManaged = false;
+
+    @Column(name = "expiry_calculation_method", length = 30)
+    String expiryCalculationMethod;
+
+    @Column(name = "expiry_days")
+    Integer expiryDays;
+
+    /** Null của dữ liệu cũ được hiểu là 1; chuẩn hóa và lưu ngầm khi cập nhật Item. */
+    @Column(name = "expiry_policy_version")
+    @Builder.Default
+    Long expiryPolicyVersion = 1L;
 
     // So ngay mua toi thieu cua Hang hoa (Don vi tinh theo Ngay)
     Integer leadTime;
@@ -451,13 +466,16 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsOriginId(getGoodsOriginId())
                 .goodsGroupId(getGoodsGroupId())
                 .goodsPropertyId(getGoodsPropertyId())
-                .pricingMethod(getPricingMethod())
+                .pricingMethod(
+                        getPricingMethod())
                 .lotManaged(getLotManaged())
                 .useManualLot(getUseManualLot())
                 .standardCost(getStandardCost())
                 .leadTime(getLeadTime())
                 .safetyStock(getSafetyStock())
                 .shelfLife(getShelfLife())
+                .expiryManaged(expiryManaged).expiryCalculationMethod(expiryCalculationMethod)
+                .expiryDays(expiryDays).expiryPolicyVersion(expiryPolicyVersion)
                 .stock(getStock())
                 .minOnHand(getMinOnHand())
                 .maxOnHand(getMaxOnHand())

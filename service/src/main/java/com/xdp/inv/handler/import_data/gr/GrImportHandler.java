@@ -4,12 +4,13 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.service.ReceiptExpiryPolicy;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -40,10 +41,12 @@ public class GrImportHandler extends AbstractImportHandler {
                                               RefTransactionResponse response,
                                               ImportErrors errors
     ) {
-        ApplicationConstants.ValidationCode lotPolicyError = lotAssignmentPolicyService
-                .applyImportDraftPolicy(context, header.getTransDate(), transaction);
+        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
+        BusinessException lotPolicyError = lotAssignmentPolicyService
+                .applyImportDraftPolicy(itemDTO, header.getTransDate(), transaction, response.getReceiptCatalogs());
         if (lotPolicyError != null) {
-            errors.addTransaction(transaction.getCheckId(), "selectedLotCatalogId", lotPolicyError);
+            errors.addTransactionText(transaction.getCheckId(), "selectedLotCatalogId",
+                    MessageContext.getMessage(lotPolicyError.getMessage(), lotPolicyError.getArgs()));
             return;
         }
 
@@ -60,7 +63,15 @@ public class GrImportHandler extends AbstractImportHandler {
             }
         }
 
-        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
+        try {
+            ReceiptExpiryPolicy.capture(transaction, null, itemDTO, header.getNullableTransDate());
+            response.getReceiptCatalogs().validateDates(transaction, header.getNullableTransDate());
+            ReceiptExpiryPolicy.validateDates(transaction, header.getNullableTransDate(), context.getRequestTime());
+        } catch (BusinessException exception) {
+            errors.addTransactionText(transaction.getCheckId(), "expiredAt",
+                    MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
+            return;
+        }
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
@@ -87,8 +98,19 @@ public class GrImportHandler extends AbstractImportHandler {
             RequestContext context,
             List<InvHeaderDTO> headers,
             IdCollector idCollector,
-            RefTransactionResponse response
-    ) {
+            RefTransactionResponse response) {
+        // Khóa Item để toàn bộ file import dùng cùng phiên bản cấu hình trong transaction.
+        Set<Long> expiryItemIds = response.getItemDTOMap().values().stream()
+                .map(ItemDTO::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!expiryItemIds.isEmpty()) {
+            StaticContextAccessor.getBean(RedisLockService.class)
+                    .acquireItemLocksUntilTransactionCompletion(expiryItemIds.stream()
+                            .map(id -> RedisLockService.LockKeyBuilder.itemId(context.getCompanyId(), id)).sorted()
+                            .toList());
+            itemService.findMapByIds(
+                            context, expiryItemIds).values()
+                    .forEach(item -> response.getItemDTOMap().put(item.getCode(), item));
+        }
         Set<String> locationCodes = headers.stream()
                 .filter(Objects::nonNull)
                 .map(InvHeaderDTO::getTransactions)
@@ -136,6 +158,9 @@ public class GrImportHandler extends AbstractImportHandler {
             Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.findMapByCodes(context, locationCodes);
             response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
+        response.setReceiptCatalogs(lotAssignmentPolicyService.prepareDraftCatalogs(context,
+                headers.stream().map(InvHeaderDTO::getTransactions).filter(Objects::nonNull)
+                        .flatMap(List::stream).toList(), response.getItemDTOMap().values(), true));
     }
 
     @Override

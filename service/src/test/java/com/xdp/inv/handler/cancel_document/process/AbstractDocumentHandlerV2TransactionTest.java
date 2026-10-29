@@ -18,6 +18,7 @@ class AbstractDocumentHandlerV2TransactionTest {
     void transactionalEntryPointsAreOverridable() throws Exception {
         assertTransactionalAndOverridable("checkValidate", RequestContext.class, InvHeader.class);
         assertTransactionalAndOverridable("create", RequestContext.class, List.class, String.class);
+        assertTransactionalAndOverridable("createAndApprove", RequestContext.class, List.class);
         assertTransactionalAndOverridable("approved", RequestContext.class, List.class);
     }
 

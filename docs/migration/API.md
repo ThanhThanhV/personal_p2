@@ -1,5 +1,14 @@
 # Migration API Guide
 
+> Cập nhật 2026-10-15: các bảng làm việc của package migrate dùng hậu tố
+> `_migrate`. Sáu bảng chuẩn vẫn là `item_site`, `item_site_history`,
+> `item_warehouse`, `item_warehouse_history`, `lot_master`, `lot_history`.
+> Flyway `V20261015_01__rename_inventory_work_tables_to_migrate.sql` đổi tên
+> bảng `_v2` đã có và giữ dữ liệu; nếu cả hai tên cùng tồn tại thì chặn để đối soát.
+> URL `/wac/merge-v2`, tên class/DTO và key JSON có V2 được giữ tương thích;
+> các SQL chỉ dùng bảng `_migrate`. `targetTable` là nhãn cũ không chọn bảng;
+> chỉ `useProd=true` mới chọn bảng gốc trong WAC, merge mặc định `check=true`.
+
 Quy chuẩn package và tên Java method: [`NAMING_CONVENTION.md`](./NAMING_CONVENTION.md).
 
 Tài liệu sử dụng các API migration được tách theo domain trong package
@@ -455,7 +464,7 @@ DTO chung cho nhóm WAC:
   ],
   "check": true,
   "useProd": false,
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "rebuildFromHeader": false,
   "differenceTolerance": 0.000001,
   "maxDifferenceDetails": 100
@@ -522,7 +531,7 @@ movement hiện có và replay theo `trans_date/create_date` của từng dòng 
 {
   "key": "vip.hieuboy",
   "useProd": false,
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "check": false,
   "rebuildFromHeader": true
 }
@@ -564,7 +573,7 @@ Kiểm tra toàn bộ V2:
 {
   "key": "vip.hieuboy",
   "useProd": false,
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "differenceTolerance": 0.000001,
   "maxDifferenceDetails": 100
 }
@@ -584,7 +593,7 @@ Dry-run từ V2:
 {
   "key": "vip.hieuboy",
   "useProd": false,
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "check": true
 }
 ```
@@ -612,7 +621,7 @@ POST /migrate-data/wac/recalculate-all
 {
   "key": "vip.hieuboy",
   "useProd": false,
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "rebuildFromHeader": true,
   "rebuildPairs": ["ITEM_SITE", "ITEM_WAREHOUSE", "LOT"],
   "check": false
@@ -621,16 +630,16 @@ POST /migrate-data/wac/recalculate-all
 
 `rebuildPairs` hỗ trợ:
 
-- `ITEM_SITE`: dựng `item_site_v2`, `item_site_history_v2`, replay tồn cấp site và WAC.
-- `ITEM_WAREHOUSE`: dựng `item_warehouse_v2`, `item_warehouse_history_v2`, replay tồn theo kho/vị trí.
-- `LOT`: dựng `lot_master_v2`, `lot_history_v2`, replay tồn theo từng lô.
+- `ITEM_SITE`: dựng `item_site_migrate`, `item_site_history_migrate`, replay tồn cấp site và WAC.
+- `ITEM_WAREHOUSE`: dựng `item_warehouse_migrate`, `item_warehouse_history_migrate`, replay tồn theo kho/vị trí.
+- `LOT`: dựng `lot_master_migrate`, `lot_history_migrate`, replay tồn theo từng lô.
 
 Không truyền `rebuildPairs` nghĩa là chạy cả ba cặp. Có thể chỉ chạy một số cặp, ví dụ:
 
 ```json
 {
   "key": "vip.hieuboy",
-  "targetTable": "v2",
+  "targetTable": "migrate",
   "rebuildFromHeader": true,
   "rebuildPairs": ["ITEM_WAREHOUSE", "LOT"],
   "targets": [
@@ -644,10 +653,10 @@ Nguồn movement được chọn theo nghiệp vụ: GR lấy tổng lượng t�
 khởi tạo từ `lot_master`; GI và ADJ lấy phân bổ từng lô từ `lot_transaction`. Transfer không dùng
 `inv_transaction`, mà ghép SOURCE/TARGET bằng cùng `ref_code` và xác định chiều bằng `ref_type`.
 Các movement khác như reserve, split, merge, close được giữ từ history nguồn. ID master và history
-V2 ưu tiên giữ nguyên ID nguồn để đối chiếu trực tiếp production/V2. Chỉ sinh Snowflake mới nếu
+migrate ưu tiên giữ nguyên ID nguồn để đối chiếu trực tiếp production/migrate. Chỉ sinh Snowflake mới nếu
 ID nguồn bị thiếu hoặc xung đột với dữ liệu công ty khác; khóa cha được remap theo ID thực tế.
 
-Mặc định API luôn sử dụng V2. `targetTable="prod"` không thể bật production; chỉ
+Mặc định API luôn sử dụng migrate. `targetTable="prod"` không thể bật production; chỉ
 `useProd=true` mới cho phép ghi vào bảng production.
 
 Ma trận movement được replay:
@@ -693,31 +702,31 @@ Có thể đồng bộ lại theo một hoặc nhiều tháng của `inv_header.
 ```
 
 History thuộc các tháng được chọn sẽ được thay thế/upsert theo cùng ID nguồn, sau đó toàn bộ
-timeline V2 hiện có được replay lại để giữ đúng số dư đầu kỳ và diễn biến các tháng sau. Có thể
+timeline migrate hiện có được replay lại để giữ đúng số dư đầu kỳ và diễn biến các tháng sau. Có thể
 chạy lại cùng payload nhiều lần mà không sinh thêm bản ghi trùng.
 
 Audit history được chuẩn hóa: `create_date=inv_header.trans_date`, `create_by` ưu tiên người tạo
 đầu phiếu, `update_by` lấy từ header `uid` của request và `modified_date=NOW()`.
 
-Trước khi đọc/ghi, API tự tạo bảng V2 còn thiếu bằng cấu trúc bảng nguồn với `INCLUDING ALL`.
+Trước khi đọc/ghi, API tự tạo bảng *_migrate còn thiếu bằng cấu trúc bảng nguồn với `INCLUDING ALL`.
 Các DDL tương đương được thực thi tự động là:
 
 ```sql
-CREATE TABLE scm_inv_service.item_site_v2
+CREATE TABLE scm_inv_service.item_site_migrate
   (LIKE scm_inv_service.item_site INCLUDING ALL);
-CREATE TABLE scm_inv_service.item_site_history_v2
+CREATE TABLE scm_inv_service.item_site_history_migrate
   (LIKE scm_inv_service.item_site_history INCLUDING ALL);
-CREATE TABLE scm_inv_service.item_warehouse_v2
+CREATE TABLE scm_inv_service.item_warehouse_migrate
   (LIKE scm_inv_service.item_warehouse INCLUDING ALL);
-CREATE TABLE scm_inv_service.item_warehouse_history_v2
+CREATE TABLE scm_inv_service.item_warehouse_history_migrate
   (LIKE scm_inv_service.item_warehouse_history INCLUDING ALL);
-CREATE TABLE scm_inv_service.lot_master_v2
+CREATE TABLE scm_inv_service.lot_master_migrate
   (LIKE scm_inv_service.lot_master INCLUDING ALL);
-CREATE TABLE scm_inv_service.lot_history_v2
+CREATE TABLE scm_inv_service.lot_history_migrate
   (LIKE scm_inv_service.lot_history INCLUDING ALL);
 ```
 
-### 3.6 Merge snapshot V2 sang bảng gốc
+### 3.6 Merge snapshot migrate sang bảng gốc
 
 ```http
 POST /migrate-data/wac/merge-v2
@@ -746,7 +755,7 @@ tránh xóa trắng ngoài ý muốn. Chỉ đặt `allowEmptySource=true` khi v
 là chủ đích.
 
 ID V2 ưu tiên kế thừa ID nguồn. History dựng mới từ header có thể nhận Snowflake ID mới; khi
-merge, snapshot V2 là nguồn chuẩn nên ID mới được thêm vào bảng gốc và ID cũ không còn trong V2
+merge, snapshot migrate là nguồn chuẩn nên ID mới được thêm vào bảng gốc và ID cũ không còn trong V2
 được xóa.
 
 ---
@@ -1068,3 +1077,13 @@ backup/đối soát
 → /wac/check-differences lần cuối
 ```
 
+## Migrate dữ liệu Item/lô/HSD
+
+Đã có API `POST /migrate-data/item-expiry/sync` trong package migrate, mặc định
+`check=true`, chạy theo batch/checkpoint. Hướng dẫn đầy đủ, payload và demo nằm
+trong [ITEM_EXPIRY_MIGRATION.md](./ITEM_EXPIRY_MIGRATION.md). Không chạy SQL backfill
+thủ công; DDL và đổi tên bảng `_v2` → `_migrate` vẫn giữ tại Flyway SQL.
+
+Schema HSD: `POST /migrate-data/item-expiry/schema`, mặc định chỉ check.
+Có thể bổ sung schema thiếu theo allowlist; `/sync` kiểm tra schema trước dữ liệu.
+Payload, khóa/rollback và demo các bảng: [ITEM_EXPIRY_MIGRATION.md](./ITEM_EXPIRY_MIGRATION.md).

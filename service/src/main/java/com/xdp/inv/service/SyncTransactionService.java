@@ -7,6 +7,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
+import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,11 +24,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.xdp.inv.utils.ValidateUtils.addMessage;
 
@@ -42,6 +45,8 @@ public class SyncTransactionService {
     final LogSyncDataRepo logSyncDataRepo;
     final ObjectMapper objectMapper;
     final SharedGrHeaderAPI grHeaderAPI;
+    final InvHeaderWriter headerWriter;
+    final TransactionTemplate transactionTemplate;
 
     public Object processSync(EventRequest<Map<String, Object>> record) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
@@ -66,6 +71,15 @@ public class SyncTransactionService {
             // Loi map DTO cung phai bao PO chua sync khi van nhan dien duoc ma GR.
             InvHeaderDTO headerDTO = sourceHeader.mapTo(InvHeaderDTO.class);
             TransactionType type = TransactionType.fromValue(headerDTO.getTransType());
+            // DO bán hàng phải được Kho chọn tham chiếu và gửi duyệt tại Inventory.
+            // Odoo/SI và xuất trả mua hàng giữ tuyến tích hợp hiện hữu.
+            boolean odoo = TransactionType.ODOO.getValue().equals(headerDTO.getTransaction())
+                    || type == TransactionType.ODOO || type == TransactionType.SI;
+            if (!odoo && (type == TransactionType.GI_SO
+                    || (ApplicationConstants.Application.scm_so_service.getValue().equals(headerDTO.getApplication())
+                    && type != TransactionType.GI_RET))) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.gi_so_sync_blocked, sourceCode);
+            }
             log.info("---> [B2] SyncTransactionService.processSync() | ROUTING");
             log.info("---> [B2] companyId={} headerCode={} transType={} syncAuto={}",
                     context.getCompanyId(), sourceCode, sourceType, headerDTO.getSyncAuto());
@@ -154,17 +168,26 @@ public class SyncTransactionService {
         Map<String, Object> result = new HashMap<>();
         boolean hasError = false;
         try {
-            InvHeader invHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), invHeaderCode)
-                    .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderCode));
+            transactionTemplate.execute(status -> {
+                InvHeader invHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), invHeaderCode)
+                        .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderCode));
+                headerWriter.snapshot(invHeader);
+                if (Objects.equals(invHeader.getInvoiceNo(), erpGLCode)
+                        && invHeader.getData() != null
+                        && Objects.equals(invHeader.getData().get("erpGLCode"), erpGLCode)
+                        && Objects.equals(String.valueOf(invHeader.getData().get("erpGLId")), String.valueOf(erpGLId))) {
+                    return null;
+                }
+                invHeader.setInvoiceNo(erpGLCode);
 
-            invHeader.setInvoiceNo(erpGLCode);
+                Map<String, Object> data = invHeader.getData() != null ? invHeader.getData() : new HashMap<>();
+                data.put("erpGLId", erpGLId);
+                data.put("erpGLCode", erpGLCode);
+                invHeader.setData(data);
 
-            Map<String, Object> data = invHeader.getData() != null ? invHeader.getData() : new HashMap<>();
-            data.put("erpGLId", erpGLId);
-            data.put("erpGLCode", erpGLCode);
-            invHeader.setData(data);
-
-            invHeaderRepo.save(invHeader);
+                headerWriter.update(context, invHeader);
+                return null;
+            });
         } catch (Exception e) {
             hasError = true;
             log.setStatus(ApplicationConstants.STATUS_INACTIVE);

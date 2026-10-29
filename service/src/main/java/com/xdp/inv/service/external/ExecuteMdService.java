@@ -1,5 +1,6 @@
 package com.xdp.inv.service.external;
 
+import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.Getter;
@@ -8,9 +9,11 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.*;
@@ -258,6 +261,30 @@ public class ExecuteMdService extends AbstractExternalService {
         return exportType.getExtensions().stream()
                 .map(String::toLowerCase)
                 .anyMatch(templateExtensions::contains);
+    }
+
+    public Map<String, Object> getCompanyById(Long cid, String uid) {
+
+        RestTemplate restTemplate = new RestTemplate();
+
+        final HttpHeaders headers = new HttpHeaders();
+        headers.set("uid", uid);
+        headers.set("cid", String.valueOf(cid));
+        headers.set("key", serviceKey);
+
+        Map<String, Object> map = new HashMap<>();
+
+        HttpEntity requestHttp = new HttpEntity<>(map, headers);
+
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/erp/company/get-by-currencyId");
+        var responseType = new ParameterizedTypeReference<BaseResponse<Map<String, Object>>>() {
+        };
+
+        var response = restTemplate.exchange(builder.buildAndExpand().toUri(), HttpMethod.GET, requestHttp, responseType);
+        var body = response.getBody();
+        Map<String, Object> result = body.getData();
+
+        return result;
     }
 
 }

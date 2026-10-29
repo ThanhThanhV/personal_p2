@@ -59,7 +59,11 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
         pb.transferInQty,
         pb.transferInAmount,
         pb.transferOutQty,
-        pb.transferOutAmount
+        pb.transferOutAmount,
+        pb.adjustInQty,
+        pb.adjustInAmount,
+        pb.adjustOutQty,
+        pb.adjustOutAmount
     )
     FROM PricingPeriodBalance pb
     JOIN Item item ON item.id = pb.itemId
@@ -68,8 +72,14 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
     LEFT JOIN LotMaster lot ON lot.id = pb.lotId
     WHERE pb.companyId = :companyId
       AND pb.pricingRunId = :pricingRunId
-      AND COALESCE(:#{#filter.itemCode}, item.code) = item.code
-      AND COALESCE(:#{#filter.level}, pb.level) = pb.level
+      AND (
+          COALESCE(:#{#filter.itemCode}, '') = ''
+          OR LOWER(item.code) LIKE CONCAT('%', LOWER(:#{#filter.itemCode}), '%')
+      )
+      AND (
+          :#{#filter.level} = '#'
+          OR pb.level = :#{#filter.level}
+      )
     """)
     Page<PricingBalanceResponse> findByPricingRunIdAndCompanyId(
             @Param("pricingRunId") Long pricingRunId,

@@ -56,10 +56,14 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Tên hàng hóa/vật tư", example = "Hạt nhựa PP nguyên sinh")
     String itemName;
 
-    @Schema(description = "ID lô", example = "40001")
+    @Schema(description = "ID lô; PICKING bắt buộc xác định lô, ưu tiên truyền lotCode", example = "40001")
     Long lotId;
 
-    @Schema(description = "Mã lô", example = "LOT2026-PP-01")
+    @Schema(description = "Nguồn lấy Picking: ITEM_LOCATION hoặc OFFICIAL_STOCK. Dòng REQ-GI mới không gửi trường này sẽ được tự chọn nguồn đủ tồn theo lô/vị trí; cập nhật dòng cũ giữ nguồn đã lưu.",
+            allowableValues = {"ITEM_LOCATION", "OFFICIAL_STOCK"})
+    String stockSource;
+
+    @Schema(description = "Mã lô; PICKING bắt buộc có lotCode hoặc lotId, không phụ thuộc item.lotManaged", example = "LOT2026-PP-01")
     String lotCode;
 
     @Schema(description = "Mã quét lô vật lý tại vị trí; không thay thế lô tồn chính thức", example = "PL-LOT_001-A")
@@ -71,7 +75,7 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã lô đích của tác vụ điều chuyển", example = "LOT2026-PP-02")
     String toLotCode;
 
-    @Schema(description = "ID vị trí nguồn", example = "50001")
+    @Schema(description = "ID vị trí nguồn; PICKING bắt buộc truyền ID hoặc mã vị trí cho mọi nguồn tồn", example = "50001")
     Long fromLocationId;
 
     @Schema(description = "Mã vị trí nguồn cần lấy/di chuyển hàng", example = "LOC-RECEIVING")
@@ -83,7 +87,7 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "ID vị trí đích", example = "50002")
     Long toLocationId;
 
-    @Schema(description = "Mã vị trí đích cần cất/chuyển hàng", example = "LOC-ZONE-A-RACK-01")
+    @Schema(description = "Mã vị trí đích cần cất/chuyển hàng. Chuỗi rỗng được hiểu là chưa chọn mã; có thể resolve bằng toLocationId. Picking CONFIRM_ONLY không bắt buộc vị trí đích.", example = "LOC-ZONE-A-RACK-01")
     String toLocationCode;
 
     @Schema(description = "Tên vị trí đích cần cất/chuyển hàng", example = "Kệ A - tầng 01")

@@ -17,6 +17,7 @@ import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -171,7 +172,7 @@ public class WmsOutboundLifecycleService {
             WmsOutboundCloseRequest request
     ) {
         WmsRequestHeader header = findOutboundRequest(context, requestId);
-        com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = header.getWmsConfigData() != null
+        TenantWmsConfig config = header.getWmsConfigData() != null
                 && header.getWmsConfigData().containsKey(WmsConfigService.SNAPSHOT_KEY)
                 ? configService.getWmsConfig(
                         context,

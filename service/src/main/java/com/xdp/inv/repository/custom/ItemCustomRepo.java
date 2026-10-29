@@ -83,6 +83,10 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         COALESCE(it.use_manual_lot, FALSE) AS use_manual_lot,
                         COALESCE(it.serial_required, FALSE) AS serial_required,
                         COALESCE(it.serial_supplier_required, FALSE) AS serial_supplier_required,
+                        it.expiry_managed,
+                        it.expiry_calculation_method,
+                        it.expiry_days,
+                        it.expiry_policy_version,
                         it.standard_cost,
                         cgg.account_id,
                         it.status,
@@ -216,9 +220,9 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.account_id IN (:accountIds)
                         OR it.revenue_account IN (:accountIds)
                         OR it.cogs_account IN (:accountIds)
-                        OR cg.account_id IN (:accountIds)
-                        OR cg.revenue_account IN (:accountIds)
-                        OR cg.cogs_account IN (:accountIds)
+                        OR cgg.account_id IN (:accountIds)
+                        OR cgg.revenue_account IN (:accountIds)
+                        OR cgg.cogs_account IN (:accountIds)
                     )
                 """);
 
@@ -246,6 +250,10 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             dto.setUseManualLot(rs.getBoolean("use_manual_lot"));
             dto.setSerialRequired(rs.getBoolean("serial_required"));
             dto.setSerialSupplierRequired(rs.getBoolean("serial_supplier_required"));
+            dto.setExpiryManaged(rs.getBoolean("expiry_managed"));
+            dto.setExpiryCalculationMethod(rs.getString("expiry_calculation_method"));
+            dto.setExpiryDays(rs.getObject("expiry_days", Integer.class));
+            dto.setExpiryPolicyVersion(rs.getLong("expiry_policy_version"));
             dto.setStandardCost(rs.getBigDecimal("standard_cost"));
 
             dto.setStatus(rs.getInt("status"));

@@ -142,6 +142,7 @@ public final class TransferV2InvariantValidator {
                     || isBlank(transaction.getCredit())
                     || accounts.stream().anyMatch(account ->
                     !Objects.equals(transactionId, account.getInvTransactionId())
+                            || account.getLotTransactionId() != null
                             || isBlank(account.getAccounting())
                             || invalidAmount(transaction.getPricingMethod(), account.getAmount())
                             || compare(account.getAmount(), transaction.getTotalAmount()) != 0)
@@ -278,6 +279,7 @@ public final class TransferV2InvariantValidator {
                     || isBlank(transaction.getCredit())
                     || accounts.stream().anyMatch(account ->
                     !Objects.equals(transactionId, account.getInvTransactionId())
+                            || account.getLotTransactionId() != null
                             || isBlank(account.getAccounting())
                             || invalidAmount(transaction.getPricingMethod(), account.getAmount())
                             || compare(account.getAmount(), transaction.getTotalAmount()) != 0)

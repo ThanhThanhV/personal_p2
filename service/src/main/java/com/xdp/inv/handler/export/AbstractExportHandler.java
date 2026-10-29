@@ -333,36 +333,17 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             response.setUnitInfoMap(unitInfoMap != null ? unitInfoMap : Collections.emptyMap());
 
             // Lay danh sach du lieu Item
-            List<ItemDTO> items = ObjectUtils.isNotEmpty(idCollector.getItemCodes())
-                    ? itemService.findByCodes(context, idCollector.getItemCodes())
-                    : Collections.emptyList();
-            response.setItemDTOMap(items.stream().collect(Collectors.toMap(
-                    ItemDTO::getCode,
-                    Function.identity(),
-                    (existing, replacement) -> existing
-            )));
+            response.setItemDTOMap(itemService.findMapByCodes(context, idCollector.getItemCodes()));
             log.debug("----> Load {} items for export", response.getItemDTOMap());
 
             // Lay du lieu Warehouse
-            List<WarehouseDTO> warehouses = ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())
-                    ? warehouseService.findByCodes(context, idCollector.getWarehouseCodes())
-                    : Collections.emptyList();
-            response.setWarehouseDTOMap(warehouses.stream().collect(Collectors.toMap(
-                    WarehouseDTO::getCode,
-                    Function.identity(),
-                    (existing, replacement) -> existing
-            )));
+            response.setWarehouseDTOMap(warehouseService.findMapByCodes(context, idCollector.getWarehouseCodes()));
             log.debug("----> Load {} warehouses for export", response.getWarehouseDTOMap());
+
             // Lay du lieu Site
-            List<SiteDTO> sites = ObjectUtils.isNotEmpty(idCollector.getSiteCodes())
-                    ? siteService.findByCodes(context, idCollector.getSiteCodes())
-                    : Collections.emptyList();
-            response.setSiteDTOMap(sites.stream().collect(Collectors.toMap(
-                    SiteDTO::getCode,
-                    Function.identity(),
-                    (existing, replacement) -> existing
-            )));
+            response.setSiteDTOMap(siteService.findMapByCodes(context, idCollector.getSiteCodes()));
             log.debug("----> Load {} sites for export", response.getSiteDTOMap());
+
             // Additional
             loadAdditionalReferences(context, idCollector, response);
 

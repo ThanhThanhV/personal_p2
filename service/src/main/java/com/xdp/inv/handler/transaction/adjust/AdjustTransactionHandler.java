@@ -188,7 +188,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             postPersist(context, connection, refResponse);
 
             // Tinh tong tien cung transaction; khong ghi them khi buoc luu chi tiet da loi.
-            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
+            invHeaderCustomRepo.calculateAmount(connection, context, invHeader);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {

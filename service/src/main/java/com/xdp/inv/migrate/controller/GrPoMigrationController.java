@@ -103,7 +103,11 @@ public class GrPoMigrationController {
     @PostMapping("/gr-po/check")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Kiểm tra dữ liệu chứng từ trước khi đồng bộ (Dry Run)",
-            description = "Thực hiện kiểm tra tính hợp lệ nghiệp vụ của các chứng từ GR PO. Nếu truyền danh sách mã phiếu, hệ thống sẽ kiểm tra danh sách đó (kể cả đã đồng bộ) và trả về trạng thái warning kèm thông tin sử dụng chi tiết nếu showUsed = true. Cấu hình ignoreCodes để bỏ qua các phiếu đặc thù.")
+            description = "Thực hiện kiểm tra tính hợp lệ nghiệp vụ của các chứng từ GR PO. "
+                    + "Nếu truyền mã phiếu, kiểm tra cả phiếu đã đồng bộ; showUsed=true hiển thị usage. "
+                    + "ignoreCodes bỏ qua các phiếu đặc thù. preserveHistoricalExpiry=true kiểm tra GR tự động "
+                    + "đã duyệt theo NSX/HSD và snapshot lịch sử, tương ứng chế độ sync; mặc định true. "
+                    + "Truyền false để kiểm tra cấu hình Item hiện tại.")
     public ResponseEntity<?> check(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -122,7 +126,10 @@ public class GrPoMigrationController {
     @Operation(summary = "Dong bo GR tu PO sang Kho",
             description = "syncAuto=true hoac null di luong tu dong; false chi tao nhap rang buoc GR goc. "
                     + "Kiem tra nhap va usage de chan vuot. Nguon, usage va marker PO duoc xu ly qua SDK API. "
-                    + "Loi tra inventorySynced=false; phieu da ton tai khong duoc tao trung.")
+                    + "Loi tra inventorySynced=false; phieu da ton tai khong duoc tao trung. "
+                    + "preserveHistoricalExpiry=true replay GR tu dong da duyet: giu ngay lich su ke ca null, "
+                    + "dung snapshot nguon neu co; khong capture lai Item. Mac dinh true, ke ca khong truyen body; "
+                    + "truyen false de kiem tra cau hinh Item hien tai. Nhanh tao nhap khong doi.")
     public ResponseEntity<?> sync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -170,7 +177,8 @@ public class GrPoMigrationController {
     @Operation(summary = "Doi soat va sua phieu GR-PO tu dong da phe duyet",
             description = "Chi sua toan bo nguon cho phieu PO day syncAuto=true. Nhap, pending, phieu keo tay "
                     + "va syncAuto=false duoc bo qua trong skippedReceipts de giu luong nhap mot phan. "
-                    + "Doc PO qua SDK, cap nhat usage qua API; chan movement phia sau. check=true chi xem.")
+                    + "Doc PO qua SDK, cap nhat usage qua API; chan movement phia sau. check=true chi xem. "
+                    + "Giu nguyen NSX/HSD va snapshot dang luu o Kho, khong tinh lai theo Item.")
     public ResponseEntity<?> resync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,

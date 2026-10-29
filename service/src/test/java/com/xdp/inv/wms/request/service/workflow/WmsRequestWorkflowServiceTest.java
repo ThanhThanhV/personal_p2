@@ -97,6 +97,23 @@ class WmsRequestWorkflowServiceTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"req-gi-01", "REQ GI", "REQ@01"})
+    void invalidStoredCodeBlocksWorkflowAndReservation(String code) {
+        WmsRequestHeader header = WmsRequestHeader.builder().id(10L).companyId(1L).code(code)
+                .type("REQ-GI").status(ApplicationConstants.STATUS_NEW).build();
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "startLocked", context, header))
+                .isInstanceOf(BusinessException.class);
+        header.setStatus(ApplicationConstants.STATUS_PENDING);
+        when(headerRepo.findFirstByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(header));
+        assertThatThrownBy(() -> service.approve(context, 10L)).isInstanceOf(BusinessException.class);
+
+        assertThat(header.getStatus()).isEqualTo(ApplicationConstants.STATUS_PENDING);
+        verifyNoInteractions(handler, automaticPickingService, itemService);
+        verify(headerRepo, never()).save(any());
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "REQ-GR,0,item,6403", "REQ-GI,0,item,6403", "REQ-TRANSFER,0,item,6403",
             "REQ-GR,1,service,6413", "REQ-GI,1,service,6413", "REQ-TRANSFER,1,service,6413",

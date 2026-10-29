@@ -24,7 +24,7 @@ class ManualLotMigrationContractTest {
     private static final Path ADJUSTMENT_FIX = Path.of(
             "src/main/resources/db/migration/"
                     + "V20260929_01__remove_global_manual_lot_selection_check.sql");
-    private static final Path HARDENING = Path.of(
+    private static final Path HARDENING_FIX = Path.of(
             "src/main/resources/db/migration/"
                     + "V20261001_01__harden_manual_lot_schema_without_foreign_keys.sql");
 
@@ -40,7 +40,7 @@ class ManualLotMigrationContractTest {
 
     @Test
     void lotBindingLeavesCrossTableRelationsToApplicationCode() throws IOException {
-        String sql = Files.readString(FOUNDATION);
+        String sql = Files.readString(FOUNDATION) + Files.readString(HARDENING_FIX);
 
         assertThat(sql)
                 .doesNotContain("FOREIGN KEY")
@@ -70,8 +70,7 @@ class ManualLotMigrationContractTest {
 
     @Test
     void migrationIndexesAreDeclaredByTheirEntities() throws IOException {
-        String sql = Files.readString(FOUNDATION);
-        String hardeningSql = Files.readString(HARDENING);
+        String sql = Files.readString(FOUNDATION) + Files.readString(HARDENING_FIX);
         Set<String> entityIndexes = Set.of(
                 LotCatalog.class, LotBinding.class, InvTransaction.class, LotMaster.class)
                 .stream()
@@ -84,6 +83,7 @@ class ManualLotMigrationContractTest {
                 "lot_catalog_idx_eligible",
                 "lot_binding_uq_catalog_scope",
                 "lot_binding_idx_storage",
+                "lot_binding_idx_exact_active",
                 "inv_transaction_idx_selected_lot_catalog",
                 "lot_master_idx_lot_catalog",
                 "lot_master_uq_manual_binding");
@@ -91,6 +91,6 @@ class ManualLotMigrationContractTest {
                 .filter(index -> index.contains("lot_catalog")
                         || index.contains("lot_binding")
                         || index.contains("manual_binding"))
-                .forEach(index -> assertThat(sql + hardeningSql).contains(index));
+                .forEach(index -> assertThat(sql).contains(index));
     }
 }

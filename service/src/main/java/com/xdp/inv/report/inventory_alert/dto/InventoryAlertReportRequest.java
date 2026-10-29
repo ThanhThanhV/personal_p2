@@ -9,7 +9,7 @@ import java.util.List;
 
 @Getter
 @Setter
-@Schema(description = "Bộ lọc báo cáo cảnh báo số lượng tồn kho")
+@Schema(description = "Bộ lọc báo cáo báo động tồn kho vật tư")
 public class InventoryAlertReportRequest {
 
     @Schema(

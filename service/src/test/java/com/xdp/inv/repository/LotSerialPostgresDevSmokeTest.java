@@ -132,6 +132,7 @@ class LotSerialPostgresDevSmokeTest {
                 COMPANY_ID, headerId, "#", -1, PageRequest.of(0, 20));
         assertThat(page.getTotalElements()).isPositive();
         assertThat(page.getContent()).allSatisfy(row -> {
+            assertThat(row.getLotManaged()).isNotNull();
             assertThat(row.getUseManualLot()).isNotNull();
             assertThat(row.getItemSerialRequired()).isNotNull();
             assertThat(row.getItemSerialSupplierRequired()).isNotNull();

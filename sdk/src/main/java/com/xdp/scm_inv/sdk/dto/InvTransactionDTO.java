@@ -1,11 +1,11 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -13,11 +13,19 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
+/**
+ * Contract dòng giao dịch kho dùng chung cho API và đồng bộ liên service.
+ *
+ * <p>Trong luồng nhập, manufacturedAt/expiredAt là ngày thực tế; snapshot cấu hình
+ * nằm tại data.expiryPolicy kế thừa từ BaseTransactionDTO. Kho chỉ thay khóa HSD,
+ * giữ các khóa metadata khác. refreshExpiryPolicy là input xử lý nháp.</p>
+ *
+ * <p>GR-PO auto phải đủ ngày và kho tự gán catalog khi Item dùng lô thủ công.
+ * GR-PO manual được nhận nháp thiếu ngày/catalog; lưu lại và gửi duyệt tại kho
+ * phải kiểm tra đầy đủ. Các giao dịch dùng lô giữ ngày lô đã có, không tính lại HSD.</p>
+ */
 @Setter
 @Getter
 @SuperBuilder
@@ -25,8 +33,23 @@ import java.util.Optional;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
-// Giao dich cua Lo, Hang hoa, Site, Warehouse
+@Schema(description = "Dòng giao dịch kho, gồm ngày thực tế và snapshot HSD trong data.expiryPolicy")
 public class InvTransactionDTO extends BaseTransactionDTO {
+
+    @Schema(description = "Ngày sản xuất thực tế của dòng nhập; bắt buộc với MANUFACTURE_DATE khi lưu/gửi duyệt "
+            + "tại kho. GR-PO syncAuto=false được nhận nháp thiếu ngày để bổ sung sau.",
+            type = "string", format = "date-time", example = "2026-09-30T17:00:00Z", nullable = true)
+    Instant manufacturedAt;
+
+    @Schema(description = "Mốc hết hạn loại trừ: 00:00 ngày kế tiếp sau HSD theo Asia/Ho_Chi_Minh. "
+            + "Công thức do server tính, không sửa tay; MANUAL truyền trực tiếp mốc này, server giữ nguyên. "
+            + "Có thể trống với hàng không quản lý HSD hoặc GR-PO thủ công vừa nhận nháp.",
+            type = "string", format = "date-time", example = "2026-10-31T17:00:00Z", nullable = true)
+    Instant expiredAt;
+
+    @Schema(description = "Bật khi người dùng chủ động cập nhật cấu hình HSD của nháp. Thiếu cờ này, snapshot lệch "
+            + "phiên bản bị chặn (7601).", defaultValue = "false", example = "false")
+    Boolean refreshExpiryPolicy;
 
     @Schema(description = "ID dòng kiểm kê (alias của refId). AUDIT tham chiếu theo từng dòng: refType=AUDIT, refHeaderCode=mã kiểm kê, refId=ID dòng kiểm kê. Nếu gửi auditDetailId thì phải khớp refId.", example = "689451593111808")
     Long auditDetailId;
@@ -60,7 +83,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
             + "backend lấy từ Item, không nhận quyết định của client", defaultValue = "false")
     Boolean useManualLot = false;
 
-    @Schema(description = "ID mã lô danh mục được chọn; bắt buộc khi useManualLot=true và phải null khi false")
+    @Schema(description = "ID danh mục lô thủ công; bắt buộc khi lưu/gửi duyệt GR tại kho với useManualLot=true. "
+            + "GR-PO auto do kho tự tìm/tạo và gán; GR-PO manual vừa nhận nháp được thiếu để bổ sung. "
+            + "Item không dùng lô thủ công phải để null.", nullable = true)
     Long selectedLotCatalogId;
 
     @Schema(description = "Mã Lot Catalog nhập từ file GR. Backend tra mã trong company và chuyển thành selectedLotCatalogId; Item AUTO bỏ qua giá trị này",
@@ -76,7 +101,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Đơn vị tính cơ sở")
     String unitBase;
 
-    @Schema(description = "Hạn sử dụng (số ngày)")
+    @Schema(description = "Số ngày tồn kho theo cấu hình hiện hữu; số ngày tính HSD nằm trong "
+            + "cấu hình Item và snapshot data.expiryPolicy.expiryDays.")
     Integer shelfLife;
 
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
@@ -299,7 +325,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         );
     }
 
-    /** Projection cấp dòng có liên kết lệnh sản xuất, dùng cho GR/GI/ADJ. */
+    /**
+     * Projection cấp dòng có liên kết lệnh sản xuất, dùng cho GR/GI/ADJ.
+     */
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long prdOrdId, String prdOrdCode,
                              Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
@@ -440,6 +468,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
                 .refType(dto.getRefType())
+                .pickingExecutionId(dto.getPickingExecutionId())
                 .prdOrdId(dto.getPrdOrdId())
                 .prdOrdCode(dto.getPrdOrdCode())
                 .lotCode(dto.getLotCode())
@@ -482,6 +511,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
                 .description(dto.getDescription())
+                .manufacturedAt(dto.getManufacturedAt()).expiredAt(dto.getExpiredAt())
+                .data(dto.getData())
                 .isNew(true)
                 .build();
     }
@@ -535,13 +566,111 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();
+        this.manufacturedAt = dto.getManufacturedAt();
+        this.expiredAt = dto.getExpiredAt();
+        this.setData(dto.getData());
         this.prdOrdId = dto.getPrdOrdId();
         this.prdOrdCode = dto.getPrdOrdCode();
+        if (dto.getPickingExecutionId() != null) {
+            this.refId = dto.getRefId();
+            this.refCode = dto.getRefCode();
+            this.refHeaderCode = dto.getRefHeaderCode();
+        }
         this.refType = dto.getRefType();
+        this.pickingExecutionId = dto.getPickingExecutionId();
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(now);
         this.setNew(false);
     }
 
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
+                             Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
+                             Long selectedLotCatalogId,
+                             Long itemId, String itemCode, String unitBase,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
+                             String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationPath, String locationType,
+                             BigDecimal quantity, String unit,
+                             Long itemPackagingId, String packagingCode, String packagingBarcode,
+                             String packagingSelectionSource,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state,
+                             String description, Integer headerStatus,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                             String updateBy, Long version, Integer status,
+                             Instant manufacturedAt, Instant expiredAt, Map<String, Object> data) {
+        this(id, code, type, refId, refCode, refHeaderCode, invHeaderId, lotId, lotCode, useManualLot,
+                selectedLotCatalogId, itemId, itemCode, unitBase, shelfLife, pricingMethod, transCode, transType,
+                transaction, transDate, siteId, siteCode, warehouseId, warehouseCode, credit, debit, coaId, sobId,
+                locationId, locationCode, locationPath, locationType, quantity, unit, itemPackagingId, packagingCode,
+                packagingBarcode, packagingSelectionSource, standardCost, unitCost, totalAmount, state, description,
+                headerStatus, companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+        this.expiredAt = expiredAt;
+        this.setData(data == null ? null : new LinkedHashMap<>(data));
+    }
+
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
+                             Long prdOrdId, String prdOrdCode,
+                             Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
+                             Long selectedLotCatalogId,
+                             Long itemId, String itemCode, String unitBase,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
+                             String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationPath, String locationType,
+                             BigDecimal quantity, String unit,
+                             Long itemPackagingId, String packagingCode, String packagingBarcode,
+                             String packagingSelectionSource,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state,
+                             String description, Integer headerStatus,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                             String updateBy, Long version, Integer status,
+                             Instant manufacturedAt, Instant expiredAt, Map<String, Object> data) {
+        this(id, code, type, refId, refCode, refHeaderCode, prdOrdId, prdOrdCode, invHeaderId, lotId, lotCode,
+                useManualLot, selectedLotCatalogId, itemId, itemCode, unitBase, shelfLife, pricingMethod, transCode,
+                transType, transaction, transDate, siteId, siteCode, warehouseId, warehouseCode, credit, debit, coaId,
+                sobId, locationId, locationCode, locationPath, locationType, quantity, unit, itemPackagingId,
+                packagingCode, packagingBarcode, packagingSelectionSource, standardCost, unitCost, totalAmount, state,
+                description, headerStatus, companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+        this.expiredAt = expiredAt;
+        this.setData(data == null ? null : new LinkedHashMap<>(data));
+    }
+
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
+                             Long invHeaderId, Long lotId, String lotCode, Boolean useManualLot,
+                             Long selectedLotCatalogId,
+                             Long itemId, String itemCode, String itemName, String unitBase,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Instant transDate,
+                             Long siteId, String siteCode, String siteName,
+                             Long warehouseId, String warehouseCode, String warehouseName,
+                             String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationName,
+                             Long toSiteId, String toSiteCode, String toSiteName,
+                             Long toWarehouseId, String toWarehouseCode, String toWarehouseName,
+                             Long toLocationId, String toLocationCode, String toLocationName,
+                             String locationPath, String locationType,
+                             BigDecimal quantity, String unit,
+                             Long itemPackagingId, String packagingCode, String packagingBarcode,
+                             String packagingSelectionSource,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state, String description,
+                             Integer headerStatus,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                             String updateBy, Long version, Integer status,
+                             Instant manufacturedAt, Instant expiredAt, Map<String, Object> data) {
+        this(id, code, type, refId, refCode, refHeaderCode, invHeaderId, lotId, lotCode, useManualLot,
+                selectedLotCatalogId, itemId, itemCode, itemName, unitBase, shelfLife, pricingMethod, transCode,
+                transType, transaction, transDate, siteId, siteCode, siteName, warehouseId,
+                warehouseCode, warehouseName, credit, debit, coaId, sobId, locationId, locationCode, locationName,
+                toSiteId, toSiteCode, toSiteName, toWarehouseId, toWarehouseCode, toWarehouseName, toLocationId,
+                toLocationCode, toLocationName, locationPath, locationType, quantity, unit, itemPackagingId,
+                packagingCode, packagingBarcode, packagingSelectionSource, standardCost, unitCost, totalAmount, state,
+                description, headerStatus, companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+        this.expiredAt = expiredAt;
+        this.setData(data == null ? null : new LinkedHashMap<>(data));
+    }
 }

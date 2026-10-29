@@ -38,11 +38,7 @@ public class TransferV2CalculationHandler extends TransferCalculationHandler {
                     ApplicationConstants.ValidationCode.request_required);
         }
         validateSourceWarehouseAvailability(context, header);
-        Map<String, Object> result = super.calculate(context, prevStatus, header, isThrow);
-        if (!"error".equals(result.get("status"))) {
-//            transferSerialDispatcher.approve(context, header.getId());
-        }
-        return result;
+        return super.calculate(context, prevStatus, header, isThrow);
     }
 
     /**

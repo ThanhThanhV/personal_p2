@@ -70,10 +70,26 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Stream<Item> findByCompanyIdAndIds(@Param("companyId") Long cid,
                                        @Param("ids") Set<Long> ids);
 
-    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit, i.status as status, "
-            + "COALESCE(i.useManualLot, false) as useManualLot, COALESCE(i.lotManaged, false) as lotManaged, "
-            + "COALESCE(i.serialRequired, false) as serialRequired, COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired "
-            + "FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
+    @Query("""
+            SELECT
+                i.id AS id,
+                i.code AS code,
+                i.name AS name,
+                i.unit AS unit,
+                i.status AS status,
+                COALESCE(i.useManualLot, FALSE) AS useManualLot,
+                COALESCE(i.lotManaged, FALSE) AS lotManaged,
+                COALESCE(i.serialRequired, FALSE) AS serialRequired,
+                COALESCE(i.serialSupplierRequired, FALSE) AS serialSupplierRequired,
+                i.expiryManaged AS expiryManaged,
+                i.expiryCalculationMethod AS expiryCalculationMethod,
+                i.expiryDays AS expiryDays,
+                i.expiryPolicyVersion AS expiryPolicyVersion
+            FROM Item i
+            WHERE i.companyId = :companyId
+                AND i.status = 1
+                AND i.id IN :ids
+            """)
     Stream<ItemSuggestResponse> getIdActiveByIds(@Param("companyId") Long cid, @Param("ids") Set<Long> ids);
 
     @Query("SELECT i FROM Item i where i.companyId= :companyId and i.code in :codes")
@@ -129,28 +145,38 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     @Query("""
             SELECT
-                i.id as id,
-                i.pricingMethod as pricingMethod,
-                i.code as code,
-                i.name as name,
+                i.id AS id,
+                i.pricingMethod AS pricingMethod,
+                i.code AS code,
+                i.name AS name,
                 i.status AS status,
-                i.unit as unit,
-                COALESCE(i.useManualLot, false) as useManualLot,
-                COALESCE(i.lotManaged, false) as lotManaged,
-                COALESCE(i.serialRequired, false) as serialRequired,
-                COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired,
-                c.accountId as accountId,
-                c.revenueAccount as revenueAccount,
-                c.cogsAccount as cogsAccount
+                i.unit AS unit,
+                COALESCE(i.useManualLot, FALSE) AS useManualLot,
+                COALESCE(i.lotManaged, FALSE) AS lotManaged,
+                COALESCE(i.serialRequired, FALSE) AS serialRequired,
+                COALESCE(i.serialSupplierRequired, FALSE) AS serialSupplierRequired,
+                i.expiryManaged AS expiryManaged,
+                i.expiryCalculationMethod AS expiryCalculationMethod,
+                i.expiryDays AS expiryDays,
+                i.expiryPolicyVersion AS expiryPolicyVersion,
+                c.accountId AS accountId,
+                c.revenueAccount AS revenueAccount,
+                c.cogsAccount AS cogsAccount
             
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
-                inner join Category  c on c.id=i.goodsGroupId
-            WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND """ + TRANSLATE_I + """
+                INNER JOIN Category c ON c.id = i.goodsGroupId
+            WHERE i.companyId = :companyId
+                AND i.status = 1
+                AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
+                AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
-                i.serialRequired, i.serialSupplierRequired, i.pricingMethod, i.companyId,
-                c.accountId, c.revenueAccount, c.cogsAccount
+                i.serialRequired, i.serialSupplierRequired,
+                i.expiryManaged,
+                i.expiryCalculationMethod,
+                i.expiryDays,
+                i.expiryPolicyVersion,
+                i.pricingMethod, i.companyId, c.accountId, c.revenueAccount, c.cogsAccount
             ORDER BY i.name DESC
             """)
     Page<ItemSuggestResponse> searchItemWarehouse(@Param("companyId") Long cid,
@@ -159,22 +185,33 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     @Query("""
             SELECT
-                i.id as id,
-                i.pricingMethod as pricingMethod,
-                i.code as code,
-                i.name as name,
+                i.id AS id,
+                i.pricingMethod AS pricingMethod,
+                i.code AS code,
+                i.name AS name,
                 i.status AS status,
-                i.unit as unit,
-                COALESCE(i.useManualLot, false) as useManualLot,
-                COALESCE(i.lotManaged, false) as lotManaged,
-                COALESCE(i.serialRequired, false) as serialRequired,
-                COALESCE(i.serialSupplierRequired, false) as serialSupplierRequired
+                i.unit AS unit,
+                COALESCE(i.useManualLot, FALSE) AS useManualLot,
+                COALESCE(i.lotManaged, FALSE) AS lotManaged,
+                COALESCE(i.serialRequired, FALSE) AS serialRequired,
+                COALESCE(i.serialSupplierRequired, FALSE) AS serialSupplierRequired,
+                i.expiryManaged AS expiryManaged,
+                i.expiryCalculationMethod AS expiryCalculationMethod,
+                i.expiryDays AS expiryDays,
+                i.expiryPolicyVersion AS expiryPolicyVersion
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
-            WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND """ + TRANSLATE_I + """
+            WHERE i.companyId = :companyId
+                AND i.status = 1
+                AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
+                AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.status, i.code, i.name, i.unit, i.useManualLot, i.lotManaged,
-                i.serialRequired, i.serialSupplierRequired, i.pricingMethod, i.companyId
+                i.serialRequired, i.serialSupplierRequired,
+                i.expiryManaged,
+                i.expiryCalculationMethod,
+                i.expiryDays,
+                i.expiryPolicyVersion,
+                i.pricingMethod, i.companyId
             ORDER BY i.name DESC
             """)
     List<ItemSuggestResponse> searchItemWarehouseNoPage(@Param("companyId") Long cid,
@@ -186,14 +223,18 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, COALESCE(it.lotManaged, false), COALESCE(it.useManualLot, false),
-                COALESCE(it.serialRequired, false), COALESCE(it.serialSupplierRequired, false),
+                it.pricingMethod, COALESCE(it.lotManaged, FALSE), COALESCE(it.useManualLot, FALSE),
+                COALESCE(it.serialRequired, FALSE), COALESCE(it.serialSupplierRequired, FALSE),
                 it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status
+                it.updateBy, it.version, it.status,
+                it.expiryManaged,
+                it.expiryCalculationMethod,
+                it.expiryDays,
+                it.expiryPolicyVersion
             )
             FROM Item it
             INNER JOIN Category gg ON gg.id = it.goodsGroupId
@@ -228,14 +269,18 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, COALESCE(it.lotManaged, false), COALESCE(it.useManualLot, false),
-                COALESCE(it.serialRequired, false), COALESCE(it.serialSupplierRequired, false),
+                it.pricingMethod, COALESCE(it.lotManaged, FALSE), COALESCE(it.useManualLot, FALSE),
+                COALESCE(it.serialRequired, FALSE), COALESCE(it.serialSupplierRequired, FALSE),
                 it.standardCost, it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand,
                 it.maxOnHand, gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.grossWeight, it.weightUnit, it.size, it.netWeight, it.oldMaterialNumber,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status
+                it.updateBy, it.version, it.status,
+                it.expiryManaged,
+                it.expiryCalculationMethod,
+                it.expiryDays,
+                it.expiryPolicyVersion
             )
             FROM Item it
             LEFT JOIN Category gg ON gg.id = it.goodsGroupId
@@ -244,14 +289,19 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (it.id IN :ids)
             """;
 
-    @Query(ITEM_DTO_BY_IDS_QUERY + " AND it.status = 1 ORDER BY it.createDate DESC")
+    @Query(ITEM_DTO_BY_IDS_QUERY + """
+            AND it.status = 1
+            ORDER BY it.createDate DESC
+            """)
     Stream<ItemDTO> getItemDTOByIds(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids
     );
 
     // Validation must see inactive items without changing the active-only getter contract.
-    @Query(ITEM_DTO_BY_IDS_QUERY + " ORDER BY it.createDate DESC")
+    @Query(ITEM_DTO_BY_IDS_QUERY + """
+            ORDER BY it.createDate DESC
+            """)
     Stream<ItemDTO> findItemDTOByIds(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids
@@ -268,14 +318,18 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, COALESCE(it.lotManaged, false), COALESCE(it.useManualLot, false),
-                COALESCE(it.serialRequired, false), COALESCE(it.serialSupplierRequired, false),
+                it.pricingMethod, COALESCE(it.lotManaged, FALSE), COALESCE(it.useManualLot, FALSE),
+                COALESCE(it.serialRequired, FALSE), COALESCE(it.serialSupplierRequired, FALSE),
                 it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status
+                it.updateBy, it.version, it.status,
+                it.expiryManaged,
+                it.expiryCalculationMethod,
+                it.expiryDays,
+                it.expiryPolicyVersion
             )
             FROM Item it
             LEFT JOIN Category gg ON gg.id = it.goodsGroupId
@@ -284,17 +338,64 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (it.code IN :codes)
             """;
 
-    @Query(ITEM_DTO_BY_CODES_QUERY + " AND it.status = 1 ORDER BY it.createDate DESC")
+    @Query(ITEM_DTO_BY_CODES_QUERY + """
+            AND it.status = 1
+            ORDER BY it.createDate DESC
+            """)
     Stream<ItemDTO> getItemDTOByCodes(
             @Param("companyId") Long companyId,
             @Param("codes") Set<String> codes
     );
 
     // Validation must see inactive items without changing the active-only getter contract.
-    @Query(ITEM_DTO_BY_CODES_QUERY + " ORDER BY it.createDate DESC")
+    @Query(ITEM_DTO_BY_CODES_QUERY + """
+            ORDER BY it.createDate DESC
+            """)
     Stream<ItemDTO> findItemDTOByCodes(
             @Param("companyId") Long companyId,
             @Param("codes") Set<String> codes
+    );
+
+    @Query(value = """
+            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
+                it.pricingMethod, it.standardCost, it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand,
+                it.maxOnHand, gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.grossWeight, it.weightUnit, it.size, it.netWeight, it.oldMaterialNumber,
+                it.vendorId, it.vendorItemCode, it.orgId,
+                it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                it.updateBy, it.version, it.status
+            )
+            FROM Item it
+            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category gt ON gt.id = it.goodsTypeId
+            WHERE it.companyId = :companyId
+              AND (-1 = :status OR it.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (it.code IN :codes)
+                  OR (it.id IN :ids)
+              )
+            ORDER BY it.createDate DESC
+            """,
+            countQuery = """
+            SELECT COUNT(DISTINCT it.id)
+            FROM Item it
+            WHERE it.companyId = :companyId
+              AND (-1 = :status OR it.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (it.code IN :codes)
+                  OR (it.id IN :ids)
+              )
+            """)
+    Page<ItemDTO> searchByCodesOrIds(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes,
+            @Param("ids") Set<Long> ids,
+            @Param("status") Integer status,
+            Pageable pageable
     );
 
     @Query(value = """
@@ -309,14 +410,18 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged,
+                i.expiry_calculation_method AS expiryCalculationMethod,
+                i.expiry_days AS expiryDays,
+                i.expiry_policy_version AS expiryPolicyVersion,
             
-                jsonb_agg(
-                    jsonb_build_object(
+                JSONB_AGG(
+                    JSONB_BUILD_OBJECT(
                         'unit', u.unit_key,
                         'rate', u.rate
                     )
                     ORDER BY u.priority
-                )::text AS stockUnits
+                )::TEXT AS stockUnits
             
             FROM {h-schema}item i
             
@@ -354,7 +459,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             
             GROUP BY
                 i.id, i.status, i.code, i.name, i.unit, i.item_name_xml, i.use_manual_lot, i.lot_managed,
-                i.serial_required, i.serial_supplier_required
+                i.serial_required, i.serial_supplier_required,
+                i.expiry_managed,
+                i.expiry_calculation_method,
+                i.expiry_days,
+                i.expiry_policy_version
             
             ORDER BY i.code DESC;
             """,
@@ -379,13 +488,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged,
+                i.expiry_calculation_method AS expiryCalculationMethod,
+                i.expiry_days AS expiryDays,
+                i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 ARRAY(
                     SELECT DISTINCT u
-                    FROM unnest(
+                    FROM UNNEST(
                              COALESCE(
                                  ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
-                                 ARRAY[]::varchar[]
+                                 ARRAY[]::VARCHAR[]
                              )
                              || ARRAY[i.unit]
                         ) AS t(u)
@@ -402,7 +515,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
             GROUP BY i.id, i.status, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name,
                 i.unit, i.use_manual_lot, i.lot_managed, i.serial_required,
-                i.serial_supplier_required, ct.item_type
+                i.serial_supplier_required,
+                i.expiry_managed,
+                i.expiry_calculation_method,
+                i.expiry_days,
+                i.expiry_policy_version,
+                ct.item_type
             ORDER BY i.code DESC
             """,
             countQuery = """
@@ -440,6 +558,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+               i.expiry_managed                                        AS expiryManaged,
+               i.expiry_calculation_method                             AS expiryCalculationMethod,
+               i.expiry_days                                           AS expiryDays,
+               i.expiry_policy_version                                 AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -452,7 +574,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                ) AS exchanges,
-               jsonb_build_object(
+               JSONB_BUILD_OBJECT(
                    'id', :siteId,
                    'code', (SELECT s.code FROM {h-schema}site s WHERE s.company_id = :cid AND s.id = :siteId),
                    'name', (SELECT s.name FROM {h-schema}site s WHERE s.company_id = :cid AND s.id = :siteId),
@@ -468,9 +590,32 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                      AND iw.item_id = i.id
                      AND (
                          (-1 = :warehouseId AND -1 = :locationId)
-                         OR (:warehouseId <> -1 AND -1 = :locationId AND iw.warehouse_id = :warehouseId)
+                         OR (:warehouseId <> -1 AND -1 = :locationId
+                             AND iw.warehouse_id = :warehouseId
+                             AND iw.location_id IS NULL)
                          OR (-1 = :warehouseId AND :locationId <> -1 AND iw.location_id = :locationId)
-                         OR (:warehouseId <> -1 AND :locationId <> -1 AND (iw.warehouse_id = :warehouseId OR iw.location_id = :locationId))
+                         OR (:warehouseId <> -1 AND :locationId <> -1
+                             AND iw.warehouse_id = :warehouseId
+                             AND (
+                                 (iw.location_id = :locationId AND EXISTS (
+                                     SELECT 1
+                                     FROM {h-schema}item_warehouse selected_location
+                                     WHERE selected_location.company_id = iw.company_id
+                                       AND selected_location.item_id = iw.item_id
+                                       AND selected_location.warehouse_id = :warehouseId
+                                       AND selected_location.location_id = :locationId
+                                       AND selected_location.available > 0
+                                 ))
+                                 OR (iw.location_id IS NULL AND NOT EXISTS (
+                                     SELECT 1
+                                     FROM {h-schema}item_warehouse selected_location
+                                     WHERE selected_location.company_id = iw.company_id
+                                       AND selected_location.item_id = iw.item_id
+                                       AND selected_location.warehouse_id = :warehouseId
+                                       AND selected_location.location_id = :locationId
+                                       AND selected_location.available > 0
+                                 ))
+                             ))
                      )
                ) AS available
             FROM {h-schema}item i
@@ -479,7 +624,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                  LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.location_id, t.available) AS location_availability
+                        JSONB_OBJECT_AGG(t.location_id, t.available) AS location_availability
                     FROM (
                         SELECT
                             wl.id AS location_id,
@@ -499,7 +644,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                        JSONB_OBJECT_AGG(t.warehouse_id, t.available) AS warehouse_availability
                     FROM (
                         SELECT
                             w.id AS warehouse_id,
@@ -512,6 +657,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                           AND iw.company_id = i.company_id
                           AND iw.available > 0
                           AND iw.warehouse_id IS NOT NULL
+                          AND iw.location_id IS NULL
                         GROUP BY w.id
                     ) t
                 ) AS warehouse ON TRUE
@@ -526,9 +672,24 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                       AND (-1 = :siteId OR wh.site_id = :siteId)
                       AND (
                           (-1 = :warehouseId AND -1 = :locationId)
-                          OR (:warehouseId <> -1 AND -1 = :locationId AND wh.warehouse_id = :warehouseId)
+                          OR (:warehouseId <> -1 AND -1 = :locationId
+                              AND wh.warehouse_id = :warehouseId
+                              AND wh.location_id IS NULL)
                           OR (-1 = :warehouseId AND :locationId <> -1 AND wh.location_id = :locationId)
-                          OR (:warehouseId <> -1 AND :locationId <> -1 AND (wh.warehouse_id = :warehouseId OR wh.location_id = :locationId))
+                          OR (:warehouseId <> -1 AND :locationId <> -1
+                              AND wh.warehouse_id = :warehouseId
+                              AND (
+                                  wh.location_id = :locationId
+                                  OR (wh.location_id IS NULL AND NOT EXISTS (
+                                      SELECT 1
+                                      FROM {h-schema}item_warehouse selected_location
+                                      WHERE selected_location.company_id = wh.company_id
+                                        AND selected_location.item_id = wh.item_id
+                                        AND selected_location.warehouse_id = :warehouseId
+                                        AND selected_location.location_id = :locationId
+                                        AND selected_location.available > 0
+                                  ))
+                              ))
                       )
                 )
                 AND """ + TRANSLATE_I + """
@@ -550,9 +711,24 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                               AND (-1 = :siteId OR wh.site_id = :siteId)
                               AND (
                                   (-1 = :warehouseId AND -1 = :locationId)
-                                  OR (:warehouseId <> -1 AND -1 = :locationId AND wh.warehouse_id = :warehouseId)
+                                  OR (:warehouseId <> -1 AND -1 = :locationId
+                                      AND wh.warehouse_id = :warehouseId
+                                      AND wh.location_id IS NULL)
                                   OR (-1 = :warehouseId AND :locationId <> -1 AND wh.location_id = :locationId)
-                                  OR (:warehouseId <> -1 AND :locationId <> -1 AND (wh.warehouse_id = :warehouseId OR wh.location_id = :locationId))
+                                  OR (:warehouseId <> -1 AND :locationId <> -1
+                                      AND wh.warehouse_id = :warehouseId
+                                      AND (
+                                          wh.location_id = :locationId
+                                          OR (wh.location_id IS NULL AND NOT EXISTS (
+                                              SELECT 1
+                                              FROM {h-schema}item_warehouse selected_location
+                                              WHERE selected_location.company_id = wh.company_id
+                                                AND selected_location.item_id = wh.item_id
+                                                AND selected_location.warehouse_id = :warehouseId
+                                                AND selected_location.location_id = :locationId
+                                                AND selected_location.available > 0
+                                          ))
+                                      ))
                               )
                         )
                         AND """ + TRANSLATE_I + """
@@ -583,6 +759,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+               i.expiry_managed                                        AS expiryManaged,
+               i.expiry_calculation_method                             AS expiryCalculationMethod,
+               i.expiry_days                                           AS expiryDays,
+               i.expiry_policy_version                                 AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -595,7 +775,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                )                                                       AS exchanges,
-               jsonb_build_object('available', warehouse.site)           AS site,
+               JSONB_BUILD_OBJECT('available', warehouse.site)           AS site,
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb)  AS locations,
                (
@@ -614,7 +794,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.warehouse_code, t.available) AS warehouse_availability
+                        JSONB_OBJECT_AGG(t.warehouse_code, t.available) AS warehouse_availability
                     FROM (
                         SELECT
                             w.code AS warehouse_code,
@@ -636,7 +816,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.location_code, t.available) AS location_availability
+                        JSONB_OBJECT_AGG(t.location_code, t.available) AS location_availability
                     FROM (
                         SELECT
                             wl.code AS location_code,
@@ -683,6 +863,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+               i.expiry_managed                                        AS expiryManaged,
+               i.expiry_calculation_method                             AS expiryCalculationMethod,
+               i.expiry_days                                           AS expiryDays,
+               i.expiry_policy_version                                 AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -695,7 +879,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                )                                                       AS exchanges,
-               jsonb_build_object('available', warehouse.site)           AS site,
+               JSONB_BUILD_OBJECT('available', warehouse.site)           AS site,
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb)  AS locations,
                (
@@ -712,7 +896,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                        JSONB_OBJECT_AGG(t.warehouse_id, t.available) AS warehouse_availability
                     FROM (
                         SELECT
                             w.id AS warehouse_id,
@@ -732,7 +916,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.location_id, t.available) AS location_availability
+                        JSONB_OBJECT_AGG(t.location_id, t.available) AS location_availability
                     FROM (
                         SELECT
                             wl.id AS location_id,
@@ -775,6 +959,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                COALESCE(i.lot_managed, FALSE)                           AS lotManaged,
                COALESCE(i.serial_required, FALSE)                       AS serialRequired,
                COALESCE(i.serial_supplier_required, FALSE)              AS serialSupplierRequired,
+               i.expiry_managed                                        AS expiryManaged,
+               i.expiry_calculation_method                             AS expiryCalculationMethod,
+               i.expiry_days                                           AS expiryDays,
+               i.expiry_policy_version                                 AS expiryPolicyVersion,
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
@@ -787,7 +975,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                    UNION
                    SELECT i.unit
                ) AS exchanges,
-               jsonb_build_object('available', warehouse.site)            AS site,
+               JSONB_BUILD_OBJECT('available', warehouse.site)            AS site,
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb) AS locations
             FROM {h-schema}item i
@@ -796,7 +984,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.location_id, t.available) AS location_availability
+                        JSONB_OBJECT_AGG(t.location_id, t.available) AS location_availability
                     FROM (
                         SELECT
                             wl.id AS location_id,
@@ -816,7 +1004,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
-                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                        JSONB_OBJECT_AGG(t.warehouse_id, t.available) AS warehouse_availability
                     FROM (
                         SELECT
                             w.id AS warehouse_id,
@@ -829,6 +1017,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                           AND iw.company_id = i.company_id
                           AND iw.available > 0
                           AND iw.warehouse_id IS NOT NULL
+                          AND iw.location_id IS NULL
                         GROUP BY w.id
                     ) t
                 ) AS warehouse ON TRUE
@@ -870,11 +1059,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("warehouseId") Long warehouseId,
             @Param("itemIds") Set<Long> itemIds,
             @Param("keyword") String keyword,
-            Pageable pageable
-    );
+            Pageable pageable);
 
     @Query(value = """
-            SELECT 
+            SELECT
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
                 c.account_id                 AS accountId,
@@ -888,6 +1076,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged,
+                i.expiry_calculation_method AS expiryCalculationMethod,
+                i.expiry_days AS expiryDays,
+                i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.sku                 AS sku,
@@ -913,10 +1105,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.version             AS version,
                 ARRAY(
                     SELECT DISTINCT u
-                    FROM unnest(
+                    FROM UNNEST(
                              COALESCE(
                                  ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
-                                 ARRAY[]::varchar[]
+                                 ARRAY[]::VARCHAR[]
                              )
                              || ARRAY[i.unit]
                         ) AS t(u)
@@ -924,7 +1116,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM {h-schema}item i
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
                 AND e.item_id = i.id
-            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :companyId
               AND """ + TRANSLATE_I + """
@@ -955,7 +1147,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             i.use_manual_lot,
             i.lot_managed,
             i.serial_required,
-            i.serial_supplier_required
+            i.serial_supplier_required,
+            i.expiry_managed,
+            i.expiry_calculation_method,
+            i.expiry_days,
+            i.expiry_policy_version
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> getAll(
@@ -976,14 +1172,16 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "  AND (-1 = :goodsTypeId OR i.goodsTypeId = :goodsTypeId) " +
             "  AND ('#' = :pricingMethod OR i.pricingMethod = :pricingMethod) " +
             "  AND ('#' = :unit OR i.unit = :unit) " +
-            "  AND (-1 = :status OR i.status = :status)")
+            "  AND (-1 = :status OR i.status = :status) " +
+            "  AND " + TRANSLATE_I)
     Page<Item> findByCompanyIdAndGoodsGroupCode(@Param("cid") Long cid,
-                                                 @Param("goodsGroupCode") String goodsGroupCode,
-                                                 @Param("goodsTypeId") Long goodsTypeId,
-                                                 @Param("pricingMethod") String pricingMethod,
-                                                 @Param("unit") String unit,
-                                                 @Param("status") Integer status,
-                                                 Pageable pageable);
+                                                @Param("goodsGroupCode") String goodsGroupCode,
+                                                @Param("goodsTypeId") Long goodsTypeId,
+                                                @Param("pricingMethod") String pricingMethod,
+                                                @Param("unit") String unit,
+                                                @Param("status") Integer status,
+                                                @Param("keyword") String keyword,
+                                                Pageable pageable);
 
     @Transactional(readOnly = true)
     @QueryHints(value = @QueryHint(name = org.hibernate.jpa.QueryHints.HINT_FETCH_SIZE, value = "1000"))
@@ -1002,15 +1200,19 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged,
+                i.expiry_calculation_method AS expiryCalculationMethod,
+                i.expiry_days AS expiryDays,
+                i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,
                 ARRAY(
                     SELECT DISTINCT u
-                    FROM unnest(
+                    FROM UNNEST(
                              COALESCE(
                                  ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
-                                 ARRAY[]::varchar[]
+                                 ARRAY[]::VARCHAR[]
                              )
                              || ARRAY[i.unit]
                         ) AS t(u)
@@ -1018,12 +1220,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM {h-schema}item i
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
                 AND e.item_id = i.id
-            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :cid
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,
                 i.status, i.name, i.unit, i.use_manual_lot, i.lot_managed, i.serial_required,
-                i.serial_supplier_required, ct.item_type, c.code
+                i.serial_supplier_required,
+                i.expiry_managed,
+                i.expiry_calculation_method,
+                i.expiry_days,
+                i.expiry_policy_version,
+                ct.item_type, c.code
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> streamAllByCompanyIdForSyncCouchDB(@Param("cid") Long cid);
@@ -1043,15 +1250,19 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 COALESCE(i.lot_managed, FALSE) AS lotManaged,
                 COALESCE(i.serial_required, FALSE) AS serialRequired,
                 COALESCE(i.serial_supplier_required, FALSE) AS serialSupplierRequired,
+                i.expiry_managed AS expiryManaged,
+                i.expiry_calculation_method AS expiryCalculationMethod,
+                i.expiry_days AS expiryDays,
+                i.expiry_policy_version AS expiryPolicyVersion,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
                 i.status                     AS status,
                 ARRAY(
                     SELECT DISTINCT u
-                    FROM unnest(
+                    FROM UNNEST(
                              COALESCE(
                                  ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
-                                 ARRAY[]::varchar[]
+                                 ARRAY[]::VARCHAR[]
                              )
                              || ARRAY[i.unit]
                         ) AS t(u)
@@ -1059,12 +1270,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM {h-schema}item i
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
                 AND e.item_id = i.id
-            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.id = :id
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,
                 i.status, i.name, i.unit, i.use_manual_lot, i.lot_managed, i.serial_required,
-                i.serial_supplier_required, ct.item_type, c.code
+                i.serial_supplier_required,
+                i.expiry_managed,
+                i.expiry_calculation_method,
+                i.expiry_days,
+                i.expiry_policy_version,
+                ct.item_type, c.code
             """, nativeQuery = true)
     Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id") Long id);
 
@@ -1083,4 +1299,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     List<Item> findByCompanyId(Long companyId);
 
     List<Item> findByCompanyIdAndStockTrue(Long companyId);
+
+    /** Cong ty co it nhat 1 NVL/hang hoa (stock=true, dang active) dang dung phuong phap gia von
+     * truyen vao khong - dung cho MaterialCostingIntegrationService (gate B3.1 mrp-service): phuong
+     * phap gia von gio cau hinh THEO TUNG ITEM, khong con 1 config chung cho ca company nua. */
+    boolean existsByCompanyIdAndPricingMethodAndStockTrueAndStatus(Long companyId, String pricingMethod, Integer status);
 }

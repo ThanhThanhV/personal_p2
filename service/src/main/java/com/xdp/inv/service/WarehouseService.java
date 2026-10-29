@@ -242,7 +242,7 @@ public class WarehouseService {
         Warehouse warehouse = findById(context, id);
         warehouse.changeStatus(context, status);
         Warehouse warehouseUpdated = repo.save(warehouse);
-        sendWareHouseEvent(context, warehouseUpdated, ApplicationConstants.CMD_CREATE);
+        sendWareHouseEvent(context, warehouseUpdated, ApplicationConstants.CMD_UPDATE);
 
         // Sync Cache
         WarehouseDTO warehouseDTO = MapperUtils.copy(warehouseUpdated, new WarehouseDTO());
@@ -416,6 +416,47 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public Page<Warehouse> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    }
+
+    /**
+     * Tìm kiếm warehouse phân trang theo mảng mã kho (keyWord/codes) hoặc mảng IDs.
+     */
+    @Transactional(readOnly = true)
+    public Page<WarehouseDTO> searchByCodesOrIds(RequestContext context, BasicSearch request, Pageable pageable) {
+        // Lọc các mã kho hợp lệ (loại bỏ null, rỗng và sentinel "#")
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getKeyWord())) {
+            validCodes = request.getKeyWord().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+        if (validCodes.isEmpty() && request != null && ObjectUtils.isNotEmpty(request.getWarehouseCodes())) {
+            validCodes = request.getWarehouseCodes().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        // Lọc các ID hợp lệ (loại bỏ null và sentinel <= 0 / -1L)
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+
+        // Gán sentinel values cho SQL query nếu tập hợp rỗng
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        Page<WarehouseDTO> page = repo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status, pageable);
+        if (page.hasContent()) {
+            fillSiteNames(context, page.getContent());
+        }
+        return page;
     }
 
     @Transactional(readOnly = true)
@@ -774,7 +815,7 @@ public class WarehouseService {
                 Set.of(-1L),
                 Set.of("#"),
                 "#",
-                -1,
+                ApplicationConstants.ENTITY_ACTIVE,
                 Pageable.unpaged()
         ).getContent();
     }
