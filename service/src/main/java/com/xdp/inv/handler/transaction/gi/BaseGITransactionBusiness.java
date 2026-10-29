@@ -276,7 +276,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         // Ap gia = 0 cho trung binh thang
         boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
-                        .equals(transaction.getPricingMethod());
+                        .equals(transaction.getPricingMethod())
+                && "GI".equals(header.getTransaction());
 
         BigDecimal quantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
         BigDecimal unitCost = isAveragePeriod

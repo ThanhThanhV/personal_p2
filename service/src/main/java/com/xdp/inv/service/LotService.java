@@ -1312,11 +1312,9 @@ public class LotService {
         Set<Long> selectedLotIds = new LinkedHashSet<>();
         String selectedLotCode = null;
         // Ap gia = 0 cho trung binh thang
-        InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), headerId).orElse(null);
         boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
                 .equals(invTransactionDTO.getPricingMethod())
-                && header != null
-                && "GI".equals(header.getTransaction());
+                && "GI".equals(transaction);
 
         for (LotMasterDTO lot : lotMasterDTOsBy) {
             if (remainQuantity.compareTo(BigDecimal.ZERO) <= 0) {
@@ -1502,12 +1500,10 @@ public class LotService {
             BigDecimal lotUnitCost = Optional.ofNullable(currentDTO.getUnitCost())
                     .orElse(BigDecimal.ZERO);
 
-            InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), headerId).orElse(null);
             // Ap gia = 0 cho trung binh thang
             boolean isAveragePeriod = ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue()
                             .equals(invTransactionDTO.getPricingMethod())
-                    && header != null
-                    && "GI".equals(header.getTransaction());
+                    && "GI".equals(transaction);
 
             BigDecimal issueUnitCost = isAveragePeriod
                     ? BigDecimal.ZERO
