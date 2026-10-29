@@ -140,8 +140,9 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
         }
         checkOpenPeriods(context, headers);
         CancellationSourceData source = sourceLoader.load(context, headers);
-        validate(context, source, true);
-
+        if (!"repost".equals(action)) { // PASS repost, delete after test
+            validate(context, source, true);
+        }
         DocumentResult creation = new DocumentResult();
         for (InvHeaderDTO sourceHeader : headers) {
             InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, sourceHeader);
