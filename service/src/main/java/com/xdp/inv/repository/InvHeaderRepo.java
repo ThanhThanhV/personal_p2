@@ -44,13 +44,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND ih.transDate <= :toDate
                 AND ih.transaction IN :types
                 AND ih.status = 1
-                AND ih.refType IS NULL AND ih.refCode IS NULL
+
                 AND ih.syncStatus IS NULL
                  AND NOT EXISTS (
                       SELECT 1
                       FROM InvHeader c
                       WHERE c.companyId = ih.companyId
-                        AND c.refType = 'DOCUMENT-CANCEL'
+                        AND c.refType IN ('DOCUMENT-CANCEL', 'DOCUMENT-REPOST')
                         AND c.refCode = ih.code
                        )
             """)
