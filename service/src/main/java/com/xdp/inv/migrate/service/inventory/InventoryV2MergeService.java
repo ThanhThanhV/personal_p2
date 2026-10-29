@@ -43,10 +43,18 @@ public class InventoryV2MergeService {
     /** Workspace của resync chỉ chứa tập hàng đã dựng; tuyệt đối không dọn master/history của hàng khác. */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> mergeApprovedItems(RequestContext context, List<Long> itemIds, boolean checkOnly) {
+        return mergeApprovedItems(context, itemIds, checkOnly, false);
+    }
+
+    /** Rollback đã xác định tập hàng từ nguồn dưới khóa mới được phép dọn cặp không còn movement. */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> mergeApprovedItems(RequestContext context, List<Long> itemIds, boolean checkOnly,
+                                                 boolean allowEmptySource) {
         if (itemIds == null || itemIds.isEmpty()) {
             throw new IllegalArgumentException("Cần chọn hàng hóa trước khi đồng bộ các cặp tồn GR-PO.");
         }
         InventoryV2MergeRequest request = InventoryV2MergeRequest.builder().check(checkOnly)
+                .allowEmptySource(allowEmptySource)
                 .pairs(List.of(InventoryV2RebuildService.ITEM_SITE, InventoryV2RebuildService.ITEM_WAREHOUSE,
                         InventoryV2RebuildService.LOT)).maxDifferenceDetails(1000).build();
         return merge(context, request, List.copyOf(itemIds));

@@ -152,7 +152,7 @@ class GrPoHistoricalExpiryTest {
     @ValueSource(booleans = {false, true})
     void preflightUsedByCheckAndSyncHonorsModeWithoutWriting(boolean historical) throws Exception {
         GrPoMigrationReferenceSupport references = mock(GrPoMigrationReferenceSupport.class);
-        GrPoMigrationService service = new GrPoMigrationService(null, null, null, null, null, null, references, null, null);
+        GrPoMigrationService service = new GrPoMigrationService(null, null, null, null, null, null, references, null, null, null);
         List<String> errors = new ArrayList<>();
         Map<Long, InvTransactionDTO> lines = ReflectionTestUtils.invokeMethod(service, "prepareSyncExpiryLines",
                 RequestContext.builder().companyId(137L).requestTime(NOW).build(),
@@ -173,7 +173,7 @@ class GrPoHistoricalExpiryTest {
     @Test
     void historicalModeCannotBypassChecksForAnUnapprovedSource() throws Exception {
         GrPoMigrationService service = new GrPoMigrationService(null, null, null, null, null, null,
-                mock(GrPoMigrationReferenceSupport.class), null, null);
+                mock(GrPoMigrationReferenceSupport.class), null, null, null);
         List<String> errors = new ArrayList<>();
         ReflectionTestUtils.invokeMethod(service, "prepareSyncExpiryLines",
                 RequestContext.builder().companyId(137L).requestTime(NOW).build(),

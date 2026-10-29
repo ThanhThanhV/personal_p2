@@ -34,6 +34,17 @@ public class InventoryResyncReplayService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> replay(RequestContext context, List<Long> itemIds,
                                      boolean checkOnly, Runnable stageSourceChanges) {
+        return replay(context, itemIds, checkOnly, stageSourceChanges, false);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> replayRollback(RequestContext context, List<Long> itemIds,
+                                             boolean checkOnly, Runnable stageSourceChanges) {
+        return replay(context, itemIds, checkOnly, stageSourceChanges, true);
+    }
+
+    private Map<String, Object> replay(RequestContext context, List<Long> itemIds,
+                                      boolean checkOnly, Runnable stageSourceChanges, boolean rollback) {
         if (itemIds == null || itemIds.isEmpty()) {
             return Map.of("skipped", true, "reason", "Không có hàng hóa thuộc phiếu GR-PO tự động đã duyệt.");
         }
@@ -76,7 +87,7 @@ public class InventoryResyncReplayService {
             phase = "item_site / item_warehouse / lot_master và history";
             Map<String, Object> replay = wac.rebuildApprovedItems(context, itemIds);
             reserveNewLotCodes(params);
-            Map<String, Object> plan = merge.mergeApprovedItems(context, itemIds, true);
+            Map<String, Object> plan = merge.mergeApprovedItems(context, itemIds, true, rollback);
             if (!Boolean.TRUE.equals(plan.get("readyToMerge"))) {
                 Map<String, Object> validation = new LinkedHashMap<>();
                 if (plan.get("workspaceValidation") instanceof Map<?, ?> report) {
@@ -92,7 +103,7 @@ public class InventoryResyncReplayService {
             result.put("newInventoryRows", plan.get("totalInserted"));
             result.put("recomputedInventoryRows", plan.get("totalUpdated"));
             // Cả preview phải kiểm đủ bước giá vốn/hạch toán phía sau; mọi ghi thử vẫn nằm sau savepoint.
-            result.put("merge", merge.mergeApprovedItems(context, itemIds, false));
+            result.put("merge", merge.mergeApprovedItems(context, itemIds, false, rollback));
             phase = "item_site_history / inv_transaction / lot_transaction / inv_accounting";
             WacRecalculateRequest costs = WacRecalculateRequest.builder().itemIds(itemIds)
                     .useProd(true).check(false).rebuildFromHeader(false).maxDifferenceDetails(1000).build();
@@ -106,7 +117,8 @@ public class InventoryResyncReplayService {
             result.put("downstreamCosts", downstream);
             // Giá xuất vừa đổi là đầu vào của giá trị lô; dựng lại lần cuối để sáu bảng cùng phản ánh nguồn mới.
             result.put("finalRebuild", wac.rebuildApprovedItems(context, itemIds));
-            result.put("finalMerge", merge.mergeApprovedItems(context, itemIds, false));
+            new InventoryHistorySnapshots(jdbc).refresh(context.getCompanyId());
+            result.put("finalMerge", merge.mergeApprovedItems(context, itemIds, false, rollback));
             if (checkOnly) {
                 connection.rollback(savepoint);
             } else {
@@ -130,7 +142,8 @@ public class InventoryResyncReplayService {
                             || exception instanceof SQLException
                             ? databaseFailure(exception)
                             : String.valueOf(exception.getMessage()))))));
-            InventoryWorkspaceValidationException failure = InventoryResyncErrors.from(report);
+            InventoryWorkspaceValidationException failure = InventoryResyncErrors.from(report,
+                    rollback ? "inventory_migrate.rollback" : "gr_po.resync");
             failure.initCause(exception);
             throw failure;
         } finally {

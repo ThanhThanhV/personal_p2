@@ -1012,7 +1012,9 @@ public class WacMigrationService {
                         }
                     }
 
-                    previousRecordedAvailable = rowRecordedAvailable;
+                    // History vừa dựng/được sửa tồn phải nối snapshot bằng số đã replay,
+                    // không mang available null/âm từ nguồn sang old_data của dòng kế tiếp.
+                    previousRecordedAvailable = writeReplayedAvailable ? onHand : rowRecordedAvailable;
                     recordedFinalAvailable = rowRecordedAvailable;
                     recordedFinalAverageCost = rowRecordedAverageCost;
                 }
@@ -1681,7 +1683,12 @@ public class WacMigrationService {
             ensureMigrateDataSeeded("scm_inv_service.item_site_migrate",
                     "scm_inv_service.item_site_history_migrate", true, context.getCompanyId(),
                     isCompanyPricing(context.getCompanyId()), context.getRequester(), itemIds);
-            Map<String, Object> history = replayHistory(context, request);
+            Long historyCount = jdbcTemplate.queryForObject("SELECT COUNT(*)"
+                    + " FROM scm_inv_service.item_site_history_migrate WHERE company_id=:companyId",
+                    Map.of("companyId", context.getCompanyId()), Long.class);
+            // Gỡ phiếu cuối có thể làm workspace rỗng hợp lệ. Không seed ngược snapshot production vừa loại.
+            Map<String, Object> history = historyCount != null && historyCount == 0
+                    ? Map.of("status", "success", "emptyApprovedScope", true) : replayHistory(context, request);
             if ("error".equals(history.get("status"))) {
                 throw new InventoryWorkspaceValidationException(Map.of(
                         "companyId", context.getCompanyId(), "readyToMerge", false, "totalErrors", 1,

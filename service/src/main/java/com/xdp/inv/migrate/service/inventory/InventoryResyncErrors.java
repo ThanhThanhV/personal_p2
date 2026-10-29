@@ -10,6 +10,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Giữ report đầy đủ, đồng thời đưa lỗi đầu tiên có phiếu/hàng/ngày/số dư lên message cho màn hình hiện hữu. */
 public final class InventoryResyncErrors {
@@ -20,6 +21,10 @@ public final class InventoryResyncErrors {
     }
 
     public static InventoryWorkspaceValidationException from(Map<String, Object> original) {
+        return from(original, "gr_po.resync");
+    }
+
+    public static InventoryWorkspaceValidationException from(Map<String, Object> original, String prefix) {
         Map<String, Object> report = new LinkedHashMap<>(original);
         Map<?, ?> issue = firstMap(report.get("issues"));
         Map<?, ?> detail = firstMap(issue.get("details"));
@@ -30,7 +35,7 @@ public final class InventoryResyncErrors {
             table += " → " + table.substring(0, table.length() - "_migrate".length());
         }
         if (detail.get("site_code") != null || detail.get("warehouse_code") != null) {
-            table += " (" + MessageContext.getMessage("gr_po.resync.scope", new Object[]{
+            table += " (" + MessageContext.getMessage(prefix + ".scope", new Object[]{
                     text(detail.get("site_code")), text(detail.get("warehouse_code")),
                     text(detail.get("location_code"))}) + ")";
         }
@@ -41,14 +46,25 @@ public final class InventoryResyncErrors {
         }
         String explanation = text(first(detail.get("message"), detail.get("cause"),
                 detail.get("reasonMessage"), issue.get("message"), issue.get("rule")));
+        if (prefix.equals("inventory_migrate.rollback") && Set.of("MASTER_BALANCE", "HISTORY_BALANCE",
+                "HISTORY_PARENT", "MASTER_LAST_HISTORY", "WAREHOUSE_LOT_BALANCE", "SITE_WAREHOUSE_BALANCE")
+                .contains(String.valueOf(issue.get("rule")))) {
+            explanation = MessageContext.getMessage(prefix + ".reconciliation", new Object[]{
+                    text(first(detail.get("master_balance"), detail.get("site_available"),
+                            detail.get("warehouse_on_hand"), detail.get("available"))),
+                    text(detail.containsKey("lots_on_hand") ? detail.get("lots_on_hand")
+                            : first(detail.get("history_balance"), detail.get("warehouse_on_hand"),
+                            detail.get("expected_available")))});
+        }
         if (detail.containsKey("balance_before") || detail.containsKey("balance_after")) {
-            explanation = MessageContext.getMessage("gr_po.resync.balance", new Object[]{
+            explanation = MessageContext.getMessage(prefix + ".balance", new Object[]{
                     text(detail.get("balance_before")), text(detail.get("quantity")),
                     text(detail.get("balance_after")), text(detail.get("unit"))});
         }
-        String message = MessageContext.getMessage("gr_po.resync.failed", new Object[]{table,
+        String message = MessageContext.getMessage(prefix + ".failed", new Object[]{table,
                 text(first(detail.get("header_code"), detail.get("headerCode"), detail.get("code"))),
-                item, text(first(detail.get("trans_date"), detail.get("movement_date"))), explanation});
+                item, text(first(detail.get("trans_date"), detail.get("movement_date"))), explanation,
+                text(first(detail.get("lot_code"), detail.get("lotCode")))});
         report.put("message", message);
         return new InventoryWorkspaceValidationException(report, message);
     }

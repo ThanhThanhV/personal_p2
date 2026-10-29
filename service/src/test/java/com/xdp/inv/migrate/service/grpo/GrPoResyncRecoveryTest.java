@@ -41,7 +41,7 @@ class GrPoResyncRecoveryTest {
     private final InventoryResyncReplayService replay = mock(InventoryResyncReplayService.class);
     private final GrPoMigrationService service = new GrPoMigrationService(jdbc, mock(ExecuteErpMdService.class),
             mock(PoReceivingBalanceService.class), mock(RedisLockService.class), mock(AccountUsageValidator.class),
-            mock(LogSyncDataService.class), references, replay, mock(InventoryResyncLockService.class));
+            mock(LogSyncDataService.class), references, replay, mock(InventoryResyncLockService.class), null);
 
     @BeforeEach
     void metadata() {

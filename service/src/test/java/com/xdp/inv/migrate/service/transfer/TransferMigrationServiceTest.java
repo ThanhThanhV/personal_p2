@@ -9,6 +9,10 @@ import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.migrate.service.inventory.InventoryRollbackTrialService;
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.Savepoint;
 import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,17 +33,18 @@ import static org.mockito.Mockito.*;
 class TransferMigrationServiceTest {
 
     private NamedParameterJdbcTemplate jdbcTemplate;
+    private Connection rollbackConnection;
     private RedisLockService redisLockService;
     private AccountUsageValidator accountUsageValidator;
     private TransferMigrationService service;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         redisLockService = mock(RedisLockService.class);
         accountUsageValidator = mock(AccountUsageValidator.class);
         service = new TransferMigrationService(
-                jdbcTemplate, redisLockService, accountUsageValidator);
+                jdbcTemplate, redisLockService, accountUsageValidator, rollbackTrial());
     }
 
     @Test
@@ -157,7 +162,7 @@ class TransferMigrationServiceTest {
 
     @Test
     @DisplayName("Dry-run xác nhận đủ phạm vi nhưng tuyệt đối không ghi dữ liệu")
-    void dryRunDoesNotWrite() {
+    void dryRunDoesNotWrite() throws Exception {
         stubValidTransfer();
 
         Map<String, Object> result = service.rollback(
@@ -169,8 +174,9 @@ class TransferMigrationServiceTest {
                 .isEqualTo(Set.of(31L, 32L, 33L));
         assertThat(new ArrayList<>((Collection<?>) result.get("createdLotIdsToDelete")))
                 .isEqualTo(List.of(33L));
-        verify(jdbcTemplate, never()).update(anyString(), anyMap());
-        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+        verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.lot_history"), anyMap());
+        verify(rollbackConnection).rollback(any(Savepoint.class));
+        verify(jdbcTemplate).batchUpdate(contains("UPDATE scm_inv_service.lot_master"), any(SqlParameterSource[].class));
         verify(redisLockService, times(2))
                 .acquireItemLocksUntilTransactionCompletion(anyList());
     }
@@ -419,7 +425,7 @@ class TransferMigrationServiceTest {
 
     @Test
     @DisplayName("Loại giao dịch khác và phiếu chưa duyệt không được đi vào rollback TRANSFER")
-    void wrongHeaderTypeOrStatusIsRejected() {
+    void wrongHeaderTypeOrStatusIsRejected() throws Exception {
         when(jdbcTemplate.queryForList(contains("WHERE company_id=:companyId AND code IN"), anyMap()))
                 .thenReturn(List.of(header("GI", 1)));
         assertThatThrownBy(() -> service.rollback(
@@ -428,7 +434,7 @@ class TransferMigrationServiceTest {
 
         reset(jdbcTemplate);
         service = new TransferMigrationService(
-                jdbcTemplate, redisLockService, accountUsageValidator);
+                jdbcTemplate, redisLockService, accountUsageValidator, rollbackTrial());
         when(jdbcTemplate.queryForList(contains("WHERE company_id=:companyId AND code IN"), anyMap()))
                 .thenReturn(List.of(header("TRANSFER", 5)));
         assertThatThrownBy(() -> service.rollback(
@@ -859,4 +865,12 @@ class TransferMigrationServiceTest {
         }
         return result;
     }
-}
+    private InventoryRollbackTrialService rollbackTrial() throws Exception {
+        DataSource source = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        rollbackConnection = connection;
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(false);
+        when(connection.setSavepoint()).thenReturn(mock(Savepoint.class));
+        return new InventoryRollbackTrialService(source);
+    }}

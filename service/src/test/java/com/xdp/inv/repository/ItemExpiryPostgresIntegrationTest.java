@@ -211,7 +211,7 @@ class ItemExpiryPostgresIntegrationTest {
                 return super.batchUpdate(sql.replace("scm_inv_service.", schema + "."), rows);
             }
         };
-        GrPoMigrationService migration = new GrPoMigrationService(migrationJdbc, null, null, null, null, null, null, null, null);
+        GrPoMigrationService migration = new GrPoMigrationService(migrationJdbc, null, null, null, null, null, null, null, null, null);
         Class<?>[] argumentTypes = Collections.nCopies(15, List.class).toArray(Class<?>[]::new);
         Method writer = GrPoMigrationService.class.getDeclaredMethod("executeBatchWrites", argumentTypes);
         writer.setAccessible(true);

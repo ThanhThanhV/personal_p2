@@ -120,7 +120,7 @@ class GrPoMigrationServiceTest {
                 mock(ExecuteErpMdService.class),
                 mock(PoReceivingBalanceService.class),
                 mock(RedisLockService.class),
-                mock(AccountUsageValidator.class), logSyncDataService, referenceSupport, null, null);
+                mock(AccountUsageValidator.class), logSyncDataService, referenceSupport, null, null, null);
 
         validateBusiness = GrPoMigrationService.class.getDeclaredMethod(
                 "validateBusinessInMemory", Map.class, List.class, Map.class, Map.class, Map.class, Set.class);

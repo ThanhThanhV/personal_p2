@@ -2,7 +2,7 @@ package com.xdp.inv.migrate.service.inventory;
 
 import com.xdp.lib.utils.MessageContext;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 
 import java.io.InputStream;
@@ -24,8 +24,11 @@ import static org.mockito.Mockito.mockStatic;
 
 class InventoryResyncErrorsTest {
     @ParameterizedTest
-    @ValueSource(strings = {"message.properties", "message_vi.properties", "message_lo.properties"})
-    void firstErrorIsReadableWithoutOpeningTheReportAndKeepsAllDetailedIssues(String bundle) throws Exception {
+    @CsvSource({"message.properties,gr_po.resync", "message_vi.properties,gr_po.resync",
+            "message_lo.properties,gr_po.resync", "message.properties,inventory_migrate.rollback",
+            "message_vi.properties,inventory_migrate.rollback", "message_lo.properties,inventory_migrate.rollback"})
+    void firstErrorIsReadableWithoutOpeningTheReportAndKeepsAllDetailedIssues(String bundle, String prefix)
+            throws Exception {
         Properties messages = new Properties();
         try (InputStream input = getClass().getResourceAsStream("/language/" + bundle)) {
             assertThat(input).isNotNull();
@@ -35,6 +38,7 @@ class InventoryResyncErrorsTest {
         detail.put("header_code", "GI-TEST");
         detail.put("item_code", "TPS-TEST");
         detail.put("item_name", "Vật tư kiểm thử");
+        detail.put("lot_code", "LOT-TEST");
         detail.put("site_code", "NM-TEST");
         detail.put("warehouse_code", "KHO-TEST");
         detail.put("location_code", "VITRI-TEST");
@@ -52,11 +56,14 @@ class InventoryResyncErrorsTest {
                 assertThat(messages.getProperty(key)).as(bundle + ": " + key).isNotBlank();
                 return new MessageFormat(messages.getProperty(key), Locale.ROOT).format(call.getArgument(1));
             });
-            InventoryWorkspaceValidationException failure = InventoryResyncErrors.from(report);
+            InventoryWorkspaceValidationException failure = InventoryResyncErrors.from(report, prefix);
             assertThat(failure.getMessage()).contains("item_warehouse_history_migrate → item_warehouse_history",
                     "GI-TEST", "TPS-TEST - Vật tư kiểm thử", "NM-TEST", "KHO-TEST", "VITRI-TEST",
                     "29/10/2026 01:30:00 GMT+7", "-0.000001")
                     .doesNotContainPattern("\\{\\d+}");
+            if (prefix.equals("inventory_migrate.rollback")) {
+                assertThat(failure.getMessage()).contains("LOT-TEST");
+            }
             assertThat(failure.getReport()).containsEntry("totalErrors", 2)
                     .containsEntry("issues", report.get("issues"));
         }

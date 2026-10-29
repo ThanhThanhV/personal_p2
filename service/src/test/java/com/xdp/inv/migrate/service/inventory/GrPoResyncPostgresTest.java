@@ -55,7 +55,7 @@ class GrPoResyncPostgresTest {
             InventoryResyncReplayService replay = replay(jdbc, rebuild, jdbc);
             GrPoMigrationService service = new GrPoMigrationService(jdbc, mock(ExecuteErpMdService.class),
                     mock(PoReceivingBalanceService.class), mock(RedisLockService.class), mock(AccountUsageValidator.class),
-                    mock(LogSyncDataService.class), reference, replay, mock(InventoryResyncLockService.class));
+                    mock(LogSyncDataService.class), reference, replay, mock(InventoryResyncLockService.class), null);
             TransactionTemplate transaction = transaction(jdbc);
             Map<String, Object> preview = transaction.execute(status -> service.resync(CONTEXT,
                     GrPoResyncRequest.builder().codes(List.of("GR-1")).build()));

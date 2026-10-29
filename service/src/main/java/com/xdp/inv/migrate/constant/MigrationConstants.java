@@ -69,6 +69,7 @@ public final class MigrationConstants {
 
     public static final class Application {
         public static final String PO_SERVICE = "scm-po-service";
+        public static final String INV_SERVICE = "scm-inv-service";
 
         private Application() {
         }

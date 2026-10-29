@@ -2,6 +2,7 @@ package com.xdp.inv.migrate.service.transfer;
 
 import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
+import com.xdp.inv.migrate.service.inventory.InventoryRollbackTrialService;
 import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
 import com.xdp.inv.migrate.dto.transfer.TransferSyncRequest;
 
@@ -49,6 +50,7 @@ public class TransferMigrationService {
     private final ObjectMapper objectMapper;
     private final RedisLockService redisLockService;
     private final AccountUsageValidator accountUsageValidator;
+    private final InventoryRollbackTrialService rollbackTrial;
 
     /**
      * Đồng bộ lại TRANSFER bằng engine migration độc lập.
@@ -107,12 +109,14 @@ public class TransferMigrationService {
     public TransferMigrationService(
             NamedParameterJdbcTemplate jdbcTemplate,
             RedisLockService redisLockService,
-            AccountUsageValidator accountUsageValidator
+            AccountUsageValidator accountUsageValidator,
+            InventoryRollbackTrialService rollbackTrial
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = new ObjectMapper();
         this.redisLockService = redisLockService;
         this.accountUsageValidator = accountUsageValidator;
+        this.rollbackTrial = rollbackTrial;
     }
 
     private void validateSyncPostingAccounts(
@@ -1384,6 +1388,11 @@ public class TransferMigrationService {
             RequestContext context,
             TransferRollbackRequest request
     ) {
+        return rollbackTrial.run(context, request != null && Boolean.TRUE.equals(request.getCheck()),
+                () -> executeRollback(context, request));
+    }
+
+    private Map<String, Object> executeRollback(RequestContext context, TransferRollbackRequest request) {
         validateRequest(request);
         List<String> codes = request.getCodes().stream()
                 .filter(Objects::nonNull)
@@ -1477,9 +1486,6 @@ public class TransferMigrationService {
         Map<String, Object> preview = buildPreview(
                 headers, transactionIds, allTransactionIds,
                 sitePlans, warehousePlans, lotPlans, keepDocument);
-        if (Boolean.TRUE.equals(request.getCheck())) {
-            return preview;
-        }
 
         deleteHistories(params);
         if (keepDocument) {
@@ -2038,7 +2044,8 @@ public class TransferMigrationService {
         Map<Long, RestoreSnapshot> result = new LinkedHashMap<>();
         grouped.forEach((parentId, rows) -> {
             Map<String, Object> oldData = parseOldData(rows.getFirst().get("old_data"));
-            boolean createdByTransfer = oldData.isEmpty() && !parentsWithOtherHistory.contains(parentId);
+            boolean createdByTransfer = (oldData.isEmpty() || Boolean.TRUE.equals(oldData.get("rebuildCreated")))
+                    && !parentsWithOtherHistory.contains(parentId);
             if (oldData.isEmpty() && !createdByTransfer) {
                 throw new IllegalStateException("History của master " + parentId
                         + " thiếu old_data; không thể hoàn nguyên an toàn");
