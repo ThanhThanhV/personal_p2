@@ -4,7 +4,9 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
 import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -32,6 +34,21 @@ public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
 
     private HttpHeaders createHeader(RequestContext context) {
         return createDefaultHeaders(context, scmInvServiceKey);
+    }
+
+    /**
+     * Tra cứu tồn chính thức theo bộ lọc bucket, kèm số giữ SO/DO/GI hiện tại.
+     * Có ngày thì số tồn lấy từ history, giữ hàng vẫn là hiện tại; khả dụng = tồn - giữ.
+     */
+    public ItemWarehouseAvailabilityResponse availability(
+            RequestContext context,
+            ItemWarehouseAvailabilityRequest request
+    ) {
+        String url = UriComponentsBuilder.fromUriString(scmInvServiceURL)
+                .path("/item-warehouse/availability").toUriString();
+
+        return exchange(url, HttpMethod.POST, request, createHeader(context), new ParameterizedTypeReference<>() {
+        }, true);
     }
 
     public List<ItemWarehouseDTO> getListBy(RequestContext context, ItemWarehouseSearch search) {
