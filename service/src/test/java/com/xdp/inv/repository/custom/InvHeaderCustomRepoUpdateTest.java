@@ -1,10 +1,12 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.jdbc.datasource.ConnectionHolder;
@@ -29,7 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InvHeaderCustomRepoUpdateTest {
 
     private final javax.sql.DataSource dataSource = mock(javax.sql.DataSource.class);
-    private final InvHeaderWriter headerWriter = new InvHeaderWriter(dataSource, mock(jakarta.persistence.EntityManager.class));
+    private final InvHeaderWriter headerWriter = new InvHeaderWriter(dataSource,
+            mock(EntityManager.class), mock(HistoricalStockValidator.class));
     private final InvHeaderCustomRepo repository = new InvHeaderCustomRepo(headerWriter);
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);

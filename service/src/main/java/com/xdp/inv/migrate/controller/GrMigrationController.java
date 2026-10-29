@@ -9,6 +9,7 @@ import com.xdp.inv.migrate.dto.gr.GrRollbackRequest;
 import com.xdp.inv.migrate.dto.gr.GrUsedLotScanRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.gr.GrMigrationService;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -87,7 +88,9 @@ public class GrMigrationController {
     @PostMapping("/gr/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback (thu hồi) phiếu nhập kho (GR) đã duyệt",
-            description = "Thực hiện thu hồi/rollback lịch sử kho của phiếu nhập GR. Nếu keepDocument=true thì giữ chứng từ và chuyển inv_header về trạng thái 5 (nháp); false sẽ xóa toàn bộ chứng từ. Tự động chặn khi có biến động tồn phía sau.")
+            description = "Tính thử rollback và dựng lại tồn/WAC/giá xuất/hạch toán kho cùng lịch sử toàn kỳ của hàng liên quan. "
+                    + "check=true rollback toàn bộ dữ liệu thử; false chỉ ghi khi đã đối soát thành công. "
+                    + "keepDocument=true giữ phiếu nháp; false xóa chứng từ. Lỗi trả chi tiết bảng/phiếu/hàng/ngày/số dư.")
     public ResponseEntity<?> rollback(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -110,6 +113,8 @@ public class GrMigrationController {
 
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(grMigrationService.rollback(context, request));
+        } catch (InventoryWorkspaceValidationException e) {
+            return InventoryMigrationResponses.invalidWorkspace(e);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

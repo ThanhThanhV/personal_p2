@@ -1,11 +1,13 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,7 +45,8 @@ class JdbcPersistenceErrorTest {
         when(sql.getUpdateSql()).thenReturn(new StringBuilder("UPDATE test"));
         when(sql.getDeleteSql()).thenReturn(new StringBuilder("DELETE test"));
         when(sql.getDeleteOtherSql()).thenReturn(new StringBuilder("DELETE test"));
-        InvHeaderWriter writer = new InvHeaderWriter(headerDataSource, mock(jakarta.persistence.EntityManager.class));
+        InvHeaderWriter writer = new InvHeaderWriter(headerDataSource,
+                mock(EntityManager.class), mock(HistoricalStockValidator.class));
         org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(
                 headerDataSource, new org.springframework.jdbc.datasource.ConnectionHolder(connection));
         InvHeaderCustomRepo headerRepo = new InvHeaderCustomRepo(writer);

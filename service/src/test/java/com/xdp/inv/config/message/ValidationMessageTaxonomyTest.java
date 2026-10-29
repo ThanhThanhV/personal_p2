@@ -4,12 +4,17 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ValidationMessageTaxonomyTest {
+    private static final Pattern MESSAGE_KEY = Pattern.compile("^\\s*([^#!:=\\s]+)\\s*[:=]");
 
     private static final List<String> BUNDLES = List.of(
             "language/message.properties",
@@ -76,6 +81,59 @@ class ValidationMessageTaxonomyTest {
                             || key.startsWith("lot.catalog.")
                             || key.startsWith("lot.policy."));
         }
+    }
+
+    @Test
+    void eachNamespaceHasOneContiguousClusterInEveryLocale() throws Exception {
+        for (String resource : BUNDLES) {
+            String source = source(resource);
+            List<String> clusters = new ArrayList<>();
+            String previous = null;
+            for (String key : messageKeys(source)) {
+                int separator = key.indexOf('.');
+                if (separator < 0) {
+                    continue;
+                }
+                String prefix = key.substring(0, separator);
+                if (!prefix.equals(previous)) {
+                    clusters.add(prefix);
+                    previous = prefix;
+                }
+            }
+            assertThat(clusters).as(resource + " must keep each namespace in one cluster").doesNotHaveDuplicates();
+            for (String prefix : clusters) {
+                String marker = "# Prefix: " + prefix + ".*";
+                assertThat(source.lines().filter(marker::equals).count())
+                        .as(resource + ": " + marker).isEqualTo(1);
+            }
+        }
+    }
+
+    @Test
+    void allSupportedLocalesUseTheSameMessageKeyOrder() throws Exception {
+        List<String> canonicalKeys = messageKeys(source(BUNDLES.getFirst()));
+        for (String resource : BUNDLES) {
+            assertThat(messageKeys(source(resource))).as(resource)
+                    .containsExactlyElementsOf(canonicalKeys);
+        }
+    }
+
+    private String source(String resource) throws Exception {
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
+            assertThat(input).as(resource).isNotNull();
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private List<String> messageKeys(String source) {
+        List<String> keys = new ArrayList<>();
+        for (String line : source.lines().toList()) {
+            Matcher matcher = MESSAGE_KEY.matcher(line);
+            if (matcher.find()) {
+                keys.add(matcher.group(1));
+            }
+        }
+        return keys;
     }
 
     private void assertNamespace(List<ValidationCode> codes, String prefix) {

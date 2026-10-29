@@ -11,6 +11,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 
 @Data
 @SuperBuilder
@@ -43,7 +44,7 @@ public class WacRecalculateRequest extends MigrationKeyRequest {
     @Schema(description = "true: dùng bảng gốc; false: dùng bảng làm việc *_migrate", defaultValue = "false")
     private Boolean useProd = false;
 
-    @Schema(description = "Nhãn tương thích payload cũ, không chọn bảng; chỉ useProd=true mới dùng bảng gốc", example = "migrate")
+    @Schema(description = "v2 và migrate đều chọn *_migrate, kể cả payload cũ còn useProd=true", example = "migrate")
     private String targetTable;
 
     @Builder.Default
@@ -55,4 +56,17 @@ public class WacRecalculateRequest extends MigrationKeyRequest {
 
     @Schema(description = "Số history lệch tối đa trả về cho mỗi item/site")
     private Integer maxDifferenceDetails;
+
+    public void normalizeTargetTable() {
+        if (Boolean.TRUE.equals(rebuildFromHeader)) {
+            targetTable = "migrate";
+            useProd = false;
+            rebuildPairs = List.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT");
+        }
+        String target = targetTable == null ? "" : targetTable.trim().toLowerCase(Locale.ROOT);
+        if ("v2".equals(target) || "migrate".equals(target)) {
+            targetTable = "migrate";
+            useProd = false;
+        }
+    }
 }

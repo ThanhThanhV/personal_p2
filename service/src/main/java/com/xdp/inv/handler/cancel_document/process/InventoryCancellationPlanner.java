@@ -3,7 +3,9 @@ package com.xdp.inv.handler.cancel_document.process;
 import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -13,6 +15,8 @@ import java.math.MathContext;
 import java.sql.Connection;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -27,6 +31,8 @@ import java.util.stream.Collectors;
 @Service
 public class InventoryCancellationPlanner {
     private static final int QUERY_CHUNK_SIZE = 3_500;
+    private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss 'GMT+7'")
+            .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
     /**
      * Lập kế hoạch warehouse, lot và site/WAC trên cùng snapshot của connection.
@@ -48,6 +54,23 @@ public class InventoryCancellationPlanner {
         Map<Long, ItemWarehouseDTO> masters = result.getItemWarehouses().stream()
                 .collect(Collectors.toMap(ItemWarehouseDTO::getId, Function.identity()));
         if (masters.isEmpty()) return;
+        // Snapshot master lấy từ entity chỉ có ID. Nạp nhãn một batch để lỗi luôn có mã/tên thực tế.
+        queryByIds(jdbc, """
+                SELECT w.id,i.code item_code,i.name item_name,
+                       wh.code warehouse_code,loc.code location_code
+                FROM scm_inv_service.item_warehouse w
+                LEFT JOIN scm_inv_service.item i ON i.company_id=w.company_id AND i.id=w.item_id
+                LEFT JOIN scm_inv_service.warehouse wh ON wh.company_id=w.company_id AND wh.id=w.warehouse_id
+                LEFT JOIN scm_inv_service.warehouse_location loc
+                  ON loc.company_id=w.company_id AND loc.id=w.location_id
+                WHERE w.company_id=:companyId AND w.id IN (:ids)
+                """, context.getCompanyId(), masters.keySet()).forEach(row -> {
+            ItemWarehouseDTO master = masters.get(longValue(row.get("id")));
+            if (row.get("item_code") != null) master.setItemCode(row.get("item_code").toString());
+            if (row.get("item_name") != null) master.setItemName(row.get("item_name").toString());
+            if (row.get("warehouse_code") != null) master.setWarehouseCode(row.get("warehouse_code").toString());
+            if (row.get("location_code") != null) master.setLocationCode(row.get("location_code").toString());
+        });
         List<Map<String, Object>> existing = queryByIds(jdbc, """
                 SELECT h.id,h.item_warehouse_id,h.inv_header_id,ih.code header_code,
                        h.quantity,h.command,h.create_date,
@@ -73,7 +96,6 @@ public class InventoryCancellationPlanner {
             List<Row> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
             timeline.sort(needsCorrectionOrder(timeline) ? Row.CORRECTION_ORDER : Row.ORDER);
             for (Row row : timeline) {
-                BigDecimal availableBefore = available;
                 BigDecimal onHandBefore = onHand;
                 Map<String, Object> oldData = warehouseOld(entry.getKey(), available, onHand,
                         safe(entry.getValue().getAllocated()));
@@ -81,20 +103,11 @@ public class InventoryCancellationPlanner {
                 available = available.add(row.quantity.multiply(sign));
                 onHand = onHand.add(row.quantity.multiply(sign));
                 if (available.signum() < 0 || onHand.signum() < 0) {
-                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì tồn kho âm | "
-                            + "itemWarehouseId=" + entry.getKey()
-                            + "; historyId=" + row.id()
-                            + "; headerId=" + row.headerId()
-                            + "; headerCode=" + row.headerCode()
-                            + "; ngày hiệu lực=" + row.date()
-                            + "; ngày tạo history=" + row.created()
-                            + "; chiều=" + row.command()
-                            + "; số lượng=" + row.quantity()
-                            + "; available trước=" + availableBefore
-                            + "; available sau=" + available
-                            + "; onHand trước=" + onHandBefore
-                            + "; onHand sau=" + onHand
-                            + ". Cần kiểm tra thứ tự ngày và phiếu nguồn của history này.");
+                    ItemWarehouseDTO master = entry.getValue();
+                    throw new BusinessException(ValidationCode.inv_header_cancel_negative_warehouse,
+                            label(master.getItemCode(), master.getItemName()), warehouseLabel(master),
+                            text(row.headerCode()), date(row.date()), number(onHandBefore), number(row.quantity()),
+                            number(onHand), text(master.getUnit()));
                 }
                 ItemWarehouseHistoryDTO fresh = newById.get(row.id);
                 if (fresh != null) {
@@ -108,11 +121,9 @@ public class InventoryCancellationPlanner {
             master.setOnHand(onHand);
             master.setAvailable(available.subtract(safe(master.getAllocated())));
             if (master.getAvailable().signum() < 0) {
-                throw new IllegalArgumentException("Hủy chứng từ bị dừng vì tồn khả dụng kho âm sau replay | "
-                        + "itemWarehouseId=" + entry.getKey() + "; onHand sau=" + onHand
-                        + "; allocated hiện tại=" + safe(master.getAllocated())
-                        + "; available sau=" + master.getAvailable()
-                        + ". History số lượng không âm nhưng phần giữ chỗ đang lớn hơn onHand.");
+                throw new BusinessException(ValidationCode.inv_header_cancel_reserved_warehouse,
+                        label(master.getItemCode(), master.getItemName()), warehouseLabel(master),
+                        number(onHand), number(master.getAllocated()), text(master.getUnit()));
             }
         }
         add(batches, "UPDATE scm_inv_service.item_warehouse_history SET available=:available,on_hand=:onHand,old_data=CAST(:oldData AS jsonb),modified_date=NOW() WHERE id=:id", updates);
@@ -125,6 +136,16 @@ public class InventoryCancellationPlanner {
         Map<Long, LotMasterDTO> masters = result.getLotMasters().stream()
                 .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity()));
         if (masters.isEmpty()) return;
+        queryByIds(jdbc, """
+                SELECT l.id,i.code item_code,i.name item_name
+                FROM scm_inv_service.lot_master l
+                LEFT JOIN scm_inv_service.item i ON i.company_id=l.company_id AND i.id=l.item_id
+                WHERE l.company_id=:companyId AND l.id IN (:ids)
+                """, context.getCompanyId(), masters.keySet()).forEach(row -> {
+            LotMasterDTO master = masters.get(longValue(row.get("id")));
+            if (row.get("item_code") != null) master.setItemCode(row.get("item_code").toString());
+            if (row.get("item_name") != null) master.setItemName(row.get("item_name").toString());
+        });
         List<Map<String, Object>> existing = queryByIds(jdbc, """
                 SELECT h.id,h.lot_id,h.inv_header_id,ih.code header_code,
                        h.quantity,h.command,h.unit_cost,h.create_date,
@@ -156,23 +177,24 @@ public class InventoryCancellationPlanner {
             timeline.sort(needsCorrectionOrder(timeline) ? Row.CORRECTION_ORDER : Row.ORDER);
             for (Row row : timeline) {
                 BigDecimal availableBefore = available;
+                BigDecimal valueBefore = inventoryValue;
                 BigDecimal sign = increase(row.command) ? BigDecimal.ONE : BigDecimal.ONE.negate();
                 available = available.add(row.quantity.multiply(sign));
                 inventoryValue = inventoryValue.add(
                         row.quantity.multiply(row.unitCost).multiply(sign));
                 if (available.signum() < 0) {
-                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì tồn lô âm | lotId="
-                            + entry.getKey() + "; historyId=" + row.id()
-                            + "; headerId=" + row.headerId() + "; headerCode=" + row.headerCode()
-                            + "; ngày hiệu lực=" + row.date() + "; ngày tạo history=" + row.created()
-                            + "; chiều=" + row.command() + "; số lượng=" + row.quantity()
-                            + "; available trước=" + availableBefore + "; available sau=" + available
-                            + ". Cần kiểm tra thứ tự ngày, phiếu nguồn và lịch sử của lô này.");
+                    LotMasterDTO master = entry.getValue();
+                    throw new BusinessException(ValidationCode.inv_header_cancel_negative_lot,
+                            label(master.getItemCode(), master.getItemName()), text(master.getCode()),
+                            text(row.headerCode()), date(row.date()), number(availableBefore), number(row.quantity()),
+                            number(available), text(master.getUnit()));
                 }
                 if (inventoryValue.signum() < 0) {
-                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì giá trị tồn lô âm | lotId="
-                            + entry.getKey() + "; historyId=" + row.id()
-                            + "; giá trị sau=" + inventoryValue + "; đơn giá movement=" + row.unitCost());
+                    LotMasterDTO master = entry.getValue();
+                    throw new BusinessException(ValidationCode.inv_header_cancel_negative_lot_value,
+                            label(master.getItemCode(), master.getItemName()), text(master.getCode()),
+                            text(row.headerCode()), date(row.date()), number(valueBefore),
+                            number(row.quantity().multiply(row.unitCost())), number(inventoryValue));
                 }
                 LotHistoryDTO fresh = newById.get(row.id);
                 if (fresh != null) fresh.setAvailable(available);
@@ -184,11 +206,10 @@ public class InventoryCancellationPlanner {
             BigDecimal originalQuantityBefore = safe(entry.getValue().getQuantity());
             entry.getValue().setQuantity(originalQuantityBefore.subtract(receiptCancelQuantity));
             if (safe(entry.getValue().getQuantity()).signum() < 0) {
-                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì số lượng gốc của lô âm | lotId="
-                        + entry.getKey() + "; quantity trước=" + originalQuantityBefore
-                        + "; số lượng hủy nhập=" + receiptCancelQuantity
-                        + "; quantity sau=" + entry.getValue().getQuantity()
-                        + ". Tổng số lượng hủy GR đang lớn hơn số lượng gốc của lô.");
+                LotMasterDTO master = entry.getValue();
+                throw new BusinessException(ValidationCode.inv_header_cancel_receipt_quantity_mismatch,
+                        label(master.getItemCode(), master.getItemName()), text(master.getCode()),
+                        number(originalQuantityBefore), number(receiptCancelQuantity), text(master.getUnit()));
             }
             entry.getValue().setStatus(available.signum() > 0 ? 1 : 0);
             entry.getValue().setTotalAmount(inventoryValue);
@@ -208,20 +229,25 @@ public class InventoryCancellationPlanner {
         Map<Long, BigDecimal> configuredStandardCosts = new HashMap<>();
         Set<Long> standardCostSiteIds = new HashSet<>();
         queryByIds(jdbc, """
-                SELECT s.id, i.pricing_method, i.standard_cost
+                SELECT s.id, i.pricing_method, i.standard_cost,i.code item_code,i.name item_name,site.code site_code
                 FROM scm_inv_service.item_site s
                 JOIN scm_inv_service.item i
                   ON i.company_id=s.company_id AND i.id=s.item_id
+                LEFT JOIN scm_inv_service.site site ON site.company_id=s.company_id AND site.id=s.site_id
                 WHERE s.company_id=:companyId AND s.id IN (:ids)
                 """, context.getCompanyId(), masters.keySet()).forEach(row -> {
             Long itemSiteId = longValue(row.get("id"));
+            ItemSiteDTO siteMaster = masters.get(itemSiteId);
+            if (row.get("item_code") != null) siteMaster.setItemCode(row.get("item_code").toString());
+            if (row.get("item_name") != null) siteMaster.setItemName(row.get("item_name").toString());
+            if (row.get("site_code") != null) siteMaster.setSiteCode(row.get("site_code").toString());
             if ("STANDARD_COST".equalsIgnoreCase(Objects.toString(row.get("pricing_method"), ""))) {
                 BigDecimal configured = row.get("standard_cost") == null
                         ? null : decimal(row.get("standard_cost"));
                 if (configured == null || configured.signum() <= 0) {
-                    throw new IllegalArgumentException(
-                            "Không thể hủy chứng từ vì Item STANDARD_COST chưa có giá chuẩn | itemSiteId="
-                                    + itemSiteId);
+                    ItemSiteDTO master = masters.get(itemSiteId);
+                    throw new BusinessException(ValidationCode.inv_header_cancel_missing_standard_cost,
+                            label(master.getItemCode(), master.getItemName()), text(master.getSiteCode()));
                 }
                 standardCostSiteIds.add(itemSiteId);
                 configuredStandardCosts.put(itemSiteId, configured);
@@ -330,16 +356,15 @@ public class InventoryCancellationPlanner {
                     BigDecimal quantityAfter = before.quantity().add(row.quantity.multiply(sign));
                     BigDecimal amountAfter = before.amount().add(
                             row.quantity.multiply(movementCost).multiply(sign));
-                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì tồn site/WAC không hợp lệ | "
-                            + "itemSiteId=" + entry.getKey() + "; historyId=" + row.id()
-                            + "; headerId=" + row.headerId() + "; headerCode=" + row.headerCode()
-                            + "; ngày hiệu lực=" + row.date() + "; ngày tạo history=" + row.created()
-                            + "; chiều=" + row.command() + "; số lượng=" + row.quantity()
-                            + "; đơn giá movement=" + movementCost
-                            + "; quantity trước=" + before.quantity() + "; quantity dự kiến sau=" + quantityAfter
-                            + "; amount trước=" + before.amount() + "; amount dự kiến sau=" + amountAfter
-                            + "; averageCost trước=" + before.averageCost()
-                            + "; nguyên nhân=" + exception.getMessage(), exception);
+                    ItemSiteDTO master = entry.getValue();
+                    BusinessException failure = new BusinessException(
+                            ValidationCode.inv_header_cancel_invalid_site_value,
+                            label(master.getItemCode(), master.getItemName()), text(master.getSiteCode()),
+                            text(row.headerCode()), date(row.date()), number(before.quantity()), number(row.quantity()),
+                            number(quantityAfter), number(before.amount()), number(amountAfter),
+                            text(master.getUnit()));
+                    failure.initCause(exception);
+                    throw failure;
                 }
                 ItemSiteHistoryDTO fresh = newById.get(row.id);
                 if (fresh != null) {
@@ -451,6 +476,27 @@ public class InventoryCancellationPlanner {
 
     private BigDecimal safe(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private String warehouseLabel(ItemWarehouseDTO master) {
+        return text(master.getWarehouseCode())
+                + (master.getLocationCode() == null ? "" : " / " + master.getLocationCode());
+    }
+
+    private String label(String code, String name) {
+        return text(code) + (name == null || name.isBlank() ? "" : " - " + name);
+    }
+
+    private String text(String value) {
+        return value == null || value.isBlank() ? "-" : value;
+    }
+
+    private String number(BigDecimal value) {
+        return safe(value).stripTrailingZeros().toPlainString();
+    }
+
+    private String date(Instant value) {
+        return value == null ? "-" : DISPLAY_DATE.format(value);
     }
 
     /**

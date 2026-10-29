@@ -4,8 +4,11 @@ import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.tenant.TenantNotFoundException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -17,6 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.*;
 
 /**
@@ -39,6 +43,29 @@ public class CancellationPlanWriterImpl implements CancellationPlanWriter {
     private final LotMasterCustomRepo lotRepo;
     private final LotHistoryCustomRepo lotHistoryRepo;
     private final InvHeaderWriter headerWriter;
+
+    @Override
+    @Transactional(readOnly = true)
+    public void validate(RequestContext context, DocumentResult result) {
+        try {
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+        } catch (TenantNotFoundException exception) {
+            BusinessException failure = new BusinessException(
+                    ValidationCode.inv_header_validate_datasource_unavailable);
+            failure.initCause(exception);
+            throw failure;
+        }
+        Connection connection = DataSourceUtils.getConnection(springDataSource);
+        try {
+            // Chỉ cấp timestamp trên DTO tạm và đọc lịch sử; tuyệt đối không gọi rewrite/repository writer.
+            historyCreateDateWriter.prepare(connection, context, result);
+            planner.prepare(connection, context, result);
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Cannot validate cancellation inventory history", exception);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, springDataSource);
+        }
+    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -77,6 +104,8 @@ public class CancellationPlanWriterImpl implements CancellationPlanWriter {
             var jdbc = CancellationSql.jdbc(connection);
             writePlanBatches(jdbc, plan);
             headerWriter.completeCancellation(connection, context, headers);
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             throw new IllegalStateException("Cancellation plan was not persisted: " + e.getMessage(), e);
         } finally {

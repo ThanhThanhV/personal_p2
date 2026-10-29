@@ -10,6 +10,9 @@ import java.util.List;
  * Ghi kết quả hủy và toàn bộ lịch sử bị ảnh hưởng trong cùng một transaction.
  */
 public interface CancellationPlanWriter {
+    /** Chạy cùng planner như phê duyệt trên snapshot tạm; không ghi master/history hay gọi tích hợp. */
+    void validate(RequestContext context, DocumentResult result);
+
     /**
      * Planner phải hoàn tất trước khi repository đầu tiên được gọi; callback tích hợp
      * chỉ chạy sau khi transaction tồn kho commit thành công.

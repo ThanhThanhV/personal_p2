@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +37,30 @@ public class InventoryV2MergeService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> merge(RequestContext context, InventoryV2MergeRequest request) {
+        return merge(context, request, List.of());
+    }
+
+    /** Workspace của resync chỉ chứa tập hàng đã dựng; tuyệt đối không dọn master/history của hàng khác. */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> mergeApprovedItems(RequestContext context, List<Long> itemIds, boolean checkOnly) {
+        return mergeApprovedItems(context, itemIds, checkOnly, false);
+    }
+
+    /** Rollback đã xác định tập hàng từ nguồn dưới khóa mới được phép dọn cặp không còn movement. */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> mergeApprovedItems(RequestContext context, List<Long> itemIds, boolean checkOnly,
+                                                 boolean allowEmptySource) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            throw new IllegalArgumentException("Cần chọn hàng hóa trước khi đồng bộ các cặp tồn GR-PO.");
+        }
+        InventoryV2MergeRequest request = InventoryV2MergeRequest.builder().check(checkOnly)
+                .allowEmptySource(allowEmptySource)
+                .pairs(List.of(InventoryV2RebuildService.ITEM_SITE, InventoryV2RebuildService.ITEM_WAREHOUSE,
+                        InventoryV2RebuildService.LOT)).maxDifferenceDetails(1000).build();
+        return merge(context, request, List.copyOf(itemIds));
+    }
+
+    private Map<String, Object> merge(RequestContext context, InventoryV2MergeRequest request, List<Long> itemIds) {
         if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0) {
             throw new IllegalArgumentException("A valid company id is required");
         }
@@ -45,6 +70,7 @@ public class InventoryV2MergeService {
         boolean checkOnly = !Boolean.FALSE.equals(request.getCheck());
         boolean allowEmptySource = Boolean.TRUE.equals(request.getAllowEmptySource());
         Set<String> requestedPairs = inventoryV2RebuildService.resolvePairs(request.getPairs());
+        request.setTargetTable("migrate");
         Map<String, Object> params = Map.of("companyId", companyId);
 
         if (!checkOnly) {
@@ -57,33 +83,104 @@ public class InventoryV2MergeService {
         long totalDeleted = 0;
         for (String pairName : requestedPairs) {
             TablePair pair = TABLE_PAIRS.get(pairName);
-            Map<String, Object> pairResult = mergePair(companyId, pair, checkOnly, allowEmptySource);
+            Map<String, Object> pairResult = planPair(companyId, pair, allowEmptySource, itemIds);
             pairResults.put(pairName, pairResult);
             totalInserted += number(pairResult.get("inserted"));
             totalUpdated += number(pairResult.get("updated"));
             totalDeleted += number(pairResult.get("deleted"));
         }
 
+        InventoryWorkspaceValidator validator = new InventoryWorkspaceValidator(jdbcTemplate);
+        Map<String, Object> validation = validator.inspect(companyId, requestedPairs,
+                request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(), null);
+        InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbcTemplate, itemIds);
+        boolean hasLinks = requestedPairs.contains(InventoryV2RebuildService.LOT)
+                && number(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM scm_inv_service.lot_history_migrate
+                WHERE company_id=:companyId AND old_data LIKE '{"inventoryRebuild":%'
+                """, params, Long.class)) > 0;
+        Map<String, Object> referencePlan = Map.of("referencesToUpdate", 0L);
+        if (hasLinks) {
+            referencePlan = references.inspect(companyId,
+                    request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails());
+            List<Object> issues = new ArrayList<>((List<?>) validation.get("issues"));
+            issues.addAll((List<?>) referencePlan.get("issues"));
+            long total = number(validation.get("totalErrors")) + number(referencePlan.get("totalErrors"));
+            if (requestedPairs.size() != TABLE_PAIRS.size()) {
+                total++;
+                issues.add(Map.of("rule", "inventory_migrate_merge_all_pairs_required", "totalRows", 1L));
+            }
+            validation.put("issues", issues);
+            validation.put("totalErrors", total);
+            validation.put("readyToMerge", total == 0);
+        }
+        boolean legacyBlocked = pairResults.values().stream().anyMatch(value -> {
+            Map<?, ?> pair = (Map<?, ?>) value;
+            return Boolean.TRUE.equals(pair.get("emptySourceBlocked")) || number(pair.get("negativeV2Rows")) > 0;
+        });
+        if (legacyBlocked) {
+            validation.put("readyToMerge", false);
+            validation.put("blockedPairPlans", pairResults);
+        }
+        if (!checkOnly) {
+            // Đối soát mọi cặp trước lần ghi đầu tiên, dùng chung transaction/khóa company với rebuild.
+            if (number(validation.get("totalErrors")) > 0) {
+                validator.requireValid(validation);
+            }
+            for (Map.Entry<String, Object> entry : pairResults.entrySet()) {
+                Map<?, ?> plan = (Map<?, ?>) entry.getValue();
+                if (Boolean.TRUE.equals(plan.get("emptySourceBlocked"))) {
+                    throw new IllegalStateException("Cannot merge empty migrate pair " + entry.getKey()
+                            + "; chỉ đặt allowEmptySource=true khi chủ động xóa toàn bộ snapshot công ty. " + plan);
+                }
+                if (number(plan.get("negativeV2Rows")) > 0) {
+                    throw new IllegalStateException("Cannot merge " + entry.getKey()
+                            + ": negative inventory rows. Chi tiết đối soát: " + validation);
+                }
+            }
+            validator.requireValid(validation);
+            for (String pairName : requestedPairs) {
+                TablePair pair = TABLE_PAIRS.get(pairName);
+                upsert(companyId, pair.master(), pair.masterMigrate());
+                upsert(companyId, pair.history(), pair.historyMigrate());
+            }
+            if (hasLinks) {
+                referencePlan.put("updated", references.apply(companyId, context.getRequester()));
+            }
+            for (String pairName : requestedPairs) {
+                TablePair pair = TABLE_PAIRS.get(pairName);
+                deleteMissing(companyId, pair.history(), pair.historyMigrate(), itemIds);
+                deleteMissing(companyId, pair.master(), pair.masterMigrate(), itemIds);
+                verifyExactRows(companyId, pair.master(), pair.masterMigrate(), itemIds);
+                verifyExactRows(companyId, pair.history(), pair.historyMigrate(), itemIds);
+            }
+        }
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("companyId", companyId);
         result.put("checkOnly", checkOnly);
+        result.put("targetTable", "migrate");
+        result.put("readyToMerge", validation.get("readyToMerge"));
+        result.put("workspaceValidation", validation);
+        result.put("lotReferences", referencePlan);
         result.put("pairs", pairResults);
         result.put("totalInserted", totalInserted);
         result.put("totalUpdated", totalUpdated);
         result.put("totalDeleted", totalDeleted);
         result.put("message", checkOnly
-                ? "Đã kiểm tra dữ liệu migrate; chưa thay đổi bảng gốc."
+                ? Boolean.TRUE.equals(validation.get("readyToMerge"))
+                    ? "Đã kiểm tra dữ liệu migrate; đủ điều kiện merge, chưa thay đổi bảng gốc."
+                    : "Dữ liệu migrate chưa đủ điều kiện merge; xem chi tiết phiếu, hàng và history bị lỗi."
                 : "Đã đồng bộ toàn phần dữ liệu migrate sang bảng gốc trong một transaction.");
         return result;
     }
 
-    private Map<String, Object> mergePair(Long companyId, TablePair pair, boolean checkOnly,
-                                          boolean allowEmptySource) {
+    private Map<String, Object> planPair(Long companyId, TablePair pair,
+                                          boolean allowEmptySource, List<Long> itemIds) {
         validateCompatibleColumns(pair.master(), pair.masterMigrate());
         validateCompatibleColumns(pair.history(), pair.historyMigrate());
         validateIdsBelongToCompany(companyId, pair.master(), pair.masterMigrate());
         validateIdsBelongToCompany(companyId, pair.history(), pair.historyMigrate());
-        validateHistoryParents(companyId, pair);
         if ("lot_master".equals(pair.master())) {
             // Rebuild lượng/giá không có quyền sửa ngày lô đã dùng; chặn snapshot migrate cũ.
             Long changedDates = jdbcTemplate.queryForObject("""
@@ -95,46 +192,37 @@ public class InventoryV2MergeService {
                            OR v.expired_date IS DISTINCT FROM l.expired_date)
                     """, Map.of("companyId", companyId), Long.class);
             if (changedDates != null && changedDates > 0) {
-                throw new IllegalStateException("Ngày NSX/HSD của migrate khác lô hiện tại; rebuild lại trước khi merge");
+                List<Map<String, Object>> details = jdbcTemplate.queryForList("""
+                        SELECT v.id lot_id,v.item_id,i.code item_code,v.site_id,v.warehouse_id,v.location_id,
+                               l.manufactured_at original_manufactured_at,v.manufactured_at migrate_manufactured_at,
+                               l.expired_date original_expired_date,v.expired_date migrate_expired_date
+                        FROM scm_inv_service.lot_master_migrate v
+                        JOIN scm_inv_service.lot_master l ON l.company_id=v.company_id AND l.id=v.id
+                        LEFT JOIN scm_inv_service.item i ON i.company_id=v.company_id AND i.id=v.item_id
+                        WHERE v.company_id=:companyId AND (v.manufactured_at IS DISTINCT FROM l.manufactured_at
+                          OR v.expired_date IS DISTINCT FROM l.expired_date) ORDER BY v.id LIMIT 20
+                        """, Map.of("companyId", companyId));
+                throw new IllegalStateException("Ngày NSX/HSD của migrate khác lô hiện tại; rebuild lại trước khi merge. "
+                        + details);
             }
         }
 
-        Map<String, Object> masterPlan = planTable(companyId, pair.master(), pair.masterMigrate());
-        Map<String, Object> historyPlan = planTable(companyId, pair.history(), pair.historyMigrate());
+        Map<String, Object> masterPlan = planTable(companyId, pair.master(), pair.masterMigrate(), itemIds);
+        Map<String, Object> historyPlan = planTable(companyId, pair.history(), pair.historyMigrate(), itemIds);
         long negativeRows = countNegativeRows(companyId, pair);
         boolean emptySourceBlocked = number(masterPlan.get("v2Rows")) == 0
                 && number(historyPlan.get("v2Rows")) == 0
                 && (number(masterPlan.get("toDelete")) > 0 || number(historyPlan.get("toDelete")) > 0)
                 && !allowEmptySource;
-        if (!checkOnly && emptySourceBlocked) {
-            throw new IllegalStateException("Cannot merge empty migrate pair " + pair.masterMigrate() + "/"
-                    + pair.historyMigrate() + " while production contains data; set allowEmptySource=true"
-                    + " only when deleting the whole company snapshot is intentional");
-        }
-        if (!checkOnly && negativeRows > 0) {
-            throw new IllegalStateException("Cannot merge " + pair.masterMigrate() + "/" + pair.historyMigrate()
-                    + ": migrate contains " + negativeRows + " negative inventory rows");
-        }
-
         long inserted = number(masterPlan.get("toInsert")) + number(historyPlan.get("toInsert"));
         long updated = number(masterPlan.get("toUpdate")) + number(historyPlan.get("toUpdate"));
         long deleted = number(masterPlan.get("toDelete")) + number(historyPlan.get("toDelete"));
-
-        if (!checkOnly) {
-            upsert(companyId, pair.master(), pair.masterMigrate());
-            upsert(companyId, pair.history(), pair.historyMigrate());
-            deleteMissing(companyId, pair.history(), pair.historyMigrate());
-            deleteMissing(companyId, pair.master(), pair.masterMigrate());
-            verifyExactRows(companyId, pair.master(), pair.masterMigrate());
-            verifyExactRows(companyId, pair.history(), pair.historyMigrate());
-            log.info("Merged inventory migrate pair {} -> production companyId={} inserted={} updated={} deleted={}",
-                    pair.master(), companyId, inserted, updated, deleted);
-        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("master", masterPlan);
         result.put("history", historyPlan);
         result.put("negativeV2Rows", negativeRows);
+        result.put("negativeMigrateRows", negativeRows);
         result.put("emptySourceBlocked", emptySourceBlocked);
         result.put("inserted", inserted);
         result.put("updated", updated);
@@ -142,21 +230,21 @@ public class InventoryV2MergeService {
         return result;
     }
 
-    private Map<String, Object> planTable(Long companyId, String target, String source) {
+    private Map<String, Object> planTable(Long companyId, String target, String source, List<Long> itemIds) {
         String sql = """
                 SELECT
                   COUNT(*) FILTER (WHERE t.id IS NULL) AS to_insert,
                   COUNT(*) FILTER (WHERE t.id IS NOT NULL) AS to_update,
                   (SELECT COUNT(*) FROM %1$s.%2$s old
-                   WHERE old.company_id=:companyId
+                   WHERE old.company_id=:companyId %4$s
                      AND NOT EXISTS (SELECT 1 FROM %1$s.%3$s src
                                      WHERE src.company_id=:companyId AND src.id=old.id)) AS to_delete,
                   COUNT(*) AS v2_rows
                 FROM %1$s.%3$s s
                 LEFT JOIN %1$s.%2$s t ON t.id=s.id AND t.company_id=:companyId
                 WHERE s.company_id=:companyId
-                """.formatted(SCHEMA, target, source);
-        Map<String, Object> row = jdbcTemplate.queryForMap(sql, Map.of("companyId", companyId));
+                """.formatted(SCHEMA, target, source, itemScope(target, "old", itemIds));
+        Map<String, Object> row = jdbcTemplate.queryForMap(sql, scopeParams(companyId, itemIds));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("source", source);
         result.put("target", target);
@@ -180,11 +268,12 @@ public class InventoryV2MergeService {
         jdbcTemplate.update(sql, Map.of("companyId", companyId));
     }
 
-    private void deleteMissing(Long companyId, String target, String source) {
+    private void deleteMissing(Long companyId, String target, String source, List<Long> itemIds) {
         jdbcTemplate.update("DELETE FROM " + SCHEMA + "." + target + " t"
-                        + " WHERE t.company_id=:companyId AND NOT EXISTS (SELECT 1 FROM " + SCHEMA + "."
+                        + " WHERE t.company_id=:companyId" + itemScope(target, "t", itemIds)
+                        + " AND NOT EXISTS (SELECT 1 FROM " + SCHEMA + "."
                         + source + " s WHERE s.company_id=:companyId AND s.id=t.id)",
-                Map.of("companyId", companyId));
+                scopeParams(companyId, itemIds));
     }
 
     private void validateCompatibleColumns(String target, String source) {
@@ -222,18 +311,6 @@ public class InventoryV2MergeService {
         }
     }
 
-    private void validateHistoryParents(Long companyId, TablePair pair) {
-        Long orphans = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + SCHEMA + "." + pair.historyMigrate()
-                        + " h LEFT JOIN " + SCHEMA + "." + pair.masterMigrate() + " m"
-                        + " ON m.company_id=h.company_id AND m.id=h." + pair.parentColumn()
-                        + " WHERE h.company_id=:companyId AND m.id IS NULL",
-                Map.of("companyId", companyId), Long.class);
-        if (orphans != null && orphans > 0) {
-            throw new IllegalStateException(pair.historyMigrate() + " contains " + orphans
-                    + " rows without a migrate master");
-        }
-    }
-
     private long countNegativeRows(Long companyId, TablePair pair) {
         String masterCondition;
         String historyCondition;
@@ -252,18 +329,18 @@ public class InventoryV2MergeService {
         return count == null ? 0 : count;
     }
 
-    private void verifyExactRows(Long companyId, String target, String source) {
+    private void verifyExactRows(Long companyId, String target, String source, List<Long> itemIds) {
         String selectedColumns = String.join(",", columns(target));
         Long differences = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM (
-                  (SELECT %4$s FROM %1$s.%2$s WHERE company_id=:companyId
+                  (SELECT %4$s FROM %1$s.%2$s t WHERE company_id=:companyId %5$s
                    EXCEPT SELECT %4$s FROM %1$s.%3$s WHERE company_id=:companyId)
                   UNION ALL
                   (SELECT %4$s FROM %1$s.%3$s WHERE company_id=:companyId
-                   EXCEPT SELECT %4$s FROM %1$s.%2$s WHERE company_id=:companyId)
+                   EXCEPT SELECT %4$s FROM %1$s.%2$s t WHERE company_id=:companyId %5$s)
                 ) differences
-                """.formatted(SCHEMA, target, source, selectedColumns),
-                Map.of("companyId", companyId), Long.class);
+                """.formatted(SCHEMA, target, source, selectedColumns, itemScope(target, "t", itemIds)),
+                scopeParams(companyId, itemIds), Long.class);
         if (differences != null && differences > 0) {
             throw new IllegalStateException("Post-merge row verification failed for " + target);
         }
@@ -271,6 +348,29 @@ public class InventoryV2MergeService {
 
     private long number(Object value) {
         return value instanceof Number number ? number.longValue() : 0L;
+    }
+
+    private Map<String, Object> scopeParams(Long companyId, List<Long> itemIds) {
+        return itemIds.isEmpty() ? Map.of("companyId", companyId)
+                : Map.of("companyId", companyId, "resyncItemIds", InventoryResyncScope.bindIds(itemIds));
+    }
+
+    private String itemScope(String table, String alias, List<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return "";
+        }
+        String predicate = alias + ".item_id = ANY(CAST(:resyncItemIds AS bigint[]))";
+        for (TablePair pair : TABLE_PAIRS.values()) {
+            if (table.equals(pair.history())) {
+                predicate += " OR " + alias + "." + pair.parentColumn()
+                        + " IN (SELECT id FROM " + SCHEMA + "." + pair.master()
+                        + " WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[])))"
+                        + " OR " + alias + "." + pair.parentColumn()
+                        + " IN (SELECT id FROM " + SCHEMA + "." + pair.masterMigrate()
+                        + " WHERE company_id=:companyId AND item_id = ANY(CAST(:resyncItemIds AS bigint[])))";
+            }
+        }
+        return " AND (" + predicate + ")";
     }
 
     private record TablePair(String master, String masterMigrate, String history, String historyMigrate,

@@ -257,7 +257,8 @@ public class GrPoMigrationReferenceSupport {
         }
         List<String> sourceCodes = sources.stream().map(h -> (String) h.get("code")).toList();
         List<Map<String, Object>> receipts = jdbc.queryForList("""
-                SELECT id, code, status, data, total_amount FROM scm_inv_service.inv_header
+                SELECT id, code, status, data, total_amount, trans_date, document_date, version
+                FROM scm_inv_service.inv_header
                 WHERE company_id=:cid AND application=:app AND code IN (:codes)
                   AND trans_type=:type AND status<>:inactive
                 """, Map.of("cid", context.getCompanyId(), "app", Application.scm_po_service.getValue(),
@@ -315,6 +316,10 @@ public class GrPoMigrationReferenceSupport {
                 row.put("source_header_total", source.get("total_amount"));
                 row.put("inventory_header_id", receipt.get("id"));
                 row.put("inventory_header_total", receipt.get("total_amount"));
+                row.put("source_receipt_date", source.get("document_date") == null
+                        ? source.get("trans_date") : source.get("document_date"));
+                row.put("inventory_trans_date", receipt.get("trans_date"));
+                row.put("inventory_header_version", receipt.get("version"));
                 row.put("gr_transaction_id", line.get("id"));
                 for (String key : List.of("item_id", "site_id", "warehouse_id", "quantity", "unit",
                         "unit_cost", "final_unit_cost", "total_amount")) {
@@ -330,6 +335,7 @@ public class GrPoMigrationReferenceSupport {
                     row.put("inv_" + key, local.get(key));
                 }
                 row.put("lot_id", local.get("lot_id"));
+                row.put("inv_version", local.get("version"));
                 row.put("lot_transaction_needs_repair", local.get("lot_transaction_needs_repair"));
                 rows.add(row);
             }
