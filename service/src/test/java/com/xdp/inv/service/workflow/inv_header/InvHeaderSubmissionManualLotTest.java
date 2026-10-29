@@ -1,5 +1,7 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.service.stock.HistoricalStockValidator;
+
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -80,7 +82,8 @@ class InvHeaderSubmissionManualLotTest {
         WorkflowService workflow = mock(WorkflowService.class);
         InvHeaderSubmissionService submission = new InvHeaderSubmissionService(documents, validator,
                 snapshots, resources, headerWriter, transactions, null, support, serials, null,
-                grPoRefs, receiptValidation, workflow, null, null, null, null, null);
+                grPoRefs, receiptValidation, workflow, null, null, null, null, null,
+                mock(HistoricalStockValidator.class));
 
         assertThatThrownBy(() -> submission.submit(context, 100L))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> {
