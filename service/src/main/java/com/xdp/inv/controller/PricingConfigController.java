@@ -16,6 +16,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @Slf4j
 @RestController
 @RequestMapping("/pricing-config")
@@ -31,10 +33,10 @@ public class PricingConfigController {
     public ResponseEntity<?> createMain(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
+            @Parameter(description = "Payload DTO") @RequestBody List<PricingConfigData> dtos
     ) {
         try {
-            var response = pricingConfigService.createMain(RequestContext.of(cid, uid), dto);
+            var response = pricingConfigService.createMain(RequestContext.of(cid, uid), dtos);
             return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -61,10 +63,10 @@ public class PricingConfigController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable ID") @PathVariable Long id,
-            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
+            @Parameter(description = "Payload DTO") @RequestBody List<PricingConfigData> dtos
     ) {
         try {
-            var response = pricingConfigService.update(RequestContext.of(cid, uid), id, dto);
+            var response = pricingConfigService.update(RequestContext.of(cid, uid), dtos);
             return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

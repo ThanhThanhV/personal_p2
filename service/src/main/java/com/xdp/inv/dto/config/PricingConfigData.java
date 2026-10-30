@@ -8,6 +8,8 @@ import lombok.Data;
 @Data
 public class PricingConfigData {
 
+    Long id;
+
     String type;
 
     String config;
