@@ -1,12 +1,16 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.GiProdIssueLineDTO;
 import com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO;
+import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
 import com.xdp.scm_inv.sdk.dto.SoldQuantityLineDTO;
+import com.xdp.scm_inv.sdk.dto.request.ProductionCostUpdateRequest;
 import com.xdp.scm_inv.sdk.dto.search.GiProdIssueSearch;
 import com.xdp.scm_inv.sdk.dto.search.GrProdReceiptSearch;
 import com.xdp.scm_inv.sdk.dto.search.SoldQuantitySearch;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -16,7 +20,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
-
 
 @Service
 public class SharedInvHeaderAPI extends XDPAbstractApiClient {
@@ -33,6 +36,26 @@ public class SharedInvHeaderAPI extends XDPAbstractApiClient {
 
     private HttpHeaders createHeader(RequestContext context) {
         return createDefaultHeaders(context, scmInvServiceKey);
+    }
+
+    /**
+     * Bổ sung giá GR-PROD theo lô trong một HTTP request và một transaction phía Inventory.
+     * Chỉ dòng chưa có giá được sửa; gửi lại cùng giá đã áp dụng là no-op. Không tính WAC hoặc đồng bộ GL.
+     */
+    public List<ProductionCostUpdateResult> updateProductionCosts(
+            RequestContext context, List<ProductionCostUpdateRequest> requests) {
+        String url = UriComponentsBuilder.fromUriString(this.scmInvServiceURL)
+                .path("/inv-header/production-costs")
+                .toUriString();
+
+        List<ProductionCostUpdateResult> results = exchangeList(url, HttpMethod.POST, requests, createHeader(context),
+                new ParameterizedTypeReference<>() {
+                }, true);
+        // Lệnh ghi không được nuốt HTTP/lỗi envelope thành mảng rỗng khiến MRP hiểu là đã cập nhật thành công.
+        if (results.isEmpty()) {
+            throw new BusinessException(ValidationCode.data_error_when_call_service);
+        }
+        return results;
     }
 
     @Deprecated(since = "2026-09", forRemoval = true)
