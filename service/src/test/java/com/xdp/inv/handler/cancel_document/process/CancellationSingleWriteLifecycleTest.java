@@ -27,8 +27,17 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /** Kiểm tra điều phối lớp nền; phép tính đảo tồn có bộ test GR/GI riêng. */
 class CancellationSingleWriteLifecycleTest {
@@ -53,7 +62,8 @@ class CancellationSingleWriteLifecycleTest {
         when(headerService.generateCancelCode(eq(context), any())).thenReturn("GI-POS-CANCEL");
     }
 
-    @Test void posTaoDuyetKhongLuuNewPendingVaChiChuyenHeaderCuoiChoPlanWriter() {
+    @Test
+    void posTaoDuyetKhongLuuNewPendingVaChiChuyenHeaderCuoiChoPlanWriter() {
         List<InvHeaderDTO> cancels = handler.createAndApprove(context, List.of(sourceHeader()));
 
         assertThat(cancels).singleElement().satisfies(cancel -> {
@@ -61,7 +71,7 @@ class CancellationSingleWriteLifecycleTest {
             assertThat(cancel.getStatus()).isEqualTo(ApplicationConstants.STATUS_APPROVED);
             assertThat(cancel.isNew()).isTrue();
         });
-        var order = inOrder(handler.transactionRepo, handler.lockManager, handler.serialFacade, handler.planWriter);
+        InOrder order = inOrder(handler.transactionRepo, handler.lockManager, handler.serialFacade, handler.planWriter);
         order.verify(handler.transactionRepo).saveAll(anyList());
         order.verify(handler.transactionRepo).flush();
         order.verify(handler.lockManager).ensureNewApprovable(context, cancels);
@@ -74,7 +84,8 @@ class CancellationSingleWriteLifecycleTest {
         verify(handler.headerRepo, never()).saveAll(anyList());
     }
 
-    @Test void taoPhieuHuyThuongLuuHeaderSauKhiFlushChiTietVaKhongDaoTon() {
+    @Test
+    void taoPhieuHuyThuongLuuHeaderSauKhiFlushChiTietVaKhongDaoTon() {
         handler.create(context, List.of(sourceHeader()), "cancel");
         assertThat(handler.creationValidationCalled).isTrue();
 
@@ -95,21 +106,42 @@ class CancellationSingleWriteLifecycleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"repost", "REPOST"})
-    void repostKeepsTheSourceValidationExceptionButStillPreviewsInventoryBeforeWriting(String action) {
+    @ValueSource(strings = {"repost", "REPOST", "RePoSt"})
+    void repostValidatesTheSourceAndPreviewsInventoryBeforeWriting(String action) {
+        // Ngoại lệ bỏ validate nguồn chỉ là tạm thời; job giá kỳ hiện phải qua cùng hàng rào dữ liệu.
+        handler.validationOrder = mock(Runnable.class);
         handler.create(context, List.of(sourceHeader()), action);
 
-        assertThat(handler.creationValidationCalled).isFalse();
-        InOrder order = inOrder(handler.planWriter, handler.transactionRepo, writer);
+        assertThat(handler.creationValidationCalled).isTrue();
+        InOrder order = inOrder(handler.validationOrder, handler.planWriter, headerService,
+                handler.transactionRepo, writer);
+        order.verify(handler.validationOrder).run();
         order.verify(handler.planWriter).validate(eq(context), any());
+        order.verify(headerService).generateCancelCode(eq(context), any());
         order.verify(handler.transactionRepo).saveAll(anyList());
         order.verify(handler.transactionRepo).flush();
         order.verify(writer).saveAll(eq(context), argThat(headers -> headers.size() == 1
                 && ApplicationConstants.RefType.DOCUMENT_REPOST.getValue().equals(headers.getFirst().getRefType())));
+        verify(handler.headerRepo, never()).existsAllByCompanyIdAndRefCodeInAndStatusIn(any(), any(), any());
+        verifyNoInteractions(handler.serialFacade);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"cancel", "repost"})
+    @ValueSource(strings = {"cancel", "repost", "REPOST", "RePoSt"})
+    void sourceValidationFailureStopsCreationBeforePreviewCodeGenerationAndAllWrites(String action) {
+        BusinessException failure = new BusinessException(
+                ApplicationConstants.ValidationCode.inv_header_validate_not_found_transaction);
+        handler.sourceValidationFailure = failure;
+
+        assertThatThrownBy(() -> handler.create(context, List.of(sourceHeader()), action)).isSameAs(failure);
+
+        assertThat(handler.creationValidationCalled).isTrue();
+        verifyNoInteractions(handler.planWriter, headerService, handler.transactionRepo, writer,
+                handler.accountUsageValidator, handler.serialFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cancel", "repost", "REPOST", "RePoSt"})
     void createRejectsReplayFailureBeforeWritingAnyCancellationRows(String action) {
         BusinessException failure = new BusinessException(
                 ApplicationConstants.ValidationCode.inv_header_cancel_negative_warehouse);
@@ -117,7 +149,9 @@ class CancellationSingleWriteLifecycleTest {
 
         assertThatThrownBy(() -> handler.create(context, List.of(sourceHeader()), action))
                 .isSameAs(failure);
-        verifyNoInteractions(handler.transactionRepo, writer, handler.accountUsageValidator, handler.serialFacade);
+        assertThat(handler.creationValidationCalled).isTrue();
+        verifyNoInteractions(headerService, handler.transactionRepo, writer,
+                handler.accountUsageValidator, handler.serialFacade);
     }
 
     @Test
@@ -141,16 +175,44 @@ class CancellationSingleWriteLifecycleTest {
 
     class Fixture extends AbstractDocumentHandlerV2 {
         boolean creationValidationCalled;
-        @Override public String getType() { return "GI"; }
-        @Override protected InvHeaderWriter headerWriter() { return writer; }
-        @Override protected InvHeaderService headerService() { return headerService; }
-        @Override protected void validate(RequestContext ctx, CancellationSourceData source, boolean creating) {
-            creationValidationCalled |= creating;
+        BusinessException sourceValidationFailure;
+        Runnable validationOrder;
+
+        @Override
+        public String getType() {
+            return "GI";
         }
-        @Override protected void buildCreationDetails(RequestContext ctx, InvHeaderDTO sourceHeader,
-                InvTransactionDTO sourceTransaction, InvHeader cancelHeader, InvTransaction cancelTransaction,
-                DocumentResult creation) {}
-        @Override protected DocumentResult calculate(RequestContext ctx, CancellationSourceData source) {
+
+        @Override
+        protected InvHeaderWriter headerWriter() {
+            return writer;
+        }
+
+        @Override
+        protected InvHeaderService headerService() {
+            return headerService;
+        }
+
+        @Override
+        protected void validate(RequestContext ctx, CancellationSourceData source, boolean creating) {
+            creationValidationCalled |= creating;
+            if (creating && validationOrder != null) {
+                validationOrder.run();
+            }
+            if (sourceValidationFailure != null) {
+                throw sourceValidationFailure;
+            }
+        }
+
+        @Override
+        protected void buildCreationDetails(RequestContext ctx, InvHeaderDTO sourceHeader,
+                                            InvTransactionDTO sourceTransaction, InvHeader cancelHeader,
+                                            InvTransaction cancelTransaction, DocumentResult creation) {
+            // Fixture không có chi tiết kho; các test tập trung vào thứ tự validate và điểm ghi chung.
+        }
+
+        @Override
+        protected DocumentResult calculate(RequestContext ctx, CancellationSourceData source) {
             return new DocumentResult();
         }
     }

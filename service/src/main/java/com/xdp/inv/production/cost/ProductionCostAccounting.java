@@ -29,40 +29,49 @@ final class ProductionCostAccounting {
                 .collect(Collectors.groupingBy(Accounting::transactionId));
         List<AccountingChange> snapshots = new ArrayList<>();
         List<AccountingChange> updates = new ArrayList<>();
+        ProductionCostProblems problems = new ProductionCostProblems();
         for (Map.Entry<Long, BigDecimal> target : amounts.entrySet()) {
-            Line line = lines.get(target.getKey());
-            String location = ProductionCostErrors.line(headers.get(line.headerId()), line);
-            List<Accounting> pair = byTransaction.getOrDefault(line.id(), List.of());
-            long debits = pair.stream().filter(row -> AccountType.DEBIT.name().equalsIgnoreCase(row.type())).count();
-            long credits = pair.stream().filter(row -> AccountType.CREDIT.name().equalsIgnoreCase(row.type())).count();
-            // GR actual hiện ghi một cặp theo inv_transaction. Nhiều vế hoặc row gắn lô cần phân bổ riêng,
-            // không được nhân toàn bộ thành tiền dòng vào mọi row và làm tăng tổng Nợ/Có.
-            if (pair.size() != 2 || debits != 1 || credits != 1) {
-                throw invalid(location, "accounting_pair", debits, credits, pair.size());
+            problems.check(() -> planLine(target, lines, headers, byTransaction, snapshots, updates));
+        }
+        problems.throwIfAny();
+        return new Plan(List.copyOf(snapshots), List.copyOf(updates));
+    }
+
+    /** Các kế hoạch tạm chỉ được sử dụng khi mọi dòng đều hợp lệ; một lỗi cũng chặn toàn bộ pha ghi. */
+    private static void planLine(Map.Entry<Long, BigDecimal> target, Map<Long, Line> lines, Map<Long, Header> headers,
+                                 Map<Long, List<Accounting>> byTransaction, List<AccountingChange> snapshots,
+                                 List<AccountingChange> updates) {
+        Line line = lines.get(target.getKey());
+        String location = ProductionCostErrors.line(headers.get(line.headerId()), line);
+        List<Accounting> pair = byTransaction.getOrDefault(line.id(), List.of());
+        long debits = pair.stream().filter(row -> AccountType.DEBIT.name().equalsIgnoreCase(row.type())).count();
+        long credits = pair.stream().filter(row -> AccountType.CREDIT.name().equalsIgnoreCase(row.type())).count();
+        // GR actual hiện ghi một cặp theo inv_transaction. Nhiều vế hoặc row gắn lô cần phân bổ riêng,
+        // không được nhân toàn bộ thành tiền dòng vào mọi row và làm tăng tổng Nợ/Có.
+        if (pair.size() != 2 || debits != 1 || credits != 1) {
+            throw invalid(location, "accounting_pair", debits, credits, pair.size());
+        }
+        for (Accounting row : pair) {
+            if (row.lotTransactionId() != null || row.account() == null || row.account().isBlank()) {
+                throw invalid(location, "accounting_structure", ProductionCostErrors.value(row.type()),
+                        ProductionCostErrors.value(row.account()));
             }
-            for (Accounting row : pair) {
-                if (row.lotTransactionId() != null || row.account() == null || row.account().isBlank()) {
-                    throw invalid(location, "accounting_structure", ProductionCostErrors.value(row.type()),
-                            ProductionCostErrors.value(row.account()));
-                }
-                boolean sameAmount = row.amount() != null && row.amount().compareTo(target.getValue()) == 0;
-                // Cho phép retry bản API cũ để bổ sung accounting lần đầu. Đã chụp/cập nhật kế toán rồi mà
-                // tiền lại khác thì phải đối soát, giữ cùng nguyên tắc không ghi đè giá đã chốt của bước 1.
-                if (row.snapshotCaptured() && !sameAmount) {
-                    throw invalid(location, "accounting_conflict", row.type(), row.account(),
-                            ProductionCostErrors.value(row.amount()), ProductionCostErrors.value(target.getValue()));
-                }
-                AccountingChange change = new AccountingChange(row.id(), row.transactionId(),
-                        row.version() == null ? 0L : row.version(), target.getValue());
-                if (!row.snapshotCaptured()) {
-                    snapshots.add(change);
-                }
-                if (!sameAmount) {
-                    updates.add(change);
-                }
+            boolean sameAmount = row.amount() != null && row.amount().compareTo(target.getValue()) == 0;
+            // Cho phép retry bản API cũ để bổ sung accounting lần đầu. Đã chụp/cập nhật kế toán rồi mà
+            // tiền lại khác thì phải đối soát, giữ cùng nguyên tắc không ghi đè giá đã chốt của bước 1.
+            if (row.snapshotCaptured() && !sameAmount) {
+                throw invalid(location, "accounting_conflict", row.type(), row.account(),
+                        ProductionCostErrors.value(row.amount()), ProductionCostErrors.value(target.getValue()));
+            }
+            AccountingChange change = new AccountingChange(row.id(), row.transactionId(),
+                    row.version() == null ? 0L : row.version(), target.getValue());
+            if (!row.snapshotCaptured()) {
+                snapshots.add(change);
+            }
+            if (!sameAmount) {
+                updates.add(change);
             }
         }
-        return new Plan(List.copyOf(snapshots), List.copyOf(updates));
     }
 
     private static BusinessException invalid(String location, String reason, Object... arguments) {
