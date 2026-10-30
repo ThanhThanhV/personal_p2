@@ -248,6 +248,140 @@ class InventoryRevalueCalculatorTest {
                 .hasMessageContaining("GI-1").hasMessageContaining("Nợ/Có");
     }
 
+    @Test
+    void sameSiteTransferWithoutAccountingStillReplaysInventoryAndHeaderMoney() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_accounting", 1030).put("status", 0);
+        rows.get("inv_accounting", 1031).put("status", 0);
+
+        calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+
+        assertThat(decimal(rows.get("inv_header", 3), "total_amount")).isEqualByComparingTo("2400");
+        assertThat(rows.changes()).noneMatch(change -> "inv_accounting".equals(change.table())
+                && (change.id() == 1030 || change.id() == 1031));
+    }
+
+    @Test
+    void crossSiteTransferWithoutAccountingRemainsBlocked() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_accounting", 1030).put("status", 0);
+        rows.get("inv_accounting", 1031).put("status", 0);
+        rows.get("lot_transaction", 1004).put("site_id", 2);
+        rows.get("lot_master", 502).put("site_id", 2);
+        rows.get("item_warehouse", 302).put("site_id", 2);
+        rows.get("lot_transaction", 1005).put("site_id", 2);
+        rows.get("item_warehouse_history", 4004).put("site_id", 2);
+        rows.get("item_warehouse_history", 4005).put("site_id", 2);
+
+        assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
+                .hasMessageContaining("TR-1").hasMessageContaining("Nợ/Có");
+    }
+
+    @Test
+    void recoveryReconcilesPeriodAccountingToSavedAmountWithoutChangingPeriodPricesOrLotCosts() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_transaction", 102).put("pricing_method", "AVERAGE_PERIOD");
+        rows.get("inv_accounting", 1020).put("amount", new BigDecimal("1999.999518"));
+        rows.get("inv_accounting", 1021).put("amount", new BigDecimal("1999.999518"));
+        rows.get("inv_accounting", 1020).put("lot_transaction_id", 1002);
+        rows.get("inv_accounting", 1021).put("lot_transaction_id", 1002);
+
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+
+        assertThat(decimal(rows.get("inv_accounting", 1020), "amount")).isEqualByComparingTo("2000");
+        assertThat(decimal(rows.get("inv_accounting", 1021), "amount")).isEqualByComparingTo("2000");
+        assertThat(rows.changes().stream().filter(change -> "inv_transaction".equals(change.table())
+                && change.id() == 102).map(change -> change.fields().toString()))
+                .noneMatch(fields -> fields.contains("unit_cost") || fields.contains("total_amount"));
+        assertThat(rows.changes()).noneMatch(change -> "lot_transaction".equals(change.table()) && change.id() == 1002);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1"})
+    void zeroCogsPairIsPreservedButNonzeroSeparateBasisIsBlocked(String amount) {
+        RevalueRows rows = RevalueFixture.company();
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9010, "inv_transaction_id", 104,
+                "type", "DEBIT", "accounting", "3318", "ref_type", "COGS", "amount", new BigDecimal(amount)));
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9011, "inv_transaction_id", 104,
+                "type", "CREDIT", "accounting", "632", "ref_type", "COGS", "amount", new BigDecimal(amount)));
+        if ("1".equals(amount)) {
+            assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
+                    .hasMessageContaining("COGS");
+        } else {
+            calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+            assertThat(decimal(rows.get("inv_accounting", 1040), "amount")).isEqualByComparingTo("600");
+            assertThat(rows.changes()).noneMatch(change -> change.id() == 9010 || change.id() == 9011);
+        }
+    }
+
+    @Test
+    void incompleteZeroCogsPairIsBlocked() {
+        RevalueRows rows = RevalueFixture.company();
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9010, "inv_transaction_id", 104,
+                "type", "DEBIT", "accounting", "3318", "ref_type", "COGS", "amount", 0));
+        assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
+                .hasMessageContaining("COGS");
+    }
+    @Test
+    void periodicAccountingCannotReferenceAnotherTransactionsLotMovement() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_transaction", 102).put("pricing_method", "AVERAGE_PERIOD");
+        rows.get("inv_accounting", 1020).put("lot_transaction_id", 1001);
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null)))
+                .hasMessageContaining("movement lô ngoài dòng");
+    }
+
+    @Test
+    void periodicZeroPriceKeepsMultipleZeroAccountingDimensions() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_transaction", 102).put("pricing_method", "AVERAGE_PERIOD").put("unit_cost", 0).put("total_amount", 0);
+        rows.get("inv_accounting", 1020).put("amount", 0);
+        rows.get("inv_accounting", 1021).put("amount", 0);
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9999, "inv_transaction_id", 102,
+                "type", "DEBIT", "accounting", "632", "amount", 0));
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+        assertThat(rows.changes()).noneMatch(change -> "inv_accounting".equals(change.table())
+                && Set.of(1020L, 1021L, 9999L).contains(change.id()));
+    }
+
+    @Test
+    void periodicAllocationUsesHistoricalRatiosAndRejectsMixedLotAndLineDimensions() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_transaction", 102).put("pricing_method", "AVERAGE_PERIOD");
+        rows.get("inv_accounting", 1020).put("amount", 1000).put("lot_transaction_id", 1002);
+        rows.get("inv_accounting", 1021).put("amount", new BigDecimal("1999.999"));
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9999, "inv_transaction_id", 102,
+                "type", "DEBIT", "accounting", "632", "amount", new BigDecimal("999.999")));
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null)))
+                .hasMessageContaining("Trộn row kế toán");
+
+        rows.get("inv_accounting", 9999).put("lot_transaction_id", 1002);
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+        assertThat(decimal(rows.get("inv_accounting", 1020), "amount")
+                .add(decimal(rows.get("inv_accounting", 9999), "amount"))).isEqualByComparingTo("2000");
+    }
+
+    @Test
+    void periodicSmallAmountCannotProduceANegativeRoundingRemainder() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_transaction", 102).put("pricing_method", "AVERAGE_PERIOD")
+                .put("total_amount", new BigDecimal("0.000002"));
+        rows.get("inv_accounting", 1020).put("amount", 1);
+        rows.get("inv_accounting", 1021).put("amount", 4);
+        for (long id : Set.of(9001L, 9002L, 9003L)) {
+            RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", id, "inv_transaction_id", 102,
+                    "type", "DEBIT", "accounting", "632", "amount", 1));
+        }
+        assertThatThrownBy(() -> new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null)))
+                .hasMessageContaining("phân bổ vượt tiền dòng");
+        assertThat(rows.all("inv_accounting")).allMatch(row -> decimal(row, "amount").signum() >= 0);
+    }
     private InventoryRevalueCalculator.Calculation calculate(RevalueRows rows, InventoryRevalueRequest request) {
         return new InventoryRevalueCalculator(rows, Set.of(20L)).calculate(request);
     }

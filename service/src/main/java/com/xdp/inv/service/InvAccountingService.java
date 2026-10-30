@@ -444,9 +444,10 @@ public class InvAccountingService {
 
         InvAccountingDTO accountingOppositeDTO = InvAccountingDTO.create(
                 context, transactionDTO, typeOpposite, itemAccountId, descOpp);
-        invAccountingDTOs.add(accountingOppositeDTO);
-
+        // Chỉ thêm cả cặp sau khi đủ tài khoản; đồng bộ GR không được lưu một vế Nợ/Có.
         applyDebitCredit(typeMain, transactionDTO, accountingMainDTO, accountingOppositeDTO);
+        invAccountingDTOs.add(accountingMainDTO);
+        invAccountingDTOs.add(accountingOppositeDTO);
     }
 
     public void buildInvAccounting(

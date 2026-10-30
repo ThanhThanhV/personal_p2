@@ -284,7 +284,11 @@ final class InventoryRevalueCalculator {
             BigDecimal amount;
             if (increase && !cancel(header)) {
                 amount = i == allocations.size() - 1 ? remaining : receiptAmount.multiply(q).divide(quantity, MC);
-                remaining = remaining.subtract(amount);
+                if (amount.signum() < 0 || amount.compareTo(remaining) > 0) {
+                throw fail(header, line, "ACCOUNTING_ALLOCATION",
+                        "Sai số làm tròn khiến phân bổ vượt tiền dòng; cần đối soát tỷ lệ/số dòng kế toán.");
+            }
+            remaining = remaining.subtract(amount);
                 layerCost = amount.divide(q, MC);
                 issueCost = layerCost;
                 inventoryCost = layerCost;
@@ -563,11 +567,14 @@ final class InventoryRevalueCalculator {
             ObjectNode line = rows.get("inv_transaction", transactionId);
             ObjectNode header = headers.get(number(line, "inv_header_id"));
             List<ObjectNode> pair = accountings.getOrDefault(transactionId, List.of());
-            if (pair.isEmpty() && ("NO_COST".equals(method(line)) || preservedPeriod(line))
-                    && value(line, "total_amount").signum() == 0) {
+            // Runtime không hạch toán điều chuyển cùng site; kiểm từng ref_code, không so tập site toàn phiếu.
+            if (pair.isEmpty() && (sameSiteTransfer(header, line)
+                    || ("NO_COST".equals(method(line)) || preservedPeriod(line))
+                    && value(line, "total_amount").signum() == 0)) {
                 touchedHeaders.add(id(header));
                 continue;
             }
+            pair = primaryAccounting(header, line, pair);
             if (pair.stream().anyMatch(a -> text(a, "accounting").isBlank() || !text(a, "ref_type").isBlank()
                     || !Set.of("DEBIT", "CREDIT").contains(text(a, "type").toUpperCase(Locale.ROOT)))) {
                 throw fail(header, line, "ACCOUNTING_BASIS", "Có row kế toán thiếu tài khoản hoặc thuộc basis riêng (COGS/variance/thuế). "
@@ -584,13 +591,9 @@ final class InventoryRevalueCalculator {
                 throw fail(header, line, "ACCOUNTING_STRUCTURE", "Cặp/phân bổ Nợ/Có thiếu hoặc lệch tiền: Nợ=" + oldDebit + ", Có=" + oldCredit);
             }
             BigDecimal target = required(line, "total_amount", "inv_transaction");
-            if (preservedPeriod(line)) {
-                equal(header, line, money(oldDebit), money(target),
-                        "Kế toán AVERAGE_PERIOD khác tiền phiếu. Cần đối soát giá kỳ; phục hồi WAC không sửa giá kỳ/Nợ-Có.");
-            } else {
-                distributeAccounting(header, line, debits, oldDebit, target, sign);
-                distributeAccounting(header, line, credits, oldCredit, target, sign);
-            }
+            // PERIOD giữ giá/thành tiền nguồn. Chỉ đồng bộ Nợ/Có theo chính tiền đã lưu, không chốt lại giá kỳ.
+            distributeAccounting(header, line, debits, oldDebit, target, sign);
+            distributeAccounting(header, line, credits, oldCredit, target, sign);
             touchedHeaders.add(id(header));
         }
         for (Long headerId : touchedHeaders) {
@@ -598,6 +601,40 @@ final class InventoryRevalueCalculator {
                     .map(t -> required(t, "total_amount", "inv_transaction")).reduce(ZERO, BigDecimal::add);
             rows.money("inv_header", headers.get(headerId), "total_amount", total);
         }
+    }
+
+    private boolean sameSiteTransfer(ObjectNode header, ObjectNode line) {
+        if (!transfer(header)) {
+            return false;
+        }
+        Map<String, List<ObjectNode>> pairs = allocations(header, line).stream()
+                .collect(Collectors.groupingBy(row -> text(row, "ref_code")));
+        return !pairs.isEmpty() && pairs.entrySet().stream().allMatch(entry -> {
+            Set<Long> sources = entry.getValue().stream()
+                    .filter(row -> "source".equalsIgnoreCase(text(row, "ref_type")))
+                    .map(row -> number(row, "site_id")).collect(Collectors.toSet());
+            Set<Long> targets = entry.getValue().stream()
+                    .filter(row -> "target".equalsIgnoreCase(text(row, "ref_type")))
+                    .map(row -> number(row, "site_id")).collect(Collectors.toSet());
+            return !entry.getKey().isBlank() && sources.size() == 1 && !sources.contains(0L)
+                    && sources.equals(targets);
+        });
+    }
+
+    private List<ObjectNode> primaryAccounting(ObjectNode header, ObjectNode line, List<ObjectNode> pair) {
+        List<ObjectNode> cogs = pair.stream().filter(row -> "COGS".equals(text(row, "ref_type"))).toList();
+        if (!cogs.isEmpty()) {
+            // COGS bằng 0 do writer ADJ tạo vẫn là basis riêng: bảo toàn đủ cặp, không nhận tiền actual.
+            boolean valid = cogs.size() == 2 && cogs.stream().allMatch(row -> !text(row, "accounting").isBlank()
+                    && decimal(row, "amount") != null && value(row, "amount").signum() == 0)
+                    && cogs.stream().filter(row -> "DEBIT".equalsIgnoreCase(text(row, "type"))).count() == 1
+                    && cogs.stream().filter(row -> "CREDIT".equalsIgnoreCase(text(row, "type"))).count() == 1;
+            if (!valid) {
+                throw fail(header, line, "ACCOUNTING_BASIS", "COGS có tiền hoặc thiếu cặp riêng. "
+                        + "Cần đối soát policy COGS trước merge; không gán tiền actual vào COGS.");
+            }
+        }
+        return pair.stream().filter(row -> !"COGS".equals(text(row, "ref_type"))).toList();
     }
 
     private int accountingSign(ObjectNode header, ObjectNode line, List<ObjectNode> pair) {
@@ -619,26 +656,39 @@ final class InventoryRevalueCalculator {
                                       BigDecimal oldTotal, BigDecimal target, int sign) {
         BigDecimal remaining = money(target);
         boolean containsLot = side.stream().anyMatch(a -> number(a, "lot_transaction_id") > 0);
+        if (containsLot && side.stream().anyMatch(a -> number(a, "lot_transaction_id") <= 0)) {
+            throw fail(header, line, "ACCOUNTING_ALLOCATION",
+                    "Trộn row kế toán gắn lô/không gắn lô trong một vế; cần đối soát dimension trước ghi.");
+        }
         for (int i = 0; i < side.size(); i++) {
             ObjectNode accounting = side.get(i);
             long lotTransaction = number(accounting, "lot_transaction_id");
             BigDecimal amount;
-            if (lotTransaction > 0) {
+            ObjectNode allocation = rows.find("lot_transaction", lotTransaction);
+            if (lotTransaction > 0 && (!lotActualAmounts.containsKey(lotTransaction) || allocation == null
+                    || number(allocation, "inv_transaction_id") != id(line))) {
+                throw fail(header, line, "ACCOUNTING_LOT_REFERENCE", "Kế toán trỏ movement lô ngoài dòng đã replay.");
+            }
+            if (lotTransaction > 0 && !preservedPeriod(line)) {
                 amount = lotActualAmounts.get(lotTransaction);
                 if (amount == null) {
                     throw fail(header, line, "ACCOUNTING_LOT_REFERENCE", "Kế toán trỏ lot_transaction=" + lotTransaction
                             + " không thuộc movement đã replay. Cần đối soát liên kết.");
                 }
                 amount = money(amount);
-            } else if (side.size() == 1) {
+            } else if (side.size() == 1 || preservedPeriod(line) && target.signum() == 0 && oldTotal.signum() == 0) {
                 amount = remaining;
             } else {
-                if (oldTotal.signum() == 0 || containsLot) {
+                if (oldTotal.signum() == 0 || containsLot && !preservedPeriod(line)) {
                     throw fail(header, line, "ACCOUNTING_ALLOCATION", "Không có tỷ lệ phân bổ dương hoặc trộn row gắn lô/không gắn lô. "
                             + "Cần đối soát dimension trước ghi, không nhân tổng tiền vào từng vế.");
                 }
                 amount = i == side.size() - 1 ? remaining
                         : money(target.multiply(value(accounting, "amount").abs()).divide(oldTotal, MC));
+            }
+            if (amount.signum() < 0 || amount.compareTo(remaining) > 0) {
+                throw fail(header, line, "ACCOUNTING_ALLOCATION",
+                        "Sai số làm tròn khiến phân bổ vượt tiền dòng; cần đối soát tỷ lệ/số dòng kế toán.");
             }
             remaining = remaining.subtract(amount);
             rows.money("inv_accounting", accounting, "amount", sign < 0 ? amount.negate() : amount);

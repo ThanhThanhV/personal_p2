@@ -79,7 +79,8 @@ public class InventoryWorkspaceValuation {
                 "sourceWritesEnabled", false, "documentMoneyAppliedAtMerge", true,
                 "periodicPricing", periodicPricing(plan),
                 "message", "Đã phục hồi tồn/WAC toàn chuỗi trong migrate; merge kiểm kỳ và chốt tiền các phương pháp hỗ trợ. "
-                        + "AVERAGE_PERIOD giữ giá phiếu/Nợ-Có hiện có; chốt giá kỳ bằng pipeline riêng.");
+                        + "AVERAGE_PERIOD giữ giá phiếu hiện có; merge đồng bộ Nợ/Có theo tiền phiếu, "
+                        + "chốt giá kỳ bằng pipeline riêng.");
     }
 
     public void lockCompany(RequestContext context) {
@@ -215,7 +216,8 @@ public class InventoryWorkspaceValuation {
                 .filter(line -> "AVERAGE_PERIOD".equalsIgnoreCase(text(line, "pricing_method"))).count();
         return Map.of("status", lines == 0 ? "NOT_APPLICABLE" : "PRESERVED_PENDING_PERIOD_RUN",
                 "lines", lines, "recalculatedPeriodPrices", false,
-                "message", "Giữ nguyên unitCost/totalAmount của phiếu, giá lot_transaction và Nợ/Có AVERAGE_PERIOD. "
+                "message", "Giữ nguyên unitCost/totalAmount của phiếu và giá lot_transaction AVERAGE_PERIOD; "
+                        + "merge đối soát Nợ/Có theo tiền phiếu. "
                         + "Chỉ phục hồi layer/tồn/WAC; không thay thế lần tính/chốt giá kỳ.");
     }
 
