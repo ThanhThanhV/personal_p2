@@ -18,81 +18,92 @@ import java.util.*;
 public class PricingConfigService {
 
     private final ConfigRepo configRepo;
-    private static final String configType = "item_site";
+    private static final String itemSiteConfigType = "item_site";
+    private static final String pricingConfigType = "pricing_config";
 
     @Transactional
-    public Config createMain(RequestContext context, PricingConfigData dto) {
-        String type = dto.getType() != null ? dto.getType() : configType;
+    public List<Config> createMain(
+            RequestContext context,
+            List<PricingConfigData> dtos
+    ) {
         Config existing = configRepo.findTopByCompanyIdAndStatusAndTypeOrderByCreateDateDesc(
-                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE, type)
-                .orElse(null);
+                        context.getCompanyId(),
+                        ApplicationConstants.STATUS_ACTIVE,
+                itemSiteConfigType
+                ).orElse(null);
 
-        if (existing != null) {
-            throw new BusinessException("Config already exists");
+        List<Config> configsToSave = new ArrayList<>();
+
+        for (PricingConfigData dto : dtos) {
+            if (itemSiteConfigType.equals(dto.getType()) && existing != null) {
+                continue;
+            }
+
+            Map<String, Object> configs = new HashMap<>();
+            configs.put("type", dto.getConfig());
+            configs.put("defaultManageLot", dto.getDefaultManageLot());
+            configs.put("defaultManageSerial", dto.getDefaultManageSerial());
+
+            Config newConfig = Config.builder()
+                    .createBy(context.getRequester())
+                    .companyId(context.getCompanyId())
+                    .type(dto.getType())
+                    .config(configs)
+                    .build();
+
+            configsToSave.add(newConfig);
         }
 
-        Map<String, Object> configs = new HashMap<>();
-        configs.put("type", dto.getConfig());
-        configs.put("defaultManageLot", dto.getDefaultManageLot());
-        configs.put("defaultManageSerial", dto.getDefaultManageSerial());
-
-        Config newConfig = Config.builder()
-                .createBy(context.getRequester())
-                .companyId(context.getCompanyId())
-                .type(dto.getType() != null ? dto.getType() : configType)
-                .config(configs)
-                .build();
-
-        return configRepo.save(newConfig);
+        return configRepo.saveAll(configsToSave);
     }
 
-    public Config getMainDetails(RequestContext context){
-        return configRepo.findTopByCompanyIdAndStatusAndTypeOrderByCreateDateDesc(
-                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE, configType)
-                .orElse(null);
+    public List<Config> getMainDetails(RequestContext context){
+        return configRepo.findByCompanyIdAndTypeInOrderByCreateDateDesc(
+                        context.getCompanyId(), List.of(itemSiteConfigType, pricingConfigType));
     }
 
 
     @Transactional
-    public Config update(RequestContext context, Long id, PricingConfigData request) {
-        Config config = configRepo.findById(id).orElseThrow(() -> new BusinessException("Config not found"));
-        String type = request.getType() != null ? request.getType() : configType;
-
-        if (!Objects.equals(config.getCompanyId(), context.getCompanyId())) {
-            throw new BusinessException("Config not found");
+    public List<Config> update(
+            RequestContext context,
+            List<PricingConfigData> request
+    ) {
+        if (request == null || request.isEmpty()) {
+            throw new BusinessException("Config data is empty");
         }
 
-        Map<String, Object> configs = config.getConfig();
+        List<Config> configsToSave = new ArrayList<>();
 
-        if (configs == null) {
-            configs = new HashMap<>();
-        } else {
-            configs = new HashMap<>(configs);
+        for (PricingConfigData dto : request) {
+
+            if (itemSiteConfigType.equals(dto.getType())){
+                continue;
+            }
+
+            Config config;
+
+            config = configRepo.findById(dto.getId())
+                        .orElseThrow(() -> new BusinessException("Config not found"));
+
+            if (!Objects.equals(config.getCompanyId(), context.getCompanyId())) {
+                    throw new BusinessException("Config not found");
+            }
+
+            config.setUpdateBy(context.getRequester());
+            config.setModifiedDate(Instant.now());
+
+
+            Map<String, Object> configs = config.getConfig() == null
+                    ? new HashMap<>()
+                    : new HashMap<>(config.getConfig());
+
+            configs.put("type", dto.getConfig());
+            config.setConfig(configs);
+
+
+            configsToSave.add(config);
         }
 
-        configs.put("type", request.getConfig());
-        configs.put("defaultManageLot", request.getDefaultManageLot());
-        configs.put("defaultManageSerial", request.getDefaultManageSerial());
-
-        config.setConfig(configs);
-        config.setType(type);
-        config.setUpdateBy(context.getRequester());
-        config.setModifiedDate(Instant.now());
-
-        return configRepo.save(config);
+        return configRepo.saveAll(configsToSave);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 }
