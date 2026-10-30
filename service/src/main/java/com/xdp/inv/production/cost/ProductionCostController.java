@@ -7,7 +7,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
 import com.xdp.scm_inv.sdk.dto.request.ProductionCostUpdateRequest;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -17,10 +17,6 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.dao.DataAccessException;
@@ -56,7 +52,9 @@ public class ProductionCostController {
                     + "HALF_UP 6 số; tổng phiếu gồm toàn bộ dòng. Một lỗi rollback toàn lô. "
                     + "Gửi lại cùng giá do API này đã ghi là no-op; giá khác bị từ chối. "
                     + "Chỉ cập nhật inv_transaction và inv_header; "
-                    + "không tính WAC, không sửa lô/history/ledger hoặc GL.")
+                    + "không tính WAC, không sửa lô/history/ledger hoặc GL. "
+                    + "Lỗi nghiệp vụ nêu mã phiếu, mã/tên hàng nếu tìm thấy, tham chiếu, "
+                    + "giá/số lượng liên quan và cách xử lý; toàn bộ lô chưa được cập nhật khi có lỗi.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Envelope chuẩn Inventory; data là mảng "
                     + "ProductionCostUpdateResult "
@@ -73,14 +71,16 @@ public class ProductionCostController {
     public ResponseEntity<?> updateCosts(
             @Parameter(description = "ID công ty theo context đã xác thực") @RequestHeader(name = "cid") Long cid,
             @Parameter(description = "Người thao tác") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @ArraySchema(schema = @Schema(implementation = ProductionCostUpdateRequest.class))
-            @Valid @NotEmpty @Size(max = ProductionCostUpdateRequest.MAX_REQUESTS)
-            @RequestBody List<@NotNull @Valid ProductionCostUpdateRequest> requests) {
+            @ArraySchema(minItems = 1, maxItems = ProductionCostUpdateRequest.MAX_REQUESTS,
+                    schema = @Schema(implementation = ProductionCostUpdateRequest.class))
+            @RequestBody List<ProductionCostUpdateRequest> requests) {
         try {
+            // Use case validate cả REST/SDK với cùng message có vị trí phiếu/dòng; không để Bean Validation
+            // chặn trước rồi trả lỗi field chung chung, mất ngữ cảnh lô và tham chiếu người dùng cần sửa.
             return ResponseUtils.handlerSuccess(service.updateCosts(RequestContext.of(cid, uid), requests));
         } catch (DataAccessException failure) {
             // Giữ nguyên nguyên nhân trong log nhưng không đưa SQL/schema của JDBC vào response công khai.
-            BusinessException businessFailure = new BusinessException(ValidationCode.data_save_error);
+            BusinessException businessFailure = new BusinessException(ProductionCostValidation.DATABASE_FAILED);
             businessFailure.initCause(failure);
             return ResponseUtils.handlerException(businessFailure);
         } catch (Exception failure) {

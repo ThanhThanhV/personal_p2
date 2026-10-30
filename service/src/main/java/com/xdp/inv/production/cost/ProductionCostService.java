@@ -16,6 +16,8 @@ import com.xdp.scm_inv.sdk.dto.request.ProductionTransactionCostRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Path;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -89,6 +92,8 @@ public class ProductionCostService {
                 HeaderMatch::requestIndex, Collectors.mapping(HeaderMatch::headerId, Collectors.toSet())));
         Map<SourceRef, List<Line>> linesByRef = lines.stream().collect(Collectors.groupingBy(
                 line -> new SourceRef(line.refId(), line.refType())));
+        Map<Long, List<Line>> linesByRefId = lines.stream().filter(line -> line.refId() != null)
+                .collect(Collectors.groupingBy(Line::refId));
         Map<Long, Change> changes = new LinkedHashMap<>();
         Set<Long> selectedIds = new HashSet<>();
         Map<Long, Integer> updatedCounts = new HashMap<>();
@@ -98,24 +103,37 @@ public class ProductionCostService {
         for (int index = 0; index < requests.size(); index++) {
             ProductionCostUpdateRequest request = requests.get(index);
             Set<Long> requestHeaderIds = idsByRequest.get(index);
-            for (ProductionTransactionCostRequest cost : request.getTransactions()) {
+            for (int costIndex = 0; costIndex < request.getTransactions().size(); costIndex++) {
+                ProductionTransactionCostRequest cost = request.getTransactions().get(costIndex);
                 List<Line> selected = linesByRef.getOrDefault(new SourceRef(cost.getRefId(), cost.getRefType().trim()),
                                 List.of()).stream()
                         .filter(line -> requestHeaderIds.contains(line.headerId()))
                         .filter(line -> matchesOrder(request, cost, headerById.get(line.headerId()), line)).toList();
                 if (selected.isEmpty()) {
-                    throw new BusinessException(ProductionCostValidation.LINE_NOT_FOUND, index + 1, cost.getRefId());
+                    // Nếu tham chiếu có tồn tại nhưng sai loại/LSX, cho người dùng thấy hàng thực tế để đối chiếu.
+                    // Chỉ dùng dòng đã đọc thuộc các phiếu đang chọn; không truy tìm chéo công ty hoặc query thêm.
+                    String candidates = linesByRefId.getOrDefault(cost.getRefId(), List.of()).stream()
+                            .filter(line -> requestHeaderIds.contains(line.headerId())).limit(3)
+                            .map(line -> ProductionCostErrors.line(headerById.get(line.headerId()), line))
+                            .collect(Collectors.joining("; "));
+                    throw new BusinessException(ProductionCostValidation.LINE_NOT_FOUND,
+                            ProductionCostErrors.selector(index, request), ProductionCostErrors.entry(costIndex, cost),
+                            candidates.isEmpty() ? ProductionCostErrors.message("no_source_candidate")
+                                    : ProductionCostErrors.message("source_candidates", candidates));
                 }
                 for (Line line : selected) {
+                    Header header = headerById.get(line.headerId());
+                    String lineContext = ProductionCostErrors.line(header, line);
                     if (!selectedIds.add(line.id())) {
                         throw new BusinessException(ProductionCostValidation.DUPLICATE_LINE,
-                                headerById.get(line.headerId()).code(), cost.getRefId());
+                                lineContext, ProductionCostErrors.selector(index, request), costIndex + 1);
                     }
-                    BigDecimal amount = amount(line, cost);
+                    BigDecimal amount = amount(line, cost, lineContext);
                     if (line.unitCost() != null || line.snapshotExists()) {
                         if (!isSameAppliedCost(line, cost, amount)) {
                             throw new BusinessException(ProductionCostValidation.ALREADY_PRICED,
-                                    headerById.get(line.headerId()).code(), cost.getRefId());
+                                    lineContext, ProductionCostErrors.value(line.unitCost()),
+                                    ProductionCostErrors.value(cost.getUnitCost()), pricedReason(line));
                         }
                         unchangedCounts.merge(line.headerId(), 1, Integer::sum);
                         continue;
@@ -127,10 +145,11 @@ public class ProductionCostService {
             }
         }
 
-        Map<Long, BigDecimal> totals = totalAmounts(lines, changes);
+        Map<Long, BigDecimal> totals = totalAmounts(lines, changes, headerById);
         List<Patch> patches = headers.stream().filter(header -> updatedCounts.containsKey(header.id()))
                 .map(header -> new Patch(header.id(), header.version(),
-                        Map.of("total_amount", checkedMoney(totals.getOrDefault(header.id(), BigDecimal.ZERO)))))
+                        Map.of("total_amount", checkedMoney(totals.getOrDefault(header.id(), BigDecimal.ZERO),
+                                ProductionCostErrors.message("header_total_context", header.code())))))
                 .toList();
 
         if (!changes.isEmpty()) {
@@ -155,15 +174,30 @@ public class ProductionCostService {
         if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0
                 || context.getRequester() == null || context.getRequester().isBlank()
                 || requests == null || requests.isEmpty()) {
-            throw new BusinessException(ProductionCostValidation.INVALID_REQUEST);
+            throw ProductionCostErrors.invalid(ProductionCostErrors.message("payload_context"),
+                    ProductionCostErrors.message("context_required"));
         }
         if (requests.size() > ProductionCostUpdateRequest.MAX_REQUESTS) {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
         int count = 0;
-        for (ProductionCostUpdateRequest request : requests) {
-            if (request == null || !validator.validate(request).isEmpty()) {
-                throw new BusinessException(ProductionCostValidation.INVALID_REQUEST);
+        for (int index = 0; index < requests.size(); index++) {
+            ProductionCostUpdateRequest request = requests.get(index);
+            if (request == null) {
+                throw ProductionCostErrors.invalid(ProductionCostErrors.selector(index, null),
+                        ProductionCostErrors.message("request_required"));
+            }
+            if (!request.isSelectorPresent()) {
+                throw ProductionCostErrors.invalid(ProductionCostErrors.selector(index, request),
+                        ProductionCostErrors.message("selector_required"));
+            }
+            Set<ConstraintViolation<ProductionCostUpdateRequest>> violations = validator.validate(request);
+            if (!violations.isEmpty()) {
+                // Chọn lỗi đầu theo đường dẫn ổn định; không trả nguyên violation/payload hoặc lỗi kỹ thuật JVM.
+                ConstraintViolation<ProductionCostUpdateRequest> first = violations.stream()
+                        .min(Comparator.comparing(violation -> violation.getPropertyPath().toString()))
+                        .orElseThrow();
+                throw invalidField(index, request, first);
             }
             count += request.getTransactions().size();
         }
@@ -179,7 +213,8 @@ public class ProductionCostService {
         Set<Integer> found = matches.stream().map(HeaderMatch::requestIndex).collect(Collectors.toSet());
         for (int index = 0; index < requests.size(); index++) {
             if (!found.contains(index)) {
-                throw new BusinessException(ProductionCostValidation.HEADER_NOT_FOUND, index + 1);
+                throw new BusinessException(ProductionCostValidation.HEADER_NOT_FOUND,
+                        ProductionCostErrors.selector(index, requests.get(index)));
             }
         }
     }
@@ -190,7 +225,8 @@ public class ProductionCostService {
                 || !Objects.equals(ApplicationConstants.STATUS_APPROVED, header.status())
                 || header.canceled() || header.cancellationExists()
                 || ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.refType())) {
-            throw new BusinessException(ProductionCostValidation.HEADER_INVALID, header.code());
+            throw new BusinessException(ProductionCostValidation.HEADER_INVALID, header.code(),
+                    ProductionCostErrors.headerReason(header));
         }
     }
 
@@ -209,17 +245,21 @@ public class ProductionCostService {
         return expected == null || expected.isBlank() || expected.trim().equals(actual);
     }
 
-    private BigDecimal amount(Line line, ProductionTransactionCostRequest cost) {
+    private BigDecimal amount(Line line, ProductionTransactionCostRequest cost, String lineContext) {
         if (line.quantity() == null || line.quantity().signum() <= 0) {
-            throw new BusinessException(ProductionCostValidation.QUANTITY_INVALID, cost.getRefId());
+            throw new BusinessException(ProductionCostValidation.QUANTITY_INVALID, lineContext,
+                    ProductionCostErrors.value(line.quantity()), ProductionCostErrors.value(line.unit()));
         }
-        return checkedMoney(line.quantity().multiply(cost.getUnitCost()));
+        return checkedMoney(line.quantity().multiply(cost.getUnitCost()), ProductionCostErrors.message(
+                "line_amount_context", lineContext, ProductionCostErrors.value(line.quantity()),
+                ProductionCostErrors.value(cost.getUnitCost())));
     }
 
-    private BigDecimal checkedMoney(BigDecimal amount) {
+    private BigDecimal checkedMoney(BigDecimal amount, String location) {
         BigDecimal result = amount.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         if (result.precision() > MONEY_PRECISION) {
-            throw new BusinessException(ProductionCostValidation.AMOUNT_OVERFLOW);
+            throw new BusinessException(ProductionCostValidation.AMOUNT_OVERFLOW,
+                    location, ProductionCostErrors.value(result));
         }
         return result;
     }
@@ -235,17 +275,58 @@ public class ProductionCostService {
         return left != null && right != null && left.compareTo(right) == 0;
     }
 
-    private Map<Long, BigDecimal> totalAmounts(List<Line> lines, Map<Long, Change> changes) {
+    private Map<Long, BigDecimal> totalAmounts(List<Line> lines, Map<Long, Change> changes, Map<Long, Header> headers) {
         Map<Long, BigDecimal> totals = new HashMap<>();
         for (Line line : lines) {
             Change change = changes.get(line.id());
             BigDecimal amount = change == null ? line.totalAmount() : change.totalAmount();
             // Dòng lịch sử thiếu stored amount chỉ fallback quantity × unitCost; giá còn null đóng góp 0.
             if (amount == null && line.quantity() != null && line.unitCost() != null) {
-                amount = checkedMoney(line.quantity().multiply(line.unitCost()));
+                amount = checkedMoney(line.quantity().multiply(line.unitCost()),
+                        ProductionCostErrors.line(headers.get(line.headerId()), line));
             }
             totals.merge(line.headerId(), amount == null ? BigDecimal.ZERO : amount, BigDecimal::add);
         }
         return totals;
+    }
+
+    private String pricedReason(Line line) {
+        if (line.snapshotExists()) {
+            return ProductionCostErrors.message("snapshot_conflict", ProductionCostErrors.value(line.appliedUnitCost()),
+                    ProductionCostErrors.value(line.appliedTotalAmount()),
+                    ProductionCostErrors.value(line.totalAmount()));
+        }
+        return ProductionCostErrors.message("price_exists");
+    }
+
+    private BusinessException invalidField(int index, ProductionCostUpdateRequest request,
+                                         ConstraintViolation<ProductionCostUpdateRequest> violation) {
+        Integer entryIndex = null;
+        String field = "transactions";
+        for (Path.Node node : violation.getPropertyPath()) {
+            if (node.getIndex() != null) {
+                entryIndex = node.getIndex();
+            }
+            if (node.getName() != null && !node.getName().startsWith("<")) {
+                field = node.getName();
+            }
+        }
+        String location = ProductionCostErrors.selector(index, request);
+        if (entryIndex != null && request.getTransactions() != null) {
+            location += "; " + ProductionCostErrors.entry(entryIndex, request.getTransactions().get(entryIndex));
+        }
+        // Chỉ các field contract đã biết mới có nhãn/quy tắc; giá trị collection không đưa nguyên vào thông báo.
+        String rule = switch (field) {
+            case "unitCost" -> "rule.unit_cost";
+            case "refId", "productionOrderId", "prdOrdId" -> "rule.positive_id";
+            case "refType" -> "rule.ref_type";
+            case "invHeaderCode", "productionOrderCode", "prdOrdCode" -> "rule.code";
+            default -> "rule.transactions";
+        };
+        Object invalidValue = violation.getInvalidValue();
+        String value = invalidValue instanceof List<?> values
+                ? Integer.toString(values.size()) : ProductionCostErrors.value(invalidValue);
+        return ProductionCostErrors.invalid(location, ProductionCostErrors.message("invalid_field",
+                ProductionCostErrors.message("field." + field), value, ProductionCostErrors.message(rule)));
     }
 }

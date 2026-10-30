@@ -8,6 +8,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
 import com.xdp.scm_inv.sdk.dto.request.ProductionCostUpdateRequest;
+import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
 import jakarta.persistence.EntityManager;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
@@ -25,6 +26,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -54,6 +56,8 @@ class ProductionCostPostgresTest {
     private JdbcTemplate jdbc;
     private String schema;
     private ProductionCostService service;
+    private ProductionCostRepository repository;
+    private TransactionTemplate transactions;
     private ValidatorFactory validators;
 
     @BeforeEach
@@ -82,7 +86,10 @@ class ProductionCostPostgresTest {
                     id bigint PRIMARY KEY,company_id bigint,inv_header_id bigint,ref_id bigint,ref_type text,
                     prd_ord_id bigint,prd_ord_code text,quantity numeric(38,6),unit text,base_quantity numeric(38,12),
                     unit_cost numeric(38,6),total_amount numeric(38,6),version bigint,update_by text,
-                    modified_date timestamptz,data text,status integer DEFAULT 1);
+                    modified_date timestamptz,data text,status integer DEFAULT 1,item_id bigint DEFAULT 50);
+                CREATE TABLE {{schema}}.item(id bigint,company_id bigint,code text,name text);
+                INSERT INTO {{schema}}.item VALUES(50,137,'FG-01','Thành phẩm thử nghiệm'),
+                    (50,999,'OTHER-TENANT','Private tenant item');
                 CREATE TABLE {{schema}}.lot_transaction(id bigint,unit_cost numeric,quantity numeric);
                 INSERT INTO {{schema}}.lot_transaction VALUES(800,0,6.5);
                 INSERT INTO {{schema}}.inv_header
@@ -113,14 +120,16 @@ class ProductionCostPostgresTest {
         InvHeaderWriter writer = new InvHeaderWriter(source, mock(EntityManager.class),
                 mock(HistoricalStockValidator.class));
         ReflectionTestUtils.setField(writer, "schema", schema);
-        ProductionCostRepository repository = new ProductionCostRepository(new NamedParameterJdbcTemplate(source),
+        repository = new ProductionCostRepository(new NamedParameterJdbcTemplate(source),
                 new ObjectMapper(), source, writer);
         ReflectionTestUtils.setField(repository, "schema", schema);
         validators = Validation.buildDefaultValidatorFactory();
         ProductionCostService target = new ProductionCostService(repository, mock(RedisLockService.class),
                 validators.getValidator());
         ProxyFactory proxy = new ProxyFactory(target);
-        proxy.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(source),
+        DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(source);
+        transactions = new TransactionTemplate(transactionManager);
+        proxy.addAdvice(new TransactionInterceptor(transactionManager,
                 new AnnotationTransactionAttributeSource()));
         service = (ProductionCostService) proxy.getProxy();
     }
@@ -260,6 +269,38 @@ class ProductionCostPostgresTest {
                 .isZero();
         assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=11")).isNull();
         assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=21")).isNull();
+    }
+
+    @Test
+    void itemLabelsComeFromTheSameTenantAndMissingCatalogDoesNotHideReceiptLines() {
+        List<ProductionCostRepository.Line> lines = transactions.execute(
+                status -> repository.lockLines(context, List.of(1L)));
+
+        assertThat(lines).hasSize(2).allSatisfy(line -> {
+            assertThat(line.itemCode()).isEqualTo("FG-01");
+            assertThat(line.itemName()).isEqualTo("Thành phẩm thử nghiệm");
+            assertThat(line.unit()).isEqualTo("BOX");
+        });
+        jdbc.update(sql("DELETE FROM {{schema}}.item WHERE company_id=137"));
+        List<ProductionCostRepository.Line> legacyLines = transactions.execute(
+                status -> repository.lockLines(context, List.of(1L)));
+        assertThat(legacyLines).hasSize(2).allSatisfy(line -> {
+            assertThat(line.itemCode()).isNull();
+            assertThat(line.itemName()).isNull();
+        });
+        assertThat(service.updateCosts(context, List.of(by("code"))).getFirst().getUpdatedTransactions()).isEqualTo(1);
+    }
+
+    @Test
+    void knownDraftReceiptReportsInvalidStateRatherThanMissingReceipt() {
+        ProductionCostUpdateRequest request = by("code");
+        request.setInvHeaderCode("GR-DRAFT");
+
+        assertThatThrownBy(() -> service.updateCosts(context, List.of(request)))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ProductionCostValidation.HEADER_INVALID.getCode()));
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isZero();
     }
 
     private ProductionCostUpdateRequest by(String selector) {

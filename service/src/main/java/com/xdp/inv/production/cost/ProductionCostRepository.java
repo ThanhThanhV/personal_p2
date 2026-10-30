@@ -58,7 +58,8 @@ public class ProductionCostRepository {
 
     record Line(Long id, Long headerId, Long version, Long refId, String refType, Long prdOrdId,
                 String prdOrdCode, BigDecimal quantity, BigDecimal unitCost, BigDecimal totalAmount,
-                boolean snapshotExists, BigDecimal appliedUnitCost, BigDecimal appliedTotalAmount) {
+                boolean snapshotExists, BigDecimal appliedUnitCost, BigDecimal appliedTotalAmount,
+                String itemCode, String itemName, String unit) {
     }
 
     record Selector(int requestIndex, String invHeaderCode, Long productionOrderId, String productionOrderCode) {
@@ -75,6 +76,8 @@ public class ProductionCostRepository {
                 .toList();
 
         // Cùng một dòng phải thỏa cả ID/code LSX. COALESCE chỉ dùng header legacy khi dòng thiếu liên kết.
+        // Mã phiếu chỉ định rõ được đọc cả khi sai trạng thái để báo nguyên nhân thật; service vẫn chặn trước ghi.
+        // Chọn theo LSX giữ phạm vi GR-PROD đã duyệt, tránh kéo cả GI/nháp không thuộc lệnh bổ sung giá.
         return jdbc.query(sql("""
                 SELECT s."requestIndex", h.id
                 FROM jsonb_to_recordset(CAST(:selectors AS jsonb)) AS s(
@@ -82,9 +85,9 @@ public class ProductionCostRepository {
                     "productionOrderId" bigint, "productionOrderCode" text)
                 JOIN {{schema}}.inv_header h ON h.company_id=:companyId
                   AND (s."invHeaderCode" IS NULL OR h.code=s."invHeaderCode")
-                  AND h.transaction=:transaction AND h.trans_type=:transType AND h.status=:status
-                  AND COALESCE(h.canceled,false)=false
-                  AND h.ref_type IS DISTINCT FROM :cancelType
+                  AND (s."invHeaderCode" IS NOT NULL OR (
+                    h.transaction=:transaction AND h.trans_type=:transType AND h.status=:status
+                    AND COALESCE(h.canceled,false)=false AND h.ref_type IS DISTINCT FROM :cancelType))
                 WHERE (s."productionOrderId" IS NULL AND s."productionOrderCode" IS NULL)
                    OR EXISTS (SELECT 1 FROM {{schema}}.inv_transaction t
                        WHERE t.company_id=h.company_id AND t.inv_header_id=h.id
@@ -124,11 +127,14 @@ public class ProductionCostRepository {
     }
 
     List<Line> lockLines(RequestContext context, List<Long> headerIds) {
-        // Đọc đủ dòng phiếu, kể cả dòng đã có giá/không được chọn, để tính tổng không bỏ sót.
+        // Đọc đủ dòng phiếu và tên hàng cùng query, giữ company ở cả JOIN để không lộ danh mục tenant khác.
+        // LEFT JOIN giữ được dòng lịch sử khi danh mục thiếu; lỗi vẫn chỉ rõ phiếu và tham chiếu nguồn.
         return jdbc.query(sql("""
                 SELECT t.*, s.id IS NOT NULL AS snapshot_exists,
-                    s.unit_cost AS applied_unit_cost, s.total_amount AS applied_total_amount
+                    s.unit_cost AS applied_unit_cost, s.total_amount AS applied_total_amount,
+                    i.code AS item_code, i.name AS item_name
                 FROM {{schema}}.inv_transaction t
+                LEFT JOIN {{schema}}.item i ON i.company_id=t.company_id AND i.id=t.item_id
                 LEFT JOIN {{schema}}.production_cost_snapshot s
                   ON s.company_id=t.company_id AND s.inv_transaction_id=t.id
                 WHERE t.company_id=:companyId AND t.inv_header_id IN (:headerIds) AND t.status<>:inactive
@@ -140,7 +146,8 @@ public class ProductionCostRepository {
                 row.getString("ref_type"), number(row, "prd_ord_id"), row.getString("prd_ord_code"),
                 row.getBigDecimal("quantity"), row.getBigDecimal("unit_cost"), row.getBigDecimal("total_amount"),
                 row.getBoolean("snapshot_exists"), row.getBigDecimal("applied_unit_cost"),
-                row.getBigDecimal("applied_total_amount")));
+                row.getBigDecimal("applied_total_amount"), row.getString("item_code"), row.getString("item_name"),
+                row.getString("unit")));
     }
 
     void insertSnapshots(RequestContext context, Long batchId, List<Change> changes) {

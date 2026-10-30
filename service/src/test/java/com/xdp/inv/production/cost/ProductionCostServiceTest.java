@@ -173,7 +173,8 @@ class ProductionCostServiceTest {
     @Test
     void samePriceFromAnEarlierSnapshotIsANoOpButDifferentPriceFails() {
         Line alreadyApplied = new Line(11L, 1L, 1L, 99L, "MRP-INV-REQ", 88L, "PRO-88", new BigDecimal("2"),
-                new BigDecimal("1997"), new BigDecimal("3994"), true, new BigDecimal("1997"), new BigDecimal("3994"));
+                new BigDecimal("1997"), new BigDecimal("3994"), true, new BigDecimal("1997"), new BigDecimal("3994"),
+                "FG-01", "Thành phẩm thử nghiệm", "BOX");
         fixture(header("GR", "GR-PROD", 1, false, false), List.of(alreadyApplied));
 
         List<ProductionCostUpdateResult> result = service.updateCosts(context, List.of(request("1997.0")));
@@ -230,7 +231,7 @@ class ProductionCostServiceTest {
     private Line line(Long id, Long refId, String quantity, String unitCost, String amount) {
         return new Line(id, 1L, 0L, refId, "MRP-INV-REQ", null, null, new BigDecimal(quantity),
                 unitCost == null ? null : new BigDecimal(unitCost), amount == null ? null : new BigDecimal(amount),
-                false, null, null);
+                false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
     }
 
     static ProductionCostUpdateRequest request(String price) {

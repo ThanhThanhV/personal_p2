@@ -127,7 +127,8 @@ class ProductionCostContractTest {
             for (ProductionCostValidation validation : ProductionCostValidation.values()) {
                 String message = messages.getProperty(validation.getMsg());
                 assertThat(message).as(resource + ":" + validation.getMsg()).isNotBlank();
-                assertThat(MessageFormat.format(message, "GR-TEST", "99")).doesNotContain("{0}", "{1}");
+                assertThat(MessageFormat.format(message, "GR-TEST", "99", "1997", "2000", "BOX", "PRO-88"))
+                        .doesNotContainPattern("\\{\\d+}");
             }
         }
     }
