@@ -86,7 +86,9 @@ public class HistoricalStockValidator {
 
     /** Migrate chỉ kiểm các hàng bị thay đổi, không kéo lỗi cũ của hàng khác cùng phiếu vào phạm vi sửa. */
     public void validate(Connection connection, RequestContext context, List<Document> documents, List<Long> itemIds) {
-        if (documents.isEmpty()) {
+        if (documents.isEmpty() || documents.stream().allMatch(document ->
+                ApplicationConstants.RefType.DOCUMENT_REPOST.getValue()
+                        .equals(document.refType))) {
             return;
         }
         if (documents.stream().anyMatch(document -> document.id() == null || document.transDate() == null)) {

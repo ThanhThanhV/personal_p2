@@ -1,11 +1,13 @@
 package com.xdp.inv.production.cost;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.header.InvHeaderWriter.Patch;
 import com.xdp.inv.production.cost.ProductionCostRepository.Change;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.model.ProductionCostSnapshot;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
@@ -15,6 +17,12 @@ import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
 import jakarta.persistence.EntityManager;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
+import org.hibernate.boot.registry.StandardServiceRegistry;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,9 +30,11 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -475,6 +485,228 @@ class ProductionCostPostgresTest {
         assertThatThrownBy(() -> service.updateCosts(context, List.of(request)))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
                         .isEqualTo(ProductionCostValidation.HEADER_INVALID.getCode()));
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"empty", "legacy", "flyway"})
+    void entityCreatesOrUpgradesSnapshotSchemaAndKeepsTheFlywayContract(String mode) {
+        if ("empty".equals(mode)) {
+            // Schema UUID đã được guard ở setUp; chỉ xóa bảng fixture trống để tái hiện tenant thiếu bảng.
+            jdbc.execute(sql("DROP TABLE {{schema}}.production_cost_snapshot"));
+        } else if ("legacy".equals(mode)) {
+            Change oldApi = new Change(11L, 0L, 9001L, new BigDecimal("1997"), new BigDecimal("4992.5"),
+                    ProductionCostServiceTest.cost("1997"));
+            transactions.executeWithoutResult(status -> {
+                repository.insertSnapshots(context, 9000L, List.of(oldApi));
+                repository.updateCosts(context, List.of(oldApi));
+                repository.updateHeaderTotals(context, List.of(new Patch(1L, 3L,
+                        Map.of("total_amount", new BigDecimal("5013.5")))));
+            });
+            jdbc.execute(sql("""
+                    ALTER TABLE {{schema}}.production_cost_snapshot DROP COLUMN accounting_snapshot,
+                        DROP COLUMN accounting_snapshot_by, DROP COLUMN accounting_snapshot_date;
+                    DROP INDEX {{schema}}.idx_production_cost_snapshot_header;
+                    DROP INDEX {{schema}}.idx_production_cost_snapshot_batch;
+                    """));
+        }
+        // Kiểm chứng Hibernate update thực tế, không mock metadata hoặc coi annotation tồn tại là đã tạo bảng.
+        StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
+                .applySetting("hibernate.connection.url", System.getenv("PRODUCTION_COST_TEST_DB_URL"))
+                .applySetting("hibernate.connection.username", System.getenv("PRODUCTION_COST_TEST_DB_USER"))
+                .applySetting("hibernate.connection.password", "")
+                .applySetting("hibernate.connection.pool_size", 2)
+                .applySetting("hibernate.default_schema", schema)
+                .applySetting("hibernate.physical_naming_strategy", PhysicalNamingStrategySnakeCaseImpl.class)
+                .applySetting("hibernate.hbm2ddl.auto", "flyway".equals(mode) ? "validate" : "update")
+                .applySetting("hibernate.hbm2ddl.halt_on_error", true).build();
+        try (SessionFactory factory = new MetadataSources(registry).addAnnotatedClass(ProductionCostSnapshot.class)
+                .buildMetadata().buildSessionFactory()) {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
+                    + "WHERE table_schema=? AND table_name='production_cost_snapshot'", Integer.class, schema))
+                    .isEqualTo(19);
+            assertThat(jdbc.queryForList("SELECT column_name FROM information_schema.columns "
+                    + "WHERE table_schema=? AND table_name='production_cost_snapshot' AND data_type='jsonb'",
+                    String.class, schema)).containsExactlyInAnyOrder("header_snapshot", "transaction_snapshot",
+                    "request_snapshot", "accounting_snapshot");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
+                    + "WHERE table_schema=? AND table_name='production_cost_snapshot' AND data_type='numeric' "
+                    + "AND numeric_precision=38 AND numeric_scale=6", Integer.class, schema)).isEqualTo(5);
+            assertThat(jdbc.queryForObject("SELECT character_maximum_length FROM information_schema.columns "
+                    + "WHERE table_schema=? AND table_name='production_cost_snapshot' "
+                    + "AND column_name='inv_header_code'",
+                    Integer.class, schema)).isEqualTo(50);
+            assertThat(jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE schemaname=? "
+                    + "AND tablename='production_cost_snapshot'", String.class, schema)).contains(
+                    "uk_production_cost_snapshot_transaction", "idx_production_cost_snapshot_header",
+                    "idx_production_cost_snapshot_batch");
+            assertThat(jdbc.queryForList("SELECT c.conname FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid "
+                    + "JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname=? "
+                    + "AND t.relname='production_cost_snapshot'", String.class, schema)).contains(
+                    "ck_production_cost_snapshot_old_cost", "ck_production_cost_snapshot_new_cost");
+
+            ProductionCostUpdateResult result = service.updateCosts(context, List.of(by("code"))).getFirst();
+            assertThat(result.getUpdatedTransactions()).isEqualTo("legacy".equals(mode) ? 0 : 1);
+            assertThat(result.getUpdatedAccountingRows()).isEqualTo(2);
+            Long snapshotId = jdbc.queryForObject(sql("SELECT id FROM {{schema}}.production_cost_snapshot "
+                    + "WHERE inv_transaction_id=11"), Long.class);
+            try (Session session = factory.openSession()) {
+                ProductionCostSnapshot snapshot = session.find(ProductionCostSnapshot.class, snapshotId);
+                assertThat(snapshot.getCompanyId()).isEqualTo(137L);
+                assertThat(snapshot.getOldUnitCost()).isNull();
+                assertThat(snapshot.getOldHeaderTotalAmount()).isEqualByComparingTo("42");
+                assertThat(snapshot.getUnitCost()).isEqualByComparingTo("1997");
+                assertThat(snapshot.getRequestSnapshot()).containsEntry("refType", "MRP-INV-REQ");
+                assertThat(snapshot.getTransactionSnapshot()).containsEntry("unit_cost", null);
+                assertThat(snapshot.getAccountingSnapshot()).hasSize(2);
+                assertThat(snapshot.getAccountingSnapshotBy()).isEqualTo("cost-it");
+                assertThat(snapshot.getCreateDate()).isEqualTo(context.getRequestTime());
+            }
+            assertThatThrownBy(() -> jdbc.update(sql("""
+                    INSERT INTO {{schema}}.production_cost_snapshot
+                        (id,batch_id,company_id,inv_header_id,inv_header_code,inv_transaction_id,
+                         unit_cost,total_amount,header_snapshot,transaction_snapshot,request_snapshot,
+                         create_by,create_date)
+                    VALUES(9002,9000,137,1,'GR-TEST',11,1997,4992.5,'{}','{}','{}','test',NOW())
+                    """))).isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            StandardServiceRegistryBuilder.destroy(registry);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"lines", "accounting"})
+    void batchValidationListsBothBadReceiptsWithoutSavingAnyPartOfTheBatch(String phase) {
+        if ("lines".equals(phase)) {
+            jdbc.update(sql("UPDATE {{schema}}.inv_transaction SET quantity=0 WHERE id IN (11,21)"));
+        } else {
+            jdbc.update(sql("DELETE FROM {{schema}}.inv_accounting WHERE id IN (111,211)"));
+        }
+
+        assertThatThrownBy(() -> service.updateCosts(context, List.of(by("id"))))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo(ProductionCostValidation.BATCH_INVALID.getCode());
+                    String details = (String) failure.getArgs()[0];
+                    assertThat(details.lines().toList()).hasSize(2).allSatisfy(line ->
+                            assertThat(line).startsWith("- ").contains("FG-01"));
+                    assertThat(details).contains("GR-TEST", "GR-SECOND").doesNotContain("\n\n");
+                });
+
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"),
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_transaction "
+                + "WHERE id IN (11,21) AND unit_cost IS NULL AND version=0"), Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_accounting "
+                + "WHERE id IN (110,210) AND (amount IS NULL OR amount=0) AND version=3"), Integer.class)).isEqualTo(2);
+        assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=1"))
+                .isEqualByComparingTo("42");
+        assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=2"))
+                .isEqualByComparingTo("7");
+    }
+
+    @Test
+    void originalBetaPayloadPricesTheLegacyAndTypedReceiptsWithTheirAccountingAndPreservesSourceMetadata()
+            throws Exception {
+        // Tái hiện hai dòng beta bằng fixture riêng: dòng đầu thiếu ref_type/LSX dòng, LSX còn ở header.
+        // Không đọc hoặc ghi dữ liệu beta từ test này; mọi bảng nằm trong schema UUID của PostgreSQL test.
+        jdbc.execute(sql("""
+                UPDATE {{schema}}.inv_header SET company_id=665005190681088 WHERE company_id=137;
+                UPDATE {{schema}}.inv_transaction SET company_id=665005190681088 WHERE company_id=137;
+                UPDATE {{schema}}.inv_accounting SET company_id=665005190681088 WHERE company_id=137;
+                UPDATE {{schema}}.item SET company_id=665005190681088 WHERE company_id=137;
+                UPDATE {{schema}}.inv_header SET code='GR-PROD_20261027_00001',
+                    production_order_id=698621846807808,production_order_code='PRD-2026-10-000002' WHERE id=1;
+                UPDATE {{schema}}.inv_header SET code='GR-PROD_20261028_00004',
+                    production_order_id=698706545669632,production_order_code='PRD-ORD-2026-10-000003' WHERE id=2;
+                UPDATE {{schema}}.inv_transaction SET ref_id=698697862964736,ref_type=NULL,
+                    prd_ord_id=NULL,prd_ord_code=NULL,quantity=100,total_amount=0 WHERE id=11;
+                UPDATE {{schema}}.inv_transaction SET ref_id=699042365629952,ref_type='MRP-INV-REQ',
+                    prd_ord_id=698706545669632,prd_ord_code='PRD-ORD-2026-10-000003',quantity=198.03 WHERE id=21;
+                UPDATE {{schema}}.inv_transaction SET status=0 WHERE id=12;
+                """));
+        RequestContext betaFixture = RequestContext.builder().companyId(665005190681088L).requester("legacy-test")
+                .requestTime(Instant.parse("2026-10-30T04:00:00Z")).build();
+        List<ProductionCostUpdateRequest> requests = new ObjectMapper().readValue("""
+                [{"invHeaderCode":"GR-PROD_20261027_00001","transactions":[{"unitCost":3119.6742,
+                  "refId":698697862964736,"refType":"MRP-INV-REQ","prdOrdCode":"PRD-2026-10-000002",
+                  "prdOrdId":698621846807808}]},
+                 {"invHeaderCode":"GR-PROD_20261028_00004","transactions":[{"unitCost":3119.6742,
+                  "refId":699042365629952,"refType":"MRP-INV-REQ","prdOrdCode":"PRD-ORD-2026-10-000003",
+                  "prdOrdId":698706545669632}]}]
+                """, new TypeReference<>() {
+                });
+
+        List<ProductionCostUpdateResult> results = service.updateCosts(betaFixture, requests);
+
+        assertThat(results).hasSize(2).allSatisfy(receipt -> {
+            assertThat(receipt.getUpdatedTransactions()).isEqualTo(1);
+            assertThat(receipt.getUpdatedAccountingRows()).isEqualTo(2);
+        });
+        assertThat(results.getFirst().getTotalAmount()).isEqualByComparingTo("311967.420000");
+        assertThat(results.getLast().getTotalAmount()).isEqualByComparingTo("617789.081826");
+        assertThat(jdbc.queryForObject(sql("SELECT ref_type IS NULL AND prd_ord_id IS NULL AND prd_ord_code IS NULL "
+                + "FROM {{schema}}.inv_transaction WHERE id=11"), Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject(sql("SELECT transaction_snapshot->'ref_type'='null'::jsonb "
+                + "AND request_snapshot->>'refType'='MRP-INV-REQ' AND jsonb_array_length(accounting_snapshot)=2 "
+                + "FROM {{schema}}.production_cost_snapshot WHERE inv_transaction_id=11"), Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_accounting "
+                + "WHERE id IN (110,111) AND amount=311967.42"), Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_accounting "
+                + "WHERE id IN (210,211) AND amount=617789.081826"), Integer.class)).isEqualTo(2);
+        assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=31")).isNull();
+
+        assertThat(service.updateCosts(betaFixture, requests)).allSatisfy(receipt -> {
+            assertThat(receipt.getUpdatedTransactions()).isZero();
+            assertThat(receipt.getUnchangedTransactions()).isEqualTo(1);
+            assertThat(receipt.getUpdatedAccountingRows()).isZero();
+        });
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_transaction WHERE id=11"), Long.class))
+                .isEqualTo(1L);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" "})
+    void headerReferenceIsOnlyUsedForMatchingAndNeverWrittenIntoTheSourceLine(String storedType) {
+        jdbc.update(sql("UPDATE {{schema}}.inv_header SET ref_type='MRP-INV-REQ' WHERE id=1"));
+        jdbc.update(sql("UPDATE {{schema}}.inv_transaction SET ref_type=?,prd_ord_id=NULL,prd_ord_code=NULL "
+                + "WHERE id=11"), storedType);
+        ProductionCostUpdateRequest request = by("code");
+        request.getTransactions().getFirst().setPrdOrdId(null);
+        request.getTransactions().getFirst().setPrdOrdCode(null);
+
+        List<ProductionCostUpdateResult> result = service.updateCosts(context, List.of(request));
+
+        assertThat(result).singleElement().satisfies(receipt -> {
+            assertThat(receipt.getUpdatedTransactions()).isEqualTo(1);
+            assertThat(receipt.getUpdatedAccountingRows()).isEqualTo(2);
+            assertThat(receipt.getTotalAmount()).isEqualByComparingTo("5013.5");
+        });
+        assertThat(jdbc.queryForObject(sql("SELECT ref_type FROM {{schema}}.inv_transaction WHERE id=11"),
+                String.class)).isEqualTo(storedType);
+        assertThat(jdbc.queryForObject(sql("SELECT header_snapshot->>'ref_type' "
+                + "FROM {{schema}}.production_cost_snapshot WHERE inv_transaction_id=11"), String.class))
+                .isEqualTo("MRP-INV-REQ");
+        assertThat(jdbc.queryForObject(sql("SELECT transaction_snapshot->>'ref_type' "
+                + "FROM {{schema}}.production_cost_snapshot WHERE inv_transaction_id=11"), String.class))
+                .isEqualTo(storedType);
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_accounting "
+                + "WHERE id IN (110,111) AND amount=4992.5"), Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void conflictingHeaderReferenceIsNotIgnoredWhenLineHasNoReferenceType() {
+        jdbc.update(sql("UPDATE {{schema}}.inv_header SET ref_type='OTHER-SOURCE' WHERE id=1"));
+        jdbc.update(sql("UPDATE {{schema}}.inv_transaction SET ref_type=NULL WHERE id=11"));
+
+        assertThatThrownBy(() -> service.updateCosts(context, List.of(by("code"))))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ProductionCostValidation.LINE_NOT_FOUND.getCode()));
+
+        assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=11")).isNull();
         assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
                 .isZero();
     }

@@ -32,17 +32,21 @@ public class ProductionTransactionCostRequest {
     @Size(max = 50)
     @Schema(description = "Loại nguồn tùy chọn, đối chiếu inv_transaction.ref_type. Không truyền, null hoặc rỗng: "
             + "tự tìm theo refId, phiếu và LSX nếu có; nhiều loại nguồn phù hợp thì từ chối, cần truyền rõ refType. "
-            + "Không sửa loại nguồn đang lưu trên chứng từ.", example = "MRP-INV-REQ",
+            + "Loại nguồn trên dòng NULL/rỗng thì lấy inv_header.ref_type để đối chiếu, không lưu lại metadata. "
+            + "Nếu cả dòng/header đều thiếu thì tìm theo phiếu/refId/LSX khi không có loại nguồn khác "
+            + "gây nhập nhằng. Loại đã lưu khác loại truyền rõ vẫn không khớp. Không sửa metadata nguồn.",
+            example = "MRP-INV-REQ",
             requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String refType;
 
     @Positive
-    @Schema(description = "ID LSX để thu hẹp dòng nguồn; dòng legacy thiếu thì đối chiếu header",
-            example = "699681553261568")
+    @Schema(description = "ID LSX tùy chọn, có thể null. Nếu truyền thì thu hẹp theo dòng; "
+            + "fallback header khi dòng thiếu.",
+            example = "699681553261568", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private Long prdOrdId;
 
     @Size(max = 50)
-    @Schema(description = "Mã LSX snapshot để đối chiếu; không gọi MRP để resolve hoặc đổi mã",
-            example = "PRD-ORD-2026-10-000011-01")
+    @Schema(description = "Mã LSX tùy chọn, có thể null; không gọi MRP để resolve hoặc đổi mã.",
+            example = "PRD-ORD-2026-10-000011-01", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private String prdOrdCode;
 }
