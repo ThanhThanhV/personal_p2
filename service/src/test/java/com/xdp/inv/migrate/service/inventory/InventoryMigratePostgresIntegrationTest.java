@@ -127,6 +127,134 @@ class InventoryMigratePostgresIntegrationTest {
     }
 
     @Test
+    void prefixRenamePreservesRowsAndIdentityAcrossRollbackCommitAndRetry() throws Exception {
+        String schema = schema();
+        try (Connection connection = isolatedSource().getConnection(); Statement sql = connection.createStatement()) {
+            try {
+                createOriginals(sql, schema);
+                for (String table : ORIGINAL_TABLES) {
+                    sql.execute("CREATE TABLE " + schema + "." + table + "_v2 (LIKE " + schema + "."
+                            + table + " INCLUDING ALL)");
+                    sql.execute("INSERT INTO " + schema + "." + table + "_v2 SELECT * FROM " + schema + "." + table);
+                }
+                Map<String, String> originalRows = fingerprint(sql, schema, "");
+                Map<String, Long> originalOids = tableOids(sql, schema, "");
+                Map<String, String> workspaceRows = fingerprint(sql, schema, "_v2");
+                Map<String, Long> workspaceOids = tableOids(sql, schema, "_v2");
+                connection.setAutoCommit(false);
+                sql.execute(migration(schema));
+                connection.commit();
+                sql.execute(prefixMigration(schema));
+                connection.rollback();
+                assertThat(fingerprint(sql, schema, "_migrate")).isEqualTo(workspaceRows);
+                assertThat(tableOids(sql, schema, "_migrate")).isEqualTo(workspaceOids);
+                sql.execute(prefixMigration(schema));
+                connection.commit();
+                assertThat(fingerprint(sql, schema, "migrate_", "")).isEqualTo(workspaceRows);
+                assertThat(tableOids(sql, schema, "migrate_", "")).isEqualTo(workspaceOids);
+                assertThat(fingerprint(sql, schema, "")).isEqualTo(originalRows);
+                assertThat(tableOids(sql, schema, "")).isEqualTo(originalOids);
+                for (String table : ORIGINAL_TABLES) {
+                    assertThat(count(sql, "SELECT COUNT(*) FROM pg_class WHERE oid=TO_REGCLASS('"
+                            + schema + "." + table + "_migrate')")).isZero();
+                }
+                sql.execute(prefixMigration(schema));
+                connection.commit();
+                assertThat(fingerprint(sql, schema, "migrate_", "")).isEqualTo(workspaceRows);
+                assertThat(tableOids(sql, schema, "migrate_", "")).isEqualTo(workspaceOids);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+                sql.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            }
+        }
+    }
+
+    @Test
+    void prefixRenameHandlesMissingTablesAndRejectsConflictsBeforeAnyRename() throws Exception {
+        String schema = schema();
+        try (Connection connection = isolatedSource().getConnection(); Statement sql = connection.createStatement()) {
+            try {
+                sql.execute("CREATE SCHEMA " + schema);
+                connection.setAutoCommit(false);
+                sql.execute(prefixMigration(schema));
+                connection.commit();
+                assertThat(count(sql, "SELECT COUNT(*) FROM pg_class WHERE relnamespace='"
+                        + schema + "'::REGNAMESPACE")).isZero();
+                sql.execute("CREATE TABLE " + schema + ".item_site_migrate(id BIGINT)");
+                sql.execute("CREATE TABLE " + schema + ".lot_history_migrate(id BIGINT)");
+                sql.execute("CREATE TABLE " + schema + ".migrate_lot_history(id BIGINT)");
+                sql.execute("INSERT INTO " + schema + ".lot_history_migrate VALUES(1)");
+                sql.execute("INSERT INTO " + schema + ".migrate_lot_history VALUES(2)");
+                connection.commit();
+                assertThatThrownBy(() -> sql.execute(prefixMigration(schema)))
+                        .isInstanceOf(SQLException.class)
+                        .hasMessageContaining("lot_history_migrate / migrate_lot_history");
+                connection.rollback();
+                assertThat(count(sql, "SELECT COUNT(*) FROM " + schema + ".lot_history_migrate WHERE id=1"))
+                        .isEqualTo(1);
+                assertThat(count(sql, "SELECT COUNT(*) FROM " + schema + ".migrate_lot_history WHERE id=2"))
+                        .isEqualTo(1);
+                assertThat(count(sql, "SELECT COUNT(*) FROM pg_class WHERE oid=TO_REGCLASS('"
+                        + schema + ".item_site_migrate')")).as("Chặn trước khi đổi cặp đầu tiên").isEqualTo(1);
+                assertThat(count(sql, "SELECT COUNT(*) FROM pg_class WHERE oid=TO_REGCLASS('"
+                        + schema + ".migrate_item_site')")).isZero();
+                sql.execute("DROP TABLE " + schema + ".lot_history_migrate");
+                sql.execute(prefixMigration(schema));
+                connection.commit();
+                assertThat(count(sql, "SELECT COUNT(*) FROM " + schema + ".migrate_lot_history WHERE id=2"))
+                        .as("Giữ bảng tiền tố đã có khi chỉ đổi các bảng còn lại").isEqualTo(1);
+                assertThat(count(sql, "SELECT COUNT(*) FROM pg_class WHERE oid=TO_REGCLASS('"
+                        + schema + ".migrate_item_site')")).isEqualTo(1);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+                sql.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            }
+        }
+    }
+
+    @Test
+    void legacyBridgeDoesNotRecreateSuffixTablesAfterManualPrefixRollout() throws Exception {
+        String schema = schema();
+        try (Connection connection = isolatedSource().getConnection(); Statement sql = connection.createStatement()) {
+            try {
+                createOriginals(sql, schema);
+                for (String table : ORIGINAL_TABLES) {
+                    sql.execute("CREATE TABLE " + schema + "." + table + "_v2 (LIKE " + schema + "."
+                            + table + " INCLUDING ALL)");
+                    sql.execute("INSERT INTO " + schema + "." + table
+                            + "_v2(id,company_id,available) VALUES(50,137,50)");
+                    sql.execute("CREATE TABLE " + schema + ".migrate_" + table + " (LIKE " + schema + "."
+                            + table + " INCLUDING ALL)");
+                    sql.execute("INSERT INTO " + schema + ".migrate_" + table + " SELECT * FROM " + schema + "."
+                            + table);
+                }
+                Map<String, String> legacyRows = fingerprint(sql, schema, "_v2");
+                Map<String, Long> legacyOids = tableOids(sql, schema, "_v2");
+                Map<String, String> workspaceRows = fingerprint(sql, schema, "migrate_", "");
+                Map<String, Long> workspaceOids = tableOids(sql, schema, "migrate_", "");
+                connection.setAutoCommit(false);
+                sql.execute(migration(schema));
+                sql.execute(prefixMigration(schema));
+                connection.commit();
+                assertThat(fingerprint(sql, schema, "_v2")).isEqualTo(legacyRows);
+                assertThat(tableOids(sql, schema, "_v2")).isEqualTo(legacyOids);
+                assertThat(fingerprint(sql, schema, "migrate_", "")).isEqualTo(workspaceRows);
+                assertThat(tableOids(sql, schema, "migrate_", "")).isEqualTo(workspaceOids);
+                for (String table : ORIGINAL_TABLES) {
+                    assertThat(count(sql, "SELECT COUNT(*) FROM pg_class WHERE oid=TO_REGCLASS('"
+                            + schema + "." + table + "_migrate')")).isZero();
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+                sql.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            }
+        }
+    }
+
+    @Test
     void realMergeUsesAllSixMigrateTablesAndCallerTransactionWithTenantIsolation() throws Exception {
         DriverManagerDataSource source = isolatedSource();
         String schema = schema();
@@ -137,10 +265,10 @@ class InventoryMigratePostgresIntegrationTest {
                 InventoryV2RebuildService rebuild = new InventoryV2RebuildService(jdbc);
                 InventoryV2MergeService merge = new InventoryV2MergeService(jdbc, rebuild);
                 for (String table : ORIGINAL_TABLES) {
-                    rebuild.ensureTable(table + "_migrate");
-                    sql.execute("INSERT INTO " + schema + "." + table + "_migrate SELECT * FROM " + schema + "." + table);
-                    sql.execute("UPDATE " + schema + "." + table
-                            + "_migrate SET available=20,on_hand=20,allocated=0 WHERE company_id=137");
+                    rebuild.ensureTable("migrate_" + table);
+                    sql.execute("INSERT INTO " + schema + ".migrate_" + table + " SELECT * FROM " + schema + "." + table);
+                    sql.execute("UPDATE " + schema + ".migrate_" + table
+                            + " SET available=20,on_hand=20,allocated=0 WHERE company_id=137");
                 }
                 Map<String, String> originalRows = fingerprint(sql, schema, "");
                 merge.merge(RequestContext.of(137L, "test"), InventoryV2MergeRequest.builder().check(true).build());
@@ -159,7 +287,7 @@ class InventoryMigratePostgresIntegrationTest {
                     assertThat(count(sql, "SELECT COUNT(*) FROM " + schema + "." + table
                             + " WHERE company_id=138 AND available=30")).as(table + " tenant khác").isEqualTo(1);
                 }
-                sql.execute("UPDATE " + schema + ".lot_master_migrate SET expired_date='2026-11-01T00:00:00Z' WHERE company_id=137");
+                sql.execute("UPDATE " + schema + ".migrate_lot_master SET expired_date='2026-11-01T00:00:00Z' WHERE company_id=137");
                 Map<String, String> committed = fingerprint(sql, schema, "");
                 assertThatThrownBy(() -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
                         InventoryV2MergeRequest.builder().check(false).build())))
@@ -227,9 +355,15 @@ class InventoryMigratePostgresIntegrationTest {
     }
 
     private static Map<String, String> fingerprint(Statement sql, String schema, String suffix) throws SQLException {
+        return fingerprint(sql, schema, "", suffix);
+    }
+
+    private static Map<String, String> fingerprint(Statement sql, String schema, String prefix, String suffix)
+            throws SQLException {
         Map<String, String> result = new LinkedHashMap<>();
         for (String table : ORIGINAL_TABLES) {
-            try (ResultSet rows = sql.executeQuery("SELECT JSONB_AGG(TO_JSONB(t) ORDER BY id)::TEXT FROM " + schema + "." + table + suffix + " t")) {
+            try (ResultSet rows = sql.executeQuery("SELECT JSONB_AGG(TO_JSONB(t) ORDER BY id)::TEXT FROM "
+                    + schema + "." + prefix + table + suffix + " t")) {
                 assertThat(rows.next()).isTrue();
                 result.put(table, rows.getString(1));
             }
@@ -238,8 +372,16 @@ class InventoryMigratePostgresIntegrationTest {
     }
 
     private static Map<String, Long> tableOids(Statement sql, String schema, String suffix) throws SQLException {
+        return tableOids(sql, schema, "", suffix);
+    }
+
+    private static Map<String, Long> tableOids(Statement sql, String schema, String prefix, String suffix)
+            throws SQLException {
         Map<String, Long> result = new LinkedHashMap<>();
-        for (String table : ORIGINAL_TABLES) result.put(table, count(sql, "SELECT TO_REGCLASS('" + schema + "." + table + suffix + "')::OID::BIGINT"));
+        for (String table : ORIGINAL_TABLES) {
+            result.put(table, count(sql, "SELECT TO_REGCLASS('" + schema + "." + prefix + table + suffix
+                    + "')::OID::BIGINT"));
+        }
         return result;
     }
 
@@ -252,7 +394,15 @@ class InventoryMigratePostgresIntegrationTest {
 
     private static String migration(String schema) throws Exception {
         try (InputStream stream = InventoryMigratePostgresIntegrationTest.class.getResourceAsStream(
-                "/db/migration/V20261015_01__rename_inventory_work_tables_to_migrate.sql")) {
+                "/db/migration/V20261030_00__rename_inventory_work_tables_to_migrate.sql")) {
+            assertThat(stream).isNotNull();
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("scm_inv_service", schema);
+        }
+    }
+
+    private static String prefixMigration(String schema) throws Exception {
+        try (InputStream stream = InventoryMigratePostgresIntegrationTest.class.getResourceAsStream(
+                "/db/migration/V20261030_01__prefix_inventory_migrate_work_tables.sql")) {
             assertThat(stream).isNotNull();
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("scm_inv_service", schema);
         }

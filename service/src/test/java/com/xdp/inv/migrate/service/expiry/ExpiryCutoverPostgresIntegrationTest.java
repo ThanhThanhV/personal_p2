@@ -324,8 +324,8 @@ class ExpiryCutoverPostgresIntegrationTest {
         execute("ALTER TABLE " + schema + ".inv_transaction DROP COLUMN manufactured_at");
         execute("ALTER TABLE " + schema + ".lot_master DROP COLUMN manufactured_at");
         execute("ALTER TABLE " + schema + ".lot_catalog DROP COLUMN manufactured_at, DROP COLUMN expired_at");
-        execute("CREATE TABLE " + schema + ".lot_master_migrate(id BIGINT PRIMARY KEY,expired_date TIMESTAMPTZ)");
-        execute("INSERT INTO " + schema + ".lot_master_migrate VALUES(99,'2026-10-31T00:00:00+07:00')");
+        execute("CREATE TABLE " + schema + ".migrate_lot_master(id BIGINT PRIMARY KEY,expired_date TIMESTAMPTZ)");
+        execute("INSERT INTO " + schema + ".migrate_lot_master VALUES(99,'2026-10-31T00:00:00+07:00')");
         execute("DROP INDEX " + schema + ".inv_transaction_idx_company_id_id");
         String itemBefore = fingerprint("item");
         String transactionBefore = fingerprint("inv_transaction");
@@ -345,7 +345,7 @@ class ExpiryCutoverPostgresIntegrationTest {
         assertThat(prepared.getIssues()).isEmpty();
         assertThat(count("item WHERE expiry_managed IS NULL AND expiry_policy_version IS NULL")).isEqualTo(2);
         assertThat(count("item_expiry_policy_history")).isZero();
-        assertThat(count("lot_master_migrate WHERE id=99 AND manufactured_at IS NULL"
+        assertThat(count("migrate_lot_master WHERE id=99 AND manufactured_at IS NULL"
                 + " AND expired_date='2026-10-31T00:00:00+07:00'")).isEqualTo(1);
         assertThat(schema(false).isChanged()).isFalse();
         assertThat(sync(request(false)).getUpdatedItems()).isEqualTo(2);

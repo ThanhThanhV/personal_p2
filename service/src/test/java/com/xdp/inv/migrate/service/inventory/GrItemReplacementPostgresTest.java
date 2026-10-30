@@ -48,8 +48,8 @@ class GrItemReplacementPostgresTest {
     private static final RequestContext CONTEXT = RequestContext.of(137L, "test");
     private static final List<String> TABLES = List.of("inv_header", "inv_transaction", "lot_transaction",
             "inv_accounting", "item_site", "item_site_history", "item_warehouse", "item_warehouse_history",
-            "lot_master", "lot_history", "item_site_migrate", "item_site_history_migrate",
-            "item_warehouse_migrate", "item_warehouse_history_migrate", "lot_master_migrate", "lot_history_migrate");
+            "lot_master", "lot_history", "migrate_item_site", "migrate_item_site_history",
+            "migrate_item_warehouse", "migrate_item_warehouse_history", "migrate_lot_master", "migrate_lot_history");
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -434,8 +434,8 @@ class GrItemReplacementPostgresTest {
     }
 
     private static void source(Statement sql) throws Exception {
-        sql.execute("CREATE TABLE IF NOT EXISTS fixture.item_site_migrate (LIKE fixture.item_site INCLUDING ALL)");
-        sql.execute("CREATE TABLE IF NOT EXISTS fixture.item_site_history_migrate (LIKE fixture.item_site_history INCLUDING ALL)");
+        sql.execute("CREATE TABLE IF NOT EXISTS fixture.migrate_item_site (LIKE fixture.item_site INCLUDING ALL)");
+        sql.execute("CREATE TABLE IF NOT EXISTS fixture.migrate_item_site_history (LIKE fixture.item_site_history INCLUDING ALL)");
         sql.execute("ALTER TABLE fixture.inv_header ADD COLUMN invoice_no varchar");
         sql.execute("ALTER TABLE fixture.inv_transaction ADD COLUMN ref_header_code varchar,ADD COLUMN prd_ord_id bigint,"
                 + "ADD COLUMN debit varchar,ADD COLUMN credit varchar,ADD COLUMN item_packaging_id bigint,"
