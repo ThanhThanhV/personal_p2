@@ -117,7 +117,7 @@ class WacFullWorkspaceTest {
         verify(jdbc, atLeastOnce()).batchUpdate(contains("INSERT INTO scm_inv_service.migrate_lot_master"),
                 argThat((SqlParameterSource[] batch) -> batch.length == 1
                         && batch[0].getValue("id").equals(500L)
-                        && batch[0].getValue("code").equals("LOTITEM00000001")));
+                        && batch[0].getValue("code").equals("LOT_ITEM_00000001")));
     }
 
     private Map<String, Object> assertAllMigrateTablesCreated(WacRecalculateRequest request) {

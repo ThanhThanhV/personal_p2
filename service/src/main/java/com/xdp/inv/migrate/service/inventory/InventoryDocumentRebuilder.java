@@ -39,7 +39,8 @@ final class InventoryDocumentRebuilder {
     private final Map<Long, Map<String, Object>> restoredLots = new LinkedHashMap<>();
     private final Map<Long, LotBalance> balances = new HashMap<>();
     private final Set<Long> restoredWarehouses = new HashSet<>();
-    private final Map<Long, Long> codeSequences = new HashMap<>();
+    private final Set<Long> codeSequenceItems = new HashSet<>();
+    private final Map<String, Long> codeSequences = new HashMap<>();
 
     InventoryDocumentRebuilder(NamedParameterJdbcTemplate jdbc,
                                BiConsumer<String, List<Map<String, Object>>> writer) {
@@ -340,12 +341,18 @@ final class InventoryDocumentRebuilder {
                 if (row.get("lot_catalog_id") != null) {
                     throw invalid(row, "lot_master: thiếu mã danh mục lô thủ công; cần phục hồi danh mục gốc");
                 }
-                Long itemId = id(row.get("item_id"));
-                long sequence = codeSequences.merge(itemId, 1L, Long::sum);
+                String itemCode = Objects.toString(row.get("item_code"), "");
+                if (itemCode.isBlank()) {
+                    throw invalid(row, "lot_master: thiếu mã hàng hóa để sinh mã lô AUTO");
+                }
+                String prefix = "LOT_" + itemCode + "_";
+                // Dùng chung bộ đếm theo tiền tố, không theo itemId: mã hàng chỉ khác hoa/thường vẫn không trùng.
+                // MAX đã nạp từ cả ba nguồn; tăng tiếp trong RAM cho mọi lô/trang của request, không query từng lô.
+                long sequence = codeSequences.merge(prefix.toUpperCase(Locale.ROOT), 1L, Long::sum);
                 if (sequence > 99_999_999L) {
                     throw invalid(row, "lot_master: số tự tăng của mã LOT vượt 8 chữ số");
                 }
-                code = "LOT" + row.get("item_code") + String.format(Locale.ROOT, "%08d", sequence);
+                code = prefix + String.format(Locale.ROOT, "%08d", sequence);
             }
             if (code.length() > 255) {
                 throw invalid(row, "lot_master: mã lô phục hồi vượt độ dài cho phép");
@@ -420,35 +427,33 @@ final class InventoryDocumentRebuilder {
 
     private void loadCodeSequences(Long companyId, Set<Long> items) {
         Set<Long> missing = new HashSet<>(items);
-        missing.removeAll(codeSequences.keySet());
+        missing.removeAll(codeSequenceItems);
         if (missing.isEmpty()) {
             return;
-        }
-        for (Long item : missing) {
-            codeSequences.put(item, 0L);
         }
         // Catalog đã giữ mã MANUAL dù master bị mất/chưa được dựng; AUTO không được chiếm lại mã đó.
         // Nạp theo tập trước vòng movement để tránh trùng mã với hàng khác trong cùng company.
         List<Map<String, Object>> codes = jdbc.queryForList("""
                 WITH prefixes AS (
-                  SELECT id item_id,'LOT'||code prefix FROM scm_inv_service.item
+                  SELECT 'LOT_'||code||'_' prefix FROM scm_inv_service.item
                   WHERE company_id=:companyId AND id IN (:itemIds)
                 ), existing_codes AS (
                   SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
                   UNION SELECT code FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
                   UNION SELECT code FROM scm_inv_service.lot_catalog WHERE company_id=:companyId
                 )
-                SELECT p.item_id,MAX(CASE WHEN SUBSTRING(e.code FROM LENGTH(p.prefix)+1) ~ '^[0-9]{1,8}$'
+                SELECT p.prefix,MAX(CASE WHEN SUBSTRING(e.code FROM LENGTH(p.prefix)+1) ~ '^[0-9]{1,8}$'
                   THEN CAST(SUBSTRING(e.code FROM LENGTH(p.prefix)+1) AS bigint) ELSE 0 END) max_sequence
                 FROM prefixes p LEFT JOIN existing_codes e ON UPPER(LEFT(e.code,LENGTH(p.prefix)))=UPPER(p.prefix)
-                GROUP BY p.item_id,p.prefix
+                GROUP BY p.prefix
                 """, Map.of("companyId", companyId, "itemIds", missing));
         for (Map<String, Object> row : codes) {
-            Long item = id(row.get("item_id"));
+            String prefix = row.get("prefix").toString().toUpperCase(Locale.ROOT);
             if (row.get("max_sequence") instanceof Number maximum) {
-                codeSequences.merge(item, maximum.longValue(), Math::max);
+                codeSequences.merge(prefix, maximum.longValue(), Math::max);
             }
         }
+        codeSequenceItems.addAll(missing);
     }
 
     private void finishLots() {
