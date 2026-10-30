@@ -77,7 +77,9 @@ public class InventoryWorkspaceValuation {
         InventoryRevalueRepository.recovery(jdbc, null).writeWorkspace(context, plan.rows().changes());
         return Map.of("engine", InventoryRevalueCalculator.ENGINE, "movements", plan.calculation().movements(),
                 "sourceWritesEnabled", false, "documentMoneyAppliedAtMerge", true,
-                "message", "Đã định giá toàn chuỗi trong migrate; merge sẽ kiểm kỳ và chốt tiền phiếu/Nợ-Có cùng tồn kho.");
+                "periodicPricing", periodicPricing(plan),
+                "message", "Đã phục hồi tồn/WAC toàn chuỗi trong migrate; merge kiểm kỳ và chốt tiền các phương pháp hỗ trợ. "
+                        + "AVERAGE_PERIOD giữ giá phiếu/Nợ-Có hiện có; chốt giá kỳ bằng pipeline riêng.");
     }
 
     public void lockCompany(RequestContext context) {
@@ -118,7 +120,8 @@ public class InventoryWorkspaceValuation {
                             + "Toàn bộ ghi thử đã rollback, chưa commit bảng chuẩn; đối soát schema rồi check lại.", failure);
         }
         return Map.of("readyToMerge", true, "movements", plan.calculation().movements(),
-                "documentChanges", plan.sourceChanges().size(), "monthHorizon", horizon, "glStatus", "DEFERRED");
+                "documentChanges", plan.sourceChanges().size(), "monthHorizon", horizon, "glStatus", "DEFERRED",
+                "periodicPricing", periodicPricing(plan));
     }
 
     public void publicationFence() {
@@ -152,12 +155,14 @@ public class InventoryWorkspaceValuation {
             repository.write(context, changes);
         }
         refreshSourceProof(context, plan.items());
-        return Map.of("applied", true, "changedRows", changes.size(), "glStatus", "DEFERRED");
+        return Map.of("applied", true, "changedRows", changes.size(), "glStatus", "DEFERRED",
+                "periodicPricing", periodicPricing(plan));
     }
 
     private void requireCurrentWorkspace(Plan plan) {
         for (RevalueRows.Change change : plan.rows().changes()) {
-            if (Set.of("item_site", "item_site_history", "lot_master", "lot_history").contains(change.table())) {
+            if (Set.of("item_site", "item_site_history", "lot_master", "lot_history", "item_warehouse_history")
+                    .contains(change.table())) {
                 throw error("WORKSPACE_VALUATION_STALE", "migrate_" + change.table(), change.before(),
                         "Giá/history workspace không còn khớp phép replay chứng từ hiện tại. Chạy lại WAC dựng toàn kỳ "
                                 + "rồi check merge; không áp tiền chứng từ lên snapshot tồn cũ.");
@@ -198,9 +203,20 @@ public class InventoryWorkspaceValuation {
         InventoryRevalueRequest request = new InventoryRevalueRequest();
         request.setDocuments(List.of(document));
         InventoryRevalueCalculator calculator = new InventoryRevalueCalculator(snapshot, items);
-        InventoryRevalueCalculator.Calculation calculation = reconcileDocuments ? calculator.calculate(request)
+        InventoryRevalueCalculator.Calculation calculation = reconcileDocuments ? calculator.calculateRecoveredDocuments(request)
                 : calculator.calculateRecovery(request);
         return new Plan(snapshot, calculation, items, watermark);
+    }
+
+    private static Map<String, Object> periodicPricing(Plan plan) {
+        long lines = plan.rows().all("inv_transaction").stream()
+                .filter(line -> plan.items().contains(number(line, "item_id")) && number(line, "status") != 0)
+                .filter(line -> number(plan.rows().find("inv_header", number(line, "inv_header_id")), "status") == 1)
+                .filter(line -> "AVERAGE_PERIOD".equalsIgnoreCase(text(line, "pricing_method"))).count();
+        return Map.of("status", lines == 0 ? "NOT_APPLICABLE" : "PRESERVED_PENDING_PERIOD_RUN",
+                "lines", lines, "recalculatedPeriodPrices", false,
+                "message", "Giữ nguyên unitCost/totalAmount của phiếu, giá lot_transaction và Nợ/Có AVERAGE_PERIOD. "
+                        + "Chỉ phục hồi layer/tồn/WAC; không thay thế lần tính/chốt giá kỳ.");
     }
 
     private String fingerprint(RevalueRows snapshot) {

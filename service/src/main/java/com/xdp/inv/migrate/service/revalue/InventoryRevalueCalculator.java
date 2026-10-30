@@ -92,6 +92,7 @@ final class InventoryRevalueCalculator {
     private final Map<Long, BigDecimal> correctedManualPrices = new HashMap<>();
     private final List<Event> events = new ArrayList<>();
     private final boolean companyPricing;
+    private boolean preservePeriodSnapshots;
 
     InventoryRevalueCalculator(RevalueRows rows, Set<Long> itemIds) {
         this.rows = rows;
@@ -118,15 +119,21 @@ final class InventoryRevalueCalculator {
     }
 
     Calculation calculate(InventoryRevalueRequest request) {
-        return calculate(request, true);
+        return calculate(request, true, false);
     }
 
     /** Cùng thuật toán tiền cho workspace phục hồi; checkpoint tháng chỉ publish qua use case chính thức. */
     Calculation calculateRecovery(InventoryRevalueRequest request) {
-        return calculate(request, false);
+        return calculate(request, false, true);
     }
 
-    private Calculation calculate(InventoryRevalueRequest request, boolean publishProjection) {
+    /** Merge phục hồi giữ giá AVERAGE_PERIOD đã chốt/tạm; không thay bằng giá layer hoặc WAC liên hoàn. */
+    Calculation calculateRecoveredDocuments(InventoryRevalueRequest request) {
+        return calculate(request, true, true);
+    }
+
+    private Calculation calculate(InventoryRevalueRequest request, boolean publishProjection, boolean preservePeriod) {
+        preservePeriodSnapshots = preservePeriod;
         List<Map<String, Object>> roots = roots(request);
         List<ObjectNode> ordered = orderedHeaders();
         Set<String> currencies = ordered.stream().map(h -> text(h, "currency")).filter(c -> !c.isBlank())
@@ -228,7 +235,8 @@ final class InventoryRevalueCalculator {
 
     private void replayLine(ObjectNode header, ObjectNode line) {
         String method = method(line);
-        if (!METHODS.contains(method)) {
+        boolean periodic = preservedPeriod(line);
+        if (!METHODS.contains(method) && !periodic) {
             throw fail(header, line, "PRICING_UNSUPPORTED", "Phương pháp " + method
                     + " cần pipeline kỳ/policy riêng; không thay bằng MOVING_AVERAGE.");
         }
@@ -237,6 +245,12 @@ final class InventoryRevalueCalculator {
         }
         if ("NO_COST".equals(method) && increase(header) && required(line, "total_amount", "inv_transaction").signum() != 0) {
             throw fail(header, line, "NO_COST_VALUE", "Nguồn NO_COST đang có tiền. Đối soát/sửa đúng nguồn trước; không biến thành hàng có giá.");
+        }
+        if (preservePeriodSnapshots && adjust(header) && !cancel(header)
+                && Set.of("DIRECT", "INVOICE").contains(text(header, "type").toUpperCase(Locale.ROOT))
+                && required(line, "quantity", "inv_transaction").signum() == 0) {
+            replayValueOnlyAdjustment(header, line);
+            return;
         }
         BigDecimal quantity = baseQuantity(line);
         List<ObjectNode> allocations = allocations(header, line);
@@ -251,8 +265,10 @@ final class InventoryRevalueCalculator {
         BigDecimal inventory = ZERO;
         BigDecimal receiptAmount = increase && !cancel(header) ? required(line, "total_amount", "inv_transaction") : ZERO;
         if (increase && !cancel(header) && decimal(line, "unit_cost") != null
-                && money(required(line, "quantity", "inv_transaction").multiply(value(line, "unit_cost")))
-                .compareTo(money(receiptAmount)) != 0) {
+                && required(line, "quantity", "inv_transaction").multiply(value(line, "unit_cost")).subtract(receiptAmount)
+                .abs().compareTo(required(line, "quantity", "inv_transaction").abs().add(BigDecimal.ONE)
+                        .multiply(new BigDecimal("0.0000005"))) > 0) {
+            // Giá và tiền lưu scale=6 độc lập; chỉ chấp nhận sai số tối đa nửa ulp giá × lượng + nửa ulp tiền.
             throw fail(header, line, "SOURCE_AMOUNT_MISMATCH", "Đơn giá × số lượng khác thành tiền dòng nhập. "
                     + "Cập nhật đồng thời unitCost và totalAmount đúng cùng đơn vị trước khi chạy WAC; không tự chọn một giá để ghi đè giá kia.");
         }
@@ -317,17 +333,57 @@ final class InventoryRevalueCalculator {
             move(header, line, allocation, q, increase, layerCost, amount, false);
             if (id(allocation) > 0) {
                 lotActualAmounts.put(id(allocation), actualAmount);
-                rows.money("lot_transaction", allocation, "unit_cost", issueCost.multiply(allocationFactor));
-                rows.money("lot_transaction", allocation, "unit_cost_at_time", inventoryCost.multiply(allocationFactor));
+                if (!periodic) {
+                    rows.money("lot_transaction", allocation, "unit_cost", issueCost.multiply(allocationFactor));
+                    rows.money("lot_transaction", allocation, "unit_cost_at_time", inventoryCost.multiply(allocationFactor));
+                }
             }
         }
+        if (periodic) {
+            // Phục hồi ledger vật lý/WAC theo layer; tiền phiếu/lô kỳ là snapshot độc lập do pipeline kỳ sở hữu.
+            actual = required(line, "total_amount", "inv_transaction");
+        }
         valuations.put(id(line), new Valuation(quantity, actual, inventory));
-        rows.money("inv_transaction", line, "unit_cost", actual.divide(required(line, "quantity", "inv_transaction"), MC));
-        rows.money("inv_transaction", line, "total_amount", actual);
+        if (!periodic) {
+            rows.money("inv_transaction", line, "unit_cost", actual.divide(required(line, "quantity", "inv_transaction"), MC));
+            rows.money("inv_transaction", line, "total_amount", actual);
+        }
         if ("MANUAL_SPECIFIC_COST".equals(method)) {
             BigDecimal variance = actual.subtract(inventory);
             rows.money("inv_transaction", line, "cost_variance_amount", cancel(header) ? variance.negate() : variance);
         }
+        markValued(line);
+    }
+
+    private void replayValueOnlyAdjustment(ObjectNode header, ObjectNode line) {
+        List<ObjectNode> allocations = allocations(header, line);
+        // Lượng 0 không tạo được trọng số chia tiền. Chỉ chấp nhận nguồn gắn duy nhất một lô rõ ràng.
+        if (allocations.size() != 1 || required(allocations.getFirst(), "quantity", "lot_transaction").signum() != 0) {
+            throw fail(header, line, "VALUE_ONLY_ALLOCATION", "Điều chỉnh giá trị lượng 0 cần duy nhất một phân bổ lô lượng 0; "
+                    + "không tự chia thành tiền theo tỷ lệ lượng bằng 0.");
+        }
+        ObjectNode allocation = allocations.getFirst();
+        ObjectNode item = items.get(number(line, "item_id"));
+        if (!text(line, "unit").equalsIgnoreCase(text(item, "unit"))
+                || !text(allocation, "unit").equalsIgnoreCase(text(item, "unit"))) {
+            throw fail(header, line, "VALUE_ONLY_UNIT", "Điều chỉnh giá trị lượng 0 cần đơn vị gốc đã xác nhận, "
+                    + "không chia base_quantity/quantity bằng 0 để suy quy đổi.");
+        }
+        BigDecimal amount = required(line, "total_amount", "inv_transaction");
+        Lot old = lotStates.getOrDefault(number(allocation, "lot_id"), new Lot(ZERO, ZERO, ZERO));
+        if (old.quantity().signum() <= 0 && amount.signum() != 0) {
+            throw fail(header, line, "VALUE_ONLY_EMPTY_LOT", "Lô không còn lượng tại ngày điều chỉnh giá trị; "
+                    + "cần đối soát nguồn và ngày, không sinh tiền trên tồn rỗng.");
+        }
+        BigDecimal layerCost = old.cost();
+        if (increase(header) && decimal(allocation, "unit_cost") != null && value(allocation, "unit_cost").signum() > 0) {
+            layerCost = value(allocation, "unit_cost");
+        }
+        // Theo AdjustCalculationHandler: quantity không đổi, Site cộng/trừ totalAmount;
+        // ADJ-IN có giá dương reset layer; ADJ-OUT giữ nguyên giá lớp lô. Không reprice tiền hóa đơn.
+        move(header, line, allocation, ZERO, increase(header), layerCost, amount, false);
+        lotActualAmounts.put(id(allocation), amount);
+        valuations.put(id(line), new Valuation(ZERO, amount, amount));
         markValued(line);
     }
 
@@ -364,8 +420,10 @@ final class InventoryRevalueCalculator {
                     sameBucketAmounts.merge(id(sourceSite), siteAmount, BigDecimal::add);
                 }
                 move(header, line, source, q, false, old.cost(), siteAmount, true);
-                rows.money("lot_transaction", source, "unit_cost", old.cost());
-                rows.money("lot_transaction", source, "unit_cost_at_time", old.cost());
+                if (!preservedPeriod(line)) {
+                    rows.money("lot_transaction", source, "unit_cost", old.cost());
+                    rows.money("lot_transaction", source, "unit_cost_at_time", old.cost());
+                }
                 lotActualAmounts.put(id(source), transferred);
             }
             BigDecimal carriedCost = amount.divide(targetQty, MC);
@@ -385,14 +443,19 @@ final class InventoryRevalueCalculator {
         // Xen SOURCE/TARGET theo từng ref_code làm available của history gộp sai khi có nhiều cặp.
         for (TransferReceipt receipt : receipts) {
             move(header, line, receipt.allocation(), receipt.quantity(), true, receipt.cost(), receipt.siteAmount(), true);
-            rows.money("lot_transaction", receipt.allocation(), "unit_cost", receipt.cost());
-            rows.money("lot_transaction", receipt.allocation(), "unit_cost_at_time", receipt.cost());
+            if (!preservedPeriod(line)) {
+                rows.money("lot_transaction", receipt.allocation(), "unit_cost", receipt.cost());
+                rows.money("lot_transaction", receipt.allocation(), "unit_cost_at_time", receipt.cost());
+            }
             lotActualAmounts.put(id(receipt.allocation()), receipt.quantity().multiply(receipt.cost()));
         }
         equal(header, line, totalQuantity, quantity, "Lượng SOURCE của TRANSFER khác dòng phiếu.");
-        valuations.put(id(line), new Valuation(quantity, totalAmount, totalAmount));
-        rows.money("inv_transaction", line, "unit_cost", totalAmount.divide(required(line, "quantity", "inv_transaction"), MC));
-        rows.money("inv_transaction", line, "total_amount", totalAmount);
+        BigDecimal actual = preservedPeriod(line) ? required(line, "total_amount", "inv_transaction") : totalAmount;
+        valuations.put(id(line), new Valuation(quantity, actual, totalAmount));
+        if (!preservedPeriod(line)) {
+            rows.money("inv_transaction", line, "unit_cost", totalAmount.divide(required(line, "quantity", "inv_transaction"), MC));
+            rows.money("inv_transaction", line, "total_amount", totalAmount);
+        }
         markValued(line);
     }
 
@@ -500,7 +563,8 @@ final class InventoryRevalueCalculator {
             ObjectNode line = rows.get("inv_transaction", transactionId);
             ObjectNode header = headers.get(number(line, "inv_header_id"));
             List<ObjectNode> pair = accountings.getOrDefault(transactionId, List.of());
-            if (pair.isEmpty() && "NO_COST".equals(method(line)) && value(line, "total_amount").signum() == 0) {
+            if (pair.isEmpty() && ("NO_COST".equals(method(line)) || preservedPeriod(line))
+                    && value(line, "total_amount").signum() == 0) {
                 touchedHeaders.add(id(header));
                 continue;
             }
@@ -520,8 +584,13 @@ final class InventoryRevalueCalculator {
                 throw fail(header, line, "ACCOUNTING_STRUCTURE", "Cặp/phân bổ Nợ/Có thiếu hoặc lệch tiền: Nợ=" + oldDebit + ", Có=" + oldCredit);
             }
             BigDecimal target = required(line, "total_amount", "inv_transaction");
-            distributeAccounting(header, line, debits, oldDebit, target, sign);
-            distributeAccounting(header, line, credits, oldCredit, target, sign);
+            if (preservedPeriod(line)) {
+                equal(header, line, money(oldDebit), money(target),
+                        "Kế toán AVERAGE_PERIOD khác tiền phiếu. Cần đối soát giá kỳ; phục hồi WAC không sửa giá kỳ/Nợ-Có.");
+            } else {
+                distributeAccounting(header, line, debits, oldDebit, target, sign);
+                distributeAccounting(header, line, credits, oldCredit, target, sign);
+            }
             touchedHeaders.add(id(header));
         }
         for (Long headerId : touchedHeaders) {
@@ -657,9 +726,18 @@ final class InventoryRevalueCalculator {
 
     private void markValued(ObjectNode line) {
         ObjectNode data = object(line.get("data"));
-        data.put("inventoryRevaluationEngine", ENGINE);
+        if (preservedPeriod(line)) {
+            data.put("inventoryRecoveryEngine", ENGINE);
+            data.put("inventoryRecoveryPeriodicPricing", "PRESERVED_PENDING_PERIOD_RUN");
+        } else {
+            data.put("inventoryRevaluationEngine", ENGINE);
+        }
         data.put("inventoryRevaluationPricingMethod", method(line));
         rows.json("inv_transaction", line, "data", data);
+    }
+
+    private boolean preservedPeriod(ObjectNode line) {
+        return preservePeriodSnapshots && "AVERAGE_PERIOD".equals(method(line));
     }
 
     private boolean posted(ObjectNode header) {

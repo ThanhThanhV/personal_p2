@@ -82,6 +82,9 @@ public class WacMigrationService {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for calculate-gr-avg-cost operation.");
         }
+        if (Boolean.TRUE.equals(request.getRebuildFromHeader()) && inventoryV2RebuildService != null) {
+            return recalculateAll(context, request);
+        }
         request.normalizeTargetTable();
         lockWorkspaceForWrite(context, request);
 
@@ -195,7 +198,7 @@ public class WacMigrationService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> recalculateHistory(RequestContext context, WacRecalculateRequest request) {
         if (request != null && Boolean.TRUE.equals(request.getRebuildFromHeader())
-                && !Boolean.TRUE.equals(request.getCheck()) && inventoryV2RebuildService != null) {
+                && inventoryV2RebuildService != null) {
             return recalculateAll(context, request);
         }
         return replayHistory(context, request);
@@ -1133,6 +1136,10 @@ public class WacMigrationService {
         }
 
         request.setCheck(true);
+        if (Boolean.TRUE.equals(request.getRebuildFromHeader()) && inventoryV2RebuildService != null) {
+            // Payload dựng từ header phải kiểm chính nguồn sẽ chạy thật, không kết luận từ workspace cũ/rỗng.
+            return recalculateAll(context, request);
+        }
         Map<String, Object> replayResult = recalculateHistory(context, request);
         if (!"success".equals(replayResult.get("status"))) {
             return replayResult;
@@ -1226,7 +1233,7 @@ public class WacMigrationService {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for sync-gi-cost operation.");
         }
-        if (Boolean.TRUE.equals(request.getRebuildFromHeader()) && !Boolean.TRUE.equals(request.getCheck())
+        if (Boolean.TRUE.equals(request.getRebuildFromHeader())
                 && inventoryV2RebuildService != null) {
             return recalculateAll(context, request);
         }
@@ -1714,7 +1721,33 @@ public class WacMigrationService {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for recalculate-all operation.");
         }
+        if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0) {
+            throw new IllegalArgumentException("Cần chọn công ty hợp lệ trước khi chạy WAC.");
+        }
         request.normalizeTargetTable();
+        if (Boolean.TRUE.equals(request.getRebuildFromHeader()) && Boolean.TRUE.equals(request.getCheck())
+                && inventoryV2RebuildService != null) {
+            // DDL dùng transaction riêng trước savepoint; cả check/apply cùng dựng từ inv_header,
+            // replay vật lý/tiền và validate. Check chỉ khác ở rollback, không đổi policy hoặc nới invariant.
+            inventoryV2RebuildService.prepareWorkspace();
+            Boolean originalCheck = request.getCheck();
+            try {
+                return WacWorkspaceTrial.execute(jdbcTemplate, () -> {
+                    request.setCheck(false);
+                    Map<String, Object> result = new LinkedHashMap<>(recalculateAll(context, request));
+                    result.put("checkOnly", true);
+                    result.put("checkMode", "FULL_REBUILD_ROLLBACK");
+                    result.put("readyToRecalculate", true);
+                    result.put("workspaceChangesCommitted", false);
+                    result.put("message", "Đã dựng thử từ chứng từ, replay và kiểm đủ sáu bảng/giá toàn chuỗi như chạy thật. "
+                            + "Toàn bộ dữ liệu thử đã rollback; chưa chốt workspace hoặc tiền chứng từ. "
+                            + "Merge vẫn cần check riêng về kỳ, kế toán, schema và nguồn.");
+                    return result;
+                });
+            } finally {
+                request.setCheck(originalCheck);
+            }
+        }
         lockWorkspaceForWrite(context, request);
         RLock distributedLock = acquireValuationLock(context.getCompanyId());
         syncLock.lock();

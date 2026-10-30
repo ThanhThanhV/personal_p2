@@ -314,9 +314,9 @@ class InventoryRevalueRepository {
         writeHeaders(context, changes);
     }
 
-    /** Chỉ bốn bảng tiền workspace cố định; không sửa chứng từ nguồn trong bước dựng. */
+    /** Whitelist workspace; history dựng sạch được phục hồi số dư theo ordinal, không sửa chứng từ nguồn. */
     void writeWorkspace(RequestContext context, List<RevalueRows.Change> changes) {
-        Set<String> allowed = Set.of("item_site", "item_site_history", "lot_master", "lot_history");
+        Set<String> allowed = Set.of("item_site", "item_site_history", "lot_master", "lot_history", "item_warehouse_history");
         List<RevalueRows.Change> selected = changes.stream().filter(change -> allowed.contains(change.table()))
                 .filter(change -> change.id() > 0).toList();
         if (!selected.isEmpty()) {
@@ -331,8 +331,11 @@ class InventoryRevalueRepository {
                 for (String column : MONEY_FIELDS.get(table)) {
                     sql.append(column).append("=v.").append(column).append(',');
                 }
-                if ("item_site_history".equals(table)) {
+                if (Set.of("item_site_history", "lot_history", "item_warehouse_history").contains(table)) {
                     sql.append("available=v.available,");
+                }
+                if ("item_warehouse_history".equals(table)) {
+                    sql.append("on_hand=v.on_hand,");
                 }
                 sql.append("update_by=:requester,modified_date=CURRENT_TIMESTAMP,version=COALESCE(t.version,0)+1 ")
                         .append("FROM payload p CROSS JOIN LATERAL jsonb_populate_record(NULL::{{s}}.")

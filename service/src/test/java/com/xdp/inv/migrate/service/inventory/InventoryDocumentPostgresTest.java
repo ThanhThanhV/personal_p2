@@ -1,5 +1,8 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
@@ -50,6 +53,163 @@ import static org.mockito.Mockito.mock;
 /** SQL thật trên cluster test riêng, schema ngẫu nhiên; không khởi động ứng dụng/Flyway. */
 @EnabledIfEnvironmentVariable(named = "WAC_POSTGRES_TEST", matches = "true")
 class InventoryDocumentPostgresTest {
+
+    @Test
+    void invoiceValueOnlyAdjustmentRunsThroughHeaderCheckApplyAndMergeWithPreservedPeriodMoney() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, true, true, 30);
+            sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,type,trans_date,total_amount)"
+                    + " VALUES(3,137,'ADJ-VALUE','ADJ-OUT','ADJ-OUT','INVOICE','2026-10-03',50)");
+            sql.execute("INSERT INTO fixture.inv_transaction(id,company_id,inv_header_id,item_id,site_id,warehouse_id,"
+                    + "lot_id,quantity,unit,unit_cost,total_amount,pricing_method)"
+                    + " VALUES(103,137,3,20,30,40,500,0,'EA',99,50,'AVERAGE_PERIOD')");
+            sql.execute("INSERT INTO fixture.lot_transaction(id,company_id,inv_header_id,inv_transaction_id,item_id,site_id,"
+                    + "warehouse_id,lot_id,quantity,unit,unit_cost,unit_cost_at_time) VALUES(203,137,3,103,20,30,40,500,0,'EA',99,20)");
+            sql.execute("INSERT INTO fixture.inv_accounting(id,company_id,inv_transaction_id,type,accounting,amount)"
+                    + " VALUES(305,137,103,'DEBIT','156',50),(306,137,103,'CREDIT','331',50)");
+            WacMigrationService wac = new WacMigrationService(jdbc);
+            ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", new InventoryV2RebuildService(jdbc));
+            TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
+                    jdbc.getJdbcTemplate().getDataSource()));
+            assertThat(transaction.execute(status -> wac.recalculateAll(RequestContext.of(137L, "test"),
+                    WacRecalculateRequest.builder().rebuildFromHeader(true).check(true).build()))
+                    .get("readyToRecalculate")).isEqualTo(true);
+            transaction.executeWithoutResult(status -> wac.recalculateAll(RequestContext.of(137L, "test"),
+                    WacRecalculateRequest.builder().rebuildFromHeader(true).check(false).build()));
+            transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                    InventoryV2MergeRequest.builder().check(false).build()));
+            assertDecimal(jdbc, "item_site", "available", "8");
+            assertDecimal(jdbc, "item_site", "average_cost", "23.75");
+            assertDecimal(jdbc, "lot_master", "available", "8");
+            assertDecimal(jdbc, "lot_master", "unit_cost", "30");
+            assertThat(jdbc.queryForObject("SELECT closing_amount FROM scm_inv_service.warehouse_monthly_summary"
+                    + " WHERE month_date='2026-10-01'", Map.of(), BigDecimal.class)).isEqualByComparingTo("190");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 17})
+    void fullRecoveryAndMergePreservePeriodPricesWhileRestoringLotAndWac(int issuePrice) throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, true, true, 30);
+            sql.execute("UPDATE fixture.inv_transaction SET pricing_method='AVERAGE_PERIOD'");
+            sql.execute("UPDATE fixture.inv_accounting SET amount=300 WHERE id IN (301,302)");
+            sql.execute("UPDATE fixture.inv_header SET total_amount=300 WHERE id=1");
+            sql.execute("UPDATE fixture.inv_transaction SET unit_cost=" + issuePrice + ",total_amount="
+                    + issuePrice * 2 + " WHERE id=102");
+            sql.execute("UPDATE fixture.inv_accounting SET amount=" + issuePrice * 2 + " WHERE id IN (303,304)");
+            WacMigrationService wac = new WacMigrationService(jdbc);
+            ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", new InventoryV2RebuildService(jdbc));
+            TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
+                    jdbc.getJdbcTemplate().getDataSource()));
+            Map<String, Object> check = transaction.execute(status -> wac.recalculateAll(RequestContext.of(137L, "test"),
+                    WacRecalculateRequest.builder().rebuildFromHeader(true).check(true).build()));
+            assertThat(check.toString()).contains("PRESERVED_PENDING_PERIOD_RUN");
+            transaction.executeWithoutResult(status -> wac.recalculateAll(RequestContext.of(137L, "test"),
+                    WacRecalculateRequest.builder().rebuildFromHeader(true).check(false).build()));
+            transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                    InventoryV2MergeRequest.builder().check(false).build()));
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_transaction WHERE id=102",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo(String.valueOf(issuePrice * 2));
+            assertThat(jdbc.queryForObject("SELECT amount FROM scm_inv_service.inv_accounting WHERE id=303",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo(String.valueOf(issuePrice * 2));
+            assertThat(jdbc.queryForObject("SELECT unit_cost FROM scm_inv_service.lot_transaction WHERE id=201",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("20");
+            assertDecimal(jdbc, "lot_master", "unit_cost", "30");
+            assertDecimal(jdbc, "item_site", "average_cost", "30");
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"all,true", "differences,true", "differences,false", "history,true", "gr,true", "gi,true"})
+    void headerRebuildCheckUsesApprovedSourceAndReturnsSameFailureAsApply(String endpoint, boolean check) throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            receipt(sql, 1, 500, 10, 20);
+            sql.execute("UPDATE fixture.inv_header SET trans_date='2026-10-02' WHERE id=1");
+            sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,trans_date)"
+                    + " VALUES(2,137,'GI-BEFORE-RECEIPT','GI','GI','2026-10-01')");
+            sql.execute("INSERT INTO fixture.inv_transaction(id,company_id,inv_header_id,item_id,site_id,warehouse_id,"
+                    + "lot_id,unit,quantity,unit_cost,total_amount) VALUES(102,137,2,20,30,40,500,'EA',2,20,40)");
+            InventoryV2RebuildService physical = new InventoryV2RebuildService(jdbc);
+            physical.prepareWorkspace();
+            WacMigrationService wac = new WacMigrationService(jdbc);
+            ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", physical);
+            TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
+                    jdbc.getJdbcTemplate().getDataSource()));
+            String before = workspaceSnapshot(jdbc);
+            WacRecalculateRequest preview = WacRecalculateRequest.builder().rebuildFromHeader(true).check(check).build();
+            Map<String, Object> checkFailure = transaction.execute(status -> {
+                try {
+                    callHeaderWac(endpoint, wac, preview);
+                    throw new AssertionError("Check phải phát hiện giao dịch xuất trước nhập dù workspace đang rỗng");
+                } catch (InventoryWorkspaceValidationException failure) {
+                    // Outer transaction vẫn commit được; savepoint phải tự hoàn tác mọi workspace dựng dở.
+                    assertThat(workspaceSnapshot(jdbc)).isEqualTo(before);
+                    return failure.getReport();
+                }
+            });
+            Map<String, Object> applyFailure = transaction.execute(status -> {
+                try {
+                    wac.recalculateAll(RequestContext.of(137L, "test"),
+                            WacRecalculateRequest.builder().rebuildFromHeader(true).check(false).build());
+                    throw new AssertionError("Apply phải bị chặn cùng nguyên nhân như check");
+                } catch (InventoryWorkspaceValidationException failure) {
+                    status.setRollbackOnly();
+                    return failure.getReport();
+                }
+            });
+            assertThat(stableRebuildIssues(checkFailure)).isEqualTo(stableRebuildIssues(applyFailure));
+            assertThat(checkFailure.toString()).contains("GI-BEFORE-RECEIPT");
+            assertThat(workspaceSnapshot(jdbc)).isEqualTo(before);
+            assertThat(preview.getCheck()).isTrue();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"all", "differences"})
+    void validHeaderRebuildCheckTrialsSixPairsAndMoneyThenPreservesWorkspaceOnCommit(String endpoint) throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
+            String before = workspaceSnapshot(jdbc);
+            WacMigrationService wac = new WacMigrationService(jdbc);
+            ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", new InventoryV2RebuildService(jdbc));
+            TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
+                    jdbc.getJdbcTemplate().getDataSource()));
+            Map<String, Object> result = transaction.execute(status -> callHeaderWac(endpoint, wac,
+                    WacRecalculateRequest.builder().rebuildFromHeader(true).check(true).build()));
+            assertThat(result).containsEntry("checkOnly", true).containsEntry("readyToRecalculate", true)
+                    .containsEntry("checkMode", "FULL_REBUILD_ROLLBACK").containsEntry("workspaceChangesCommitted", false);
+            assertThat(((Map<?, ?>) result.get("documentValuation")).get("sourceWritesEnabled")).isEqualTo(false);
+            assertThat(workspaceSnapshot(jdbc)).isEqualTo(before);
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("200");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.inventory_revaluation_run",
+                    Map.of(), Long.class)).isZero();
+        });
+    }
+
+    private static Map<String, Object> callHeaderWac(String endpoint, WacMigrationService wac,
+                                                    WacRecalculateRequest request) {
+        RequestContext context = RequestContext.of(137L, "test");
+        return switch (endpoint) {
+            case "differences" -> wac.checkDifferences(context, request);
+            case "history" -> wac.recalculateHistory(context, request);
+            case "gr" -> wac.calculateGrAverageCost(context, request);
+            case "gi" -> wac.recalculateGiCost(context, request);
+            default -> wac.recalculateAll(context, request);
+        };
+    }
+
+    private static JsonNode stableRebuildIssues(Map<String, Object> report) {
+        JsonNode issues = new ObjectMapper().valueToTree(report.get("issues"));
+        for (JsonNode issue : issues) {
+            for (JsonNode detail : issue.path("details")) {
+                // ID workspace vừa sinh thay đổi mỗi lượt. Mọi định danh nguồn, rule, ngày và số dư phải khớp.
+                ((ObjectNode) detail).remove(List.of("history_id", "parent_id"));
+            }
+        }
+        return issues;
+    }
 
     @ParameterizedTest
     @CsvSource({"true,true,30", "true,false,30", "false,true,30", "false,false,30",

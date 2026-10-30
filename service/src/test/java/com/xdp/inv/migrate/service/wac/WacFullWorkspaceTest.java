@@ -7,11 +7,16 @@ import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -117,6 +122,18 @@ class WacFullWorkspaceTest {
 
     private Map<String, Object> assertAllMigrateTablesCreated(WacRecalculateRequest request) {
         Boolean fromHeader = request.getRebuildFromHeader();
+        if (Boolean.TRUE.equals(fromHeader) && Boolean.TRUE.equals(request.getCheck())) {
+            DataSource dataSource = mock(DataSource.class);
+            Connection connection = mock(Connection.class);
+            Savepoint savepoint = mock(Savepoint.class);
+            when(jdbc.getJdbcTemplate()).thenReturn(new JdbcTemplate(dataSource));
+            try {
+                when(dataSource.getConnection()).thenReturn(connection);
+                when(connection.setSavepoint()).thenReturn(savepoint);
+            } catch (SQLException failure) {
+                throw new AssertionError(failure);
+            }
+        }
         InventoryV2RebuildService physical = new InventoryV2RebuildService(jdbc);
         WacMigrationService wac = new WacMigrationService(jdbc);
         ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", physical);

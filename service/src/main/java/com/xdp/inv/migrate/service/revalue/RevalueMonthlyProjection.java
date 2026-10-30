@@ -63,6 +63,11 @@ final class RevalueMonthlyProjection {
             LocalDate month = date(headers.get(event.header())).withDayOfMonth(1);
             BigDecimal amount = event.layerAmount();
             ObjectNode header = headers.get(event.header());
+            if (adjust(header) && event.quantity().signum() == 0) {
+                // DIRECT/INVOICE có movement chỉ điều chỉnh tiền. Giữ quantity=0 và chuyển đúng giá trị Site,
+                // không làm mất amount bằng công thức 0 * giá lô hoặc chia valuation.quantity=0.
+                amount = event.siteAfter().amount().subtract(event.siteBefore().amount()).abs();
+            }
             if (!transfer(header) && !adjust(header) && !isReturn(header)) {
                 Valuation valuation = valuations.get(event.transaction());
                 amount = valuation.inventory().multiply(event.quantity()).divide(valuation.quantity(), MC);

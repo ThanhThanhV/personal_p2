@@ -72,13 +72,21 @@ final class RevalueHistoryProjection {
             }
             BigDecimal q = matched.stream().map(Event::quantity).reduce(ZERO, BigDecimal::add);
             requireEqual(history, "quantity", q, "lot_history");
-            requireEqual(history, "available", matched.getLast().lotAfterQty(), "lot_history");
+            if (recoveryTimeline) {
+                rows.patch("lot_history", history, "available", JSON.valueToTree(matched.getLast().lotAfterQty()));
+            } else {
+                requireEqual(history, "available", matched.getLast().lotAfterQty(), "lot_history");
+            }
             BigDecimal amount = matched.stream().map(Event::layerAmount).reduce(ZERO, BigDecimal::add);
-            rows.money("lot_history", history, "unit_cost", amount.divide(q, MC));
+            rows.money("lot_history", history, "unit_cost", q.signum() == 0
+                    ? matched.getLast().layerCost() : amount.divide(q, MC));
             rows.money("lot_history", history, "total_amount", amount);
             ObjectNode old = object(history.get("old_data"));
             old.put("unitCost", money(matched.getFirst().lotBeforeCost()));
             old.put("totalAmount", money(matched.getFirst().lotBeforeAmount()));
+            if (recoveryTimeline) {
+                old.put("available", matched.getFirst().lotBeforeQty()).put("inventoryRebuildOrder", order.get(matched.getFirst()));
+            }
             rows.json("lot_history", history, "old_data", old);
         }
         if (foundLots.size() != byLot.size()) {
@@ -129,10 +137,10 @@ final class RevalueHistoryProjection {
         if (foundSites.size() != expected) {
             throw error("SITE_HISTORY_MISSING", "item_site_history", null, "Thiếu history WAC cho movement đã posted; cần phục hồi trước.");
         }
-        warehouseHistories();
+        warehouseHistories(order);
     }
 
-    private void warehouseHistories() {
+    private void warehouseHistories(Map<Event, Integer> order) {
         Map<String, List<Event>> byBucket = events.stream().collect(Collectors.groupingBy(event -> event.header() + ":"
                 + warehouseKey(rows.get("lot_master", event.lot())) + ":" + event.command()));
         Map<String, List<Event>> byTransaction = events.stream().collect(Collectors.groupingBy(event -> event.header() + ":"
@@ -169,7 +177,23 @@ final class RevalueHistoryProjection {
             }
             requireEqual(history, "quantity", matched.stream().map(Event::quantity).reduce(ZERO, BigDecimal::add),
                     "item_warehouse_history");
-            requireEqual(history, "on_hand", after.get(matched.getLast()), "item_warehouse_history");
+            if (recoveryTimeline) {
+                // Replay SQL legacy xếp GI theo header ID có thể trước TRANSFER cùng ngày.
+                // Workspace dựng sạch phải dùng cùng ordinal của calculator ở cả ba history; không sửa lượng nguồn.
+                BigDecimal onHand = after.get(matched.getLast());
+                rows.patch("item_warehouse_history", history, "on_hand", JSON.valueToTree(onHand));
+                rows.patch("item_warehouse_history", history, "available",
+                        JSON.valueToTree(onHand.subtract(value(history, "allocated"))));
+                ObjectNode old = object(history.get("old_data"));
+                Event first = matched.getFirst();
+                BigDecimal before = after.get(first).subtract("INCREASE".equals(first.command())
+                        ? first.quantity() : first.quantity().negate());
+                old.put("onHand", before).put("available", before.subtract(value(history, "allocated")))
+                        .put("inventoryRebuildOrder", order.get(first));
+                rows.json("item_warehouse_history", history, "old_data", old);
+            } else {
+                requireEqual(history, "on_hand", after.get(matched.getLast()), "item_warehouse_history");
+            }
             requireEqual(history, "available", value(history, "on_hand").subtract(value(history, "allocated")),
                     "item_warehouse_history");
         }

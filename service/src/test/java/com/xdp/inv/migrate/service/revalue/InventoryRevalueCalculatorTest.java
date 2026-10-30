@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xdp.inv.migrate.dto.inventory.InventoryRevalueRequest;
 import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -14,6 +16,64 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InventoryRevalueCalculatorTest {
+
+    @Test
+    void recoveryAlignsLotWarehouseAndSiteHistoryWhenTransferAndEarlierIdIssueShareBusinessDate() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_header", 2).put("trans_date", "2026-06-20T00:00:00+07:00");
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculateRecovery(RevalueFixture.request("GR-1", 101, null));
+        assertThat(decimal(rows.get("lot_history", 2002), "available")).isEqualByComparingTo("60");
+        assertThat(decimal(rows.get("lot_history", 2003), "available")).isEqualByComparingTo("80");
+        assertThat(decimal(rows.get("item_warehouse_history", 4002), "on_hand")).isEqualByComparingTo("60");
+        assertThat(decimal(rows.get("item_warehouse_history", 4003), "on_hand")).isEqualByComparingTo("80");
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+    }
+
+    @Test
+    void invoiceValueOnlyRecoveryChangesWacAndCheckpointMoneyWithoutChangingPhysicalQuantity() {
+        RevalueRows rows = RevalueFixture.company();
+        RevalueFixture.header(rows, 7, "ADJ-INVOICE", "ADJ-OUT", "2026-09-10", 500);
+        rows.get("inv_header", 7).put("type", "INVOICE");
+        RevalueFixture.line(rows, 107, 7, 0, 140000, 500, 10);
+        rows.get("inv_transaction", 107).put("pricing_method", "AVERAGE_PERIOD");
+        RevalueFixture.allocation(rows, 1008, 107, 7, 501, 10, 0, 140000, "", "");
+        RevalueFixture.history(rows, 2008, 7, 107, 501, 0, 50, 90, 125, "DECREASE");
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+        assertThat(decimal(rows.get("item_site", 200), "available")).isEqualByComparingTo("90");
+        assertThat(decimal(rows.get("item_site", 200), "average_cost")).isEqualByComparingTo("119.444444");
+        assertThat(decimal(rows.get("lot_master", 501), "available")).isEqualByComparingTo("50");
+        assertThat(decimal(rows.get("lot_master", 501), "unit_cost")).isEqualByComparingTo("100");
+        assertThat(decimal(rows.get("inv_transaction", 107), "total_amount")).isEqualByComparingTo("500");
+        assertThat(rows.all("warehouse_monthly_summary").stream()
+                .filter(row -> "2026-09-01".equals(RevalueRows.text(row, "month_date")))
+                .map(row -> decimal(row, "export_amount"))).contains(new BigDecimal("500.000000"));
+    }
+
+    @Test
+    void recoveryPreservesPeriodPricesAndAccountingInsteadOfConvertingThemToMovingAverage() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.all("inv_transaction").forEach(line -> line.put("pricing_method", "AVERAGE_PERIOD"));
+        rows.get("inv_transaction", 102).put("unit_cost", 0).put("total_amount", 0);
+        rows.get("inv_accounting", 1020).put("amount", 0);
+        rows.get("inv_accounting", 1021).put("amount", 0);
+        rows.get("lot_transaction", 1002).put("unit_cost", 0).put("unit_cost_at_time", 77);
+        new InventoryRevalueCalculator(rows, Set.of(20L))
+                .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+        assertThat(decimal(rows.get("inv_transaction", 102), "total_amount")).isEqualByComparingTo("0");
+        assertThat(decimal(rows.get("inv_accounting", 1020), "amount")).isEqualByComparingTo("0");
+        assertThat(decimal(rows.get("lot_transaction", 1002), "unit_cost")).isEqualByComparingTo("0");
+        assertThat(decimal(rows.get("lot_transaction", 1002), "unit_cost_at_time")).isEqualByComparingTo("77");
+        assertThat(decimal(rows.get("lot_master", 501), "unit_cost")).isEqualByComparingTo("100");
+        assertThat(rows.changes()).noneMatch(change -> "lot_transaction".equals(change.table())
+                || "inv_accounting".equals(change.table()));
+        assertThat(rows.changes().stream().filter(change -> "inv_transaction".equals(change.table()))
+                .map(change -> change.fields().toString())).noneMatch(fields -> fields.contains("unit_cost")
+                        || fields.contains("total_amount"));
+        assertThat(RevalueRows.object(rows.get("inv_transaction", 102).get("data"))
+                .path("inventoryRecoveryPeriodicPricing").asText()).isEqualTo("PRESERVED_PENDING_PERIOD_RUN");
+    }
 
     @Test
     void directPriceAndAmountMismatchIsRejectedInsteadOfSilentlyChoosingAnOldValue() {
