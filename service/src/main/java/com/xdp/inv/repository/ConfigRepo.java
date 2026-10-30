@@ -14,6 +14,8 @@ public interface ConfigRepo extends BaseRepo<Config, Long> {
 
     Optional<Config> findTopByCompanyIdAndStatusAndTypeOrderByCreateDateDesc(Long cid, Integer status, String type);
 
+    List<Config> findByCompanyIdAndTypeInOrderByCreateDateDesc(Long companyId, List<String> type);
+
     List<Config> findAllByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
             Long cid,
             String type,
