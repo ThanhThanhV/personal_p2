@@ -82,7 +82,9 @@ public class ProductionCostService {
         if (headers.size() != headerIds.size()) {
             throw new BusinessException(ProductionCostValidation.CONCURRENT_CHANGE);
         }
-        headers.forEach(this::validateHeader);
+        ProductionCostProblems problems = new ProductionCostProblems();
+        headers.forEach(header -> problems.check(() -> validateHeader(header)));
+        problems.throwIfAny();
         List<Line> lines = repository.lockLines(auditContext, headerIds);
         if (lines.size() > ProductionCostRepository.MAX_LOADED_LINES) {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
@@ -91,8 +93,6 @@ public class ProductionCostService {
         Map<Long, Header> headerById = headers.stream().collect(Collectors.toMap(Header::id, header -> header));
         Map<Integer, Set<Long>> idsByRequest = matches.stream().collect(Collectors.groupingBy(
                 HeaderMatch::requestIndex, Collectors.mapping(HeaderMatch::headerId, Collectors.toSet())));
-        Map<SourceRef, List<Line>> linesByRef = lines.stream().collect(Collectors.groupingBy(
-                line -> new SourceRef(line.refId(), line.refType())));
         Map<Long, List<Line>> linesByRefId = lines.stream().filter(line -> line.refId() != null)
                 .collect(Collectors.groupingBy(Line::refId));
         Map<Long, Change> changes = new LinkedHashMap<>();
@@ -108,63 +108,83 @@ public class ProductionCostService {
             Set<Long> requestHeaderIds = idsByRequest.get(index);
             for (int costIndex = 0; costIndex < request.getTransactions().size(); costIndex++) {
                 ProductionTransactionCostRequest cost = request.getTransactions().get(costIndex);
-                boolean inferRefType = cost.getRefType() == null || cost.getRefType().isBlank();
-                // Thiếu loại nguồn thì tra chỉ mục refId đã đọc; luôn thu hẹp phiếu/LSX trước khi suy ra loại.
-                // Loại được truyền rõ vẫn phải khớp chính xác, không fallback để tránh sửa nhầm nguồn.
-                List<Line> sourceLines = inferRefType ? linesByRefId.getOrDefault(cost.getRefId(), List.of())
-                        : linesByRef.getOrDefault(new SourceRef(cost.getRefId(), cost.getRefType().trim()), List.of());
-                List<Line> selected = sourceLines.stream()
+                String requestedType = cost.getRefType() == null || cost.getRefType().isBlank()
+                        ? null : cost.getRefType().trim();
+                // Thu hẹp đúng phiếu/refId/LSX trước. Dòng legacy thiếu ref_type vẫn có thể thuộc nguồn gửi vào;
+                // không sửa metadata để ép khớp, không tìm chéo phiếu hoặc dựa vào trạng thái đã có giá.
+                List<Line> candidates = linesByRefId.getOrDefault(cost.getRefId(), List.of()).stream()
                         .filter(line -> requestHeaderIds.contains(line.headerId()))
                         .filter(line -> matchesOrder(request, cost, headerById.get(line.headerId()), line)).toList();
-                if (selected.isEmpty()) {
-                    // Nếu tham chiếu có tồn tại nhưng sai loại/LSX, cho người dùng thấy hàng thực tế để đối chiếu.
-                    // Chỉ dùng dòng đã đọc thuộc các phiếu đang chọn; không truy tìm chéo công ty hoặc query thêm.
-                    String candidates = linesByRefId.getOrDefault(cost.getRefId(), List.of()).stream()
-                            .filter(line -> requestHeaderIds.contains(line.headerId())).limit(3)
-                            .map(line -> ProductionCostErrors.line(headerById.get(line.headerId()), line))
-                            .collect(Collectors.joining("; "));
-                    throw new BusinessException(ProductionCostValidation.LINE_NOT_FOUND,
-                            ProductionCostErrors.selector(index, request), ProductionCostErrors.entry(costIndex, cost),
-                            candidates.isEmpty() ? ProductionCostErrors.message("no_source_candidate")
-                                    : ProductionCostErrors.message("source_candidates", candidates));
-                }
-                // Không chọn loại mặc định hay ưu tiên dòng chưa có giá khi refId bị dùng ở nhiều loại nguồn.
-                // Dòng tách lô cùng loại được chọn hết; snapshot raw giữ loại thực tế và payload gốc không bị sửa.
-                if (inferRefType && selected.stream().map(Line::refType).distinct().count() > 1) {
-                    String candidates = selected.stream().collect(Collectors.toMap(
-                                    line -> new SourceRef(line.refId(), line.refType()), line -> line,
+                Set<String> knownTypes = candidates.stream()
+                        .map(line -> effectiveRefType(headerById.get(line.headerId()), line))
+                        .filter(type -> type != null && !type.isBlank()).collect(Collectors.toSet());
+                boolean hasLegacyType = candidates.stream()
+                        .anyMatch(line -> effectiveRefType(headerById.get(line.headerId()), line) == null);
+                // NULL/rỗng chỉ được đi cùng một loại nguồn rõ ràng. Khi có loại khác cạnh dòng legacy,
+                // không biết dòng legacy thuộc loại nào nên dừng cả lô, kể cả đã có dòng khớp exact.
+                boolean ambiguous = requestedType == null ? knownTypes.size() > 1
+                        : hasLegacyType && knownTypes.stream().anyMatch(type -> !requestedType.equals(type));
+                if (ambiguous) {
+                    String sourceCandidates = candidates.stream().collect(Collectors.toMap(
+                                    line -> new SourceRef(line.refId(),
+                                            effectiveRefType(headerById.get(line.headerId()), line)), line -> line,
                                     (first, other) -> first, LinkedHashMap::new))
                             .values().stream().limit(3)
                             .map(line -> ProductionCostErrors.line(headerById.get(line.headerId()), line))
                             .collect(Collectors.joining("; "));
-                    throw new BusinessException(ProductionCostValidation.REFERENCE_AMBIGUOUS,
-                            ProductionCostErrors.selector(index, request), ProductionCostErrors.entry(costIndex, cost),
-                            ProductionCostErrors.message("source_candidates", candidates));
+                    problems.add(new BusinessException(ProductionCostValidation.REFERENCE_AMBIGUOUS,
+                            sourceCandidates));
+                    continue;
+                }
+                List<Line> selected = candidates.stream()
+                        .filter(line -> matchesRefType(requestedType,
+                                effectiveRefType(headerById.get(line.headerId()), line))).toList();
+                if (selected.isEmpty()) {
+                    // Nếu tham chiếu có tồn tại nhưng sai loại/LSX, cho người dùng thấy hàng thực tế để đối chiếu.
+                    // Chỉ dùng dòng đã đọc thuộc các phiếu đang chọn; không truy tìm chéo công ty hoặc query thêm.
+                    String sourceCandidates = linesByRefId.getOrDefault(cost.getRefId(), List.of()).stream()
+                            .filter(line -> requestHeaderIds.contains(line.headerId())).limit(3)
+                            .map(line -> ProductionCostErrors.line(headerById.get(line.headerId()), line))
+                            .collect(Collectors.joining("; "));
+                    String receiptCodes = requestHeaderIds.stream().sorted().limit(3)
+                            .map(id -> headerById.get(id).code()).collect(Collectors.joining(", "));
+                    problems.add(new BusinessException(ProductionCostValidation.LINE_NOT_FOUND,
+                            sourceCandidates.isEmpty()
+                                    ? ProductionCostErrors.requestedLine(receiptCodes, request, costIndex, cost)
+                                    : sourceCandidates));
+                    continue;
                 }
                 for (Line line : selected) {
                     Header header = headerById.get(line.headerId());
                     String lineContext = ProductionCostErrors.line(header, line);
-                    if (!selectedIds.add(line.id())) {
-                        throw new BusinessException(ProductionCostValidation.DUPLICATE_LINE,
-                                lineContext, ProductionCostErrors.selector(index, request), costIndex + 1);
-                    }
-                    BigDecimal amount = amount(line, cost, lineContext);
-                    targetAmounts.put(line.id(), amount);
-                    if (line.unitCost() != null || line.snapshotExists()) {
-                        if (!isSameAppliedCost(line, cost, amount)) {
-                            throw new BusinessException(ProductionCostValidation.ALREADY_PRICED,
-                                    lineContext, ProductionCostErrors.value(line.unitCost()),
-                                    ProductionCostErrors.value(cost.getUnitCost()), pricedReason(line));
+                    try {
+                        if (!selectedIds.add(line.id())) {
+                            throw new BusinessException(ProductionCostValidation.DUPLICATE_LINE,
+                                    lineContext, ProductionCostErrors.selector(index, request), costIndex + 1);
                         }
-                        unchangedCounts.merge(line.headerId(), 1, Integer::sum);
-                        continue;
+                        BigDecimal amount = amount(line, cost, lineContext);
+                        if (line.unitCost() != null || line.snapshotExists()) {
+                            if (!isSameAppliedCost(line, cost, amount)) {
+                                throw new BusinessException(ProductionCostValidation.ALREADY_PRICED,
+                                        lineContext, ProductionCostErrors.value(line.unitCost()),
+                                        ProductionCostErrors.value(cost.getUnitCost()), pricedReason(line));
+                            }
+                            targetAmounts.put(line.id(), amount);
+                            unchangedCounts.merge(line.headerId(), 1, Integer::sum);
+                            continue;
+                        }
+                        targetAmounts.put(line.id(), amount);
+                        changes.put(line.id(), new Change(line.id(), line.version() == null ? 0L : line.version(),
+                                SnowflakeId.getInstance().nextId(), cost.getUnitCost(), amount, cost));
+                        updatedCounts.merge(line.headerId(), 1, Integer::sum);
+                    } catch (BusinessException failure) {
+                        problems.add(failure);
                     }
-                    changes.put(line.id(), new Change(line.id(), line.version() == null ? 0L : line.version(),
-                            SnowflakeId.getInstance().nextId(), cost.getUnitCost(), amount, cost));
-                    updatedCounts.merge(line.headerId(), 1, Integer::sum);
                 }
             }
         }
+        // Gom các lỗi độc lập của nhiều phiếu/dòng trong cùng pha; chặn toàn lô trước mọi snapshot/UPDATE.
+        problems.throwIfAny();
 
         Map<Long, BigDecimal> totals = totalAmounts(lines, changes, headerById);
         List<Patch> patches = headers.stream().filter(header -> updatedCounts.containsKey(header.id()))
@@ -226,26 +246,32 @@ public class ProductionCostService {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
         int count = 0;
+        ProductionCostProblems problems = new ProductionCostProblems();
         for (int index = 0; index < requests.size(); index++) {
             ProductionCostUpdateRequest request = requests.get(index);
             if (request == null) {
-                throw ProductionCostErrors.invalid(ProductionCostErrors.selector(index, null),
-                        ProductionCostErrors.message("request_required"));
+                problems.add(ProductionCostErrors.invalid(ProductionCostErrors.selector(index, null),
+                        ProductionCostErrors.message("request_required")));
+                continue;
             }
             if (!request.isSelectorPresent()) {
-                throw ProductionCostErrors.invalid(ProductionCostErrors.selector(index, request),
-                        ProductionCostErrors.message("selector_required"));
+                problems.add(ProductionCostErrors.invalid(ProductionCostErrors.selector(index, request),
+                        ProductionCostErrors.message("selector_required")));
+                continue;
             }
             Set<ConstraintViolation<ProductionCostUpdateRequest>> violations = validator.validate(request);
             if (!violations.isEmpty()) {
-                // Chọn lỗi đầu theo đường dẫn ổn định; không trả nguyên violation/payload hoặc lỗi kỹ thuật JVM.
-                ConstraintViolation<ProductionCostUpdateRequest> first = violations.stream()
-                        .min(Comparator.comparing(violation -> violation.getPropertyPath().toString()))
-                        .orElseThrow();
-                throw invalidField(index, request, first);
+                // Gom lỗi theo đường dẫn ổn định; không trả nguyên violation/payload hoặc lỗi kỹ thuật JVM.
+                for (ConstraintViolation<ProductionCostUpdateRequest> violation : violations.stream()
+                        .sorted(Comparator.comparing(item -> item.getPropertyPath().toString())).toList()) {
+                    problems.add(invalidField(index, request, violation));
+                }
             }
-            count += request.getTransactions().size();
+            if (request.getTransactions() != null) {
+                count += request.getTransactions().size();
+            }
         }
+        problems.throwIfAny();
         if (count > ProductionCostUpdateRequest.MAX_TRANSACTIONS) {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
@@ -256,12 +282,14 @@ public class ProductionCostService {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
         Set<Integer> found = matches.stream().map(HeaderMatch::requestIndex).collect(Collectors.toSet());
+        ProductionCostProblems problems = new ProductionCostProblems();
         for (int index = 0; index < requests.size(); index++) {
             if (!found.contains(index)) {
-                throw new BusinessException(ProductionCostValidation.HEADER_NOT_FOUND,
-                        ProductionCostErrors.selector(index, requests.get(index)));
+                problems.add(new BusinessException(ProductionCostValidation.HEADER_NOT_FOUND,
+                        ProductionCostErrors.selector(index, requests.get(index))));
             }
         }
+        problems.throwIfAny();
     }
 
     private void validateHeader(Header header) {
@@ -288,6 +316,16 @@ public class ProductionCostService {
 
     private boolean matchesText(String expected, String actual) {
         return expected == null || expected.isBlank() || expected.trim().equals(actual);
+    }
+
+    /** Dòng thiếu loại nguồn thì đọc header để đối chiếu; tuyệt đối không gán lại metadata vào row/request. */
+    private String effectiveRefType(Header header, Line line) {
+        String type = line.refType() == null || line.refType().isBlank() ? header.refType() : line.refType();
+        return type == null || type.isBlank() ? null : type.trim();
+    }
+
+    private boolean matchesRefType(String expected, String actual) {
+        return expected == null || actual == null || expected.equals(actual);
     }
 
     private BigDecimal amount(Line line, ProductionTransactionCostRequest cost, String lineContext) {
@@ -358,7 +396,7 @@ public class ProductionCostService {
         }
         String location = ProductionCostErrors.selector(index, request);
         if (entryIndex != null && request.getTransactions() != null) {
-            location += "; " + ProductionCostErrors.entry(entryIndex, request.getTransactions().get(entryIndex));
+            location += ", " + ProductionCostErrors.entry(entryIndex, request.getTransactions().get(entryIndex));
         }
         // Chỉ các field contract đã biết mới có nhãn/quy tắc; giá trị collection không đưa nguyên vào thông báo.
         String rule = switch (field) {

@@ -46,6 +46,8 @@ public class ProductionCostController {
                     + "10000 dòng phiếu được đọc. Chọn bằng invHeaderCode hoặc productionOrderId/productionOrderCode; "
                     + "các selector cùng truyền kết hợp AND. Đối chiếu refId và prdOrdId/prdOrdCode nếu có. "
                     + "refType tùy chọn: bỏ trống thì tự tìm loại nguồn trong các dòng khớp phiếu/LSX; "
+                    + "dòng legacy thiếu ref_type vẫn được tìm theo phiếu/refId/LSX khi không nhập nhằng. "
+                    + "ref_type dòng thiếu thì đối chiếu từ header; prdOrdId/prdOrdCode có thể null. "
                     + "nhiều loại phù hợp thì báo PROD_COST_012, cần truyền rõ refType hoặc thu hẹp LSX. "
                     + "Chỉ GR / GR-PROD / status=1, chưa hủy và không có yêu cầu hủy còn hiệu lực; "
                     + "chỉ sửa unitCost IS NULL. "
@@ -56,8 +58,9 @@ public class ProductionCostController {
                     + "Gửi lại cùng giá bổ sung kế toán thiếu từ bản cũ; cả hai đã đúng thì no-op. "
                     + "Chỉ cập nhật inv_transaction, inv_header và inv_accounting; "
                     + "không tính WAC, không sửa lô/history/ledger hoặc GL. "
-                    + "Lỗi nghiệp vụ nêu mã phiếu, mã/tên hàng nếu tìm thấy, tham chiếu, "
-                    + "giá/số lượng liên quan và cách xử lý; toàn bộ lô chưa được cập nhật khi có lỗi.")
+                    + "Lỗi nghiệp vụ nêu phiếu, LSX, mã/tên hàng nếu tìm thấy và vấn đề cần xử lý trên một dòng, "
+                    + "ngăn cách dấu phẩy. Nhiều lỗi trong cùng pha kiểm tra trả PROD_COST_014 và danh sách "
+                    + "gạch đầu dòng, mỗi lỗi một dòng; chưa ghi nhận thay đổi nào trong lô.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Envelope chuẩn Inventory; data là mảng "
                     + "ProductionCostUpdateResult "
