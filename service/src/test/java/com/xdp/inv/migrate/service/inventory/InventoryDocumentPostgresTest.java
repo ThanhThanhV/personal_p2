@@ -286,6 +286,66 @@ class InventoryDocumentPostgresTest {
     }
 
     @Test
+    void generatedAutoCodeSkipsManualCatalogCodeBeforeTheManualMasterExists() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            receipt(sql, 1, 500, 10, 20);
+            receipt(sql, 2, 501, 5, 30);
+            sql.execute("UPDATE fixture.inv_transaction SET lot_id=NULL WHERE id=101");
+            sql.execute("UPDATE fixture.inv_transaction SET selected_lot_catalog_id=800 WHERE id=102");
+            sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code) VALUES(800,137,'lotitem00000001')");
+            sql.execute("INSERT INTO fixture.lot_binding(id,company_id,lot_catalog_id,item_id,site_id,warehouse_id)"
+                    + " VALUES(801,137,800,20,30,40)");
+
+            rebuild(service);
+
+            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
+                    + " WHERE company_id=137 AND type='AUTO'", Map.of(), String.class))
+                    .isEqualTo("LOTITEM00000002");
+            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
+                    + " WHERE company_id=137 AND type='MANUAL'", Map.of(), String.class))
+                    .isEqualTo("lotitem00000001");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master",
+                    Map.of(), Integer.class)).isZero();
+        });
+    }
+
+    @Test
+    void autoCodeSequenceChecksOtherItemsAndInactiveCodesButKeepsCompanyScope() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            receipt(sql, 1, 500, 10, 20);
+            sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,code,status) VALUES"
+                    + "(700,137,99,'lotitem00000007',0),(701,138,20,'LOTITEM99999999',1)");
+
+            rebuild(service);
+
+            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("LOTITEM00000008");
+            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=700",
+                    Map.of(), String.class)).isEqualTo("lotitem00000007");
+        });
+    }
+
+    @Test
+    void generatedAutoCodesStayUniqueAcrossHeaderPages() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,trans_date)"
+                    + " SELECT n,137,'GR-'||n,'GR','GR','2026-10-01'::timestamptz"
+                    + " FROM generate_series(1,201) n");
+            sql.execute("INSERT INTO fixture.inv_transaction(id,company_id,inv_header_id,item_id,site_id,warehouse_id,"
+                    + "unit,quantity,unit_cost,total_amount)"
+                    + " SELECT n+1000,137,n,20,30,40,'EA',1,20,20 FROM generate_series(1,201) n");
+
+            rebuild(service);
+
+            assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT UPPER(code)) FROM scm_inv_service.migrate_lot_master"
+                    + " WHERE company_id=137", Map.of(), Integer.class)).isEqualTo(201);
+            assertThat(jdbc.queryForObject("SELECT MAX(code) FROM scm_inv_service.migrate_lot_master"
+                    + " WHERE company_id=137", Map.of(), String.class)).isEqualTo("LOTITEM00000201");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.inv_transaction"
+                    + " WHERE company_id=137 AND lot_id IS NOT NULL", Map.of(), Integer.class)).isZero();
+        });
+    }
+
+    @Test
     void missingReceiptLotIdGeneratesMasterAndHistoryWithoutChangingSource() throws Exception {
         runFixture((sql, jdbc, service) -> {
             receipt(sql, 1, 500, 10, 20);
