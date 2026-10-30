@@ -88,7 +88,9 @@ public class InventoryRevalueService {
         request.setDocuments(List.of(document));
         ObjectNode semantic = JSON.createObjectNode().put("operation", "refresh-protected-summary");
         String originalDigest = fingerprint(snapshot, semantic);
-        new InventoryRevalueCalculator(snapshot, protectedItems).calculate(request);
+        // Job báo cáo giữ snapshot giá AVERAGE_PERIOD như lúc WAC/merge; không chốt lại giá kỳ.
+        // Calculator vẫn đối soát lịch sử/tiền, phía dưới chỉ cho phép ghi warehouse_monthly_summary.
+        new InventoryRevalueCalculator(snapshot, protectedItems).calculateRecoveredDocuments(request);
         List<RevalueRows.Change> changes = snapshot.changes();
         for (RevalueRows.Change change : changes) {
             boolean moneyChange = !"warehouse_monthly_summary".equals(change.table())

@@ -201,6 +201,42 @@ class InventoryRevaluePostgresTest {
     }
 
     @ParameterizedTest
+    @ValueSource(longs = {101, 102, 105, 106})
+    void summaryRefreshRecreatesCheckpointsWithPeriodSnapshotsWithoutChangingPostedMoney(long transactionId) {
+        jdbc.update("UPDATE " + schema + ".inv_transaction SET pricing_method='AVERAGE_PERIOD' WHERE id=?", transactionId);
+        // Mô phỏng nguồn đã qua WAC/merge phục hồi như beta: giá kỳ và ledger phải đồng nhất trước job báo cáo.
+        transactions.executeWithoutResult(status -> {
+            RevalueRows recovered = repository.snapshot(context.getCompanyId(), Set.of(20L));
+            new InventoryRevalueCalculator(recovered, Set.of(20L))
+                    .calculateRecoveredDocuments(RevalueFixture.request("GR-1", 101, null));
+            repository.write(context, recovered.changes());
+        });
+        String expectedSummary = summaryValues();
+        jdbc.execute("DELETE FROM " + schema + ".warehouse_monthly_summary");
+        String sourceBefore = checksum(false);
+        long auditRunsBefore = count("inventory_revaluation_run");
+        long auditChangesBefore = count("inventory_revaluation_change");
+
+        Set<Long> protectedItems = transactions.execute(status -> service.refreshProtectedSummaries(context));
+
+        assertThat(protectedItems).containsExactly(20L);
+        assertThat(summaryValues()).isEqualTo(expectedSummary);
+        assertThat(checksum(false)).isEqualTo(sourceBefore);
+        assertThat(count("inventory_revaluation_run")).isEqualTo(auditRunsBefore);
+        assertThat(count("inventory_revaluation_change")).isEqualTo(auditChangesBefore);
+        String afterRefresh = checksum();
+        transactions.execute(status -> service.refreshProtectedSummaries(context));
+        assertThat(checksum()).isEqualTo(afterRefresh);
+    }
+
+    private String summaryValues() {
+        return jdbc.queryForObject("SELECT COALESCE(jsonb_agg(jsonb_build_array(month_date,site_id,warehouse_id,"
+                + "location_id,item_id,opening_qty,import_qty,export_qty,closing_qty,opening_amount,import_amount,"
+                + "export_amount,closing_amount,average_cost) ORDER BY month_date,site_id,warehouse_id,location_id,item_id)"
+                + "::text,'[]') FROM " + schema + ".warehouse_monthly_summary", String.class);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"GR-PO", "GR-PROD"})
     void zeroExternalReceiptThenLaterCorrectionUpdatesTheSameWholeChainAndAudit(String type) {
         jdbc.update("UPDATE " + schema + ".inv_header SET trans_type=? WHERE id=1", type);
@@ -382,8 +418,15 @@ class InventoryRevaluePostgresTest {
     }
 
     private String checksum() {
+        return checksum(true);
+    }
+
+    private String checksum(boolean includeSummary) {
         StringBuilder result = new StringBuilder();
         for (String table : TABLES) {
+            if (!includeSummary && "warehouse_monthly_summary".equals(table)) {
+                continue;
+            }
             result.append(jdbc.queryForObject("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id)::text,'[]') FROM "
                     + schema + "." + table + " t", String.class));
         }
