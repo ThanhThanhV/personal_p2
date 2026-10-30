@@ -1,0 +1,138 @@
+package com.xdp.inv.migrate.service.revalue;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.xdp.inv.migrate.dto.inventory.InventoryRevalueRequest;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.Set;
+
+import static com.xdp.inv.migrate.service.revalue.RevalueRows.decimal;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class InventoryRevalueCalculatorTest {
+
+    @Test
+    void rootBackdateRepricesIssuesAdjustmentTransferAllLaterPeriodsAndAccounting() {
+        RevalueRows rows = RevalueFixture.company();
+        ObjectNode originalWarehouse = rows.get("item_warehouse", 301).deepCopy();
+        InventoryRevalueCalculator.Calculation result = calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+
+        assertThat(decimal(rows.get("inv_transaction", 101), "total_amount")).isEqualByComparingTo("12000");
+        assertThat(decimal(rows.get("inv_transaction", 102), "total_amount")).isEqualByComparingTo("2400");
+        assertThat(decimal(rows.get("inv_transaction", 103), "total_amount")).isEqualByComparingTo("2400");
+        assertThat(decimal(rows.get("inv_transaction", 104), "total_amount")).isEqualByComparingTo("600");
+        assertThat(decimal(rows.get("inv_transaction", 105), "total_amount")).isEqualByComparingTo("5000");
+        assertThat(decimal(rows.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("1400");
+        assertThat(decimal(rows.get("item_site", 200), "average_cost")).isEqualByComparingTo("140");
+        assertThat(decimal(rows.get("item_site", 200), "standard_cost")).isEqualByComparingTo("19");
+        assertThat(decimal(rows.get("lot_transaction", 1004), "unit_cost_at_time")).isEqualByComparingTo("120");
+        assertThat(decimal(rows.get("inv_accounting", 1060), "amount")).isEqualByComparingTo("1400");
+        assertThat(decimal(rows.get("inv_header", 6), "total_amount")).isEqualByComparingTo("1400");
+        assertThat(rows.get("item_warehouse", 301)).isEqualTo(originalWarehouse);
+        assertThat(RevalueRows.object(rows.get("lot_history", 2002).get("old_data")).path("audit").asText()).isEqualTo("keep");
+        assertThat(result.movements()).isEqualTo(7);
+        assertThat(result.pricingScope()).isEqualTo("COMPANY");
+    }
+
+    @Test
+    void repeatedCorrectionOnMiddleReceiptUsesCurrentInputsAndDoesNotReapplyOldDelta() {
+        RevalueRows rows = RevalueFixture.company();
+        calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+        calculate(rows, RevalueFixture.request("GR-2", 105, "220"));
+
+        assertThat(decimal(rows.get("inv_transaction", 101), "unit_cost")).isEqualByComparingTo("120");
+        assertThat(decimal(rows.get("item_site", 200), "average_cost")).isEqualByComparingTo("145");
+        assertThat(decimal(rows.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("1450");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GI-1", "ADJ-1", "TR-1", "GI-2"})
+    void anyDerivedRootMayReplayDespiteExistingDownstream(String code) {
+        RevalueRows rows = RevalueFixture.company();
+        long transaction = switch (code) { case "GI-1" -> 102; case "ADJ-1" -> 104; case "TR-1" -> 103; default -> 106; };
+        calculate(rows, RevalueFixture.request(code, transaction, null));
+        assertThat(decimal(rows.get("item_site", 200), "average_cost")).isEqualByComparingTo("125");
+    }
+
+    @Test
+    void missingLayerOrHistoryFailsWithDetailedSourceAndNeverChangesQuantity() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_history", 2002).put("status", 0);
+        assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
+                .isInstanceOf(InventoryWorkspaceValidationException.class).hasMessageContaining("Thiếu history");
+        assertThat(decimal(rows.get("lot_master", 501), "available")).isEqualByComparingTo("50");
+    }
+
+    @Test
+    void refusesArbitraryManualPriceOnWacIssue() {
+        assertThatThrownBy(() -> calculate(RevalueFixture.company(), RevalueFixture.request("GI-1", 102, "99")))
+                .isInstanceOf(InventoryWorkspaceValidationException.class).hasMessageContaining("GI-1").hasMessageContaining("WAC");
+    }
+
+    @Test
+    void staleRootVersionIsRejectedBeforeReplay() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_header", 1).put("version", 4);
+        assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
+                .hasMessageContaining("Version");
+        assertThat(rows.changes()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "1.1234567"})
+    void invalidSourcePriceIsRejected(String price) {
+        assertThatThrownBy(() -> calculate(RevalueFixture.company(), RevalueFixture.request("GR-1", 101, price)))
+                .hasMessageContaining("newUnitCost");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GR-PO", "GR-PROD"})
+    void externalReceiptPriceCanBeCorrectedLocallyAndReplaysTheFullChain(String type) {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_header", 1).put("trans_type", type);
+        calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+        assertThat(decimal(rows.get("inv_transaction", 101), "total_amount")).isEqualByComparingTo("12000");
+        assertThat(decimal(rows.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("1400");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GR", "GR-PO", "GR-PROD"})
+    void receiptPriceZeroIsARealInputAndFutureCorrectionRevaluesDownstream(String type) {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_header", 1).put("trans_type", type);
+        calculate(rows, RevalueFixture.request("GR-1", 101, "0"));
+        assertThat(decimal(rows.get("inv_transaction", 102), "total_amount")).isZero();
+        assertThat(decimal(rows.get("lot_transaction", 1001), "unit_cost")).isZero();
+        assertThat(decimal(rows.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("500");
+
+        // Nguồn sau đó có giá thật; replay lại từ đầu không giữ giá 0 cũ ở lot_transaction/history.
+        calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+        assertThat(decimal(rows.get("inv_transaction", 102), "total_amount")).isEqualByComparingTo("2400");
+        assertThat(decimal(rows.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("1400");
+    }
+
+    @Test
+    void sourceUnitCostZeroDoesNotOverrideNewReceiptAmount() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_transaction", 1001).put("unit_cost", 0);
+        calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+        assertThat(decimal(rows.get("lot_transaction", 1001), "unit_cost")).isEqualByComparingTo("120");
+    }
+
+    @Test
+    void accountingManyLegsCannotMultiplyTransactionAmount() {
+        RevalueRows rows = RevalueFixture.company();
+        RevalueFixture.add(rows, "inv_accounting", RevalueFixture.row("id", 9999, "inv_transaction_id", 102,
+                "type", "DEBIT", "accounting", "632", "amount", 50));
+        assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
+                .hasMessageContaining("GI-1").hasMessageContaining("Nợ/Có");
+    }
+
+    private InventoryRevalueCalculator.Calculation calculate(RevalueRows rows, InventoryRevalueRequest request) {
+        return new InventoryRevalueCalculator(rows, Set.of(20L)).calculate(request);
+    }
+}

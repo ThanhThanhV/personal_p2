@@ -2,6 +2,7 @@ package com.xdp.inv.service.summary;
 
 import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
+import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
@@ -30,7 +31,7 @@ class WarehouseMonthlySummaryCancellationRangeTest {
         WarehouseMonthlySummaryService service = new WarehouseMonthlySummaryService(
                 mock(WarehouseMonthlySummaryRepo.class), jdbc, mock(RedissonClient.class),
                 mock(PlatformTransactionManager.class), mock(PartitionMaintenanceService.class),
-                mock(EntityManager.class));
+                mock(EntityManager.class), mock(InventoryRevalueService.class));
 
         assertThat(service.resolveEarliestCancelledDocumentMonth(
                 137L, YearMonth.of(2026, 8), YearMonth.of(2026, 8)))
