@@ -20,6 +20,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class InventoryRevalueSiteTest {
 
+    @Test
+    void multipleTransferPairsUseAllSourceMovementsBeforeTargetsForGroupedHistories() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_transaction", 1003).put("quantity", 8);
+        rows.get("lot_transaction", 1004).put("quantity", 8);
+        allocation(rows, 1008, 103, 3, 501, 10, 12, 100, "source", "PAIR-2");
+        allocation(rows, 1009, 103, 3, 502, 11, 12, 100, "target", "PAIR-2");
+
+        new InventoryRevalueCalculator(rows, Set.of(20L)).calculate(request("GR-1", 101, "120"));
+
+        assertThat(decimal(rows.get("inv_transaction", 103), "total_amount")).isEqualByComparingTo("2400");
+        assertThat(decimal(rows.get("item_site_history", 3003), "available")).isEqualByComparingTo("60");
+        assertThat(decimal(rows.get("item_site_history", 3004), "available")).isEqualByComparingTo("80");
+        assertThat(decimal(rows.get("lot_master", 502), "unit_cost")).isEqualByComparingTo("120");
+    }
+
     static RevalueRows site() {
         RevalueRows rows = new RevalueRows();
         add(rows, "item", row("id", 20, "code", "ITEM", "name", "Hàng kiểm thử", "unit", "EA"));

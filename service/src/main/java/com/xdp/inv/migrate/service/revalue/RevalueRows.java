@@ -31,6 +31,7 @@ final class RevalueRows {
 
     private final Map<String, Map<Long, ObjectNode>> tables = new LinkedHashMap<>();
     private final Map<Key, Change> changes = new LinkedHashMap<>();
+    private final Map<Key, ObjectNode> sourceBeforeViews = new LinkedHashMap<>();
 
     void add(String table, ObjectNode row) {
         tables.computeIfAbsent(table, ignored -> new LinkedHashMap<>()).put(id(row), row);
@@ -83,10 +84,25 @@ final class RevalueRows {
             return;
         }
         Key key = new Key(table, id(row));
-        Change change = changes.computeIfAbsent(key, ignored -> new Change(table, id(row), number(row, "version"),
-                row.deepCopy(), JSON.createObjectNode()));
+        Change change = changes.computeIfAbsent(key, ignored -> {
+            ObjectNode original = sourceBeforeViews.remove(key);
+            return new Change(table, id(row), number(row, "version"),
+                    original == null ? row.deepCopy() : original, JSON.createObjectNode());
+        });
         change.fields().set(field, value.deepCopy());
         row.set(field, value.deepCopy());
+    }
+
+    /** Giá trị nhìn thấy trong calculator; audit/writer vẫn giữ full before-image thật từ DB. */
+    void sourceView(String table, ObjectNode row, String field, JsonNode value) {
+        if (value.equals(row.path(field))) {
+            return;
+        }
+        Key key = new Key(table, id(row));
+        if (!changes.containsKey(key)) {
+            sourceBeforeViews.computeIfAbsent(key, ignored -> row.deepCopy());
+        }
+        row.set(field, value);
     }
 
     List<Change> changes() {

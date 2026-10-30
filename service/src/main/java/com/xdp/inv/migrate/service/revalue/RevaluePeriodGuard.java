@@ -14,7 +14,7 @@ import java.util.Map;
 /** Kiểm kỳ bằng contract batch; không gọi MD theo từng phiếu hoặc từng movement. */
 @Service
 @RequiredArgsConstructor
-class RevaluePeriodGuard {
+public class RevaluePeriodGuard {
 
     private final ExecuteErpMdService masterData;
 

@@ -155,6 +155,8 @@ public final class InventoryWorkspaceValidator {
                          CASE WHEN h.command='INCREASE' THEN COALESCE(h.quantity,0)
                               WHEN h.command='DECREASE' THEN -COALESCE(h.quantity,0) ELSE 0 END movement,
                          LAG(%s) OVER (PARTITION BY h.%s ORDER BY %s,
+                           CASE WHEN h.old_data LIKE '%%"inventoryRebuildOrder":%%'
+                             THEN (h.old_data::jsonb->>'inventoryRebuildOrder')::bigint END NULLS LAST,
                            CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END,h.create_date,h.id) balance_before
                   FROM scm_inv_service.migrate_%s h
                   LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
@@ -177,7 +179,10 @@ public final class InventoryWorkspaceValidator {
                   FROM scm_inv_service.migrate_%s h
                   LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                   WHERE h.company_id=:companyId AND h.status=1 AND (h.inv_header_id IS NULL OR ih.status=1)
-                  ORDER BY h.%s,%s DESC,CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,
+                  ORDER BY h.%s,%s DESC,
+                           CASE WHEN h.old_data LIKE '%%"inventoryRebuildOrder":%%'
+                             THEN (h.old_data::jsonb->>'inventoryRebuildOrder')::bigint END DESC NULLS LAST,
+                           CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,
                            h.create_date DESC,h.id DESC)
                 SELECT COUNT(*) OVER() total_count,m.id master_id,l.*,m.item_id,i.code item_code,
                        m.%s master_balance

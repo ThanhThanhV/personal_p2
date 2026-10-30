@@ -171,6 +171,10 @@ public class WacMigrationController {
             description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
                     + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp. "
                     + "targetTable=v2/migrate luôn chọn migrate_* và ưu tiên hơn useProd=true. "
+                    + "rebuildFromHeader=true dựng đủ sáu bảng từ phiếu đã duyệt, kể cả có/không lot_id và thiếu master; "
+                    + "định giá toàn chuỗi theo giá/thành tiền dòng nhập hiện tại, giá 0 hợp lệ. "
+                    + "Không ghi tiền chứng từ trong bước workspace; merge check=true sẽ kiểm kỳ/schema/audit, "
+                    + "merge check=false mới chốt tổng phiếu, Nợ/Có, giá giao dịch, tồn/history và checkpoint nguyên tử. "
                     + "Dữ liệu vi phạm tồn/lịch sử sẽ rollback và trả chi tiết đối soát.")
     public ResponseEntity<?> recalculateAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

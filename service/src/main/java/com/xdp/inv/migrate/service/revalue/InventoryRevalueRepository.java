@@ -8,16 +8,16 @@ import com.xdp.inv.service.header.InvHeaderWriter.Patch;
 import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Repository;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.ResultSet;
-import java.sql.Savepoint;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -58,6 +58,13 @@ class InventoryRevalueRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
 
+    static InventoryRevalueRepository recovery(NamedParameterJdbcTemplate jdbc, InvHeaderWriter writer) {
+        InventoryRevalueRepository repository = new InventoryRevalueRepository(jdbc,
+                jdbc.getJdbcTemplate().getDataSource(), writer);
+        repository.schema = "scm_inv_service";
+        return repository;
+    }
+
     Map<String, Object> params(long companyId, Collection<Long> itemIds) {
         return Map.of("companyId", companyId, "itemIds", InventoryResyncScope.bindIds(itemIds));
     }
@@ -74,6 +81,14 @@ class InventoryRevalueRepository {
     }
 
     RevalueRows snapshot(long companyId, Collection<Long> itemIds) {
+        return snapshot(companyId, itemIds, false, true);
+    }
+
+    RevalueRows workspaceSnapshot(long companyId, Collection<Long> itemIds, boolean includeSummaries) {
+        return snapshot(companyId, itemIds, true, includeSummaries);
+    }
+
+    private RevalueRows snapshot(long companyId, Collection<Long> itemIds, boolean workspace, boolean includeSummaries) {
         /* Một statement tạo snapshot nhất quán cho cả nguồn, master/history, kế toán và checkpoint.
          * Lấy toàn kỳ của tập hàng, mọi site/kho; các dòng khác hàng cùng header vẫn có để tổng phiếu đúng.
          * LIMIT chung chặn vượt RAM, không âm thầm bỏ trang cuối rồi công bố đã tính hết. */
@@ -98,9 +113,14 @@ class InventoryRevalueRepository {
                 """);
         // Chỉ dựng SQL từ danh sách bảng cố định do server sở hữu; không truy vấn trong vòng dữ liệu nghiệp vụ.
         for (String table : ITEM_TABLES) {
+            if (!includeSummaries && "warehouse_monthly_summary".equals(table)) {
+                continue;
+            }
+            String source = workspace && (table.startsWith("item_site") || table.startsWith("item_warehouse")
+                    || table.startsWith("lot_master") || table.startsWith("lot_history")) ? "migrate_" + table : table;
             String predicate = "item".equals(table) ? "id" : "item_id";
             union.append(" UNION ALL SELECT '").append(table).append("',to_jsonb(t) FROM {{s}}.")
-                    .append(table).append(" t WHERE t.company_id=:companyId AND t.").append(predicate)
+                    .append(source).append(" t WHERE t.company_id=:companyId AND t.").append(predicate)
                     .append("=ANY(CAST(:itemIds AS bigint[]))");
         }
         union.append(" LIMIT ").append(SNAPSHOT_LIMIT + 1);
@@ -132,7 +152,12 @@ class InventoryRevalueRepository {
     }
 
     void lockCompany(long companyId) {
-        jdbc.queryForObject("SELECT pg_advisory_xact_lock(:companyId)", Map.of("companyId", companyId), Object.class);
+        Boolean acquired = jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(:companyId)",
+                Map.of("companyId", companyId), Boolean.class);
+        if (!Boolean.TRUE.equals(acquired)) {
+            throw error("COMPANY_VALUATION_BUSY", "inventory", null,
+                    "Công ty đang có thao tác migrate/định giá khác giữ khóa. Chưa ghi dữ liệu; chờ thao tác đó xong rồi check lại.");
+        }
     }
 
     boolean auditReady() {
@@ -154,13 +179,13 @@ class InventoryRevalueRepository {
         /* Redis bảo vệ writer stock hiện hữu. Fence SQL ngắn tại điểm publish còn chặn INSERT phantom
          * từ writer legacy không cùng namespace khóa. NOWAIT: gặp writer khác thì fail/recheck, không chờ vô hạn.
          * Không giữ table lock trong bước tính toán hoặc gọi MD/PO; chỉ so digest, ghi batch và commit. */
-        jdbc.getJdbcTemplate().execute(sql("""
+        jdbc.update(sql("""
                 LOCK TABLE {{s}}.inv_header,{{s}}.inv_transaction,{{s}}.lot_transaction,
                   {{s}}.inv_accounting,{{s}}.item_site,{{s}}.item_site_history,{{s}}.item_warehouse,
                   {{s}}.item_warehouse_history,{{s}}.lot_master,{{s}}.lot_history,
                   {{s}}.warehouse_monthly_summary,{{s}}.item,{{s}}.item_exchange,{{s}}.config
                 IN SHARE ROW EXCLUSIVE MODE NOWAIT
-                """));
+                """), Map.of());
     }
 
     void trialWrite(RequestContext context, List<RevalueRows.Change> changes,
@@ -286,9 +311,55 @@ class InventoryRevalueRepository {
             throw error("VERSION_CONFLICT", "inventory", null,
                     "Dữ liệu thay đổi trong lúc ghi. Đã rollback toàn bộ; chạy check lại trước khi thử tiếp.");
         }
+        writeHeaders(context, changes);
+    }
+
+    /** Chỉ bốn bảng tiền workspace cố định; không sửa chứng từ nguồn trong bước dựng. */
+    void writeWorkspace(RequestContext context, List<RevalueRows.Change> changes) {
+        Set<String> allowed = Set.of("item_site", "item_site_history", "lot_master", "lot_history");
+        List<RevalueRows.Change> selected = changes.stream().filter(change -> allowed.contains(change.table()))
+                .filter(change -> change.id() > 0).toList();
+        if (!selected.isEmpty()) {
+            StringBuilder sql = new StringBuilder("""
+                    WITH payload AS (SELECT * FROM jsonb_to_recordset(CAST(:changes AS jsonb))
+                      AS p(table_name text,id bigint,version bigint,before_data jsonb,fields jsonb))
+                    """);
+            int group = 0;
+            for (String table : allowed.stream().sorted().toList()) {
+                String target = "migrate_" + table;
+                sql.append(",u").append(group++).append(" AS (UPDATE {{s}}.").append(target).append(" t SET ");
+                for (String column : MONEY_FIELDS.get(table)) {
+                    sql.append(column).append("=v.").append(column).append(',');
+                }
+                if ("item_site_history".equals(table)) {
+                    sql.append("available=v.available,");
+                }
+                sql.append("update_by=:requester,modified_date=CURRENT_TIMESTAMP,version=COALESCE(t.version,0)+1 ")
+                        .append("FROM payload p CROSS JOIN LATERAL jsonb_populate_record(NULL::{{s}}.")
+                        .append(target).append(",p.before_data||p.fields) v WHERE p.table_name='").append(table)
+                        .append("' AND t.company_id=:companyId AND t.id=p.id ")
+                        .append("AND COALESCE(t.version,0)=p.version RETURNING t.id)");
+            }
+            sql.append(" SELECT ");
+            for (int i = 0; i < group; i++) {
+                sql.append(i == 0 ? "" : "+").append("(SELECT COUNT(*) FROM u").append(i).append(')');
+            }
+            Long updated = jdbc.queryForObject(sql(sql.toString()), Map.of("changes", changesJson(selected),
+                    "companyId", context.getCompanyId(), "requester", context.getRequester()), Long.class);
+            if (updated == null || updated != selected.size()) {
+                throw error("VERSION_CONFLICT", "inventory", null,
+                        "Nguồn/workspace thay đổi khi chốt giá. Toàn bộ thao tác phải rollback và dựng/check lại.");
+            }
+        }
+    }
+
+    private void writeHeaders(RequestContext context, List<RevalueRows.Change> changes) {
         List<Patch> headers = changes.stream().filter(change -> "inv_header".equals(change.table()))
                 .map(change -> new Patch(change.id(), change.version(), Map.of("total_amount",
                         RevalueRows.decimal(change.fields(), "total_amount")))).toList();
+        if (headers.isEmpty()) {
+            return;
+        }
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
             headerWriter.patchAll(connection, context, headers);

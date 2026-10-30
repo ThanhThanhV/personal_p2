@@ -68,6 +68,8 @@ final class InventoryRevalueCalculator {
 
     private record Lot(BigDecimal quantity, BigDecimal cost, BigDecimal amount) { }
 
+    private record TransferReceipt(ObjectNode allocation, BigDecimal quantity, BigDecimal cost, BigDecimal siteAmount) { }
+
     record Calculation(Instant earliest, List<Instant> dates, List<Map<String, Object>> roots,
                        int movements, String pricingScope, Map<String, BigDecimal> valuationBridge) { }
 
@@ -94,6 +96,7 @@ final class InventoryRevalueCalculator {
     InventoryRevalueCalculator(RevalueRows rows, Set<Long> itemIds) {
         this.rows = rows;
         this.itemIds = Set.copyOf(itemIds);
+        InventoryRecoveryEvidence.prepare(rows, false);
         items = index(rows.all("item"));
         headers = index(rows.all("inv_header"));
         transactions = rows.all("inv_transaction").stream().filter(this::active)
@@ -115,6 +118,15 @@ final class InventoryRevalueCalculator {
     }
 
     Calculation calculate(InventoryRevalueRequest request) {
+        return calculate(request, true);
+    }
+
+    /** Cùng thuật toán tiền cho workspace phục hồi; checkpoint tháng chỉ publish qua use case chính thức. */
+    Calculation calculateRecovery(InventoryRevalueRequest request) {
+        return calculate(request, false);
+    }
+
+    private Calculation calculate(InventoryRevalueRequest request, boolean publishProjection) {
         List<Map<String, Object>> roots = roots(request);
         List<ObjectNode> ordered = orderedHeaders();
         Set<String> currencies = ordered.stream().map(h -> text(h, "currency")).filter(c -> !c.isBlank())
@@ -134,10 +146,12 @@ final class InventoryRevalueCalculator {
         if (events.isEmpty()) {
             throw error("NO_POSTED_MOVEMENTS", "inv_header", null, "Không có movement đã ghi sổ trong phạm vi.");
         }
-        new RevalueHistoryProjection(rows, headers, events, this::posted).refresh();
+        new RevalueHistoryProjection(rows, headers, events, this::posted, !publishProjection).refresh();
         masters();
-        accountingAndHeaders();
-        new RevalueMonthlyProjection(rows, headers, events, valuations).refresh();
+        if (publishProjection) {
+            accountingAndHeaders();
+            new RevalueMonthlyProjection(rows, headers, events, valuations).refresh();
+        }
         Set<Instant> affectedDates = ordered.stream().map(h -> time(h, "trans_date")).collect(Collectors.toSet());
         // Checkpoint tháng trống cũng là dữ liệu bị ghi, phải kiểm kỳ chứ không chỉ ngày có movement.
         for (RevalueRows.Change change : rows.changes()) {
@@ -236,6 +250,12 @@ final class InventoryRevalueCalculator {
         BigDecimal actual = ZERO;
         BigDecimal inventory = ZERO;
         BigDecimal receiptAmount = increase && !cancel(header) ? required(line, "total_amount", "inv_transaction") : ZERO;
+        if (increase && !cancel(header) && decimal(line, "unit_cost") != null
+                && money(required(line, "quantity", "inv_transaction").multiply(value(line, "unit_cost")))
+                .compareTo(money(receiptAmount)) != 0) {
+            throw fail(header, line, "SOURCE_AMOUNT_MISMATCH", "Đơn giá × số lượng khác thành tiền dòng nhập. "
+                    + "Cập nhật đồng thời unitCost và totalAmount đúng cùng đơn vị trước khi chạy WAC; không tự chọn một giá để ghi đè giá kia.");
+        }
         BigDecimal remaining = receiptAmount;
         for (int i = 0; i < allocations.size(); i++) {
             ObjectNode allocation = allocations.get(i);
@@ -320,6 +340,7 @@ final class InventoryRevalueCalculator {
                 a -> text(a, "ref_code"), LinkedHashMap::new, Collectors.toList()));
         BigDecimal totalQuantity = ZERO;
         BigDecimal totalAmount = ZERO;
+        List<TransferReceipt> receipts = new ArrayList<>();
         for (Map.Entry<String, List<ObjectNode>> pair : pairs.entrySet()) {
             List<ObjectNode> sources = pair.getValue().stream().filter(a -> "source".equalsIgnoreCase(text(a, "ref_type"))).toList();
             List<ObjectNode> targets = pair.getValue().stream().filter(a -> "target".equalsIgnoreCase(text(a, "ref_type"))).toList();
@@ -355,13 +376,18 @@ final class InventoryRevalueCalculator {
                 if (neutral != null) {
                     siteAmount = neutral.multiply(q).divide(targetQty, MC);
                 }
-                move(header, line, target, q, true, carriedCost, siteAmount, true);
-                rows.money("lot_transaction", target, "unit_cost", carriedCost);
-                rows.money("lot_transaction", target, "unit_cost_at_time", carriedCost);
-                lotActualAmounts.put(id(target), q.multiply(carriedCost));
+                receipts.add(new TransferReceipt(target, q, carriedCost, siteAmount));
             }
             totalQuantity = totalQuantity.add(sourceQty);
             totalAmount = totalAmount.add(amount);
+        }
+        // Cùng thứ tự runtime/history: gom giảm SOURCE của dòng trước mọi tăng TARGET.
+        // Xen SOURCE/TARGET theo từng ref_code làm available của history gộp sai khi có nhiều cặp.
+        for (TransferReceipt receipt : receipts) {
+            move(header, line, receipt.allocation(), receipt.quantity(), true, receipt.cost(), receipt.siteAmount(), true);
+            rows.money("lot_transaction", receipt.allocation(), "unit_cost", receipt.cost());
+            rows.money("lot_transaction", receipt.allocation(), "unit_cost_at_time", receipt.cost());
+            lotActualAmounts.put(id(receipt.allocation()), receipt.quantity().multiply(receipt.cost()));
         }
         equal(header, line, totalQuantity, quantity, "Lượng SOURCE của TRANSFER khác dòng phiếu.");
         valuations.put(id(line), new Valuation(quantity, totalAmount, totalAmount));
@@ -467,10 +493,10 @@ final class InventoryRevalueCalculator {
     private void accountingAndHeaders() {
         Map<Long, List<ObjectNode>> accountings = rows.all("inv_accounting").stream().filter(this::active)
                 .collect(Collectors.groupingBy(a -> number(a, "inv_transaction_id")));
-        Set<Long> changedTransactions = rows.changes().stream().filter(c -> "inv_transaction".equals(c.table()))
-                .map(RevalueRows.Change::id).collect(Collectors.toSet());
         Set<Long> touchedHeaders = new HashSet<>();
-        for (Long transactionId : changedTransactions) {
+        // Dòng đã được sửa trực tiếp có thể không còn delta giá trong calculator, nhưng tổng phiếu
+        // và Nợ/Có vẫn đang giữ tiền cũ. Đối soát mọi dòng đã replay, không chỉ rows có patch giá.
+        for (Long transactionId : valuations.keySet()) {
             ObjectNode line = rows.get("inv_transaction", transactionId);
             ObjectNode header = headers.get(number(line, "inv_header_id"));
             List<ObjectNode> pair = accountings.getOrDefault(transactionId, List.of());
@@ -632,6 +658,7 @@ final class InventoryRevalueCalculator {
     private void markValued(ObjectNode line) {
         ObjectNode data = object(line.get("data"));
         data.put("inventoryRevaluationEngine", ENGINE);
+        data.put("inventoryRevaluationPricingMethod", method(line));
         rows.json("inv_transaction", line, "data", data);
     }
 

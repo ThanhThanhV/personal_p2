@@ -6,6 +6,7 @@ import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationExcepti
 import com.xdp.inv.migrate.service.inventory.InventoryResyncScope;
 import com.xdp.inv.migrate.service.inventory.InventoryUnitConversionSql;
 import com.xdp.inv.migrate.constant.MigrationConstants;
+import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
 
 import com.xdp.inv.migrate.dto.wac.ItemSiteTarget;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
@@ -1769,6 +1770,10 @@ public class WacMigrationService {
         combined.put("months", request.getMonths() == null ? Collections.emptyList() : request.getMonths());
         combined.put("physicalInventoryV2", physicalResult);
         combined.put("targetTable", Boolean.TRUE.equals(request.getUseProd()) ? "prod" : "migrate");
+        if (Boolean.TRUE.equals(request.getRebuildFromHeader()) && !Boolean.TRUE.equals(request.getCheck())
+                && !Boolean.TRUE.equals(request.getUseProd())) {
+            combined.put("documentValuation", InventoryWorkspaceValuation.stage(jdbcTemplate, context));
+        }
         combined.put("workspaceValidation", validateWorkspace(context, request, pairs));
         combined.put("message", Boolean.TRUE.equals(request.getCheck())
                 ? "Dry run full WAC recalculation & GI export cost sync completed successfully."
@@ -2276,7 +2281,15 @@ public class WacMigrationService {
                                     'system', NOW(), :requester, NOW())
                             ON CONFLICT DO NOTHING
                             """;
-                        SqlParameterSource[] siteParams = siteCandidates.stream()
+                        // Receipt và hai vế transfer có thể cùng bucket COMPANY/SITE. DISTINCT riêng từng query
+                        // chưa đủ; gom khóa trước sinh ID để không tạo nhiều item_site mới cho cùng một bucket.
+                        Map<String, Map<String, Object>> distinctSites = new LinkedHashMap<>();
+                        for (Map<String, Object> candidate : siteCandidates) {
+                            String bucket = candidate.get("company_id") + ":" + candidate.get("site_id")
+                                    + ":" + candidate.get("item_id");
+                            distinctSites.putIfAbsent(bucket, candidate);
+                        }
+                        SqlParameterSource[] siteParams = distinctSites.values().stream()
                                 .map(row -> new MapSqlParameterSource()
                                         .addValue("id", Optional.ofNullable(getLong(row, "source_id"))
                                                 .orElseGet(() -> SnowflakeId.getInstance().nextId()))

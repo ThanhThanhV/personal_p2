@@ -91,7 +91,7 @@ final class InventoryLotIdentityResolver {
                 FROM scm_inv_service.migrate_lot_history h
                 CROSS JOIN LATERAL jsonb_array_elements(h.old_data::jsonb->'inventoryRebuild'->'links') link
                 WHERE h.company_id=:companyId AND h.item_id IN (:itemIds)
-                  AND h.old_data LIKE '{"inventoryRebuild":%'
+                  AND h.old_data LIKE '%"inventoryRebuild":%'
                 """, params);
         for (Map<String, Object> link : priorLinks) {
             Long target = id(link.get("lot_id"));

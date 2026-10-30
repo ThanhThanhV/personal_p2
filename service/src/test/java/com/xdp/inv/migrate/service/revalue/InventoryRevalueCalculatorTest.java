@@ -16,6 +16,62 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class InventoryRevalueCalculatorTest {
 
     @Test
+    void directPriceAndAmountMismatchIsRejectedInsteadOfSilentlyChoosingAnOldValue() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("inv_transaction", 101).put("unit_cost", 130);
+        assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, null)))
+                .hasMessageContaining("Đơn giá × số lượng khác thành tiền");
+    }
+
+    @Test
+    void receiptWithoutAllocationCanReplayOnlyAfterRecoveryHasProvedItsUniqueLot() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_transaction", 1001).put("status", 0);
+        rows.get("inv_transaction", 101).put("lot_id", 501);
+        ObjectNode old = RevalueRows.object(rows.get("lot_history", 2001).get("old_data"));
+        ObjectNode proof = old.putObject("inventoryRebuild").put("valuationEngine", InventoryRevalueCalculator.ENGINE);
+        proof.putArray("links").addObject().put("sourceTable", "INV_TRANSACTION").put("sourceId", 101)
+                .put("resolvedLotId", 501);
+        rows.get("lot_history", 2001).set("old_data", old);
+
+        calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+
+        assertThat(decimal(rows.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("1400");
+        assertThat(rows.changes()).noneMatch(change -> "lot_transaction".equals(change.table()) && change.id() < 0);
+        assertThat(rows.get("lot_transaction", 1001).path("status").asInt()).isZero();
+    }
+
+    @Test
+    void missingAllocationWithoutRecoveryProofDoesNotInventAMovement() {
+        RevalueRows rows = RevalueFixture.company();
+        rows.get("lot_transaction", 1001).put("status", 0);
+        rows.get("inv_transaction", 101).put("lot_id", 501);
+        assertThatThrownBy(() -> calculate(rows, RevalueFixture.request("GR-1", 101, "120")))
+                .hasMessageContaining("Thiếu lot_transaction");
+    }
+
+    @Test
+    void replayRepairsReceiptHeaderAndAccountingEvenWhenPriceWasEditedDirectlyAfterAnEarlierRun() {
+        RevalueRows rows = RevalueFixture.company();
+        calculate(rows, RevalueFixture.request("GR-1", 101, "120"));
+        // Mô phỏng DB sau run trước; sau đó người vận hành chỉ sửa giá/thành tiền dòng nhập.
+        RevalueRows persisted = new RevalueRows();
+        for (String table : Set.of("item", "item_site", "item_site_history", "item_warehouse",
+                "item_warehouse_history", "lot_master", "lot_history", "inv_header", "inv_transaction",
+                "lot_transaction", "inv_accounting", "warehouse_monthly_summary")) {
+            rows.all(table).forEach(row -> persisted.add(table, row.deepCopy()));
+        }
+        persisted.get("inv_transaction", 101).put("unit_cost", 130).put("total_amount", 13000);
+
+        calculate(persisted, RevalueFixture.request("GR-1", 101, null));
+
+        assertThat(decimal(persisted.get("inv_header", 1), "total_amount")).isEqualByComparingTo("13000");
+        assertThat(decimal(persisted.get("inv_accounting", 1010), "amount")).isEqualByComparingTo("13000");
+        assertThat(decimal(persisted.get("inv_accounting", 1011), "amount")).isEqualByComparingTo("13000");
+        assertThat(decimal(persisted.get("inv_transaction", 106), "total_amount")).isEqualByComparingTo("1475");
+    }
+
+    @Test
     void rootBackdateRepricesIssuesAdjustmentTransferAllLaterPeriodsAndAccounting() {
         RevalueRows rows = RevalueFixture.company();
         ObjectNode originalWarehouse = rows.get("item_warehouse", 301).deepCopy();

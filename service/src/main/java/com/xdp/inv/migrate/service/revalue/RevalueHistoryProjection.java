@@ -39,6 +39,7 @@ final class RevalueHistoryProjection {
     private final Map<Long, ObjectNode> headers;
     private final List<Event> events;
     private final Predicate<ObjectNode> posted;
+    private final boolean recoveryTimeline;
 
     private boolean active(ObjectNode row) {
         return number(row, "status") != 0;
@@ -56,7 +57,7 @@ final class RevalueHistoryProjection {
             order.put(events.get(i), i);
         }
         Set<String> foundLots = new HashSet<>();
-        Set<String> foundSites = new HashSet<>();
+        Set<Event> foundSites = new HashSet<>();
         for (ObjectNode history : rows.all("lot_history")) {
             if (!active(history) || !headers.containsKey(number(history, "inv_header_id"))
                     || !posted.test(headers.get(number(history, "inv_header_id")))) {
@@ -99,23 +100,32 @@ final class RevalueHistoryProjection {
                 throw error("SITE_HISTORY_MAPPING", "item_site_history", history, "History WAC không khớp movement của phiếu.");
             }
             for (Event event : matched) {
-                if (!foundSites.add(key + ":" + event.transaction() + ":" + event.lot())) {
+                if (!foundSites.add(event)) {
                     throw error("SITE_HISTORY_DUPLICATE", "item_site_history", history, "Movement bị tính vào nhiều history WAC.");
                 }
             }
             requireEqual(history, "quantity", matched.stream().map(Event::quantity).reduce(ZERO, BigDecimal::add), "item_site_history");
             Event first = matched.getFirst();
             Event last = matched.getLast();
-            requireEqual(history, "available", last.siteAfter().quantity(), "item_site_history");
+            if (recoveryTimeline) {
+                // Đây là workspace dựng sạch: phục hồi số dư history theo thứ tự SOURCE/TARGET của ledger.
+                // Endpoint sửa giá trên bảng chuẩn luôn đi nhánh strict phía dưới, không được sửa lượng.
+                rows.patch("item_site_history", history, "available", JSON.valueToTree(last.siteAfter().quantity()));
+            } else {
+                requireEqual(history, "available", last.siteAfter().quantity(), "item_site_history");
+            }
             rows.money("item_site_history", history, "average_cost", last.siteAfter().averageCost());
             rows.money("item_site_history", history, "last_cost", last.lastAfter());
             ObjectNode old = object(history.get("old_data"));
             old.put("averageCost", money(first.siteBefore().averageCost()));
             old.put("lastCost", money(first.lastBefore()));
+            if (recoveryTimeline) {
+                old.put("available", first.siteBefore().quantity()).put("onHand", first.siteBefore().quantity());
+                old.put("inventoryRebuildOrder", order.get(first));
+            }
             rows.json("item_site_history", history, "old_data", old);
         }
-        long expected = events.stream().map(e -> e.header() + ":" + e.site() + ":" + e.command()
-                + ":" + e.transaction() + ":" + e.lot()).distinct().count();
+        long expected = events.size();
         if (foundSites.size() != expected) {
             throw error("SITE_HISTORY_MISSING", "item_site_history", null, "Thiếu history WAC cho movement đã posted; cần phục hồi trước.");
         }

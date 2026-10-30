@@ -1,16 +1,16 @@
 package com.xdp.inv.migrate.service.inventory;
 
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
-
+import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
 import com.xdp.lib.dto.RequestContext;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.LinkedHashMap;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,7 +18,6 @@ import java.util.Set;
 /** Đồng bộ snapshot đã đối soát từ bảng migrate_* vào sáu bảng tồn kho gốc. */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class InventoryV2MergeService {
 
     private static final String SCHEMA = "scm_inv_service";
@@ -34,6 +33,22 @@ public class InventoryV2MergeService {
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final InventoryV2RebuildService inventoryV2RebuildService;
+    private final InventoryWorkspaceValuation valuation;
+
+    @Autowired
+    public InventoryV2MergeService(NamedParameterJdbcTemplate jdbcTemplate,
+                                   InventoryV2RebuildService inventoryV2RebuildService,
+                                   InventoryWorkspaceValuation valuation) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.inventoryV2RebuildService = inventoryV2RebuildService;
+        this.valuation = valuation;
+    }
+
+    /** Constructor cho caller JDBC/test structural legacy; workspace có kế hoạch giá bắt buộc dùng đủ dependency. */
+    public InventoryV2MergeService(NamedParameterJdbcTemplate jdbcTemplate,
+                                   InventoryV2RebuildService inventoryV2RebuildService) {
+        this(jdbcTemplate, inventoryV2RebuildService, null);
+    }
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> merge(RequestContext context, InventoryV2MergeRequest request) {
@@ -72,9 +87,17 @@ public class InventoryV2MergeService {
         Set<String> requestedPairs = inventoryV2RebuildService.resolvePairs(request.getPairs());
         request.setTargetTable("migrate");
         Map<String, Object> params = Map.of("companyId", companyId);
+        if (valuation != null) {
+            // Redis trước advisory SQL, cùng thứ tự với revalue/job tháng để tránh chu kỳ chờ khóa.
+            valuation.lockCompany(context);
+        }
 
         if (!checkOnly) {
-            jdbcTemplate.queryForList("SELECT pg_advisory_xact_lock(:companyId)", params);
+            if (valuation != null) {
+                valuation.lockDatabaseCompany(context);
+            } else {
+                jdbcTemplate.queryForList("SELECT pg_advisory_xact_lock(:companyId)", params);
+            }
         }
 
         Map<String, Object> pairResults = new LinkedHashMap<>();
@@ -97,7 +120,7 @@ public class InventoryV2MergeService {
         boolean hasLinks = requestedPairs.contains(InventoryV2RebuildService.LOT)
                 && number(jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM scm_inv_service.migrate_lot_history
-                WHERE company_id=:companyId AND old_data LIKE '{"inventoryRebuild":%'
+                WHERE company_id=:companyId AND old_data LIKE '%"inventoryRebuild":%'
                 """, params, Long.class)) > 0;
         Map<String, Object> referencePlan = Map.of("referencesToUpdate", 0L);
         if (hasLinks) {
@@ -122,6 +145,30 @@ public class InventoryV2MergeService {
             validation.put("readyToMerge", false);
             validation.put("blockedPairPlans", pairResults);
         }
+        boolean hasMoneyPlan = hasLinks && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_history
+                  WHERE company_id=:companyId AND old_data LIKE '%"valuationEngine"%')
+                """, params, Boolean.class));
+        Map<String, Object> documentValuation = Map.of("applied", false, "legacyWorkspace", true);
+        if (hasMoneyPlan) {
+            if (valuation == null) {
+                throw new IllegalStateException("Workspace có kế hoạch giá; cần cấu hình InventoryWorkspaceValuation để merge nguyên tử.");
+            }
+            try {
+                documentValuation = valuation.inspect(context, itemIds);
+            } catch (InventoryWorkspaceValidationException failure) {
+                if (!checkOnly) {
+                    throw failure;
+                }
+                List<Object> issues = new ArrayList<>((List<?>) validation.get("issues"));
+                issues.addAll((List<?>) failure.getReport().get("issues"));
+                validation.put("issues", issues);
+                validation.put("totalErrors", number(validation.get("totalErrors")) + 1);
+                validation.put("readyToMerge", false);
+                validation.put("message", failure.getMessage());
+                documentValuation = failure.getReport();
+            }
+        }
         if (!checkOnly) {
             // Đối soát mọi cặp trước lần ghi đầu tiên, dùng chung transaction/khóa company với rebuild.
             if (number(validation.get("totalErrors")) > 0) {
@@ -139,6 +186,14 @@ public class InventoryV2MergeService {
                 }
             }
             validator.requireValid(validation);
+            if (hasMoneyPlan) {
+                valuation.publicationFence();
+                Map<String, Object> latestReferences = references.inspect(companyId,
+                        request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails());
+                if (number(latestReferences.get("totalErrors")) > 0) {
+                    throw new InventoryWorkspaceValidationException(latestReferences);
+                }
+            }
             for (String pairName : requestedPairs) {
                 TablePair pair = TABLE_PAIRS.get(pairName);
                 upsert(companyId, pair.master(), pair.masterMigrate());
@@ -146,6 +201,9 @@ public class InventoryV2MergeService {
             }
             if (hasLinks) {
                 referencePlan.put("updated", references.apply(companyId, context.getRequester()));
+            }
+            if (hasMoneyPlan) {
+                documentValuation = valuation.apply(context, itemIds, (String) documentValuation.get("monthHorizon"));
             }
             for (String pairName : requestedPairs) {
                 TablePair pair = TABLE_PAIRS.get(pairName);
@@ -163,6 +221,7 @@ public class InventoryV2MergeService {
         result.put("readyToMerge", validation.get("readyToMerge"));
         result.put("workspaceValidation", validation);
         result.put("lotReferences", referencePlan);
+        result.put("documentValuation", documentValuation);
         result.put("pairs", pairResults);
         result.put("totalInserted", totalInserted);
         result.put("totalUpdated", totalUpdated);
@@ -172,6 +231,10 @@ public class InventoryV2MergeService {
                     ? "Đã kiểm tra dữ liệu migrate; đủ điều kiện merge, chưa thay đổi bảng gốc."
                     : "Dữ liệu migrate chưa đủ điều kiện merge; xem chi tiết phiếu, hàng và history bị lỗi."
                 : "Đã đồng bộ toàn phần dữ liệu migrate sang bảng gốc trong một transaction.");
+        if (!hasMoneyPlan && hasLinks) {
+            result.put("message", result.get("message") + " Workspace này chưa có kế hoạch đồng bộ tiền chứng từ. "
+                    + "Muốn sửa giá/tổng phiếu/Nợ-Có, dựng lại /wac/recalculate-all với rebuildFromHeader=true rồi check merge.");
+        }
         return result;
     }
 

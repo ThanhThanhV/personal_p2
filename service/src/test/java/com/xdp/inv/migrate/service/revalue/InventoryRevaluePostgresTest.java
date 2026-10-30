@@ -326,6 +326,22 @@ class InventoryRevaluePostgresTest {
     }
 
     @Test
+    void anotherMigrationHoldingCompanyLockIsRejectedInsteadOfWaitingWithRedisHeld() throws Exception {
+        String before = checksum();
+        DataSource source = (DataSource) ReflectionTestUtils.getField(repository, "dataSource");
+        try (Connection other = source.getConnection(); Statement sql = other.createStatement()) {
+            other.setAutoCommit(false);
+            sql.execute("SELECT pg_advisory_xact_lock(137)");
+            assertThatThrownBy(() -> transactions.execute(status -> service.revalue(context,
+                    RevalueFixture.request("GR-1", 101, "120"))))
+                    .hasMessageContaining("thao tác migrate/định giá khác giữ khóa");
+            other.rollback();
+        }
+        assertThat(checksum()).isEqualTo(before);
+        assertThat(count("inventory_revaluation_run")).isZero();
+    }
+
+    @Test
     void sameReceiptCodeAndItemInOtherCompanyRemainUntouched() {
         jdbc.update("INSERT INTO " + schema + ".inv_header(id,company_id,code,status,version) VALUES(999,999,'GR-1',1,0)");
         jdbc.update("INSERT INTO " + schema + ".inv_transaction(id,company_id,inv_header_id,item_id,status,version,quantity,unit_cost,total_amount)"
