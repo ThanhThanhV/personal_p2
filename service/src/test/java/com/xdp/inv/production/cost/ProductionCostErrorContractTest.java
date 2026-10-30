@@ -92,12 +92,24 @@ class ProductionCostErrorContractTest {
     }
 
     @Test
-    void existingPriceNamesTheItemReceiptSourceAndBothCostsWithActionableReason() throws Exception {
+    void existingPriceShowsReceiptItemAndBothCostsOnOneCommaSeparatedLine() throws Exception {
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_007");
 
-        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "MRP-INV-REQ/99", "PRO-88",
-                "đơn giá hiện tại 0", "đơn giá gửi lên 1997", "kể cả giá bằng 0", "không ghi đè giá",
+        assertThat(message).contains("Phiếu: GR-TEST, Lệnh sản xuất: PRO-88, Hàng: FG-01 - Thành phẩm thử nghiệm, ",
+                "Đơn giá hiện tại: 0, Đơn giá bổ sung: 1997, ", "kể cả giá bằng 0", "chưa ghi đè giá",
                 "Chưa cập nhật phiếu nào trong lô này");
+    }
+
+    @Test
+    void knownItemNameIsShownWithoutAMissingCodePlaceholder() throws Exception {
+        when(repository.lockLines(any(), anyList())).thenReturn(List.of(new Line(11L, 1L, 0L, 99L,
+                "MRP-INV-REQ", null, null, new BigDecimal("2"), BigDecimal.ZERO, BigDecimal.ZERO,
+                false, null, null, null, "Thành phẩm thử nghiệm", "BOX")));
+
+        String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_007");
+
+        assertThat(message).contains("Phiếu: GR-TEST, Lệnh sản xuất: PRO-88, Hàng: Thành phẩm thử nghiệm, ")
+                .doesNotContain("chưa xác định -");
     }
 
     @Test
@@ -131,15 +143,15 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(request), "PROD_COST_001");
 
-        assertThat(message).contains("mục phiếu thứ 1");
+        assertThat(message).contains("Mục phiếu: 1");
         if (!"selector".equals(field)) {
-            assertThat(message).contains("dòng giá thứ 1");
+            assertThat(message).contains("Dòng giá: 1");
         }
         verifyNoInteractions(repository, locks);
     }
 
     @Test
-    void ambiguousSourceNamesBothTypesAndItemsEvenAfterSeveralSplitRowsOfTheFirstType() throws Exception {
+    void ambiguousSourceNamesTheItemsToCheckWithoutTechnicalReferences() throws Exception {
         Line other = new Line(12L, 1L, 0L, 99L, "OTHER-SOURCE", 88L, "PRO-88", new BigDecimal("2"),
                 null, BigDecimal.ZERO, false, null, null, "FG-02", "Thành phẩm khác", "BOX");
         when(repository.lockLines(any(), anyList()))
@@ -149,9 +161,25 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(request), "PROD_COST_012");
 
-        assertThat(message).contains("GR-TEST", "dòng giá thứ 1", "khớp nhiều loại nguồn",
-                "MRP-INV-REQ/99", "OTHER-SOURCE/99", "FG-01 - Thành phẩm thử nghiệm", "FG-02 - Thành phẩm khác",
-                "truyền refType đúng loại", "thu hẹp phiếu/LSX");
+        assertThat(message).contains("GR-TEST", "Lệnh sản xuất: PRO-88, ", "Có nhiều dòng nguồn phù hợp",
+                "FG-01 - Thành phẩm thử nghiệm", "FG-02 - Thành phẩm khác", "chọn cụ thể phiếu, lệnh sản xuất và hàng");
+    }
+
+    @Test
+    void legacyLineWithExplicitTypeAndHeaderOrderCanBePricedThroughRest() throws Exception {
+        when(repository.lockLines(any(), anyList())).thenReturn(List.of(new Line(11L, 1L, 0L, 99L, null,
+                null, null, new BigDecimal("100"), null, BigDecimal.ZERO, false, null, null,
+                "FG-01", "Thành phẩm thử nghiệm", "BOX")));
+
+        mvc.perform(post("/inv-header/production-costs").header("cid", "137").header("uid", "legacy-test")
+                        .contentType(MediaType.APPLICATION_JSON).content(new ObjectMapper().writeValueAsString(
+                                List.of(ProductionCostServiceTest.request("3119.6742")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].updatedTransactions").value(1))
+                .andExpect(jsonPath("$.data[0].updatedAccountingRows").value(2))
+                .andExpect(jsonPath("$.data[0].totalAmount").value(311967.42));
+        verify(repository).insertSnapshots(any(), any(), anyList());
+        verify(repository).updateAccountings(any(), anyList());
     }
 
     @Test
@@ -171,7 +199,7 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_013");
 
-        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "MRP-INV-REQ/99",
+        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm",
                 "1 vế Nợ, 0 vế Có", "đối soát đủ cặp Nợ/Có");
     }
 
@@ -184,8 +212,8 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_013");
 
-        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "tài khoản 155",
-                "số tiền 100", "dòng cần là 3994", "đối soát bút toán");
+        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "Tài khoản: 155",
+                "Số tiền hiện tại: 100", "dòng cần là 3994", "đối soát bút toán");
     }
 
     @Test
@@ -197,8 +225,9 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_007");
 
-        assertThat(message).contains("FG-01 - Thành phẩm thử nghiệm", "đơn giá hiện tại 2000", "đơn giá gửi lên 1997",
-                "áp dụng trước đó có đơn giá 1997", "thành tiền 3994", "đang lưu là 4000", "đối chiếu phiếu");
+        assertThat(message).contains("FG-01 - Thành phẩm thử nghiệm", "Đơn giá hiện tại: 2000",
+                "Đơn giá bổ sung: 1997", "bổ sung trước đó: 1997; thành tiền: 3994",
+                "Thành tiền dòng đang lưu: 4000", "đối chiếu phiếu");
     }
 
     @Test
@@ -210,20 +239,20 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(request), "PROD_COST_001");
 
-        assertThat(message).contains("GR-TEST", "dòng giá thứ 2", "MRP-INV-REQ/100", "Đơn giá đang là -5",
+        assertThat(message).contains("GR-TEST", "Dòng giá: 2", "Đơn giá: -5",
                 "Đơn giá phải lớn hơn 0", "6 chữ số thập phân").doesNotContain("transactions[1]", "unitCost");
         verifyNoInteractions(repository, locks);
     }
 
     @Test
-    void missingSourceReportsTheExactInputAndDoesNotInventAnItemName() throws Exception {
+    void missingSourceIdentifiesTheReceiptAndCostLineWithoutInventingAnItemName() throws Exception {
         ProductionCostUpdateRequest request = ProductionCostServiceTest.request("1997");
         request.getTransactions().getFirst().setRefId(777L);
 
         String message = error(List.of(request), "PROD_COST_005");
 
-        assertThat(message).contains("GR-TEST", "dòng giá thứ 1", "MRP-INV-REQ/777", "PRO-88",
-                "chưa xác định được hàng hóa").doesNotContain("FG-01", "Thành phẩm thử nghiệm");
+        assertThat(message).contains("GR-TEST", "Dòng giá: 1", "Không tìm thấy dòng hàng phù hợp trên phiếu nhập",
+                "Hàng: chưa xác định", "Lệnh sản xuất: PRO-88").doesNotContain("FG-01", "Thành phẩm thử nghiệm");
     }
 
     @Test
@@ -233,7 +262,7 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(request), "PROD_COST_001");
 
-        assertThat(message).contains("GR-TEST", "dòng giá thứ 1", "Danh sách dòng giá", "không rỗng")
+        assertThat(message).contains("GR-TEST", "Dòng giá: 1", "Danh sách dòng giá", "không rỗng")
                 .doesNotContain("<list element>", "ProductionCostUpdateRequest");
         verifyNoInteractions(repository, locks);
     }
@@ -245,19 +274,19 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(request), "PROD_COST_001");
 
-        assertThat(message).contains("mục phiếu thứ 1", "Cần truyền mã phiếu nhập", "mã lệnh sản xuất");
+        assertThat(message).contains("Mục phiếu: 1", "Cần truyền mã phiếu nhập", "mã lệnh sản xuất");
         verifyNoInteractions(repository, locks);
     }
 
     @Test
-    void wrongOrderShowsTheActualItemAndOrderOfTheExistingSourceLine() throws Exception {
+    void unmatchedOrderIsReportedAsAReceiptLineIssueWithTheActualItemToCheck() throws Exception {
         ProductionCostUpdateRequest request = ProductionCostServiceTest.request("1997");
         request.getTransactions().getFirst().setPrdOrdCode("WRONG-ORDER");
 
         String message = error(List.of(request), "PROD_COST_005");
 
-        assertThat(message).contains("WRONG-ORDER", "Các dòng thực tế cùng tham chiếu nguồn",
-                "FG-01 - Thành phẩm thử nghiệm", "LSX PRO-88", "kiểm tra lại dòng nguồn");
+        assertThat(message).contains("Phiếu: GR-TEST, Lệnh sản xuất: PRO-88, ",
+                "FG-01 - Thành phẩm thử nghiệm", "kiểm tra phiếu, lệnh sản xuất và hàng");
     }
 
     @Test
@@ -269,8 +298,8 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(request), "PROD_COST_006");
 
-        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "dòng giá thứ 2",
-                "bỏ mục trùng/chồng lặp");
+        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "Dòng giá 2 chọn trùng",
+                "Chỉ gửi một đơn giá cho mỗi dòng hàng");
     }
 
     @Test
@@ -281,7 +310,7 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(request), "PROD_COST_003");
 
-        assertThat(message).contains("GR-MISSING", "mục phiếu thứ 1", "không tìm thấy phiếu GR/GR-PROD",
+        assertThat(message).contains("GR-MISSING", "Mục phiếu: 1", "Không tìm thấy phiếu nhập sản xuất đã duyệt",
                 "trạng thái phê duyệt/hủy");
     }
 
@@ -291,8 +320,8 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_004");
 
-        assertThat(message).contains("GR-TEST", "loại phiếu GR-PROD", "trạng thái phê duyệt", "(5)",
-                "xử lý trạng thái phiếu");
+        assertThat(message).contains("GR-TEST", "Trạng thái phiếu hiện tại", "(5)",
+                "phiếu nhập sản xuất đã duyệt");
     }
 
     @Test
@@ -302,8 +331,94 @@ class ProductionCostErrorContractTest {
 
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_010");
 
-        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "nhân đơn giá gửi 1997",
+        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "đơn giá bổ sung: 1997",
                 "vượt giới hạn", "kiểm tra số lượng và đơn giá");
+    }
+
+    @Test
+    void multipleReceiptsHaveOneBulletPerLineAndNoPartialWrites() throws Exception {
+        twoReceipts("0", "0");
+
+        String message = error(twoRequests(), "PROD_COST_014");
+
+        assertThat(message.lines().toList()).hasSize(2);
+        assertThat(message.lines().toList().getFirst()).startsWith("- Phiếu: GR-TEST, Lệnh sản xuất: PRO-88, ")
+                .contains("Hàng: FG-01 - Thành phẩm thử nghiệm, Số lượng nhập: 0 BOX");
+        assertThat(message.lines().toList().getLast()).startsWith("- Phiếu: GR-SECOND, Lệnh sản xuất: PRO-89, ")
+                .contains("Hàng: FG-02 - Thành phẩm thứ hai, Đơn giá hiện tại: 0");
+        verify(repository, never()).lockAccountings(any(), anyList());
+    }
+
+    @Test
+    void missingReceiptsAreListedTogetherBeforeAnyLocks() throws Exception {
+        when(repository.resolveHeaders(any(), anyList())).thenReturn(List.of());
+
+        String message = error(twoRequests(), "PROD_COST_014");
+
+        assertThat(message.lines().toList()).hasSize(2);
+        assertThat(message).contains("Phiếu: GR-TEST, ", "Phiếu: GR-SECOND, ");
+        verifyNoInteractions(locks);
+        verify(repository, never()).lockHeaders(any(), anyList());
+    }
+
+    @Test
+    void invalidCostsOnMultipleReceiptsAreListedBeforeDatabaseIo() throws Exception {
+        List<ProductionCostUpdateRequest> requests = twoRequests();
+        requests.getFirst().getTransactions().getFirst().setUnitCost(new BigDecimal("-5"));
+        requests.getLast().getTransactions().getFirst().setUnitCost(BigDecimal.ZERO);
+
+        String message = error(requests, "PROD_COST_014");
+
+        assertThat(message.lines().toList()).hasSize(2);
+        assertThat(message).contains("Phiếu: GR-TEST, ", "Phiếu: GR-SECOND, ", "Đơn giá: -5", "Đơn giá: 0");
+        verifyNoInteractions(repository, locks);
+    }
+
+    @Test
+    void missingAccountingPairsOnMultipleReceiptsAreListedBeforeAllWrites() throws Exception {
+        twoReceipts("2", null);
+        when(repository.lockAccountings(any(), anyList())).thenReturn(List.of());
+
+        String message = error(twoRequests(), "PROD_COST_014");
+
+        assertThat(message.lines().toList()).hasSize(2).allSatisfy(line ->
+                assertThat(line).startsWith("- Phiếu: ").contains("Lệnh sản xuất: ", "Hàng: ", "0 vế Nợ, 0 vế Có"));
+    }
+
+    @Test
+    void multipleMissingSourcesOnOneReceiptStillIdentifyEachCostEntry() throws Exception {
+        ProductionCostUpdateRequest request = ProductionCostServiceTest.request("1997");
+        ProductionTransactionCostRequest first = ProductionCostServiceTest.cost("1997");
+        ProductionTransactionCostRequest second = ProductionCostServiceTest.cost("1997");
+        first.setRefId(97L);
+        second.setRefId(98L);
+        request.setTransactions(List.of(first, second));
+
+        String message = error(List.of(request), "PROD_COST_014");
+
+        assertThat(message.lines().toList()).hasSize(2);
+        assertThat(message).contains("Dòng giá: 1, ", "Dòng giá: 2, ");
+    }
+
+    private List<ProductionCostUpdateRequest> twoRequests() {
+        ProductionCostUpdateRequest first = ProductionCostServiceTest.request("1997");
+        ProductionCostUpdateRequest second = ProductionCostServiceTest.request("1997");
+        second.setInvHeaderCode("GR-SECOND");
+        second.getTransactions().getFirst().setPrdOrdId(null);
+        second.getTransactions().getFirst().setPrdOrdCode(null);
+        return List.of(first, second);
+    }
+
+    private void twoReceipts(String firstQuantity, String secondPrice) {
+        when(repository.resolveHeaders(any(), anyList())).thenReturn(List.of(
+                new HeaderMatch(0, 1L), new HeaderMatch(1, 2L)));
+        when(repository.lockHeaders(any(), anyList())).thenReturn(List.of(header(1),
+                new Header(2L, "GR-SECOND", 0L, "GR", "GR-PROD", 1, false, null,
+                        89L, "PRO-89", BigDecimal.ZERO, false)));
+        when(repository.lockLines(any(), anyList())).thenReturn(List.of(line(firstQuantity, null),
+                new Line(21L, 2L, 0L, 99L, "MRP-INV-REQ", null, null, new BigDecimal("2"),
+                        secondPrice == null ? null : new BigDecimal(secondPrice), BigDecimal.ZERO, false, null, null,
+                        "FG-02", "Thành phẩm thứ hai", "BOX")));
     }
 
     private String error(List<ProductionCostUpdateRequest> payload, String code) throws Exception {
@@ -317,7 +432,13 @@ class ProductionCostErrorContractTest {
         String message = new ObjectMapper().readTree(response.getResponse().getContentAsString())
                 .get("message").asText();
         assertThat(message).doesNotContainPattern("\\{\\d+}")
-                .doesNotContain("scm_inv_service", "SELECT ", "UPDATE ", "production_cost.");
+                .doesNotContain("scm_inv_service", "SELECT ", "UPDATE ", "production_cost.", "MRP-INV-REQ",
+                        "OTHER-SOURCE", "refType", "prdOrd", "ID LSX", "nguồn MRP", "WRONG-ORDER");
+        if ("PROD_COST_014".equals(code)) {
+            assertThat(message).startsWith("- ").contains("\n- ").doesNotContain("\n\n");
+        } else {
+            assertThat(message).contains(", ").doesNotContain("\n", "\r");
+        }
         verify(repository, never()).insertSnapshots(any(), any(), anyList());
         verify(repository, never()).updateCosts(any(), anyList());
         verify(repository, never()).updateHeaderTotals(any(), anyList());

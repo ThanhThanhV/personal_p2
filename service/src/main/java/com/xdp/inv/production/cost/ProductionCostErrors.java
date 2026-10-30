@@ -21,7 +21,7 @@ final class ProductionCostErrors {
     }
 
     static String message(String suffix, Object... arguments) {
-        return MessageContext.getMessage("production_cost." + suffix, arguments);
+        return MessageContext.getMessage("production_cost." + suffix, arguments).replaceAll("\\R+", ", ");
     }
 
     static String value(Object value) {
@@ -39,21 +39,33 @@ final class ProductionCostErrors {
             return message("request_position", requestIndex + 1);
         }
         return message("selector_context", requestIndex + 1, value(request.getInvHeaderCode()),
-                value(request.getProductionOrderCode()), value(request.getProductionOrderId()));
+                value(request.getProductionOrderCode()));
     }
 
     static String entry(int lineIndex, ProductionTransactionCostRequest cost) {
         if (cost == null) {
             return message("entry_position", lineIndex + 1);
         }
-        return message("entry_context", lineIndex + 1, value(cost.getRefType()), value(cost.getRefId()),
-                value(cost.getPrdOrdCode()), value(cost.getPrdOrdId()), value(cost.getUnitCost()));
+        return message("entry_context", lineIndex + 1, value(cost.getPrdOrdCode()));
     }
 
     static String line(Header header, Line line) {
-        String orderCode = line.prdOrdCode() == null ? header.productionOrderCode() : line.prdOrdCode();
-        return message("line_context", header.code(), value(line.itemCode()), value(line.itemName()),
-                value(line.refType()), value(line.refId()), value(orderCode));
+        String code = line.itemCode();
+        String name = line.itemName();
+        String item = code == null || code.isBlank() ? value(name)
+                : name == null || name.isBlank() ? code : code + " - " + name;
+        String order = line.prdOrdCode() == null || line.prdOrdCode().isBlank()
+                ? header.productionOrderCode() : line.prdOrdCode();
+        // Chỉ mã phiếu, mã LSX và hàng thực tế; không đưa refType/refId hoặc ID nội bộ vào thông báo kho.
+        return message("line_context", header.code(), value(order), item);
+    }
+
+    static String requestedLine(String receiptCodes, ProductionCostUpdateRequest request, int lineIndex,
+                                ProductionTransactionCostRequest cost) {
+        String order = cost.getPrdOrdCode() == null || cost.getPrdOrdCode().isBlank()
+                ? request.getProductionOrderCode() : cost.getPrdOrdCode();
+        return message("line_context", value(receiptCodes), value(order), message("not_provided"))
+                + ", " + message("entry_position", lineIndex + 1);
     }
 
     static BusinessException invalid(String location, String reason) {
@@ -70,7 +82,7 @@ final class ProductionCostErrors {
         if (ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.refType())) {
             return message("header_is_reversal");
         }
-        return message("header_state", value(header.transaction()), value(header.transType()), status(header.status()));
+        return message("header_state", status(header.status()));
     }
 
     private static String status(Integer status) {

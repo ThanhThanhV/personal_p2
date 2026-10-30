@@ -164,6 +164,106 @@ class ProductionCostServiceTest {
     }
 
     @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "\t "})
+    void explicitTypeFindsLegacyRowsWithMissingStoredTypeAndFallsBackToTheHeaderOrder(String storedType) {
+        Line legacy = new Line(11L, 1L, 0L, 99L, storedType, null, null, new BigDecimal("100"),
+                null, BigDecimal.ZERO, false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(legacy));
+        ProductionCostUpdateRequest request = request("3119.6742");
+
+        List<ProductionCostUpdateResult> result = service.updateCosts(context, List.of(request));
+
+        assertThat(result).singleElement().satisfies(receipt -> {
+            assertThat(receipt.getUpdatedTransactions()).isEqualTo(1);
+            assertThat(receipt.getUpdatedAccountingRows()).isEqualTo(2);
+            assertThat(receipt.getTotalAmount()).isEqualByComparingTo("311967.420000");
+        });
+        assertThat(request.getTransactions().getFirst().getRefType()).isEqualTo("MRP-INV-REQ");
+        ArgumentCaptor<List<Change>> changes = changeCaptor();
+        verify(repository).insertSnapshots(any(), any(), changes.capture());
+        assertThat(changes.getValue()).singleElement()
+                .satisfies(change -> assertThat(change.request().getRefType()).isEqualTo("MRP-INV-REQ"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"MRP-INV-REQ"})
+    void typedAndLegacySplitRowsAreBothUpdatedWhenOnlyOneKnownTypeExists(String requestedType) {
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(
+                sourceLine(11L, null, 88L), sourceLine(12L, "MRP-INV-REQ", 88L)));
+        ProductionCostUpdateRequest request = request("1997");
+        request.getTransactions().getFirst().setRefType(requestedType);
+
+        assertThat(service.updateCosts(context, List.of(request))).singleElement().satisfies(receipt -> {
+            assertThat(receipt.getUpdatedTransactions()).isEqualTo(2);
+            assertThat(receipt.getUpdatedAccountingRows()).isEqualTo(4);
+            assertThat(receipt.getTotalAmount()).isEqualByComparingTo("7988");
+        });
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"MRP-INV-REQ", "OTHER-SOURCE"})
+    void conflictingKnownTypesAlongsideLegacyRowsRejectAllChangesEvenWithAnExactMatch(String requestedType) {
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(sourceLine(11L, null, 88L),
+                sourceLine(12L, "MRP-INV-REQ", 88L), sourceLine(13L, "OTHER-SOURCE", 88L)));
+        ProductionCostUpdateRequest request = request("1997");
+        request.getTransactions().getFirst().setRefType(requestedType);
+
+        expectError(ProductionCostValidation.REFERENCE_AMBIGUOUS, List.of(request));
+
+        noWrites();
+    }
+
+    @Test
+    void explicitTypeDoesNotAssignALegacyRowToAnotherKnownSourceOrIgnoreAMismatchedOrder() {
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(
+                sourceLine(11L, null, 88L), sourceLine(12L, "OTHER-SOURCE", 88L)));
+        expectError(ProductionCostValidation.REFERENCE_AMBIGUOUS, List.of(request("1997")));
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(sourceLine(11L, null, 89L)));
+        expectError(ProductionCostValidation.LINE_NOT_FOUND, List.of(request("1997")));
+        noWrites();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "\t "})
+    void missingLineTypeUsesHeaderTypeAndNullableOrderFieldsDoNotBlockPricing(String storedType) {
+        fixture(headerWithSource("MRP-INV-REQ"), List.of(sourceLine(11L, storedType, 88L)));
+        ProductionCostUpdateRequest request = request("1997");
+        request.getTransactions().getFirst().setPrdOrdId(null);
+        request.getTransactions().getFirst().setPrdOrdCode(null);
+
+        assertThat(service.updateCosts(context, List.of(request))).singleElement().satisfies(receipt -> {
+            assertThat(receipt.getUpdatedTransactions()).isEqualTo(1);
+            assertThat(receipt.getUpdatedAccountingRows()).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void aKnownHeaderTypeMustMatchWhenLineTypeIsMissing() {
+        fixture(headerWithSource("OTHER-SOURCE"), List.of(sourceLine(11L, null, 88L)));
+
+        expectError(ProductionCostValidation.LINE_NOT_FOUND, List.of(request("1997")));
+
+        noWrites();
+    }
+
+    @Test
+    void storedLineTypeHasPriorityOverHeaderAndOmittedTypeStillRejectsDifferentEffectiveSources() {
+        fixture(headerWithSource("OTHER-SOURCE"), List.of(sourceLine(11L, "MRP-INV-REQ", 88L)));
+        assertThat(service.updateCosts(context, List.of(request("1997"))).getFirst().getUpdatedTransactions())
+                .isEqualTo(1);
+
+        fixture(headerWithSource("MRP-INV-REQ"), List.of(sourceLine(11L, null, 88L),
+                sourceLine(12L, "OTHER-SOURCE", 88L)));
+        ProductionCostUpdateRequest request = request("1997");
+        request.getTransactions().getFirst().setRefType(null);
+        expectError(ProductionCostValidation.REFERENCE_AMBIGUOUS, List.of(request));
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {2, 3, 4, 5})
     void nonApprovedHeadersFailBeforeReadingOrWritingLines(int status) {
         fixture(header("GR", "GR-PROD", status, false, false), List.of());
@@ -302,6 +402,11 @@ class ProductionCostServiceTest {
     private Header header(String transaction, String type, int status, boolean canceled, boolean cancellation) {
         return new Header(1L, "GR-TEST", 3L, transaction, type, status, canceled, null,
                 88L, "PRO-88", BigDecimal.ZERO, cancellation);
+    }
+
+    private Header headerWithSource(String refType) {
+        return new Header(1L, "GR-TEST", 3L, "GR", "GR-PROD", 1, false, refType,
+                88L, "PRO-88", BigDecimal.ZERO, false);
     }
 
     private Line line(Long id, Long refId, String quantity, String unitCost, String amount) {
