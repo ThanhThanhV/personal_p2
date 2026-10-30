@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Đồng bộ snapshot đã đối soát từ bảng *_migrate vào sáu bảng tồn kho gốc. */
+/** Đồng bộ snapshot đã đối soát từ bảng migrate_* vào sáu bảng tồn kho gốc. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -24,13 +24,13 @@ public class InventoryV2MergeService {
     private static final String SCHEMA = "scm_inv_service";
     private static final Map<String, TablePair> TABLE_PAIRS = Map.of(
             InventoryV2RebuildService.ITEM_SITE,
-            new TablePair("item_site", "item_site_migrate", "item_site_history", "item_site_history_migrate",
+            new TablePair("item_site", "migrate_item_site", "item_site_history", "migrate_item_site_history",
                     "item_site_id"),
             InventoryV2RebuildService.ITEM_WAREHOUSE,
-            new TablePair("item_warehouse", "item_warehouse_migrate",
-                    "item_warehouse_history", "item_warehouse_history_migrate", "item_warehouse_id"),
+            new TablePair("item_warehouse", "migrate_item_warehouse",
+                    "item_warehouse_history", "migrate_item_warehouse_history", "item_warehouse_id"),
             InventoryV2RebuildService.LOT,
-            new TablePair("lot_master", "lot_master_migrate", "lot_history", "lot_history_migrate", "lot_id"));
+            new TablePair("lot_master", "migrate_lot_master", "lot_history", "migrate_lot_history", "lot_id"));
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final InventoryV2RebuildService inventoryV2RebuildService;
@@ -96,7 +96,7 @@ public class InventoryV2MergeService {
         InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbcTemplate, itemIds);
         boolean hasLinks = requestedPairs.contains(InventoryV2RebuildService.LOT)
                 && number(jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM scm_inv_service.lot_history_migrate
+                SELECT COUNT(*) FROM scm_inv_service.migrate_lot_history
                 WHERE company_id=:companyId AND old_data LIKE '{"inventoryRebuild":%'
                 """, params, Long.class)) > 0;
         Map<String, Object> referencePlan = Map.of("referencesToUpdate", 0L);
@@ -185,7 +185,7 @@ public class InventoryV2MergeService {
             // Rebuild lượng/giá không có quyền sửa ngày lô đã dùng; chặn snapshot migrate cũ.
             Long changedDates = jdbcTemplate.queryForObject("""
                     SELECT COUNT(*)
-                    FROM scm_inv_service.lot_master_migrate v
+                    FROM scm_inv_service.migrate_lot_master v
                     JOIN scm_inv_service.lot_master l ON l.company_id = v.company_id AND l.id = v.id
                     WHERE v.company_id = :companyId
                       AND (v.manufactured_at IS DISTINCT FROM l.manufactured_at
@@ -196,7 +196,7 @@ public class InventoryV2MergeService {
                         SELECT v.id lot_id,v.item_id,i.code item_code,v.site_id,v.warehouse_id,v.location_id,
                                l.manufactured_at original_manufactured_at,v.manufactured_at migrate_manufactured_at,
                                l.expired_date original_expired_date,v.expired_date migrate_expired_date
-                        FROM scm_inv_service.lot_master_migrate v
+                        FROM scm_inv_service.migrate_lot_master v
                         JOIN scm_inv_service.lot_master l ON l.company_id=v.company_id AND l.id=v.id
                         LEFT JOIN scm_inv_service.item i ON i.company_id=v.company_id AND i.id=v.item_id
                         WHERE v.company_id=:companyId AND (v.manufactured_at IS DISTINCT FROM l.manufactured_at

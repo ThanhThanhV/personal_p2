@@ -99,7 +99,7 @@ class GrPoResyncPostgresTest {
                 public int update(String statement, Map<String, ?> params) {
                     if (statement.startsWith("LOCK TABLE scm_inv_service.lot_master")
                             && occupied.compareAndSet(false, true)) {
-                        String code = jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master_migrate"
+                        String code = jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
                                 + " WHERE company_id=137 AND id=500", Map.of(), String.class);
                         jdbc.update("INSERT INTO scm_inv_service.lot_master(id,company_id,item_id,code,quantity,"
                                 + "available,unit_cost,total_amount) VALUES(700,137,21,:code,7,7,1,7)", Map.of("code", code));

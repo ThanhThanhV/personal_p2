@@ -15,7 +15,7 @@ final class InventoryHistorySnapshots {
 
     void refresh(Long companyId) {
         for (boolean warehouse : List.of(true, false)) {
-            String table = warehouse ? "item_warehouse_history_migrate" : "lot_history_migrate";
+            String table = warehouse ? "migrate_item_warehouse_history" : "migrate_lot_history";
             String parent = warehouse ? "item_warehouse_id" : "lot_id";
             String fields = warehouse ? """
                     'onHand',s.before_balance,'allocated',s.before_allocated,
@@ -27,7 +27,7 @@ final class InventoryHistorySnapshots {
                     'invHeaderId',CASE WHEN s.first_row THEN NULL ELSE m.inv_header_id END,
                     'invTransactionId',CASE WHEN s.first_row THEN NULL ELSE m.inv_transaction_id END
                     """;
-            String source = warehouse ? "item_warehouse_migrate" : "lot_master_migrate";
+            String source = warehouse ? "migrate_item_warehouse" : "migrate_lot_master";
             String allocation = warehouse ? "h.allocated" : "0::numeric";
             String so = warehouse ? "h.allocated_so" : "0::numeric";
             String gi = warehouse ? "h.allocated_gi" : "0::numeric";

@@ -51,8 +51,8 @@ final class InventoryDocumentRebuilder {
 
     Map<String, Object> restore(Long companyId, String requester, WacRecalculateRequest request,
                                boolean warehouse, String filter, Map<String, Object> scopeParams) {
-        String masterTable = warehouse ? "item_warehouse_migrate" : "lot_master_migrate";
-        String historyTable = warehouse ? "item_warehouse_history_migrate" : "lot_history_migrate";
+        String masterTable = warehouse ? "migrate_item_warehouse" : "migrate_lot_master";
+        String historyTable = warehouse ? "migrate_item_warehouse_history" : "migrate_lot_history";
         String sourceHistory = warehouse ? "item_warehouse_history" : "lot_history";
         long masters = 0;
         long histories = 0;
@@ -100,7 +100,7 @@ final class InventoryDocumentRebuilder {
             String parentQuery = warehouse ? "SELECT * FROM scm_inv_service." + masterTable
                     + " WHERE company_id=:companyId AND item_id IN (:itemIds)"
                     : "SELECT m.*," + (clean ? "TRUE" : "(s.id IS NULL)")
-                    + " restored_from_documents FROM scm_inv_service.lot_master_migrate m"
+                    + " restored_from_documents FROM scm_inv_service.migrate_lot_master m"
                     + " LEFT JOIN scm_inv_service.lot_master s ON s.company_id=m.company_id AND s.id=m.id"
                     + " WHERE m.company_id=:companyId AND m."
                     + (clean ? "item_id IN (:itemIds)" : "id IN (:lotIds)");
@@ -141,7 +141,7 @@ final class InventoryDocumentRebuilder {
                     lotIds.add(-1L);
                 }
                 List<Map<String, Object>> conflicts = jdbc.queryForList("""
-                        SELECT id FROM scm_inv_service.lot_master_migrate
+                        SELECT id FROM scm_inv_service.migrate_lot_master
                         WHERE id IN (:lotIds) AND company_id<>:companyId
                         UNION ALL SELECT id FROM scm_inv_service.lot_master
                         WHERE id IN (:lotIds) AND company_id<>:companyId
@@ -422,14 +422,16 @@ final class InventoryDocumentRebuilder {
         for (Long item : missing) {
             codeSequences.put(item, 0L);
         }
-        // Mã lô phải duy nhất trong company, kể cả mã AUTO đã được một hàng khác dùng thủ công.
+        // Catalog đã giữ mã MANUAL dù master bị mất/chưa được dựng; AUTO không được chiếm lại mã đó.
+        // Nạp theo tập trước vòng movement để tránh trùng mã với hàng khác trong cùng company.
         List<Map<String, Object>> codes = jdbc.queryForList("""
                 WITH prefixes AS (
                   SELECT id item_id,'LOT'||code prefix FROM scm_inv_service.item
                   WHERE company_id=:companyId AND id IN (:itemIds)
                 ), existing_codes AS (
                   SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
-                  UNION SELECT code FROM scm_inv_service.lot_master_migrate WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.lot_catalog WHERE company_id=:companyId
                 )
                 SELECT p.item_id,MAX(CASE WHEN SUBSTRING(e.code FROM LENGTH(p.prefix)+1) ~ '^[0-9]{1,8}$'
                   THEN CAST(SUBSTRING(e.code FROM LENGTH(p.prefix)+1) AS bigint) ELSE 0 END) max_sequence
@@ -462,7 +464,7 @@ final class InventoryDocumentRebuilder {
                 SqlParameterSource[] batch = rows.subList(offset, Math.min(offset + 500, rows.size())).stream()
                         .map(MapSqlParameterSource::new).toArray(SqlParameterSource[]::new);
                 jdbc.batchUpdate("""
-                        UPDATE scm_inv_service.lot_master_migrate
+                        UPDATE scm_inv_service.migrate_lot_master
                         SET quantity=:quantity,available=:available,total_amount=:total_amount,
                             unit_cost=:unit_cost,status=:status
                         WHERE company_id=:company_id AND id=:id
@@ -487,13 +489,13 @@ final class InventoryDocumentRebuilder {
                          COALESCE(SUM(a.remaining_quantity)
                            FILTER (WHERE a.type IN ('TRANSFER','REQ_TRANSFER')),0) allocated_transfer,
                          COALESCE(SUM(a.remaining_quantity) FILTER (WHERE a.type='SO'),0) allocated_so
-                  FROM scm_inv_service.item_warehouse_migrate w
+                  FROM scm_inv_service.migrate_item_warehouse w
                   LEFT JOIN scm_inv_service.item_warehouse_allocation a
                     ON a.company_id=w.company_id AND a.item_id=w.item_id AND a.site_id=w.site_id
                     AND a.warehouse_id=w.warehouse_id AND a.location_id IS NOT DISTINCT FROM w.location_id
                     AND a.status=1 AND a.state='HOLD'
                   WHERE w.company_id=:companyId AND w.id IN (:ids) GROUP BY w.id)
-                UPDATE scm_inv_service.item_warehouse_migrate w
+                UPDATE scm_inv_service.migrate_item_warehouse w
                 SET allocated=h.allocated,allocated_so=h.allocated_so,allocated_gi=h.allocated_gi,
                     allocated_transfer=h.allocated_transfer,available=w.on_hand-h.allocated,
                     update_by=:requester,modified_date=NOW()
@@ -501,7 +503,7 @@ final class InventoryDocumentRebuilder {
                 """, params);
         List<Map<String, Object>> invalid = jdbc.queryForList("""
                 SELECT item_id,site_id,warehouse_id,location_id,on_hand,allocated
-                FROM scm_inv_service.item_warehouse_migrate
+                FROM scm_inv_service.migrate_item_warehouse
                 WHERE company_id=:companyId AND id IN (:ids) AND (allocated<0 OR available<0)
                 ORDER BY id LIMIT 20
                 """, params);

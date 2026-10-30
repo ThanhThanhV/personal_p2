@@ -67,14 +67,14 @@ class InventoryV2MergeServiceTest {
         assertThat(result.get("checkOnly")).isEqualTo(false);
         verify(jdbc).queryForList(contains("pg_advisory_xact_lock"), eq(Map.of("companyId", 10L)));
         verify(jdbc).update(argThat(sql -> sql.startsWith("INSERT INTO scm_inv_service.item_site ")
-                && sql.contains("FROM scm_inv_service.item_site_migrate")
+                && sql.contains("FROM scm_inv_service.migrate_item_site")
                 && sql.contains("ON CONFLICT (id) DO UPDATE")), anyMap());
         verify(jdbc).update(argThat(sql -> sql.startsWith("INSERT INTO scm_inv_service.item_site_history ")
-                && sql.contains("FROM scm_inv_service.item_site_history_migrate")), anyMap());
+                && sql.contains("FROM scm_inv_service.migrate_item_site_history")), anyMap());
         verify(jdbc).update(argThat(sql -> sql.startsWith("DELETE FROM scm_inv_service.item_site_history ")
-                && sql.contains("item_site_history_migrate")), anyMap());
+                && sql.contains("migrate_item_site_history")), anyMap());
         verify(jdbc).update(argThat(sql -> sql.startsWith("DELETE FROM scm_inv_service.item_site ")
-                && sql.contains("item_site_migrate")), anyMap());
+                && sql.contains("migrate_item_site")), anyMap());
     }
 
     @Test

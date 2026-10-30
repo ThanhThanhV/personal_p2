@@ -25,7 +25,7 @@ ALTER TABLE scm_inv_service.lot_catalog
     ADD COLUMN IF NOT EXISTS manufactured_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
 
-ALTER TABLE IF EXISTS scm_inv_service.lot_master_migrate
+ALTER TABLE IF EXISTS scm_inv_service.migrate_lot_master
     ADD COLUMN IF NOT EXISTS manufactured_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS scm_inv_service.item_expiry_policy_history (

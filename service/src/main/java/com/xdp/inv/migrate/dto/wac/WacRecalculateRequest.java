@@ -41,10 +41,10 @@ public class WacRecalculateRequest extends MigrationKeyRequest {
     private Boolean check = false;
 
     @Builder.Default
-    @Schema(description = "true: dùng bảng gốc; false: dùng bảng làm việc *_migrate", defaultValue = "false")
+    @Schema(description = "true: dùng bảng gốc; false: dùng bảng làm việc migrate_*", defaultValue = "false")
     private Boolean useProd = false;
 
-    @Schema(description = "v2 và migrate đều chọn *_migrate, kể cả payload cũ còn useProd=true", example = "migrate")
+    @Schema(description = "v2 và migrate đều chọn migrate_*, kể cả payload cũ còn useProd=true", example = "migrate")
     private String targetTable;
 
     @Builder.Default

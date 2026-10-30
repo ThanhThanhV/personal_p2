@@ -21,7 +21,7 @@ final class InventoryLotReferenceMerge {
                      (link->>'locationId')::bigint location_id,(link->>'quantity')::numeric quantity,
                      link->>'unit' unit,(link->>'version')::bigint version,
                      (link->>'headerDate')::timestamptz header_date,(link->>'headerVersion')::bigint header_version
-              FROM scm_inv_service.lot_history_migrate h
+              FROM scm_inv_service.migrate_lot_history h
               CROSS JOIN LATERAL jsonb_array_elements(h.old_data::jsonb->'inventoryRebuild'->'links') link
               WHERE h.company_id=:companyId AND h.old_data LIKE '{"inventoryRebuild":%'
             ), patches AS (
@@ -103,7 +103,7 @@ final class InventoryLotReferenceMerge {
                 LEFT JOIN scm_inv_service.inv_header h ON h.company_id=:companyId AND h.id=s.inv_header_id
                 LEFT JOIN scm_inv_service.item i ON i.company_id=:companyId AND i.id=s.item_id
                 WHERE s.status<>0 AND COALESCE(p.lot_id,s.lot_id)>0 AND NOT EXISTS (
-                  SELECT 1 FROM scm_inv_service.lot_master_migrate m
+                  SELECT 1 FROM scm_inv_service.migrate_lot_master m
                   WHERE m.company_id=:companyId AND m.id=COALESCE(p.lot_id,s.lot_id))
                 ORDER BY s.source_table,s.id LIMIT :detailLimit
                 """, params);
@@ -115,7 +115,7 @@ final class InventoryLotReferenceMerge {
                 LEFT JOIN scm_inv_service.item i ON i.company_id=a.company_id AND i.id=a.item_id
                 WHERE a.company_id=:companyId AND a.status=1 AND a.state='HOLD' AND a.remaining_quantity>0
                   %s
-                  AND a.lot_id>0 AND NOT EXISTS (SELECT 1 FROM scm_inv_service.lot_master_migrate m
+                  AND a.lot_id>0 AND NOT EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_master m
                     WHERE m.company_id=a.company_id AND m.id=a.lot_id)
                 ORDER BY a.id LIMIT :detailLimit
                 """.formatted(itemScope("a")), params);
@@ -135,7 +135,7 @@ final class InventoryLotReferenceMerge {
                     + "ON i.company_id=a.company_id AND i.id=a.item_id WHERE a.company_id=:companyId AND a.status=1"
                     + itemScope("a")
                     + " AND " + dependent.getValue() + " AND a.lot_id>0 AND NOT EXISTS (SELECT 1"
-                    + " FROM scm_inv_service.lot_master_migrate m WHERE m.company_id=a.company_id AND m.id=a.lot_id)"
+                    + " FROM scm_inv_service.migrate_lot_master m WHERE m.company_id=a.company_id AND m.id=a.lot_id)"
                     + " ORDER BY a.id LIMIT :detailLimit", params);
             if (!rows.isEmpty()) {
                 rows.forEach(row -> row.put("dependent_table", dependent.getKey()));

@@ -50,7 +50,7 @@ class InventoryResyncErrorsTest {
         detail.put("balance_after", "-0.000001");
         detail.put("unit", "EA");
         Map<String, Object> report = Map.of("totalErrors", 2, "readyToMerge", false,
-                "issues", List.of(Map.of("table", "item_warehouse_history_migrate", "totalRows", 2,
+                "issues", List.of(Map.of("table", "migrate_item_warehouse_history", "totalRows", 2,
                         "details", List.of(detail, Map.of("header_code", "GI-NEXT")))));
         try (MockedStatic<MessageContext> context = mockStatic(MessageContext.class)) {
             context.when(() -> MessageContext.getMessage(anyString(), any(Object[].class))).thenAnswer(call -> {
@@ -59,7 +59,7 @@ class InventoryResyncErrorsTest {
                 return new MessageFormat(messages.getProperty(key), Locale.ROOT).format(call.getArgument(1));
             });
             InventoryWorkspaceValidationException failure = InventoryResyncErrors.from(report, prefix);
-            assertThat(failure.getMessage()).contains("item_warehouse_history_migrate → item_warehouse_history",
+            assertThat(failure.getMessage()).contains("migrate_item_warehouse_history → item_warehouse_history",
                     "GI-TEST", "TPS-TEST - Vật tư kiểm thử", "NM-TEST", "KHO-TEST", "VITRI-TEST",
                     "29/10/2026 01:30:00 GMT+7", "-0.000001")
                     .doesNotContainPattern("\\{\\d+}");
