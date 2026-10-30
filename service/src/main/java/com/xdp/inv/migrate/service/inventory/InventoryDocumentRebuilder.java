@@ -422,7 +422,8 @@ final class InventoryDocumentRebuilder {
         for (Long item : missing) {
             codeSequences.put(item, 0L);
         }
-        // Mã lô phải duy nhất trong company, kể cả mã AUTO đã được một hàng khác dùng thủ công.
+        // Catalog đã giữ mã MANUAL dù master bị mất/chưa được dựng; AUTO không được chiếm lại mã đó.
+        // Nạp theo tập trước vòng movement để tránh trùng mã với hàng khác trong cùng company.
         List<Map<String, Object>> codes = jdbc.queryForList("""
                 WITH prefixes AS (
                   SELECT id item_id,'LOT'||code prefix FROM scm_inv_service.item
@@ -430,6 +431,7 @@ final class InventoryDocumentRebuilder {
                 ), existing_codes AS (
                   SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
                   UNION SELECT code FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.lot_catalog WHERE company_id=:companyId
                 )
                 SELECT p.item_id,MAX(CASE WHEN SUBSTRING(e.code FROM LENGTH(p.prefix)+1) ~ '^[0-9]{1,8}$'
                   THEN CAST(SUBSTRING(e.code FROM LENGTH(p.prefix)+1) AS bigint) ELSE 0 END) max_sequence
