@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -46,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,6 +57,72 @@ import static org.mockito.Mockito.mock;
 @EnabledIfEnvironmentVariable(named = "WAC_POSTGRES_TEST", matches = "true")
 class InventoryDocumentPostgresTest {
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void bulkLotReplayMaterializesLatestOnceWithoutStatisticsAndPreservesPricePolicy(boolean fromHeader)
+            throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            // Mô phỏng workspace rỗng vừa được nạp hơn nghìn lô như beta nspace, chưa có ANALYZE sau INSERT.
+            sql.execute("ANALYZE fixture.migrate_lot_master");
+            sql.execute("ANALYZE fixture.migrate_lot_history");
+            sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,trans_date)"
+                    + " VALUES(1,137,'GR-BULK','GR','GR','2026-10-01')");
+            sql.execute("INSERT INTO fixture.migrate_lot_master"
+                    + "(id,company_id,item_id,site_id,warehouse_id,unit,quantity,available,unit_cost,total_amount)"
+                    + " SELECT n,137,20,30,40,'EA',10,0,33,330 FROM generate_series(10000,11399) n");
+            sql.execute("INSERT INTO fixture.migrate_lot_history"
+                    + "(id,company_id,inv_header_id,lot_id,item_id,site_id,warehouse_id,unit,quantity,available,"
+                    + "unit_cost,command,trans_date)"
+                    + " SELECT n+10000,137,1,n,20,30,40,'EA',10,0,20,'INCREASE','2026-10-01'::timestamptz"
+                    + " FROM generate_series(10000,11399) n");
+
+            AtomicReference<JsonNode> executedPlan = new AtomicReference<>();
+            NamedParameterJdbcTemplate explained = new NamedParameterJdbcTemplate(jdbc.getJdbcTemplate()) {
+                @Override
+                public <T> T queryForObject(String statement, Map<String, ?> params, Class<T> type) {
+                    return jdbc.queryForObject(statement, params, type);
+                }
+
+                @Override
+                public List<Map<String, Object>> queryForList(String statement, Map<String, ?> params) {
+                    return jdbc.queryForList(statement, params);
+                }
+                @Override
+                public int update(String statement, Map<String, ?> params) {
+                    if (statement.contains("WITH latest") && statement.contains("migrate_lot_master l")) {
+                        String plan = jdbc.queryForObject("EXPLAIN (ANALYZE, FORMAT JSON) " + statement, params, String.class);
+                        try {
+                            executedPlan.set(new ObjectMapper().readTree(plan).get(0).get("Plan"));
+                        } catch (JsonProcessingException failure) {
+                            throw new IllegalStateException("Không đọc được EXPLAIN PostgreSQL test", failure);
+                        }
+                        return 1400;
+                    }
+                    return jdbc.update(statement, params);
+                }
+            };
+            TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
+                    jdbc.getJdbcTemplate().getDataSource()));
+            transaction.executeWithoutResult(status -> {
+                jdbc.update("SET LOCAL statement_timeout='10s'", Map.of());
+                ReflectionTestUtils.invokeMethod(new InventoryV2RebuildService(explained), "replayLots",
+                        137L, "test", WacRecalculateRequest.builder().rebuildFromHeader(fromHeader).build());
+            });
+
+            assertThat(executedPlan.get()).isNotNull();
+            assertThat(executedPlan.get().findParents("Subplan Name").stream()
+                    .filter(node -> "CTE latest".equals(node.path("Subplan Name").asText())).toList())
+                    .hasSize(1).allMatch(node -> node.path("Actual Loops").asInt() == 1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master"
+                            + " WHERE company_id=137 AND available=10 AND unit_cost=:cost AND total_amount=:amount",
+                    Map.of("cost", fromHeader ? 33 : 20, "amount", fromHeader ? 330 : 200), Integer.class))
+                    .isEqualTo(1400);
+            assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.migrate_lot_master"
+                    + " WHERE company_id=138 AND id=9999", Map.of(), BigDecimal.class)).isEqualByComparingTo("77");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master",
+                    Map.of(), Integer.class)).isZero();
+        });
+    }
     @Test
     void invoiceValueOnlyAdjustmentRunsThroughHeaderCheckApplyAndMergeWithPreservedPeriodMoney() throws Exception {
         runFixture((sql, jdbc, service) -> {
