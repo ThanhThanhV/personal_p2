@@ -33,19 +33,18 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Dịch vụ tổng hợp xử lý kiểm tra, quét và tính toán lại giá vốn trung bình di động (WAC - Weighted Average Cost)
- * cho toàn bộ danh mục sản phẩm theo Nhà máy (item_site & item_site_history).
+ * Điều phối kiểm tra và phục hồi WAC cho ITEM_SITE, ITEM_WAREHOUSE và LOT trong workspace migrate_*.
  *
- * Hỗ trợ giao dịch Nhập (GR%), Xuất (GI%) và Điều chuyển (TRANSFER):
- * 1. Quét dữ liệu nhập cho tất cả các loại chứng từ GR (GR, GR-PO, GR-RETURN, ...).
- * 2. Quét dữ liệu xuất và đồng bộ giá vốn WAC cho tất cả các loại chứng từ GI (GI, GI-SO, ...).
- * 3. Replay TRANSFER theo cặp lot SOURCE/TARGET: nguồn giữ WAC, đích tính lại WAC.
- * 4. Chỉ replay phiếu đã duyệt status=1, gồm phiếu đảo ref_type=DOCUMENT-CANCEL;
- *    header status=4 là bản nháp đã hủy và chưa tác động kho.
- * 5. Kế thừa và bảo tồn 100% dữ liệu thuộc tính Audit:
- *    - create_by, create_date (ngày tạo, người tạo)
- *    - update_by, modified_date (ngày cập nhật, người cập nhật)
- * 6. Chạy lũy kế tuần tự theo mốc thời gian (create_date ASC, id ASC) đảm bảo tính toàn vẹn dữ liệu.
+ * <p>Với rebuildFromHeader=true, lấy chứng từ đã duyệt làm nguồn: dựng vật lý theo page, replay WAC/giá
+ * trong RAM, lập patch rồi ghi batch. Thứ tự đầy đủ theo ngày nghiệp vụ và quan hệ nguồn/đảo;
+ * calculator/history giữ cùng ordinal, không lấy WAC cuối kỳ để gán ngược mọi giao dịch.</p>
+ *
+ * <p>Check đầy đủ dùng chính pipeline apply trong savepoint rồi rollback. Apply WAC chỉ chốt workspace;
+ * API merge mới kiểm kỳ, nguồn và kế toán để publish sáu bảng chính cùng tổng phiếu/Nợ-Có.
+ * Các API history/GR/GI legacy vẫn được giữ theo contract riêng.</p>
+ *
+ * <p>Khóa company dùng chung với merge/revalue/job tháng. Vòng movement chỉ tính trên map đã nạp;
+ * điểm I/O theo page hoặc JDBC batch được giữ ngoài vòng tính từng dòng.</p>
  */
 @Slf4j
 @Service
@@ -1748,71 +1747,73 @@ public class WacMigrationService {
                 request.setCheck(originalCheck);
             }
         }
+        // Dựng vật lý theo page, sau đó replay WAC/tiền trong RAM; chỉ gom ghi ở cuối từng pha.
+        // Khóa company giữ xuyên request để check/apply không nhìn hai snapshot xen kẽ của cùng công ty.
         lockWorkspaceForWrite(context, request);
         RLock distributedLock = acquireValuationLock(context.getCompanyId());
         syncLock.lock();
         try {
-        Set<String> pairs = inventoryV2RebuildService == null
-                ? Set.of(InventoryV2RebuildService.ITEM_SITE)
-                : inventoryV2RebuildService.resolvePairs(request.getRebuildPairs());
-        Set<String> physicalPairs = physicalPairsForRequest(pairs, request);
-        Map<String, Object> physicalResult = inventoryV2RebuildService == null
-                ? Collections.emptyMap()
-                : physicalPairs.isEmpty() ? Collections.emptyMap()
-                : inventoryV2RebuildService.rebuild(
-                        context.getCompanyId(), context.getRequester(), request, physicalPairs);
+            Set<String> pairs = inventoryV2RebuildService == null
+                    ? Set.of(InventoryV2RebuildService.ITEM_SITE)
+                    : inventoryV2RebuildService.resolvePairs(request.getRebuildPairs());
+            Set<String> physicalPairs = physicalPairsForRequest(pairs, request);
+            Map<String, Object> physicalResult = inventoryV2RebuildService == null
+                    ? Collections.emptyMap()
+                    : physicalPairs.isEmpty() ? Collections.emptyMap()
+                    : inventoryV2RebuildService.rebuild(
+                            context.getCompanyId(), context.getRequester(), request, physicalPairs);
 
-        Map<String, Object> historyResult = new LinkedHashMap<>();
-        Map<String, Object> giResult = new LinkedHashMap<>();
-        if (pairs.contains(InventoryV2RebuildService.ITEM_SITE)) {
-            Boolean rebuildFromHeader = request.getRebuildFromHeader();
-            boolean itemSitePrepared = false;
-            Object itemSiteBuild = physicalResult.get("itemSite");
-            if (itemSiteBuild instanceof Map<?, ?> itemSiteMap) {
-                Number historyCount = itemSiteMap.get("histories") instanceof Number number ? number : null;
-                itemSitePrepared = Boolean.TRUE.equals(itemSiteMap.get("reusedExistingV2"))
-                        || (historyCount != null && historyCount.longValue() > 0);
-            }
-            if (itemSitePrepared) {
-                request.setRebuildFromHeader(false);
-            }
-            try {
-                historyResult = replayHistory(context, request);
-                if ("error".equals(historyResult.get("status"))) {
-                    throw new IllegalStateException(historyResult.toString());
+            Map<String, Object> historyResult = new LinkedHashMap<>();
+            Map<String, Object> giResult = new LinkedHashMap<>();
+            if (pairs.contains(InventoryV2RebuildService.ITEM_SITE)) {
+                Boolean rebuildFromHeader = request.getRebuildFromHeader();
+                boolean itemSitePrepared = false;
+                Object itemSiteBuild = physicalResult.get("itemSite");
+                if (itemSiteBuild instanceof Map<?, ?> itemSiteMap) {
+                    Number historyCount = itemSiteMap.get("histories") instanceof Number number ? number : null;
+                    itemSitePrepared = Boolean.TRUE.equals(itemSiteMap.get("reusedExistingV2"))
+                            || (historyCount != null && historyCount.longValue() > 0);
                 }
+                if (itemSitePrepared) {
+                    request.setRebuildFromHeader(false);
+                }
+                try {
+                    historyResult = replayHistory(context, request);
+                    if ("error".equals(historyResult.get("status"))) {
+                        throw new IllegalStateException(historyResult.toString());
+                    }
 
-                // History was already rebuilt above. Do not delete/reseed it for a second time
-                // when the GI-cost phase resolves the same target tables.
-                request.setRebuildFromHeader(false);
-                giResult = recalculateGiCost(context, request);
-            } finally {
-                request.setRebuildFromHeader(rebuildFromHeader);
+                    // History đã dựng ở pha trước; không xóa/seed lại trong pha tính tiền GI.
+                    // Giữ chung snapshot nguồn giữa dựng tồn và định giá để tránh tính hai lần.
+                    request.setRebuildFromHeader(false);
+                    giResult = recalculateGiCost(context, request);
+                } finally {
+                    request.setRebuildFromHeader(rebuildFromHeader);
+                }
+                if ("error".equals(giResult.get("status"))) {
+                    throw new IllegalStateException(giResult.toString());
+                }
             }
-            if ("error".equals(giResult.get("status"))) {
-                throw new IllegalStateException(giResult.toString());
+
+            Map<String, Object> combined = new HashMap<>(historyResult);
+            combined.putAll(giResult);
+            combined.put("status", "success");
+            combined.put("checkOnly", Boolean.TRUE.equals(request.getCheck()));
+            combined.put("productionWritesEnabled", Boolean.TRUE.equals(request.getUseProd()));
+            combined.put("rebuildPairs", pairs);
+            combined.put("months", request.getMonths() == null ? Collections.emptyList() : request.getMonths());
+            combined.put("physicalInventoryV2", physicalResult);
+            combined.put("targetTable", Boolean.TRUE.equals(request.getUseProd()) ? "prod" : "migrate");
+            if (Boolean.TRUE.equals(request.getRebuildFromHeader()) && !Boolean.TRUE.equals(request.getCheck())
+                    && !Boolean.TRUE.equals(request.getUseProd())) {
+                combined.put("documentValuation", InventoryWorkspaceValuation.stage(jdbcTemplate, context));
             }
-        }
+            combined.put("workspaceValidation", validateWorkspace(context, request, pairs));
+            combined.put("message", Boolean.TRUE.equals(request.getCheck())
+                    ? "Dry run full WAC recalculation & GI export cost sync completed successfully."
+                    : "Full WAC recalculation and GI export cost sync completed successfully.");
 
-        Map<String, Object> combined = new HashMap<>(historyResult);
-        combined.putAll(giResult);
-        combined.put("status", "success");
-        combined.put("checkOnly", Boolean.TRUE.equals(request.getCheck()));
-        combined.put("productionWritesEnabled", Boolean.TRUE.equals(request.getUseProd()));
-        combined.put("rebuildPairs", pairs);
-        combined.put("months", request.getMonths() == null ? Collections.emptyList() : request.getMonths());
-        combined.put("physicalInventoryV2", physicalResult);
-        combined.put("targetTable", Boolean.TRUE.equals(request.getUseProd()) ? "prod" : "migrate");
-        if (Boolean.TRUE.equals(request.getRebuildFromHeader()) && !Boolean.TRUE.equals(request.getCheck())
-                && !Boolean.TRUE.equals(request.getUseProd())) {
-            combined.put("documentValuation", InventoryWorkspaceValuation.stage(jdbcTemplate, context));
-        }
-        combined.put("workspaceValidation", validateWorkspace(context, request, pairs));
-        combined.put("message", Boolean.TRUE.equals(request.getCheck())
-                ? "Dry run full WAC recalculation & GI export cost sync completed successfully."
-                : "Full WAC recalculation and GI export cost sync completed successfully.");
-
-        return combined;
+            return combined;
         } finally {
             syncLock.unlock();
             releaseValuationLock(distributedLock);
@@ -1917,8 +1918,12 @@ public class WacMigrationService {
         return physicalPairs;
     }
 
+    /** Gom tham số trong RAM, sau đó gửi JDBC batch tối đa 1000 row/lượt; không executeUpdate từng movement. */
     private void safeBatchUpdate(String sql, List<MapSqlParameterSource> parameterSources) {
-        if (parameterSources.isEmpty()) return;
+        if (parameterSources.isEmpty()) {
+            return;
+        }
+
         for (MapSqlParameterSource paramSource : parameterSources) {
             sanitizeInstantParams(paramSource);
         }

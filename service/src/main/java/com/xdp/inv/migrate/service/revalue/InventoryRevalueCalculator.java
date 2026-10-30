@@ -142,6 +142,7 @@ final class InventoryRevalueCalculator {
             throw error("CURRENCY_BASIS", "inv_header", null,
                     "Chuỗi có nhiều tiền tệ " + currencies + ". Cần đối soát mặt bằng tiền quy đổi trước khi tính WAC.");
         }
+        // Chỉ đọc các chỉ mục đã dựng trong constructor; không tải thêm hoặc ghi DB theo phiếu/dòng.
         for (ObjectNode header : ordered) {
             List<ObjectNode> lines = transactions.getOrDefault(id(header), List.of()).stream()
                     .filter(line -> itemIds.contains(number(line, "item_id")))
@@ -153,6 +154,7 @@ final class InventoryRevalueCalculator {
         if (events.isEmpty()) {
             throw error("NO_POSTED_MOVEMENTS", "inv_header", null, "Không có movement đã ghi sổ trong phạm vi.");
         }
+        // Dựng patch lịch sử/master trước; chỉ merge/revalue chính thức mới lập thêm patch kế toán và checkpoint.
         new RevalueHistoryProjection(rows, headers, events, this::posted, !publishProjection).refresh();
         masters();
         if (publishProjection) {
@@ -557,6 +559,7 @@ final class InventoryRevalueCalculator {
         }
     }
 
+    /** Gom kế toán một lần theo transaction, chia tiền trong RAM rồi cộng tổng header; repository chốt batch sau cùng. */
     private void accountingAndHeaders() {
         Map<Long, List<ObjectNode>> accountings = rows.all("inv_accounting").stream().filter(this::active)
                 .collect(Collectors.groupingBy(a -> number(a, "inv_transaction_id")));
@@ -596,6 +599,7 @@ final class InventoryRevalueCalculator {
             distributeAccounting(header, line, credits, oldCredit, target, sign);
             touchedHeaders.add(id(header));
         }
+        // Danh sách transactions đã index cả dòng khác hàng trong cùng phiếu, tránh query SUM từng header.
         for (Long headerId : touchedHeaders) {
             BigDecimal total = transactions.getOrDefault(headerId, List.of()).stream()
                     .map(t -> required(t, "total_amount", "inv_transaction")).reduce(ZERO, BigDecimal::add);
@@ -652,6 +656,10 @@ final class InventoryRevalueCalculator {
         return negative || cancel(header) && !positive ? -1 : 1;
     }
 
+    /**
+     * Một vế Nợ/Có nhận đúng tổng tiền dòng: theo movement lô hoặc tỷ lệ lịch sử và phần dư ở row cuối.
+     * PERIOD lấy tiền đã lưu, không lấy giá layer mới; lỗi dimension/làm tròn dừng trước bất kỳ ghi DB nào.
+     */
     private void distributeAccounting(ObjectNode header, ObjectNode line, List<ObjectNode> side,
                                       BigDecimal oldTotal, BigDecimal target, int sign) {
         BigDecimal remaining = money(target);

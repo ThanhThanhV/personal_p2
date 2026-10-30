@@ -5,6 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -326,6 +327,11 @@ class InventoryMigratePostgresIntegrationTest {
     /** Chỉ thay schema fixture; mọi SQL, tham số và thứ tự gọi từ service thật vẫn được thực thi. */
     private static NamedParameterJdbcTemplate fixtureJdbc(DataSource source, String schema) {
         return new NamedParameterJdbcTemplate(source) {
+            @Override
+            public void query(String sql, Map<String, ?> params, RowCallbackHandler callback) {
+                super.query(sql.replace("scm_inv_service", schema), parameters(params), callback);
+            }
+
             private Map<String, ?> parameters(Map<String, ?> params) {
                 Map<String, Object> result = new HashMap<>(params);
                 if ("scm_inv_service".equals(result.get("schema"))) result.put("schema", schema);

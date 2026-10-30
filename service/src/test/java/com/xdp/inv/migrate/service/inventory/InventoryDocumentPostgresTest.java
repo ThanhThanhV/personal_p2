@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -1459,6 +1460,15 @@ class InventoryDocumentPostgresTest {
 
     private static NamedParameterJdbcTemplate fixtureJdbc(DataSource source, String schema) {
         return new NamedParameterJdbcTemplate(source) {
+            @Override
+            public void query(String sql, Map<String, ?> params, RowCallbackHandler callback) {
+                Map<String, Object> scoped = new HashMap<>(params);
+                if ("scm_inv_service".equals(scoped.get("schema"))) {
+                    scoped.put("schema", schema);
+                }
+                super.query(sql.replace("scm_inv_service", schema), scoped, callback);
+            }
+
             @Override
             public <T> T execute(String sql, Map<String, ?> params, PreparedStatementCallback<T> callback) {
                 return super.execute(sql.replace("scm_inv_service", schema), params, callback);

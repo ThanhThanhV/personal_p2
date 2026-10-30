@@ -23,7 +23,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 
-/** Bổ sung master/movement bị thiếu từ chứng từ; mọi thao tác ghi dùng transaction WAC của caller. */
+/**
+ * Phục hồi master/history theo page chứng từ, cùng transaction WAC của caller.
+ * Mỗi page: nạp nguồn và map bằng chứng -> vòng movement chỉ tính RAM -> ghi batch -> chuyển trang bằng keyset.
+ * Không commit từng trang: gặp lỗi ở trang sau phải rollback cả workspace của request.
+ */
 final class InventoryDocumentRebuilder {
 
     private static final MathContext MONEY = MigrationConstants.DECIMAL_CONTEXT;
@@ -155,6 +159,7 @@ final class InventoryDocumentRebuilder {
             Map<HistoryKey, Map<String, Object>> candidates = new LinkedHashMap<>();
             Map<HistoryKey, List<Map<String, Object>>> links = new HashMap<>();
             Map<String, Map<String, Object>> transferSources = new HashMap<>();
+            // Nguồn, metadata, mã lô và bằng chứng đã nạp theo tập; không thêm query/save vào vòng này.
             for (Map<String, Object> row : rows) {
                 String command = direction(row);
                 if (command == null) {

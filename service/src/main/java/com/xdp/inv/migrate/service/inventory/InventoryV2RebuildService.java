@@ -874,8 +874,12 @@ public class InventoryV2RebuildService {
         return new java.sql.Timestamp(nextMillis);
     }
 
+    /** Một statement tái dùng cho cả page; vòng ngoài chỉ chia chunk 500 row, không save DB từng master/history. */
     private void batchUpsert(String table, List<Map<String, Object>> rows) {
-        if (rows.isEmpty()) return;
+        if (rows.isEmpty()) {
+            return;
+        }
+
         List<String> columns = new ArrayList<>(rows.get(0).keySet());
         String updates = columns.stream().filter(column -> !"id".equalsIgnoreCase(column))
                 .map(column -> column + "=EXCLUDED." + column)

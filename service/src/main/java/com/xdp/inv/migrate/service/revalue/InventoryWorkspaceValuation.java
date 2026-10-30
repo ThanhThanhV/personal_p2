@@ -42,6 +42,12 @@ import static com.xdp.inv.migrate.service.revalue.RevalueRows.text;
 @RequiredArgsConstructor
 public class InventoryWorkspaceValuation {
 
+    // Whitelist cố định để lọc patch trong RAM, không tạo lại Set theo từng row của chuỗi lớn.
+    private static final Set<String> SOURCE_TABLES = Set.of("inv_transaction", "lot_transaction",
+            "inv_accounting", "inv_header", "warehouse_monthly_summary");
+    private static final Set<String> WORKSPACE_TABLES = Set.of("item_site", "item_site_history",
+            "lot_master", "lot_history", "item_warehouse_history");
+
     private final NamedParameterJdbcTemplate jdbc;
     private final InvHeaderWriter headerWriter;
     private final RevaluePeriodGuard periods;
@@ -50,9 +56,8 @@ public class InventoryWorkspaceValuation {
     private record Plan(RevalueRows rows, InventoryRevalueCalculator.Calculation calculation,
                         Set<Long> items, String watermark) {
         List<RevalueRows.Change> sourceChanges() {
-            return rows.changes().stream().filter(change -> change.id() > 0 && Set.of("inv_transaction",
-                    "lot_transaction", "inv_accounting", "inv_header", "warehouse_monthly_summary")
-                    .contains(change.table())).toList();
+            return rows.changes().stream().filter(change -> change.id() > 0 && SOURCE_TABLES.contains(change.table()))
+                    .toList();
         }
     }
 
@@ -66,6 +71,8 @@ public class InventoryWorkspaceValuation {
             return Map.of("skipped", true, "emptyWorkspace", true, "sourceWritesEnabled", false,
                     "documentMoneyAppliedAtMerge", false);
         }
+
+        // Chỉ tính/đánh dấu trong RAM trước; writeWorkspace cuối pha ghi một CTE cho năm bảng được phép.
         Plan plan = valuation.plan(context, List.copyOf(items), false);
         for (ObjectNode history : plan.rows().all("lot_history")) {
             ObjectNode old = object(history.get("old_data"));
@@ -101,7 +108,9 @@ public class InventoryWorkspaceValuation {
             throw error("AUDIT_SCHEMA_MISSING", "inventory_revaluation_run", null,
                     "Cần triển khai Flyway V20261030_04 trước khi merge kế hoạch giá; chưa ghi bảng chuẩn.");
         }
+        // MD nhận cả tập ngày trước publication fence; vòng validate kỳ bên trong chỉ đọc kết quả batch.
         periods.validate(context, plan.calculation().dates());
+
         long trialId = SnowflakeId.getInstance().nextId();
         List<RevalueRows.Change> changes = plan.sourceChanges();
         try {
@@ -121,7 +130,7 @@ public class InventoryWorkspaceValuation {
                             + "Toàn bộ ghi thử đã rollback, chưa commit bảng chuẩn; đối soát schema rồi check lại.", failure);
         }
         return Map.of("readyToMerge", true, "movements", plan.calculation().movements(),
-                "documentChanges", plan.sourceChanges().size(), "monthHorizon", horizon, "glStatus", "DEFERRED",
+                "documentChanges", changes.size(), "monthHorizon", horizon, "glStatus", "DEFERRED",
                 "periodicPricing", periodicPricing(plan));
     }
 
@@ -162,8 +171,7 @@ public class InventoryWorkspaceValuation {
 
     private void requireCurrentWorkspace(Plan plan) {
         for (RevalueRows.Change change : plan.rows().changes()) {
-            if (Set.of("item_site", "item_site_history", "lot_master", "lot_history", "item_warehouse_history")
-                    .contains(change.table())) {
+            if (WORKSPACE_TABLES.contains(change.table())) {
                 throw error("WORKSPACE_VALUATION_STALE", "migrate_" + change.table(), change.before(),
                         "Giá/history workspace không còn khớp phép replay chứng từ hiện tại. Chạy lại WAC dựng toàn kỳ "
                                 + "rồi check merge; không áp tiền chứng từ lên snapshot tồn cũ.");
@@ -188,7 +196,9 @@ public class InventoryWorkspaceValuation {
         RevalueRows snapshot = InventoryRevalueRepository.recovery(jdbc, headerWriter)
                 .workspaceSnapshot(context.getCompanyId(), items, reconcileDocuments);
         String watermark = fingerprint(snapshot);
+        // Fingerprint chụp nguồn DB thật trước adapter RAM; không dùng view đã chuẩn hóa làm before-image audit.
         InventoryRecoveryEvidence.prepare(snapshot, true);
+
         ObjectNode root = snapshot.all("inv_transaction").stream()
                 .filter(row -> items.contains(number(row, "item_id")) && number(row, "status") != 0)
                 .filter(row -> number(snapshot.find("inv_header", number(row, "inv_header_id")), "status") == 1)
