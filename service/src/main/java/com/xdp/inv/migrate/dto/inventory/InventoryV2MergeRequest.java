@@ -16,7 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-@Schema(description = "Request đồng bộ các cặp bảng tồn kho từ *_migrate sang bảng gốc")
+@Schema(description = "Request đồng bộ các cặp bảng tồn kho từ migrate_* sang bảng gốc")
 public class InventoryV2MergeRequest extends MigrationKeyRequest {
 
     @Schema(description = "Các cặp bảng cần đồng bộ: ITEM_SITE, ITEM_WAREHOUSE, LOT")
@@ -27,10 +27,10 @@ public class InventoryV2MergeRequest extends MigrationKeyRequest {
     private Boolean check = true;
 
     @Builder.Default
-    @Schema(description = "Cho phép xóa dữ liệu company trong bảng gốc khi nguồn *_migrate rỗng", defaultValue = "false")
+    @Schema(description = "Cho phép xóa dữ liệu company trong bảng gốc khi nguồn migrate_* rỗng", defaultValue = "false")
     private Boolean allowEmptySource = false;
 
-    @Schema(description = "Nhãn tương thích v2 hoặc migrate; nguồn merge luôn là *_migrate", example = "migrate")
+    @Schema(description = "Nhãn tương thích v2 hoặc migrate; nguồn merge luôn là migrate_*", example = "migrate")
     private String targetTable;
 
     @Schema(description = "Số dòng chi tiết tối đa cho mỗi lỗi đối soát, mặc định 20, tối đa 1000")

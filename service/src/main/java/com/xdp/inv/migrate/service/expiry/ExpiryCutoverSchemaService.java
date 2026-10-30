@@ -45,7 +45,7 @@ public class ExpiryCutoverSchemaService {
             "inv_transaction", "manufactured_at:timestamptz expired_at:timestamptz",
             "lot_master", "manufactured_at:timestamptz",
             "lot_catalog", "manufactured_at:timestamptz expired_at:timestamptz",
-            "lot_master_migrate", "manufactured_at:timestamptz",
+            "migrate_lot_master", "manufactured_at:timestamptz",
             HISTORY, "id:int8 company_id:int8 item_id:int8 policy_version:int8 expiry_managed:bool "
                     + "expiry_calculation_method:varchar expiry_days:int4 source:varchar reason:text create_by:text "
                     + "create_date:timestamptz update_by:text modified_date:timestamptz status:int4 version:int8");

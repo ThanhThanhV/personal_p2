@@ -88,7 +88,7 @@ final class InventoryLotIdentityResolver {
                 /* inventory_rebuild_lot_identity_links */
                 SELECT h.lot_id,(link->>'originalLotId')::bigint original_lot_id,
                        link->>'resolution' resolution
-                FROM scm_inv_service.lot_history_migrate h
+                FROM scm_inv_service.migrate_lot_history h
                 CROSS JOIN LATERAL jsonb_array_elements(h.old_data::jsonb->'inventoryRebuild'->'links') link
                 WHERE h.company_id=:companyId AND h.item_id IN (:itemIds)
                   AND h.old_data LIKE '{"inventoryRebuild":%'

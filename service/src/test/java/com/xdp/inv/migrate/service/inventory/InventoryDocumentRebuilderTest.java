@@ -33,7 +33,7 @@ class InventoryDocumentRebuilderTest {
 
         assertThat(fixture.restore(false)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
 
-        Map<String, Object> lot = fixture.only("lot_master_migrate");
+        Map<String, Object> lot = fixture.only("migrate_lot_master");
         assertThat(lot).containsEntry("id", 500L).containsEntry("code", "LOTITEM00000018")
                 .containsEntry("type", "AUTO").containsEntry("unit", "EA");
         assertNumber(lot, "available", "10");
@@ -53,13 +53,13 @@ class InventoryDocumentRebuilderTest {
         Fixture fixture = new Fixture(movements);
         fixture.restore(false);
 
-        Map<String, Object> lot = fixture.only("lot_master_migrate");
+        Map<String, Object> lot = fixture.only("migrate_lot_master");
         assertThat(lot).containsEntry("code", "MANUAL-1").containsEntry("lot_binding_id", 801L);
         assertNumber(lot, "quantity", "20");
         assertNumber(lot, "available", "15");
         assertNumber(lot, "unit_cost", "30");
         assertNumber(lot, "total_amount", "450");
-        assertThat(fixture.saved.get("lot_history_migrate")).hasSize(3);
+        assertThat(fixture.saved.get("migrate_lot_history")).hasSize(3);
     }
 
     @Test
@@ -69,9 +69,9 @@ class InventoryDocumentRebuilderTest {
         Fixture fixture = new Fixture(List.of(movement(1, "GR", "10", "20"),
                 movement(2, "GR", "10", "40"), cancel));
         fixture.restore(false);
-        assertNumber(fixture.only("lot_master_migrate"), "available", "10");
-        assertNumber(fixture.only("lot_master_migrate"), "unit_cost", "20");
-        assertThat(fixture.saved.get("lot_history_migrate").getLast()).containsEntry("command", "DECREASE");
+        assertNumber(fixture.only("migrate_lot_master"), "available", "10");
+        assertNumber(fixture.only("migrate_lot_master"), "unit_cost", "20");
+        assertThat(fixture.saved.get("migrate_lot_history").getLast()).containsEntry("command", "DECREASE");
     }
 
     @Test
@@ -82,7 +82,7 @@ class InventoryDocumentRebuilderTest {
         second.put("lot_id", 501L);
         Fixture fixture = new Fixture(List.of(first, second, movement(2, "GI", "2", "10")));
         fixture.restore(true);
-        List<Map<String, Object>> histories = fixture.saved.get("item_warehouse_history_migrate");
+        List<Map<String, Object>> histories = fixture.saved.get("migrate_item_warehouse_history");
         assertThat(histories).hasSize(2);
         assertNumber(histories.getFirst(), "quantity", "10");
         assertThat(histories.getFirst().get("lot_transaction_id")).isNull();
@@ -96,7 +96,7 @@ class InventoryDocumentRebuilderTest {
         row.put("unit_factor", new BigDecimal("12"));
         Fixture fixture = new Fixture(List.of(row));
         fixture.restore(false);
-        Map<String, Object> lot = fixture.only("lot_master_migrate");
+        Map<String, Object> lot = fixture.only("migrate_lot_master");
         assertNumber(lot, "available", "24");
         assertNumber(lot, "unit_cost", "10");
         assertNumber(lot, "total_amount", "240");
@@ -107,7 +107,7 @@ class InventoryDocumentRebuilderTest {
         Fixture fixture = new Fixture(List.of(movement(1, "GR", "10", "20")));
         fixture.restore(false);
         assertThat(fixture.restore(false)).containsEntry("restoredMasters", 0L).containsEntry("restoredHistories", 0L);
-        assertThat(fixture.saved.get("lot_history_migrate")).hasSize(1);
+        assertThat(fixture.saved.get("migrate_lot_history")).hasSize(1);
     }
 
     @Test
@@ -118,10 +118,10 @@ class InventoryDocumentRebuilderTest {
                 "available", new BigDecimal("8"), "action", "GI"));
         fixture.original = List.of(orphan);
         fixture.restore(false);
-        assertNumber(fixture.only("lot_master_migrate"), "available", "8");
-        assertThat(fixture.only("lot_history_migrate")).containsEntry("id", 700L);
+        assertNumber(fixture.only("migrate_lot_master"), "available", "8");
+        assertThat(fixture.only("migrate_lot_history")).containsEntry("id", 700L);
         fixture.restore(true);
-        assertThat(fixture.only("item_warehouse_migrate")).containsEntry("id", 600L);
+        assertThat(fixture.only("migrate_item_warehouse")).containsEntry("id", 600L);
     }
 
     @Test
@@ -156,7 +156,7 @@ class InventoryDocumentRebuilderTest {
     void receiptAliasesAlsoRestoreOriginalReceivedQuantity(String type) {
         Fixture fixture = new Fixture(List.of(movement(1, type, "10", "20")));
         fixture.restore(false);
-        assertNumber(fixture.only("lot_master_migrate"), "quantity", "10");
+        assertNumber(fixture.only("migrate_lot_master"), "quantity", "10");
     }
 
     private static void assertNumber(Map<String, Object> row, String column, String expected) {
@@ -185,7 +185,7 @@ class InventoryDocumentRebuilderTest {
             when(jdbc.batchUpdate(anyString(), any(SqlParameterSource[].class))).thenAnswer(call -> {
                 SqlParameterSource[] batch = call.getArgument(1);
                 for (SqlParameterSource source : batch) {
-                    Map<String, Object> lot = saved.get("lot_master_migrate").stream()
+                    Map<String, Object> lot = saved.get("migrate_lot_master").stream()
                             .filter(row -> row.get("id").equals(source.getValue("id"))).findFirst().orElseThrow();
                     for (String column : List.of("quantity", "available", "total_amount", "unit_cost", "status")) {
                         lot.put(column, source.getValue(column));
@@ -209,14 +209,14 @@ class InventoryDocumentRebuilderTest {
                     return codes;
                 }
                 if (sql.startsWith("SELECT m.*,(s.id IS NULL) restored_from_documents")) {
-                    return saved.getOrDefault("lot_master_migrate", List.of()).stream().map(row -> {
+                    return saved.getOrDefault("migrate_lot_master", List.of()).stream().map(row -> {
                         Map<String, Object> parent = new LinkedHashMap<>(row);
                         parent.put("restored_from_documents", true);
                         return parent;
                     }).toList();
                 }
-                for (String table : List.of("lot_master_migrate", "lot_history_migrate",
-                        "item_warehouse_migrate", "item_warehouse_history_migrate")) {
+                for (String table : List.of("migrate_lot_master", "migrate_lot_history",
+                        "migrate_item_warehouse", "migrate_item_warehouse_history")) {
                     if (sql.startsWith("SELECT * FROM scm_inv_service." + table + " ")) {
                         return saved.getOrDefault(table, List.of());
                     }

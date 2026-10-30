@@ -33,8 +33,8 @@ public class InventoryV2MigrationController {
     final InventoryV2MergeService inventoryV2MergeService;
     @PostMapping("/wac/merge-v2")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho *_migrate sang bảng gốc",
-            description = "Upsert toàn bộ bản ghi *_migrate theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
+    @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho migrate_* sang bảng gốc",
+            description = "Upsert toàn bộ bản ghi migrate_* theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
                     + "không còn trong nguồn migrate. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
                     + "tất cả cặp được chọn được ghi trong cùng một transaction.")
     public ResponseEntity<?> merge(

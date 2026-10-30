@@ -86,7 +86,7 @@ class InventoryRollbackPostgresTest {
                     Map.of(), Integer.class)).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_site WHERE company_id=137",
                     Map.of(), Integer.class)).isZero();
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master_migrate WHERE company_id=138",
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master WHERE company_id=138",
                     Map.of(), Integer.class)).isEqualTo(1);
         });
     }
@@ -187,7 +187,7 @@ class InventoryRollbackPostgresTest {
     private static void source(Statement sql) throws Exception {
         sql.execute("ALTER TABLE fixture.inv_transaction ADD COLUMN ref_header_code varchar");
         sql.execute("ALTER TABLE fixture.item_warehouse_history DROP COLUMN unit_cost");
-        sql.execute("ALTER TABLE fixture.item_warehouse_history_migrate DROP COLUMN unit_cost");
+        sql.execute("ALTER TABLE fixture.migrate_item_warehouse_history DROP COLUMN unit_cost");
         InventoryDocumentPostgresTest.resyncSource(sql);
         sql.execute("UPDATE fixture.inv_header SET trans_date=CASE id WHEN 1 THEN '2026-06-01'::timestamptz"
                 + " WHEN 2 THEN '2026-06-02'::timestamptz ELSE '2026-07-03'::timestamptz END");
