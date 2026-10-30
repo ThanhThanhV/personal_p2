@@ -37,24 +37,24 @@ public final class InventoryWorkspaceValidator {
             if (pair == null) {
                 throw new IllegalArgumentException("Cặp tồn kho chưa được hỗ trợ: " + name);
             }
-            errors += collect(groups, pair.master() + "_migrate", "MASTER_BALANCE",
+            errors += collect(groups, "migrate_" + pair.master(), "MASTER_BALANCE",
                     invalidRows(pair, false, params));
-            errors += collect(groups, pair.history() + "_migrate", "HISTORY_BALANCE",
+            errors += collect(groups, "migrate_" + pair.history(), "HISTORY_BALANCE",
                     invalidRows(pair, true, params));
-            errors += collect(groups, pair.history() + "_migrate", "HISTORY_PARENT",
+            errors += collect(groups, "migrate_" + pair.history(), "HISTORY_PARENT",
                     historyParents(pair, params));
-            errors += collect(groups, pair.history() + "_migrate", "HISTORY_SEQUENCE",
+            errors += collect(groups, "migrate_" + pair.history(), "HISTORY_SEQUENCE",
                     historySequence(pair, params));
-            errors += collect(groups, pair.master() + "_migrate", "MASTER_LAST_HISTORY",
+            errors += collect(groups, "migrate_" + pair.master(), "MASTER_LAST_HISTORY",
                     latestHistory(pair, params));
         }
         if (pairs.contains(InventoryV2RebuildService.ITEM_WAREHOUSE)
                 && pairs.contains(InventoryV2RebuildService.LOT)) {
-            errors += collect(groups, "item_warehouse_migrate", "WAREHOUSE_LOT_BALANCE", warehouseLots(params));
+            errors += collect(groups, "migrate_item_warehouse", "WAREHOUSE_LOT_BALANCE", warehouseLots(params));
         }
         if (pairs.contains(InventoryV2RebuildService.ITEM_SITE)
                 && pairs.contains(InventoryV2RebuildService.ITEM_WAREHOUSE)) {
-            errors += collect(groups, "item_site_migrate", "SITE_WAREHOUSE_BALANCE", siteWarehouses(params));
+            errors += collect(groups, "migrate_item_site", "SITE_WAREHOUSE_BALANCE", siteWarehouses(params));
         }
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("companyId", companyId);
@@ -86,7 +86,7 @@ public final class InventoryWorkspaceValidator {
 
     private List<Map<String, Object>> invalidRows(Pair pair, boolean history, Map<String, Object> params) {
         boolean warehouse = pair.warehouse();
-        String table = (history ? pair.history() : pair.master()) + "_migrate";
+        String table = "migrate_" + (history ? pair.history() : pair.master());
         String condition = "COALESCE(r.available,0)<0";
         String measured = "r.available";
         if (warehouse) {
@@ -136,8 +136,8 @@ public final class InventoryWorkspaceValidator {
                 /* inventory_workspace_history_parent */
                 SELECT COUNT(*) OVER() total_count,h.id history_id,h.%s parent_id,h.item_id,i.code item_code,
                        h.site_id,h.inv_header_id,ih.code header_code,h.unit history_unit,m.unit master_unit
-                FROM scm_inv_service.%s_migrate h
-                LEFT JOIN scm_inv_service.%s_migrate m ON m.company_id=h.company_id AND m.id=h.%s
+                FROM scm_inv_service.migrate_%s h
+                LEFT JOIN scm_inv_service.migrate_%s m ON m.company_id=h.company_id AND m.id=h.%s
                 LEFT JOIN scm_inv_service.item i ON i.company_id=h.company_id AND i.id=h.item_id
                 LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                 WHERE h.company_id=:companyId AND (m.id IS NULL OR %s)
@@ -156,7 +156,7 @@ public final class InventoryWorkspaceValidator {
                               WHEN h.command='DECREASE' THEN -COALESCE(h.quantity,0) ELSE 0 END movement,
                          LAG(%s) OVER (PARTITION BY h.%s ORDER BY %s,
                            CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END,h.create_date,h.id) balance_before
-                  FROM scm_inv_service.%s_migrate h
+                  FROM scm_inv_service.migrate_%s h
                   LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                   WHERE h.company_id=:companyId AND h.status=1 AND (h.inv_header_id IS NULL OR ih.status=1))
                 SELECT COUNT(*) OVER() total_count,s.*,i.code item_code,balance_before+movement expected_balance
@@ -174,14 +174,14 @@ public final class InventoryWorkspaceValidator {
                 WITH latest AS (
                   SELECT DISTINCT ON (h.%s) h.%s parent_id,h.id history_id,h.%s history_balance,
                          h.inv_header_id,ih.code header_code
-                  FROM scm_inv_service.%s_migrate h
+                  FROM scm_inv_service.migrate_%s h
                   LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                   WHERE h.company_id=:companyId AND h.status=1 AND (h.inv_header_id IS NULL OR ih.status=1)
                   ORDER BY h.%s,%s DESC,CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,
                            h.create_date DESC,h.id DESC)
                 SELECT COUNT(*) OVER() total_count,m.id master_id,l.*,m.item_id,i.code item_code,
                        m.%s master_balance
-                FROM scm_inv_service.%s_migrate m JOIN latest l ON l.parent_id=m.id
+                FROM scm_inv_service.migrate_%s m JOIN latest l ON l.parent_id=m.id
                 LEFT JOIN scm_inv_service.item i ON i.company_id=m.company_id AND i.id=m.item_id
                 WHERE m.company_id=:companyId AND ABS(COALESCE(m.%s,0)-COALESCE(l.history_balance,0))>:tolerance
                 ORDER BY m.id LIMIT :detailLimit
@@ -193,10 +193,10 @@ public final class InventoryWorkspaceValidator {
         return jdbc.queryForList("""
                 /* inventory_workspace_warehouse_lots */
                 WITH warehouses AS (
-                  SELECT * FROM scm_inv_service.item_warehouse_migrate WHERE company_id=:companyId
+                  SELECT * FROM scm_inv_service.migrate_item_warehouse WHERE company_id=:companyId
                 ), lots AS (
                   SELECT item_id,site_id,warehouse_id,location_id,LOWER(unit) unit,SUM(COALESCE(available,0)) on_hand
-                  FROM scm_inv_service.lot_master_migrate WHERE company_id=:companyId
+                  FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
                   GROUP BY item_id,site_id,warehouse_id,location_id,LOWER(unit))
                 SELECT COUNT(*) OVER() total_count,w.id item_warehouse_id,COALESCE(w.item_id,l.item_id) item_id,
                        i.code item_code,COALESCE(w.site_id,l.site_id) site_id,
@@ -223,11 +223,11 @@ public final class InventoryWorkspaceValidator {
         return jdbc.queryForList("""
                 /* inventory_workspace_site_warehouses */
                 WITH sites AS (
-                  SELECT * FROM scm_inv_service.item_site_migrate WHERE company_id=:companyId
+                  SELECT * FROM scm_inv_service.migrate_item_site WHERE company_id=:companyId
                 ), warehouses AS (
                   SELECT item_id,CASE WHEN :companyPricing THEN 0 ELSE site_id END site_id,
                          LOWER(unit) unit,SUM(COALESCE(on_hand,0)) on_hand
-                  FROM scm_inv_service.item_warehouse_migrate WHERE company_id=:companyId
+                  FROM scm_inv_service.migrate_item_warehouse WHERE company_id=:companyId
                   GROUP BY 1,2,3)
                 SELECT COUNT(*) OVER() total_count,s.id item_site_id,COALESCE(s.item_id,w.item_id) item_id,
                        i.code item_code,COALESCE(s.site_id,w.site_id) site_id,COALESCE(s.unit,w.unit) unit,

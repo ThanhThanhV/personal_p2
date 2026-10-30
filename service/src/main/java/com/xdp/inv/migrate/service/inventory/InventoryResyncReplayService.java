@@ -22,8 +22,8 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class InventoryResyncReplayService {
-    private static final List<String> TABLES = List.of("item_site_migrate", "item_warehouse_migrate", "lot_master_migrate",
-            "item_site_history_migrate", "item_warehouse_history_migrate", "lot_history_migrate");
+    private static final List<String> TABLES = List.of("migrate_item_site", "migrate_item_warehouse", "migrate_lot_master",
+            "migrate_item_site_history", "migrate_item_warehouse_history", "migrate_lot_history");
 
     private final NamedParameterJdbcTemplate jdbc;
     private final DataSource dataSource;
@@ -175,7 +175,7 @@ public class InventoryResyncReplayService {
 
     private void reserveNewLotCodes(Map<String, Object> params) {
         Long newLots = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM scm_inv_service.lot_master_migrate m
+                SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master m
                 WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
                   SELECT 1 FROM scm_inv_service.lot_master old WHERE old.id=m.id)
                 """, params, Long.class);
@@ -191,7 +191,7 @@ public class InventoryResyncReplayService {
                 String.class);
         jdbc.update("""
                 WITH candidates AS (
-                  SELECT m.id,m.item_id,m.code,'LOT'||i.code prefix FROM scm_inv_service.lot_master_migrate m
+                  SELECT m.id,m.item_id,m.code,'LOT'||i.code prefix FROM scm_inv_service.migrate_lot_master m
                   JOIN scm_inv_service.item i ON i.company_id=m.company_id AND i.id=m.item_id
                   WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
                     SELECT 1 FROM scm_inv_service.lot_master old WHERE old.id=m.id)
@@ -199,11 +199,11 @@ public class InventoryResyncReplayService {
                   SELECT c.* FROM candidates c WHERE EXISTS (
                     SELECT 1 FROM scm_inv_service.lot_master old
                     WHERE old.company_id=:companyId AND UPPER(old.code)=UPPER(c.code) AND old.id<>c.id)
-                    OR EXISTS (SELECT 1 FROM scm_inv_service.lot_master_migrate other
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_master other
                       WHERE other.company_id=:companyId AND UPPER(other.code)=UPPER(c.code) AND other.id<>c.id)
                 ), codes AS (
                   SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
-                  UNION SELECT code FROM scm_inv_service.lot_master_migrate WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
                 ), maxima AS (
                   SELECT c.prefix,MAX(CASE WHEN SUBSTRING(old.code FROM LENGTH(c.prefix)+1) ~ '^[0-9]{1,8}$'
                     THEN CAST(SUBSTRING(old.code FROM LENGTH(c.prefix)+1) AS bigint) ELSE 0 END) last_number
@@ -213,18 +213,18 @@ public class InventoryResyncReplayService {
                     OVER(PARTITION BY c.prefix ORDER BY c.id) next_number
                   FROM conflicts c JOIN maxima m ON m.prefix=c.prefix
                 )
-                UPDATE scm_inv_service.lot_master_migrate target
+                UPDATE scm_inv_service.migrate_lot_master target
                 SET code=r.prefix||LPAD(r.next_number::text,8,'0') FROM replacements r
                 WHERE target.company_id=:companyId AND target.id=r.id AND r.next_number<=99999999
                 """, params);
         List<Map<String, Object>> collisions = jdbc.queryForList("""
-                SELECT m.id,m.code,m.item_id,i.code item_code,i.name item_name FROM scm_inv_service.lot_master_migrate m
+                SELECT m.id,m.code,m.item_id,i.code item_code,i.name item_name FROM scm_inv_service.migrate_lot_master m
                 JOIN scm_inv_service.item i ON i.company_id=m.company_id AND i.id=m.item_id
                 WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
                   SELECT 1 FROM scm_inv_service.lot_master own WHERE own.id=m.id)
                   AND (EXISTS (SELECT 1 FROM scm_inv_service.lot_master old
                     WHERE old.company_id=m.company_id AND UPPER(old.code)=UPPER(m.code) AND old.id<>m.id)
-                    OR EXISTS (SELECT 1 FROM scm_inv_service.lot_master_migrate other
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_master other
                       WHERE other.company_id=m.company_id AND UPPER(other.code)=UPPER(m.code) AND other.id<>m.id))
                 ORDER BY m.id LIMIT 1000
                 """, params);

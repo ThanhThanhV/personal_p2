@@ -221,7 +221,7 @@ public class WacMigrationService {
         String[] targetTables = resolveTables(request);
         String siteTable = targetTables[0];
         String historyTable = targetTables[1];
-        boolean migrateTarget = historyTable.endsWith("_migrate");
+        boolean migrateTarget = historyTable.startsWith("scm_inv_service.migrate_");
 
         // Migrate tables form an isolated workspace. It is safe to create its structure even for a
         // check-only request; production business data is never mutated here.
@@ -1394,7 +1394,7 @@ public class WacMigrationService {
                                    SUM(total_amount) lot_amount,SUM(total_amount) lot_inventory_amount,
                                    COUNT(*) FILTER (WHERE unit_cost IS NULL) null_lot_cost_count,
                                    COUNT(*) FILTER (WHERE unit_cost<0) negative_lot_cost_count
-                            FROM scm_inv_service.lot_history_migrate
+                            FROM scm_inv_service.migrate_lot_history
                             WHERE company_id=:companyId AND status=1 AND command='DECREASE'
                               AND old_data LIKE '{"inventoryRebuild":%'
                             GROUP BY inv_transaction_id
@@ -1680,11 +1680,11 @@ public class WacMigrationService {
         try {
             Map<String, Object> physical = inventoryV2RebuildService.rebuildApprovedItems(
                     context.getCompanyId(), context.getRequester(), itemIds);
-            ensureMigrateDataSeeded("scm_inv_service.item_site_migrate",
-                    "scm_inv_service.item_site_history_migrate", true, context.getCompanyId(),
+            ensureMigrateDataSeeded("scm_inv_service.migrate_item_site",
+                    "scm_inv_service.migrate_item_site_history", true, context.getCompanyId(),
                     isCompanyPricing(context.getCompanyId()), context.getRequester(), itemIds);
             Long historyCount = jdbcTemplate.queryForObject("SELECT COUNT(*)"
-                    + " FROM scm_inv_service.item_site_history_migrate WHERE company_id=:companyId",
+                    + " FROM scm_inv_service.migrate_item_site_history WHERE company_id=:companyId",
                     Map.of("companyId", context.getCompanyId()), Long.class);
             // Gỡ phiếu cuối có thể làm workspace rỗng hợp lệ. Không seed ngược snapshot production vừa loại.
             Map<String, Object> history = historyCount != null && historyCount == 0
@@ -1816,8 +1816,8 @@ public class WacMigrationService {
         if (!Boolean.TRUE.equals(request.getCheck()) && pairs.contains(InventoryV2RebuildService.ITEM_SITE)) {
             // History dựng từ header đã ở đơn vị gốc; bổ sung nhãn unit còn trống để có thể đối soát/merge.
             jdbcTemplate.update("""
-                    UPDATE scm_inv_service.item_site_history_migrate h
-                    SET unit=m.unit FROM scm_inv_service.item_site_migrate m
+                    UPDATE scm_inv_service.migrate_item_site_history h
+                    SET unit=m.unit FROM scm_inv_service.migrate_item_site m
                     WHERE h.company_id=:companyId AND m.company_id=h.company_id AND m.id=h.item_site_id
                       AND NULLIF(TRIM(h.unit),'') IS NULL
                     """, Map.of("companyId", context.getCompanyId()));
@@ -2175,8 +2175,8 @@ public class WacMigrationService {
         // targetTable is retained for backward-compatible payloads but cannot enable PROD.
         boolean useProd = Boolean.TRUE.equals(request.getUseProd());
 
-        String siteTable = useProd ? "scm_inv_service.item_site" : "scm_inv_service.item_site_migrate";
-        String historyTable = useProd ? "scm_inv_service.item_site_history" : "scm_inv_service.item_site_history_migrate";
+        String siteTable = useProd ? "scm_inv_service.item_site" : "scm_inv_service.migrate_item_site";
+        String historyTable = useProd ? "scm_inv_service.item_site_history" : "scm_inv_service.migrate_item_site_history";
         return new String[]{siteTable, historyTable};
     }
 
@@ -2188,7 +2188,7 @@ public class WacMigrationService {
     private void ensureMigrateDataSeeded(String siteTable, String historyTable, boolean forceRebuild,
                                         Long companyId, boolean companyPricing, String requester,
                                         List<Long> itemIds) {
-        if ("scm_inv_service.item_site_migrate".equals(siteTable) && "scm_inv_service.item_site_history_migrate".equals(historyTable)) {
+        if ("scm_inv_service.migrate_item_site".equals(siteTable) && "scm_inv_service.migrate_item_site_history".equals(historyTable)) {
             try {
                 Map<String, Object> seedParams = new HashMap<>();
                 seedParams.put("companyId", companyId);
@@ -2198,14 +2198,14 @@ public class WacMigrationService {
                 String pricingSiteSql = companyPricing ? "CAST(0 AS bigint)" : "it.site_id";
                 String seedSiteJoin = companyPricing ? "s.site_id = 0" : "s.site_id = it.site_id";
                 Long migrateHistoryCount = jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM scm_inv_service.item_site_history_migrate WHERE company_id = :companyId",
+                        "SELECT COUNT(*) FROM scm_inv_service.migrate_item_site_history WHERE company_id = :companyId",
                         Map.of("companyId", companyId), Long.class);
                 if (forceRebuild || migrateHistoryCount == null || migrateHistoryCount == 0) {
                     log.info("Khởi tạo lại bảng migrate từ toàn bộ chứng từ inv_header & inv_transaction đã duyệt (forceRebuild = {})...", forceRebuild);
 
                     if (forceRebuild) {
-                        jdbcTemplate.update("DELETE FROM scm_inv_service.item_site_history_migrate WHERE company_id = :companyId", Map.of("companyId", companyId));
-                        jdbcTemplate.update("DELETE FROM scm_inv_service.item_site_migrate WHERE company_id = :companyId", Map.of("companyId", companyId));
+                        jdbcTemplate.update("DELETE FROM scm_inv_service.migrate_item_site_history WHERE company_id = :companyId", Map.of("companyId", companyId));
+                        jdbcTemplate.update("DELETE FROM scm_inv_service.migrate_item_site WHERE company_id = :companyId", Map.of("companyId", companyId));
                     }
 
                     Long origHistoryCount = jdbcTemplate.queryForObject(
@@ -2214,13 +2214,13 @@ public class WacMigrationService {
                     boolean rebuildFromHeaders = forceRebuild
                             || origHistoryCount == null || origHistoryCount == 0;
                     if (!rebuildFromHeaders) {
-                        jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_migrate SELECT * FROM scm_inv_service.item_site WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
-                        jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_history_migrate SELECT * FROM scm_inv_service.item_site_history WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
+                        jdbcTemplate.update("INSERT INTO scm_inv_service.migrate_item_site SELECT * FROM scm_inv_service.item_site WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
+                        jdbcTemplate.update("INSERT INTO scm_inv_service.migrate_item_site_history SELECT * FROM scm_inv_service.item_site_history WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
                     } else {
                         // Master gốc luôn giữ nguyên ID trong migrate để có thể đối chiếu/migrate ngược.
                         // Candidate từ transaction phía dưới chỉ sinh thêm khi nguồn chưa có cặp đó.
                         if (!forceRebuild) {
-                            jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_migrate "
+                            jdbcTemplate.update("INSERT INTO scm_inv_service.migrate_item_site "
                                 + "SELECT * FROM scm_inv_service.item_site WHERE company_id = :companyId "
                                 + "ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
                         }
@@ -2269,7 +2269,7 @@ public class WacMigrationService {
                                 transferPricingSiteSql, transferItemScope, transferPricingSiteSql),
                                 seedParams));
                         String insertSiteSql = """
-                            INSERT INTO scm_inv_service.item_site_migrate
+                            INSERT INTO scm_inv_service.migrate_item_site
                                 (id, company_id, site_id, item_id, unit, available, average_cost,
                                  status, create_by, create_date, update_by, modified_date)
                             VALUES (:id, :companyId, :siteId, :itemId, :unit, 0, 0, 1,
@@ -2294,7 +2294,7 @@ public class WacMigrationService {
                             SELECT COUNT(*)
                             FROM scm_inv_service.inv_transaction it
                             JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
-                            JOIN scm_inv_service.item_site_migrate s ON s.company_id = it.company_id
+                            JOIN scm_inv_service.migrate_item_site s ON s.company_id = it.company_id
                                 AND %s AND s.item_id = it.item_id
                             LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
                                 WHERE exchange.company_id = it.company_id AND exchange.item_id = it.item_id AND exchange.status = 1
@@ -2355,7 +2355,7 @@ public class WacMigrationService {
                                 '[' || STRING_AGG(it.id::text, ',' ORDER BY it.create_date, it.id) || ']' AS transaction_ids
                             FROM scm_inv_service.inv_transaction it
                             JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
-                            JOIN scm_inv_service.item_site_migrate s ON s.company_id = it.company_id AND %s AND s.item_id = it.item_id
+                            JOIN scm_inv_service.migrate_item_site s ON s.company_id = it.company_id AND %s AND s.item_id = it.item_id
                             LEFT JOIN LATERAL (
                                 SELECT MIN(source.id) AS source_id, COUNT(*) AS source_count
                                 FROM scm_inv_service.item_site_history source
@@ -2427,7 +2427,7 @@ public class WacMigrationService {
                             FROM scm_inv_service.lot_transaction lt
                             JOIN scm_inv_service.inv_header ih
                               ON ih.company_id = lt.company_id AND ih.id = lt.inv_header_id
-                            JOIN scm_inv_service.item_site_migrate s
+                            JOIN scm_inv_service.migrate_item_site s
                               ON s.company_id = lt.company_id AND %s AND s.item_id = lt.item_id
                             LEFT JOIN LATERAL (
                                 SELECT MIN(source.id) AS source_id, COUNT(*) AS source_count
@@ -2478,7 +2478,7 @@ public class WacMigrationService {
                         }
                         historyCandidates.addAll(transferHistoryCandidates);
                         String insertHistorySql = """
-                            INSERT INTO scm_inv_service.item_site_history_migrate (
+                            INSERT INTO scm_inv_service.migrate_item_site_history (
                                 id, company_id, item_site_id, site_id, item_id, inv_header_id,
                                 quantity, command, action, status, create_by, create_date,
                                 update_by, modified_date, transaction_ids)
@@ -2524,14 +2524,14 @@ public class WacMigrationService {
             if (Boolean.TRUE.equals(exists)) {
                 return true;
             }
-            if (allowCreate && tableName != null && tableName.endsWith("_migrate")) {
+            if (allowCreate && tableName != null && tableName.startsWith("scm_inv_service.migrate_")) {
                 if (inventoryV2RebuildService != null) {
                     inventoryV2RebuildService.ensureTable(tableName);
-                } else if ("scm_inv_service.item_site_migrate".equals(tableName)) {
-                    jdbcTemplate.update("CREATE TABLE IF NOT EXISTS scm_inv_service.item_site_migrate "
+                } else if ("scm_inv_service.migrate_item_site".equals(tableName)) {
+                    jdbcTemplate.update("CREATE TABLE IF NOT EXISTS scm_inv_service.migrate_item_site "
                             + "(LIKE scm_inv_service.item_site INCLUDING ALL)", Collections.emptyMap());
-                } else if ("scm_inv_service.item_site_history_migrate".equals(tableName)) {
-                    jdbcTemplate.update("CREATE TABLE IF NOT EXISTS scm_inv_service.item_site_history_migrate "
+                } else if ("scm_inv_service.migrate_item_site_history".equals(tableName)) {
+                    jdbcTemplate.update("CREATE TABLE IF NOT EXISTS scm_inv_service.migrate_item_site_history "
                             + "(LIKE scm_inv_service.item_site_history INCLUDING ALL)", Collections.emptyMap());
                 }
                 return true;
@@ -2559,12 +2559,12 @@ public class WacMigrationService {
         errorResult.put("message", "Lỗi: Bảng [" + missingTable + "] chưa tồn tại trong CSDL.");
         errorResult.put("sqlInstructions", """
                 -- Vui lòng chạy các câu lệnh SQL dưới đây để tạo bảng migrate trước khi gọi API:
-                CREATE TABLE scm_inv_service.item_site_migrate (LIKE scm_inv_service.item_site INCLUDING ALL);
-                CREATE TABLE scm_inv_service.item_site_history_migrate (LIKE scm_inv_service.item_site_history INCLUDING ALL);
+                CREATE TABLE scm_inv_service.migrate_item_site (LIKE scm_inv_service.item_site INCLUDING ALL);
+                CREATE TABLE scm_inv_service.migrate_item_site_history (LIKE scm_inv_service.item_site_history INCLUDING ALL);
 
                 -- (Tùy chọn) Copy dữ liệu hiện tại sang bảng migrate để thử nghiệm:
-                INSERT INTO scm_inv_service.item_site_migrate SELECT * FROM scm_inv_service.item_site;
-                INSERT INTO scm_inv_service.item_site_history_migrate SELECT * FROM scm_inv_service.item_site_history;
+                INSERT INTO scm_inv_service.migrate_item_site SELECT * FROM scm_inv_service.item_site;
+                INSERT INTO scm_inv_service.migrate_item_site_history SELECT * FROM scm_inv_service.item_site_history;
                 """);
         return errorResult;
     }

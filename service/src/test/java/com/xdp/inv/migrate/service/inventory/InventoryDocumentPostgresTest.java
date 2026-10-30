@@ -195,15 +195,15 @@ class InventoryDocumentPostgresTest {
     }
 
     private static void seedResyncWorkspace(Statement sql) throws Exception {
-        for (String table : List.of("item_site_migrate", "item_site_history_migrate", "item_warehouse_migrate",
-                "item_warehouse_history_migrate", "lot_master_migrate", "lot_history_migrate")) {
+        for (String table : List.of("migrate_item_site", "migrate_item_site_history", "migrate_item_warehouse",
+                "migrate_item_warehouse_history", "migrate_lot_master", "migrate_lot_history")) {
             sql.execute("INSERT INTO fixture." + table + "(id,company_id,item_id,available) VALUES(8000,137,777,123)");
         }
     }
 
     private static void assertResyncWorkspace(NamedParameterJdbcTemplate jdbc) {
-        for (String table : List.of("item_site_migrate", "item_site_history_migrate", "item_warehouse_migrate",
-                "item_warehouse_history_migrate", "lot_master_migrate", "lot_history_migrate")) {
+        for (String table : List.of("migrate_item_site", "migrate_item_site_history", "migrate_item_warehouse",
+                "migrate_item_warehouse_history", "migrate_lot_master", "migrate_lot_history")) {
             assertThat(jdbc.queryForList("SELECT id,available FROM scm_inv_service." + table
                     + " WHERE company_id=137", Map.of())).singleElement().satisfies(row -> {
                         assertThat(row.get("id")).isEqualTo(8000L);
@@ -238,27 +238,27 @@ class InventoryDocumentPostgresTest {
             Map<String, Object> result = rebuild(service);
             assertThat(result.get("lot")).isEqualTo(Map.of("masters", 1L, "histories", 2L,
                     "restoredMasters", 1L, "restoredHistories", 2L));
-            assertThat(value(jdbc, "lot_master_migrate", "id")).isEqualTo(500L);
-            assertThat(value(jdbc, "lot_master_migrate", "code")).isEqualTo("MANUAL-1");
-            assertDecimal(jdbc, "lot_master_migrate", "available", "20");
-            assertDecimal(jdbc, "lot_master_migrate", "unit_cost", "30");
-            assertDecimal(jdbc, "lot_master_migrate", "total_amount", "600");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "20");
-            assertDecimal(jdbc, "item_warehouse_migrate", "allocated", "3");
-            assertDecimal(jdbc, "item_warehouse_migrate", "available", "17");
-            assertThat(jdbc.queryForList("SELECT available FROM scm_inv_service.lot_history_migrate"
+            assertThat(value(jdbc, "migrate_lot_master", "id")).isEqualTo(500L);
+            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("MANUAL-1");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "20");
+            assertDecimal(jdbc, "migrate_lot_master", "unit_cost", "30");
+            assertDecimal(jdbc, "migrate_lot_master", "total_amount", "600");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "20");
+            assertDecimal(jdbc, "migrate_item_warehouse", "allocated", "3");
+            assertDecimal(jdbc, "migrate_item_warehouse", "available", "17");
+            assertThat(jdbc.queryForList("SELECT available FROM scm_inv_service.migrate_lot_history"
                     + " WHERE company_id=137 ORDER BY trans_date", Map.of()))
                     .extracting(row -> row.get("available").toString()).containsExactly("10", "20");
             rebuild(service);
-            for (String table : List.of("lot_history_migrate", "item_warehouse_history_migrate")) {
+            for (String table : List.of("migrate_lot_history", "migrate_item_warehouse_history")) {
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service." + table
                         + " WHERE company_id=137", Map.of(), Integer.class)).isEqualTo(2);
             }
             for (String table : List.of("lot_master", "lot_history", "item_warehouse", "item_warehouse_history")) {
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service." + table,
                         Map.of(), Integer.class)).as(table).isZero();
-                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service." + table
-                        + "_migrate WHERE company_id=138 AND available=77", Map.of(), Integer.class))
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_" + table
+                        + " WHERE company_id=138 AND available=77", Map.of(), Integer.class))
                         .as(table + " tenant khác").isEqualTo(1);
             }
         });
@@ -275,13 +275,13 @@ class InventoryDocumentPostgresTest {
                     + "item_id,site_id,warehouse_id,lot_id,unit,quantity,unit_cost,unit_cost_at_time)"
                     + " VALUES(202,137,2,102,20,30,40,500,'EA',4,999,20)");
             rebuild(service);
-            assertThat(value(jdbc, "lot_master_migrate", "code")).isEqualTo("LOTITEM00000001");
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
-            assertDecimal(jdbc, "lot_master_migrate", "unit_cost", "20");
-            assertDecimal(jdbc, "lot_master_migrate", "total_amount", "120");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "6");
-            assertThat(value(jdbc, "lot_master_migrate", "manufactured_at").toString()).startsWith("2026-09-01");
-            assertThat(value(jdbc, "lot_master_migrate", "expired_date").toString()).startsWith("2027-09-02");
+            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("LOTITEM00000001");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
+            assertDecimal(jdbc, "migrate_lot_master", "unit_cost", "20");
+            assertDecimal(jdbc, "migrate_lot_master", "total_amount", "120");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "6");
+            assertThat(value(jdbc, "migrate_lot_master", "manufactured_at").toString()).startsWith("2026-09-01");
+            assertThat(value(jdbc, "migrate_lot_master", "expired_date").toString()).startsWith("2027-09-02");
         });
     }
 
@@ -293,9 +293,9 @@ class InventoryDocumentPostgresTest {
             rebuild(service);
             assertThat(jdbc.queryForObject("SELECT lot_id FROM scm_inv_service.inv_transaction WHERE id=101",
                     Map.of(), Long.class)).isNull();
-            assertThat(jdbc.queryForObject("SELECT id FROM scm_inv_service.lot_master_migrate WHERE company_id=137",
+            assertThat(jdbc.queryForObject("SELECT id FROM scm_inv_service.migrate_lot_master WHERE company_id=137",
                     Map.of(), Long.class)).isPositive();
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_item_warehouse"
                     + " WHERE company_id=137",
                     Map.of(), Integer.class)).isEqualTo(1);
         });
@@ -313,13 +313,13 @@ class InventoryDocumentPostgresTest {
                     + " VALUES(201,137,2,20,30,40,500,'EA',4,999,20,'source','PAIR-1'),"
                     + "(202,137,2,20,30,41,501,'EA',4,999,20,'target','PAIR-1')");
             rebuild(service);
-            assertThat(jdbc.queryForList("SELECT id,available FROM scm_inv_service.lot_master_migrate"
+            assertThat(jdbc.queryForList("SELECT id,available FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 ORDER BY id", Map.of()))
                     .extracting(row -> row.get("available").toString()).containsExactly("6", "4");
-            assertThat(jdbc.queryForList("SELECT on_hand FROM scm_inv_service.item_warehouse_migrate"
+            assertThat(jdbc.queryForList("SELECT on_hand FROM scm_inv_service.migrate_item_warehouse"
                     + " WHERE company_id=137 ORDER BY warehouse_id", Map.of()))
                     .extracting(row -> row.get("on_hand").toString()).containsExactly("6", "4");
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 AND manufactured_at='2026-09-01' AND expired_date='2027-09-02'",
                     Map.of(), Integer.class)).isEqualTo(2);
         });
@@ -332,10 +332,10 @@ class InventoryDocumentPostgresTest {
             receipt(sql, 2, 500, 10, 20);
             sql.execute("UPDATE fixture.inv_header SET ref_type='DOCUMENT-CANCEL' WHERE id=2");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "0");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "0");
-            assertThat(value(jdbc, "lot_master_migrate", "status")).isEqualTo(0);
-            assertThat(jdbc.queryForObject("SELECT command FROM scm_inv_service.lot_history_migrate"
+            assertDecimal(jdbc, "migrate_lot_master", "available", "0");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "0");
+            assertThat(value(jdbc, "migrate_lot_master", "status")).isEqualTo(0);
+            assertThat(jdbc.queryForObject("SELECT command FROM scm_inv_service.migrate_lot_history"
                     + " WHERE company_id=137 AND inv_header_id=2", Map.of(), String.class)).isEqualTo("DECREASE");
         });
     }
@@ -351,8 +351,8 @@ class InventoryDocumentPostgresTest {
                     + "item_id,site_id,warehouse_id,lot_id,unit,quantity,unit_cost_at_time)"
                     + " VALUES(201,137,1,101,20,30,40,500,'EA',4,20)");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "6");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "6");
         });
     }
 
@@ -362,7 +362,7 @@ class InventoryDocumentPostgresTest {
             receipt(sql, 1, 500, 10, 20);
             service.rebuild(137L, "test", WacRecalculateRequest.builder().check(true).rebuildFromHeader(true).build(),
                     Set.of("ITEM_WAREHOUSE", "LOT"));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137", Map.of(), Integer.class)).isZero();
         });
     }
@@ -376,12 +376,12 @@ class InventoryDocumentPostgresTest {
                     + "lot_id,unit,quantity,unit_cost) SELECT n+1000,137,n,20,30,40,500,'EA',1,"
                     + "CASE WHEN n=201 THEN 40 ELSE 20 END FROM generate_series(1,201) n");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "201");
-            assertDecimal(jdbc, "lot_master_migrate", "quantity", "201");
-            assertThat(new BigDecimal(value(jdbc, "lot_master_migrate", "unit_cost").toString()))
+            assertDecimal(jdbc, "migrate_lot_master", "available", "201");
+            assertDecimal(jdbc, "migrate_lot_master", "quantity", "201");
+            assertThat(new BigDecimal(value(jdbc, "migrate_lot_master", "unit_cost").toString()))
                     .isEqualByComparingTo(new BigDecimal("4040").divide(new BigDecimal("201"),
                             MigrationConstants.DECIMAL_CONTEXT));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_history_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_history"
                     + " WHERE company_id=137", Map.of(), Integer.class)).isEqualTo(201);
         });
     }
@@ -398,12 +398,12 @@ class InventoryDocumentPostgresTest {
                     + "available,allocated,trans_date)"
                     + " VALUES(701,137,600,1,101,20,30,40,'EA','INCREASE','GR',10,10,8,2,'2026-10-01')");
             rebuild(service);
-            assertThat(value(jdbc, "lot_history_migrate", "id")).isEqualTo(700L);
-            assertThat(value(jdbc, "item_warehouse_history_migrate", "id")).isEqualTo(701L);
-            assertThat(value(jdbc, "item_warehouse_migrate", "id")).isEqualTo(600L);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "10");
-            assertDecimal(jdbc, "item_warehouse_history_migrate", "available", "10");
-            assertDecimal(jdbc, "item_warehouse_migrate", "available", "10");
+            assertThat(value(jdbc, "migrate_lot_history", "id")).isEqualTo(700L);
+            assertThat(value(jdbc, "migrate_item_warehouse_history", "id")).isEqualTo(701L);
+            assertThat(value(jdbc, "migrate_item_warehouse", "id")).isEqualTo(600L);
+            assertDecimal(jdbc, "migrate_lot_master", "available", "10");
+            assertDecimal(jdbc, "migrate_item_warehouse_history", "available", "10");
+            assertDecimal(jdbc, "migrate_item_warehouse", "available", "10");
         });
     }
 
@@ -415,8 +415,8 @@ class InventoryDocumentPostgresTest {
             sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code,manufactured_at,expired_at)"
                     + " VALUES(800,137,'MANUAL-1','2026-09-01','2027-09-02')");
             rebuild(service);
-            assertThat(value(jdbc, "lot_master_migrate", "manufactured_at")).isNull();
-            assertThat(value(jdbc, "lot_master_migrate", "expired_date")).isNull();
+            assertThat(value(jdbc, "migrate_lot_master", "manufactured_at")).isNull();
+            assertThat(value(jdbc, "migrate_lot_master", "expired_date")).isNull();
         });
     }
 
@@ -429,10 +429,10 @@ class InventoryDocumentPostgresTest {
             sql.execute("INSERT INTO fixture.item_warehouse(id,company_id,item_id,site_id,warehouse_id,unit,"
                     + "on_hand,available) VALUES(600,137,20,30,40,'EA',99,99)");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "10");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "10");
-            assertThat(value(jdbc, "lot_master_migrate", "code")).isEqualTo("OLD-CODE");
-            assertThat(value(jdbc, "item_warehouse_migrate", "id")).isEqualTo(600L);
+            assertDecimal(jdbc, "migrate_lot_master", "available", "10");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "10");
+            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("OLD-CODE");
+            assertThat(value(jdbc, "migrate_item_warehouse", "id")).isEqualTo(600L);
         });
     }
 
@@ -443,7 +443,7 @@ class InventoryDocumentPostgresTest {
             sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,site_id,warehouse_id,unit,code)"
                     + " VALUES(500,138,20,30,40,'EA','OTHER-TENANT')");
             assertThatThrownBy(() -> rebuild(service)).hasMessageContaining("another company");
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_item_warehouse"
                     + " WHERE company_id=137", Map.of(), Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500",
                     Map.of(), String.class)).isEqualTo("OTHER-TENANT");
@@ -453,7 +453,7 @@ class InventoryDocumentPostgresTest {
     @Test
     void receiptValueSurvivesCostRoundingAcrossThreePages() throws Exception {
         runFixture((sql, jdbc, service) -> {
-            sql.execute("ALTER TABLE fixture.lot_master_migrate ALTER COLUMN unit_cost TYPE NUMERIC(38,6),"
+            sql.execute("ALTER TABLE fixture.migrate_lot_master ALTER COLUMN unit_cost TYPE NUMERIC(38,6),"
                     + " ALTER COLUMN total_amount TYPE NUMERIC(38,6)");
             sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,trans_date)"
                     + " SELECT n,137,'GR-'||n,'GR','GR','2026-10-01' FROM generate_series(1,401) n");
@@ -462,9 +462,9 @@ class InventoryDocumentPostgresTest {
                     + "CASE WHEN n=1 THEN 2 ELSE 1 END,CASE WHEN n IN (200,401) THEN 40 ELSE 20 END"
                     + " FROM generate_series(1,401) n");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "402");
-            assertDecimal(jdbc, "lot_master_migrate", "total_amount", "8080");
-            assertThat(new BigDecimal(value(jdbc, "lot_master_migrate", "unit_cost").toString()))
+            assertDecimal(jdbc, "migrate_lot_master", "available", "402");
+            assertDecimal(jdbc, "migrate_lot_master", "total_amount", "8080");
+            assertThat(new BigDecimal(value(jdbc, "migrate_lot_master", "unit_cost").toString()))
                     .isEqualByComparingTo(new BigDecimal("8080").divide(new BigDecimal("402"),
                             MigrationConstants.DECIMAL_CONTEXT).setScale(6, RoundingMode.HALF_UP));
         });
@@ -480,9 +480,9 @@ class InventoryDocumentPostgresTest {
                     + " VALUES(700,137,1,101,500,20,30,40,'EA',6,6,'INCREASE',20,120)");
             Map<String, Object> result = rebuild(service);
             assertThat((List<?>) result.get("recoveredUnitConversions")).hasSize(1);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "6");
-            assertDecimal(jdbc, "lot_master_migrate", "unit_cost", "20");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "6");
+            assertDecimal(jdbc, "migrate_lot_master", "unit_cost", "20");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_exchange",
                     Map.of(), Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT quantity FROM scm_inv_service.inv_transaction WHERE id=101",
@@ -510,9 +510,9 @@ class InventoryDocumentPostgresTest {
                     + "command,create_date) VALUES(800,137,600,1,101,20,30,40,'EA',10,10,10,0,'INCREASE','2026-10-03'),"
                     + "(801,137,600,2,102,20,30,40,'EA',10,20,20,0,'INCREASE','2026-10-04')");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "20");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "20");
-            assertThat(jdbc.queryForList("SELECT available FROM scm_inv_service.lot_history_migrate"
+            assertDecimal(jdbc, "migrate_lot_master", "available", "20");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "20");
+            assertThat(jdbc.queryForList("SELECT available FROM scm_inv_service.migrate_lot_history"
                     + " WHERE company_id=137 ORDER BY trans_date", Map.of()))
                     .extracting(row -> row.get("available").toString()).containsExactly("10", "20");
         });
@@ -527,8 +527,8 @@ class InventoryDocumentPostgresTest {
                     + "item_id,site_id,warehouse_id,unit,quantity,available,command,unit_cost,total_amount)"
                     + " VALUES(700,137,1,101,500,20,30,40,'EA',6,6,'INCREASE',20,120)");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
-            assertDecimal(jdbc, "lot_master_migrate", "total_amount", "120");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
+            assertDecimal(jdbc, "migrate_lot_master", "total_amount", "120");
         });
     }
 
@@ -546,7 +546,7 @@ class InventoryDocumentPostgresTest {
                         assertThat(exception.getReport().get("issues").toString())
                                 .contains("GR-1", "ITEM", "BOX", "EA", "UNIT_CONVERSION");
                     });
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_item_warehouse"
                     + " WHERE company_id=137", Map.of(), Integer.class)).isZero();
         });
     }
@@ -559,7 +559,7 @@ class InventoryDocumentPostgresTest {
             sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate)"
                     + " VALUES(800,137,20,'BOX','EA',0)");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
             assertThat(jdbc.queryForObject("SELECT rate FROM scm_inv_service.item_exchange WHERE id=800",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("0");
         });
@@ -582,7 +582,7 @@ class InventoryDocumentPostgresTest {
             receipt(sql, 1, 500, 10, 20);
             receipt(sql, 2, 500, 10, 20);
             rebuild(service);
-            sql.execute("UPDATE fixture.item_warehouse_history_migrate SET on_hand=5,allocated=6,available=-1"
+            sql.execute("UPDATE fixture.migrate_item_warehouse_history SET on_hand=5,allocated=6,available=-1"
                     + " WHERE company_id=137 AND inv_header_id=2");
             Map<String, Object> report = new InventoryWorkspaceValidator(jdbc).inspect(137L,
                     Set.of("ITEM_WAREHOUSE", "LOT"), 1, null);
@@ -601,7 +601,7 @@ class InventoryDocumentPostgresTest {
                     + "inv_header_id,inv_transaction_id,quantity,available,unit_cost,total_amount)"
                     + " VALUES(501,137,20,30,40,'EA','OLD-DUPLICATE',1,101,10,2,20,40)");
             rebuild(service);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master_migrate WHERE id=501",
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master WHERE id=501",
                     Map.of(), Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.lot_master WHERE id=501",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("2");
@@ -644,10 +644,10 @@ class InventoryDocumentPostgresTest {
                     InventoryWorkspaceValidationException.class, exception -> {
                         assertThat(exception.getReport().get("totalErrors")).isEqualTo(2L);
                         assertThat((List<?>) exception.getReport().get("issues")).hasSize(2);
-                        assertThat(exception.getReport().toString()).contains("item_warehouse_history_migrate",
-                                "lot_history_migrate", "GI-BEFORE-GR", "2026-09-01");
+                        assertThat(exception.getReport().toString()).contains("migrate_item_warehouse_history",
+                                "migrate_lot_history", "GI-BEFORE-GR", "2026-09-01");
                     });
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_history_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_history"
                     + " WHERE company_id=137", Map.of(), Integer.class)).isZero();
         });
     }
@@ -668,14 +668,14 @@ class InventoryDocumentPostgresTest {
                     + "(201,137,4,20,30,40,777,'EA',3,20,'source','PAIR'),"
                     + "(202,137,4,20,30,41,NULL,'EA',3,20,'target','PAIR')");
             rebuild(service);
-            Long receiptLot = jdbc.queryForObject("SELECT id FROM scm_inv_service.lot_master_migrate"
+            Long receiptLot = jdbc.queryForObject("SELECT id FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 AND warehouse_id=40", Map.of(), Long.class);
             assertThat(receiptLot).isPositive().isNotEqualTo(777L);
-            assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.lot_master_migrate"
+            assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.migrate_lot_master"
                     + " WHERE id=:id", Map.of("id", receiptLot), BigDecimal.class)).isEqualByComparingTo("4");
             InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbc);
             assertThat(references.inspect(137L, 20).get("readyToMerge")).isEqualTo(true);
-            sql.execute("INSERT INTO fixture.item_site_migrate"
+            sql.execute("INSERT INTO fixture.migrate_item_site"
                     + "(id,company_id,item_id,site_id,unit,available,average_cost)"
                     + " VALUES(6000,137,20,0,'EA',7,20)");
             sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,site_id,warehouse_id,unit,code)"
@@ -725,7 +725,7 @@ class InventoryDocumentPostgresTest {
                     InventoryWorkspaceValidationException.class,
                     exception -> assertThat(exception.getReport().toString())
                             .contains("AMBIGUOUS-GI", "inventory_migrate_lot_identity_ambiguous", "500", "501"));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master_migrate"
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137", Map.of(), Integer.class)).isZero();
         });
     }
@@ -748,15 +748,15 @@ class InventoryDocumentPostgresTest {
                     WacRecalculateRequest.builder().targetTable("v2").useProd(true).rebuildFromHeader(true)
                             .rebuildPairs(List.of("LOT")).build()));
             assertThat(result.get("rebuildPairs")).isEqualTo(Set.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
-            assertDecimal(jdbc, "item_site_migrate", "available", "6");
-            assertDecimal(jdbc, "item_site_migrate", "average_cost", "20");
-            assertDecimal(jdbc, "item_warehouse_migrate", "on_hand", "6");
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
+            assertDecimal(jdbc, "migrate_item_site", "available", "6");
+            assertDecimal(jdbc, "migrate_item_site", "average_cost", "20");
+            assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "6");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
             Map<String, Object> merge = new InventoryV2MergeService(jdbc, service).merge(
                     RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(true).build());
             assertThat(merge.get("readyToMerge")).isEqualTo(true);
-            sql.execute("UPDATE fixture.item_site_migrate SET available=7 WHERE company_id=137");
+            sql.execute("UPDATE fixture.migrate_item_site SET available=7 WHERE company_id=137");
             Map<String, Object> invalid = new InventoryWorkspaceValidator(jdbc)
                     .inspect(137L, Set.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"), 20, null);
             assertThat(invalid.get("issues").toString()).contains("SITE_WAREHOUSE_BALANCE", "ITEM");
@@ -768,7 +768,7 @@ class InventoryDocumentPostgresTest {
         runFixture((sql, jdbc, service) -> {
             for (String table : List.of("item_site", "item_site_history", "item_warehouse", "item_warehouse_history",
                     "lot_master", "lot_history")) {
-                sql.execute("DROP TABLE IF EXISTS fixture." + table + "_migrate");
+                sql.execute("DROP TABLE IF EXISTS fixture.migrate_" + table);
             }
             receipt(sql, 1, 500, 10, 20);
             sql.execute("UPDATE fixture.inv_transaction SET unit=NULL");
@@ -784,7 +784,7 @@ class InventoryDocumentPostgresTest {
             })).isInstanceOf(InventoryWorkspaceValidationException.class);
             for (String table : List.of("item_site", "item_site_history", "item_warehouse", "item_warehouse_history",
                     "lot_master", "lot_history")) {
-                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service." + table + "_migrate",
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.migrate_" + table,
                         Map.of(), Integer.class)).isZero();
             }
         });
@@ -803,9 +803,9 @@ class InventoryDocumentPostgresTest {
                     jdbc.getJdbcTemplate().getDataSource()));
             transaction.executeWithoutResult(status -> wac.recalculateAll(RequestContext.of(137L, "test"),
                     WacRecalculateRequest.builder().rebuildFromHeader(true).build()));
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
-            assertDecimal(jdbc, "item_site_migrate", "available", "6");
-            assertDecimal(jdbc, "item_site_migrate", "average_cost", "20");
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
+            assertDecimal(jdbc, "migrate_item_site", "available", "6");
+            assertDecimal(jdbc, "migrate_item_site", "average_cost", "20");
         });
     }
 
@@ -822,9 +822,9 @@ class InventoryDocumentPostgresTest {
             sql.execute("INSERT INTO fixture.lot_transaction(id,company_id,inv_header_id,item_id,site_id,warehouse_id,"
                     + "lot_id,unit,quantity,unit_cost_at_time) VALUES(201,137,2,20,30,40,501,'EA',4,20)");
             rebuild(service);
-            assertDecimal(jdbc, "lot_master_migrate", "available", "6");
-            assertThat(value(jdbc, "lot_master_migrate", "id")).isEqualTo(500L);
-            assertThat(jdbc.queryForObject("SELECT old_data FROM scm_inv_service.lot_history_migrate"
+            assertDecimal(jdbc, "migrate_lot_master", "available", "6");
+            assertThat(value(jdbc, "migrate_lot_master", "id")).isEqualTo(500L);
+            assertThat(jdbc.queryForObject("SELECT old_data FROM scm_inv_service.migrate_lot_history"
                     + " WHERE company_id=137 AND inv_header_id=2", Map.of(), String.class))
                     .contains("RECEIPT_REFERENCE", "501");
             assertThat(new InventoryLotReferenceMerge(jdbc).inspect(137L, 20).get("readyToMerge")).isEqualTo(true);
@@ -870,9 +870,9 @@ class InventoryDocumentPostgresTest {
                 NamedParameterJdbcTemplate jdbc = fixtureJdbc(source, schema);
                 InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
                 for (String table : List.of("lot_master", "lot_history", "item_warehouse", "item_warehouse_history")) {
-                    service.ensureTable(table + "_migrate");
-                    raw.execute("INSERT INTO " + schema + "." + table
-                            + "_migrate(id,company_id,available) VALUES(9999,138,77)");
+                    service.ensureTable("migrate_" + table);
+                    raw.execute("INSERT INTO " + schema + ".migrate_" + table
+                            + "(id,company_id,available) VALUES(9999,138,77)");
                 }
                 TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
                 // Dữ liệu fixture commit riêng; chỉ các writer thật của service nằm trong transaction cần kiểm tra.

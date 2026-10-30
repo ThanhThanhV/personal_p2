@@ -21,7 +21,7 @@ public class ExpiryCutoverSchemaRepository {
     static final String HISTORY_INDEX = "item_expiry_policy_history_uq_version";
     static final String CURSOR_INDEX = "inv_transaction_idx_company_id_id";
     private static final List<String> TABLES = List.of("item", "inv_header", "inv_transaction", "lot_master",
-            "lot_catalog", "lot_master_migrate", HISTORY, HISTORY_INDEX, CURSOR_INDEX);
+            "lot_catalog", "migrate_lot_master", HISTORY, HISTORY_INDEX, CURSOR_INDEX);
 
     private final NamedParameterJdbcTemplate jdbc;
     private final String schema;

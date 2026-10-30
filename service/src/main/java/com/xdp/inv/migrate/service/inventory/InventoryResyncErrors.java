@@ -34,8 +34,8 @@ public final class InventoryResyncErrors {
         }
         if ("-".equals(table)) {
             table = text(issue.get("rule")).contains("lot") ? "lot_history / lot_master" : "inventory history";
-        } else if (table.endsWith("_migrate")) {
-            table += " → " + table.substring(0, table.length() - "_migrate".length());
+        } else if (table.startsWith("migrate_")) {
+            table += " → " + table.substring("migrate_".length());
         }
         if (detail.get("site_code") != null || detail.get("warehouse_code") != null) {
             table += " (" + MessageContext.getMessage(prefix + ".scope", new Object[]{

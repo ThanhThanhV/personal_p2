@@ -109,7 +109,7 @@ class WacFullWorkspaceTest {
             assertThat(physical.get(pair)).isEqualTo(Map.of("masters", 1L, "histories", 1L,
                     "restoredMasters", 1L, "restoredHistories", 1L));
         }
-        verify(jdbc, atLeastOnce()).batchUpdate(contains("INSERT INTO scm_inv_service.lot_master_migrate"),
+        verify(jdbc, atLeastOnce()).batchUpdate(contains("INSERT INTO scm_inv_service.migrate_lot_master"),
                 argThat((SqlParameterSource[] batch) -> batch.length == 1
                         && batch[0].getValue("id").equals(500L)
                         && batch[0].getValue("code").equals("LOTITEM00000001")));
@@ -137,8 +137,8 @@ class WacFullWorkspaceTest {
         assertThat(result.get("rebuildPairs")).isEqualTo(Set.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
         for (String table : List.of("item_site", "item_site_history", "item_warehouse",
                 "item_warehouse_history", "lot_master", "lot_history")) {
-            verify(jdbc, atLeastOnce()).update(eq("CREATE TABLE IF NOT EXISTS scm_inv_service."
-                    + table + "_migrate (LIKE scm_inv_service." + table + " INCLUDING ALL)"), anyMap());
+            verify(jdbc, atLeastOnce()).update(eq("CREATE TABLE IF NOT EXISTS scm_inv_service.migrate_"
+                    + table + " (LIKE scm_inv_service." + table + " INCLUDING ALL)"), anyMap());
         }
         verify(jdbc, never()).update(startsWith("DELETE FROM scm_inv_service.item_warehouse WHERE"), anyMap());
         verify(jdbc, never()).update(startsWith("DELETE FROM scm_inv_service.lot_master WHERE"), anyMap());

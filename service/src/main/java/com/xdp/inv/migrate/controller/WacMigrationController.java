@@ -33,9 +33,9 @@ public class WacMigrationController {
     final WacMigrationService wacMigrationService;
     @PostMapping("/gr/calculate-avg-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho *_migrate",
-            description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang *_migrate, "
-                    + "ưu tiên kế thừa ID nguồn. targetTable=v2/migrate luôn chọn *_migrate, "
+    @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho migrate_*",
+            description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang migrate_*, "
+                    + "ưu tiên kế thừa ID nguồn. targetTable=v2/migrate luôn chọn migrate_*, "
                     + "kể cả khi payload còn useProd=true.")
     public ResponseEntity<?> calculateGrAverageCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -65,9 +65,9 @@ public class WacMigrationController {
 
     @PostMapping({"/wac/recalculate-history", "/gr/recalculate-wac"})
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Bước 1: Tính lại lịch sử WAC, mặc định ghi item_site_migrate và item_site_history_migrate",
+    @Operation(summary = "Bước 1: Tính lại lịch sử WAC, mặc định ghi migrate_item_site và migrate_item_site_history",
             description = "Quét lịch sử Nhập GR và Xuất GI đã duyệt (status=1), tính lại WAC và tồn khả dụng. "
-                    + "Mặc định dùng item_site_migrate/item_site_history_migrate. "
+                    + "Mặc định dùng migrate_item_site/migrate_item_site_history. "
                     + "targetTable=v2/migrate ưu tiên hơn useProd=true. "
                     + "Không ghi đè giá các bảng giao dịch GI (lot_transaction, inv_transaction, inv_header).")
     public ResponseEntity<?> recalculateHistory(
@@ -167,10 +167,10 @@ public class WacMigrationController {
 
     @PostMapping("/wac/recalculate-all")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng *_migrate",
+    @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng migrate_*",
             description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
                     + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp. "
-                    + "targetTable=v2/migrate luôn chọn *_migrate và ưu tiên hơn useProd=true. "
+                    + "targetTable=v2/migrate luôn chọn migrate_* và ưu tiên hơn useProd=true. "
                     + "Dữ liệu vi phạm tồn/lịch sử sẽ rollback và trả chi tiết đối soát.")
     public ResponseEntity<?> recalculateAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
