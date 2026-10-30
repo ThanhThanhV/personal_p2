@@ -7,7 +7,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
 import com.xdp.scm_inv.sdk.dto.request.ProductionCostUpdateRequest;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -17,10 +17,6 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.dao.DataAccessException;
@@ -48,19 +44,25 @@ public class ProductionCostController {
     @Operation(summary = "Bổ sung giá GR-PROD đã duyệt theo lô",
             description = "Body là mảng tối đa 100 selector và tổng 1000 dòng giá; tối đa 500 kết quả chọn phiếu, "
                     + "10000 dòng phiếu được đọc. Chọn bằng invHeaderCode hoặc productionOrderId/productionOrderCode; "
-                    + "các selector cùng truyền kết hợp AND. Đối chiếu refId + refType "
-                    + "và prdOrdId/prdOrdCode "
-                    + "nếu có. Chỉ GR / GR-PROD / status=1, chưa hủy và không có yêu cầu hủy còn hiệu lực; "
+                    + "các selector cùng truyền kết hợp AND. Đối chiếu refId và prdOrdId/prdOrdCode nếu có. "
+                    + "refType tùy chọn: bỏ trống thì tự tìm loại nguồn trong các dòng khớp phiếu/LSX; "
+                    + "nhiều loại phù hợp thì báo PROD_COST_012, cần truyền rõ refType hoặc thu hẹp LSX. "
+                    + "Chỉ GR / GR-PROD / status=1, chưa hủy và không có yêu cầu hủy còn hiệu lực; "
                     + "chỉ sửa unitCost IS NULL. "
                     + "Snapshot giá cũ và row gốc được lưu trước sửa; thành tiền = quantity × unitCost, "
                     + "HALF_UP 6 số; tổng phiếu gồm toàn bộ dòng. Một lỗi rollback toàn lô. "
-                    + "Gửi lại cùng giá do API này đã ghi là no-op; giá khác bị từ chối. "
-                    + "Chỉ cập nhật inv_transaction và inv_header; "
-                    + "không tính WAC, không sửa lô/history/ledger hoặc GL.")
+                    + "Cập nhật amount cả Nợ/Có actual bằng thành tiền dòng, giữ tài khoản/COA/SOB/dimension. "
+                    + "Snapshot kế toán chụp trước sửa; thiếu cặp hoặc cần phân bổ lô thì báo PROD_COST_013. "
+                    + "Gửi lại cùng giá bổ sung kế toán thiếu từ bản cũ; cả hai đã đúng thì no-op. "
+                    + "Chỉ cập nhật inv_transaction, inv_header và inv_accounting; "
+                    + "không tính WAC, không sửa lô/history/ledger hoặc GL. "
+                    + "Lỗi nghiệp vụ nêu mã phiếu, mã/tên hàng nếu tìm thấy, tham chiếu, "
+                    + "giá/số lượng liên quan và cách xử lý; toàn bộ lô chưa được cập nhật khi có lỗi.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Envelope chuẩn Inventory; data là mảng "
                     + "ProductionCostUpdateResult "
-                    + "(invHeaderCode, updatedTransactions, unchangedTransactions, totalAmount).",
+                    + "(invHeaderCode, updatedTransactions, unchangedTransactions, "
+                    + "updatedAccountingRows, totalAmount).",
                     content = @Content(mediaType = "application/json", schema = @Schema(type = "object"),
                             schemaProperties = {
                                     @SchemaProperty(name = "success", schema = @Schema(type = "boolean")),
@@ -73,14 +75,16 @@ public class ProductionCostController {
     public ResponseEntity<?> updateCosts(
             @Parameter(description = "ID công ty theo context đã xác thực") @RequestHeader(name = "cid") Long cid,
             @Parameter(description = "Người thao tác") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @ArraySchema(schema = @Schema(implementation = ProductionCostUpdateRequest.class))
-            @Valid @NotEmpty @Size(max = ProductionCostUpdateRequest.MAX_REQUESTS)
-            @RequestBody List<@NotNull @Valid ProductionCostUpdateRequest> requests) {
+            @ArraySchema(minItems = 1, maxItems = ProductionCostUpdateRequest.MAX_REQUESTS,
+                    schema = @Schema(implementation = ProductionCostUpdateRequest.class))
+            @RequestBody List<ProductionCostUpdateRequest> requests) {
         try {
+            // Use case validate cả REST/SDK với cùng message có vị trí phiếu/dòng; không để Bean Validation
+            // chặn trước rồi trả lỗi field chung chung, mất ngữ cảnh lô và tham chiếu người dùng cần sửa.
             return ResponseUtils.handlerSuccess(service.updateCosts(RequestContext.of(cid, uid), requests));
         } catch (DataAccessException failure) {
             // Giữ nguyên nguyên nhân trong log nhưng không đưa SQL/schema của JDBC vào response công khai.
-            BusinessException businessFailure = new BusinessException(ValidationCode.data_save_error);
+            BusinessException businessFailure = new BusinessException(ProductionCostValidation.DATABASE_FAILED);
             businessFailure.initCause(failure);
             return ResponseUtils.handlerException(businessFailure);
         } catch (Exception failure) {
