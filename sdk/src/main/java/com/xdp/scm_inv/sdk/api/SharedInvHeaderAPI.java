@@ -41,7 +41,8 @@ public class SharedInvHeaderAPI extends XDPAbstractApiClient {
     /**
      * Bổ sung giá GR-PROD theo lô trong một HTTP request và một transaction phía Inventory.
      * refType tùy chọn; Inventory tự tìm theo phiếu/refId/LSX, từ chối nếu còn nhiều loại nguồn phù hợp.
-     * Chỉ dòng chưa có giá được sửa; gửi lại cùng giá đã áp dụng là no-op. Không tính WAC hoặc đồng bộ GL.
+     * Sửa giá chưa có và tiền Nợ/Có actual; gửi lại cùng giá có thể bổ sung accounting thiếu từ bản API cũ.
+     * Cả giá và kế toán đã đúng thì no-op. Không tính WAC hoặc đồng bộ GL.
      */
     public List<ProductionCostUpdateResult> updateProductionCosts(
             RequestContext context, List<ProductionCostUpdateRequest> requests) {

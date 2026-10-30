@@ -1,5 +1,6 @@
 package com.xdp.inv.production.cost;
 
+import com.xdp.inv.production.cost.ProductionCostRepository.Accounting;
 import com.xdp.inv.production.cost.ProductionCostRepository.Change;
 import com.xdp.inv.production.cost.ProductionCostRepository.Header;
 import com.xdp.inv.production.cost.ProductionCostRepository.HeaderMatch;
@@ -39,7 +40,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Bổ sung giá thành đến muộn từ MRP cho GR-PROD đã duyệt. Phạm vi chỉ gồm giá/tổng tiền chứng từ và snapshot;
+ * Bổ sung giá thành đến muộn từ MRP cho GR-PROD đã duyệt: giá/tổng tiền chứng từ, Nợ/Có actual và snapshot;
  * không gọi lại approval, không ghi số lượng, không tính WAC, không sửa ledger sản xuất hoặc phát GL.
  * Toàn bộ request là một transaction: validate hết, snapshot trước, ghi dòng theo tập, chốt header cuối.
  */
@@ -95,6 +96,8 @@ public class ProductionCostService {
         Map<Long, List<Line>> linesByRefId = lines.stream().filter(line -> line.refId() != null)
                 .collect(Collectors.groupingBy(Line::refId));
         Map<Long, Change> changes = new LinkedHashMap<>();
+        Map<Long, BigDecimal> targetAmounts = new LinkedHashMap<>();
+        Map<Long, Line> lineById = lines.stream().collect(Collectors.toMap(Line::id, line -> line));
         Set<Long> selectedIds = new HashSet<>();
         Map<Long, Integer> updatedCounts = new HashMap<>();
         Map<Long, Integer> unchangedCounts = new HashMap<>();
@@ -146,6 +149,7 @@ public class ProductionCostService {
                                 lineContext, ProductionCostErrors.selector(index, request), costIndex + 1);
                     }
                     BigDecimal amount = amount(line, cost, lineContext);
+                    targetAmounts.put(line.id(), amount);
                     if (line.unitCost() != null || line.snapshotExists()) {
                         if (!isSameAppliedCost(line, cost, amount)) {
                             throw new BusinessException(ProductionCostValidation.ALREADY_PRICED,
@@ -169,11 +173,34 @@ public class ProductionCostService {
                                 ProductionCostErrors.message("header_total_context", header.code())))))
                 .toList();
 
+        // Hai pha đọc độc lập: chọn dòng/tính tiền trong RAM, rồi khóa toàn bộ accounting của tập đã chọn.
+        // Retry giá bản cũ vẫn đi qua pha này để sửa Nợ/Có còn thiếu, không tăng version giá/header lần nữa.
+        List<Accounting> accountings = repository.lockAccountings(auditContext,
+                targetAmounts.keySet().stream().sorted().toList());
+        if (accountings.size() > ProductionCostRepository.MAX_ACCOUNTING_ROWS) {
+            throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
+        }
+        ProductionCostAccounting.Plan accountingPlan = ProductionCostAccounting.plan(
+                targetAmounts, lineById, headerById, accountings);
+        Map<Long, Long> accountingCounts = accountingPlan.updates().stream().collect(Collectors.groupingBy(
+                change -> lineById.get(change.transactionId()).headerId(), Collectors.counting()));
+
+        // Validate hết trước điểm ghi. Snapshot giá và kế toán đều phải xong trước UPDATE đầu tiên;
+        // lỗi ghi Nợ/Có hoặc header cuối rollback cả snapshot, giá và tiền của toàn lô.
         if (!changes.isEmpty()) {
             List<Change> batch = new ArrayList<>(changes.values());
-            // Điểm ghi đầu tiên là snapshot trước sửa. Ba bước cùng transaction, thất bại ở đâu rollback ở đó.
             repository.insertSnapshots(auditContext, SnowflakeId.getInstance().nextId(), batch);
-            repository.updateCosts(auditContext, batch);
+        }
+        if (!accountingPlan.snapshots().isEmpty()) {
+            repository.snapshotAccountings(auditContext, accountingPlan.snapshots());
+        }
+        if (!changes.isEmpty()) {
+            repository.updateCosts(auditContext, new ArrayList<>(changes.values()));
+        }
+        if (!accountingPlan.updates().isEmpty()) {
+            repository.updateAccountings(auditContext, accountingPlan.updates());
+        }
+        if (!patches.isEmpty()) {
             repository.updateHeaderTotals(auditContext, patches);
         }
 
@@ -182,6 +209,7 @@ public class ProductionCostService {
                 .map(header -> ProductionCostUpdateResult.builder().invHeaderCode(header.code())
                         .updatedTransactions(updatedCounts.getOrDefault(header.id(), 0))
                         .unchangedTransactions(unchangedCounts.getOrDefault(header.id(), 0))
+                        .updatedAccountingRows(accountingCounts.getOrDefault(header.id(), 0L).intValue())
                         .totalAmount(updatedCounts.containsKey(header.id())
                                 ? totals.get(header.id()) : header.totalAmount())
                         .build()).toList();

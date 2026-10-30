@@ -2,6 +2,7 @@ package com.xdp.inv.production.cost;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.production.cost.ProductionCostRepository.Header;
+import com.xdp.inv.production.cost.ProductionCostRepository.Accounting;
 import com.xdp.inv.production.cost.ProductionCostRepository.HeaderMatch;
 import com.xdp.inv.production.cost.ProductionCostRepository.Line;
 import com.xdp.inv.service.RedisLockService;
@@ -15,6 +16,8 @@ import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.MediaType;
@@ -76,6 +79,9 @@ class ProductionCostErrorContractTest {
         when(repository.resolveHeaders(any(), anyList())).thenReturn(List.of(new HeaderMatch(0, 1L)));
         when(repository.lockHeaders(any(), anyList())).thenReturn(List.of(header(1)));
         when(repository.lockLines(any(), anyList())).thenReturn(List.of(line("2", "0")));
+        when(repository.lockAccountings(any(), anyList())).thenReturn(List.of(
+                new Accounting(110L, 11L, 0L, null, "DEBIT", "155", BigDecimal.ZERO, false),
+                new Accounting(111L, 11L, 0L, null, "CREDIT", "154", BigDecimal.ZERO, false)));
     }
 
     @AfterEach
@@ -104,10 +110,32 @@ class ProductionCostErrorContractTest {
                                 """))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].invHeaderCode").value("GR-TEST"))
                 .andExpect(jsonPath("$.data[0].updatedTransactions").value(1))
+                .andExpect(jsonPath("$.data[0].updatedAccountingRows").value(2))
                 .andExpect(jsonPath("$.data[0].totalAmount").value(3994));
         verify(repository).insertSnapshots(any(), any(), anyList());
         verify(repository).updateCosts(any(), anyList());
         verify(repository).updateHeaderTotals(any(), anyList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unitCost", "refId", "selector"})
+    void missingRequiredFieldsAreExplainedBeforeAnyIoInsteadOfGuessingAPriceOrSource(String field) throws Exception {
+        ProductionCostUpdateRequest request = ProductionCostServiceTest.request("1997");
+        request.getTransactions().getFirst().setRefType(null);
+        switch (field) {
+            case "unitCost" -> request.getTransactions().getFirst().setUnitCost(null);
+            case "refId" -> request.getTransactions().getFirst().setRefId(null);
+            case "selector" -> request.setInvHeaderCode(null);
+            default -> throw new IllegalArgumentException(field);
+        }
+
+        String message = error(List.of(request), "PROD_COST_001");
+
+        assertThat(message).contains("mục phiếu thứ 1");
+        if (!"selector".equals(field)) {
+            assertThat(message).contains("dòng giá thứ 1");
+        }
+        verifyNoInteractions(repository, locks);
     }
 
     @Test
@@ -115,7 +143,7 @@ class ProductionCostErrorContractTest {
         Line other = new Line(12L, 1L, 0L, 99L, "OTHER-SOURCE", 88L, "PRO-88", new BigDecimal("2"),
                 null, BigDecimal.ZERO, false, null, null, "FG-02", "Thành phẩm khác", "BOX");
         when(repository.lockLines(any(), anyList()))
-                .thenReturn(List.of(line("2", null), line("3", null), line("4", null), other));
+                .thenReturn(List.of(line(11L, "2", null), line(13L, "3", null), line(14L, "4", null), other));
         ProductionCostUpdateRequest request = ProductionCostServiceTest.request("1997");
         request.getTransactions().getFirst().setRefType(null);
 
@@ -133,6 +161,31 @@ class ProductionCostErrorContractTest {
         String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_008");
 
         assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "-2 BOX", "phải lớn hơn 0");
+    }
+
+    @Test
+    void missingAccountingPairNamesTheReceiptItemAndActualSidesToFix() throws Exception {
+        when(repository.lockLines(any(), anyList())).thenReturn(List.of(line("2", null)));
+        when(repository.lockAccountings(any(), anyList())).thenReturn(List.of(
+                new Accounting(110L, 11L, 0L, null, "DEBIT", "155", BigDecimal.ZERO, false)));
+
+        String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_013");
+
+        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "MRP-INV-REQ/99",
+                "1 vế Nợ, 0 vế Có", "đối soát đủ cặp Nợ/Có");
+    }
+
+    @Test
+    void accountingChangedAfterSnapshotExplainsTheExactAccountAndOldAndRequiredAmounts() throws Exception {
+        when(repository.lockLines(any(), anyList())).thenReturn(List.of(line("2", null)));
+        when(repository.lockAccountings(any(), anyList())).thenReturn(List.of(
+                new Accounting(110L, 11L, 0L, null, "DEBIT", "155", new BigDecimal("100"), true),
+                new Accounting(111L, 11L, 0L, null, "CREDIT", "154", new BigDecimal("3994"), true)));
+
+        String message = error(List.of(ProductionCostServiceTest.request("1997")), "PROD_COST_013");
+
+        assertThat(message).contains("GR-TEST", "FG-01 - Thành phẩm thử nghiệm", "tài khoản 155",
+                "số tiền 100", "dòng cần là 3994", "đối soát bút toán");
     }
 
     @Test
@@ -268,6 +321,8 @@ class ProductionCostErrorContractTest {
         verify(repository, never()).insertSnapshots(any(), any(), anyList());
         verify(repository, never()).updateCosts(any(), anyList());
         verify(repository, never()).updateHeaderTotals(any(), anyList());
+        verify(repository, never()).snapshotAccountings(any(), anyList());
+        verify(repository, never()).updateAccountings(any(), anyList());
         return message;
     }
 
@@ -277,7 +332,11 @@ class ProductionCostErrorContractTest {
     }
 
     private Line line(String quantity, String unitCost) {
-        return new Line(11L, 1L, 0L, 99L, "MRP-INV-REQ", 88L, "PRO-88", new BigDecimal(quantity),
+        return line(11L, quantity, unitCost);
+    }
+
+    private Line line(Long id, String quantity, String unitCost) {
+        return new Line(id, 1L, 0L, 99L, "MRP-INV-REQ", 88L, "PRO-88", new BigDecimal(quantity),
                 unitCost == null ? null : new BigDecimal(unitCost), BigDecimal.ZERO, false, null, null,
                 "FG-01", "Thành phẩm thử nghiệm", "BOX");
     }

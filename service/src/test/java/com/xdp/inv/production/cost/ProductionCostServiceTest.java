@@ -1,5 +1,6 @@
 package com.xdp.inv.production.cost;
 
+import com.xdp.inv.production.cost.ProductionCostRepository.Accounting;
 import com.xdp.inv.production.cost.ProductionCostRepository.Change;
 import com.xdp.inv.production.cost.ProductionCostRepository.Header;
 import com.xdp.inv.production.cost.ProductionCostRepository.HeaderMatch;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,6 +67,7 @@ class ProductionCostServiceTest {
         assertThat(results).singleElement().satisfies(result -> {
             assertThat(result.getUpdatedTransactions()).isEqualTo(1);
             assertThat(result.getTotalAmount()).isEqualByComparingTo("5013.5");
+            assertThat(result.getUpdatedAccountingRows()).isEqualTo(2);
         });
         ArgumentCaptor<List<Change>> changes = changeCaptor();
         InOrder order = inOrder(repository, locks);
@@ -72,8 +75,11 @@ class ProductionCostServiceTest {
         order.verify(locks).acquireItemLocksUntilTransactionCompletion(anyList());
         order.verify(repository).lockHeaders(any(), anyList());
         order.verify(repository).lockLines(any(), anyList());
+        order.verify(repository).lockAccountings(any(), anyList());
         order.verify(repository).insertSnapshots(any(), any(), changes.capture());
+        order.verify(repository).snapshotAccountings(any(), anyList());
         order.verify(repository).updateCosts(any(), anyList());
+        order.verify(repository).updateAccountings(any(), anyList());
         order.verify(repository).updateHeaderTotals(any(), anyList());
         assertThat(changes.getValue()).singleElement().satisfies(change -> {
             assertThat(change.totalAmount()).isEqualByComparingTo("4992.5");
@@ -282,6 +288,15 @@ class ProductionCostServiceTest {
         when(repository.resolveHeaders(any(), anyList())).thenReturn(List.of(new HeaderMatch(0, 1L)));
         when(repository.lockHeaders(any(), anyList())).thenReturn(List.of(header));
         when(repository.lockLines(any(), anyList())).thenReturn(lines);
+        when(repository.lockAccountings(any(), anyList())).thenAnswer(call -> {
+            List<Long> transactionIds = call.getArgument(1);
+            return lines.stream().filter(line -> transactionIds.contains(line.id()))
+                    .flatMap(line -> Stream.of(
+                            accounting(line.id() * 10, line.id(), "DEBIT", line.totalAmount(), line.snapshotExists()),
+                            accounting(line.id() * 10 + 1, line.id(), "CREDIT", line.totalAmount(),
+                                    line.snapshotExists())))
+                    .toList();
+        });
     }
 
     private Header header(String transaction, String type, int status, boolean canceled, boolean cancellation) {
@@ -298,6 +313,10 @@ class ProductionCostServiceTest {
     private Line sourceLine(Long id, String refType, Long orderId) {
         return new Line(id, 1L, 0L, 99L, refType, orderId, "PRO-" + orderId, new BigDecimal("2"),
                 null, null, false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
+    }
+
+    private Accounting accounting(Long id, Long transactionId, String type, BigDecimal amount, boolean captured) {
+        return new Accounting(id, transactionId, 0L, null, type, "155", amount, captured);
     }
 
     static ProductionCostUpdateRequest request(String price) {
@@ -326,6 +345,8 @@ class ProductionCostServiceTest {
         verify(repository, never()).insertSnapshots(any(), any(), anyList());
         verify(repository, never()).updateCosts(any(), anyList());
         verify(repository, never()).updateHeaderTotals(any(), anyList());
+        verify(repository, never()).snapshotAccountings(any(), anyList());
+        verify(repository, never()).updateAccountings(any(), anyList());
     }
 
     private ArgumentCaptor<List<Change>> changeCaptor() {

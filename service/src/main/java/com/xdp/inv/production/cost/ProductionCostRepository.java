@@ -34,11 +34,13 @@ import javax.sql.DataSource;
  */
 @Repository
 @RequiredArgsConstructor
-@RegisterReflectionForBinding({ProductionCostRepository.Selector.class, ProductionCostRepository.Change.class})
+@RegisterReflectionForBinding({ProductionCostRepository.Selector.class, ProductionCostRepository.Change.class,
+        ProductionCostRepository.AccountingChange.class})
 public class ProductionCostRepository {
 
     static final int MAX_HEADERS = 500;
     static final int MAX_LOADED_LINES = 10000;
+    static final int MAX_ACCOUNTING_ROWS = MAX_LOADED_LINES * 2;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -67,6 +69,13 @@ public class ProductionCostRepository {
 
     record Change(Long id, Long version, Long snapshotId, BigDecimal unitCost, BigDecimal totalAmount,
                   ProductionTransactionCostRequest request) {
+    }
+
+    record Accounting(Long id, Long transactionId, Long version, Long lotTransactionId, String type,
+                      String account, BigDecimal amount, boolean snapshotCaptured) {
+    }
+
+    record AccountingChange(Long id, Long transactionId, Long version, BigDecimal amount) {
     }
 
     List<HeaderMatch> resolveHeaders(RequestContext context, List<ProductionCostUpdateRequest> requests) {
@@ -150,6 +159,23 @@ public class ProductionCostRepository {
                 row.getString("unit")));
     }
 
+    List<Accounting> lockAccountings(RequestContext context, List<Long> transactionIds) {
+        // Khóa sau header/transaction, theo ID tăng dần. Chỉ cặp actual gốc; COGS/variance là bút toán độc lập.
+        return jdbc.query(sql("""
+                SELECT a.*, s.accounting_snapshot IS NOT NULL AS snapshot_captured
+                FROM {{schema}}.inv_accounting a
+                LEFT JOIN {{schema}}.production_cost_snapshot s
+                  ON s.company_id=a.company_id AND s.inv_transaction_id=a.inv_transaction_id
+                WHERE a.company_id=:companyId AND a.inv_transaction_id IN (:transactionIds)
+                  AND a.status<>:inactive AND NULLIF(BTRIM(a.ref_type),'') IS NULL
+                ORDER BY a.id LIMIT :limit FOR UPDATE OF a
+                """), Map.of("companyId", context.getCompanyId(), "transactionIds", transactionIds,
+                "inactive", ApplicationConstants.STATUS_INACTIVE, "limit", MAX_ACCOUNTING_ROWS + 1),
+                (row, index) -> new Accounting(row.getLong("id"), row.getLong("inv_transaction_id"),
+                        number(row, "version"), number(row, "lot_transaction_id"), row.getString("type"),
+                        row.getString("accounting"), row.getBigDecimal("amount"), row.getBoolean("snapshot_captured")));
+    }
+
     void insertSnapshots(RequestContext context, Long batchId, List<Change> changes) {
         // Snapshot raw JSON chụp trực tiếp row DB trước UPDATE: giữ nguyên null và giá trị tiền đã lưu,
         // không đi qua getter getTotalAmount() vốn tự tính lại. Lỗi bất kỳ bước sau rollback cả snapshot.
@@ -172,7 +198,7 @@ public class ProductionCostRepository {
     }
 
     void updateCosts(RequestContext context, List<Change> changes) {
-        // Một UPDATE cho cả lô, bảo vệ NULL/version lần cuối; không thay quantity, LSX, lô, accounting hoặc WAC.
+        // Một UPDATE cho cả lô, bảo vệ NULL/version lần cuối; không thay quantity, LSX, lô hoặc WAC.
         int count = jdbc.update(sql("""
                 UPDATE {{schema}}.inv_transaction t
                 SET unit_cost=x."unitCost",total_amount=x."totalAmount",update_by=:requester,
@@ -182,6 +208,44 @@ public class ProductionCostRepository {
                 WHERE t.company_id=:companyId AND t.id=x.id
                   AND COALESCE(t.version,0)=x.version AND t.unit_cost IS NULL
                   AND t.status<>:inactive
+                """), bindings(context, changes));
+        requireCount(count, changes.size());
+    }
+
+    void snapshotAccountings(RequestContext context, List<AccountingChange> accounts) {
+        // Chụp đúng các row đã khóa trước mọi UPDATE tiền. Snapshot giá từ phiên bản cũ được bổ sung kế toán
+        // đúng một lần, kèm người/thời điểm chụp riêng; không viết lại snapshot giá/header/request ban đầu.
+        int count = jdbc.update(sql("""
+                UPDATE {{schema}}.production_cost_snapshot s
+                SET accounting_snapshot=original.rows, accounting_snapshot_by=:requester,
+                    accounting_snapshot_date=:requestTime
+                FROM (
+                    SELECT a.inv_transaction_id, jsonb_agg(to_jsonb(a) ORDER BY a.id) AS rows
+                    FROM jsonb_to_recordset(CAST(:changes AS jsonb)) AS x(
+                        id bigint,"transactionId" bigint,version bigint,amount numeric)
+                    JOIN {{schema}}.inv_accounting a ON a.id=x.id AND a.company_id=:companyId
+                      AND a.inv_transaction_id=x."transactionId" AND COALESCE(a.version,0)=x.version
+                      AND a.status<>:inactive AND NULLIF(BTRIM(a.ref_type),'') IS NULL
+                    GROUP BY a.inv_transaction_id HAVING COUNT(*)=2
+                ) original
+                WHERE s.company_id=:companyId AND s.inv_transaction_id=original.inv_transaction_id
+                  AND s.accounting_snapshot IS NULL
+                """), bindings(context, accounts));
+        requireCount(count, (int) accounts.stream().map(AccountingChange::transactionId).distinct().count());
+    }
+
+    void updateAccountings(RequestContext context, List<AccountingChange> changes) {
+        // Cả Nợ/Có nhận actual total_amount của dòng, không phải unitCost. Chỉ patch tiền/audit/version;
+        // giữ nguyên tài khoản, COA/SOB, dimension, ref_type, trạng thái và liên kết nguồn đã được duyệt.
+        int count = jdbc.update(sql("""
+                UPDATE {{schema}}.inv_accounting a
+                SET amount=x.amount, update_by=:requester, modified_date=:requestTime,
+                    version=COALESCE(a.version,0)+1
+                FROM jsonb_to_recordset(CAST(:changes AS jsonb)) AS x(
+                    id bigint,"transactionId" bigint,version bigint,amount numeric)
+                WHERE a.company_id=:companyId AND a.id=x.id AND a.inv_transaction_id=x."transactionId"
+                  AND COALESCE(a.version,0)=x.version AND a.status<>:inactive
+                  AND NULLIF(BTRIM(a.ref_type),'') IS NULL
                 """), bindings(context, changes));
         requireCount(count, changes.size());
     }
@@ -196,7 +260,7 @@ public class ProductionCostRepository {
         }
     }
 
-    private MapSqlParameterSource bindings(RequestContext context, List<Change> changes) {
+    private MapSqlParameterSource bindings(RequestContext context, List<?> changes) {
         return new MapSqlParameterSource("companyId", context.getCompanyId())
                 .addValue("requester", context.getRequester())
                 .addValue("requestTime", Timestamp.from(context.getRequestTime()))

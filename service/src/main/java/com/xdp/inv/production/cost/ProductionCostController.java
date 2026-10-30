@@ -51,15 +51,18 @@ public class ProductionCostController {
                     + "chỉ sửa unitCost IS NULL. "
                     + "Snapshot giá cũ và row gốc được lưu trước sửa; thành tiền = quantity × unitCost, "
                     + "HALF_UP 6 số; tổng phiếu gồm toàn bộ dòng. Một lỗi rollback toàn lô. "
-                    + "Gửi lại cùng giá do API này đã ghi là no-op; giá khác bị từ chối. "
-                    + "Chỉ cập nhật inv_transaction và inv_header; "
+                    + "Cập nhật amount cả Nợ/Có actual bằng thành tiền dòng, giữ tài khoản/COA/SOB/dimension. "
+                    + "Snapshot kế toán chụp trước sửa; thiếu cặp hoặc cần phân bổ lô thì báo PROD_COST_013. "
+                    + "Gửi lại cùng giá bổ sung kế toán thiếu từ bản cũ; cả hai đã đúng thì no-op. "
+                    + "Chỉ cập nhật inv_transaction, inv_header và inv_accounting; "
                     + "không tính WAC, không sửa lô/history/ledger hoặc GL. "
                     + "Lỗi nghiệp vụ nêu mã phiếu, mã/tên hàng nếu tìm thấy, tham chiếu, "
                     + "giá/số lượng liên quan và cách xử lý; toàn bộ lô chưa được cập nhật khi có lỗi.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Envelope chuẩn Inventory; data là mảng "
                     + "ProductionCostUpdateResult "
-                    + "(invHeaderCode, updatedTransactions, unchangedTransactions, totalAmount).",
+                    + "(invHeaderCode, updatedTransactions, unchangedTransactions, "
+                    + "updatedAccountingRows, totalAmount).",
                     content = @Content(mediaType = "application/json", schema = @Schema(type = "object"),
                             schemaProperties = {
                                     @SchemaProperty(name = "success", schema = @Schema(type = "boolean")),

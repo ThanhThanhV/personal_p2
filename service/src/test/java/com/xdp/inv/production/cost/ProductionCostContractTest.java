@@ -68,7 +68,7 @@ class ProductionCostContractTest {
                         """))
                 .andRespond(withSuccess("""
                         {"data":[{"invHeaderCode":"GR-TEST","updatedTransactions":1,
-                          "unchangedTransactions":0,"totalAmount":4992.500000}]}
+                          "unchangedTransactions":0,"updatedAccountingRows":2,"totalAmount":4992.500000}]}
                         """, MediaType.APPLICATION_JSON));
 
         List<ProductionCostUpdateResult> results = api.updateProductionCosts(RequestContext.of(137L, "costing"),
@@ -78,6 +78,7 @@ class ProductionCostContractTest {
             assertThat(result.getInvHeaderCode()).isEqualTo("GR-TEST");
             assertThat(result.getUpdatedTransactions()).isEqualTo(1);
             assertThat(result.getTotalAmount()).isEqualByComparingTo("4992.5");
+            assertThat(result.getUpdatedAccountingRows()).isEqualTo(2);
         });
         server.verify();
     }
@@ -118,7 +119,10 @@ class ProductionCostContractTest {
                         List.of(Map.of("unitCost", 1997, "refId", 99))), ProductionCostUpdateRequest.class);
 
         assertThat(api.updateProductionCosts(RequestContext.of(137L, "costing"), List.of(request)))
-                .singleElement().satisfies(result -> assertThat(result.getUpdatedTransactions()).isEqualTo(1));
+                .singleElement().satisfies(result -> {
+                    assertThat(result.getUpdatedTransactions()).isEqualTo(1);
+                    assertThat(result.getUpdatedAccountingRows()).isNull();
+                });
         server.verify();
     }
 

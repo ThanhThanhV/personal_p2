@@ -3,11 +3,14 @@ package com.xdp.inv.production.cost;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.header.InvHeaderWriter.Patch;
+import com.xdp.inv.production.cost.ProductionCostRepository.Change;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
 import com.xdp.scm_inv.sdk.dto.request.ProductionCostUpdateRequest;
+import com.xdp.scm_inv.sdk.dto.request.ProductionTransactionCostRequest;
 import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
 import jakarta.persistence.EntityManager;
 import jakarta.validation.Validation;
@@ -17,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,12 +41,14 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -88,6 +95,11 @@ class ProductionCostPostgresTest {
                     unit_cost numeric(38,6),total_amount numeric(38,6),version bigint,update_by text,
                     modified_date timestamptz,data text,status integer DEFAULT 1,item_id bigint DEFAULT 50);
                 CREATE TABLE {{schema}}.item(id bigint,company_id bigint,code text,name text);
+                CREATE TABLE {{schema}}.inv_accounting(
+                    id bigint PRIMARY KEY, company_id bigint, inv_transaction_id bigint, lot_transaction_id bigint,
+                    type text, ref_type text, accounting text, coa_id bigint, sob_id bigint, segment_id text,
+                    amount numeric(38,6), status integer DEFAULT 1, version bigint, description text, hash text,
+                    create_by text, create_date timestamptz, update_by text, modified_date timestamptz);
                 INSERT INTO {{schema}}.item VALUES(50,137,'FG-01','Thành phẩm thử nghiệm'),
                     (50,999,'OTHER-TENANT','Private tenant item');
                 CREATE TABLE {{schema}}.lot_transaction(id bigint,unit_cost numeric,quantity numeric);
@@ -112,10 +124,26 @@ class ProductionCostPostgresTest {
                 INSERT INTO {{schema}}.inv_transaction
                     (id,company_id,inv_header_id,ref_id,ref_type,quantity,unit,unit_cost,total_amount,version,status)
                     VALUES(13,137,1,99,'MRP-INV-REQ',1,'BOX',9999,9999,0,0);
+                INSERT INTO {{schema}}.inv_accounting
+                    (id,company_id,inv_transaction_id,type,accounting,coa_id,sob_id,segment_id,amount,version,hash)
+                SELECT t.id*10+p.offset_id,t.company_id,t.id,p.type,p.account,5,7,'SEG',
+                    CASE WHEN t.id=12 THEN 21 WHEN t.id=11 AND p.type='DEBIT' THEN NULL ELSE 0 END,
+                    3+p.offset_id,'original-hash'
+                FROM {{schema}}.inv_transaction t
+                CROSS JOIN (VALUES(0,'DEBIT','155'),(1,'CREDIT','154')) p(offset_id,type,account)
+                WHERE t.id IN (11,12,21,31,41,51);
+                INSERT INTO {{schema}}.inv_accounting
+                    (id,company_id,inv_transaction_id,type,ref_type,accounting,amount,status,version)
+                VALUES(112,137,11,'DEBIT',NULL,'155',321,0,0),
+                    (113,137,11,'DEBIT','COGS','632',13,1,0),
+                    (114,137,11,'CREDIT','COGS','155',13,1,0);
                 """));
         String migration = Files.readString(Path.of("src/main/resources/db/migration/"
                 + "V20261030_02__create_production_cost_snapshot.sql"));
         jdbc.execute(migration.replace("scm_inv_service", schema));
+        String accountingMigration = Files.readString(Path.of("src/main/resources/db/migration/"
+                + "V20261030_03__snapshot_production_cost_accounting.sql"));
+        jdbc.execute(accountingMigration.replace("scm_inv_service", schema));
 
         InvHeaderWriter writer = new InvHeaderWriter(source, mock(EntityManager.class),
                 mock(HistoricalStockValidator.class));
@@ -153,6 +181,7 @@ class ProductionCostPostgresTest {
 
         int expectedUpdates = "code".equals(selector) ? 1 : 2;
         assertThat(results).hasSize(expectedUpdates);
+        assertThat(results).allSatisfy(result -> assertThat(result.getUpdatedAccountingRows()).isEqualTo(2));
         assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=11"))
                 .isEqualByComparingTo("1997");
         assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=1"))
@@ -173,6 +202,19 @@ class ProductionCostPostgresTest {
         assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_header WHERE id=1"), Long.class))
                 .isEqualTo(4L);
         assertThat(decimal("SELECT unit_cost FROM {{schema}}.lot_transaction WHERE id=800")).isZero();
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_accounting "
+                + "WHERE id IN (110,111) AND amount=4992.5 AND coa_id=5 AND sob_id=7 AND segment_id='SEG' "
+                + "AND hash='original-hash' AND update_by='cost-it'"), Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(sql("SELECT jsonb_array_length(accounting_snapshot)=2 "
+                + "AND accounting_snapshot->0->'amount'='null'::jsonb "
+                + "AND accounting_snapshot->1->>'amount'='0.000000' "
+                + "AND accounting_snapshot_by='cost-it' FROM {{schema}}.production_cost_snapshot "
+                + "WHERE inv_transaction_id=11"), Boolean.class)).isTrue();
+        assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=112"))
+                .isEqualByComparingTo("321");
+        assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=113"))
+                .isEqualByComparingTo("13");
+        assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=310")).isZero();
         assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_transaction WHERE id=12"))
                 .isEqualByComparingTo("21");
         assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=13"))
@@ -184,11 +226,95 @@ class ProductionCostPostgresTest {
         assertThat(retry).allSatisfy(result -> {
             assertThat(result.getUpdatedTransactions()).isZero();
             assertThat(result.getUnchangedTransactions()).isEqualTo(1);
+            assertThat(result.getUpdatedAccountingRows()).isZero();
         });
         assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_header WHERE id=1"), Long.class))
                 .isEqualTo(4L);
         assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
                 .isEqualTo(expectedUpdates);
+        assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_accounting WHERE id=110"), Long.class))
+                .isEqualTo(4L);
+    }
+
+    @Test
+    void retryRepairsAccountingFromTheOldApiWithoutRewritingTheOriginalPriceSnapshotOrHeader() {
+        Change legacyChange = new Change(11L, 0L, 9001L, new BigDecimal("1997"), new BigDecimal("4992.5"),
+                ProductionCostServiceTest.cost("1997"));
+        transactions.executeWithoutResult(status -> {
+            repository.insertSnapshots(context, 9000L, List.of(legacyChange));
+            repository.updateCosts(context, List.of(legacyChange));
+            repository.updateHeaderTotals(context, List.of(new Patch(1L, 3L,
+                    Map.of("total_amount", new BigDecimal("5013.5")))));
+        });
+        RequestContext repairContext = RequestContext.builder().companyId(137L).requester("account-repair")
+                .requestTime(Instant.parse("2026-10-30T04:00:00Z")).build();
+
+        List<ProductionCostUpdateResult> results = service.updateCosts(repairContext, List.of(by("code")));
+
+        assertThat(results).singleElement().satisfies(result -> {
+            assertThat(result.getUpdatedTransactions()).isZero();
+            assertThat(result.getUnchangedTransactions()).isEqualTo(1);
+            assertThat(result.getUpdatedAccountingRows()).isEqualTo(2);
+        });
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(sql("SELECT batch_id=9000 AND create_by='cost-it' "
+                + "AND accounting_snapshot_by='account-repair' "
+                + "AND accounting_snapshot_date > create_date AND old_header_total_amount=42 "
+                + "AND transaction_snapshot->'unit_cost'='null'::jsonb "
+                + "FROM {{schema}}.production_cost_snapshot WHERE inv_transaction_id=11"), Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_transaction WHERE id=11"), Long.class))
+                .isEqualTo(1L);
+        assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_header WHERE id=1"), Long.class))
+                .isEqualTo(4L);
+        assertThat(service.updateCosts(repairContext, List.of(by("code"))).getFirst().getUpdatedAccountingRows())
+                .isZero();
+        assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_accounting WHERE id=110"), Long.class))
+                .isEqualTo(4L);
+    }
+
+    @Test
+    void accountingWriteFailureRollsBackBothSidesSnapshotsPricesAndHeader() {
+        jdbc.execute(sql("""
+                CREATE FUNCTION {{schema}}.reject_accounting() RETURNS trigger LANGUAGE plpgsql AS $body$
+                BEGIN RAISE EXCEPTION 'forced credit write failure'; END; $body$;
+                CREATE TRIGGER reject_accounting BEFORE UPDATE ON {{schema}}.inv_accounting
+                    FOR EACH ROW WHEN (NEW.type='CREDIT') EXECUTE FUNCTION {{schema}}.reject_accounting();
+                """));
+
+        assertThatThrownBy(() -> service.updateCosts(context, List.of(by("id"))))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isZero();
+        assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=11")).isNull();
+        assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=21")).isNull();
+        assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=110")).isNull();
+        assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=111")).isZero();
+        assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=1")).isEqualByComparingTo("42");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "duplicate", "lot"})
+    void invalidAccountingOnASelectedReceiptRejectsTheWholeBatch(String problem) {
+        if ("missing".equals(problem)) {
+            jdbc.update(sql("DELETE FROM {{schema}}.inv_accounting WHERE id=211"));
+        } else if ("duplicate".equals(problem)) {
+            jdbc.update(sql("INSERT INTO {{schema}}.inv_accounting "
+                    + "(id,company_id,inv_transaction_id,type,accounting,amount,version) "
+                    + "VALUES(212,137,21,'DEBIT','155',0,0)"));
+        } else {
+            jdbc.update(sql("UPDATE {{schema}}.inv_accounting SET lot_transaction_id=800 WHERE id=211"));
+        }
+
+        assertThatThrownBy(() -> service.updateCosts(context, List.of(by("id"))))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ProductionCostValidation.ACCOUNTING_INVALID.getCode()));
+
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isZero();
+        assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=11")).isNull();
+        assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=110")).isNull();
     }
 
     @Test
@@ -351,6 +477,92 @@ class ProductionCostPostgresTest {
                         .isEqualTo(ProductionCostValidation.HEADER_INVALID.getCode()));
         assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
                 .isZero();
+    }
+
+    @ParameterizedTest(name = "selector={0}, fields={1}")
+    @MethodSource("payloadCombinations")
+    void fullAndPartialPayloadsFindTheSameSourcesAndUpdateOnlyTheirPricesAndAccounting(
+            String selector, String shape) {
+        ProductionCostUpdateRequest request = by("all".equals(selector) ? "code" : selector);
+        if ("all".equals(selector)) {
+            request.setProductionOrderId(88L);
+            request.setProductionOrderCode("PRO-88");
+        }
+        ProductionTransactionCostRequest cost = request.getTransactions().getFirst();
+        if (!"full".equals(shape) && !"noLineOrder".equals(shape)) {
+            cost.setRefType(null);
+        }
+        if ("noLineOrder".equals(shape) || "minimal".equals(shape) || "orderCodeOnly".equals(shape)) {
+            cost.setPrdOrdId(null);
+        }
+        if ("noLineOrder".equals(shape) || "minimal".equals(shape) || "orderIdOnly".equals(shape)) {
+            cost.setPrdOrdCode(null);
+        }
+
+        List<ProductionCostUpdateResult> result = service.updateCosts(context, List.of(request));
+
+        int receipts = "code".equals(selector) || "all".equals(selector) ? 1 : 2;
+        assertThat(result).hasSize(receipts).allSatisfy(receipt -> {
+            assertThat(receipt.getUpdatedTransactions()).isEqualTo(1);
+            assertThat(receipt.getUpdatedAccountingRows()).isEqualTo(2);
+        });
+        assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=11"))
+                .isEqualByComparingTo("1997");
+        assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=1"))
+                .isEqualByComparingTo("5013.5");
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot "
+                + "WHERE accounting_snapshot IS NOT NULL"), Integer.class)).isEqualTo(receipts);
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_accounting "
+                + "WHERE id IN (110,111) AND amount=4992.5"), Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_transaction "
+                + "WHERE id IN (31,41,51) AND unit_cost IS NULL"), Integer.class)).isEqualTo(3);
+        if (receipts == 1) {
+            assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=21")).isNull();
+            assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=210")).isZero();
+        } else {
+            assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=210"))
+                    .isEqualByComparingTo("7988");
+        }
+    }
+
+    private static Stream<Arguments> payloadCombinations() {
+        return Stream.of("code", "id", "orderCode", "all").flatMap(selector -> Stream.of(
+                        "full", "noRefType", "noLineOrder", "orderIdOnly", "orderCodeOnly", "minimal")
+                .map(shape -> Arguments.of(selector, shape)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"refId", "refType", "prdOrdId", "prdOrdCode", "productionOrderId", "productionOrderCode"})
+    void suppliedWrongFieldsAreNeverDiscardedToForceAMatch(String field) {
+        ProductionCostUpdateRequest request = by("code");
+        ProductionTransactionCostRequest cost = request.getTransactions().getFirst();
+        cost.setRefType(null);
+        ProductionCostValidation expected = ProductionCostValidation.LINE_NOT_FOUND;
+        switch (field) {
+            case "refId" -> cost.setRefId(777L);
+            case "refType" -> cost.setRefType("WRONG-TYPE");
+            case "prdOrdId" -> cost.setPrdOrdId(777L);
+            case "prdOrdCode" -> cost.setPrdOrdCode("WRONG-ORDER");
+            case "productionOrderId" -> {
+                request.setProductionOrderId(777L);
+                expected = ProductionCostValidation.HEADER_NOT_FOUND;
+            }
+            case "productionOrderCode" -> {
+                request.setProductionOrderCode("WRONG-ORDER");
+                expected = ProductionCostValidation.HEADER_NOT_FOUND;
+            }
+            default -> throw new IllegalArgumentException(field);
+        }
+        ProductionCostValidation failureCode = expected;
+
+        assertThatThrownBy(() -> service.updateCosts(context, List.of(request)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        failure -> assertThat(failure.getCode()).isEqualTo(failureCode.getCode()));
+
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isZero();
+        assertThat(decimal("SELECT unit_cost FROM {{schema}}.inv_transaction WHERE id=11")).isNull();
+        assertThat(decimal("SELECT amount FROM {{schema}}.inv_accounting WHERE id=110")).isNull();
     }
 
     private ProductionCostUpdateRequest by(String selector) {
