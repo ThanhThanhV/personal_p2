@@ -17,6 +17,7 @@ import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -34,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -94,6 +96,65 @@ class ProductionCostServiceTest {
 
         assertThat(results.getFirst().getUpdatedTransactions()).isEqualTo(2);
         assertThat(results.getFirst().getTotalAmount()).isEqualByComparingTo("2.500003");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "\t "})
+    void omittedOrBlankTypeResolvesEverySplitRowWithoutMutatingTheInput(String refType) {
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(
+                sourceLine(11L, "STORED-SOURCE", 88L), sourceLine(12L, "STORED-SOURCE", 88L)));
+        ProductionCostUpdateRequest request = request("1997");
+        request.getTransactions().getFirst().setRefType(refType);
+
+        List<ProductionCostUpdateResult> results = service.updateCosts(context, List.of(request));
+
+        assertThat(results.getFirst().getUpdatedTransactions()).isEqualTo(2);
+        assertThat(results.getFirst().getTotalAmount()).isEqualByComparingTo("7988");
+        ArgumentCaptor<List<Change>> changes = changeCaptor();
+        verify(repository).insertSnapshots(any(), any(), changes.capture());
+        assertThat(changes.getValue()).extracting(Change::id).containsExactly(11L, 12L);
+        assertThat(request.getTransactions().getFirst().getRefType()).isEqualTo(refType);
+    }
+
+    @Test
+    void missingTypeWithMultipleStoredTypesRejectsAllRowsBeforeAnyWrite() {
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(
+                sourceLine(11L, "MRP-INV-REQ", 88L), sourceLine(12L, "OTHER-SOURCE", 88L)));
+        ProductionCostUpdateRequest request = request("1997");
+        request.getTransactions().getFirst().setRefType(null);
+
+        expectError(ProductionCostValidation.REFERENCE_AMBIGUOUS, List.of(request));
+
+        noWrites();
+    }
+
+    @Test
+    void optionalTypeIsInferredAfterOrderFilteringAndExplicitTypeSelectsOnlyItsSource() {
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(
+                sourceLine(11L, "MRP-INV-REQ", 88L), sourceLine(12L, "OTHER-SOURCE", 89L)));
+        ProductionCostUpdateRequest inferred = request("1997");
+        inferred.getTransactions().getFirst().setRefType(null);
+        ProductionCostUpdateRequest explicit = request("1997");
+        explicit.getTransactions().getFirst().setRefType(" OTHER-SOURCE ");
+        explicit.getTransactions().getFirst().setPrdOrdId(null);
+        explicit.getTransactions().getFirst().setPrdOrdCode(null);
+
+        assertThat(service.updateCosts(context, List.of(inferred)).getFirst().getUpdatedTransactions()).isEqualTo(1);
+        assertThat(service.updateCosts(context, List.of(explicit)).getFirst().getUpdatedTransactions()).isEqualTo(1);
+        ArgumentCaptor<List<Change>> changes = changeCaptor();
+        verify(repository, times(2)).insertSnapshots(any(), any(), changes.capture());
+        assertThat(changes.getAllValues().getFirst()).extracting(Change::id).containsExactly(11L);
+        assertThat(changes.getAllValues().getLast()).extracting(Change::id).containsExactly(12L);
+    }
+
+    @Test
+    void aSingleLegacySourceWithoutStoredTypeCanBeMatchedWithoutInventingMetadata() {
+        fixture(header("GR", "GR-PROD", 1, false, false), List.of(sourceLine(11L, null, 88L)));
+        ProductionCostUpdateRequest request = request("1997");
+        request.getTransactions().getFirst().setRefType(null);
+
+        assertThat(service.updateCosts(context, List.of(request)).getFirst().getUpdatedTransactions()).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -232,6 +293,11 @@ class ProductionCostServiceTest {
         return new Line(id, 1L, 0L, refId, "MRP-INV-REQ", null, null, new BigDecimal(quantity),
                 unitCost == null ? null : new BigDecimal(unitCost), amount == null ? null : new BigDecimal(amount),
                 false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
+    }
+
+    private Line sourceLine(Long id, String refType, Long orderId) {
+        return new Line(id, 1L, 0L, 99L, refType, orderId, "PRO-" + orderId, new BigDecimal("2"),
+                null, null, false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
     }
 
     static ProductionCostUpdateRequest request(String price) {

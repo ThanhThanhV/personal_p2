@@ -207,6 +207,56 @@ class ProductionCostPostgresTest {
     }
 
     @Test
+    void omittedTypeResolvesStoredSourceAcrossReceiptsAndRetryPreservesSnapshots() {
+        jdbc.update(sql("UPDATE {{schema}}.inv_transaction SET ref_type='STORED-SOURCE' WHERE id IN (11,21)"));
+        ProductionCostUpdateRequest request = by("id");
+        request.getTransactions().getFirst().setRefType(null);
+
+        assertThat(service.updateCosts(context, List.of(request))).hasSize(2)
+                .allSatisfy(result -> assertThat(result.getUpdatedTransactions()).isEqualTo(1));
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot "
+                + "WHERE old_unit_cost IS NULL AND transaction_snapshot->>'ref_type'='STORED-SOURCE' "
+                + "AND request_snapshot->>'refType' IS NULL"), Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_transaction "
+                + "WHERE id IN (11,21) AND ref_type='STORED-SOURCE' AND unit_cost=1997"), Integer.class))
+                .isEqualTo(2);
+        assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=1"))
+                .isEqualByComparingTo("5013.5");
+        assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=2"))
+                .isEqualByComparingTo("7988");
+
+        assertThat(service.updateCosts(context, List.of(request)))
+                .allSatisfy(result -> assertThat(result.getUnchangedTransactions()).isEqualTo(1));
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject(sql("SELECT version FROM {{schema}}.inv_header WHERE id=1"), Long.class))
+                .isEqualTo(4L);
+    }
+
+    @Test
+    void ambiguousTypeInLaterSelectorLeavesEarlierReceiptAndSnapshotsUnchanged() {
+        jdbc.update(sql("""
+                INSERT INTO {{schema}}.inv_transaction
+                    (id,company_id,inv_header_id,ref_id,ref_type,quantity,unit,unit_cost,version)
+                VALUES(22,137,2,99,'OTHER-SOURCE',1,'BOX',NULL,0)
+                """));
+        ProductionCostUpdateRequest first = by("code");
+        ProductionCostUpdateRequest second = by("code");
+        second.setInvHeaderCode("GR-SECOND");
+        second.getTransactions().getFirst().setRefType(null);
+
+        assertThatThrownBy(() -> service.updateCosts(context, List.of(first, second)))
+                .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo(ProductionCostValidation.REFERENCE_AMBIGUOUS.getCode()));
+
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.production_cost_snapshot"), Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject(sql("SELECT COUNT(*) FROM {{schema}}.inv_transaction "
+                + "WHERE id IN (11,21,22) AND unit_cost IS NULL AND version=0"), Integer.class)).isEqualTo(3);
+        assertThat(decimal("SELECT total_amount FROM {{schema}}.inv_header WHERE id=1")).isEqualByComparingTo("42");
+    }
+
+    @Test
     void actualDatabaseFailureAtFinalHeaderWriteRollsBackSnapshotsAndAllLinePrices() {
         jdbc.execute(sql("""
                 CREATE FUNCTION {{schema}}.reject_price() RETURNS trigger LANGUAGE plpgsql AS $body$

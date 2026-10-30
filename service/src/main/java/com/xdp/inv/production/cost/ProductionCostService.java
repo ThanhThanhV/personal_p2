@@ -105,8 +105,12 @@ public class ProductionCostService {
             Set<Long> requestHeaderIds = idsByRequest.get(index);
             for (int costIndex = 0; costIndex < request.getTransactions().size(); costIndex++) {
                 ProductionTransactionCostRequest cost = request.getTransactions().get(costIndex);
-                List<Line> selected = linesByRef.getOrDefault(new SourceRef(cost.getRefId(), cost.getRefType().trim()),
-                                List.of()).stream()
+                boolean inferRefType = cost.getRefType() == null || cost.getRefType().isBlank();
+                // Thiếu loại nguồn thì tra chỉ mục refId đã đọc; luôn thu hẹp phiếu/LSX trước khi suy ra loại.
+                // Loại được truyền rõ vẫn phải khớp chính xác, không fallback để tránh sửa nhầm nguồn.
+                List<Line> sourceLines = inferRefType ? linesByRefId.getOrDefault(cost.getRefId(), List.of())
+                        : linesByRef.getOrDefault(new SourceRef(cost.getRefId(), cost.getRefType().trim()), List.of());
+                List<Line> selected = sourceLines.stream()
                         .filter(line -> requestHeaderIds.contains(line.headerId()))
                         .filter(line -> matchesOrder(request, cost, headerById.get(line.headerId()), line)).toList();
                 if (selected.isEmpty()) {
@@ -120,6 +124,19 @@ public class ProductionCostService {
                             ProductionCostErrors.selector(index, request), ProductionCostErrors.entry(costIndex, cost),
                             candidates.isEmpty() ? ProductionCostErrors.message("no_source_candidate")
                                     : ProductionCostErrors.message("source_candidates", candidates));
+                }
+                // Không chọn loại mặc định hay ưu tiên dòng chưa có giá khi refId bị dùng ở nhiều loại nguồn.
+                // Dòng tách lô cùng loại được chọn hết; snapshot raw giữ loại thực tế và payload gốc không bị sửa.
+                if (inferRefType && selected.stream().map(Line::refType).distinct().count() > 1) {
+                    String candidates = selected.stream().collect(Collectors.toMap(
+                                    line -> new SourceRef(line.refId(), line.refType()), line -> line,
+                                    (first, other) -> first, LinkedHashMap::new))
+                            .values().stream().limit(3)
+                            .map(line -> ProductionCostErrors.line(headerById.get(line.headerId()), line))
+                            .collect(Collectors.joining("; "));
+                    throw new BusinessException(ProductionCostValidation.REFERENCE_AMBIGUOUS,
+                            ProductionCostErrors.selector(index, request), ProductionCostErrors.entry(costIndex, cost),
+                            ProductionCostErrors.message("source_candidates", candidates));
                 }
                 for (Line line : selected) {
                     Header header = headerById.get(line.headerId());

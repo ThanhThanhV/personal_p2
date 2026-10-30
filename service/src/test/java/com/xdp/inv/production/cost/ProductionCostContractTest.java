@@ -30,10 +30,13 @@ import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
@@ -93,6 +96,29 @@ class ProductionCostContractTest {
                 .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(() -> api.updateProductionCosts(RequestContext.of(137L, "costing"), payload))
                 .isInstanceOf(BusinessException.class);
+        server.verify();
+    }
+
+    @Test
+    void sdkAcceptsTheMinimalPayloadAndLeavesSourceTypeForInventoryToResolve() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        SharedInvHeaderAPI api = api(builder);
+        server.expect(requestTo("http://inventory.test/inv-header/production-costs"))
+                .andExpect(method(HttpMethod.POST)).andExpect(content().json("""
+                        [{"invHeaderCode":"GR-TEST","transactions":[{"unitCost":1997,"refId":99}]}]
+                        """))
+                .andExpect(content().string(not(containsString("MRP-INV-REQ"))))
+                .andRespond(withSuccess("""
+                        {"data":[{"invHeaderCode":"GR-TEST","updatedTransactions":1,
+                          "unchangedTransactions":0,"totalAmount":3994}]}
+                        """, MediaType.APPLICATION_JSON));
+        ProductionCostUpdateRequest request = new ObjectMapper().convertValue(
+                Map.of("invHeaderCode", "GR-TEST", "transactions",
+                        List.of(Map.of("unitCost", 1997, "refId", 99))), ProductionCostUpdateRequest.class);
+
+        assertThat(api.updateProductionCosts(RequestContext.of(137L, "costing"), List.of(request)))
+                .singleElement().satisfies(result -> assertThat(result.getUpdatedTransactions()).isEqualTo(1));
         server.verify();
     }
 

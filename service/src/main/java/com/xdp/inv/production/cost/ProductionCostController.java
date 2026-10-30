@@ -44,9 +44,10 @@ public class ProductionCostController {
     @Operation(summary = "Bổ sung giá GR-PROD đã duyệt theo lô",
             description = "Body là mảng tối đa 100 selector và tổng 1000 dòng giá; tối đa 500 kết quả chọn phiếu, "
                     + "10000 dòng phiếu được đọc. Chọn bằng invHeaderCode hoặc productionOrderId/productionOrderCode; "
-                    + "các selector cùng truyền kết hợp AND. Đối chiếu refId + refType "
-                    + "và prdOrdId/prdOrdCode "
-                    + "nếu có. Chỉ GR / GR-PROD / status=1, chưa hủy và không có yêu cầu hủy còn hiệu lực; "
+                    + "các selector cùng truyền kết hợp AND. Đối chiếu refId và prdOrdId/prdOrdCode nếu có. "
+                    + "refType tùy chọn: bỏ trống thì tự tìm loại nguồn trong các dòng khớp phiếu/LSX; "
+                    + "nhiều loại phù hợp thì báo PROD_COST_012, cần truyền rõ refType hoặc thu hẹp LSX. "
+                    + "Chỉ GR / GR-PROD / status=1, chưa hủy và không có yêu cầu hủy còn hiệu lực; "
                     + "chỉ sửa unitCost IS NULL. "
                     + "Snapshot giá cũ và row gốc được lưu trước sửa; thành tiền = quantity × unitCost, "
                     + "HALF_UP 6 số; tổng phiếu gồm toàn bộ dòng. Một lỗi rollback toàn lô. "

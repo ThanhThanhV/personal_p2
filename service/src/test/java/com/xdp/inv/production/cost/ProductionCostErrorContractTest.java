@@ -95,6 +95,38 @@ class ProductionCostErrorContractTest {
     }
 
     @Test
+    void minimalJsonWithoutTypeOrOrderResolvesStoredSourceAndReturnsTheRecalculatedTotal() throws Exception {
+        when(repository.lockLines(any(), anyList())).thenReturn(List.of(line("2", null)));
+
+        mvc.perform(post("/inv-header/production-costs").header("cid", "137").header("uid", "cost-error-test")
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                [{"invHeaderCode":"GR-TEST","transactions":[{"unitCost":1997,"refId":99}]}]
+                                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].invHeaderCode").value("GR-TEST"))
+                .andExpect(jsonPath("$.data[0].updatedTransactions").value(1))
+                .andExpect(jsonPath("$.data[0].totalAmount").value(3994));
+        verify(repository).insertSnapshots(any(), any(), anyList());
+        verify(repository).updateCosts(any(), anyList());
+        verify(repository).updateHeaderTotals(any(), anyList());
+    }
+
+    @Test
+    void ambiguousSourceNamesBothTypesAndItemsEvenAfterSeveralSplitRowsOfTheFirstType() throws Exception {
+        Line other = new Line(12L, 1L, 0L, 99L, "OTHER-SOURCE", 88L, "PRO-88", new BigDecimal("2"),
+                null, BigDecimal.ZERO, false, null, null, "FG-02", "Thành phẩm khác", "BOX");
+        when(repository.lockLines(any(), anyList()))
+                .thenReturn(List.of(line("2", null), line("3", null), line("4", null), other));
+        ProductionCostUpdateRequest request = ProductionCostServiceTest.request("1997");
+        request.getTransactions().getFirst().setRefType(null);
+
+        String message = error(List.of(request), "PROD_COST_012");
+
+        assertThat(message).contains("GR-TEST", "dòng giá thứ 1", "khớp nhiều loại nguồn",
+                "MRP-INV-REQ/99", "OTHER-SOURCE/99", "FG-01 - Thành phẩm thử nghiệm", "FG-02 - Thành phẩm khác",
+                "truyền refType đúng loại", "thu hẹp phiếu/LSX");
+    }
+
+    @Test
     void nonPositiveQuantityNamesTheItemAndActualQuantityAndUnit() throws Exception {
         when(repository.lockLines(any(), anyList())).thenReturn(List.of(line("-2", null)));
 

@@ -18,7 +18,8 @@ public enum ProductionCostValidation implements BusinessState {
     QUANTITY_INVALID("PROD_COST_008", "production_cost.quantity_invalid"),
     CONCURRENT_CHANGE("PROD_COST_009", "production_cost.concurrent_change"),
     AMOUNT_OVERFLOW("PROD_COST_010", "production_cost.amount_overflow"),
-    DATABASE_FAILED("PROD_COST_011", "production_cost.database_failed");
+    DATABASE_FAILED("PROD_COST_011", "production_cost.database_failed"),
+    REFERENCE_AMBIGUOUS("PROD_COST_012", "production_cost.reference_ambiguous");
 
     private final String code;
     private final String msg;
