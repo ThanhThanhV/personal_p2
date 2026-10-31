@@ -874,8 +874,12 @@ public class InventoryV2RebuildService {
         return new java.sql.Timestamp(nextMillis);
     }
 
+    /** Một statement tái dùng cho cả page; vòng ngoài chỉ chia chunk 500 row, không save DB từng master/history. */
     private void batchUpsert(String table, List<Map<String, Object>> rows) {
-        if (rows.isEmpty()) return;
+        if (rows.isEmpty()) {
+            return;
+        }
+
         List<String> columns = new ArrayList<>(rows.get(0).keySet());
         String updates = columns.stream().filter(column -> !"id".equalsIgnoreCase(column))
                 .map(column -> column + "=EXCLUDED." + column)
@@ -1233,23 +1237,24 @@ public class InventoryV2RebuildService {
                 FROM replay r WHERE h.id=r.id
                   AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(false, fromHeader), timeline, timeline), params);
+
+        // Workspace vừa nạp có thể chưa có thống kê: ép tính DISTINCT ON đúng một lần trước khi nối bảng đích.
+        // Không self-join master trong CTE (planner có thể quét lặp theo từng lô); đọc giá trị cũ từ l ở UPDATE.
+        // Full rebuild bảo toàn giá/giá trị master đã tính ở page; legacy mới lấy giá history cuối như trước.
         jdbcTemplate.update("""
-                WITH latest AS (
-                    SELECT DISTINCT ON (h.lot_id) h.lot_id,h.available,
-                           CASE WHEN :restoreFromHeaders THEN m.unit_cost
-                                ELSE h.unit_cost END unit_cost,
-                           source.id IS NULL original_missing,m.total_amount restored_value
+                WITH latest AS MATERIALIZED (
+                    SELECT DISTINCT ON (h.lot_id) h.lot_id,h.available,h.unit_cost
                     FROM scm_inv_service.migrate_lot_history h
-                    JOIN scm_inv_service.migrate_lot_master m ON m.company_id=h.company_id AND m.id=h.lot_id
-                    LEFT JOIN scm_inv_service.lot_master source ON source.company_id=h.company_id AND source.id=h.lot_id
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
                       AND (h.inv_header_id IS NULL OR ih.status=1)
                     ORDER BY h.lot_id,%s DESC,
                              CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                 UPDATE scm_inv_service.migrate_lot_master l
-                SET available=x.available, unit_cost=COALESCE(x.unit_cost,l.unit_cost),
-                    total_amount=CASE WHEN :restoreFromHeaders THEN x.restored_value
+                SET available=x.available,
+                    unit_cost=CASE WHEN :restoreFromHeaders THEN l.unit_cost
+                                   ELSE COALESCE(x.unit_cost,l.unit_cost) END,
+                    total_amount=CASE WHEN :restoreFromHeaders THEN l.total_amount
                                       ELSE x.available*COALESCE(x.unit_cost,l.unit_cost,0) END,
                     status=CASE WHEN x.available=0 THEN 0 ELSE 1 END,
                     update_by=:requester, modified_date=NOW()

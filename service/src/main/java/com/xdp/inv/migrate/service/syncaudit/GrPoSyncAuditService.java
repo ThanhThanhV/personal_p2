@@ -1,8 +1,8 @@
-package com.xdp.inv.migrate.service.grpo;
+package com.xdp.inv.migrate.service.syncaudit;
 
-import com.xdp.inv.migrate.dto.grpo.GrPoSyncAuditRequest;
+import com.xdp.inv.migrate.dto.syncaudit.GrPoSyncAuditRequest;
+import com.xdp.inv.migrate.service.grpo.GrPoMigrationReferenceSupport;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -10,7 +10,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,29 +20,30 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.Application;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_APPROVED;
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_INACTIVE;
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 
-/** Tra soat PO qua API, chi doc phieu va log thuoc schema INV. */
+/** Đối chiếu nguồn PO qua SDK với receipt và log INV; chỉ đọc, không sửa marker hoặc retry. */
 @Service
 @RequiredArgsConstructor
 public class GrPoSyncAuditService {
     static final String NOT_IN_INV = "NOT_IN_INV";
     static final String SYNC_ERROR = "SYNC_ERROR";
     static final String SYNCED = "SYNCED";
-    private static final Set<String> VALID_STATES = Set.of(NOT_IN_INV, SYNC_ERROR, SYNCED);
-    private static final Pattern MISSING_OBJECT = Pattern.compile(
-            "(?:column|relation)\\s+([\\w\".]{1,160})\\s+does not exist", Pattern.CASE_INSENSITIVE);
+    static final String SYNC_PENDING = "SYNC_PENDING";
+    private static final Set<String> VALID_STATES = Set.of(NOT_IN_INV, SYNC_ERROR, SYNCED, SYNC_PENDING);
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final GrPoMigrationReferenceSupport referenceSupport;
 
     public Map<String, Object> search(RequestContext context, GrPoSyncAuditRequest request) {
+        SyncAuditFilters.requireCompany(context.getCompanyId());
         GrPoSyncAuditRequest filter = request == null ? new GrPoSyncAuditRequest() : request;
+        List<String> requestedCodes = SyncAuditFilters.codes(filter.getCodes(), false);
         int page = filter.getPage() == null ? 0 : Math.max(0, filter.getPage());
         int size = filter.getSize() == null ? 50 : Math.max(1, Math.min(500, filter.getSize()));
         if (filter.getFromDate() != null && filter.getToDate() != null
@@ -54,11 +54,11 @@ public class GrPoSyncAuditService {
         // Nguon PO chi doc qua SDK; receipt va log chi doc trong schema INV.
         List<Map<String, Object>> sourceHeaders;
         try {
-            sourceHeaders = referenceSupport.sourceHeaders(context.getCompanyId(), filter.getCodes());
+            sourceHeaders = referenceSupport.sourceHeaders(context.getCompanyId(), requestedCodes);
         } catch (RuntimeException exception) {
             String path = filter.getCodes() == null || filter.getCodes().isEmpty()
                     ? "/gr-header/inventory-refs" : "/gr-header/get-by-codes";
-            throw readFailure("SCM PO qua API " + path, exception);
+            throw SyncAuditMessages.readFailure("SCM PO qua API " + path, exception);
         }
         List<Map<String, Object>> sources = sourceHeaders.stream().filter(row -> matches(row, filter)).toList();
         Map<String, Map<String, Object>> receipts = new HashMap<>();
@@ -81,17 +81,24 @@ public class GrPoSyncAuditService {
                         OR NULLIF(BTRIM(data::text),'')::jsonb->>'grPoSourceCode'=code)
                     ORDER BY code, create_date DESC NULLS LAST, id DESC
                     """, params).forEach(row -> receipts.put((String) row.get("code"), row));
+            Map<String, Object> logParams = new HashMap<>(params);
+            logParams.put("receiptCodes", new SqlArrayValue("text", receipts.keySet().toArray()));
+            // Duyệt Kho ghi type=GR, còn nhận đồng bộ ghi GR-PO. Chỉ nhận GR của receipt PO đã xác minh.
+            // Một lần duyệt thành công mới phải thay lỗi sync cũ; không dùng ngày kết thúc để đảo thứ tự lượt.
             query("scm_inv_service.log_sync_data", """
-                    SELECT DISTINCT ON (code) code, id AS log_id, state AS log_state, method AS log_method,
-                        start_date AS log_start_date, end_date AS log_end_date, message_error, stack_trace
+                    SELECT DISTINCT ON (code) code, id AS log_id, type AS log_type,
+                        state AS log_state, method AS log_method,
+                        create_date AS log_create_date, start_date AS log_start_date, end_date AS log_end_date,
+                        CASE WHEN UPPER(state) IN ('ERROR','FAILED') THEN message_error END AS message_error
                     FROM scm_inv_service.log_sync_data
-                    WHERE company_id=:cid AND code=ANY(:codes) AND type IN ('GR-PO','GR_PO')
-                    ORDER BY code, COALESCE(end_date,start_date,create_date) DESC, id DESC
-                    """, params).forEach(row -> logs.put((String) row.get("code"), row));
+                    WHERE company_id=:cid AND code=ANY(:codes)
+                      AND (type IN ('GR-PO','GR_PO') OR (type='GR' AND code=ANY(:receiptCodes)))
+                    ORDER BY code, create_date DESC NULLS LAST, id DESC
+                    """, logParams).forEach(row -> logs.put((String) row.get("code"), row));
         }
         // Summary tinh truoc loc states; content loc truoc phan trang.
         Map<String, Long> summary = new LinkedHashMap<>();
-        VALID_STATES.forEach(state -> summary.put(state, 0L));
+        List.of(NOT_IN_INV, SYNC_ERROR, SYNC_PENDING, SYNCED).forEach(state -> summary.put(state, 0L));
         List<Map<String, Object>> content = new ArrayList<>();
         for (Map<String, Object> source : sources) {
             String code = (String) source.get("code");
@@ -100,7 +107,10 @@ public class GrPoSyncAuditService {
             boolean failed = Set.of("ERROR", "FAILED")
                     .contains(String.valueOf(log.get("log_state")).toUpperCase(Locale.ROOT));
             // SYNCED chi co nghia da co receipt; inv_status va marker PO van duoc tra rieng.
-            String state = failed ? SYNC_ERROR : receipt.isEmpty() ? NOT_IN_INV : SYNCED;
+            boolean pending = !log.isEmpty() && !failed
+                    && !Set.of("SUCCESS", "APPROVED")
+                    .contains(String.valueOf(log.get("log_state")).toUpperCase(Locale.ROOT));
+            String state = failed ? SYNC_ERROR : pending ? SYNC_PENDING : receipt.isEmpty() ? NOT_IN_INV : SYNCED;
             summary.merge(state, 1L, Long::sum);
             if (states.isEmpty() ? SYNCED.equals(state) : !states.contains(state)) {
                 continue;
@@ -115,9 +125,25 @@ public class GrPoSyncAuditService {
             row.put("sync_auto", source.get("sync_auto"));
             row.putAll(receipt);
             row.putAll(log);
+            row.put("message_error", SyncAuditMessages.safeError((String) log.get("message_error")));
             row.put("sync_state", state);
-            row.put("can_sync_again", receipt.isEmpty());
-            row.put("suggested_action", receipt.isEmpty() ? "RETRY_SYNC" : failed ? "INSPECT_AND_RESYNC" : null);
+            row.put("inventory_approved", Integer.valueOf(STATUS_APPROVED).equals(receipt.get("inv_status")));
+            List<String> issues = new ArrayList<>();
+            boolean approved = Integer.valueOf(STATUS_APPROVED).equals(receipt.get("inv_status"));
+            if (Boolean.TRUE.equals(source.get("inventory_synced")) && !approved) {
+                issues.add(receipt.isEmpty() ? "PO_MARKED_WITHOUT_INV" : "PO_MARKED_BUT_INV_NOT_APPROVED");
+            }
+            if (Boolean.FALSE.equals(source.get("inventory_synced")) && approved) {
+                issues.add("INV_APPROVED_PO_MARKER_FALSE");
+            }
+            if (receipt.isEmpty() && Set.of("SUCCESS", "APPROVED")
+                    .contains(String.valueOf(log.get("log_state")).toUpperCase(Locale.ROOT))) {
+                issues.add("LOG_SUCCESS_BUT_INV_MISSING");
+            }
+            row.put("issues", issues);
+            row.put("can_sync_again", receipt.isEmpty() && !pending);
+            row.put("suggested_action", pending ? "WAIT_OR_INSPECT"
+                    : receipt.isEmpty() ? "RETRY_SYNC" : failed ? "INSPECT_AND_RESYNC" : null);
             content.add(row);
         }
         // Phan trang sau khi loc trang thai de totalElements va summary khong lech nhau.
@@ -133,6 +159,10 @@ public class GrPoSyncAuditService {
         result.put("size", size);
         result.put("totalElements", total);
         result.put("totalPages", (total + size - 1) / size);
+        Set<String> eligibleCodes = sourceHeaders.stream().map(row -> (String) row.get("code"))
+                .collect(Collectors.toSet());
+        result.put("sourceNotFoundCodes", requestedCodes.stream()
+                .filter(code -> !eligibleCodes.contains(code)).toList());
         return result;
     }
 
@@ -148,39 +178,9 @@ public class GrPoSyncAuditService {
             if (codes.size() > 10) {
                 preview += " (hiển thị 10/" + codes.size() + " mã)";
             }
-            throw readFailure("SCM INV, bảng " + table + ", công ty " + params.get("cid")
+            throw SyncAuditMessages.readFailure("SCM INV, bảng " + table + ", công ty " + params.get("cid")
                     + ", nhóm mã GR " + preview, exception);
         }
-    }
-
-    private BusinessException readFailure(String target, RuntimeException cause) {
-        String detail = "Vui lòng kiểm tra log của service tương ứng và cấu hình kết nối/quyền truy cập.";
-        // Chỉ đưa SQLSTATE/tên đối tượng vào lỗi trả về; giữ SQL, payload và stack trace trong nguyên nhân.
-        Throwable current = cause;
-        for (int depth = 0; current != null && depth < 20; depth++, current = current.getCause()) {
-            if (current instanceof SQLException sqlException) {
-                String sqlState = String.valueOf(sqlException.getSQLState());
-                Matcher missing = MISSING_OBJECT.matcher(String.valueOf(sqlException.getMessage()));
-                detail = switch (sqlState) {
-                    case "42703" -> "Thiếu cột " + (missing.find() ? missing.group(1) : "trong truy vấn")
-                            + ". Vui lòng đối chiếu schema và migration đã triển khai.";
-                    case "42P01" -> "Không tìm thấy bảng " + (missing.find() ? missing.group(1) : "cần đọc")
-                            + ". Vui lòng kiểm tra schema và migration đã triển khai.";
-                    case "42883" -> "Kiểu dữ liệu hoặc toán tử không tương thích. Vui lòng đối chiếu kiểu cột"
-                            + " và phiên bản truy vấn đã triển khai.";
-                    case "22P02" -> "Dữ liệu không đúng định dạng. Nếu lỗi ở inv_header, hãy kiểm tra cột data"
-                            + " của nhóm mã GR: giá trị khác rỗng phải là JSON hợp lệ.";
-                    case "42501" -> "Tài khoản kết nối chưa có quyền đọc bảng/schema cần thiết.";
-                    default -> detail;
-                };
-                detail += " (SQLSTATE " + sqlState + ").";
-                break;
-            }
-        }
-        BusinessException exception = new BusinessException("Không thể tra soát đồng bộ GR-PO khi đọc "
-                + target + ". " + detail);
-        exception.initCause(cause);
-        return exception;
     }
 
     private boolean matches(Map<String, Object> source, GrPoSyncAuditRequest filter) {

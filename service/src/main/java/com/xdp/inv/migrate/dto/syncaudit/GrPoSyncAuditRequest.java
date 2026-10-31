@@ -1,4 +1,4 @@
-package com.xdp.inv.migrate.dto.grpo;
+package com.xdp.inv.migrate.dto.syncaudit;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -28,7 +28,7 @@ public class GrPoSyncAuditRequest {
     @Schema(description = "Lọc đến ngày chứng từ PO", example = "2026-08-31")
     private LocalDate toDate;
 
-    @Schema(description = "Trạng thái: NOT_IN_INV, SYNC_ERROR, SYNCED")
+    @Schema(description = "Trạng thái: NOT_IN_INV, SYNC_ERROR, SYNCED, SYNC_PENDING")
     private List<String> states;
 
     @Builder.Default

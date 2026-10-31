@@ -8,6 +8,8 @@ import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.job.core.JobProgressReporter;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
+import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
+import com.xdp.inv.migrate.service.inventory.InventoryResyncScope;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.WarehouseMonthlySummaryDTO;
@@ -53,6 +55,7 @@ public class WarehouseMonthlySummaryService {
     private final PlatformTransactionManager transactionManager;
     private final PartitionMaintenanceService partitionMaintenanceService;
     private final EntityManager entityManager;
+    private final InventoryRevalueService revaluation;
 
     public Object execute(
             RequestContext context,
@@ -163,6 +166,8 @@ public class WarehouseMonthlySummaryService {
         YearMonth current = first;
         long rangeStartedAt = System.nanoTime();
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        // Dựng projection nhóm đã revalue một lần cho cả dải, không replay toàn lịch sử ở mỗi tháng.
+        Set<Long> revaluedItems = revaluation.refreshProtectedSummaries(context);
         while (!current.isAfter(last)) {
             long monthStartedAt = System.nanoTime();
             WarehouseMonthlySummaryRequest monthlyRequest = WarehouseMonthlySummaryRequest.builder()
@@ -172,7 +177,7 @@ public class WarehouseMonthlySummaryService {
                     .build();
             // Chốt từng tháng trong transaction riêng để giảm thời gian giữ transaction DB.
             // Redis lock vẫn giữ xuyên suốt dải tháng, tránh hai tiến trình cùng rebuild một công ty.
-            transactionTemplate.executeWithoutResult(status -> rebuildMonth(context, monthlyRequest));
+            transactionTemplate.executeWithoutResult(status -> rebuildMonth(context, monthlyRequest, revaluedItems));
             rebuiltMonths++;
             progressReporter.update(rebuiltMonths, totalMonths, "Đã commit tháng " + current);
             log.info("Warehouse monthly rebuild progress companyId={}, month={}, elapsedMs={}",
@@ -249,7 +254,13 @@ public class WarehouseMonthlySummaryService {
             RequestContext context,
             WarehouseMonthlySummaryRequest request
     ) {
+        rebuildMonth(context, request, revaluation.refreshProtectedSummaries(context));
+    }
+
+    private void rebuildMonth(RequestContext context, WarehouseMonthlySummaryRequest request, Set<Long> revaluedItems) {
         Long cid = context.getCompanyId();
+        // Chạy trước mọi ghi checkpoint legacy: giữ giá theo movement cho nhóm đã revalue.
+        // Cùng company/header/stock lock và fence với command sửa giá; không lấy bình quân tháng ghi đè GI.
 
         YearMonth month = YearMonth.of(
                 request.getYear(),
@@ -289,6 +300,7 @@ public class WarehouseMonthlySummaryService {
         keys.addAll(prevMap.keySet());
         keys.addAll(currentMap.keySet());
         keys.addAll(movementMap.keySet());
+        keys.removeIf(key -> revaluedItems.contains(key.itemId()));
 
         List<WarehouseMonthlySummary> saveList = new ArrayList<>();
         Instant now = Instant.now();
@@ -403,7 +415,7 @@ public class WarehouseMonthlySummaryService {
         );
         saveSummaryBatch(saveList);
         // Giá phiếu xuất và checkpoint được ghi trong cùng transaction của tháng.
-        repriceAverageGi(context, monthDate, fromDate, toDate);
+        repriceAverageGi(context, monthDate, fromDate, toDate, revaluedItems);
 
         log.info(
                 "Rebuild WarehouseMonthlySummary done companyId={}, month={}, rows={}, invalidatedFutureMonths={}",
@@ -834,14 +846,16 @@ public class WarehouseMonthlySummaryService {
             RequestContext context,
             LocalDate monthDate,
             Instant fromDate,
-            Instant toDate
+            Instant toDate,
+            Set<Long> revaluedItems
     ) {
         Map<String, Object> parameters = Map.of(
                 "companyId", context.getCompanyId(),
                 "monthDate", monthDate,
                 "fromDate", Timestamp.from(fromDate),
                 "toDate", Timestamp.from(toDate),
-                "requester", context.getRequester()
+                "requester", context.getRequester(),
+                "revaluedItems", InventoryResyncScope.bindIds(revaluedItems)
         );
 
         // Set-based SQL: không kéo hàng triệu lot_transaction về JVM.
@@ -868,6 +882,7 @@ public class WarehouseMonthlySummaryService {
                   AND ih.company_id = lt.company_id AND ih.id = it.inv_header_id AND ih.status = 1
                   AND item.company_id = lt.company_id AND item.id = lt.item_id
                   AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
+                  AND NOT (item.id=ANY(CAST(:revaluedItems AS bigint[])))
                   AND ih.transaction = 'GI'
                   AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
@@ -900,6 +915,7 @@ public class WarehouseMonthlySummaryService {
                   AND ih.company_id = it.company_id AND ih.id = it.inv_header_id
                   AND item.company_id = lt.company_id AND item.id = lt.item_id
                   AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
+                  AND NOT (item.id=ANY(CAST(:revaluedItems AS bigint[])))
                   AND ih.status = 1 AND ih.transaction = 'GI'
                   AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
@@ -923,6 +939,7 @@ public class WarehouseMonthlySummaryService {
                     WHERE lt.company_id = :companyId AND lt.status <> 0 AND tx.status <> 0
                       AND ih.status = 1 AND ih.transaction = 'GI'
                       AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
+                      AND NOT (item.id=ANY(CAST(:revaluedItems AS bigint[])))
                       AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                       AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
                       AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
@@ -944,6 +961,7 @@ public class WarehouseMonthlySummaryService {
                   AND ia.inv_transaction_id = it.id
                   AND ih.status = 1 AND ih.transaction = 'GI'
                   AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
+                  AND NOT (item.id=ANY(CAST(:revaluedItems AS bigint[])))
                   AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
                   AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate

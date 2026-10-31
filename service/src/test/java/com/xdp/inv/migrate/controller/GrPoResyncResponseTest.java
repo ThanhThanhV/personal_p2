@@ -6,7 +6,6 @@ import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.gr.GrMigrationService;
 import com.xdp.inv.migrate.service.grpo.GrPoRetryBatchService;
-import com.xdp.inv.migrate.service.grpo.GrPoSyncAuditService;
 import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +22,7 @@ class GrPoResyncResponseTest {
     @Test
     void invalidPreviewReturnsHttp400FalseSuccessAndAllDetailedIssues() {
         GrMigrationService migration = mock(GrMigrationService.class);
-        GrPoMigrationController controller = new GrPoMigrationController(mock(GrPoSyncAuditService.class),
+        GrPoMigrationController controller = new GrPoMigrationController(
                 mock(GrPoRetryBatchService.class), migration);
         Map<String, Object> report = Map.of("readyToMerge", false, "totalErrors", 1,
                 "issues", List.of(Map.of("table", "lot_history", "details", List.of(Map.of(
