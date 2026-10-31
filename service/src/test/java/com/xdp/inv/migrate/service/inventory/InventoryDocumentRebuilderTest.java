@@ -29,12 +29,12 @@ class InventoryDocumentRebuilderTest {
     @Test
     void restoresLostLotIdAndGeneratesPaddedEightDigitCodeAfterExistingMaximum() {
         Fixture fixture = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        fixture.codes = List.of(Map.of("item_id", 20L, "max_sequence", 17L));
+        fixture.codes = List.of(Map.of("prefix", "LOT_ITEM_", "max_sequence", 17L));
 
         assertThat(fixture.restore(false)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
 
         Map<String, Object> lot = fixture.only("migrate_lot_master");
-        assertThat(lot).containsEntry("id", 500L).containsEntry("code", "LOTITEM00000018")
+        assertThat(lot).containsEntry("id", 500L).containsEntry("code", "LOT_ITEM_00000018")
                 .containsEntry("type", "AUTO").containsEntry("unit", "EA");
         assertNumber(lot, "available", "10");
         assertNumber(lot, "total_amount", "200");
@@ -139,7 +139,7 @@ class InventoryDocumentRebuilderTest {
         Fixture fixture = new Fixture(List.of(missing));
         assertThatThrownBy(() -> fixture.restore(false)).hasMessageContaining("thiếu lotId");
         Fixture overflow = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        overflow.codes = List.of(Map.of("item_id", 20L, "max_sequence", 99_999_999L));
+        overflow.codes = List.of(Map.of("prefix", "LOT_ITEM_", "max_sequence", 99_999_999L));
         assertThatThrownBy(() -> overflow.restore(false)).hasMessageContaining("vượt 8 chữ số");
     }
 

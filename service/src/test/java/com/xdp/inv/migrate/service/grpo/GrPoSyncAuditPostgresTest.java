@@ -1,6 +1,8 @@
 package com.xdp.inv.migrate.service.grpo;
 
-import com.xdp.inv.migrate.dto.grpo.GrPoSyncAuditRequest;
+import com.xdp.inv.migrate.service.syncaudit.GrPoSyncAuditService;
+
+import com.xdp.inv.migrate.dto.syncaudit.GrPoSyncAuditRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,36 @@ import static org.mockito.Mockito.when;
 @EnabledIfEnvironmentVariable(named = "GR_PO_AUDIT_POSTGRES_TEST", matches = "true")
 class GrPoSyncAuditPostgresTest {
 
+    @Test
+    void newerWarehouseApprovalWinsOldSyncFailureByCreationAndPendingIsNotSuccess() throws Exception {
+        fixture("text", (statement, jdbc, service) -> {
+            statement.execute("INSERT INTO fixture.inv_header VALUES"
+                    + "(1,137,'GR-01',1,'scm-po-service','GR-PO','2026-10-01',NULL)");
+            statement.execute("INSERT INTO fixture.log_sync_data"
+                    + "(id,company_id,code,state,method,create_date,end_date,type) VALUES"
+                    + "(99,137,'GR-01','ERROR','old slow sync','2026-10-01','2026-10-30','GR-PO'),"
+                    + "(1,137,'GR-01','SUCCESS','approved','2026-10-02','2026-10-02','GR'),"
+                    + "(2,138,'GR-01','ERROR','other tenant','2026-10-03','2026-10-03','GR'),"
+                    + "(3,137,'GR-02','SUCCESS','unrelated GR','2026-10-03','2026-10-03','GR'),"
+                    + "(4,137,'GR-03','INIT','running','2026-10-03',NULL,'GR_PO')");
+            Map<String, Object> result = service.search(RequestContext.of(137L, "test"),
+                    GrPoSyncAuditRequest.builder()
+                            .states(List.of("SYNCED", "NOT_IN_INV", "SYNC_ERROR", "SYNC_PENDING")).build());
+            assertThat(result.get("summary")).isEqualTo(Map.of(
+                    "SYNCED", 1L, "NOT_IN_INV", 2L, "SYNC_ERROR", 0L, "SYNC_PENDING", 1L));
+            List<?> rows = (List<?>) result.get("content");
+            Map<?, ?> approved = (Map<?, ?>) rows.stream()
+                    .filter(row -> "GR-01".equals(((Map<?, ?>) row).get("code"))).findFirst().orElseThrow();
+            assertThat(approved.get("log_id")).isEqualTo(1L);
+            assertThat(approved.get("log_type")).isEqualTo("GR");
+            assertThat(approved.get("inventory_approved")).isEqualTo(true);
+            Map<?, ?> pending = (Map<?, ?>) rows.stream()
+                    .filter(row -> "GR-03".equals(((Map<?, ?>) row).get("code"))).findFirst().orElseThrow();
+            assertThat(pending.get("can_sync_again")).isEqualTo(false);
+            assertThat(pending.get("suggested_action")).isEqualTo("WAIT_OR_INSPECT");
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"text", "json", "jsonb"})
     void readsReceiptMarkersForAllSupportedStorageTypes(String storageType) throws Exception {
@@ -45,7 +77,7 @@ class GrPoSyncAuditPostgresTest {
                     + "(4,137,'GR-04',1,'scm-po-service','GR-PO',NOW(),'{\"grPoSourceCode\":\"OTHER\"}'),"
                     + "(5,138,'GR-03',1,'scm-po-service','GR-PO',NOW(),NULL)");
             Map<String, Object> result = service.search(RequestContext.of(137L, "test"), allStates());
-            assertThat(result.get("summary")).isEqualTo(Map.of("SYNCED", 2L, "NOT_IN_INV", 2L, "SYNC_ERROR", 0L));
+            assertThat(result.get("summary")).isEqualTo(Map.of("SYNCED", 2L, "NOT_IN_INV", 2L, "SYNC_ERROR", 0L, "SYNC_PENDING", 0L));
             List<?> content = (List<?>) result.get("content");
             assertThat(content).hasSize(4);
             assertThat(content).filteredOn(row -> "SYNCED".equals(((Map<?, ?>) row).get("sync_state")))
@@ -59,7 +91,7 @@ class GrPoSyncAuditPostgresTest {
             statement.execute("INSERT INTO fixture.inv_header VALUES"
                     + "(1,137,'GR-01',1,'scm-po-service','GR-PO',NOW(),'   ')");
             Map<String, Object> result = service.search(RequestContext.of(137L, "test"), allStates());
-            assertThat(result.get("summary")).isEqualTo(Map.of("SYNCED", 1L, "NOT_IN_INV", 3L, "SYNC_ERROR", 0L));
+            assertThat(result.get("summary")).isEqualTo(Map.of("SYNCED", 1L, "NOT_IN_INV", 3L, "SYNC_ERROR", 0L, "SYNC_PENDING", 0L));
         });
     }
 
@@ -123,7 +155,7 @@ class GrPoSyncAuditPostgresTest {
             Map<String, Object> result = service.search(RequestContext.of(137L, "test"), request);
 
             assertThat(result.get("summary"))
-                    .isEqualTo(Map.of("SYNCED", 1L, "SYNC_ERROR", 1L, "NOT_IN_INV", 65_998L));
+                    .isEqualTo(Map.of("SYNCED", 1L, "SYNC_ERROR", 1L, "NOT_IN_INV", 65_998L, "SYNC_PENDING", 0L));
             assertThat(result.get("totalElements")).isEqualTo(2L);
             assertThat(result.get("totalPages")).isEqualTo(2L);
             Map<?, ?> row = (Map<?, ?>) ((List<?>) result.get("content")).getFirst();
@@ -156,7 +188,8 @@ class GrPoSyncAuditPostgresTest {
     private static void fixture(String storageType, List<Map<String, Object>> headers, Scenario scenario)
             throws Exception {
         String url = System.getenv("WAC_TEST_DB_URL");
-        assertThat(url).isEqualTo("jdbc:postgresql://127.0.0.1:15485/scm_wac_it");
+        assertThat(url).isIn("jdbc:postgresql://127.0.0.1:15485/scm_wac_it",
+                "jdbc:postgresql://127.0.0.1:55443/scm_wac_it");
         DriverManagerDataSource source = new DriverManagerDataSource(url,
                 System.getenv("WAC_TEST_DB_USER"), "");
         String schema = "gr_po_audit_" + UUID.randomUUID().toString().replace("-", "");

@@ -20,10 +20,12 @@ final class InventoryLotReferenceMerge {
                      (link->>'siteId')::bigint site_id,(link->>'warehouseId')::bigint warehouse_id,
                      (link->>'locationId')::bigint location_id,(link->>'quantity')::numeric quantity,
                      link->>'unit' unit,(link->>'version')::bigint version,
-                     (link->>'headerDate')::timestamptz header_date,(link->>'headerVersion')::bigint header_version
+                     (link->>'headerDate')::timestamptz header_date,(link->>'headerVersion')::bigint header_version,
+                     (link->>'priceProofVersion')::int price_proof_version,(link->>'unitCost')::numeric unit_cost,
+                     (link->>'totalAmount')::numeric total_amount,(link->>'inventoryCost')::numeric inventory_cost
               FROM scm_inv_service.migrate_lot_history h
               CROSS JOIN LATERAL jsonb_array_elements(h.old_data::jsonb->'inventoryRebuild'->'links') link
-              WHERE h.company_id=:companyId AND h.old_data LIKE '{"inventoryRebuild":%'
+              WHERE h.company_id=:companyId AND h.old_data LIKE '%"inventoryRebuild":%'
             ), patches AS (
               SELECT source_table,source_id,MIN(original_lot_id) original_lot_id,MIN(lot_id) lot_id,
                      MIN(inv_header_id) inv_header_id,MIN(item_id) item_id,MIN(site_id) site_id,
@@ -33,11 +35,13 @@ final class InventoryLotReferenceMerge {
               HAVING COUNT(DISTINCT lot_id)=1 AND MIN(original_lot_id) IS DISTINCT FROM MIN(lot_id)
             ), sources AS (
               SELECT 'INV_TRANSACTION' source_table,id,inv_header_id,item_id,site_id,warehouse_id,location_id,
-                     quantity,unit,version,lot_id,status FROM scm_inv_service.inv_transaction
+                     quantity,unit,version,lot_id,status,unit_cost,total_amount,NULL::numeric inventory_cost
+              FROM scm_inv_service.inv_transaction
               WHERE company_id=:companyId
               UNION ALL
               SELECT 'LOT_TRANSACTION',id,inv_header_id,item_id,site_id,warehouse_id,location_id,
-                     quantity,unit,version,lot_id,status FROM scm_inv_service.lot_transaction
+                     quantity,unit,version,lot_id,status,unit_cost,NULL::numeric,unit_cost_at_time
+              FROM scm_inv_service.lot_transaction
               WHERE company_id=:companyId
             )
             """;
@@ -59,7 +63,8 @@ final class InventoryLotReferenceMerge {
         List<Map<String, Object>> issues = new ArrayList<>();
         List<Map<String, Object>> changed = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,l.*,i.code item_code,h.code header_code,
-                       s.lot_id current_lot_id,s.quantity current_quantity,s.unit current_unit
+                       s.lot_id current_lot_id,s.quantity current_quantity,s.unit current_unit,
+                       s.unit_cost current_unit_cost,s.total_amount current_total_amount,s.inventory_cost current_inventory_cost
                 FROM links l LEFT JOIN sources s ON s.source_table=l.source_table AND s.id=l.source_id
                 LEFT JOIN scm_inv_service.item i ON i.company_id=:companyId AND i.id=l.item_id
                 LEFT JOIN scm_inv_service.inv_header h ON h.company_id=:companyId AND h.id=l.inv_header_id
@@ -72,6 +77,8 @@ final class InventoryLotReferenceMerge {
                   OR s.inv_header_id IS DISTINCT FROM l.inv_header_id OR s.item_id IS DISTINCT FROM l.item_id
                   OR s.site_id IS DISTINCT FROM l.site_id OR s.warehouse_id IS DISTINCT FROM l.warehouse_id
                   OR s.location_id IS DISTINCT FROM l.location_id
+                  OR COALESCE(l.price_proof_version,0)>0 AND (s.unit_cost IS DISTINCT FROM l.unit_cost
+                    OR s.total_amount IS DISTINCT FROM l.total_amount OR s.inventory_cost IS DISTINCT FROM l.inventory_cost)
                 ORDER BY l.source_table,l.source_id LIMIT :detailLimit
                 """, params);
         addIssue(issues, "inventory_migrate_lot_source_changed", changed);

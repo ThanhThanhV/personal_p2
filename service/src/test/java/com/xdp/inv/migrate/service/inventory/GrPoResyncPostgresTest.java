@@ -12,6 +12,8 @@ import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -85,8 +87,9 @@ class GrPoResyncPostgresTest {
         });
     }
 
-    @Test
-    void codeCreatedAfterTheSequenceReadIsSkippedUnderTheFinalWriterLock() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void codeCreatedAfterTheSequenceReadIsSkippedUnderTheFinalWriterLock(boolean catalog) throws Exception {
         InventoryDocumentPostgresTest.runFixture((sql, jdbc, rebuild) -> {
             sql.execute("INSERT INTO fixture.item(id,company_id,code,unit) VALUES(21,137,'OTHER','EA')");
             sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type,trans_date)"
@@ -101,8 +104,13 @@ class GrPoResyncPostgresTest {
                             && occupied.compareAndSet(false, true)) {
                         String code = jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
                                 + " WHERE company_id=137 AND id=500", Map.of(), String.class);
-                        jdbc.update("INSERT INTO scm_inv_service.lot_master(id,company_id,item_id,code,quantity,"
-                                + "available,unit_cost,total_amount) VALUES(700,137,21,:code,7,7,1,7)", Map.of("code", code));
+                        if (catalog) {
+                            jdbc.update("INSERT INTO scm_inv_service.lot_catalog(id,company_id,code)"
+                                    + " VALUES(700,137,:code)", Map.of("code", code));
+                        } else {
+                            jdbc.update("INSERT INTO scm_inv_service.lot_master(id,company_id,item_id,code,quantity,"
+                                    + "available,unit_cost,total_amount) VALUES(700,137,21,:code,7,7,1,7)", Map.of("code", code));
+                        }
                     }
                     return jdbc.update(statement, params);
                 }
@@ -121,9 +129,10 @@ class GrPoResyncPostgresTest {
                     .replay(CONTEXT, List.of(20L), false, () -> { }));
             assertThat(occupied).isTrue();
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500",
-                    Map.of(), String.class)).isEqualTo("LOTITEM00000002");
-            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=700",
-                    Map.of(), String.class)).isEqualTo("LOTITEM00000001");
+                    Map.of(), String.class)).isEqualTo("LOT_ITEM_00000002");
+            assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service."
+                    + (catalog ? "lot_catalog" : "lot_master") + " WHERE id=700",
+                    Map.of(), String.class)).isEqualTo("LOT_ITEM_00000001");
         });
     }
 

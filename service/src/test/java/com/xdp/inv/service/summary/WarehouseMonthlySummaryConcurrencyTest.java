@@ -3,6 +3,7 @@ package com.xdp.inv.service.summary;
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
+import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ class WarehouseMonthlySummaryConcurrencyTest {
         when(lock.tryLock(5, TimeUnit.SECONDS)).thenReturn(false);
 
         WarehouseMonthlySummaryService service = new WarehouseMonthlySummaryService(
-                repo, jdbc, redisson, transactionManager, partitionMaintenanceService, entityManager);
+                repo, jdbc, redisson, transactionManager, partitionMaintenanceService, entityManager,
+                mock(InventoryRevalueService.class));
 
         assertThatThrownBy(() -> service.executeRebuild(
                 RequestContext.of(100L, "tester"),

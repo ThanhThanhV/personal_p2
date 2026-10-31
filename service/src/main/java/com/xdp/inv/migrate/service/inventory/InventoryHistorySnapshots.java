@@ -51,7 +51,7 @@ final class InventoryHistorySnapshots {
                       FROM snapshots s JOIN scm_inv_service.%s m ON m.company_id=:companyId AND m.id=s.parent_id
                     )
                     UPDATE scm_inv_service.%s h SET old_data=CASE
-                      WHEN d.old_data LIKE '{"inventoryRebuild":%%' THEN '{"inventoryRebuild":'
+                      WHEN d.old_data LIKE '%%"inventoryRebuild":%%' THEN '{"inventoryRebuild":'
                         ||(d.old_data::jsonb->'inventoryRebuild')::text||','||SUBSTRING(d.snapshot FROM 2)
                       ELSE d.snapshot END
                     FROM data d WHERE h.company_id=:companyId AND h.id=d.id
