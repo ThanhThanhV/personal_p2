@@ -21,10 +21,14 @@ public final class InventoryUnitConversionSql {
         return "WITH " + EVIDENCE + "\n" + statement;
     }
 
+    // Schema legacy có thể lưu lượng/rate float4/float8; chuẩn hóa numeric trước chia/SUM/UNION để ROUND(...,12)
+    // dùng đúng overload và không để nhánh số thực kéo toàn bộ bằng chứng về double precision.
+    // Chỉ cast trong SELECT, không ALTER dữ liệu nguồn; vẫn chặn quy đổi thiếu, mâu thuẫn hoặc không chính xác.
     private static final String EVIDENCE = """
             inventory_unit_tx AS MATERIALIZED (
               SELECT t.id,t.company_id,t.inv_header_id,t.item_id,LOWER(TRIM(t.unit)) from_unit,
-                     LOWER(TRIM(i.unit)) to_unit,t.quantity,t.base_unit,t.base_quantity
+                     LOWER(TRIM(i.unit)) to_unit,t.quantity::numeric quantity,
+                     t.base_unit,t.base_quantity::numeric base_quantity
               FROM scm_inv_service.inv_transaction t
               JOIN scm_inv_service.inv_header h ON h.company_id=t.company_id AND h.id=t.inv_header_id
               JOIN scm_inv_service.item i ON i.company_id=t.company_id AND i.id=t.item_id
@@ -39,7 +43,7 @@ public final class InventoryUnitConversionSql {
               WHERE LOWER(TRIM(t.base_unit))=t.to_unit AND t.base_quantity>0
               UNION ALL
               SELECT t.id,t.company_id,t.item_id,t.from_unit,t.to_unit,t.quantity,
-                     SUM(l.quantity),'LOT_TRANSACTION'
+                     SUM(l.quantity::numeric),'LOT_TRANSACTION'
               FROM inventory_unit_tx t JOIN scm_inv_service.lot_transaction l
                 ON l.company_id=t.company_id AND l.inv_transaction_id=t.id AND l.inv_header_id=t.inv_header_id
                   AND l.item_id=t.item_id AND l.status<>0
@@ -47,7 +51,7 @@ public final class InventoryUnitConversionSql {
               HAVING BOOL_AND(COALESCE(LOWER(TRIM(l.unit))=t.to_unit AND l.quantity>0,FALSE))
               UNION ALL
               SELECT t.id,t.company_id,t.item_id,t.from_unit,t.to_unit,t.quantity,
-                     SUM(l.quantity),'LOT_HISTORY'
+                     SUM(l.quantity::numeric),'LOT_HISTORY'
               FROM inventory_unit_tx t JOIN scm_inv_service.lot_history l
                 ON l.company_id=t.company_id AND l.inv_transaction_id=t.id AND l.inv_header_id=t.inv_header_id
                   AND l.item_id=t.item_id AND l.status=1 AND l.command IN ('INCREASE','DECREASE')
@@ -67,7 +71,7 @@ public final class InventoryUnitConversionSql {
               HAVING MIN(base_quantity/quantity)=MAX(base_quantity/quantity)
                 AND BOOL_AND(quantity*ROUND(base_quantity/quantity,12)=base_quantity)
             ), inventory_rebuild_exchange AS MATERIALIZED (
-              SELECT id,company_id,item_id,from_unit,to_unit,rate,status,modified_date
+              SELECT id,company_id,item_id,from_unit,to_unit,rate::numeric rate,status,modified_date
               FROM scm_inv_service.item_exchange WHERE company_id=:companyId AND status=1 AND rate>0
               UNION ALL
               SELECT 0::bigint,r.company_id,r.item_id,r.from_unit,r.to_unit,r.rate,1,NULL::timestamptz
