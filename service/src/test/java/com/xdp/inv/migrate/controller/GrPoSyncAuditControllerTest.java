@@ -1,9 +1,8 @@
 package com.xdp.inv.migrate.controller;
 
-import com.xdp.inv.migrate.service.gr.GrMigrationService;
+import com.xdp.inv.migrate.service.syncaudit.SyncAuditService;
 import com.xdp.inv.migrate.service.grpo.GrPoMigrationReferenceSupport;
-import com.xdp.inv.migrate.service.grpo.GrPoRetryBatchService;
-import com.xdp.inv.migrate.service.grpo.GrPoSyncAuditService;
+import com.xdp.inv.migrate.service.syncaudit.GrPoSyncAuditService;
 import com.xdp.lib.exceptions.GlobalExceptionHandler;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -44,8 +43,8 @@ class GrPoSyncAuditControllerTest {
         when(jdbc.queryForList(anyString(), anyMap())).thenReturn(List.of())
                 .thenThrow(new BadSqlGrammarException("audit", "private SQL",
                         new SQLException("ERROR: column \"method\" does not exist", "42703")));
-        GrPoMigrationController controller = new GrPoMigrationController(new GrPoSyncAuditService(jdbc, sources),
-                mock(GrPoRetryBatchService.class), mock(GrMigrationService.class));
+        SyncAuditController controller = new SyncAuditController(mock(SyncAuditService.class),
+                new GrPoSyncAuditService(jdbc, sources));
         ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
         messages.setBasename("language/message");
         messages.setDefaultEncoding("UTF-8");
@@ -59,7 +58,7 @@ class GrPoSyncAuditControllerTest {
                             call.getArgument(0), Locale.forLanguageTag("vi")));
             context.when(() -> StaticContextAccessor.getBean(GlobalExceptionHandler.class)).thenReturn(handler);
             MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
-            mvc.perform(post("/migrate-data/gr-po/sync-audit")
+            mvc.perform(post("/migrate-data/sync-audit/gr-po")
                             .header("cid", "137").header("uid", "test")
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isBadRequest())
@@ -70,8 +69,6 @@ class GrPoSyncAuditControllerTest {
                     .andExpect(jsonPath("$.message").value(containsString("GR-01")))
                     .andExpect(jsonPath("$.message").value(not(containsString("private SQL"))))
                     .andExpect(jsonPath("$.message").value(not(containsString("PSQLException"))));
-        } finally {
-            controller.shutdownExecutor();
         }
     }
 }
