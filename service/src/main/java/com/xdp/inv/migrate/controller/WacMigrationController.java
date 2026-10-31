@@ -100,7 +100,11 @@ public class WacMigrationController {
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Quét item/site đang lệch giá WAC mà không cập nhật dữ liệu",
             description = "Replay lịch sử WAC bằng cùng thuật toán recalculate-history và trả về giá cũ/mới, "
-                    + "mức chênh lệch cùng history, phiếu và transaction đầu tiên/toàn bộ gây lệch. API luôn chạy read-only.")
+                    + "mức chênh lệch cùng history, phiếu và transaction đầu tiên/toàn bộ gây lệch. "
+                    + "Với rebuildFromHeader=true, luôn dựng thử từ inv_header như recalculate-all check=false "
+                    + "rồi rollback savepoint; cùng lỗi phiếu/hàng/lô/ngày/số dư, không kiểm workspace cũ để báo đạt. "
+                    + "Endpoint này luôn check kể cả payload check=false; không commit dữ liệu thử. "
+                    + "DDL chuẩn bị sáu cấu trúc migrate có thể được commit riêng nếu chưa tồn tại.")
     public ResponseEntity<?> checkDifferences(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -171,6 +175,14 @@ public class WacMigrationController {
             description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
                     + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp. "
                     + "targetTable=v2/migrate luôn chọn migrate_* và ưu tiên hơn useProd=true. "
+                    + "rebuildFromHeader=true dựng đủ sáu bảng từ phiếu đã duyệt, kể cả có/không lot_id và thiếu master; "
+                    + "định giá toàn chuỗi theo giá/thành tiền dòng nhập hiện tại, giá 0 hợp lệ. "
+                    + "check=true dựng thử đúng pipeline ghi workspace trong savepoint rồi rollback; "
+                    + "nguồn không đổi sẽ có cùng lỗi nghiệp vụ như check=false. "
+                    + "AVERAGE_PERIOD phục hồi tồn/WAC và giữ nguyên giá phiếu/lô/Nợ-Có hiện có; "
+                    + "response periodicPricing=PRESERVED_PENDING_PERIOD_RUN không phải đã chốt giá kỳ. "
+                    + "Không ghi tiền chứng từ trong bước workspace; merge check=true sẽ kiểm kỳ/schema/audit, "
+                    + "merge check=false mới chốt tổng phiếu, Nợ/Có, giá giao dịch, tồn/history và checkpoint nguyên tử. "
                     + "Dữ liệu vi phạm tồn/lịch sử sẽ rollback và trả chi tiết đối soát.")
     public ResponseEntity<?> recalculateAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

@@ -42,7 +42,7 @@ final class InventoryDocumentMovements {
                                 THEN COALESCE(lt.unit_cost,it.unit_cost)
                               WHEN ih.transaction LIKE 'ADJ-IN%%' OR ih.trans_type='ADJ-IN'
                                 THEN COALESCE(NULLIF(lt.unit_cost,0),lt.unit_cost_at_time)
-                              ELSE COALESCE(lt.unit_cost_at_time,lt.unit_cost,it.unit_cost) END unit_cost,
+                              ELSE COALESCE(lt.unit_cost_at_time,lt.unit_cost,it.unit_cost) END raw_unit_cost,
                          lt.ref_type lot_ref_type,lt.ref_code lot_ref_code,lt.expired_date movement_expiry,
                          lt.create_date movement_create_date,lt.create_by movement_create_by,lt.version source_version
                   FROM scm_inv_service.lot_transaction lt
@@ -66,6 +66,19 @@ final class InventoryDocumentMovements {
                              (ih.transaction LIKE 'TRANSFER%%' AND lt.inv_transaction_id IS NULL)) AND lt.status<>0)
                 )
                 SELECT m.*,ih.company_id,ih.code header_code,ih.transaction header_transaction,
+                       CASE WHEN (ih.transaction LIKE 'GR%%' OR ih.transaction IN ('INV-GR','SR')
+                                  OR ih.transaction LIKE 'ADJ-IN%%' OR ih.trans_type='ADJ-IN')
+                             AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL' AND it.id IS NOT NULL
+                         -- Giá phiếu theo đơn vị dòng -> giá base -> đơn vị movement; normalize chỉ chia một lần.
+                         THEN COALESCE(it.total_amount/NULLIF(it.quantity,0),it.unit_cost)
+                           / NULLIF(CASE WHEN LOWER(it.unit)=LOWER(item.unit) THEN 1
+                                         WHEN snapshot.rate>0 THEN snapshot.rate
+                                         ELSE transaction_exchange.rate END,0)
+                           * CASE WHEN LOWER(m.unit)=LOWER(item.unit) THEN 1
+                                  WHEN LOWER(m.unit)=LOWER(it.unit) AND snapshot.rate>0 THEN snapshot.rate
+                                  WHEN direct_exchange.rate>0 THEN direct_exchange.rate
+                                  WHEN reverse_exchange.rate>0 THEN 1/reverse_exchange.rate END
+                         ELSE m.raw_unit_cost END unit_cost,
                        ih.trans_type header_trans_type,ih.ref_type header_ref_type,ih.trans_code,
                        ih.version header_version,
                        COALESCE(ih.trans_date,ih.create_date) trans_date,
@@ -73,6 +86,9 @@ final class InventoryDocumentMovements {
                        item.code item_code,item.name item_name,item.unit base_unit,item.serial_required,
                        it.lot_id transaction_lot_id,it.quantity transaction_quantity,it.unit transaction_unit,
                        it.version transaction_version,it.ref_id transaction_ref_id,
+                       it.unit_cost transaction_unit_cost,it.total_amount transaction_total_amount,
+                       CASE WHEN m.lot_transaction_id IS NULL THEN it.unit_cost ELSE source_lt.unit_cost END source_unit_cost,
+                       source_lt.unit_cost_at_time source_inventory_cost,
                        it.id IS NOT NULL transaction_present,
                        it.site_id transaction_site_id,it.warehouse_id transaction_warehouse_id,
                        it.location_id transaction_location_id,
@@ -92,6 +108,8 @@ final class InventoryDocumentMovements {
                 JOIN scm_inv_service.inv_header ih ON ih.company_id=:companyId AND ih.id=m.inv_header_id
                 LEFT JOIN scm_inv_service.inv_transaction it
                   ON it.company_id=ih.company_id AND it.id=m.inv_transaction_id AND it.inv_header_id=ih.id
+                LEFT JOIN scm_inv_service.lot_transaction source_lt
+                  ON source_lt.company_id=ih.company_id AND source_lt.id=m.lot_transaction_id
                 LEFT JOIN scm_inv_service.item item ON item.company_id=ih.company_id AND item.id=m.item_id
                 LEFT JOIN inventory_unit_snapshots snapshot ON snapshot.id=it.id
                 LEFT JOIN scm_inv_service.lot_master lm ON lm.company_id=ih.company_id AND lm.id=m.lot_id
@@ -108,6 +126,15 @@ final class InventoryDocumentMovements {
                   WHERE e.company_id=ih.company_id AND e.item_id=m.item_id AND e.status=1 AND e.rate>0
                     AND LOWER(e.from_unit)=LOWER(item.unit) AND LOWER(e.to_unit)=LOWER(m.unit)
                   ORDER BY e.modified_date DESC NULLS LAST,e.id DESC LIMIT 1) reverse_exchange ON TRUE
+                LEFT JOIN LATERAL (
+                  SELECT CASE WHEN LOWER(e.from_unit)=LOWER(it.unit) THEN e.rate ELSE 1/e.rate END rate
+                  FROM scm_inv_service.item_exchange e
+                  WHERE e.company_id=ih.company_id AND e.item_id=m.item_id AND e.status=1 AND e.rate>0
+                    AND (LOWER(e.from_unit)=LOWER(it.unit) AND LOWER(e.to_unit)=LOWER(item.unit)
+                      OR LOWER(e.to_unit)=LOWER(it.unit) AND LOWER(e.from_unit)=LOWER(item.unit))
+                  ORDER BY CASE WHEN LOWER(e.from_unit)=LOWER(it.unit) THEN 0 ELSE 1 END,
+                    e.modified_date DESC NULLS LAST,e.id DESC LIMIT 1
+                ) transaction_exchange ON TRUE
                 WHERE COALESCE(item.stock,true)=true %s
                 ORDER BY CAST(COALESCE(ih.trans_date,ih.create_date) AS date),%s,ih.id,
                          CASE WHEN LOWER(COALESCE(m.lot_ref_type,''))='source' THEN 0 ELSE 1 END,

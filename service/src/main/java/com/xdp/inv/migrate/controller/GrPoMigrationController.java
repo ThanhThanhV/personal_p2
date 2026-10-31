@@ -6,20 +6,12 @@ import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRetryBatchRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRollbackRequest;
-import com.xdp.inv.migrate.dto.grpo.GrPoSyncAuditRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
 
 import com.xdp.inv.migrate.dto.grpo.GrPoAdjustRequest;
-import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
-import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
-import com.xdp.inv.migrate.dto.grpo.GrPoRetryBatchRequest;
-import com.xdp.inv.migrate.dto.grpo.GrPoRollbackRequest;
-import com.xdp.inv.migrate.dto.grpo.GrPoSyncAuditRequest;
-import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.gr.GrMigrationService;
 import com.xdp.inv.migrate.service.grpo.GrPoRetryBatchService;
-import com.xdp.inv.migrate.service.grpo.GrPoSyncAuditService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -50,7 +42,6 @@ public class GrPoMigrationController {
 
     private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
 
-    final GrPoSyncAuditService grPoSyncAuditService;
     final GrPoRetryBatchService grPoRetryBatchService;
     final GrMigrationService grMigrationService;
     final ExecutorService asyncSyncExecutor = Executors.newSingleThreadExecutor();
@@ -58,26 +49,6 @@ public class GrPoMigrationController {
     @PreDestroy
     public void shutdownExecutor() {
         asyncSyncExecutor.shutdown();
-    }
-
-    @PostMapping("/gr-po/sync-audit")
-    @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tra soat GR tu PO chua sang INV hoac dong bo bi loi",
-            description = "Doc nguon va inventorySynced qua SDK PO, ghep phieu va log cuc bo INV. "
-                    + "Mac dinh tra NOT_IN_INV va SYNC_ERROR; SYNCED chi co nghia da co phieu INV, "
-                    + "khong co nghia da phe duyet hoac da keo het. inv_status cho biet trang thai kho.")
-    public ResponseEntity<?> auditGrPoSync(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestBody(required = false) GrPoSyncAuditRequest request
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(
-                    grPoSyncAuditService.search(RequestContext.of(cid, uid), request));
-        } catch (Exception e) {
-            log.error("GR-PO sync-audit failed: companyId={}", cid, e);
-            return ResponseUtils.handlerException(e);
-        }
     }
 
     @PostMapping("/gr-po/retry-batch")

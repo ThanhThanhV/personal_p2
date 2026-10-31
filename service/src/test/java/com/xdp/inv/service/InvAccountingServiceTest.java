@@ -4,11 +4,18 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -151,6 +158,41 @@ class InvAccountingServiceTest {
 
         assertThrows(BusinessException.class, () -> service.processInvAccounting(
                 CONTEXT, "GR", transaction, response, false, new HashMap<>()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GR", "GI", "ADJ-IN", "ADJ-OUT"})
+    void syncBuildsBothAccountingSidesAndKeepsHistoricalDimensions(String type) {
+        InvHeaderDTO header = new InvHeaderDTO();
+        header.setTransaction(type);
+        InvTransactionDTO transaction = transactionWithItem();
+        transaction.setTotalAmount(new BigDecimal("123.456789"));
+        TransCoaDTO coa = TransCoaDTO.builder().coaId(10L).setOfBooksId(11L).items(List.of(
+                AccountRefDTO.builder().accountRefType(1).accountCode("632").build(),
+                AccountRefDTO.builder().accountRefType(2).accountCode("331").build())).build();
+        List<InvAccountingDTO> result = new ArrayList<>();
+
+        service.buildInvAccounting(CONTEXT, header, transaction, itemWithInventoryAccount(), coa, result);
+
+        assertEquals(2, result.size());
+        assertEquals(1L, result.stream().filter(row -> "DEBIT".equals(row.getType())).count());
+        assertEquals(1L, result.stream().filter(row -> "CREDIT".equals(row.getType())).count());
+        assertTrue(result.stream().allMatch(row -> row.getCoaId().equals(10L) && row.getSobId().equals(11L)
+                && row.getAmount().compareTo(transaction.getTotalAmount()) == 0));
+        assertTrue(result.stream().anyMatch(row -> row.getAccounting().equals(transaction.getDebit())));
+        assertTrue(result.stream().anyMatch(row -> row.getAccounting().equals(transaction.getCredit())));
+    }
+
+    @Test
+    void syncMissingConfiguredAccountDoesNotAppendAnIncompletePair() {
+        InvHeaderDTO header = new InvHeaderDTO();
+        header.setTransaction("GR");
+        List<InvAccountingDTO> result = new ArrayList<>();
+        TransCoaDTO coa = TransCoaDTO.builder().items(List.of()).build();
+
+        assertThrows(BusinessException.class, () -> service.buildInvAccounting(
+                CONTEXT, header, transactionWithItem(), itemWithInventoryAccount(), coa, result));
+        assertTrue(result.isEmpty());
     }
 
     private InvTransactionDTO transactionWithItem() {

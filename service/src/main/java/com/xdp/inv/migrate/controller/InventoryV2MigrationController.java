@@ -36,6 +36,14 @@ public class InventoryV2MigrationController {
     @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho migrate_* sang bảng gốc",
             description = "Upsert toàn bộ bản ghi migrate_* theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
                     + "không còn trong nguồn migrate. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
+                    + "workspace từ WAC rebuildFromHeader=true có kế hoạch giá: kiểm kỳ, schema audit, "
+                    + "version/lượng/đơn vị/giá nguồn; ghi thử tiền/audit trong savepoint rồi rollback để bắt lỗi "
+                    + "partition/constraint trước khi báo readyToMerge. Merge thật đồng bộ unitCost/totalAmount, "
+                    + "tổng inv_header, Nợ/Có inv_accounting và checkpoint; GL để xử lý sau. "
+                    + "AVERAGE_PERIOD giữ đơn giá/thành tiền phiếu và giá lô đã lưu; Nợ/Có được đồng bộ theo "
+                    + "tiền phiếu, không chốt lại giá kỳ. Điều chuyển cùng nhà máy được phép không có Nợ/Có. "
+                    + "Cặp COGS riêng bằng 0 được bảo toàn; COGS có tiền hoặc thiếu cặp vẫn chặn để đối soát. "
+                    + "Nguồn đổi sau dựng WAC phải dựng/check lại; lỗi cuối rollback cả sáu bảng và toàn bộ tiền. "
                     + "tất cả cặp được chọn được ghi trong cùng một transaction.")
     public ResponseEntity<?> merge(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

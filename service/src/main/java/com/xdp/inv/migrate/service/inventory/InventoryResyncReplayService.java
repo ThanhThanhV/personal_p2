@@ -183,15 +183,16 @@ public class InventoryResyncReplayService {
             return;
         }
         // Chỉ phục hồi AUTO master mới cần khóa bảng: runtime không có unique constraint cho mã lô MANUAL dùng chung.
-        // Khóa chặn race giữa lần đọc max và INSERT; không chờ vô hạn nếu đang có giao dịch Kho khác.
+        // Khóa master/catalog trước đọc MAX để chặn race với writer khác; không chờ vô hạn.
         String previousTimeout = jdbc.queryForObject("SELECT current_setting('lock_timeout')", params, String.class);
         jdbc.queryForObject("SELECT set_config('lock_timeout','5s',true)", params, String.class);
-        jdbc.update("LOCK TABLE scm_inv_service.lot_master IN SHARE ROW EXCLUSIVE MODE", params);
+        jdbc.update("LOCK TABLE scm_inv_service.lot_master,scm_inv_service.lot_catalog"
+                + " IN SHARE ROW EXCLUSIVE MODE", params);
         jdbc.queryForObject("SELECT set_config('lock_timeout',:timeout,true)", Map.of("timeout", previousTimeout),
                 String.class);
         jdbc.update("""
                 WITH candidates AS (
-                  SELECT m.id,m.item_id,m.code,'LOT'||i.code prefix FROM scm_inv_service.migrate_lot_master m
+                  SELECT m.id,m.item_id,m.code,'LOT_'||i.code||'_' prefix FROM scm_inv_service.migrate_lot_master m
                   JOIN scm_inv_service.item i ON i.company_id=m.company_id AND i.id=m.item_id
                   WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
                     SELECT 1 FROM scm_inv_service.lot_master old WHERE old.id=m.id)
@@ -201,17 +202,21 @@ public class InventoryResyncReplayService {
                     WHERE old.company_id=:companyId AND UPPER(old.code)=UPPER(c.code) AND old.id<>c.id)
                     OR EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_master other
                       WHERE other.company_id=:companyId AND UPPER(other.code)=UPPER(c.code) AND other.id<>c.id)
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.lot_catalog catalog
+                      WHERE catalog.company_id=:companyId AND UPPER(catalog.code)=UPPER(c.code))
                 ), codes AS (
                   SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
                   UNION SELECT code FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
+                  UNION SELECT code FROM scm_inv_service.lot_catalog WHERE company_id=:companyId
                 ), maxima AS (
-                  SELECT c.prefix,MAX(CASE WHEN SUBSTRING(old.code FROM LENGTH(c.prefix)+1) ~ '^[0-9]{1,8}$'
+                  SELECT UPPER(c.prefix) prefix,MAX(CASE WHEN SUBSTRING(old.code FROM LENGTH(c.prefix)+1) ~ '^[0-9]{1,8}$'
                     THEN CAST(SUBSTRING(old.code FROM LENGTH(c.prefix)+1) AS bigint) ELSE 0 END) last_number
-                  FROM conflicts c LEFT JOIN codes old ON UPPER(LEFT(old.code,LENGTH(c.prefix)))=UPPER(c.prefix) GROUP BY c.prefix
+                  FROM conflicts c LEFT JOIN codes old ON UPPER(LEFT(old.code,LENGTH(c.prefix)))=UPPER(c.prefix)
+                  GROUP BY UPPER(c.prefix)
                 ), replacements AS (
                   SELECT c.id,c.prefix,COALESCE(m.last_number,0)+ROW_NUMBER()
-                    OVER(PARTITION BY c.prefix ORDER BY c.id) next_number
-                  FROM conflicts c JOIN maxima m ON m.prefix=c.prefix
+                    OVER(PARTITION BY UPPER(c.prefix) ORDER BY c.id) next_number
+                  FROM conflicts c JOIN maxima m ON m.prefix=UPPER(c.prefix)
                 )
                 UPDATE scm_inv_service.migrate_lot_master target
                 SET code=r.prefix||LPAD(r.next_number::text,8,'0') FROM replacements r
@@ -225,7 +230,9 @@ public class InventoryResyncReplayService {
                   AND (EXISTS (SELECT 1 FROM scm_inv_service.lot_master old
                     WHERE old.company_id=m.company_id AND UPPER(old.code)=UPPER(m.code) AND old.id<>m.id)
                     OR EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_master other
-                      WHERE other.company_id=m.company_id AND UPPER(other.code)=UPPER(m.code) AND other.id<>m.id))
+                      WHERE other.company_id=m.company_id AND UPPER(other.code)=UPPER(m.code) AND other.id<>m.id)
+                    OR EXISTS (SELECT 1 FROM scm_inv_service.lot_catalog catalog
+                      WHERE catalog.company_id=m.company_id AND UPPER(catalog.code)=UPPER(m.code)))
                 ORDER BY m.id LIMIT 1000
                 """, params);
         if (!collisions.isEmpty()) {

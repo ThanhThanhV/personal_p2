@@ -11,7 +11,6 @@ import com.xdp.inv.migrate.service.gi.GiMigrationService;
 import com.xdp.inv.migrate.service.gi.GiStuckApprovalRepairService;
 import com.xdp.inv.migrate.service.gr.GrMigrationService;
 import com.xdp.inv.migrate.service.grpo.GrPoRetryBatchService;
-import com.xdp.inv.migrate.service.grpo.GrPoSyncAuditService;
 import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import com.xdp.inv.migrate.service.transfer.TransferMigrationService;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,7 +44,7 @@ class InventoryRollbackResponseTest {
         } else if (type.equals("GR-PO")) {
             GrMigrationService service = mock(GrMigrationService.class);
             when(service.rollback(any(), any(GrPoRollbackRequest.class))).thenThrow(failure);
-            GrPoMigrationController controller = new GrPoMigrationController(mock(GrPoSyncAuditService.class),
+            GrPoMigrationController controller = new GrPoMigrationController(
                     mock(GrPoRetryBatchService.class), service);
             try {
                 response = controller.rollback(137L, "test", key,

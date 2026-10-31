@@ -4,7 +4,6 @@ import com.xdp.inv.migrate.service.gi.GiMigrationService;
 import com.xdp.inv.migrate.service.gi.GiStuckApprovalRepairService;
 import com.xdp.inv.migrate.service.gr.GrMigrationService;
 import com.xdp.inv.migrate.service.grpo.GrPoRetryBatchService;
-import com.xdp.inv.migrate.service.grpo.GrPoSyncAuditService;
 import com.xdp.inv.migrate.service.inventory.InventoryV2MergeService;
 import com.xdp.inv.migrate.service.transfer.TransferMigrationService;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
@@ -48,7 +47,6 @@ class MigrationControllerTest {
         giStuckApprovalRepairService = mock(GiStuckApprovalRepairService.class);
         grMigrationService = mock(GrMigrationService.class);
         grPoController = new GrPoMigrationController(
-                mock(GrPoSyncAuditService.class),
                 mock(GrPoRetryBatchService.class),
                 grMigrationService);
         giController = new GiMigrationController(giMigrationService,
