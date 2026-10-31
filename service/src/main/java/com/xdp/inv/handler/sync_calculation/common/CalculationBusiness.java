@@ -217,63 +217,42 @@ public class CalculationBusiness {
                 .map(r -> Optional.ofNullable(getQuantity.apply(r)).orElse(BigDecimal.ZERO))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        Map<String, Object> oldData = new HashMap<>();
-
         List<Long> invTransactionIds = transactions.stream().map(getInvTransactionId).collect(Collectors.toList());
 
-        // Xu ly lay hoac tao moi ItemSite
+        // Khóa giá phải trỏ tới tồn nguồn thật; phiếu xuất không được tự tạo item_site.
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
-        boolean createdItemSite = ObjectUtils.isEmpty(itemSiteDTO);
 
         log.debug("---> [GI][ItemSite] lookup key={} found={} | mapKeys={}",
                 itemKey.toKey(), itemSiteDTO != null, itemSiteDTOByMap.keySet());
 
-        if (createdItemSite) {
-            log.warn("---> [GI][ItemSite] NOT FOUND → sẽ INSERT mới | siteId={} itemId={} unit={} | CẢNH BÁO: nếu record đã tồn tại sẽ duplicate!",
-                    itemKey.siteId, itemKey.itemId, itemKey.unit);
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
-            itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
-            itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GI");
-
-            // Update available
-            BigDecimal totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), BigDecimal.ZERO);
-            itemSiteDTO.setAvailable(totalQtyAvailable);
-        } else {
-            // Them vao History cu
-            oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
-
-            BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
-            BigDecimal newAvailable = oldAvailable.subtract(totalQty);
-
-            if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.item_site_validate_not_enough_quantity,
-                        itemKey.toKey());
-            }
-
-            itemSiteDTO.setAvailable(newAvailable);
+        if (ObjectUtils.isEmpty(itemSiteDTO)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_site_validate_not_found);
         }
+        Map<String, Object> oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
+        BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
+        BigDecimal newAvailable = oldAvailable.subtract(totalQty);
+
+        // Chặn trước khi sửa DTO hoặc thêm history; dùng chung cho workflow, sync và mô phỏng.
+        if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_site_validate_not_enough_quantity,
+                    itemKey.toKey());
+        }
+        itemSiteDTO.setAvailable(newAvailable);
 
         // Lay lastCost
         BigDecimal lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
                 .map(getUnitCost)
                 .orElse(null);
 
-        // Lay standardCost
-        BigDecimal standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
-                .map(getStandardCost)
-                .orElse(null);
-
-        // Xu ly phuong thuc tinh gia SC
-        if (createdItemSite && !pricingMethodByMap.isEmpty()
-                && ApplicationConstants.PricingMethod.isStandardCost(pricingMethodByMap.get(itemKey.toKey()))) {
-            itemSiteDTO.setStandardCost(requireStandardCost(standardCost));
-        }
-
         // Gán Last cost nếu có
         if (ObjectUtils.isNotEmpty(lastCost)) {
             itemSiteDTO.setLastCost(lastCost);
         }
+
+        // GI giữ nguyên standardCost của item_site đã có; snapshot giá chuẩn trên giao dịch/lô
+        // vẫn do handler nguồn quản lý. Trước đây chỉ nhánh tự tạo item_site mới gán standardCost;
+        // nhánh đó nay bị chặn vì thiếu tồn nguồn, không chuyển phép gán sang ghi đè tồn hiện hữu.
 
         // Them vao History
         ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData);
@@ -351,13 +330,16 @@ public class CalculationBusiness {
 
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
+            if (!increase) {
+                // Không lấy lượng điều chỉnh giảm làm tồn mở đầu giả rồi trừ lại để hợp thức hóa xuất.
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_site_validate_not_found);
+            }
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> ADJUST, TYPE: " + increase);
 
-            // Update available
-            BigDecimal totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), BigDecimal.ZERO);
-            itemSiteDTO.setAvailable(totalQtyAvailable);
+            // Điều chỉnh tăng lần đầu mở từ 0; WAC bên dưới chỉ cộng totalAdjustQty đúng một lần.
+            itemSiteDTO.setAvailable(BigDecimal.ZERO);
         } else {
             // Them vao History cu
             oldData = ItemSiteDTO.buildOldData(itemSiteDTO);

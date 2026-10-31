@@ -17,12 +17,15 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PROTECTED)
+@Schema(description = "Đầu phiếu và nhóm dòng hàng được xử lý trong cùng một transaction.")
 public class BaseRequest<H extends XDPBaseDTO, B extends BaseTransactionDTO> {
 
-    @Schema(description = "Đầu phiếu")
+    @Schema(description = "Thông tin đầu phiếu, cấu hình nghiệp vụ và tham chiếu; "
+            + "lỗi cấu hình cấp giá chặn toàn phiếu.")
     H header;
 
-    @Schema(description = "Vật tư/hàng hóa")
+    @Schema(description = "Các dòng tạo/sửa/xóa. Backend kiểm cả payload và các dòng DB còn giữ; "
+            + "một lỗi làm rollback toàn bộ lần lưu.")
     TransactionRequest<B> item;
 
 }

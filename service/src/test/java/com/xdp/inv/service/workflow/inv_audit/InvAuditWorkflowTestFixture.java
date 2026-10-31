@@ -29,8 +29,9 @@ public final class InvAuditWorkflowTestFixture {
 
     public static InvAuditWorkflowHandler wire(InvAuditService facade, Object owner) {
         InvAuditDetailRepo details = dependency(owner, InvAuditDetailRepo.class);
+        AuditStorageValidator storage = dependency(owner, AuditStorageValidator.class);
         InvAuditScopeValidator scope = new InvAuditScopeValidator(details, dependency(owner, LotMasterRepo.class),
-                dependency(owner, ItemRepo.class), dependency(owner, AuditStorageValidator.class));
+                dependency(owner, ItemRepo.class), storage);
         TransactionTemplate transactions = mock(TransactionTemplate.class);
         lenient().doAnswer(call -> {
             call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
@@ -46,6 +47,7 @@ public final class InvAuditWorkflowTestFixture {
                 transactions, logs, scope);
         ReflectionTestUtils.setField(facade, "auditWorkflowHandler", workflow);
         ReflectionTestUtils.setField(facade, "scopeValidator", scope);
+        ReflectionTestUtils.setField(facade, "auditStorageValidator", storage);
         return workflow;
     }
 

@@ -7,6 +7,7 @@ import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.header.InvHeaderWriter.Patch;
 import com.xdp.inv.production.cost.ProductionCostRepository.Change;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.inv.model.ProductionCostSnapshot;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -156,7 +157,7 @@ class ProductionCostPostgresTest {
         jdbc.execute(accountingMigration.replace("scm_inv_service", schema));
 
         InvHeaderWriter writer = new InvHeaderWriter(source, mock(EntityManager.class),
-                mock(HistoricalStockValidator.class));
+                mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
         ReflectionTestUtils.setField(writer, "schema", schema);
         repository = new ProductionCostRepository(new NamedParameterJdbcTemplate(source),
                 new ObjectMapper(), source, writer);

@@ -27,12 +27,13 @@ import java.util.List;
         name = "InventoryImportRequest",
         description = "Payload import phiếu kho. GI-MATERIAL, GR-MATERIAL và GR-PROD yêu cầu mỗi dòng có "
                 + "prdOrdCode, itemCode, quantity và thông tin kho hoặc vị trí; prdOrdId được tự động "
-                + "resolve từ MRP và được đối chiếu nếu payload có truyền vào.")
+                + "resolve từ MRP và đối chiếu nếu payload có truyền vào. Mỗi phiếu kiểm trùng hàng/site/kho/vị trí "
+                + "riêng; có lỗi thì toàn batch không được ghi. Hiện chưa có handler import ADJ hoặc kiểm kê.")
 public class ImportRequest {
 
     @Schema(
             description = "Loại nghiệp vụ import",
-            allowableValues = {"GR", "GI", "ADJ-IN", "ADJ-OUT", "TRANSFER", "GI-MATERIAL", "GR-MATERIAL", "GR-PROD"},
+            allowableValues = {"GR", "GI", "TRANSFER", "GI-MATERIAL", "GR-MATERIAL", "GR-PROD"},
             example = "GI-MATERIAL",
             requiredMode = Schema.RequiredMode.REQUIRED)
     String type;
@@ -40,7 +41,8 @@ public class ImportRequest {
     @ArraySchema(
             minItems = 1,
             arraySchema = @Schema(
-                    description = "Danh sách đầu phiếu và các dòng giao dịch cần import",
+                    description = "Danh sách đầu phiếu và dòng hàng nguồn. Giữ checkId ổn định để nhận lỗi từng dòng; "
+                            + "cùng bucket ở hai phiếu khác nhau vẫn hợp lệ, trùng trong một phiếu bị chặn.",
                     requiredMode = Schema.RequiredMode.REQUIRED),
             schema = @Schema(implementation = InvHeaderDTO.class))
     List<InvHeaderDTO> headers;

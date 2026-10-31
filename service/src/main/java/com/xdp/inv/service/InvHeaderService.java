@@ -270,7 +270,7 @@ public class InvHeaderService {
                 AdjustAuditTransactionBusiness.isAudit(dto.getType(), dto.getTransType())
                         ? adjustAuditTransactionBusiness.prepare(context, request, null) : Map.of();
         if (!auditErrors.isEmpty()) {
-            return new InvResponse().buildInfoResponse(dto, auditErrors);
+            return rollbackRowValidation(dto, auditErrors);
         }
 
         InvHeader header = InvHeader.of(context, dto);
@@ -303,6 +303,12 @@ public class InvHeaderService {
 
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            // showError trả dữ liệu lỗi thay vì throw, nên phải đánh dấu rollback rõ ràng.
+            // Không để mapping/chi tiết đã xử lý trước lỗi được commit hoặc tiếp tục tạo header/serial.
+            return rollbackRowValidation(dto, infoMessages);
+        }
+
         dto.setId(header.getId());
         // Trả mã / số chứng từ vừa sinh để bên gọi (vd mrp-service) lưu tham chiếu chứng từ kho
         dto.setCode(header.getCode());
@@ -313,10 +319,8 @@ public class InvHeaderService {
             dto.setTransactions(request.getItem().getTransactions());
         }
 
-        if (ObjectUtils.isEmpty(infoMessages)) {
-            receiptExpiryService.validateDraft(context, header, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()),
-                    false);
-        }
+        receiptExpiryService.validateDraft(context, header, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
+
         // Chi tiết đã chốt tổng tiền; header chỉ INSERT một lần với dữ liệu cuối.
         headerWriter.insert(context, header);
         dto.setTotalAmount(header.getTotalAmount());
@@ -445,7 +449,7 @@ public class InvHeaderService {
                 AdjustAuditTransactionBusiness.isAudit(dto.getType(), dto.getTransType())
                         ? adjustAuditTransactionBusiness.prepare(context, request, entity) : Map.of();
         if (!auditErrors.isEmpty()) {
-            return new InvResponse().buildInfoResponse(dto, auditErrors);
+            return rollbackRowValidation(dto, auditErrors);
         }
         // Validate from processSave
         validateProcessSave(entity);
@@ -469,6 +473,11 @@ public class InvHeaderService {
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            // Entity/mapping có thể đã thay đổi trong transaction; trả lỗi theo dòng vẫn phải rollback toàn phiếu.
+            return rollbackRowValidation(dto, infoMessages);
+        }
+
         lotTransactionRepo.flush();
         dto.setId(entity.getId());
         dto.setRequestSourceType(entity.getRequestSourceType());
@@ -477,18 +486,26 @@ public class InvHeaderService {
         if (request.getItem() != null) {
             dto.setTransactions(request.getItem().getTransactions());
         }
-        if (ObjectUtils.isEmpty(infoMessages)) {
-            receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()),
-                    false);
-            // Lưu riêng header vẫn phải tái kiểm dữ liệu DO/SO hiện tại của toàn bộ dòng đã lưu.
-            if (TransactionType.GI_SO.getValue().equals(entity.getTransType()) && !hasDetailWork(request.getItem())) {
-                giDoReferences.validateDoReference(context, entity);
-            }
+        receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
+
+        // Lưu riêng header vẫn phải tái kiểm dữ liệu DO/SO hiện tại của toàn bộ dòng đã lưu.
+        if (TransactionType.GI_SO.getValue().equals(entity.getTransType()) && !hasDetailWork(request.getItem())) {
+            giDoReferences.validateDoReference(context, entity);
         }
+
         headerWriter.update(context, entity);
         dto.setTotalAmount(entity.getTotalAmount());
         serialFacade.update(context, dto);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
+    }
+
+    /**
+     * Dùng trong ranh giới @Transactional của create/update V2: lỗi thu thập phải có cùng tính nguyên tử
+     * như BusinessException. Giữ nguyên checkId/message cho UI và dừng trước mọi lần chốt header/serial.
+     */
+    private InvResponse rollbackRowValidation(InvHeaderDTO dto, Map<Long, List<InfoMessageDTO>> errors) {
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        return new InvResponse().buildInfoResponse(dto, errors);
     }
 
     private Map<Long, List<InfoMessageDTO>> processV2Details(

@@ -12,10 +12,13 @@ import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -99,8 +102,11 @@ class BaseSyncHandlerUnitValidationTest {
                 10L, "BOX", "EA", new BigDecimal("2"), fixture.item()))
                 .thenReturn(new BigDecimal("20"));
 
+        InvTransactionDTO warehouseRow = transaction("BOX", null, null);
+        InvTransactionDTO locationRow = transaction("BOX", null, null);
+        locationRow.setLocationId(40L);
         Map<Long, ItemDTO> result = handler.validateTransactionIds(fixture.context(),
-                List.of(transaction("BOX", null, null), transaction("BOX", null, null)));
+                List.of(warehouseRow, locationRow));
 
         assertThat(result).containsEntry(10L, fixture.item());
         verify(handler.itemService).findMapByIds(fixture.context(), java.util.Set.of(10L));
@@ -112,8 +118,30 @@ class BaseSyncHandlerUnitValidationTest {
         verify(fixture.exchangeService(), never()).getItemMapWithExchanges(any(), anySet());
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
+    @ParameterizedTest
+    @CsvSource({",", "40,40", ",0"})
+    void duplicateStorageIsRejectedBeforeSyncCanBuildLotsOrWrite(String first, String second) {
+        SyncFixture fixture = fixture();
+        when(fixture.exchangeService().convertQuantity(
+                10L, "BOX", "EA", new BigDecimal("2"), fixture.item()))
+                .thenReturn(new BigDecimal("20"));
+        InvTransactionDTO firstRow = transaction("BOX", null, null);
+        InvTransactionDTO secondRow = transaction("BOX", null, null);
+        firstRow.setLocationId(first == null ? null : Long.valueOf(first));
+        secondRow.setLocationId(second == null ? null : Long.valueOf(second));
+        secondRow.setLotId(999L);
+
+        assertThatThrownBy(() -> handler.validateTransactionIds(fixture.context(),
+                List.of(firstRow, secondRow), "SYNC-1"))
+                .isInstanceOfSatisfying(BusinessException.class, failure ->
+                        assertThat(failure.getCode()).isEqualTo(
+                                ApplicationConstants.ValidationCode.inv_header_duplicate_item_storage.getCode()));
+        verify(handler.itemService).findMapByIds(fixture.context(), Set.of(10L));
+        verifyNoMoreInteractions(handler.itemService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,item,6403", "1,service,6413", "1,asset,6413"})
     void invalidInventoryItemIsRejectedBeforeConversionAndSnapshotMutation(int status, String type, String code) {
         SyncFixture fixture = fixture();
         fixture.item().setStatus(status);

@@ -15,15 +15,20 @@ import java.util.Map;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(description = "Phiếu kiểm kê và snapshot người tham gia/workflow theo phạm vi kho/vị trí")
 public class InvAuditInvolveResponse {
+
     @Schema(description = "Mã định danh (ID)")
     private Long id;
+
     @Schema(description = "Mã đối tượng / Mã giao dịch")
     private String code;
+
     @Schema(description = "Tên đối tượng")
     private String name;
 
     // Kỳ kiểm kê
+
     @Schema(description = "Kỳ kiểm kê")
     private String period;
 
@@ -33,6 +38,7 @@ public class InvAuditInvolveResponse {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+
     @Schema(description = "From ngày")
     Instant fromDate;
 
@@ -41,56 +47,77 @@ public class InvAuditInvolveResponse {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+
     @Schema(description = "To ngày")
     Instant toDate;
 
+
     @Schema(description = "Mô tả / Ghi chú")
     private String description;
+
     @Schema(description = "Mã kho hàng")
     private String warehouseCode;
-    @Schema(description = "Internal warehouse ID covered by this inventory audit")
+
+    @Schema(description = "ID kho thuộc phạm vi kiểm kê")
     private Long warehouseId;
+
 
     @Schema(description = "Vị trí kiểm kê; null cho phạm vi kho/phiếu cũ")
     private Long locationId;
+
     @Schema(description = "Mã vị trí kiểm kê")
     private String locationCode;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     private String siteCode;
-    @Schema(description = "Internal site or branch ID covered by this inventory audit")
+
+    @Schema(description = "ID nhà máy thuộc phạm vi kiểm kê")
     private Long siteId;
 
     // Muc dich
-    @Schema(description = "Purpose")
+
+    @Schema(description = "Mục đích kiểm kê")
     private String purpose;
+
 
     @Schema(description = "Update Kiểm kê")
     private Boolean updateAudit;
 
     // Thong tin ben Quy trinh
+
     @Schema(description = "ID người chịu trách nhiệm")
     String responsibleId;
+
     @Schema(description = "ID process instance")
     Long processInstanceId;
+
     @Schema(description = "Trạng thái xử lý")
     String state;
 
+
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     private Integer status;
+
     @Schema(description = "Người tạo bản ghi")
     private String createBy;
+
     @Schema(description = "Ngày tạo bản ghi")
     private Instant createDate;
+
     @Schema(description = "Người cập nhật bản ghi")
     private String updateBy;
+
     @Schema(description = "Ngày cập nhật bản ghi")
     private Instant modifiedDate;
 
     //Structure: {"role":{uid:{"title":"","org":""}}}
-    @Schema(description = "Involves")
+
+    @Schema(description = "Người tham gia theo vai trò và metadata workflow")
     private Map<String, Map<String, Object>> involves;
 
     @Builder.Default
+
+    @Schema(description = "Snapshot tham chiếu phục vụ workflow của phiếu kiểm kê")
     private Map<String, Object> workflowConfig = new HashMap<>();
 
     public void buildConfigWorkflow() {
