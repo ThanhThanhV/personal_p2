@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.revalue;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xdp.inv.migrate.dto.inventory.InventoryRevalueRequest;
 import com.xdp.inv.migrate.dto.inventory.InventoryRevalueResult;
 import com.xdp.inv.migrate.service.inventory.InventoryResyncLockService;
@@ -110,6 +111,35 @@ class InventoryRevaluePostgresTest {
     void cleanup() {
         if (schema != null && jdbc != null) {
             jdbc.execute("DROP SCHEMA " + schema + " CASCADE");
+        }
+    }
+
+    @Test
+    void recoverySnapshotOmitsUnusedPayloadWhileMergeSnapshotKeepsFullAuditImages() {
+        for (String table : List.of("item_site", "item_site_history", "item_warehouse", "item_warehouse_history",
+                "lot_master", "lot_history")) {
+            jdbc.execute("CREATE TABLE " + schema + ".migrate_" + table + " (LIKE " + schema + "." + table
+                    + " INCLUDING ALL)");
+            jdbc.execute("INSERT INTO " + schema + ".migrate_" + table + " SELECT * FROM " + schema + "." + table);
+        }
+        jdbc.update("UPDATE " + schema + ".item SET description=repeat('x',200000)");
+        List<Long> items = jdbc.queryForList("SELECT id FROM " + schema + ".item WHERE company_id=137", Long.class);
+
+        RevalueRows recovery = transactions.execute(status -> repository.workspaceSnapshot(137L, items, false));
+        RevalueRows merge = transactions.execute(status -> repository.workspaceSnapshot(137L, items, true));
+
+        assertThat(recovery.all("item")).isNotEmpty().allMatch(row -> !row.has("description"));
+        assertThat(merge.all("item")).allMatch(row -> row.path("description").asText().length() == 200_000);
+        assertThat(recovery.all("inv_accounting")).isEmpty();
+        assertThat(merge.all("inv_accounting")).isNotEmpty();
+        for (String table : List.of("item", "inv_header", "inv_transaction", "lot_transaction", "item_site",
+                "item_site_history", "item_warehouse", "item_warehouse_history", "lot_master", "lot_history")) {
+            assertThat(recovery.all(table)).hasSameSizeAs(merge.all(table));
+            for (ObjectNode row : recovery.all(table)) {
+                ObjectNode full = merge.get(table, RevalueRows.id(row));
+                row.fields().forEachRemaining(field -> assertThat(field.getValue())
+                        .as(table + "." + field.getKey()).isEqualTo(full.get(field.getKey())));
+            }
         }
     }
 

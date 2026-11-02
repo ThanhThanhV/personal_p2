@@ -72,7 +72,9 @@ final class InventoryLotIdentityResolver {
                 "transactionIds", transactionIds, "lotIds", lotIds, "itemIds", itemIds);
         List<Map<String, Object>> metadata = jdbc.queryForList("""
                 /* inventory_rebuild_lot_identity_metadata */
-                SELECT m.*,t.lot_id referenced_lot_id
+                SELECT m.id,m.inv_header_id,m.inv_transaction_id,m.item_id,m.site_id,m.warehouse_id,m.location_id,
+                       m.unit,m.code,m.manufactured_at,m.expired_date,m.receiver_date,m.lot_catalog_id,m.lot_binding_id,
+                       t.lot_id referenced_lot_id
                 FROM scm_inv_service.lot_master m
                 LEFT JOIN scm_inv_service.inv_transaction t ON t.company_id=m.company_id
                   AND t.id=m.inv_transaction_id AND t.inv_header_id=m.inv_header_id AND t.item_id=m.item_id

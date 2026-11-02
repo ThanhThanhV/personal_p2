@@ -18,12 +18,14 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.JSON;
 import static com.xdp.inv.migrate.service.revalue.RevalueRows.error;
@@ -38,6 +40,38 @@ class InventoryRevalueRepository {
     private static final List<String> ITEM_TABLES = List.of("item", "item_exchange", "lot_transaction",
             "item_site", "item_site_history", "item_warehouse", "item_warehouse_history", "lot_master",
             "lot_history", "warehouse_monthly_summary");
+
+    // Chỉ pha stage workspace dùng projection gọn. Merge/revalue vẫn đọc full before-image để audit/digest.
+    private static final Map<String, List<String>> RECOVERY_COLUMNS = Map.ofEntries(
+            Map.entry("inv_header", List.of("id", "company_id", "status", "version", "code", "transaction",
+                    "trans_type",
+                    "type", "ref_type", "ref_code", "trans_date", "create_date", "canceled", "currency", "data")),
+            Map.entry("inv_transaction", List.of("id", "company_id", "status", "version", "inv_header_id", "item_id",
+                    "site_id", "warehouse_id", "location_id", "lot_id", "quantity", "unit", "base_unit",
+                    "base_quantity",
+                    "unit_cost", "total_amount", "standard_cost", "cost_variance_amount", "pricing_method", "ref_id",
+                    "create_date", "data")),
+            Map.entry("item", List.of("id", "company_id", "status", "code", "name", "unit", "pricing_method")),
+            Map.entry("config", List.of("id", "company_id", "status", "create_date", "config")),
+            Map.entry("lot_transaction", List.of("id", "company_id", "status", "version", "inv_header_id",
+                    "inv_transaction_id", "item_id", "site_id", "warehouse_id", "location_id", "lot_id", "unit",
+                    "quantity", "unit_cost", "unit_cost_at_time", "ref_type", "ref_code")),
+            Map.entry("item_site", List.of("id", "company_id", "status", "version", "item_id", "site_id", "unit",
+                    "available", "unit_cost", "average_cost", "last_cost")),
+            Map.entry("item_site_history", List.of("id", "company_id", "status", "version", "item_id", "site_id",
+                    "item_site_id", "inv_header_id", "unit", "command", "quantity", "available", "average_cost",
+                    "last_cost", "transaction_ids", "old_data")),
+            Map.entry("item_warehouse", List.of("id", "company_id", "status", "item_id", "site_id", "warehouse_id",
+                    "location_id", "unit", "on_hand", "available", "allocated")),
+            Map.entry("item_warehouse_history", List.of("id", "company_id", "status", "version", "item_id", "site_id",
+                    "warehouse_id", "location_id", "item_warehouse_id", "inv_header_id", "inv_transaction_id",
+                    "lot_transaction_id", "command", "quantity", "on_hand", "available", "allocated", "old_data")),
+            Map.entry("lot_master", List.of("id", "company_id", "status", "version", "item_id", "site_id",
+                    "warehouse_id",
+                    "location_id", "available", "unit_cost", "total_amount")),
+            Map.entry("lot_history", List.of("id", "company_id", "status", "version", "lot_id", "item_id", "site_id",
+                    "warehouse_id", "location_id", "inv_header_id", "inv_transaction_id", "command", "quantity",
+                    "available", "unit_cost", "total_amount", "old_data")));
 
     private static final Map<String, List<String>> MONEY_FIELDS = Map.of(
             "inv_transaction", List.of("unit_cost", "total_amount", "cost_variance_amount", "data"),
@@ -89,6 +123,7 @@ class InventoryRevalueRepository {
     }
 
     private RevalueRows snapshot(long companyId, Collection<Long> itemIds, boolean workspace, boolean includeSummaries) {
+        boolean recoveryOnly = workspace && !includeSummaries;
         /* Một statement tạo snapshot nhất quán cho cả nguồn, master/history, kế toán và checkpoint.
          * Lấy toàn kỳ của tập hàng, mọi site/kho; các dòng khác hàng cùng header vẫn có để tổng phiếu đúng.
          * LIMIT chung chặn vượt RAM, không âm thầm bỏ trang cuối rồi công bố đã tính hết. */
@@ -103,23 +138,32 @@ class InventoryRevalueRepository {
                   SELECT t.* FROM {{s}}.inv_transaction t WHERE t.company_id=:companyId
                     AND t.inv_header_id IN (SELECT id FROM headers)
                 )
-                SELECT 'inv_header' AS table_name,to_jsonb(h) AS row_data FROM {{s}}.inv_header h
+                SELECT 'inv_header' AS table_name,%s AS row_data FROM {{s}}.inv_header h
                   WHERE h.company_id=:companyId AND h.id IN (SELECT id FROM headers)
-                UNION ALL SELECT 'inv_transaction',to_jsonb(t) FROM transactions t
-                UNION ALL SELECT 'inv_accounting',to_jsonb(a) FROM {{s}}.inv_accounting a
-                  WHERE a.company_id=:companyId AND a.inv_transaction_id IN (SELECT id FROM transactions)
-                UNION ALL SELECT 'config',to_jsonb(c) FROM {{s}}.config c
+                UNION ALL SELECT 'inv_transaction',%s FROM transactions t
+                UNION ALL SELECT 'config',%s FROM {{s}}.config c
                   WHERE c.company_id=:companyId AND c.type='item_site' AND c.status=1
-                """);
+                """.formatted(projection("inv_header", "h", recoveryOnly),
+                        projection("inv_transaction", "t", recoveryOnly), projection("config", "c", recoveryOnly)));
+        if (!recoveryOnly) {
+            union.append("""
+                     UNION ALL SELECT 'inv_accounting',to_jsonb(a) FROM {{s}}.inv_accounting a
+                      WHERE a.company_id=:companyId AND a.inv_transaction_id IN (SELECT id FROM transactions)
+                    """);
+        }
         // Chỉ dựng SQL từ danh sách bảng cố định do server sở hữu; không truy vấn trong vòng dữ liệu nghiệp vụ.
         for (String table : ITEM_TABLES) {
             if (!includeSummaries && "warehouse_monthly_summary".equals(table)) {
                 continue;
             }
+            if (recoveryOnly && "item_exchange".equals(table)) {
+                continue;
+            }
             String source = workspace && (table.startsWith("item_site") || table.startsWith("item_warehouse")
                     || table.startsWith("lot_master") || table.startsWith("lot_history")) ? "migrate_" + table : table;
             String predicate = "item".equals(table) ? "id" : "item_id";
-            union.append(" UNION ALL SELECT '").append(table).append("',to_jsonb(t) FROM {{s}}.")
+            union.append(" UNION ALL SELECT '").append(table).append("',")
+                    .append(projection(table, "t", recoveryOnly)).append(" FROM {{s}}.")
                     .append(source).append(" t WHERE t.company_id=:companyId AND t.").append(predicate)
                     .append("=ANY(CAST(:itemIds AS bigint[]))");
         }
@@ -149,6 +193,20 @@ class InventoryRevalueRepository {
             return null;
         });
         return result;
+    }
+
+    private String projection(String table, String alias, boolean recoveryOnly) {
+        if (!recoveryOnly) {
+            return "to_jsonb(" + alias + ")";
+        }
+        List<String> fields = RECOVERY_COLUMNS.get(table);
+        if (fields == null) {
+            throw new IllegalArgumentException("Unsupported recovery projection: " + table);
+        }
+        // currency là thuộc tính tùy phiên bản legacy; full snapshot cũng chỉ có nếu schema đã lưu nó.
+        return "jsonb_build_object(" + fields.stream().map(field -> "'" + field + "',"
+                        + ("currency".equals(field) ? "to_jsonb(" + alias + ")->'currency'" : alias + "." + field))
+                .collect(Collectors.joining(",")) + ")";
     }
 
     void lockCompany(long companyId) {
@@ -322,7 +380,7 @@ class InventoryRevalueRepository {
         if (!selected.isEmpty()) {
             StringBuilder sql = new StringBuilder("""
                     WITH payload AS (SELECT * FROM jsonb_to_recordset(CAST(:changes AS jsonb))
-                      AS p(table_name text,id bigint,version bigint,before_data jsonb,fields jsonb))
+                      AS p(table_name text,id bigint,version bigint,fields jsonb))
                     """);
             int group = 0;
             for (String table : allowed.stream().sorted().toList()) {
@@ -339,7 +397,7 @@ class InventoryRevalueRepository {
                 }
                 sql.append("update_by=:requester,modified_date=CURRENT_TIMESTAMP,version=COALESCE(t.version,0)+1 ")
                         .append("FROM payload p CROSS JOIN LATERAL jsonb_populate_record(NULL::{{s}}.")
-                        .append(target).append(",p.before_data||p.fields) v WHERE p.table_name='").append(table)
+                        .append(target).append(",p.fields) v WHERE p.table_name='").append(table)
                         .append("' AND t.company_id=:companyId AND t.id=p.id ")
                         .append("AND COALESCE(t.version,0)=p.version RETURNING t.id)");
             }
@@ -347,8 +405,25 @@ class InventoryRevalueRepository {
             for (int i = 0; i < group; i++) {
                 sql.append(i == 0 ? "" : "+").append("(SELECT COUNT(*) FROM u").append(i).append(')');
             }
-            Long updated = jdbc.queryForObject(sql(sql.toString()), Map.of("changes", changesJson(selected),
-                    "companyId", context.getCompanyId(), "requester", context.getRequester()), Long.class);
+            // Workspace chỉ cần các giá trị cuối được phép ghi; không gửi lại toàn bộ before-image/JSON nguồn.
+            List<Map<String, Object>> payload = new ArrayList<>();
+            for (RevalueRows.Change change : selected) {
+                List<String> columns = new ArrayList<>(MONEY_FIELDS.get(change.table()));
+                if (Set.of("item_site_history", "lot_history", "item_warehouse_history").contains(change.table())) {
+                    columns.add("available");
+                }
+                if ("item_warehouse_history".equals(change.table())) {
+                    columns.add("on_hand");
+                }
+                ObjectNode fields = change.before().deepCopy();
+                fields.setAll(change.fields());
+                fields.retain(columns);
+                payload.add(Map.of("table_name", change.table(), "id", change.id(), "version", change.version(),
+                        "fields", fields));
+            }
+            Long updated = jdbc.queryForObject(sql(sql.toString()), Map.of(
+                    "changes", JSON.valueToTree(payload).toString(), "companyId", context.getCompanyId(),
+                    "requester", context.getRequester()), Long.class);
             if (updated == null || updated != selected.size()) {
                 throw error("VERSION_CONFLICT", "inventory", null,
                         "Nguồn/workspace thay đổi khi chốt giá. Toàn bộ thao tác phải rollback và dựng/check lại.");

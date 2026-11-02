@@ -156,6 +156,22 @@ public class InventoryV2MergeService {
             validation.put("readyToMerge", false);
             validation.put("blockedPairPlans", pairResults);
         }
+        // Cùng điều kiện chặn cho check/apply trước khi báo ready hoặc ghi bất kỳ bảng gốc nào.
+        if (number(validation.get("totalErrors")) > 0) {
+            validator.requireValid(validation);
+        }
+        for (Map.Entry<String, Object> entry : pairResults.entrySet()) {
+            Map<?, ?> plan = (Map<?, ?>) entry.getValue();
+            if (Boolean.TRUE.equals(plan.get("emptySourceBlocked"))) {
+                throw new IllegalStateException("Cannot merge empty migrate pair " + entry.getKey()
+                        + "; chỉ đặt allowEmptySource=true khi chủ động xóa toàn bộ snapshot công ty. " + plan);
+            }
+            if (number(plan.get("negativeV2Rows")) > 0) {
+                throw new IllegalStateException("Cannot merge " + entry.getKey()
+                        + ": negative inventory rows. Chi tiết đối soát: " + validation);
+            }
+        }
+        validator.requireValid(validation);
         boolean hasMoneyPlan = hasLinks && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_history
                   WHERE company_id=:companyId AND old_data LIKE '%"valuationEngine"%')
@@ -165,38 +181,10 @@ public class InventoryV2MergeService {
             if (valuation == null) {
                 throw new IllegalStateException("Workspace có kế hoạch giá; cần cấu hình InventoryWorkspaceValuation để merge nguyên tử.");
             }
-            try {
-                documentValuation = valuation.inspect(context, itemIds);
-            } catch (InventoryWorkspaceValidationException failure) {
-                if (!checkOnly) {
-                    throw failure;
-                }
-                List<Object> issues = new ArrayList<>((List<?>) validation.get("issues"));
-                issues.addAll((List<?>) failure.getReport().get("issues"));
-                validation.put("issues", issues);
-                validation.put("totalErrors", number(validation.get("totalErrors")) + 1);
-                validation.put("readyToMerge", false);
-                validation.put("message", failure.getMessage());
-                documentValuation = failure.getReport();
-            }
+            // Chỉ ghi thử tiền khi proof nguồn hợp lệ; lỗi giữ nguyên rule/chi tiết ở cả check và apply.
+            documentValuation = valuation.inspect(context, itemIds);
         }
         if (!checkOnly) {
-            // Đối soát mọi cặp trước lần ghi đầu tiên, dùng chung transaction/khóa company với rebuild.
-            if (number(validation.get("totalErrors")) > 0) {
-                validator.requireValid(validation);
-            }
-            for (Map.Entry<String, Object> entry : pairResults.entrySet()) {
-                Map<?, ?> plan = (Map<?, ?>) entry.getValue();
-                if (Boolean.TRUE.equals(plan.get("emptySourceBlocked"))) {
-                    throw new IllegalStateException("Cannot merge empty migrate pair " + entry.getKey()
-                            + "; chỉ đặt allowEmptySource=true khi chủ động xóa toàn bộ snapshot công ty. " + plan);
-                }
-                if (number(plan.get("negativeV2Rows")) > 0) {
-                    throw new IllegalStateException("Cannot merge " + entry.getKey()
-                            + ": negative inventory rows. Chi tiết đối soát: " + validation);
-                }
-            }
-            validator.requireValid(validation);
             if (hasMoneyPlan) {
                 valuation.publicationFence();
                 Map<String, Object> latestReferences = references.inspect(companyId,
@@ -241,9 +229,7 @@ public class InventoryV2MergeService {
         result.put("totalUpdated", totalUpdated);
         result.put("totalDeleted", totalDeleted);
         result.put("message", checkOnly
-                ? Boolean.TRUE.equals(validation.get("readyToMerge"))
-                    ? "Đã kiểm tra dữ liệu migrate; đủ điều kiện merge, chưa thay đổi bảng gốc."
-                    : "Dữ liệu migrate chưa đủ điều kiện merge; xem chi tiết phiếu, hàng và history bị lỗi."
+                ? "Đã kiểm tra dữ liệu migrate; đủ điều kiện merge, chưa thay đổi bảng gốc."
                 : "Đã đồng bộ toàn phần dữ liệu migrate sang bảng gốc trong một transaction.");
         if (!hasMoneyPlan && hasLinks) {
             result.put("message", result.get("message") + " Workspace này chưa có kế hoạch đồng bộ tiền chứng từ. "

@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.wac;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import com.xdp.inv.migrate.service.inventory.InventoryV2RebuildService;
@@ -9,7 +11,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.sql.DataSource;
@@ -114,10 +115,21 @@ class WacFullWorkspaceTest {
             assertThat(physical.get(pair)).isEqualTo(Map.of("masters", 1L, "histories", 1L,
                     "restoredMasters", 1L, "restoredHistories", 1L));
         }
-        verify(jdbc, atLeastOnce()).batchUpdate(contains("INSERT INTO scm_inv_service.migrate_lot_master"),
-                argThat((SqlParameterSource[] batch) -> batch.length == 1
-                        && batch[0].getValue("id").equals(500L)
-                        && batch[0].getValue("code").equals("LOT_ITEM_00000001")));
+        verify(jdbc, atLeastOnce()).update(contains("INSERT INTO scm_inv_service.migrate_lot_master"),
+                argThat((Map<String, ?> params) -> matchesRestoredLot(params.get("rows"))));
+    }
+
+    private boolean matchesRestoredLot(Object payload) {
+        try {
+            if (payload == null) {
+                return false;
+            }
+            JsonNode rows = new ObjectMapper().readTree(payload.toString());
+            return rows.size() == 1 && rows.get(0).path("id").asLong() == 500L
+                    && "LOT_ITEM_00000001".equals(rows.get(0).path("code").asText());
+        } catch (JsonProcessingException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     private Map<String, Object> assertAllMigrateTablesCreated(WacRecalculateRequest request) {
