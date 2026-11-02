@@ -23,8 +23,32 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.contains;
 
 class InventoryDocumentRebuilderTest {
+
+    @Test
+    void cleanPairsReadOneSourcePageAndNormalizeIndependentCopies() {
+        Map<String, Object> source = movement(1, "GR", "2", "120");
+        source.put("unit", "BOX");
+        source.put("unit_factor", new BigDecimal("12"));
+        Fixture fixture = new Fixture(List.of(source));
+        InventoryDocumentRebuilder clean = new InventoryDocumentRebuilder(fixture.jdbc, fixture::write, true);
+
+        Map<Boolean, Map<String, Object>> result = clean.restoreBoth(137L, "test",
+                WacRecalculateRequest.builder().build(), "", Map.of());
+
+        assertThat(result.get(true)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
+        assertThat(result.get(false)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
+        verify(fixture.jdbc, times(1)).queryForList(contains("inventory_document_rebuild_movements"), anyMap());
+        assertNumber(fixture.only("migrate_item_warehouse_history"), "quantity", "24");
+        assertNumber(fixture.only("migrate_lot_history"), "quantity", "24");
+        assertNumber(fixture.only("migrate_lot_master"), "total_amount", "240");
+        assertThat(source.get("unit")).isEqualTo("BOX");
+        assertNumber(source, "quantity", "2");
+    }
 
     @Test
     void restoresLostLotIdAndGeneratesPaddedEightDigitCodeAfterExistingMaximum() {

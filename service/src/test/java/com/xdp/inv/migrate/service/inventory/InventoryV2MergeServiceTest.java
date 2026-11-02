@@ -1,11 +1,19 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.migrate.controller.InventoryV2MigrationController;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
-
+import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
+import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.sql.ResultSet;
 import java.util.List;
@@ -30,8 +38,63 @@ import static org.mockito.Mockito.when;
 
 class InventoryV2MergeServiceTest {
 
-    @Test
-    void lotMergeCannotOverwriteManufactureOrExpiryFromOldV2Snapshot() {
+    @ParameterizedTest
+    @CsvSource({"true,ACCOUNTING_STRUCTURE", "false,ACCOUNTING_STRUCTURE",
+            "true,QUANTITY_INVARIANT", "false,QUANTITY_INVARIANT"})
+    void checkAndApplyReturnTheSameHttpErrorForDocumentValuationFailure(boolean check, String rule) {
+        NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
+        InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
+        when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
+        when(jdbc.queryForObject(contains("SELECT EXISTS"), anyMap(), eq(Boolean.class))).thenReturn(true);
+        InventoryWorkspaceValuation valuation = mock(InventoryWorkspaceValuation.class);
+        String table = rule.equals("ACCOUNTING_STRUCTURE") ? "inv_transaction" : "warehouse_monthly_summary";
+        Map<String, Object> issue = Map.of("rule", rule, "table", table, "id", 101L);
+        Map<String, Object> report = Map.of("readyToApply", false, "totalErrors", 1, "issues", List.of(issue));
+        String message = rule.equals("ACCOUNTING_STRUCTURE") ? "GR-1: Nợ=25000, Có=0"
+                : "import_qty đang=2, lượng replay=5";
+        when(valuation.inspect(any(), any())).thenThrow(new InventoryWorkspaceValidationException(report, message));
+        InventoryV2MigrationController controller = new InventoryV2MigrationController(
+                new InventoryV2MergeService(jdbc, pairResolver, valuation));
+
+        ResponseEntity<?> response = controller.merge(10L, "test", MigrationKeyPolicy.allowedKeys().iterator().next(),
+                InventoryV2MergeRequest.builder().check(check).build());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        JsonNode body = new ObjectMapper().valueToTree(response.getBody());
+        assertThat(body.path("success").asBoolean()).isFalse();
+        assertThat(body.path("code").asText()).isEqualTo(InventoryWorkspaceValidationException.CODE);
+        assertThat(body.path("message").asText()).isEqualTo(message);
+        assertThat(body.path("data")).isEqualTo(new ObjectMapper().valueToTree(report));
+        verify(valuation).inspect(any(), eq(List.of()));
+        verify(valuation, never()).apply(any(), any(), any());
+        verify(jdbc, never()).update(anyString(), anyMap());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void checkAndApplyBothRejectInvalidWorkspaceBeforeWriting(boolean check) {
+        NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
+        InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
+        when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE"));
+        when(jdbc.queryForList(contains("inventory_workspace_checks"), anyMap())).thenReturn(List.of(Map.of(
+                "check_index", 0, "detail", "{\"total_count\":1,\"row_id\":100,\"available\":-1}")));
+        InventoryV2MigrationController controller = new InventoryV2MigrationController(
+                new InventoryV2MergeService(jdbc, pairResolver));
+
+        ResponseEntity<?> response = controller.merge(10L, "test", MigrationKeyPolicy.allowedKeys().iterator().next(),
+                InventoryV2MergeRequest.builder().check(check).build());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        JsonNode body = new ObjectMapper().valueToTree(response.getBody());
+        assertThat(body.path("success").asBoolean()).isFalse();
+        assertThat(body.path("data").path("readyToMerge").asBoolean()).isFalse();
+        assertThat(body.path("data").path("issues").get(0).path("rule").asText()).isEqualTo("MASTER_BALANCE");
+        verify(jdbc, never()).update(anyString(), anyMap());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void lotMergeCannotOverwriteManufactureOrExpiryFromOldV2Snapshot(boolean check) {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("LOT"));
@@ -39,7 +102,7 @@ class InventoryV2MergeServiceTest {
                 anyMap(), eq(Long.class))).thenReturn(1L);
         InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
         assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
-                InventoryV2MergeRequest.builder().pairs(List.of("LOT")).check(false).build()))
+                InventoryV2MergeRequest.builder().pairs(List.of("LOT")).check(check).build()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Ngày NSX/HSD");
         verify(jdbc, never()).update(anyString(), anyMap());
     }
@@ -87,23 +150,25 @@ class InventoryV2MergeServiceTest {
                 && sql.contains("migrate_item_site")), anyMap());
     }
 
-    @Test
-    void mergeRefusesToPublishNegativeV2Inventory() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void mergeRefusesToPublishNegativeV2Inventory(boolean check) {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(1L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE"));
         InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
 
         assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
-                InventoryV2MergeRequest.builder().check(false).build()))
+                InventoryV2MergeRequest.builder().check(check).build()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("negative inventory rows");
 
         verify(jdbc, never()).update(anyString(), anyMap());
     }
 
-    @Test
-    void mergeRefusesToDeleteProductionWhenTheWholeV2PairIsEmpty() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void mergeRefusesToDeleteProductionWhenTheWholeV2PairIsEmpty(boolean check) {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
         when(jdbc.queryForMap(startsWith("SELECT\n  COUNT(*) FILTER"), anyMap())).thenReturn(Map.of(
                 "to_insert", 0L, "to_update", 0L, "to_delete", 5L, "v2_rows", 0L));
@@ -112,7 +177,7 @@ class InventoryV2MergeServiceTest {
         InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
 
         assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
-                InventoryV2MergeRequest.builder().check(false).build()))
+                InventoryV2MergeRequest.builder().check(check).build()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("empty migrate pair")
                 .hasMessageContaining("allowEmptySource=true");
