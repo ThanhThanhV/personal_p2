@@ -6,17 +6,34 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import javax.sql.DataSource;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.text.MessageFormat;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -68,5 +85,86 @@ class HistoricalStockValidatorTest {
                     assertThat(failure.getMessage()).doesNotContain("private SQL", "SELECT ");
                     assertThat(failure.getCause()).isNotNull();
                 });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "QUANTITY,LOT,inv_header_historical_stock_insufficient,Không đủ tồn tại thời điểm giao dịch.",
+            "QUANTITY,WAREHOUSE,inv_header_historical_stock_insufficient,Không đủ tồn tại thời điểm giao dịch.",
+            "LOT,LOT,inv_header_historical_stock_lot_required,Chưa có phân bổ lô hợp lệ cho giao dịch giảm tồn.",
+            "SOURCE,WAREHOUSE,inv_header_historical_stock_source_invalid,"
+                    + "Chứng từ nguồn thiếu ngày giao dịch hoặc sai số lượng/quy đổi đơn vị."
+    })
+    @ExtendWith(OutputCaptureExtension.class)
+    void failuresShowShortMessagesAndLogFullDiagnostics(String reason, String kind, ValidationCode expectedCode,
+                                                       String expectedDetail, CapturedOutput output) throws Exception {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("reason", reason);
+        error.put("kind", kind);
+        error.put("requested_codes", "GI-CURRENT");
+        error.put("code", "GI-LATER");
+        error.put("item_code", "HH001");
+        error.put("item_name", "Hàng kiểm thử");
+        error.put("site_code", "SITE-A");
+        error.put("warehouse_code", "WH-A");
+        error.put("location_code", "LOC-A");
+        error.put("lot_code", "LOT-A");
+        error.put("trans_date", Timestamp.from(Instant.parse("2026-10-29T02:00:00Z")));
+        error.put("delta", new BigDecimal("-1.00000001"));
+        error.put("balance_before", new BigDecimal("1.00000000"));
+        error.put("balance_after", new BigDecimal("-0.00000001"));
+        error.put("stock_unit", "PCS");
+        Connection connection = connectionReturning(error);
+        HistoricalStockValidator validator = new HistoricalStockValidator(mock(DataSource.class),
+                new ObjectMapper().findAndRegisterModules());
+
+        BusinessException failure = catchThrowableOfType(BusinessException.class,
+                () -> validator.validate(connection, RequestContext.of(137L, "test"),
+                        List.of(new Document(1L, "GI-CURRENT", "GI", "GI-OTHER", null, Instant.EPOCH))));
+
+        assertThat(failure.getCode()).isEqualTo(expectedCode.getCode());
+        for (String bundle : List.of("message.properties", "message_vi.properties", "message_lo.properties")) {
+            Properties messages = new Properties();
+            try (InputStream stream = getClass().getResourceAsStream("/language/" + bundle)) {
+                assertThat(stream).isNotNull();
+                messages.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            }
+            String message = new MessageFormat(messages.getProperty(expectedCode.getMsg()), Locale.ROOT)
+                    .format(failure.getArgs());
+            assertThat(message).as(bundle).contains("GI-LATER", "HH001")
+                    .doesNotContain("GI-CURRENT", "Hàng kiểm thử", "SITE-A", "WH-A", "LOC-A", "LOT-A",
+                            "inv_transaction", "lot_history", "item_warehouse", "-0.00000001")
+                    .doesNotContainPattern("\\{\\d+}");
+            if ("QUANTITY".equals(reason)) {
+                assertThat(message).contains("29/10/2026 09:00:00 GMT+7");
+            }
+        }
+        String source = "LOT".equals(kind) ? "lot_history / lot_master" : "item_warehouse_history / item_warehouse";
+        assertThat(output.getAll()).contains("WARN", expectedDetail, "key=" + expectedCode.getMsg(),
+                        "mã lỗi=" + expectedCode.getCode(), "công ty=137", "nguyên nhân=" + reason, "loại tồn=" + kind,
+                        source, "phiếu đang xử lý=GI-CURRENT", "phiếu phát sinh lỗi=GI-LATER", "mã hàng=HH001",
+                        "tên hàng=Hàng kiểm thử", "nhà máy=SITE-A", "kho=WH-A", "vị trí=LOC-A", "lô=LOT-A",
+                        "thời điểm=29/10/2026 09:00:00 GMT+7", "biến động=-1.00000001", "tồn trước=1",
+                        "tồn sau=-0.00000001", "đơn vị=PCS")
+                .containsOnlyOnce("Kiểm tra tồn lịch sử thất bại:");
+    }
+
+    private static Connection connectionReturning(Map<String, Object> error) throws SQLException {
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        ResultSet resultSet = mock(ResultSet.class);
+        ResultSetMetaData metadata = mock(ResultSetMetaData.class);
+        when(connection.prepareStatement(anyString())).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(resultSet);
+        when(resultSet.next()).thenReturn(true, false);
+        when(resultSet.getMetaData()).thenReturn(metadata);
+        when(metadata.getColumnCount()).thenReturn(error.size());
+        int column = 1;
+        for (Map.Entry<String, Object> entry : error.entrySet()) {
+            when(metadata.getColumnLabel(column)).thenReturn(entry.getKey());
+            when(resultSet.getObject(column)).thenReturn(entry.getValue());
+            column++;
+        }
+        return connection;
     }
 }
