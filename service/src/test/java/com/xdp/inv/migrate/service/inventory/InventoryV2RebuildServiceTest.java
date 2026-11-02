@@ -211,6 +211,17 @@ class InventoryV2RebuildServiceTest {
     }
 
     @Test
+    void existingWorkspaceDoesNotRepeatSchemaDdlOrTakeTheGlobalSchemaLock() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        when(jdbc.queryForObject(contains("to_regclass"), anyMap(), eq(Long.class))).thenReturn(6L);
+
+        new InventoryV2RebuildService(jdbc).prepareWorkspace();
+
+        verify(jdbc, never()).update(anyString(), anyMap());
+        verify(jdbc, never()).queryForList(contains("pg_advisory_xact_lock"), anyMap());
+    }
+
+    @Test
     void schemaPreparationCreatesEveryPairEvenBeforeBusinessValidation() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);

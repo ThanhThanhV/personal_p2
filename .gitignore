@@ -38,3 +38,4 @@ out/
 
 ### Local AI/project knowledge (kept outside source at D:\DOCUMENT\scm-inv-service) ###
 /.agents/
+/graphify-out

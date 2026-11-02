@@ -204,11 +204,18 @@ public class WacMigrationService {
     }
 
     private Map<String, Object> replayHistory(RequestContext context, WacRecalculateRequest request) {
+        return replayHistory(context, request, false);
+    }
+
+    private Map<String, Object> replayHistory(RequestContext context, WacRecalculateRequest request,
+                                             boolean workspaceLocked) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for recalculate-wac-history operation.");
         }
         request.normalizeTargetTable();
-        lockWorkspaceForWrite(context, request);
+        if (!workspaceLocked) {
+            lockWorkspaceForWrite(context, request);
+        }
 
         boolean isCheckOnly = Boolean.TRUE.equals(request.getCheck());
         BigDecimal differenceTolerance = request.getDifferenceTolerance() == null
@@ -228,10 +235,10 @@ public class WacMigrationService {
 
         // Migrate tables form an isolated workspace. It is safe to create its structure even for a
         // check-only request; production business data is never mutated here.
-        if (!checkTableExists(siteTable, migrateTarget)) {
+        if (!workspaceLocked && !checkTableExists(siteTable, migrateTarget)) {
             return buildTableNotFoundErrorResult(siteTable);
         }
-        if (!checkTableExists(historyTable, migrateTarget)) {
+        if (!workspaceLocked && !checkTableExists(historyTable, migrateTarget)) {
             return buildTableNotFoundErrorResult(historyTable);
         }
         boolean companyPricing = isCompanyPricing(context.getCompanyId());
@@ -244,7 +251,7 @@ public class WacMigrationService {
                     context.getCompanyId(), companyPricing, context.getRequester());
         }
 
-        RLock distributedLock = acquireValuationLock(context.getCompanyId());
+        RLock distributedLock = workspaceLocked ? null : acquireValuationLock(context.getCompanyId());
         syncLock.lock();
         try {
             Long companyId = context.getCompanyId();
@@ -1010,7 +1017,8 @@ public class WacMigrationService {
                         totalProcessedRows++;
 
                         if (!isCheckOnly && siteHistoryRecalcUpdates.size() >= 1000) {
-                            safeBatchUpdate(updateHistSql, siteHistoryRecalcUpdates);
+                            writeReplayBatch(historyTable, updateHistSql, siteHistoryRecalcUpdates,
+                                    companyId, true, workspaceLocked);
                             siteHistoryRecalcUpdates.clear();
                         }
                     }
@@ -1058,7 +1066,7 @@ public class WacMigrationService {
                 previews.add(preview);
 
                 if (!isCheckOnly && siteRecalcUpdates.size() >= 1000) {
-                    safeBatchUpdate(updateSiteSql, siteRecalcUpdates);
+                    writeReplayBatch(siteTable, updateSiteSql, siteRecalcUpdates, companyId, false, workspaceLocked);
                     siteRecalcUpdates.clear();
                 }
             }
@@ -1066,12 +1074,13 @@ public class WacMigrationService {
             // 3. Thực thi cập nhật nốt các phần dư còn lại
             if (!isCheckOnly) {
                 if (!siteRecalcUpdates.isEmpty()) {
-                    safeBatchUpdate(updateSiteSql, siteRecalcUpdates);
+                    writeReplayBatch(siteTable, updateSiteSql, siteRecalcUpdates, companyId, false, workspaceLocked);
                     siteRecalcUpdates.clear();
                 }
 
                 if (!siteHistoryRecalcUpdates.isEmpty()) {
-                    safeBatchUpdate(updateHistSql, siteHistoryRecalcUpdates);
+                    writeReplayBatch(historyTable, updateHistSql, siteHistoryRecalcUpdates,
+                            companyId, true, workspaceLocked);
                     siteHistoryRecalcUpdates.clear();
                 }
             }
@@ -1229,6 +1238,11 @@ public class WacMigrationService {
 
     private Map<String, Object> recalculateGiCost(RequestContext context, WacRecalculateRequest request,
                                                   boolean approvedOnly) {
+        return recalculateGiCost(context, request, approvedOnly, false);
+    }
+
+    private Map<String, Object> recalculateGiCost(RequestContext context, WacRecalculateRequest request,
+                                                  boolean approvedOnly, boolean workspaceLocked) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for sync-gi-cost operation.");
         }
@@ -1237,7 +1251,9 @@ public class WacMigrationService {
             return recalculateAll(context, request);
         }
         request.normalizeTargetTable();
-        lockWorkspaceForWrite(context, request);
+        if (!workspaceLocked) {
+            lockWorkspaceForWrite(context, request);
+        }
 
         boolean productionWritesEnabled = Boolean.TRUE.equals(request.getUseProd());
         // This step writes source transaction tables, so V2/default mode is always read-only here.
@@ -1250,10 +1266,10 @@ public class WacMigrationService {
         String siteTable = targetTables[0];
         String historyTable = targetTables[1];
 
-        if (!checkTableExists(siteTable, !isCheckOnly)) {
+        if (!workspaceLocked && !checkTableExists(siteTable, !isCheckOnly)) {
             return buildTableNotFoundErrorResult(siteTable);
         }
-        if (!checkTableExists(historyTable, !isCheckOnly)) {
+        if (!workspaceLocked && !checkTableExists(historyTable, !isCheckOnly)) {
             return buildTableNotFoundErrorResult(historyTable);
         }
         boolean companyPricing = isCompanyPricing(context.getCompanyId());
@@ -1262,7 +1278,7 @@ public class WacMigrationService {
                     context.getCompanyId(), companyPricing, context.getRequester());
         }
 
-        RLock distributedLock = acquireValuationLock(context.getCompanyId());
+        RLock distributedLock = workspaceLocked ? null : acquireValuationLock(context.getCompanyId());
         syncLock.lock();
         try {
             Long companyId = context.getCompanyId();
@@ -1765,6 +1781,7 @@ public class WacMigrationService {
 
             Map<String, Object> historyResult = new LinkedHashMap<>();
             Map<String, Object> giResult = new LinkedHashMap<>();
+            boolean workspacePrepared = inventoryV2RebuildService != null && !Boolean.TRUE.equals(request.getUseProd());
             if (pairs.contains(InventoryV2RebuildService.ITEM_SITE)) {
                 Boolean rebuildFromHeader = request.getRebuildFromHeader();
                 boolean itemSitePrepared = false;
@@ -1778,7 +1795,8 @@ public class WacMigrationService {
                     request.setRebuildFromHeader(false);
                 }
                 try {
-                    historyResult = replayHistory(context, request);
+                    // Outer use case đã chuẩn bị schema, kiểm đơn vị và giữ khóa đến khi kết thúc transaction.
+                    historyResult = replayHistory(context, request, workspacePrepared);
                     if ("error".equals(historyResult.get("status"))) {
                         throw new IllegalStateException(historyResult.toString());
                     }
@@ -1786,7 +1804,7 @@ public class WacMigrationService {
                     // History đã dựng ở pha trước; không xóa/seed lại trong pha tính tiền GI.
                     // Giữ chung snapshot nguồn giữa dựng tồn và định giá để tránh tính hai lần.
                     request.setRebuildFromHeader(false);
-                    giResult = recalculateGiCost(context, request);
+                    giResult = recalculateGiCost(context, request, false, workspacePrepared);
                 } finally {
                     request.setRebuildFromHeader(rebuildFromHeader);
                 }
@@ -1916,6 +1934,50 @@ public class WacMigrationService {
             physicalPairs.remove(InventoryV2RebuildService.ITEM_SITE);
         }
         return physicalPairs;
+    }
+
+    /** Full workspace ghi cả tập bằng một UPDATE; endpoint legacy giữ writer cũ và contract riêng. */
+    private void writeReplayBatch(String table, String legacySql, List<MapSqlParameterSource> rows,
+                                  Long companyId, boolean history, boolean workspaceLocked) {
+        if (!workspaceLocked) {
+            safeBatchUpdate(legacySql, rows);
+            return;
+        }
+        if (!Set.of("scm_inv_service.migrate_item_site", "scm_inv_service.migrate_item_site_history").contains(table)) {
+            throw new IllegalArgumentException("Unsupported replay workspace: " + table);
+        }
+        Map<String, String> fields = new LinkedHashMap<>(Map.of("id", "id", "available", "available",
+                "average_cost", "averageCost", "last_cost", "lastCost", "standard_cost", "standardCost",
+                "update_by", "updateBy"));
+        if (history) {
+            fields.putAll(Map.of("command", "command", "old_data", "oldData", "transaction_ids", "transactionIds",
+                    "create_by", "createBy", "create_date", "createDate", "modified_date", "modifiedDate"));
+        }
+        List<Map<String, Object>> payload = new ArrayList<>(rows.size());
+        for (MapSqlParameterSource source : rows) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            fields.forEach((column, parameter) -> {
+                Object value = source.getValue(parameter);
+                row.put(column, value instanceof Date date
+                        ? date.toInstant().toString() : value);
+            });
+            row.put("writeAvailable", source.getValue("writeAvailable"));
+            payload.add(row);
+        }
+        String historyColumns = history ? ",command=p.command,old_data=p.old_data,transaction_ids=p.transaction_ids,"
+                + "create_by=p.create_by,create_date=p.create_date,modified_date=p.modified_date"
+                : ",modified_date=NOW()";
+        String statement = "UPDATE " + table + " t SET available=CASE WHEN (raw->>'writeAvailable')::boolean"
+                + " THEN p.available ELSE t.available END,average_cost=p.average_cost,last_cost=p.last_cost,"
+                + "standard_cost=p.standard_cost,update_by=p.update_by,version=COALESCE(t.version,0)+1"
+                + historyColumns + " FROM jsonb_array_elements(CAST(:rows AS jsonb)) raw"
+                + " CROSS JOIN LATERAL jsonb_populate_record(NULL::" + table + ",raw) p"
+                + " WHERE t.company_id=:companyId AND t.id=p.id";
+        int updated = jdbcTemplate.update(statement, Map.of("companyId", companyId, "rows", toJson(payload)));
+        if (updated != rows.size()) {
+            throw new IllegalStateException(
+                    "Số history/master WAC cập nhật không khớp; toàn bộ workspace phải rollback.");
+        }
     }
 
     /** Gom tham số trong RAM, sau đó gửi JDBC batch tối đa 1000 row/lượt; không executeUpdate từng movement. */
