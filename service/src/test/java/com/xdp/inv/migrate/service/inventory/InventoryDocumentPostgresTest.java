@@ -51,6 +51,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 
 /** SQL thật trên cluster test riêng, schema ngẫu nhiên; không khởi động ứng dụng/Flyway. */
@@ -335,6 +336,48 @@ class InventoryDocumentPostgresTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ACCOUNTING_STRUCTURE", "QUANTITY_INVARIANT"})
+    void mergeCheckAndApplyRejectTheSameAccountingAndSummaryErrorsWithoutChangingData(String rule) throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, true, true, 30);
+            if ("ACCOUNTING_STRUCTURE".equals(rule)) {
+                sql.execute("DELETE FROM fixture.inv_accounting WHERE id=302");
+            } else {
+                sql.execute("INSERT INTO fixture.warehouse_monthly_summary"
+                        + "(id,company_id,item_id,site_id,warehouse_id,unit,month_date,location_type,"
+                        + "opening_qty,import_qty,export_qty,closing_qty)"
+                        + " VALUES(9001,137,20,30,40,'EA','2026-10-01','warehouse',0,2,2,8)");
+            }
+            String before = mergeSnapshot(jdbc);
+            TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
+                    jdbc.getJdbcTemplate().getDataSource()));
+            InventoryWorkspaceValidationException check = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(true).build())));
+            assertThat(check.getReport().get("issues").toString()).contains(rule);
+            assertThat(mergeSnapshot(jdbc)).isEqualTo(before);
+            InventoryWorkspaceValidationException apply = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(false).build())));
+            assertThat(check.getReport()).isEqualTo(apply.getReport());
+            assertThat(check.getMessage()).isEqualTo(apply.getMessage());
+            assertThat(mergeSnapshot(jdbc)).isEqualTo(before);
+        });
+    }
+
+    private static String mergeSnapshot(NamedParameterJdbcTemplate jdbc) {
+        StringBuilder snapshot = new StringBuilder(workspaceSnapshot(jdbc));
+        for (String table : List.of("inv_header", "inv_transaction", "lot_transaction", "inv_accounting",
+                "item_site", "item_site_history", "item_warehouse", "item_warehouse_history", "lot_master",
+                "lot_history", "warehouse_monthly_summary", "inventory_revaluation_run", "inventory_revaluation_change")) {
+            snapshot.append(jdbc.queryForObject("SELECT COALESCE(jsonb_agg(to_jsonb(t)"
+                    + " ORDER BY to_jsonb(t)::text)::text,'[]') FROM "
+                    + "scm_inv_service." + table + " t", Map.of(), String.class));
+        }
+        return snapshot.toString();
+    }
+
     @Test
     void failureAtFinalHeaderDuringMoneyMergeRollsBackAllSixPairsAccountingSummariesAndAudit() throws Exception {
         runFixture((sql, jdbc, service) -> {
@@ -373,10 +416,11 @@ class InventoryDocumentPostgresTest {
                     + ("inv_transaction".equals(table) ? ",total_amount=310 WHERE id=101" : " WHERE id=201"));
             TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
                     jdbc.getJdbcTemplate().getDataSource()));
-            Map<String, Object> preview = transaction.execute(status -> merge.merge(RequestContext.of(137L, "test"),
-                    InventoryV2MergeRequest.builder().check(true).build()));
-            assertThat(preview.get("readyToMerge")).isEqualTo(false);
-            assertThat(preview.toString()).contains("inventory_migrate_lot_source_changed", "current_unit_cost");
+            InventoryWorkspaceValidationException preview = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(true).build())));
+            assertThat(preview.getReport().toString())
+                    .contains("inventory_migrate_lot_source_changed", "current_unit_cost");
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(false).build())))
                     .isInstanceOf(InventoryWorkspaceValidationException.class);
@@ -385,17 +429,17 @@ class InventoryDocumentPostgresTest {
     }
 
     @Test
-    void missingMoneyAuditSchemaMakesMergePreviewNotReadyWithoutCreatingTables() throws Exception {
+    void missingMoneyAuditSchemaFailsMergeCheckWithoutCreatingTables() throws Exception {
         runFixture((sql, jdbc, service) -> {
             InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
             sql.execute("DROP TABLE fixture.inventory_revaluation_change");
             sql.execute("DROP TABLE fixture.inventory_revaluation_run");
             TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
                     jdbc.getJdbcTemplate().getDataSource()));
-            Map<String, Object> preview = transaction.execute(status -> merge.merge(RequestContext.of(137L, "test"),
-                    InventoryV2MergeRequest.builder().check(true).build()));
-            assertThat(preview.get("readyToMerge")).isEqualTo(false);
-            assertThat(preview.toString()).contains("AUDIT_SCHEMA_MISSING", "V20261030_04");
+            InventoryWorkspaceValidationException preview = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(true).build())));
+            assertThat(preview.getReport().toString()).contains("AUDIT_SCHEMA_MISSING", "V20261030_04");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master", Map.of(), Long.class)).isZero();
         });
     }
@@ -410,10 +454,11 @@ class InventoryDocumentPostgresTest {
             String before = workspaceSnapshot(jdbc);
             TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
                     jdbc.getJdbcTemplate().getDataSource()));
-            Map<String, Object> preview = transaction.execute(status -> merge.merge(RequestContext.of(137L, "test"),
-                    InventoryV2MergeRequest.builder().check(true).build()));
-            assertThat(preview.get("readyToMerge")).isEqualTo(false);
-            assertThat(preview.toString()).contains("MERGE_CHECK_DATABASE", "warehouse_monthly_summary", "rollback");
+            InventoryWorkspaceValidationException preview = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(true).build())));
+            assertThat(preview.getReport().toString())
+                    .contains("MERGE_CHECK_DATABASE", "warehouse_monthly_summary", "rollback");
             assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("200");
             assertThat(jdbc.queryForObject("SELECT amount FROM scm_inv_service.inv_accounting WHERE id=301",
@@ -433,10 +478,10 @@ class InventoryDocumentPostgresTest {
                     new RevaluePeriodGuard(mock(ExecuteErpMdService.class)));
             TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
                     jdbc.getJdbcTemplate().getDataSource()));
-            Map<String, Object> preview = transaction.execute(status -> merge.merge(RequestContext.of(137L, "test"),
-                    InventoryV2MergeRequest.builder().check(true).build()));
-            assertThat(preview.get("readyToMerge")).isEqualTo(false);
-            assertThat(preview.toString()).contains("PERIOD_CLOSED", "ALL", "INV");
+            InventoryWorkspaceValidationException preview = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(true).build())));
+            assertThat(preview.getReport().toString()).contains("PERIOD_CLOSED", "ALL", "INV");
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(false).build())))
                     .isInstanceOf(InventoryWorkspaceValidationException.class).hasMessageContaining("ALL")
@@ -1364,8 +1409,11 @@ class InventoryDocumentPostgresTest {
             assertThat(merge.merge(RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(true).build()).get("readyToMerge")).isEqualTo(true);
             sql.execute("UPDATE fixture.inv_transaction SET quantity=3 WHERE id=102");
-            assertThat(merge.merge(RequestContext.of(137L, "test"),
-                    InventoryV2MergeRequest.builder().check(true).build()).get("readyToMerge")).isEqualTo(false);
+            assertThatThrownBy(() -> merge.merge(RequestContext.of(137L, "test"),
+                    InventoryV2MergeRequest.builder().check(true).build()))
+                    .isInstanceOfSatisfying(InventoryWorkspaceValidationException.class,
+                            failure -> assertThat(failure.getReport().toString())
+                                    .contains("inventory_migrate_lot_source_changed"));
             sql.execute("UPDATE fixture.inv_transaction SET quantity=2 WHERE id=102");
             TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
                     jdbc.getJdbcTemplate().getDataSource()));
