@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -16,6 +18,59 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Tái hiện schema số thực cũ của prod trên PostgreSQL riêng, không ALTER DB runtime. */
 @EnabledIfEnvironmentVariable(named = "WAC_POSTGRES_TEST", matches = "true")
 class InventoryUnitConversionPostgresTest {
+
+    @Test
+    void movementLookupsDoNotRescanAllCompanyConversionsForEveryRow() throws Exception {
+        InventoryDocumentPostgresTest.runFixture((sql, jdbc, service) -> {
+            sql.execute("INSERT INTO fixture.inv_header(id,company_id,code,transaction,trans_type)"
+                    + " VALUES(1,137,'GR-CONVERSION-PERFORMANCE','GR','GR')");
+            sql.execute("INSERT INTO fixture.inv_transaction"
+                    + "(id,company_id,inv_header_id,item_id,unit,quantity,unit_cost,total_amount)"
+                    + " SELECT n,137,1,20,'EA',10,20,200 FROM generate_series(101,1500) n");
+            sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate)"
+                    + " SELECT n,137,n+20,'BOX','EA',10 FROM generate_series(1,3352) n");
+            // Phục hồi từ snapshot vẫn phải xuất hiện khi không có cấu hình; tenant khác không được chen vào.
+            sql.execute("INSERT INTO fixture.inv_transaction"
+                    + "(id,company_id,inv_header_id,item_id,unit,quantity,unit_cost,total_amount,"
+                    + "base_unit,base_quantity)"
+                    + " VALUES(2000,137,1,20,'BOX',2,60,120,'EA',6)");
+            sql.execute("INSERT INTO fixture.lot_transaction"
+                    + "(id,company_id,inv_header_id,inv_transaction_id,item_id,unit,quantity,unit_cost)"
+                    + " VALUES(3000,137,1,2000,20,'EA',6,20)");
+            sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate)"
+                    + " VALUES(4000,138,20,'BOX','EA',999)");
+            sql.execute("CREATE INDEX item_exchange_company_item_perf ON fixture.item_exchange(company_id,item_id)");
+
+            String movements = InventoryDocumentMovements.rows("");
+            Map<String, Object> params = Map.of("companyId", 137L, "headerIds", List.of(1L));
+            String explain = jdbc.queryForObject("EXPLAIN (ANALYZE, FORMAT JSON) " + movements,
+                    params, String.class);
+            JsonNode plan = new ObjectMapper().readTree(explain).get(0).get("Plan");
+            // Kiểm số row thực sự bị quét, không dùng ngưỡng thời gian phụ thuộc CPU/máy CI.
+            assertThat(exchangeRowsScanned(plan)).isLessThan(50_000L);
+            List<Map<String, Object>> rows = jdbc.queryForList(movements, params);
+            assertThat(rows).hasSize(1401);
+            Map<String, Object> recovered = rows.stream()
+                    .filter(row -> Long.valueOf(2000L).equals(row.get("inv_transaction_id")))
+                    .findFirst().orElseThrow();
+            assertThat((BigDecimal) recovered.get("quantity")).isEqualByComparingTo("6");
+            assertThat((BigDecimal) recovered.get("unit_factor")).isEqualByComparingTo("1");
+            assertThat((BigDecimal) recovered.get("unit_cost")).isEqualByComparingTo("20");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_exchange",
+                    Map.of(), Long.class)).isEqualTo(3353L);
+        });
+    }
+
+    private static long exchangeRowsScanned(JsonNode node) {
+        boolean exchangeScan = "inventory_rebuild_exchange".equals(node.path("CTE Name").asText())
+                || "item_exchange".equals(node.path("Relation Name").asText());
+        long scanned = exchangeScan ? node.path("Actual Loops").asLong()
+                * (node.path("Actual Rows").asLong() + node.path("Rows Removed by Filter").asLong()) : 0;
+        for (JsonNode child : node.path("Plans")) {
+            scanned += exchangeRowsScanned(child);
+        }
+        return scanned;
+    }
 
     @ParameterizedTest
     @CsvSource({

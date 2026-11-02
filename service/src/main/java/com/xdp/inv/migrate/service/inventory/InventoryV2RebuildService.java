@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.constant.MigrationConstants;
 
 import com.xdp.inv.migrate.dto.wac.ItemSiteTarget;
@@ -16,8 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.temporal.TemporalAccessor;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /** Dựng và đối soát tồn trong sáu bảng migrate_*; các bảng không hậu tố là nguồn chuẩn. */
 @Slf4j
@@ -25,6 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @RequiredArgsConstructor
 public class InventoryV2RebuildService {
 
+    private static final ObjectMapper WORKSPACE_JSON = new ObjectMapper();
     public static final String ITEM_SITE = MigrationConstants.InventoryEntityType.ITEM_SITE;
     public static final String ITEM_WAREHOUSE = MigrationConstants.InventoryEntityType.ITEM_WAREHOUSE;
     public static final String LOT = MigrationConstants.InventoryEntityType.LOT;
@@ -80,8 +86,27 @@ public class InventoryV2RebuildService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void prepareWorkspace() {
+        if (workspaceTablesExist()) {
+            return;
+        }
         // DDL commit riêng trước transaction dữ liệu: lỗi chứng từ vẫn để lại đủ sáu cấu trúc rỗng.
         jdbcTemplate.queryForList("SELECT pg_advisory_xact_lock(hashtext('scm_inventory_migrate_schema'))", Map.of());
+        ensureWorkspaceTables();
+    }
+
+    private boolean workspaceTablesExist() {
+        List<String> tables = List.copyOf(MIGRATE_SOURCE_TABLES.keySet());
+        Long existing = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM unnest(ARRAY[:tables]::text[]) t(name)
+                WHERE to_regclass('scm_inv_service.' || t.name) IS NOT NULL
+                """, Map.of("tables", tables), Long.class);
+        return existing != null && existing == tables.size();
+    }
+
+    private void ensureWorkspaceTables() {
+        if (workspaceTablesExist()) {
+            return;
+        }
         for (String table : MIGRATE_SOURCE_TABLES.keySet()) {
             ensureTable(table);
         }
@@ -230,25 +255,31 @@ public class InventoryV2RebuildService {
                     "inventory_migrate_header_full_scope_required", Map.of());
         }
         long started = System.nanoTime();
-        for (String table : MIGRATE_SOURCE_TABLES.keySet()) {
-            ensureTable(table);
-        }
+        ensureWorkspaceTables();
         for (String table : List.of("migrate_item_site_history", "migrate_item_warehouse_history",
                 "migrate_lot_history", "migrate_item_site", "migrate_item_warehouse", "migrate_lot_master")) {
             jdbcTemplate.update("DELETE FROM scm_inv_service." + table + " WHERE company_id=:companyId",
                     Map.of("companyId", companyId));
         }
-        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::batchUpsert, true);
+        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::bulkUpsert, true);
         List<InventoryWorkspaceValidationException> problems = new ArrayList<>();
+        Map<String, Object> scope = new HashMap<>();
+        String filter = buildFilter(request, scope, "m.item_id", "m.site_id");
+        Map<Boolean, Map<String, Object>> restored = documents.restoreBoth(
+                companyId, requester, request, filter, scope);
+        for (Boolean warehouse : List.of(true, false)) {
+            Map<String, Object> count = new LinkedHashMap<>(restored.get(warehouse));
+            count.put("masters", count.get("restoredMasters"));
+            count.put("histories", count.get("restoredHistories"));
+            result.put(warehouse ? "itemWarehouse" : "lot", count);
+        }
         try {
-            restoreDocuments(companyId, requester, request, true, documents, result, "itemWarehouse");
             replayWarehouse(companyId, requester, request);
             documents.finishWarehouses(companyId, requester);
         } catch (InventoryWorkspaceValidationException exception) {
             problems.add(exception);
         }
         try {
-            restoreDocuments(companyId, requester, request, false, documents, result, "lot");
             replayLots(companyId, requester, request);
         } catch (InventoryWorkspaceValidationException exception) {
             problems.add(exception);
@@ -892,6 +923,50 @@ public class InventoryV2RebuildService {
             SqlParameterSource[] batch = rows.subList(offset, end).stream()
                     .map(MapSqlParameterSource::new).toArray(SqlParameterSource[]::new);
             jdbcTemplate.batchUpdate(sql, batch);
+        }
+    }
+
+    /** Clean rebuild gửi một JSONB/chunk; PostgreSQL ép đúng kiểu cột, không bind hàng chục nghìn tham số. */
+    private void bulkUpsert(String table, List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        if (!MIGRATE_SOURCE_TABLES.containsKey(table)) {
+            throw new IllegalArgumentException("Unsupported migrate table: " + table);
+        }
+        List<String> columns = new ArrayList<>(rows.getFirst().keySet());
+        String updates = columns.stream().filter(column -> !"id".equalsIgnoreCase(column))
+                .map(column -> column + "=EXCLUDED." + column).collect(Collectors.joining(","));
+        String projection = columns.stream().map(column -> "p." + column).collect(Collectors.joining(","));
+        String statement = "INSERT INTO scm_inv_service." + table + " (" + String.join(",", columns)
+                + ") SELECT " + projection + " FROM jsonb_populate_recordset(NULL::scm_inv_service." + table
+                + ",CAST(:rows AS jsonb)) p WHERE TRUE ON CONFLICT (id) DO UPDATE SET " + updates;
+        int chunkSize = 500;
+        for (int offset = 0; offset < rows.size(); offset += chunkSize) {
+            int end = Math.min(offset + chunkSize, rows.size());
+            List<Map<String, Object>> payload = new ArrayList<>(end - offset);
+            for (int index = offset; index < end; index++) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (String column : columns) {
+                    Object value = rows.get(index).get(column);
+                    // Timestamp giữ đúng Instant, không để Jackson biến ngày thành epoch number cho PG cast.
+                    if (value instanceof Timestamp time) {
+                        value = time.toInstant().toString();
+                    } else if (value instanceof java.sql.Date date) {
+                        // java.sql.Date khác java.util.Date của audit: giữ ngày lịch, không đổi múi giờ.
+                        value = date.toLocalDate().toString();
+                    } else if (value instanceof TemporalAccessor temporal) {
+                        value = temporal.toString();
+                    }
+                    row.put(column, value);
+                }
+                payload.add(row);
+            }
+            try {
+                jdbcTemplate.update(statement, Map.of("rows", WORKSPACE_JSON.writeValueAsString(payload)));
+            } catch (JsonProcessingException failure) {
+                throw new IllegalStateException("Không tạo được payload ghi workspace " + table, failure);
+            }
         }
     }
 

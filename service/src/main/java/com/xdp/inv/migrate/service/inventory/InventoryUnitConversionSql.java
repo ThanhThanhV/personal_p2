@@ -24,6 +24,8 @@ public final class InventoryUnitConversionSql {
     // Schema legacy có thể lưu lượng/rate float4/float8; chuẩn hóa numeric trước chia/SUM/UNION để ROUND(...,12)
     // dùng đúng overload và không để nhánh số thực kéo toàn bộ bằng chứng về double precision.
     // Chỉ cast trong SELECT, không ALTER dữ liệu nguồn; vẫn chặn quy đổi thiếu, mâu thuẫn hoặc không chính xác.
+    // Giữ bằng chứng phục hồi tính một lần; cho phép đẩy điều kiện item/unit xuống bảng cấu hình có index.
+    // Materialize toàn bộ exchange khiến các LATERAL quét lại mọi quy đổi của company cho từng movement.
     private static final String EVIDENCE = """
             inventory_unit_tx AS MATERIALIZED (
               SELECT t.id,t.company_id,t.inv_header_id,t.item_id,LOWER(TRIM(t.unit)) from_unit,
@@ -63,14 +65,14 @@ public final class InventoryUnitConversionSql {
                 AND t.quantity*ROUND(t.base_quantity/t.quantity,12)=t.base_quantity
                 AND NOT EXISTS (SELECT 1 FROM inventory_unit_evidence e
                   WHERE e.id=t.id AND e.base_quantity<>t.base_quantity)
-            ), inventory_unit_recovered AS (
+            ), inventory_unit_recovered AS MATERIALIZED (
               SELECT company_id,item_id,from_unit,to_unit,MIN(base_quantity/quantity) rate,
                      COUNT(*) evidence_count,STRING_AGG(DISTINCT evidence_source,',') evidence_sources
               FROM inventory_unit_evidence
               GROUP BY company_id,item_id,from_unit,to_unit
               HAVING MIN(base_quantity/quantity)=MAX(base_quantity/quantity)
                 AND BOOL_AND(quantity*ROUND(base_quantity/quantity,12)=base_quantity)
-            ), inventory_rebuild_exchange AS MATERIALIZED (
+            ), inventory_rebuild_exchange AS NOT MATERIALIZED (
               SELECT id,company_id,item_id,from_unit,to_unit,rate::numeric rate,status,modified_date
               FROM scm_inv_service.item_exchange WHERE company_id=:companyId AND status=1 AND rate>0
               UNION ALL

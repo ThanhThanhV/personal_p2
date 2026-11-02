@@ -1,5 +1,9 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.math.BigDecimal;
@@ -12,6 +16,10 @@ import java.util.Set;
 /** Cùng một release gate cho rebuild, các đầu WAC và merge; chỉ đọc workspace đúng company. */
 public final class InventoryWorkspaceValidator {
 
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .enable(DeserializationFeature.USE_LONG_FOR_INTS);
+    private static final TypeReference<Map<String, Object>> DETAIL_TYPE = new TypeReference<>() { };
     private static final Map<String, Pair> PAIRS = Map.of(
             InventoryV2RebuildService.ITEM_SITE, new Pair("item_site", "item_site_history", "item_site_id"),
             InventoryV2RebuildService.ITEM_WAREHOUSE,
@@ -30,31 +38,52 @@ public final class InventoryWorkspaceValidator {
         Map<String, Object> params = Map.of("companyId", companyId,
                 "detailLimit", Math.max(1, Math.min(detailLimit, 1000)),
                 "tolerance", tolerance == null ? new BigDecimal("0.000001") : tolerance.abs());
-        List<Map<String, Object>> groups = new ArrayList<>();
-        long errors = 0;
+        List<Check> checks = new ArrayList<>();
         for (String name : pairs) {
             Pair pair = PAIRS.get(name);
             if (pair == null) {
                 throw new IllegalArgumentException("Cặp tồn kho chưa được hỗ trợ: " + name);
             }
-            errors += collect(groups, "migrate_" + pair.master(), "MASTER_BALANCE",
-                    invalidRows(pair, false, params));
-            errors += collect(groups, "migrate_" + pair.history(), "HISTORY_BALANCE",
-                    invalidRows(pair, true, params));
-            errors += collect(groups, "migrate_" + pair.history(), "HISTORY_PARENT",
-                    historyParents(pair, params));
-            errors += collect(groups, "migrate_" + pair.history(), "HISTORY_SEQUENCE",
-                    historySequence(pair, params));
-            errors += collect(groups, "migrate_" + pair.master(), "MASTER_LAST_HISTORY",
-                    latestHistory(pair, params));
+            checks.add(new Check("migrate_" + pair.master(), "MASTER_BALANCE", invalidRows(pair, false)));
+            checks.add(new Check("migrate_" + pair.history(), "HISTORY_BALANCE", invalidRows(pair, true)));
+            checks.add(new Check("migrate_" + pair.history(), "HISTORY_PARENT", historyParents(pair)));
+            checks.add(new Check("migrate_" + pair.history(), "HISTORY_SEQUENCE", historySequence(pair)));
+            checks.add(new Check("migrate_" + pair.master(), "MASTER_LAST_HISTORY", latestHistory(pair)));
         }
         if (pairs.contains(InventoryV2RebuildService.ITEM_WAREHOUSE)
                 && pairs.contains(InventoryV2RebuildService.LOT)) {
-            errors += collect(groups, "migrate_item_warehouse", "WAREHOUSE_LOT_BALANCE", warehouseLots(params));
+            checks.add(new Check("migrate_item_warehouse", "WAREHOUSE_LOT_BALANCE", warehouseLots()));
         }
         if (pairs.contains(InventoryV2RebuildService.ITEM_SITE)
                 && pairs.contains(InventoryV2RebuildService.ITEM_WAREHOUSE)) {
-            errors += collect(groups, "migrate_item_site", "SITE_WAREHOUSE_BALANCE", siteWarehouses(params));
+            checks.add(new Check("migrate_item_site", "SITE_WAREHOUSE_BALANCE", siteWarehouses()));
+        }
+        List<Map<String, Object>> groups = new ArrayList<>();
+        long errors = 0;
+        if (!checks.isEmpty()) {
+            StringBuilder statement = new StringBuilder("/* inventory_workspace_checks */ ");
+            for (int index = 0; index < checks.size(); index++) {
+                if (index > 0) {
+                    statement.append(" UNION ALL ");
+                }
+                statement.append("SELECT ").append(index).append(" check_index,to_jsonb(detail)::text detail FROM (")
+                        .append(checks.get(index).statement()).append(") detail");
+            }
+            Map<Integer, List<Map<String, Object>>> details = new LinkedHashMap<>();
+            // Một statement kiểm đủ rule trên cùng snapshot; LIMIT và COUNT riêng của từng rule vẫn giữ nguyên.
+            for (Map<String, Object> row : jdbc.queryForList(statement.toString(), params)) {
+                int index = ((Number) row.get("check_index")).intValue();
+                try {
+                    details.computeIfAbsent(index, ignored -> new ArrayList<>())
+                            .add(JSON.readValue(row.get("detail").toString(), DETAIL_TYPE));
+                } catch (JsonProcessingException failure) {
+                    throw new IllegalStateException("Không đọc được chi tiết kiểm tra workspace.", failure);
+                }
+            }
+            for (int index = 0; index < checks.size(); index++) {
+                Check check = checks.get(index);
+                errors += collect(groups, check.table(), check.rule(), details.getOrDefault(index, List.of()));
+            }
         }
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("companyId", companyId);
@@ -84,7 +113,7 @@ public final class InventoryWorkspaceValidator {
         return total;
     }
 
-    private List<Map<String, Object>> invalidRows(Pair pair, boolean history, Map<String, Object> params) {
+    private String invalidRows(Pair pair, boolean history) {
         boolean warehouse = pair.warehouse();
         String table = "migrate_" + (history ? pair.history() : pair.master());
         String condition = "COALESCE(r.available,0)<0";
@@ -113,7 +142,7 @@ public final class InventoryWorkspaceValidator {
         String transaction = pair.site() || !history && warehouse ? "NULL::bigint" : "r.inv_transaction_id";
         String locations = pair.site() ? "NULL::bigint warehouse_id,NULL::bigint location_id"
                 : "r.warehouse_id,r.location_id";
-        return jdbc.queryForList("""
+        return """
                 /* inventory_workspace_invalid_rows */
                 SELECT COUNT(*) OVER() total_count,r.id row_id,r.item_id,i.code item_code,r.site_id,
                        %s,%s inv_header_id,ih.code header_code,%s inv_transaction_id,%s
@@ -122,17 +151,17 @@ public final class InventoryWorkspaceValidator {
                 LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=r.company_id AND ih.id=%s
                 WHERE r.company_id=:companyId AND (%s)
                 ORDER BY r.id LIMIT :detailLimit
-                """.formatted(locations, header, transaction, measured, table, header, condition), params);
+                """.formatted(locations, header, transaction, measured, table, header, condition);
     }
 
-    private List<Map<String, Object>> historyParents(Pair pair, Map<String, Object> params) {
+    private String historyParents(Pair pair) {
         String dimensions = "h.item_id IS DISTINCT FROM m.item_id OR h.site_id IS DISTINCT FROM m.site_id"
                 + " OR LOWER(COALESCE(h.unit,''))<>LOWER(COALESCE(m.unit,''))";
         if (!pair.site()) {
             dimensions += " OR h.warehouse_id IS DISTINCT FROM m.warehouse_id"
                     + " OR h.location_id IS DISTINCT FROM m.location_id";
         }
-        return jdbc.queryForList("""
+        return """
                 /* inventory_workspace_history_parent */
                 SELECT COUNT(*) OVER() total_count,h.id history_id,h.%s parent_id,h.item_id,i.code item_code,
                        h.site_id,h.inv_header_id,ih.code header_code,h.unit history_unit,m.unit master_unit
@@ -142,12 +171,12 @@ public final class InventoryWorkspaceValidator {
                 LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                 WHERE h.company_id=:companyId AND (m.id IS NULL OR %s)
                 ORDER BY h.id LIMIT :detailLimit
-                """.formatted(pair.parent(), pair.history(), pair.master(), pair.parent(), dimensions), params);
+                """.formatted(pair.parent(), pair.history(), pair.master(), pair.parent(), dimensions);
     }
 
-    private List<Map<String, Object>> historySequence(Pair pair, Map<String, Object> params) {
+    private String historySequence(Pair pair) {
         String balance = pair.warehouse() ? "h.on_hand" : "h.available";
-        return jdbc.queryForList("""
+        return """
                 /* inventory_workspace_history_sequence */
                 WITH sequence AS (
                   SELECT h.id,h.%s parent_id,h.item_id,h.site_id,h.inv_header_id,ih.code header_code,
@@ -166,12 +195,12 @@ public final class InventoryWorkspaceValidator {
                 WHERE (balance_before IS NOT NULL AND ABS(balance_after-balance_before-movement)>:tolerance)
                    OR (balance_before IS NULL AND balance_after-movement<0)
                 ORDER BY s.parent_id,s.id LIMIT :detailLimit
-                """.formatted(pair.parent(), balance, balance, pair.parent(), timeline(pair), pair.history()), params);
+                """.formatted(pair.parent(), balance, balance, pair.parent(), timeline(pair), pair.history());
     }
 
-    private List<Map<String, Object>> latestHistory(Pair pair, Map<String, Object> params) {
+    private String latestHistory(Pair pair) {
         String balance = pair.warehouse() ? "on_hand" : "available";
-        return jdbc.queryForList("""
+        return """
                 /* inventory_workspace_master_latest */
                 WITH latest AS (
                   SELECT DISTINCT ON (h.%s) h.%s parent_id,h.id history_id,h.%s history_balance,
@@ -191,11 +220,11 @@ public final class InventoryWorkspaceValidator {
                 WHERE m.company_id=:companyId AND ABS(COALESCE(m.%s,0)-COALESCE(l.history_balance,0))>:tolerance
                 ORDER BY m.id LIMIT :detailLimit
                 """.formatted(pair.parent(), pair.parent(), balance, pair.history(), pair.parent(), timeline(pair),
-                balance, pair.master(), balance), params);
+                balance, pair.master(), balance);
     }
 
-    private List<Map<String, Object>> warehouseLots(Map<String, Object> params) {
-        return jdbc.queryForList("""
+    private String warehouseLots() {
+        return """
                 /* inventory_workspace_warehouse_lots */
                 WITH warehouses AS (
                   SELECT * FROM scm_inv_service.migrate_item_warehouse WHERE company_id=:companyId
@@ -214,23 +243,20 @@ public final class InventoryWorkspaceValidator {
                 LEFT JOIN scm_inv_service.item i ON i.company_id=:companyId AND i.id=COALESCE(w.item_id,l.item_id)
                 WHERE ABS(COALESCE(w.on_hand,0)-COALESCE(l.on_hand,0))>:tolerance
                 ORDER BY w.id LIMIT :detailLimit
-                """, params);
+                """;
     }
 
-    private List<Map<String, Object>> siteWarehouses(Map<String, Object> params) {
-        Boolean companyPricing = jdbc.queryForObject("""
-                SELECT COALESCE((SELECT UPPER(COALESCE(config::jsonb->>'type','COMPANY'))='COMPANY'
-                  FROM scm_inv_service.config WHERE company_id=:companyId AND type='item_site' AND status=1
-                  ORDER BY create_date DESC,id DESC LIMIT 1),TRUE)
-                """, params, Boolean.class);
-        Map<String, Object> scoped = new LinkedHashMap<>(params);
-        scoped.put("companyPricing", !Boolean.FALSE.equals(companyPricing));
-        return jdbc.queryForList("""
+    private String siteWarehouses() {
+        return """
                 /* inventory_workspace_site_warehouses */
-                WITH sites AS (
+                WITH pricing AS MATERIALIZED (
+                  SELECT COALESCE((SELECT UPPER(COALESCE(config::jsonb->>'type','COMPANY'))='COMPANY'
+                    FROM scm_inv_service.config WHERE company_id=:companyId AND type='item_site' AND status=1
+                    ORDER BY create_date DESC,id DESC LIMIT 1),TRUE) company_pricing
+                ), sites AS (
                   SELECT * FROM scm_inv_service.migrate_item_site WHERE company_id=:companyId
                 ), warehouses AS (
-                  SELECT item_id,CASE WHEN :companyPricing THEN 0 ELSE site_id END site_id,
+                  SELECT item_id,CASE WHEN (SELECT company_pricing FROM pricing) THEN 0 ELSE site_id END site_id,
                          LOWER(unit) unit,SUM(COALESCE(on_hand,0)) on_hand
                   FROM scm_inv_service.migrate_item_warehouse WHERE company_id=:companyId
                   GROUP BY 1,2,3)
@@ -242,13 +268,15 @@ public final class InventoryWorkspaceValidator {
                 LEFT JOIN scm_inv_service.item i ON i.company_id=:companyId AND i.id=COALESCE(s.item_id,w.item_id)
                 WHERE ABS(COALESCE(s.available,0)-COALESCE(w.on_hand,0))>:tolerance
                 ORDER BY COALESCE(s.item_id,w.item_id),COALESCE(s.site_id,w.site_id) LIMIT :detailLimit
-                """, scoped);
+                """;
     }
 
     private String timeline(Pair pair) {
         return pair.site() ? "CAST(COALESCE(ih.trans_date,h.create_date) AS date)"
                 : "CAST(COALESCE(ih.trans_date,h.trans_date,h.create_date) AS date)";
     }
+
+    private record Check(String table, String rule, String statement) { }
 
     private record Pair(String master, String history, String parent) {
         private boolean warehouse() {
