@@ -1,5 +1,7 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
+import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
@@ -127,6 +129,57 @@ public class ItemWarehouseController {
 
     @Schema(name = "ItemWarehouseAvailabilityEnvelope", description = "Envelope chuẩn; data chứa trang tồn/giữ")
     public static class AvailabilityEnvelope extends BaseResponse<ItemWarehouseAvailabilityResponse> {
+    }
+
+    @PostMapping("/availability/psp")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Tra cứu tồn theo nhà máy/hàng hóa cho PSP điều động sản xuất",
+            description = """
+                    Trả đầy đủ content theo nhà máy/hàng hóa/đơn vị và totalsBySite theo nhà máy/đơn vị,
+                    không phân trang. Có ID/mã/tên nhà máy và hàng hóa. Tổng chỉ gồm các hàng hóa được truyền.
+                    Phải có cả siteCodes và itemCodes; thiếu/null/rỗng một danh sách thì trả rỗng, không đọc tồn.
+                    Mỗi danh sách tối đa 500 mã không rỗng; các mã kết hợp AND trong đúng company.
+
+                    Không truyền ngày: tồn hiện tại. Có fromDate/toDate: tồn lũy kế trước toDate,
+                    gồm số dư trước fromDate và biến động [fromDate,toDate). Chỉ fromDate: cuối là thời điểm request;
+                    chỉ toDate: tính từ đầu lịch sử. fromDate phải nhỏ hơn toDate; ngày là Instant ISO-8601.
+                    Giữ luôn là HIỆN TẠI. available = onHand - allocated, không ép âm về 0.
+                    Cộng các bucket tồn chính thức, không cộng item_location vật lý WMS.
+                    Dùng headers cid/uid/key và policy VIEW hiện hữu.
+                    """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "BaseResponse code=0; "
+                    + "code=1701 khi bộ lọc/ngày không hợp lệ.",
+                    content = @Content(schema = @Schema(implementation = PspAvailabilityEnvelope.class))),
+            @ApiResponse(responseCode = "400", description = "JSON/Instant không hợp lệ hoặc thiếu cid")
+    })
+    ResponseEntity<?> pspAvailability(
+            @Parameter(description = "Company/tenant theo cơ chế xác thực hiện hữu", required = true)
+            @RequestHeader(name = "cid") Long cid,
+            @Parameter(description = "Người gọi")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(schema = @Schema(implementation = ItemWarehousePspAvailabilityRequest.class),
+                            examples = @ExampleObject(name = "PSP theo ngày", value = """
+                                    {
+                                      "siteCodes": ["NM01", "NM02"],
+                                      "itemCodes": ["VT001", "VT002"],
+                                      "fromDate": "2026-10-01T00:00:00+07:00",
+                                      "toDate": "2026-11-01T00:00:00+07:00"
+                                    }
+                                    """)))
+            @RequestBody ItemWarehousePspAvailabilityRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(availabilityService.searchPsp(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @Schema(name = "ItemWarehousePspAvailabilityEnvelope",
+            description = "Envelope chuẩn; data là tồn PSP và tổng nhà máy")
+    public static class PspAvailabilityEnvelope extends BaseResponse<ItemWarehousePspAvailabilityResponse> {
     }
 
     @PostMapping("/search")
