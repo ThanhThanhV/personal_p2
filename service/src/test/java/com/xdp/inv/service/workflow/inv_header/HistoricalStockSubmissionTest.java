@@ -8,6 +8,7 @@ import com.xdp.inv.service.ReceiptExpiryService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -28,6 +29,30 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class HistoricalStockSubmissionTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GR", "GI", "ADJ-IN", "ADJ-OUT", "TRANSFER"})
+    void itemSiteOrDuplicateFailureStopsBeforeSerialClaimsAndWorkflow(String transaction) {
+        RequestContext context = RequestContext.of(137L, "test");
+        InvHeader header = InvHeader.builder().id(100L).companyId(137L).code("TEST-100")
+                .transaction(transaction).transType(transaction).status(5).build();
+        InvHeaderDocumentReader documents = mock(InvHeaderDocumentReader.class);
+        when(documents.findById(context, 100L)).thenReturn(header);
+        SerialFacade serials = mock(SerialFacade.class);
+        WorkflowService workflow = mock(WorkflowService.class);
+        InvHeaderWriter writer = mock(InvHeaderWriter.class);
+        HistoricalStockValidator historical = mock(HistoricalStockValidator.class);
+        InventoryDocumentValidator inventory = mock(InventoryDocumentValidator.class);
+        BusinessException failure = new BusinessException(ValidationCode.inv_header_duplicate_item_storage);
+        doThrow(failure).when(inventory).validate(eq(context), any(InventoryDocumentValidator.Document.class));
+        InvHeaderSubmissionService service = new InvHeaderSubmissionService(documents,
+                mock(InvHeaderSubmissionValidator.class), mock(InvHeaderWorkflowSnapshotService.class),
+                mock(InvHeaderWorkflowResources.class), writer, mock(InvTransactionRepo.class), null,
+                mock(SupportService.class), serials, null, mock(GrPoRefService.class),
+                mock(ReceiptExpiryService.class), workflow, null, null, null, null, null, historical, inventory);
+        assertThatThrownBy(() -> service.submit(context, 100L)).isSameAs(failure);
+        verifyNoInteractions(serials, workflow, writer, historical);
+    }
     @ParameterizedTest
     @ValueSource(strings = {"GI", "ADJ-OUT", "TRANSFER"})
     void historicalFailureStopsSubmissionBeforeSerialClaimsAndExternalWorkflow(String transaction) {
@@ -50,7 +75,7 @@ class HistoricalStockSubmissionTest {
         InvHeaderSubmissionService service = new InvHeaderSubmissionService(documents, validator,
                 mock(InvHeaderWorkflowSnapshotService.class), resources, writer, rows, null,
                 mock(SupportService.class), serials, null, grPo, mock(ReceiptExpiryService.class), workflow,
-                null, null, null, null, null, historical);
+                null, null, null, null, null, historical, mock(InventoryDocumentValidator.class));
         assertThatThrownBy(() -> service.submit(context, 100L)).isSameAs(failure);
         verify(validator).validateTransaction(context, header);
         verify(rows).flush();

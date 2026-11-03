@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // isSourceOther = true, la luong day tu cac he thong khac ve tu dong tao cac du lieu tinh toan luon
 // isSourceOther = false, la cac giao dich nhap tay tren he thong, nhung chua phe duyet, phe duyet thi se lay du lieu de tinh toan
@@ -305,9 +306,13 @@ public abstract class AbstractCalculationHandler {
 
     protected List<InvTransactionDTO> loadPostingTransactions(RequestContext context, InvHeaderDTO header) {
         if (!header.isNew()) {
-            return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true).toList();
+            try (Stream<InvTransactionDTO> rows = invTransactionRepo.getInvTransactionDTOsBy(
+                    context.getCompanyId(), header.getId(), true)) {
+                return rows.toList();
+            }
         }
-        try (var rows = invTransactionRepo.findWithUnwrittenHeaders(context.getCompanyId(), Set.of(header.getId()), true)) {
+        try (Stream<InvTransactionDTO> rows = invTransactionRepo.findWithUnwrittenHeaders(
+                context.getCompanyId(), Set.of(header.getId()), true)) {
             return rows.peek(row -> InvTransactionService.applyHeaderSnapshot(row, header)).toList();
         }
     }

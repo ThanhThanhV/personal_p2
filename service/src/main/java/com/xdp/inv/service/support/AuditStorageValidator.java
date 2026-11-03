@@ -4,6 +4,7 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.service.SiteService;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
@@ -21,9 +22,16 @@ public class AuditStorageValidator {
     private final SiteService sites;
     private final WarehouseRepo warehouses;
     private final WarehouseLocationRepo locations;
+    private final ConfigService configService;
+
+    public void validatePricingScope(RequestContext context) {
+        configService.isCompany(context);
+    }
 
     public Storage resolve(RequestContext context, String siteCode, Long siteId,
                            String warehouseCode, Long warehouseId, String locationCode, Long locationId) {
+        // Kiểm kê Web/Mobile dùng chung guard cấu hình trước khi tạo/cập nhật phạm vi dữ liệu.
+        validatePricingScope(context);
         if ((!present(siteCode) && siteId == null)
                 || (!present(warehouseCode) && warehouseId == null)
                 || (siteId != null && siteId <= 0)

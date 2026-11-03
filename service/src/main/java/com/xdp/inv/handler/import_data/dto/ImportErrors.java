@@ -23,11 +23,15 @@ import java.util.Map;
 @Schema(name = "ImportErrors", description = "Danh sách lỗi import được nhóm theo đối tượng nguồn")
 public class ImportErrors {
 
-    @Schema(description = "Lỗi theo ID đầu phiếu")
+    @Schema(description = "Map khóa ID/checkId đầu phiếu nguồn -> danh sách lỗi đầu phiếu; không dùng ID DB mới sinh.")
     Map<Long, List<InfoMessageDTO>> headers = new LinkedHashMap<>();
-    @Schema(description = "Lỗi theo ID dòng giao dịch")
+
+    @Schema(description = "Map checkId dòng nguồn -> danh sách lỗi. Trùng hàng/site/kho/vị trí có field=item; "
+            + "dòng đầu đã chiếm khóa, dòng lặp sau nhận thông báo để sửa.",
+            example = "{\"11\":[{\"field\":\"item\",\"message\":\"Hàng hóa bị trùng tại kho/vị trí đã chọn\"}]}")
     Map<Long, List<InfoMessageDTO>> transactions = new LinkedHashMap<>();
-    @Schema(description = "Lỗi theo số thứ tự hoặc ID dòng dữ liệu import")
+
+    @Schema(description = "Map số thứ tự/checkId dòng dữ liệu hoặc serial nguồn -> danh sách lỗi theo API import.")
     Map<Long, List<InfoMessageDTO>> rows = new LinkedHashMap<>();
 
     public boolean hasError() {

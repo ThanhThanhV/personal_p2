@@ -11,6 +11,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
@@ -33,6 +34,7 @@ import java.util.stream.Collectors;
 
 /** Kiểm lượng vật lý theo Instant transDate và mọi mốc phía sau; một SELECT cho toàn phiếu/batch, không ghi dữ liệu. */
 @Service
+@Slf4j
 @RequiredArgsConstructor
 @RegisterReflectionForBinding(HistoricalStockValidator.Document.class)
 public class HistoricalStockValidator {
@@ -138,6 +140,26 @@ public class HistoricalStockValidator {
             case "SOURCE" -> ValidationCode.inv_header_historical_stock_source_invalid;
             default -> ValidationCode.inv_header_historical_stock_insufficient;
         };
+        String detail = switch (code) {
+            case inv_header_historical_stock_lot_required ->
+                    "Chưa có phân bổ lô hợp lệ cho giao dịch giảm tồn. "
+                            + "Vui lòng chọn đúng lô đã nhập trước khi tiếp tục.";
+            case inv_header_historical_stock_source_invalid ->
+                    "Chứng từ nguồn thiếu ngày giao dịch hoặc sai số lượng/quy đổi đơn vị. "
+                            + "Vui lòng đối soát chứng từ nguồn trước.";
+            default -> "Không đủ tồn tại thời điểm giao dịch. "
+                    + "Vui lòng đối soát ngày nhập/xuất, số lượng và phân bổ lô, bao gồm các phiếu phía sau.";
+        };
+        // Giữ chẩn đoán đầy đủ trong log; thông báo i18n chỉ hiển thị phiếu, mã hàng và thời điểm lỗi.
+        log.warn("Kiểm tra tồn lịch sử thất bại: key={}, mã lỗi={}, công ty={}, lỗi={}, nguyên nhân={}, loại tồn={}, "
+                        + "nguồn={}, phiếu đang xử lý={}, phiếu phát sinh lỗi={}, mã hàng={}, tên hàng={}, nhà máy={}, "
+                        + "kho={}, vị trí={}, lô={}, thời điểm={}, biến động={}, tồn trước={}, tồn sau={}, đơn vị={}",
+                code.getMsg(), code.getCode(), context.getCompanyId(), detail, error.get("reason"), error.get("kind"),
+                source, text(error.get("requested_codes")), text(error.get("code")), text(error.get("item_code")),
+                text(error.get("item_name")), text(error.get("site_code")), text(error.get("warehouse_code")),
+                text(error.get("location_code")), text(error.get("lot_code")), text(error.get("trans_date")),
+                text(error.get("delta")), text(error.get("balance_before")), text(error.get("balance_after")),
+                text(error.get("stock_unit")));
         throw new BusinessException(code, source, text(error.get("requested_codes")),
                 text(error.get("item_code")), text(error.get("item_name")), text(error.get("site_code")),
                 text(error.get("warehouse_code")), text(error.get("location_code")), text(error.get("lot_code")),

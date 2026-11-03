@@ -1,6 +1,8 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.inv.service.ConfigService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DbSanitizer;
@@ -18,6 +20,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemSiteCustomRepo extends AbstractSqlProvider {
+
+    private final ConfigService configService;
 
     public String getName() {
         return ItemSiteCustomRepo.class.getSimpleName();
@@ -60,17 +64,49 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<ItemSiteDTO> records) {
-        XDPBaseBatchSaver.processSaveAll(
-                connection,
-                context,
-                records,
-                getName(),
-                this,
-                this::insertPrePared,
-                this::updatePrePared,
-                ItemSiteDTO::isNew, // Kiem tra dieu kien tao moi
-                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId())) // Bo sung them cua Insert neu chua co ID tu tao ID
-        );
+        // Chốt lại cấu hình ngay trước batch ghi kết quả mô phỏng/calculation. Trong các vòng bind
+        // có sẵn chỉ đối chiếu dữ liệu RAM; không query hoặc tự sửa siteId để che lỗi tính toán.
+        boolean company = configService.isCompany(context);
+        try {
+            XDPBaseBatchSaver.processSaveAll(
+                    connection,
+                    context,
+                    records,
+                    getName(),
+                    this,
+                    (statement, request, record) -> {
+                        validateCalculatedScope(company, record);
+                        insertPrePared(statement, request, record);
+                    },
+                    (statement, request, record) -> {
+                        validateCalculatedScope(company, record);
+                        updatePrePared(statement, request, record);
+                    },
+                    ItemSiteDTO::isNew,
+                    record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))
+            );
+        } catch (BusinessException failure) {
+            // EXCLUDE là hàng rào cuối khi hai transaction cùng tạo tồn ở hai cấp khác nhau.
+            // Giữ nguyên cause để điều tra, nhưng trả thông báo đổi cấu hình thay vì lỗi SQL kỹ thuật.
+            if (failure.getCause() instanceof SQLException cause && "23P01".equals(cause.getSQLState())) {
+                BusinessException conflict = new BusinessException(
+                        ApplicationConstants.ValidationCode.item_site_config_changed);
+                conflict.initCause(failure);
+                throw conflict;
+            }
+            throw failure;
+        }
+    }
+
+    static void validateCalculatedScope(boolean company, ItemSiteDTO record) {
+        if (record.getSiteId() == null || record.getSiteId() < 0 || company != (record.getSiteId() == 0)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_site_config_changed);
+        }
+        if (record.getAvailable() == null || record.getAvailable().signum() < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_site_stock_insufficient,
+                    "-", record.getItemCode(), record.getItemName(), record.getSiteCode(), "-",
+                    record.getAvailable(), record.getUnit());
+        }
     }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {

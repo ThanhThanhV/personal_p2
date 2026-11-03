@@ -14,6 +14,7 @@ import com.xdp.inv.service.ReceiptExpiryService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
@@ -79,6 +80,7 @@ public class InvHeaderSubmissionService {
     private final ObjectProvider<GRMaterialTransactionHandler> grMaterialTransactionHandlerProvider;
     private final ObjectProvider<GRProdTransactionHandler> grProdTransactionHandlerProvider;
     private final HistoricalStockValidator historicalStockValidator;
+    private final InventoryDocumentValidator inventoryDocumentValidator;
 
     /**
      * Chạy trong transaction đã có; mọi validation/claim/workflow phải xong trước writer.update ở cuối hàm.
@@ -119,10 +121,14 @@ public class InvHeaderSubmissionService {
         validator.validateTransaction(context, invHeader);
         validator.validateInboundRequestReference(context, invHeader);
 
+        // Đọc lại cấu hình và toàn bộ dòng đã lưu trước serial/claim/API workflow. Kiểm tồn
+        // item_site cộng dồn theo cấp giá, không dựa vào việc từng kho/lô riêng lẻ còn đủ.
+        invTransactionRepo.flush();
+        inventoryDocumentValidator.validate(context, InventoryDocumentValidator.Document.of(invHeader));
+
         // Kiểm ngày và toàn bộ phân bổ trước serial/claim/workflow. Dùng cùng guard với lưu/import/phê duyệt.
         HistoricalStockValidator.Document stockDocument = HistoricalStockValidator.Document.of(invHeader);
         if (stockDocument.consumesStock()) {
-            invTransactionRepo.flush();
             historicalStockValidator.validate(context, stockDocument);
         }
 

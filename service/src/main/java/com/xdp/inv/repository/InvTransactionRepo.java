@@ -2,6 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.PeriodicCostTransaction;
 import com.xdp.inv.dto.projection.ActualReceiptQtyProjection;
+import com.xdp.inv.dto.projection.InventoryDocumentViolation;
 import com.xdp.inv.dto.projection.GiDoIssueLine;
 import com.xdp.inv.dto.projection.GiDoDraftReference;
 import com.xdp.inv.dto.projection.GiDoUsageSummary;
@@ -31,6 +32,96 @@ import java.util.stream.Stream;
 
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
+
+    /**
+     * Đối soát ảnh cuối của cả batch chứng từ sau flush: trùng hàng/kho/vị trí và thiếu tồn cấp giá.
+     * SELECT chỉ đọc, dùng transaction caller, không tính lại giá hoặc ghi tồn; giới hạn theo header đầu vào.
+     */
+    @Query(value = """
+            WITH requested AS (
+              -- Metadata chỉ chứa các phiếu đang lưu/import/gửi duyệt; check_stock do trạng thái/loại phiếu quyết định.
+              SELECT * FROM jsonb_to_recordset(CAST(:documents AS jsonb)) AS r(
+                id bigint,code text,transaction text,check_stock boolean)
+            ), lines AS (
+              -- Dùng dòng hàng chính, không đếm các lô phân bổ của cùng một dòng thành hàng trùng.
+              -- Legacy chỉ có lot_transaction mới dùng nhánh sau; điều chuyển chỉ lấy chiều SOURCE.
+              SELECT r.*,t.item_id,t.site_id,t.warehouse_id,NULLIF(t.location_id,0) location_id,
+                     t.quantity,t.unit,t.base_quantity,t.base_unit
+              FROM requested r JOIN {h-schema}inv_transaction t
+                ON t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0
+              UNION ALL
+              SELECT r.*,l.item_id,l.site_id,l.warehouse_id,NULLIF(l.location_id,0),l.quantity,l.unit,
+                     NULL::numeric,NULL::text
+              FROM requested r JOIN {h-schema}lot_transaction l
+                ON l.company_id=:companyId AND l.inv_header_id=r.id AND l.status<>0
+              WHERE NOT EXISTS (SELECT 1 FROM {h-schema}inv_transaction t
+                WHERE t.company_id=:companyId AND t.inv_header_id=r.id AND t.status<>0)
+                AND (r.transaction NOT IN ('TRANSFER','INV-TRN','TRN') OR UPPER(l.ref_type)='SOURCE')
+            ), duplicates AS (
+              -- Cấp kho (location NULL/0) là một nhóm riêng, khác các dòng có vị trí cụ thể.
+              SELECT id,MIN(code) code,item_id,site_id,warehouse_id,location_id
+              FROM lines GROUP BY id,item_id,site_id,warehouse_id,location_id HAVING COUNT(*)>1
+            ), exchanges AS (
+              -- Đọc quy đổi một lần cho toàn batch; chỉ cần cho các dòng thực sự phải kiểm tồn hiện tại.
+              SELECT DISTINCT ON (e.item_id,LOWER(e.from_unit),LOWER(e.to_unit))
+                     e.item_id,LOWER(e.from_unit) from_unit,LOWER(e.to_unit) to_unit,e.rate
+              FROM {h-schema}item_exchange e
+              WHERE e.company_id=:companyId AND e.status=1 AND e.rate>0
+                AND e.item_id IN (SELECT item_id FROM lines WHERE check_stock)
+              ORDER BY e.item_id,LOWER(e.from_unit),LOWER(e.to_unit),e.modified_date DESC NULLS LAST,e.id DESC
+            ), demand AS (
+              -- Quy nhu cầu về đơn vị gốc: COMPANY cộng ở site=0, SITE giữ đúng nhà máy của dòng.
+              SELECT l.code,l.item_id,CASE WHEN :company THEN 0 ELSE l.site_id END site_id,
+                     i.unit,i.code item_code,i.name item_name,
+                     -- Snapshot đầy đủ nhưng sai lượng phải chặn, không tính nhu cầu thành 0
+                     -- hoặc fallback sang lượng khác để hợp thức hóa phiếu. ADJ chỉ sửa giá vẫn cho 0/0.
+                     CASE WHEN l.quantity IS NULL OR l.quantity<0 THEN NULL
+                          WHEN LOWER(l.base_unit)=LOWER(i.unit) AND l.base_quantity IS NOT NULL THEN
+                            CASE WHEN (l.quantity>0 AND l.base_quantity>0)
+                                      OR (l.quantity=0 AND l.base_quantity=0) THEN l.base_quantity END
+                          WHEN LOWER(l.unit)=LOWER(i.unit) THEN l.quantity
+                          WHEN direct.rate>0 THEN l.quantity*direct.rate
+                          WHEN reverse.rate>0 THEN l.quantity/reverse.rate END quantity
+              -- LEFT JOIN để không làm mất nhu cầu khi master hàng thiếu hoặc nằm ở công ty khác.
+              -- Khi đó quantity không quy đổi được, được gom thành lỗi nguồn thay vì âm thầm bỏ qua dòng.
+              FROM lines l LEFT JOIN {h-schema}item i ON i.company_id=:companyId AND i.id=l.item_id
+              LEFT JOIN exchanges direct ON direct.item_id=l.item_id
+                AND direct.from_unit=LOWER(l.unit) AND direct.to_unit=LOWER(i.unit)
+              LEFT JOIN exchanges reverse ON reverse.item_id=l.item_id
+                AND reverse.from_unit=LOWER(i.unit) AND reverse.to_unit=LOWER(l.unit)
+              WHERE l.check_stock AND COALESCE(i.stock,true)
+            ), totals AS (
+              -- Cộng cả những dòng khác kho/vị trí và khác phiếu trong batch nhưng cùng tồn cấp giá.
+              SELECT item_id,site_id,MIN(unit) unit,MIN(item_code) item_code,MIN(item_name) item_name,
+                     STRING_AGG(DISTINCT code,', ' ORDER BY code) code,SUM(quantity) required,
+                     BOOL_OR(quantity IS NULL OR quantity<0) invalid
+              FROM demand GROUP BY item_id,site_id
+            ), failures AS (
+              -- Trả nguyên nhân để validator đổi sang thông báo i18n; chỉ đọc available, không trừ tồn tại đây.
+              SELECT 'DUPLICATE' reason,d.code,d.item_id,d.site_id,d.warehouse_id,d.location_id,
+                     i.code item_code,i.name item_name,i.unit,NULL::numeric required,NULL::numeric available
+              FROM duplicates d LEFT JOIN {h-schema}item i ON i.company_id=:companyId AND i.id=d.item_id
+              UNION ALL
+              SELECT CASE WHEN t.invalid OR (s.id IS NOT NULL AND (s.available IS NULL
+                              OR LOWER(s.unit) IS DISTINCT FROM LOWER(t.unit))) THEN 'SOURCE' ELSE 'STOCK' END,
+                     t.code,t.item_id,t.site_id,NULL::bigint,NULL::bigint,t.item_code,t.item_name,t.unit,
+                     t.required,COALESCE(s.available,0)
+              FROM totals t LEFT JOIN {h-schema}item_site s
+                ON s.company_id=:companyId AND s.item_id=t.item_id AND s.site_id=t.site_id
+              WHERE t.invalid OR s.available IS NULL OR LOWER(s.unit) IS DISTINCT FROM LOWER(t.unit)
+                OR t.required>s.available
+            )
+            SELECT f.reason,f.code,f.item_code AS "itemCode",f.item_name AS "itemName",f.unit,f.required,f.available,
+                   s.code AS "siteCode",w.code AS "warehouseCode",p.code AS "locationCode"
+            FROM failures f LEFT JOIN {h-schema}site s ON s.company_id=:companyId AND s.id=f.site_id
+            LEFT JOIN {h-schema}warehouse w ON w.company_id=:companyId AND w.id=f.warehouse_id
+            LEFT JOIN {h-schema}warehouse_location p ON p.company_id=:companyId AND p.id=f.location_id
+            ORDER BY CASE f.reason WHEN 'DUPLICATE' THEN 0 WHEN 'SOURCE' THEN 1 ELSE 2 END,
+                     f.code,f.item_code,f.site_id,f.warehouse_id,f.location_id LIMIT 1
+            """, nativeQuery = true)
+    Optional<InventoryDocumentViolation> findInventoryDocumentViolation(
+            @Param("companyId") Long companyId, @Param("company") boolean company,
+            @Param("documents") String documents);
 
     /** Chỉ đọc chi tiết, không JOIN header: lưu phiếu mới có thể chưa INSERT header trong cùng transaction. */
     @Query("""

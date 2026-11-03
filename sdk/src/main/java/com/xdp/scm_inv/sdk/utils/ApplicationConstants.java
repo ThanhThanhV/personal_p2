@@ -1512,6 +1512,10 @@ public class ApplicationConstants extends Constants {
         item_site_validate_not_found("5001", "item_site.validate.not_found", "item_site.validate.not_found"),
         item_site_validate_not_enough_quantity("5002", "item_site.validate.not_enough.quantity", "item_site.validate.not_enough.quantity"),
         item_site_validate_not_enough_cost("5003", "item_site.validate.not_enough.cost", "item_site.validate.not_enough.cost"),
+        item_site_config_required("5004", "item_site.config.required", "item_site.config.required"),
+        item_site_config_changed("5005", "item_site.config.changed", "item_site.config.changed"),
+        item_site_stock_insufficient("5006", "item_site.stock.insufficient", "item_site.stock.insufficient"),
+        item_site_stock_source_invalid("5007", "item_site.stock.source_invalid", "item_site.stock.source_invalid"),
 
         // Item
         // Item - Ma loi cu
@@ -1749,6 +1753,8 @@ public class ApplicationConstants extends Constants {
                 "inv_header.stock_history.lot_required"),
         inv_header_historical_stock_source_invalid("8422", "inv_header.stock_history.source_invalid",
                 "inv_header.stock_history.source_invalid"),
+        inv_header_duplicate_item_storage("8423", "inv_header.validate.duplicate_item_storage",
+                "inv_header.validate.duplicate_item_storage"),
         inv_header_cancel_negative_warehouse("8404", "inv_header.cancel.negative_warehouse",
                 "inv_header.cancel.negative_warehouse"),
         inv_header_cancel_reserved_warehouse("8405", "inv_header.cancel.reserved_warehouse",
@@ -1848,6 +1854,8 @@ public class ApplicationConstants extends Constants {
         inv_audit_validate_lot("10010", "inv_audit.validate.lot", "inv_audit.validate.lot"),
         inv_audit_validate_search("10012", "inv_audit.validate.search", "inv_audit.validate.search"),
         inv_audit_validate_count_quantity("10011", "inv_audit.validate.count_quantity", "inv_audit.validate.count_quantity"),
+        inv_audit_duplicate_item_storage("10014", "inv_audit.validate.duplicate_item_storage",
+                "inv_audit.validate.duplicate_item_storage"),
 
         // Site
         site_validate_exists_code("4010", "site_validate_exists_code", "site_validate_exists_code"),

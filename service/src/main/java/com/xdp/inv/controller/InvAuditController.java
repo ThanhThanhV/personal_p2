@@ -14,6 +14,10 @@ import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -55,20 +59,17 @@ public class InvAuditController {
      * Tạo mới InvStatistic
      */
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
-            required = true,
-            description = "Bộ lọc chi tiết kiểm kê; gửi {} để lấy mặc định. Ưu tiên ID trước mã ở từng cấp.",
-            content = @io.swagger.v3.oas.annotations.media.Content(
-                    schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = InvAuditDetailSearch.class),
-                    examples = {
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Mặc định", value = "{}"),
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Cấp kho",
-                                    value = "{\"storageScope\":\"WAREHOUSE\",\"warehouseCode\":\"NM0201NVLC\"}"),
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Cấp vị trí",
-                                    value = "{\"storageScope\":\"LOCATION\",\"warehouseCode\":\"NM0201NVLC\",\"locationCode\":\"LOC-01\"}")
-                    }))
+            required = true, description = "Phạm vi chọn lô của phiếu kiểm kê; không phải bộ lọc tìm kiếm",
+            content = @Content(schema = @Schema(implementation = AuditDetailRequest.class),
+                    examples = @ExampleObject(name = "Chọn lô đích danh",
+                            value = "{\"auditId\":12345,\"allWarehouse\":false,\"lots\":[\"LOT-001\"]}")))
     @PostMapping("/detail")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @io.swagger.v3.oas.annotations.Operation(summary = "Lấy lô vào phạm vi kiểm kê", description = "allWarehouse chỉ lấy lô trong phạm vi header, gồm location nếu có. Chọn lô đích danh phải thuộc đúng phạm vi. Lô đã có trong phiếu không được tạo trùng khi gọi lại.")
+    @Operation(summary = "Lấy lô vào phạm vi kiểm kê",
+            description = "allWarehouse chỉ lấy lô trong phạm vi header, gồm location nếu có. "
+                    + "Chọn lô đích danh phải thuộc đúng phạm vi. Lô đã có trong phiếu không tạo trùng khi gọi lại. "
+                    + "Khác lô nhưng cùng hàng/site/kho/vị trí vẫn bị chặn (10014); "
+                    + "kiểm cả lô chọn thêm và chi tiết DB đã lưu.")
     public ResponseEntity<?> createDetail(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -122,16 +123,10 @@ public class InvAuditController {
      */
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true,
-            description = "Bộ lọc chi tiết kiểm kê; gửi {} để lấy mặc định. Ưu tiên ID trước mã ở từng cấp.",
-            content = @io.swagger.v3.oas.annotations.media.Content(
-                    schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = InvAuditDetailSearch.class),
-                    examples = {
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Mặc định", value = "{}"),
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Cấp kho",
-                                    value = "{\"storageScope\":\"WAREHOUSE\",\"warehouseCode\":\"NM0201NVLC\"}"),
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Cấp vị trí",
-                                    value = "{\"storageScope\":\"LOCATION\",\"warehouseCode\":\"NM0201NVLC\",\"locationCode\":\"LOC-01\"}")
-                    }))
+            description = "Bộ lọc đầu phiếu kiểm kê; gửi {} để lấy mặc định.",
+            content = @Content(schema = @Schema(implementation = InvAuditSearch.class),
+                    examples = @ExampleObject(name = "Theo kho/vị trí",
+                            value = "{\"warehouseCode\":\"NM0201NVLC\",\"locationId\":12345}")))
     @PostMapping("/search")
     @ActionMapping(action = ApplicationPermission.VIEW)
     @io.swagger.v3.oas.annotations.Operation(summary = "Tìm phiếu kiểm kê có phân trang", description = "Hỗ trợ locationId: -1 hoặc bỏ trống để không lọc; ID dương để lọc vị trí chính xác. Trả locationId/locationCode.")
@@ -165,6 +160,9 @@ public class InvAuditController {
     /**
      * Cập nhật số lượng kiểm kê cho một InvAuditDetail
      */
+    @Operation(summary = "Cập nhật số lượng kiểm kê theo batch",
+            description = "Khóa các phiếu theo thứ tự thống nhất, đọc lại cấu hình và dữ liệu DB trước ghi. "
+                    + "Chặn chi tiết trùng hàng/site/kho/vị trí kể cả khác lô; một lỗi rollback cả batch.")
     @PutMapping("/detail/quantity")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> updateAuditQuantity(
@@ -183,17 +181,9 @@ public class InvAuditController {
      * Cập nhật số lượng kiểm kê cho một InvAuditDetail
      */
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
-            required = true,
-            description = "Bộ lọc chi tiết kiểm kê; gửi {} để lấy mặc định. Ưu tiên ID trước mã ở từng cấp.",
-            content = @io.swagger.v3.oas.annotations.media.Content(
-                    schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = InvAuditDetailSearch.class),
-                    examples = {
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Mặc định", value = "{}"),
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Cấp kho",
-                                    value = "{\"storageScope\":\"WAREHOUSE\",\"warehouseCode\":\"NM0201NVLC\"}"),
-                            @io.swagger.v3.oas.annotations.media.ExampleObject(name = "Cấp vị trí",
-                                    value = "{\"storageScope\":\"LOCATION\",\"warehouseCode\":\"NM0201NVLC\",\"locationCode\":\"LOC-01\"}")
-                    }))
+            required = true, description = "Danh sách ID chi tiết kiểm kê cần hủy",
+            content = @Content(schema = @Schema(type = "object"),
+                    examples = @ExampleObject(value = "{\"ids\":[12345,12346]}")))
     @PostMapping("/detail/cancel")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> cancelAuditItem(
@@ -324,6 +314,9 @@ public class InvAuditController {
     }
 
     @PutMapping("/start-request/{id}")
+    @Operation(summary = "Gửi duyệt phiếu kiểm kê",
+            description = "Đọc lại cấu hình giá, phạm vi và chi tiết đã lưu. Chặn trùng hàng/site/kho/vị trí "
+                    + "kể cả khác lô trước workflow; có lỗi rollback toàn thao tác.")
     @ActionMapping(action = {Permission.CREATE, Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -354,6 +347,9 @@ public class InvAuditController {
     }
 
     @PostMapping("/finish-request")
+    @Operation(summary = "Hoàn tất workflow kiểm kê",
+            description = "Phê duyệt đọc lại cấu hình và chi tiết DB, chặn trùng hàng/site/kho/vị trí kể cả khác lô. "
+                    + "Không nhận payload mới để bỏ qua các kiểm tra của phiếu đã lưu.")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> finishRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

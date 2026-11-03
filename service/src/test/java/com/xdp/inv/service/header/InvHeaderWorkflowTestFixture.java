@@ -1,6 +1,7 @@
 package com.xdp.inv.service.header;
 
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
@@ -110,7 +111,7 @@ public record InvHeaderWorkflowTestFixture(
                 productionHandler(owner, "giMaterialTransactionHandlerProvider", GIMaterialTransactionHandler.class),
                 productionHandler(owner, "grMaterialTransactionHandlerProvider", GRMaterialTransactionHandler.class),
                 productionHandler(owner, "grProdTransactionHandlerProvider", GRProdTransactionHandler.class),
-                mock(InvHeaderSubmissionValidator.class));
+                mock(InvHeaderSubmissionValidator.class), mock(InventoryDocumentValidator.class));
         InvHeaderApprovalService approval = new InvHeaderApprovalService(documents, execution, posting,
                 resources, dependency(owner, "grPoRefs", GrPoRefService.class), writer,
                 beans(WmsGiExecutionPolicyService.class), mock(HistoricalStockValidator.class));
@@ -142,7 +143,7 @@ public record InvHeaderWorkflowTestFixture(
                         productionHandler(owner, "grMaterialTransactionHandlerProvider",
                                 GRMaterialTransactionHandler.class),
                         productionHandler(owner, "grProdTransactionHandlerProvider", GRProdTransactionHandler.class),
-                        mock(HistoricalStockValidator.class));
+                        mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
         InvHeaderCancellationService cancellation = new InvHeaderCancellationService(documents, writer, audit,
                 dependency(owner, "grPoRefs", GrPoRefService.class),
                 dependency(owner, "transferRequestExecutionService",

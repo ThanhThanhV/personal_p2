@@ -33,7 +33,8 @@ import java.util.*;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
-@Schema(description = "Dòng giao dịch kho, gồm ngày thực tế và snapshot HSD trong data.expiryPolicy")
+@Schema(description = "Dòng giao dịch kho, gồm ngày thực tế và snapshot HSD trong data.expiryPolicy. "
+        + "Trong một phiếu chỉ một dòng cho cùng hàng/nhà máy/kho/vị trí; nhiều phân bổ lô của một dòng vẫn hợp lệ.")
 public class InvTransactionDTO extends BaseTransactionDTO {
 
     @Schema(description = "Ngày sản xuất thực tế của dòng nhập; bắt buộc với MANUFACTURE_DATE khi lưu/gửi duyệt "
@@ -57,7 +58,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Mã định danh (ID)")
     Long id;
 
-    @Schema(description = "ID kiểm tra")
+    @Schema(description = "Khóa tương quan của dòng payload/import để nhận lỗi trong infoMessages; "
+            + "giữ ổn định cả khi ID DB được sinh lại.", example = "-1")
     Long checkId;
 
     @Schema(description = "Mã đối tượng / Mã giao dịch")

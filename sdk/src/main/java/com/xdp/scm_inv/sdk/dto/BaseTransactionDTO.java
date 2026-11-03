@@ -17,19 +17,22 @@ import java.util.Map;
 @AllArgsConstructor
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PROTECTED)
+@Schema(description = "Thông tin chung của dòng hàng kho. Trong cùng phiếu, hàng/nhà máy/kho/vị trí phải duy nhất; "
+        + "đơn vị, số lượng, lô và tham chiếu không làm tách khóa trùng.")
 // Thong tin giao dich
 public class BaseTransactionDTO extends XDPBaseDTO {
 
     @Schema(description = "Mã định danh giao dịch")
     Long id;
 
-    @Schema(description = "ID kiểm tra")
+    @Schema(description = "Khóa tương quan của dòng đầu vào để nhận lỗi, kể cả dòng mới chưa có ID DB.", example = "-1")
     Long checkId;
 
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
-    @Schema(description = "Mã vật tư / hàng hóa")
+    @Schema(description = "Mã hàng hóa. Backend resolve sang hàng của công ty hiện tại trước khi kiểm trùng.",
+            example = "ITEM-001")
     String itemCode;
 
     @Schema(description = "Tên vật tư / hàng hóa")
@@ -50,10 +53,12 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     @Schema(description = "Tên kho hàng")
     String warehouseName;
 
-    @Schema(description = "ID vị trí kho")
+    @Schema(description = "ID vị trí chính thức. Trống hoặc 0 là cấp kho; mỗi vị trí thực là một khóa riêng. "
+            + "Cùng hàng/site/kho/vị trí bị chặn dù chọn lô khác.", nullable = true)
     Long locationId;
 
-    @Schema(description = "Mã vị trí kho")
+    @Schema(description = "Mã vị trí chính thức trong đúng kho; được resolve từ snapshot cùng ID khi kiểm trùng.",
+            example = "LOC-01", nullable = true)
     String locationCode;
 
     @Schema(description = "Tên vị trí kho")
@@ -62,7 +67,7 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     @Schema(description = "ID lô hàng")
     Long lotId;
 
-    @Schema(description = "Mã lô hàng")
+    @Schema(description = "Mã lô đã chọn. Khác lô không cho phép thêm dòng hàng thứ hai trong cùng site/kho/vị trí.")
     String lotCode;
 
     @Schema(description = "ID nhà máy / chi nhánh")

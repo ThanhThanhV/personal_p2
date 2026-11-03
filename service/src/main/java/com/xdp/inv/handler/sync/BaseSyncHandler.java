@@ -222,6 +222,13 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected Map<Long, ItemDTO> validateTransactionIds(RequestContext context, List<InvTransactionDTO> transactions) {
+        return validateTransactionIds(context, transactions, null);
+    }
+
+    protected Map<Long, ItemDTO> validateTransactionIds(
+            RequestContext context, List<InvTransactionDTO> transactions, String headerCode
+    ) {
+        ValidateUtils.ItemStorageDuplicates duplicates = new ValidateUtils.ItemStorageDuplicates();
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -289,6 +296,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
             // missing or stale, while the IDs are the authoritative references.
             transaction.setSiteCode(site.getCode());
             transaction.setWarehouseCode(warehouse.getCode());
+            transaction.setItemCode(item.getCode());
+            // Chặn trong vòng đối soát ID hiện hữu, trước build lô, tính tồn và đồng bộ kế toán.
+            if (!duplicates.add(transaction)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_duplicate_item_storage,
+                        ValidateUtils.ItemStorageDuplicates.messageArgs(headerCode, transaction));
+            }
         }
         return items;
     }
