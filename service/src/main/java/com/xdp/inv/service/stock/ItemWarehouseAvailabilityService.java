@@ -1,5 +1,9 @@
 package com.xdp.inv.service.stock;
 
+import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
+import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
+import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityRow;
+import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityTotal;
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -29,7 +33,11 @@ import java.util.Set;
 @RegisterReflectionForBinding({
         ItemWarehouseAvailabilityRequest.class,
         ItemWarehouseAvailabilityResponse.class,
-        ItemWarehouseAvailabilityRow.class
+        ItemWarehouseAvailabilityRow.class,
+        ItemWarehousePspAvailabilityRequest.class,
+        ItemWarehousePspAvailabilityResponse.class,
+        ItemWarehousePspAvailabilityRow.class,
+        ItemWarehousePspAvailabilityTotal.class
 })
 public class ItemWarehouseAvailabilityService {
 
@@ -58,6 +66,40 @@ public class ItemWarehouseAvailabilityService {
         response.setSize(request.getSize());
 
         return response;
+    }
+
+    /**
+     * PSP chỉ đọc tồn khi có cả nhà máy và hàng hóa. Ngày chỉ quyết định nguồn tồn;
+     * giữ vẫn là hiện tại, cùng quy tắc với availability theo bucket.
+     */
+    public ItemWarehousePspAvailabilityResponse searchPsp(
+            RequestContext context,
+            ItemWarehousePspAvailabilityRequest request
+    ) {
+        if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0 || request == null
+                || invalidCodes(request.getSiteCodes()) || invalidCodes(request.getItemCodes())) {
+            throw new BusinessException(ValidationCode.request_invalid);
+        }
+
+        boolean historical = request.getFromDate() != null || request.getToDate() != null;
+        Instant toDate = historical
+                ? (request.getToDate() == null ? context.getRequestTime() : request.getToDate()) : null;
+        if (request.getFromDate() != null && !request.getFromDate().isBefore(toDate)) {
+            throw new BusinessException(ValidationCode.request_invalid);
+        }
+
+        // Chặn bộ lọc thiếu ngay tại service, không biến tập rỗng thành truy vấn toàn bộ tồn.
+        if (request.getSiteCodes() == null || request.getSiteCodes().isEmpty()
+                || request.getItemCodes() == null || request.getItemCodes().isEmpty()) {
+            return new ItemWarehousePspAvailabilityResponse();
+        }
+
+        return repository.searchPsp(context.getCompanyId(), request, toDate, historical);
+    }
+
+    private boolean invalidCodes(Set<String> codes) {
+        return codes != null && (codes.size() > 500
+                || codes.stream().anyMatch(code -> code == null || code.isBlank()));
     }
 
     /** Kiểm ở service boundary để caller nội bộ cũng phải tuân thủ tenant và giới hạn đọc. */

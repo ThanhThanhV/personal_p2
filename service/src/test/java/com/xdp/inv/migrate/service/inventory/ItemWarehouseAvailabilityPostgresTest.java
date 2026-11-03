@@ -1,6 +1,9 @@
 package com.xdp.inv.migrate.service.inventory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
+import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
+import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityRow;
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
 import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
@@ -17,8 +20,9 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
-import static com.xdp.inv.migrate.service.inventory.InventoryDocumentPostgresTest.runFixture;
+import static com.xdp.inv.migrate.service.inventory.AvailabilityPostgresFixture.runFixture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Tái dùng cluster loopback/database/data_directory guard và schema UUID; không đọc DB công ty, không H2. */
@@ -330,6 +334,182 @@ class ItemWarehouseAvailabilityPostgresTest {
                 assertThat(row.getAllocatedDo()).isNull();
             });
         });
+    }
+
+    @Test
+    void pspGroupsBucketsAndItemsPerSiteWithSeparateUnitsAndTenantScopedCodes() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            sql.execute("""
+                    INSERT INTO fixture.item(id,company_id,code,name,unit) VALUES
+                        (21,137,'SECOND','Hàng thứ hai','EA'),
+                        (22,137,'WEIGHT','Hàng cân','KG'),
+                        (23,137,'EXCLUDED','Hàng ngoài bộ lọc','EA'),
+                        (201,138,'ITEM','Hàng công ty khác','EA');
+                    INSERT INTO fixture.site(id,company_id,code,name) VALUES
+                        (40,137,'SITE2','Nhà máy 2'), (300,138,'SITE','Nhà máy công ty khác');
+                    INSERT INTO fixture.item_warehouse(
+                        id,company_id,item_id,site_id,warehouse_id,location_id,location_type,unit,on_hand,allocated
+                    ) VALUES
+                        (501,137,20,30,32,41,'WAREHOUSE','EA',50,5),
+                        (502,137,21,30,31,NULL,'WAREHOUSE','EA',200,20),
+                        (503,137,22,30,31,NULL,'WAREHOUSE','KG',10,2),
+                        (504,137,20,40,42,NULL,'WAREHOUSE','EA',80,10),
+                        (505,137,21,40,42,NULL,'WAREHOUSE','EA',120,40),
+                        (506,137,23,30,31,NULL,'WAREHOUSE','EA',9999,0),
+                        (507,138,201,300,301,NULL,'WAREHOUSE','EA',99999,0)
+                    """);
+            ItemWarehousePspAvailabilityRequest request = pspRequest();
+            request.setSiteCodes(Set.of("SITE", "SITE2", "UNKNOWN"));
+            request.setItemCodes(Set.of("ITEM", "SECOND", "WEIGHT", "UNKNOWN"));
+            ItemWarehouseAvailabilityRepo repository = repository(jdbc);
+            ItemWarehousePspAvailabilityResponse response = repository.searchPsp(137L, request, null, false);
+
+            assertThat(response.getTotalElements()).isEqualTo(5);
+            assertThat(response.getContent()).hasSize(5).allSatisfy(row -> {
+                assertThat(row.getItemId()).isNotNull();
+                assertThat(row.getItemName()).isNotBlank();
+                assertThat(row.getSiteId()).isIn(30L, 40L);
+                assertThat(row.getSiteName()).isNotBlank();
+                assertThat(row.getAvailable()).isEqualByComparingTo(row.getOnHand().subtract(row.getAllocated()));
+            });
+            assertThat(response.getContent()).filteredOn(row -> row.getSiteId() == 30 && row.getItemId() == 20)
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getOnHand()).isEqualByComparingTo("150");
+                        assertThat(row.getAllocated()).isEqualByComparingTo("35");
+                        assertThat(row.getAvailable()).isEqualByComparingTo("115");
+                    });
+            assertThat(response.getTotalsBySite()).hasSize(3);
+            assertThat(response.getTotalsBySite())
+                    .filteredOn(row -> row.getSiteId() == 30 && "EA".equals(row.getUnit()))
+                    .singleElement().satisfies(total -> {
+                        assertThat(total.getSiteCode()).isEqualTo("SITE");
+                        assertThat(total.getSiteName()).isEqualTo("Chi nhánh");
+                        assertThat(total.getOnHand()).isEqualByComparingTo("350");
+                        assertThat(total.getAllocated()).isEqualByComparingTo("55");
+                        assertThat(total.getAvailable()).isEqualByComparingTo("295");
+                    });
+            assertThat(response.getTotalsBySite()).filteredOn(row -> "KG".equals(row.getUnit()))
+                    .singleElement().satisfies(total -> {
+                        assertThat(total.getOnHand()).isEqualByComparingTo("10");
+                        assertThat(total.getAllocated()).isEqualByComparingTo("2");
+                    });
+            assertThat(response.getTotalsBySite()).filteredOn(row -> row.getSiteId() == 40)
+                    .singleElement().satisfies(total -> {
+                        assertThat(total.getOnHand()).isEqualByComparingTo("200");
+                        assertThat(total.getAllocated()).isEqualByComparingTo("50");
+                        assertThat(total.getAvailable()).isEqualByComparingTo("150");
+                    });
+
+            ItemWarehousePspAvailabilityResponse foreign = repository.searchPsp(138L, request, null, false);
+            assertThat(foreign.getContent()).singleElement().satisfies(row -> {
+                assertThat(row.getItemId()).isEqualTo(201L);
+                assertThat(row.getSiteId()).isEqualTo(300L);
+                assertThat(row.getItemName()).isEqualTo("Hàng công ty khác");
+            });
+            request.setSiteCodes(Set.of("NO-MATCH"));
+            assertThat(repository.searchPsp(137L, request, null, false).getContent()).isEmpty();
+            request.setSiteCodes(Set.of("SITE"));
+            request.setItemCodes(Set.of("NO-MATCH", "' OR 1=1 --"));
+            ItemWarehousePspAvailabilityResponse empty = repository.searchPsp(137L, request, null, false);
+            assertThat(empty.getTotalElements()).isZero();
+            assertThat(empty.getContent()).isEmpty();
+            assertThat(empty.getTotalsBySite()).isEmpty();
+        });
+    }
+
+    @Test
+    void pspHistoricalBalanceIncludesOpeningAndUsesCurrentHoldsWithBucketFallback() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            movement(sql, 1, "2026-10-01T23:59:59.999999Z", "INCREASE", "100");
+            movement(sql, 2, "2026-10-02T00:00:00Z", "DECREASE", "10");
+            movement(sql, 3, "2026-10-02T00:00:00.000001Z", "INCREASE", "5.123456");
+            movement(sql, 4, "2026-10-03T00:00:00Z", "INCREASE", "999");
+            movement(sql, 5, "2026-10-02T12:00:00Z", "INCREASE", "999");
+            sql.execute("UPDATE fixture.inv_header SET data='{\"wmsGiExecutionState\":\"RELEASED\"}'"
+                    + " WHERE id=105");
+            sql.execute("""
+                    DELETE FROM fixture.item_warehouse WHERE id=500;
+                    INSERT INTO fixture.item_warehouse_allocation(
+                        id,company_id,item_id,site_id,warehouse_id,location_id,
+                        location_type,type,state,remaining_quantity
+                    ) VALUES (10,137,20,30,31,40,'WAREHOUSE','TRANSFER','HOLD',6)
+                    """);
+            ItemWarehousePspAvailabilityRequest request = pspRequest();
+            request.setFromDate(FROM);
+            ItemWarehouseAvailabilityRepo repository = repository(jdbc);
+            ItemWarehousePspAvailabilityResponse response = repository.searchPsp(137L, request, TO, true);
+
+            assertThat(response.getContent()).singleElement().satisfies(row -> {
+                assertThat(row.getOnHand()).isEqualByComparingTo("95.123456");
+                assertThat(row.getAllocated()).isEqualByComparingTo("36");
+                assertThat(row.getAvailable()).isEqualByComparingTo("59.123456");
+            });
+            assertThat(response.getTotalsBySite()).singleElement().satisfies(total -> {
+                assertThat(total.getOnHand()).isEqualByComparingTo("95.123456");
+                assertThat(total.getAllocated()).isEqualByComparingTo("36");
+                assertThat(total.getAvailable()).isEqualByComparingTo("59.123456");
+            });
+            request.setFromDate(null);
+            assertThat(repository.searchPsp(137L, request, TO, true)).isEqualTo(response);
+            ItemWarehousePspAvailabilityRow beforeHistory = repository
+                    .searchPsp(137L, request, FROM.minusSeconds(1), true)
+                    .getContent().getFirst();
+            assertThat(beforeHistory.getOnHand()).isZero();
+            assertThat(beforeHistory.getAvailable()).isEqualByComparingTo("-36");
+        });
+    }
+
+    @Test
+    void pspReturnsAllSixHundredRowsInOneSelectWithoutHistoryOrPaging() throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            seed(sql);
+            sql.execute("""
+                    INSERT INTO fixture.item(id,company_id,code,unit)
+                    SELECT 1000+n,137,'ITEM-' || n,'EA' FROM generate_series(1,300) n;
+                    INSERT INTO fixture.site(id,company_id,code,name) VALUES (40,137,'SITE2','Nhà máy 2');
+                    INSERT INTO fixture.item_warehouse(
+                        id,company_id,item_id,site_id,warehouse_id,location_type,unit,on_hand,allocated
+                    )
+                    SELECT 10000+n*2+s,137,1000+n,CASE WHEN s=0 THEN 30 ELSE 40 END,31,'WAREHOUSE','EA',10,3
+                    FROM generate_series(1,300) n CROSS JOIN generate_series(0,1) s
+                    """);
+            AtomicInteger selects = new AtomicInteger();
+            NamedParameterJdbcTemplate counted = new NamedParameterJdbcTemplate(
+                    jdbc.getJdbcTemplate().getDataSource()) {
+                @Override
+                public <T> T queryForObject(String query, SqlParameterSource params, RowMapper<T> mapper) {
+                    selects.incrementAndGet();
+                    assertThat(query).doesNotContain("item_warehouse_history", "inv_header", "LIMIT ", "OFFSET ",
+                            "UPDATE ", "DELETE ");
+                    return super.queryForObject(query, params, mapper);
+                }
+            };
+            ItemWarehouseAvailabilityRepo repository = new ItemWarehouseAvailabilityRepo(counted, new ObjectMapper());
+            ReflectionTestUtils.setField(repository, "schema",
+                    ReflectionTestUtils.getField(repository(jdbc), "schema"));
+            ItemWarehousePspAvailabilityRequest request = pspRequest();
+            request.setItemCodes(Set.copyOf(IntStream.rangeClosed(1, 300).mapToObj(n -> "ITEM-" + n).toList()));
+            request.setSiteCodes(Set.of("SITE", "SITE2"));
+            ItemWarehousePspAvailabilityResponse response = repository.searchPsp(137L, request, null, false);
+
+            assertThat(selects).hasValue(1);
+            assertThat(response.getTotalElements()).isEqualTo(600);
+            assertThat(response.getContent()).hasSize(600);
+            assertThat(response.getTotalsBySite()).hasSize(2).allSatisfy(total -> {
+                assertThat(total.getOnHand()).isEqualByComparingTo("3000");
+                assertThat(total.getAllocated()).isEqualByComparingTo("900");
+                assertThat(total.getAvailable()).isEqualByComparingTo("2100");
+            });
+        });
+    }
+
+    private ItemWarehousePspAvailabilityRequest pspRequest() {
+        ItemWarehousePspAvailabilityRequest request = new ItemWarehousePspAvailabilityRequest();
+        request.setItemCodes(Set.of("ITEM"));
+        request.setSiteCodes(Set.of("SITE"));
+        return request;
     }
 
     private ItemWarehouseAvailabilityRequest request() {
