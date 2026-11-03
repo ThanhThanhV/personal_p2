@@ -2,10 +2,10 @@ package com.xdp.inv.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityRow;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityTotal;
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityRow;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilitySummary;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-class ItemWarehousePspAvailabilityContractTest {
+class ItemWarehouseAvailabilityListContractTest {
 
     private final ItemWarehouseAvailabilityService service = mock(ItemWarehouseAvailabilityService.class);
 
@@ -46,7 +46,7 @@ class ItemWarehousePspAvailabilityContractTest {
 
     @Test
     void bindsCodesAndOffsetDatesAndReturnsIdsNamesAndSiteTotalsWithoutPaging() throws Exception {
-        ItemWarehousePspAvailabilityRow row = new ItemWarehousePspAvailabilityRow();
+        ItemWarehouseAvailabilityRow row = new ItemWarehouseAvailabilityRow();
         row.setItemId(20L);
         row.setItemCode("ITEM");
         row.setItemName("Hàng hóa");
@@ -58,7 +58,7 @@ class ItemWarehousePspAvailabilityContractTest {
         row.setAllocated(new BigDecimal("30"));
         row.setAvailable(new BigDecimal("70"));
 
-        ItemWarehousePspAvailabilityTotal total = new ItemWarehousePspAvailabilityTotal();
+        ItemWarehouseAvailabilitySummary total = new ItemWarehouseAvailabilitySummary();
         total.setSiteId(30L);
         total.setSiteCode("SITE");
         total.setSiteName("Nhà máy");
@@ -67,13 +67,13 @@ class ItemWarehousePspAvailabilityContractTest {
         total.setAllocated(row.getAllocated());
         total.setAvailable(row.getAvailable());
 
-        ItemWarehousePspAvailabilityResponse response = new ItemWarehousePspAvailabilityResponse();
+        ItemWarehouseAvailabilityListResponse response = new ItemWarehouseAvailabilityListResponse();
         response.setTotalElements(1);
         response.setContent(List.of(row));
-        response.setTotalsBySite(List.of(total));
-        when(service.searchPsp(any(), any())).thenReturn(response);
+        response.setSummary(List.of(total));
+        when(service.list(any(), any())).thenReturn(response);
 
-        mvc.perform(post("/item-warehouse/availability/psp")
+        mvc.perform(post("/item-warehouse/availability/list")
                         .header("cid", 137).header("uid", "psp")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -90,16 +90,16 @@ class ItemWarehousePspAvailabilityContractTest {
                 .andExpect(jsonPath("$.data.content[0].onHand").value(100))
                 .andExpect(jsonPath("$.data.content[0].allocated").value(30))
                 .andExpect(jsonPath("$.data.content[0].available").value(70))
-                .andExpect(jsonPath("$.data.totalsBySite[0].siteId").value(30))
-                .andExpect(jsonPath("$.data.totalsBySite[0].siteName").value("Nhà máy"))
-                .andExpect(jsonPath("$.data.totalsBySite[0].available").value(70))
+                .andExpect(jsonPath("$.data.summary[0].siteId").value(30))
+                .andExpect(jsonPath("$.data.summary[0].siteName").value("Nhà máy"))
+                .andExpect(jsonPath("$.data.summary[0].available").value(70))
                 .andExpect(jsonPath("$.data.page").doesNotExist())
                 .andExpect(jsonPath("$.data.size").doesNotExist());
 
         ArgumentCaptor<RequestContext> context = ArgumentCaptor.forClass(RequestContext.class);
-        ArgumentCaptor<ItemWarehousePspAvailabilityRequest> request = ArgumentCaptor.forClass(
-                ItemWarehousePspAvailabilityRequest.class);
-        verify(service).searchPsp(context.capture(), request.capture());
+        ArgumentCaptor<ItemWarehouseAvailabilityListRequest> request = ArgumentCaptor.forClass(
+                ItemWarehouseAvailabilityListRequest.class);
+        verify(service).list(context.capture(), request.capture());
         assertThat(context.getValue().getCompanyId()).isEqualTo(137L);
         assertThat(context.getValue().getRequester()).isEqualTo("psp");
         assertThat(request.getValue().getItemCodes()).containsExactly("ITEM");
@@ -110,10 +110,10 @@ class ItemWarehousePspAvailabilityContractTest {
 
     @Test
     void rejectsMalformedDateAndMissingTenantBeforeService() throws Exception {
-        mvc.perform(post("/item-warehouse/availability/psp").header("cid", 137)
+        mvc.perform(post("/item-warehouse/availability/list").header("cid", 137)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"fromDate\":\"2026-10-02\"}"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/item-warehouse/availability/psp")
+        mvc.perform(post("/item-warehouse/availability/list")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
@@ -124,19 +124,19 @@ class ItemWarehousePspAvailabilityContractTest {
         MockMvc realMvc = MockMvcBuilders.standaloneSetup(new ItemWarehouseController(
                 mock(ItemWarehouseService.class), mock(SoTransactionService.class),
                 new ItemWarehouseAvailabilityService(null))).build();
-        realMvc.perform(post("/item-warehouse/availability/psp").header("cid", 137)
+        realMvc.perform(post("/item-warehouse/availability/list").header("cid", 137)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.totalElements").value(0))
                 .andExpect(jsonPath("$.data.content").isEmpty())
-                .andExpect(jsonPath("$.data.totalsBySite").isEmpty());
+                .andExpect(jsonPath("$.data.summary").isEmpty());
     }
 
     @Test
     void swaggerDescribesDatesCodesTotalsAndNoPagination() throws Exception {
-        Method method = ItemWarehouseController.class.getDeclaredMethod("pspAvailability",
-                Long.class, String.class, ItemWarehousePspAvailabilityRequest.class);
+        Method method = ItemWarehouseController.class.getDeclaredMethod("listAvailability",
+                Long.class, String.class, ItemWarehouseAvailabilityListRequest.class);
         assertThat(method.getAnnotation(ActionMapping.class)).isNotNull();
         assertThat(method.getAnnotation(Operation.class).description())
                 .contains("HIỆN TẠI", "[fromDate,toDate)", "không phân trang");
@@ -149,9 +149,9 @@ class ItemWarehousePspAvailabilityContractTest {
             assertThat(json.has("toDate")).isTrue();
         }
 
-        for (Class<?> type : List.of(ItemWarehousePspAvailabilityRequest.class,
-                ItemWarehousePspAvailabilityResponse.class, ItemWarehousePspAvailabilityRow.class,
-                ItemWarehousePspAvailabilityTotal.class)) {
+        for (Class<?> type : List.of(ItemWarehouseAvailabilityListRequest.class,
+                ItemWarehouseAvailabilityListResponse.class, ItemWarehouseAvailabilityRow.class,
+                ItemWarehouseAvailabilitySummary.class)) {
             Schema<?> schema = ModelConverters.getInstance().readAll(type).get(type.getSimpleName());
             assertThat(schema).isNotNull();
             assertThat(schema.getProperties()).doesNotContainKeys("page", "size");
@@ -160,9 +160,9 @@ class ItemWarehousePspAvailabilityContractTest {
                             .isNotBlank());
         }
         Schema<?> envelope = ModelConverters.getInstance()
-                .readAll(ItemWarehouseController.PspAvailabilityEnvelope.class)
-                .get("ItemWarehousePspAvailabilityEnvelope");
+                .readAll(ItemWarehouseController.AvailabilityListEnvelope.class)
+                .get("ItemWarehouseAvailabilityListEnvelope");
         assertThat(envelope.getProperties().get("data").get$ref())
-                .endsWith("/ItemWarehousePspAvailabilityResponse");
+                .endsWith("/ItemWarehouseAvailabilityListResponse");
     }
 }

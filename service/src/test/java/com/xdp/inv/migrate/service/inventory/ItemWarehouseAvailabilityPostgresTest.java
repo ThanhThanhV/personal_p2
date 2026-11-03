@@ -1,9 +1,9 @@
 package com.xdp.inv.migrate.service.inventory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityRow;
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest.ModeSum;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
 import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
@@ -337,7 +337,7 @@ class ItemWarehouseAvailabilityPostgresTest {
     }
 
     @Test
-    void pspGroupsBucketsAndItemsPerSiteWithSeparateUnitsAndTenantScopedCodes() throws Exception {
+    void listGroupsBucketsAndItemsPerSiteWithSeparateUnitsAndTenantScopedCodes() throws Exception {
         runFixture((sql, jdbc, ignored) -> {
             seed(sql);
             sql.execute("""
@@ -348,6 +348,8 @@ class ItemWarehouseAvailabilityPostgresTest {
                         (201,138,'ITEM','Hàng công ty khác','EA');
                     INSERT INTO fixture.site(id,company_id,code,name) VALUES
                         (40,137,'SITE2','Nhà máy 2'), (300,138,'SITE','Nhà máy công ty khác');
+                    INSERT INTO fixture.warehouse(id,company_id,code,name) VALUES (32,137,'WH2','Kho 2');
+                    INSERT INTO fixture.warehouse_location(id,company_id,code,name) VALUES (41,137,'LOC','Vị trí');
                     INSERT INTO fixture.item_warehouse(
                         id,company_id,item_id,site_id,warehouse_id,location_id,location_type,unit,on_hand,allocated
                     ) VALUES
@@ -359,28 +361,29 @@ class ItemWarehouseAvailabilityPostgresTest {
                         (506,137,23,30,31,NULL,'WAREHOUSE','EA',9999,0),
                         (507,138,201,300,301,NULL,'WAREHOUSE','EA',99999,0)
                     """);
-            ItemWarehousePspAvailabilityRequest request = pspRequest();
+            ItemWarehouseAvailabilityListRequest request = listRequest();
             request.setSiteCodes(Set.of("SITE", "SITE2", "UNKNOWN"));
             request.setItemCodes(Set.of("ITEM", "SECOND", "WEIGHT", "UNKNOWN"));
             ItemWarehouseAvailabilityRepo repository = repository(jdbc);
-            ItemWarehousePspAvailabilityResponse response = repository.searchPsp(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse response = repository.list(137L, request, null, false);
 
-            assertThat(response.getTotalElements()).isEqualTo(5);
-            assertThat(response.getContent()).hasSize(5).allSatisfy(row -> {
+            assertThat(response.getTotalElements()).isEqualTo(6);
+            assertThat(response.getContent()).hasSize(6).allSatisfy(row -> {
                 assertThat(row.getItemId()).isNotNull();
                 assertThat(row.getItemName()).isNotBlank();
                 assertThat(row.getSiteId()).isIn(30L, 40L);
                 assertThat(row.getSiteName()).isNotBlank();
                 assertThat(row.getAvailable()).isEqualByComparingTo(row.getOnHand().subtract(row.getAllocated()));
             });
-            assertThat(response.getContent()).filteredOn(row -> row.getSiteId() == 30 && row.getItemId() == 20)
+            assertThat(response.getContent())
+                    .filteredOn(row -> row.getSiteId() == 30 && row.getItemId() == 20 && row.getWarehouseId() == 31)
                     .singleElement().satisfies(row -> {
-                        assertThat(row.getOnHand()).isEqualByComparingTo("150");
-                        assertThat(row.getAllocated()).isEqualByComparingTo("35");
-                        assertThat(row.getAvailable()).isEqualByComparingTo("115");
+                        assertThat(row.getOnHand()).isEqualByComparingTo("100");
+                        assertThat(row.getAllocated()).isEqualByComparingTo("30");
+                        assertThat(row.getAvailable()).isEqualByComparingTo("70");
                     });
-            assertThat(response.getTotalsBySite()).hasSize(3);
-            assertThat(response.getTotalsBySite())
+            assertThat(response.getSummary()).hasSize(3);
+            assertThat(response.getSummary())
                     .filteredOn(row -> row.getSiteId() == 30 && "EA".equals(row.getUnit()))
                     .singleElement().satisfies(total -> {
                         assertThat(total.getSiteCode()).isEqualTo("SITE");
@@ -389,37 +392,92 @@ class ItemWarehouseAvailabilityPostgresTest {
                         assertThat(total.getAllocated()).isEqualByComparingTo("55");
                         assertThat(total.getAvailable()).isEqualByComparingTo("295");
                     });
-            assertThat(response.getTotalsBySite()).filteredOn(row -> "KG".equals(row.getUnit()))
+            assertThat(response.getSummary()).filteredOn(row -> "KG".equals(row.getUnit()))
                     .singleElement().satisfies(total -> {
                         assertThat(total.getOnHand()).isEqualByComparingTo("10");
                         assertThat(total.getAllocated()).isEqualByComparingTo("2");
                     });
-            assertThat(response.getTotalsBySite()).filteredOn(row -> row.getSiteId() == 40)
+            assertThat(response.getSummary()).filteredOn(row -> row.getSiteId() == 40)
                     .singleElement().satisfies(total -> {
                         assertThat(total.getOnHand()).isEqualByComparingTo("200");
                         assertThat(total.getAllocated()).isEqualByComparingTo("50");
                         assertThat(total.getAvailable()).isEqualByComparingTo("150");
                     });
 
-            ItemWarehousePspAvailabilityResponse foreign = repository.searchPsp(138L, request, null, false);
+            request.setModeSum(ModeSum.SITE_ITEM);
+            ItemWarehouseAvailabilityListResponse bySiteItem = repository.list(137L, request, null, false);
+            assertThat(bySiteItem.getContent()).isEqualTo(response.getContent());
+            assertThat(bySiteItem.getSummary()).filteredOn(row -> row.getSiteId() == 30 && row.getItemId() == 20)
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getWarehouseId()).isNull();
+                        assertThat(row.getOnHand()).isEqualByComparingTo("150");
+                        assertThat(row.getAvailable()).isEqualByComparingTo("115");
+                    });
+
+            request.setModeSum(ModeSum.SITE_WAREHOUSE_ITEM);
+            ItemWarehouseAvailabilityListResponse byWarehouseItem = repository.list(137L, request, null, false);
+            assertThat(byWarehouseItem.getContent()).isEqualTo(response.getContent());
+            assertThat(byWarehouseItem.getSummary()).filteredOn(row -> row.getSiteId() == 30 && row.getItemId() == 20)
+                    .extracting(row -> row.getWarehouseId()).containsExactly(31L, 32L);
+
+            request.setModeSum(ModeSum.ITEM);
+            assertThat(repository.list(137L, request, null, false).getSummary())
+                    .filteredOn(row -> row.getItemId() == 20).singleElement().satisfies(row -> {
+                        assertThat(row.getSiteId()).isNull();
+                        assertThat(row.getOnHand()).isEqualByComparingTo("230");
+                    });
+
+            request.setModeSum(ModeSum.WAREHOUSE);
+            assertThat(repository.list(137L, request, null, false).getSummary())
+                    .filteredOn(row -> Long.valueOf(31L).equals(row.getWarehouseId()) && "EA".equals(row.getUnit()))
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getSiteId()).isEqualTo(30L);
+                        assertThat(row.getItemId()).isNull();
+                        assertThat(row.getOnHand()).isEqualByComparingTo("300");
+                    });
+
+            request.setModeSum(ModeSum.NONE);
+            request.setSiteIds(Set.of(30L));
+            request.setItemIds(Set.of(20L));
+            request.setWarehouseIds(Set.of(32L));
+            request.setWarehouseCodes(Set.of("WH2"));
+            request.setLocationIds(Set.of(41L));
+            request.setLocationCodes(Set.of("LOC"));
+            ItemWarehouseAvailabilityListResponse filtered = repository.list(137L, request, null, false);
+            assertThat(filtered.getSummary()).isEmpty();
+            assertThat(filtered.getContent()).singleElement().satisfies(row -> {
+                assertThat(row.getWarehouseCode()).isEqualTo("WH2");
+                assertThat(row.getLocationCode()).isEqualTo("LOC");
+            });
+            request.setWarehouseIds(Set.of(31L));
+            assertThat(repository.list(137L, request, null, false).getContent()).isEmpty();
+            request.setSiteIds(null);
+            request.setItemIds(null);
+            request.setWarehouseIds(null);
+            request.setWarehouseCodes(null);
+            request.setLocationIds(null);
+            request.setLocationCodes(null);
+            request.setModeSum(ModeSum.SITE);
+
+            ItemWarehouseAvailabilityListResponse foreign = repository.list(138L, request, null, false);
             assertThat(foreign.getContent()).singleElement().satisfies(row -> {
                 assertThat(row.getItemId()).isEqualTo(201L);
                 assertThat(row.getSiteId()).isEqualTo(300L);
                 assertThat(row.getItemName()).isEqualTo("Hàng công ty khác");
             });
             request.setSiteCodes(Set.of("NO-MATCH"));
-            assertThat(repository.searchPsp(137L, request, null, false).getContent()).isEmpty();
+            assertThat(repository.list(137L, request, null, false).getContent()).isEmpty();
             request.setSiteCodes(Set.of("SITE"));
             request.setItemCodes(Set.of("NO-MATCH", "' OR 1=1 --"));
-            ItemWarehousePspAvailabilityResponse empty = repository.searchPsp(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse empty = repository.list(137L, request, null, false);
             assertThat(empty.getTotalElements()).isZero();
             assertThat(empty.getContent()).isEmpty();
-            assertThat(empty.getTotalsBySite()).isEmpty();
+            assertThat(empty.getSummary()).isEmpty();
         });
     }
 
     @Test
-    void pspHistoricalBalanceIncludesOpeningAndUsesCurrentHoldsWithBucketFallback() throws Exception {
+    void listHistoricalBalanceIncludesOpeningAndUsesCurrentHoldsWithBucketFallback() throws Exception {
         runFixture((sql, jdbc, ignored) -> {
             seed(sql);
             movement(sql, 1, "2026-10-01T23:59:59.999999Z", "INCREASE", "100");
@@ -436,33 +494,34 @@ class ItemWarehouseAvailabilityPostgresTest {
                         location_type,type,state,remaining_quantity
                     ) VALUES (10,137,20,30,31,40,'WAREHOUSE','TRANSFER','HOLD',6)
                     """);
-            ItemWarehousePspAvailabilityRequest request = pspRequest();
+            ItemWarehouseAvailabilityListRequest request = listRequest();
             request.setFromDate(FROM);
             ItemWarehouseAvailabilityRepo repository = repository(jdbc);
-            ItemWarehousePspAvailabilityResponse response = repository.searchPsp(137L, request, TO, true);
+            ItemWarehouseAvailabilityListResponse response = repository.list(137L, request, TO, true);
 
-            assertThat(response.getContent()).singleElement().satisfies(row -> {
-                assertThat(row.getOnHand()).isEqualByComparingTo("95.123456");
-                assertThat(row.getAllocated()).isEqualByComparingTo("36");
-                assertThat(row.getAvailable()).isEqualByComparingTo("59.123456");
-            });
-            assertThat(response.getTotalsBySite()).singleElement().satisfies(total -> {
+            assertThat(response.getContent()).hasSize(2)
+                    .filteredOn(row -> row.getLocationId() == null).singleElement().satisfies(row -> {
+                        assertThat(row.getOnHand()).isEqualByComparingTo("95.123456");
+                        assertThat(row.getAllocated()).isEqualByComparingTo("30");
+                        assertThat(row.getAvailable()).isEqualByComparingTo("65.123456");
+                    });
+            assertThat(response.getSummary()).singleElement().satisfies(total -> {
                 assertThat(total.getOnHand()).isEqualByComparingTo("95.123456");
                 assertThat(total.getAllocated()).isEqualByComparingTo("36");
                 assertThat(total.getAvailable()).isEqualByComparingTo("59.123456");
             });
             request.setFromDate(null);
-            assertThat(repository.searchPsp(137L, request, TO, true)).isEqualTo(response);
-            ItemWarehousePspAvailabilityRow beforeHistory = repository
-                    .searchPsp(137L, request, FROM.minusSeconds(1), true)
-                    .getContent().getFirst();
-            assertThat(beforeHistory.getOnHand()).isZero();
-            assertThat(beforeHistory.getAvailable()).isEqualByComparingTo("-36");
+            assertThat(repository.list(137L, request, TO, true)).isEqualTo(response);
+            assertThat(repository.list(137L, request, FROM.minusSeconds(1), true).getSummary())
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getOnHand()).isZero();
+                        assertThat(row.getAvailable()).isEqualByComparingTo("-36");
+                    });
         });
     }
 
     @Test
-    void pspReturnsAllSixHundredRowsInOneSelectWithoutHistoryOrPaging() throws Exception {
+    void listReturnsAllSixHundredRowsInOneSelectWithoutHistoryOrPaging() throws Exception {
         runFixture((sql, jdbc, ignored) -> {
             seed(sql);
             sql.execute("""
@@ -489,15 +548,15 @@ class ItemWarehouseAvailabilityPostgresTest {
             ItemWarehouseAvailabilityRepo repository = new ItemWarehouseAvailabilityRepo(counted, new ObjectMapper());
             ReflectionTestUtils.setField(repository, "schema",
                     ReflectionTestUtils.getField(repository(jdbc), "schema"));
-            ItemWarehousePspAvailabilityRequest request = pspRequest();
+            ItemWarehouseAvailabilityListRequest request = listRequest();
             request.setItemCodes(Set.copyOf(IntStream.rangeClosed(1, 300).mapToObj(n -> "ITEM-" + n).toList()));
             request.setSiteCodes(Set.of("SITE", "SITE2"));
-            ItemWarehousePspAvailabilityResponse response = repository.searchPsp(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse response = repository.list(137L, request, null, false);
 
             assertThat(selects).hasValue(1);
             assertThat(response.getTotalElements()).isEqualTo(600);
             assertThat(response.getContent()).hasSize(600);
-            assertThat(response.getTotalsBySite()).hasSize(2).allSatisfy(total -> {
+            assertThat(response.getSummary()).hasSize(2).allSatisfy(total -> {
                 assertThat(total.getOnHand()).isEqualByComparingTo("3000");
                 assertThat(total.getAllocated()).isEqualByComparingTo("900");
                 assertThat(total.getAvailable()).isEqualByComparingTo("2100");
@@ -505,8 +564,8 @@ class ItemWarehouseAvailabilityPostgresTest {
         });
     }
 
-    private ItemWarehousePspAvailabilityRequest pspRequest() {
-        ItemWarehousePspAvailabilityRequest request = new ItemWarehousePspAvailabilityRequest();
+    private ItemWarehouseAvailabilityListRequest listRequest() {
+        ItemWarehouseAvailabilityListRequest request = new ItemWarehouseAvailabilityListRequest();
         request.setItemCodes(Set.of("ITEM"));
         request.setSiteCodes(Set.of("SITE"));
         return request;
