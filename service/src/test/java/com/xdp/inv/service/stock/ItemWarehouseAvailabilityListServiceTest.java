@@ -1,7 +1,7 @@
 package com.xdp.inv.service.stock;
 
-import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,7 +23,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-class ItemWarehousePspAvailabilityServiceTest {
+class ItemWarehouseAvailabilityListServiceTest {
 
     private final ItemWarehouseAvailabilityRepo repository = mock(ItemWarehouseAvailabilityRepo.class);
 
@@ -34,9 +34,9 @@ class ItemWarehousePspAvailabilityServiceTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3, 4})
     void missingEitherFilterReturnsEmptyWithoutReadingStock(int missing) {
-        ItemWarehousePspAvailabilityRequest request = request();
+        ItemWarehouseAvailabilityListRequest request = request();
         if (missing == 0) {
-            request = new ItemWarehousePspAvailabilityRequest();
+            request = new ItemWarehouseAvailabilityListRequest();
         } else if (missing == 1) {
             request.setItemCodes(null);
         } else if (missing == 2) {
@@ -47,51 +47,51 @@ class ItemWarehousePspAvailabilityServiceTest {
             request.setSiteCodes(Set.of());
         }
 
-        ItemWarehousePspAvailabilityResponse response = service.searchPsp(context, request);
+        ItemWarehouseAvailabilityListResponse response = service.list(context, request);
 
         assertThat(response.getTotalElements()).isZero();
         assertThat(response.getContent()).isEmpty();
-        assertThat(response.getTotalsBySite()).isEmpty();
+        assertThat(response.getSummary()).isEmpty();
         verifyNoInteractions(repository);
     }
 
     @Test
     void currentReadsBothListsAndTotalsOnceWithoutPagination() {
-        ItemWarehousePspAvailabilityRequest request = request();
-        ItemWarehousePspAvailabilityResponse expected = new ItemWarehousePspAvailabilityResponse();
-        when(repository.searchPsp(137L, request, null, false)).thenReturn(expected);
+        ItemWarehouseAvailabilityListRequest request = request();
+        ItemWarehouseAvailabilityListResponse expected = new ItemWarehouseAvailabilityListResponse();
+        when(repository.list(137L, request, null, false)).thenReturn(expected);
 
-        assertThat(service.searchPsp(context, request)).isSameAs(expected);
-        verify(repository).searchPsp(137L, request, null, false);
+        assertThat(service.list(context, request)).isSameAs(expected);
+        verify(repository).list(137L, request, null, false);
         verifyNoMoreInteractions(repository);
     }
 
     @Test
     void rangeAndOneSidedDatesUseAvailabilityRulesWithoutChangingRequest() {
-        ItemWarehousePspAvailabilityRequest request = request();
+        ItemWarehouseAvailabilityListRequest request = request();
         request.setFromDate(context.getRequestTime().minusSeconds(60));
-        when(repository.searchPsp(137L, request, context.getRequestTime(), true))
-                .thenReturn(new ItemWarehousePspAvailabilityResponse());
+        when(repository.list(137L, request, context.getRequestTime(), true))
+                .thenReturn(new ItemWarehouseAvailabilityListResponse());
 
-        service.searchPsp(context, request);
-        verify(repository).searchPsp(137L, request, context.getRequestTime(), true);
+        service.list(context, request);
+        verify(repository).list(137L, request, context.getRequestTime(), true);
         assertThat(request.getToDate()).isNull();
 
         Instant toDate = Instant.parse("2026-10-03T00:00:00Z");
         request.setFromDate(Instant.parse("2026-10-02T00:00:00Z"));
         request.setToDate(toDate);
-        when(repository.searchPsp(137L, request, toDate, true))
-                .thenReturn(new ItemWarehousePspAvailabilityResponse());
-        service.searchPsp(context, request);
+        when(repository.list(137L, request, toDate, true))
+                .thenReturn(new ItemWarehouseAvailabilityListResponse());
+        service.list(context, request);
 
         request.setFromDate(null);
-        service.searchPsp(context, request);
-        verify(repository, times(2)).searchPsp(137L, request, toDate, true);
+        service.list(context, request);
+        verify(repository, times(2)).list(137L, request, toDate, true);
     }
 
     @Test
     void rejectsInvalidCodesAndBoundsBeforeReadingStock() {
-        ItemWarehousePspAvailabilityRequest request = request();
+        ItemWarehouseAvailabilityListRequest request = request();
         request.setItemCodes(Set.of(" "));
         invalid(request);
 
@@ -114,7 +114,7 @@ class ItemWarehousePspAvailabilityServiceTest {
 
     @Test
     void rejectsInvalidDatesEvenWhenFiltersAreMissing() {
-        ItemWarehousePspAvailabilityRequest request = request();
+        ItemWarehouseAvailabilityListRequest request = request();
         request.setFromDate(context.getRequestTime());
         invalid(request);
 
@@ -130,18 +130,18 @@ class ItemWarehousePspAvailabilityServiceTest {
     @Test
     void rejectsInvalidContextAndNullPayload() {
         invalid(null);
-        assertThatThrownBy(() -> service.searchPsp(null, request())).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.searchPsp(RequestContext.of(0L, "test"), request()))
+        assertThatThrownBy(() -> service.list(null, request())).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.list(RequestContext.of(0L, "test"), request()))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(repository);
     }
 
-    private void invalid(ItemWarehousePspAvailabilityRequest request) {
-        assertThatThrownBy(() -> service.searchPsp(context, request)).isInstanceOf(BusinessException.class);
+    private void invalid(ItemWarehouseAvailabilityListRequest request) {
+        assertThatThrownBy(() -> service.list(context, request)).isInstanceOf(BusinessException.class);
     }
 
-    private ItemWarehousePspAvailabilityRequest request() {
-        ItemWarehousePspAvailabilityRequest request = new ItemWarehousePspAvailabilityRequest();
+    private ItemWarehouseAvailabilityListRequest request() {
+        ItemWarehouseAvailabilityListRequest request = new ItemWarehouseAvailabilityListRequest();
         request.setSiteCodes(Set.of("SITE"));
         request.setItemCodes(Set.of("ITEM"));
         return request;

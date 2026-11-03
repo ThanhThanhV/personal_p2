@@ -1,9 +1,8 @@
 package com.xdp.inv.service.stock;
 
-import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityRow;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityTotal;
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilitySummary;
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -34,10 +33,9 @@ import java.util.Set;
         ItemWarehouseAvailabilityRequest.class,
         ItemWarehouseAvailabilityResponse.class,
         ItemWarehouseAvailabilityRow.class,
-        ItemWarehousePspAvailabilityRequest.class,
-        ItemWarehousePspAvailabilityResponse.class,
-        ItemWarehousePspAvailabilityRow.class,
-        ItemWarehousePspAvailabilityTotal.class
+        ItemWarehouseAvailabilityListRequest.class,
+        ItemWarehouseAvailabilityListResponse.class,
+        ItemWarehouseAvailabilitySummary.class
 })
 public class ItemWarehouseAvailabilityService {
 
@@ -69,15 +67,18 @@ public class ItemWarehouseAvailabilityService {
     }
 
     /**
-     * PSP chỉ đọc tồn khi có cả nhà máy và hàng hóa. Ngày chỉ quyết định nguồn tồn;
+     * Danh sách chỉ đọc tồn khi có cả nhà máy và hàng hóa. Ngày chỉ quyết định nguồn tồn;
      * giữ vẫn là hiện tại, cùng quy tắc với availability theo bucket.
      */
-    public ItemWarehousePspAvailabilityResponse searchPsp(
+    public ItemWarehouseAvailabilityListResponse list(
             RequestContext context,
-            ItemWarehousePspAvailabilityRequest request
+            ItemWarehouseAvailabilityListRequest request
     ) {
         if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0 || request == null
-                || invalidCodes(request.getSiteCodes()) || invalidCodes(request.getItemCodes())) {
+                || invalidIds(request.getSiteIds()) || invalidIds(request.getItemIds())
+                || invalidIds(request.getWarehouseIds()) || invalidIds(request.getLocationIds())
+                || invalidCodes(request.getSiteCodes()) || invalidCodes(request.getItemCodes())
+                || invalidCodes(request.getWarehouseCodes()) || invalidCodes(request.getLocationCodes())) {
             throw new BusinessException(ValidationCode.request_invalid);
         }
 
@@ -89,12 +90,18 @@ public class ItemWarehouseAvailabilityService {
         }
 
         // Chặn bộ lọc thiếu ngay tại service, không biến tập rỗng thành truy vấn toàn bộ tồn.
-        if (request.getSiteCodes() == null || request.getSiteCodes().isEmpty()
-                || request.getItemCodes() == null || request.getItemCodes().isEmpty()) {
-            return new ItemWarehousePspAvailabilityResponse();
+        if ((isEmpty(request.getSiteCodes()) && isEmpty(request.getSiteIds()))
+                || (isEmpty(request.getItemCodes()) && isEmpty(request.getItemIds()))) {
+            ItemWarehouseAvailabilityListResponse response = new ItemWarehouseAvailabilityListResponse();
+            response.setModeSum(request.getModeSum());
+            return response;
         }
 
-        return repository.searchPsp(context.getCompanyId(), request, toDate, historical);
+        return repository.list(context.getCompanyId(), request, toDate, historical);
+    }
+
+    private boolean isEmpty(Set<?> values) {
+        return values == null || values.isEmpty();
     }
 
     private boolean invalidCodes(Set<String> codes) {

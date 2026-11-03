@@ -3,10 +3,9 @@ package com.xdp.inv.repository.custom;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityRow;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityTotal;
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilitySummary;
 import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityRow;
@@ -88,7 +87,9 @@ public class ItemWarehouseAvailabilityRepo {
         // Không có ngày thì dùng CTE rỗng, không chạm bảng history của công ty.
         String historySql = historical ? HISTORY_STOCK_SQL : EMPTY_HISTORY_STOCK_SQL;
         String onHandSql = historical ? "COALESCE(h.on_hand, 0)" : "COALESCE(c.on_hand, 0)";
-        String sql = ("WITH " + CURRENT_STOCK_AND_HOLDS_SQL + historySql + BUCKETS_SQL + PAGED_AVAILABILITY_SQL)
+        String sql = ("WITH " + CURRENT_STOCK_AND_HOLDS_SQL + historySql + BUCKETS_SQL + PAGE_SQL
+                + AVAILABILITY_ROWS_SQL + AVAILABILITY_RESULT_SQL)
+                .replace("{bucketSource}", "page")
                 .replace("{onHand}", onHandSql)
                 .replace("{filters}", bucketFilters)
                 .replace("scm_inv_service", schema);
@@ -111,11 +112,11 @@ public class ItemWarehouseAvailabilityRepo {
         });
     }
 
-    /** Đọc trọn danh sách PSP và tổng nhà máy bằng một SELECT, không gọi API hoặc query theo từng dòng. */
+    /** Đọc trọn danh sách tồn và summary bằng một SELECT, không gọi API hoặc query theo từng dòng. */
     @Transactional(readOnly = true)
-    public ItemWarehousePspAvailabilityResponse searchPsp(
+    public ItemWarehouseAvailabilityListResponse list(
             Long companyId,
-            ItemWarehousePspAvailabilityRequest request,
+            ItemWarehouseAvailabilityListRequest request,
             Instant toDate,
             boolean historical
     ) {
@@ -128,32 +129,52 @@ public class ItemWarehouseAvailabilityRepo {
         OffsetDateTime toDateParameter = toDate == null ? null : toDate.atOffset(ZoneOffset.UTC);
         MapSqlParameterSource parameters = new MapSqlParameterSource()
                 .addValue("companyId", companyId)
-                .addValue("itemCodes", request.getItemCodes())
-                .addValue("siteCodes", request.getSiteCodes())
                 .addValue("fromDate", fromDateParameter, Types.TIMESTAMP_WITH_TIMEZONE)
                 .addValue("toDate", toDateParameter, Types.TIMESTAMP_WITH_TIMEZONE);
 
-        // Resolve mã trong đúng tenant trước khi đọc tồn; mọi nguồn áp dụng cùng tập item/site.
-        String filters = " AND s.item_id IN (SELECT id FROM requested_items)"
-                + " AND s.site_id IN (SELECT id FROM requested_sites)";
-        String sql = (PSP_REQUESTED_CODES_SQL + CURRENT_STOCK_AND_HOLDS_SQL
-                + (historical ? HISTORY_STOCK_SQL : EMPTY_HISTORY_STOCK_SQL) + BUCKETS_SQL + PSP_AVAILABILITY_SQL)
+        StringBuilder filters = new StringBuilder();
+        appendIdFilter(filters, parameters, "item_id", "itemIds", request.getItemIds());
+        appendIdFilter(filters, parameters, "site_id", "siteIds", request.getSiteIds());
+        appendIdFilter(filters, parameters, "warehouse_id", "warehouseIds", request.getWarehouseIds());
+        appendIdFilter(filters, parameters, "location_id", "locationIds", request.getLocationIds());
+        appendCodeFilter(filters, parameters, "item_id", "item", "itemCodes", request.getItemCodes());
+        appendCodeFilter(filters, parameters, "site_id", "site", "siteCodes", request.getSiteCodes());
+        appendCodeFilter(filters, parameters, "warehouse_id", "warehouse",
+                "warehouseCodes", request.getWarehouseCodes());
+        appendCodeFilter(filters, parameters, "location_id", "warehouse_location",
+                "locationCodes", request.getLocationCodes());
+
+        // Các cột GROUP BY chỉ đến từ enum; dữ liệu lọc luôn được bind.
+        String summaryColumns = switch (request.getModeSum()) {
+            case SITE -> SITE_COLUMNS;
+            case ITEM -> ITEM_COLUMNS;
+            case WAREHOUSE -> WAREHOUSE_COLUMNS;
+            case SITE_ITEM -> SITE_COLUMNS + ", " + ITEM_COLUMNS;
+            case SITE_WAREHOUSE_ITEM -> WAREHOUSE_COLUMNS + ", " + ITEM_COLUMNS;
+            case NONE -> null;
+        };
+        String summarySql = summaryColumns == null ? "'[]'::jsonb" : SUMMARY_SQL.replace("{group}", summaryColumns);
+        String sql = ("WITH " + CURRENT_STOCK_AND_HOLDS_SQL
+                + (historical ? HISTORY_STOCK_SQL : EMPTY_HISTORY_STOCK_SQL) + BUCKETS_SQL
+                + AVAILABILITY_ROWS_SQL + AVAILABILITY_RESULT_SQL + ", " + summarySql + " AS summary")
                 .replace("{onHand}", historical ? "COALESCE(h.on_hand, 0)" : "COALESCE(c.on_hand, 0)")
+                .replace("{bucketSource}", "buckets")
                 .replace("{filters}", filters)
                 .replace("scm_inv_service", schema);
 
         return jdbc.queryForObject(sql, parameters, (rs, rowNum) -> {
-            ItemWarehousePspAvailabilityResponse response = new ItemWarehousePspAvailabilityResponse();
+            ItemWarehouseAvailabilityListResponse response = new ItemWarehouseAvailabilityListResponse();
+            response.setModeSum(request.getModeSum());
             response.setTotalElements(rs.getLong("total_elements"));
             try {
                 response.setContent(objectMapper.readValue(rs.getString("content"),
-                        new TypeReference<List<ItemWarehousePspAvailabilityRow>>() {
+                        new TypeReference<List<ItemWarehouseAvailabilityRow>>() {
                         }));
-                response.setTotalsBySite(objectMapper.readValue(rs.getString("totals_by_site"),
-                        new TypeReference<List<ItemWarehousePspAvailabilityTotal>>() {
+                response.setSummary(objectMapper.readValue(rs.getString("summary"),
+                        new TypeReference<List<ItemWarehouseAvailabilitySummary>>() {
                         }));
             } catch (JsonProcessingException failure) {
-                throw new SQLException("Cannot map Inventory PSP availability response", failure);
+                throw new SQLException("Cannot map Inventory availability list response", failure);
             }
 
             return response;
@@ -171,6 +192,22 @@ public class ItemWarehouseAvailabilityRepo {
         if (ids != null && !ids.isEmpty()) {
             sql.append(" AND s.").append(column).append(" IN (:").append(name).append(")");
             parameters.addValue(name, ids);
+        }
+    }
+
+    private void appendCodeFilter(
+            StringBuilder sql,
+            MapSqlParameterSource parameters,
+            String column,
+            String table,
+            String name,
+            Set<String> codes
+    ) {
+        if (codes != null && !codes.isEmpty()) {
+            sql.append(" AND s.").append(column)
+                    .append(" IN (SELECT id FROM scm_inv_service.").append(table)
+                    .append(" WHERE company_id = :companyId AND code IN (:").append(name).append("))");
+            parameters.addValue(name, codes);
         }
     }
 
@@ -265,13 +302,15 @@ public class ItemWarehouseAvailabilityRepo {
                 SELECT item_id, site_id, warehouse_id, location_id, location_type FROM holds
             """;
 
-    private static final String PAGED_AVAILABILITY_SQL = """
+    private static final String PAGE_SQL = """
             ), page AS (
                 SELECT *
                 FROM buckets
                 ORDER BY item_id, site_id, warehouse_id, location_id NULLS FIRST, location_type NULLS FIRST
                 LIMIT :limit OFFSET :offset
+            """;
 
+    private static final String AVAILABILITY_ROWS_SQL = """
             ), rows AS (
                 SELECT
                     b.item_id AS "itemId",
@@ -294,7 +333,7 @@ public class ItemWarehouseAvailabilityRepo {
                     NULLIF(a.so, 0) AS "allocatedSo",
                     NULLIF(a.delivery, 0) AS "allocatedDo",
                     NULLIF(a.gi, 0) AS "allocatedGi"
-                FROM page b
+                FROM {bucketSource} b
                 LEFT JOIN current_stock c
                     ON c.item_id = b.item_id
                     AND c.site_id = b.site_id
@@ -322,6 +361,9 @@ public class ItemWarehouseAvailabilityRepo {
                 LEFT JOIN scm_inv_service.warehouse_location loc
                     ON loc.company_id = :companyId AND loc.id = b.location_id
             )
+            """;
+
+    private static final String AVAILABILITY_RESULT_SQL = """
             SELECT
                 (SELECT COUNT(*) FROM buckets) AS total_elements,
                 COALESCE((
@@ -332,62 +374,21 @@ public class ItemWarehouseAvailabilityRepo {
                     FROM rows r
                 ), '[]'::jsonb) AS content
             """;
+    private static final String SITE_COLUMNS = "\"siteId\", \"siteCode\", \"siteName\"";
+    private static final String ITEM_COLUMNS = "\"itemId\", \"itemCode\", \"itemName\"";
+    private static final String WAREHOUSE_COLUMNS =
+            SITE_COLUMNS + ", " + "\"warehouseId\", \"warehouseCode\", \"warehouseName\"";
 
-    private static final String PSP_REQUESTED_CODES_SQL = """
-            WITH requested_items AS (
-                SELECT id FROM scm_inv_service.item
-                WHERE company_id = :companyId AND code IN (:itemCodes)
-            ), requested_sites AS (
-                SELECT id FROM scm_inv_service.site
-                WHERE company_id = :companyId AND code IN (:siteCodes)
-            ),
-            """;
-
-    // Tính giữ/fallback tại từng bucket trước khi gom lên nhà máy, tránh cộng giữ ledger trùng master.
-    // Chi tiết và tổng nhà máy cùng lấy từ rows, tách đơn vị và cùng một snapshot PostgreSQL.
-    private static final String PSP_AVAILABILITY_SQL = """
-            ), bucket_rows AS (
-                SELECT b.item_id, b.site_id, COALESCE(c.unit, h.unit, i.unit) AS unit,
-                    {onHand} AS on_hand,
-                    COALESCE(c.allocated, a.remaining, 0) AS allocated
-                FROM buckets b
-                LEFT JOIN current_stock c
-                    ON c.item_id = b.item_id AND c.site_id = b.site_id AND c.warehouse_id = b.warehouse_id
-                    AND c.location_id IS NOT DISTINCT FROM b.location_id
-                    AND c.location_type IS NOT DISTINCT FROM b.location_type
-                LEFT JOIN history_stock h
-                    ON h.item_id = b.item_id AND h.site_id = b.site_id AND h.warehouse_id = b.warehouse_id
-                    AND h.location_id IS NOT DISTINCT FROM b.location_id
-                    AND h.location_type IS NOT DISTINCT FROM b.location_type
-                LEFT JOIN holds a
-                    ON a.item_id = b.item_id AND a.site_id = b.site_id AND a.warehouse_id = b.warehouse_id
-                    AND a.location_id IS NOT DISTINCT FROM b.location_id
-                    AND a.location_type IS NOT DISTINCT FROM b.location_type
-                LEFT JOIN scm_inv_service.item i
-                    ON i.company_id = :companyId AND i.id = b.item_id
-            ), grouped_stock AS (
-                SELECT item_id, site_id, unit, SUM(on_hand) AS on_hand, SUM(allocated) AS allocated
-                FROM bucket_rows
-                GROUP BY item_id, site_id, unit
-            ), rows AS (
-                SELECT g.item_id AS "itemId", i.code AS "itemCode", i.name AS "itemName",
-                    g.site_id AS "siteId", site.code AS "siteCode", site.name AS "siteName", g.unit,
-                    g.on_hand AS "onHand", g.allocated, g.on_hand - g.allocated AS available
-                FROM grouped_stock g
-                LEFT JOIN scm_inv_service.item i
-                    ON i.company_id = :companyId AND i.id = g.item_id
-                LEFT JOIN scm_inv_service.site site
-                    ON site.company_id = :companyId AND site.id = g.site_id
-            ), site_totals AS (
-                SELECT "siteId", "siteCode", "siteName", unit,
-                    SUM("onHand") AS "onHand", SUM(allocated) AS allocated, SUM(available) AS available
-                FROM rows
-                GROUP BY "siteId", "siteCode", "siteName", unit
-            )
-            SELECT (SELECT COUNT(*) FROM rows) AS total_elements,
-                COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY
-                    r."siteCode", r."siteId", r."itemCode", r."itemId", r.unit) FROM rows r), '[]'::jsonb) AS content,
-                COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY
-                    t."siteCode", t."siteId", t.unit) FROM site_totals t), '[]'::jsonb) AS totals_by_site
+    // Summary lấy từ cùng các dòng chi tiết trong một snapshot.
+    private static final String SUMMARY_SQL = """
+            COALESCE((
+                SELECT jsonb_agg(to_jsonb(g) ORDER BY {group}, unit)
+                FROM (
+                    SELECT {group}, unit, SUM("onHand") AS "onHand",
+                        SUM(allocated) AS allocated, SUM(available) AS available
+                    FROM rows
+                    GROUP BY {group}, unit
+                ) g
+            ), '[]'::jsonb)
             """;
 }

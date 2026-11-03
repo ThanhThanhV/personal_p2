@@ -1,7 +1,7 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.request.ItemWarehousePspAvailabilityRequest;
-import com.xdp.inv.dto.response.ItemWarehousePspAvailabilityResponse;
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
@@ -131,14 +131,16 @@ public class ItemWarehouseController {
     public static class AvailabilityEnvelope extends BaseResponse<ItemWarehouseAvailabilityResponse> {
     }
 
-    @PostMapping("/availability/psp")
+    @PostMapping("/availability/list")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Tra cứu tồn theo nhà máy/hàng hóa cho PSP điều động sản xuất",
+    @Operation(summary = "Danh sách tồn và tổng theo nhóm",
             description = """
-                    Trả đầy đủ content theo nhà máy/hàng hóa/đơn vị và totalsBySite theo nhà máy/đơn vị,
-                    không phân trang. Có ID/mã/tên nhà máy và hàng hóa. Tổng chỉ gồm các hàng hóa được truyền.
-                    Phải có cả siteCodes và itemCodes; thiếu/null/rỗng một danh sách thì trả rỗng, không đọc tồn.
-                    Mỗi danh sách tối đa 500 mã không rỗng; các mã kết hợp AND trong đúng company.
+                    Trả đầy đủ content theo nhà máy, hàng hóa, kho và vị trí tồn chính thức, không phân trang.
+                    Nhận ID hoặc mã cho từng chiều. Nếu truyền cả hai, phải khớp cả hai.
+                    Thiếu bộ lọc nhà máy hoặc hàng hóa thì trả rỗng. Kho và vị trí là tùy chọn.
+                    Mỗi danh sách tối đa 500 giá trị. Tất cả bộ lọc kết hợp AND trong đúng công ty.
+                    modeSum chỉ nhóm summary theo đơn vị và các chiều đã chọn:
+                    SITE (mặc định), ITEM, WAREHOUSE, SITE_ITEM, SITE_WAREHOUSE_ITEM hoặc NONE.
 
                     Không truyền ngày: tồn hiện tại. Có fromDate/toDate: tồn lũy kế trước toDate,
                     gồm số dư trước fromDate và biến động [fromDate,toDate). Chỉ fromDate: cuối là thời điểm request;
@@ -150,36 +152,37 @@ public class ItemWarehouseController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "BaseResponse code=0; "
                     + "code=1701 khi bộ lọc/ngày không hợp lệ.",
-                    content = @Content(schema = @Schema(implementation = PspAvailabilityEnvelope.class))),
+                    content = @Content(schema = @Schema(implementation = AvailabilityListEnvelope.class))),
             @ApiResponse(responseCode = "400", description = "JSON/Instant không hợp lệ hoặc thiếu cid")
     })
-    ResponseEntity<?> pspAvailability(
+    ResponseEntity<?> listAvailability(
             @Parameter(description = "Company/tenant theo cơ chế xác thực hiện hữu", required = true)
             @RequestHeader(name = "cid") Long cid,
             @Parameter(description = "Người gọi")
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
-                    content = @Content(schema = @Schema(implementation = ItemWarehousePspAvailabilityRequest.class),
-                            examples = @ExampleObject(name = "PSP theo ngày", value = """
+                    content = @Content(schema = @Schema(implementation = ItemWarehouseAvailabilityListRequest.class),
+                            examples = @ExampleObject(name = "Danh sách tồn theo ngày", value = """
                                     {
                                       "siteCodes": ["NM01", "NM02"],
                                       "itemCodes": ["VT001", "VT002"],
                                       "fromDate": "2026-10-01T00:00:00+07:00",
-                                      "toDate": "2026-11-01T00:00:00+07:00"
+                                      "toDate": "2026-11-01T00:00:00+07:00",
+                                      "modeSum": "SITE_ITEM"
                                     }
                                     """)))
-            @RequestBody ItemWarehousePspAvailabilityRequest request
+            @RequestBody ItemWarehouseAvailabilityListRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(availabilityService.searchPsp(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(availabilityService.list(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
-    @Schema(name = "ItemWarehousePspAvailabilityEnvelope",
-            description = "Envelope chuẩn; data là tồn PSP và tổng nhà máy")
-    public static class PspAvailabilityEnvelope extends BaseResponse<ItemWarehousePspAvailabilityResponse> {
+    @Schema(name = "ItemWarehouseAvailabilityListEnvelope",
+            description = "Envelope chuẩn chứa chi tiết tồn và summary")
+    public static class AvailabilityListEnvelope extends BaseResponse<ItemWarehouseAvailabilityListResponse> {
     }
 
     @PostMapping("/search")
