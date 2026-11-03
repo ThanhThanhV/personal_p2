@@ -295,6 +295,28 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
         return r;
     }
 
+    public static ItemWarehouseAllocation ofDO(
+            RequestContext context,
+            ItemWarehouse itemWarehouse,
+            BaseTransactionDTO dto,
+            BigDecimal quantity
+    ) {
+        return base(
+                context,
+                itemWarehouse.getId(),
+                dto.getItemId(),
+                dto.getWarehouseId(),
+                dto.getLocationId(),
+                ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
+                dto.getSiteId(),
+                ApplicationConstants.AllocationType.DO.getValue(),
+                dto.getHeaderId(),
+                dto.getId(),
+                quantity,
+                ApplicationConstants.AllocationState.HOLD.name()
+        );
+    }
+
     public void updateStateCanceled(RequestContext context) {
         this.setState(ApplicationConstants.AllocationState.CANCELLED.name());
         this.setStatus(ApplicationConstants.STATUS_INACTIVE);
