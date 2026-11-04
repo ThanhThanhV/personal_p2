@@ -1,21 +1,27 @@
-package com.xdp.inv.production.cost;
+package com.xdp.inv.service;
 
-import com.xdp.inv.production.cost.ProductionCostRepository.Accounting;
-import com.xdp.inv.production.cost.ProductionCostRepository.Change;
-import com.xdp.inv.production.cost.ProductionCostRepository.Header;
-import com.xdp.inv.production.cost.ProductionCostRepository.HeaderMatch;
-import com.xdp.inv.production.cost.ProductionCostRepository.Line;
+import com.xdp.inv.dto.ProductionCostData.Accounting;
+import com.xdp.inv.dto.ProductionCostData.AccountingChange;
+import com.xdp.inv.dto.ProductionCostData.AccountingPlan;
+import com.xdp.inv.dto.ProductionCostData.Change;
+import com.xdp.inv.dto.ProductionCostData.Header;
+import com.xdp.inv.dto.ProductionCostData.HeaderMatch;
+import com.xdp.inv.dto.ProductionCostData.Line;
+import com.xdp.inv.dto.ProductionCostData.SourceRef;
+import com.xdp.inv.repository.ProductionCostRepository;
 import com.xdp.inv.service.RedisLockService.LockKeyBuilder;
-import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.header.InvHeaderWriter.Patch;
+import com.xdp.inv.utils.ProductionCostErrors;
+import com.xdp.inv.utils.ProductionCostErrors.Problems;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
 import com.xdp.scm_inv.sdk.dto.request.ProductionCostUpdateRequest;
 import com.xdp.scm_inv.sdk.dto.request.ProductionTransactionCostRequest;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AccountType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Path;
@@ -55,9 +61,6 @@ public class ProductionCostService {
     private final RedisLockService locks;
     private final Validator validator;
 
-    private record SourceRef(Long id, String type) {
-    }
-
     /**
      * Redis giữ đến commit/rollback; sau khóa đọc lại header/dòng bằng JDBC FOR UPDATE theo ID tăng dần.
      * Không retry nghiệp vụ khi tranh chấp; client có thể gửi lại payload, giá đã áp dụng đúng sẽ là no-op.
@@ -82,7 +85,7 @@ public class ProductionCostService {
         if (headers.size() != headerIds.size()) {
             throw new BusinessException(ProductionCostValidation.CONCURRENT_CHANGE);
         }
-        ProductionCostProblems problems = new ProductionCostProblems();
+        Problems problems = new Problems();
         headers.forEach(header -> problems.check(() -> validateHeader(header)));
         problems.throwIfAny();
         List<Line> lines = repository.lockLines(auditContext, headerIds);
@@ -90,14 +93,17 @@ public class ProductionCostService {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
 
-        Map<Long, Header> headerById = headers.stream().collect(Collectors.toMap(Header::id, header -> header));
+        Map<Long, Header> headerById = headers.stream()
+                .collect(Collectors.toMap(Header::id, header -> header));
         Map<Integer, Set<Long>> idsByRequest = matches.stream().collect(Collectors.groupingBy(
-                HeaderMatch::requestIndex, Collectors.mapping(HeaderMatch::headerId, Collectors.toSet())));
+                HeaderMatch::requestIndex,
+                Collectors.mapping(HeaderMatch::headerId, Collectors.toSet())));
         Map<Long, List<Line>> linesByRefId = lines.stream().filter(line -> line.refId() != null)
                 .collect(Collectors.groupingBy(Line::refId));
         Map<Long, Change> changes = new LinkedHashMap<>();
         Map<Long, BigDecimal> targetAmounts = new LinkedHashMap<>();
-        Map<Long, Line> lineById = lines.stream().collect(Collectors.toMap(Line::id, line -> line));
+        Map<Long, Line> lineById = lines.stream()
+                .collect(Collectors.toMap(Line::id, line -> line));
         Set<Long> selectedIds = new HashSet<>();
         Map<Long, Integer> updatedCounts = new HashMap<>();
         Map<Long, Integer> unchangedCounts = new HashMap<>();
@@ -174,7 +180,8 @@ public class ProductionCostService {
                             continue;
                         }
                         targetAmounts.put(line.id(), amount);
-                        changes.put(line.id(), new Change(line.id(), line.version() == null ? 0L : line.version(),
+                        changes.put(line.id(), new Change(line.id(),
+                                line.version() == null ? 0L : line.version(),
                                 SnowflakeId.getInstance().nextId(), cost.getUnitCost(), amount, cost));
                         updatedCounts.merge(line.headerId(), 1, Integer::sum);
                     } catch (BusinessException failure) {
@@ -200,7 +207,7 @@ public class ProductionCostService {
         if (accountings.size() > ProductionCostRepository.MAX_ACCOUNTING_ROWS) {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
-        ProductionCostAccounting.Plan accountingPlan = ProductionCostAccounting.plan(
+        AccountingPlan accountingPlan = planAccounting(
                 targetAmounts, lineById, headerById, accountings);
         Map<Long, Long> accountingCounts = accountingPlan.updates().stream().collect(Collectors.groupingBy(
                 change -> lineById.get(change.transactionId()).headerId(), Collectors.counting()));
@@ -246,7 +253,7 @@ public class ProductionCostService {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
         int count = 0;
-        ProductionCostProblems problems = new ProductionCostProblems();
+        Problems problems = new Problems();
         for (int index = 0; index < requests.size(); index++) {
             ProductionCostUpdateRequest request = requests.get(index);
             if (request == null) {
@@ -282,7 +289,7 @@ public class ProductionCostService {
             throw new BusinessException(ProductionCostValidation.LIMIT_EXCEEDED);
         }
         Set<Integer> found = matches.stream().map(HeaderMatch::requestIndex).collect(Collectors.toSet());
-        ProductionCostProblems problems = new ProductionCostProblems();
+        Problems problems = new Problems();
         for (int index = 0; index < requests.size(); index++) {
             if (!found.contains(index)) {
                 problems.add(new BusinessException(ProductionCostValidation.HEADER_NOT_FOUND,
@@ -347,7 +354,8 @@ public class ProductionCostService {
         return result;
     }
 
-    private boolean isSameAppliedCost(Line line, ProductionTransactionCostRequest cost, BigDecimal amount) {
+    private boolean isSameAppliedCost(Line line, ProductionTransactionCostRequest cost,
+                                      BigDecimal amount) {
         // Chỉ retry giá do chính API này đã ghi mới no-op; giá có sẵn từ nguồn khác không được ghi đè.
         return line.snapshotExists() && sameMoney(line.unitCost(), cost.getUnitCost())
                 && sameMoney(line.appliedUnitCost(), cost.getUnitCost())
@@ -358,7 +366,8 @@ public class ProductionCostService {
         return left != null && right != null && left.compareTo(right) == 0;
     }
 
-    private Map<Long, BigDecimal> totalAmounts(List<Line> lines, Map<Long, Change> changes, Map<Long, Header> headers) {
+    private Map<Long, BigDecimal> totalAmounts(List<Line> lines, Map<Long, Change> changes,
+                                               Map<Long, Header> headers) {
         Map<Long, BigDecimal> totals = new HashMap<>();
         for (Line line : lines) {
             Change change = changes.get(line.id());
@@ -411,5 +420,62 @@ public class ProductionCostService {
                 ? Integer.toString(values.size()) : ProductionCostErrors.value(invalidValue);
         return ProductionCostErrors.invalid(location, ProductionCostErrors.message("invalid_field",
                 ProductionCostErrors.message("field." + field), value, ProductionCostErrors.message(rule)));
+    }
+
+    /** Kiểm tra cặp Nợ/Có và lập kế hoạch tiền từ dữ liệu đã khóa, không có I/O. */
+    private static AccountingPlan planAccounting(Map<Long, BigDecimal> amounts, Map<Long, Line> lines,
+                                                  Map<Long, Header> headers, List<Accounting> accountings) {
+        Map<Long, List<Accounting>> byTransaction = accountings.stream()
+                .collect(Collectors.groupingBy(Accounting::transactionId));
+        List<AccountingChange> snapshots = new ArrayList<>();
+        List<AccountingChange> updates = new ArrayList<>();
+        Problems problems = new Problems();
+        for (Map.Entry<Long, BigDecimal> target : amounts.entrySet()) {
+            problems.check(() -> planAccountingLine(target, lines, headers, byTransaction, snapshots, updates));
+        }
+        problems.throwIfAny();
+        return new AccountingPlan(List.copyOf(snapshots), List.copyOf(updates));
+    }
+
+    /** Các kế hoạch tạm chỉ được sử dụng khi mọi dòng đều hợp lệ; một lỗi cũng chặn toàn bộ pha ghi. */
+    private static void planAccountingLine(Map.Entry<Long, BigDecimal> target, Map<Long, Line> lines,
+                                           Map<Long, Header> headers, Map<Long, List<Accounting>> byTransaction,
+                                           List<AccountingChange> snapshots, List<AccountingChange> updates) {
+        Line line = lines.get(target.getKey());
+        String location = ProductionCostErrors.line(headers.get(line.headerId()), line);
+        List<Accounting> pair = byTransaction.getOrDefault(line.id(), List.of());
+        long debits = pair.stream().filter(row -> AccountType.DEBIT.name().equalsIgnoreCase(row.type())).count();
+        long credits = pair.stream().filter(row -> AccountType.CREDIT.name().equalsIgnoreCase(row.type())).count();
+        // GR actual hiện ghi một cặp theo inv_transaction. Nhiều vế hoặc row gắn lô cần phân bổ riêng,
+        // không được nhân toàn bộ thành tiền dòng vào mọi row và làm tăng tổng Nợ/Có.
+        if (pair.size() != 2 || debits != 1 || credits != 1) {
+            throw invalidAccounting(location, "accounting_pair", debits, credits, pair.size());
+        }
+        for (Accounting row : pair) {
+            if (row.lotTransactionId() != null || row.account() == null || row.account().isBlank()) {
+                throw invalidAccounting(location, "accounting_structure", ProductionCostErrors.value(row.type()),
+                        ProductionCostErrors.value(row.account()));
+            }
+            boolean sameAmount = row.amount() != null && row.amount().compareTo(target.getValue()) == 0;
+            // Cho phép retry bản API cũ để bổ sung accounting lần đầu. Đã chụp/cập nhật kế toán rồi mà
+            // tiền lại khác thì phải đối soát, giữ cùng nguyên tắc không ghi đè giá đã chốt của bước 1.
+            if (row.snapshotCaptured() && !sameAmount) {
+                throw invalidAccounting(location, "accounting_conflict", row.type(), row.account(),
+                        ProductionCostErrors.value(row.amount()), ProductionCostErrors.value(target.getValue()));
+            }
+            AccountingChange change = new AccountingChange(row.id(), row.transactionId(),
+                    row.version() == null ? 0L : row.version(), target.getValue());
+            if (!row.snapshotCaptured()) {
+                snapshots.add(change);
+            }
+            if (!sameAmount) {
+                updates.add(change);
+            }
+        }
+    }
+
+    private static BusinessException invalidAccounting(String location, String reason, Object... arguments) {
+        return new BusinessException(ProductionCostValidation.ACCOUNTING_INVALID, location,
+                ProductionCostErrors.message(reason, arguments));
     }
 }

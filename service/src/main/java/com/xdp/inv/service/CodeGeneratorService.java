@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.service;
 
 import com.xdp.inv.cache.CodeGeneratorCacheService;
@@ -25,10 +26,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
+*/
 /**
  * Fixed CodeGeneratorService with clear field semantics
  * No more confusion between code, type, pattern fields
- */
+ *//*
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -51,42 +54,52 @@ public class CodeGeneratorService {
 
     // =============== CRUD Operations ===============
 
-    /**
+    */
+/**
      * Create generator (backward compatibility)
-     */
+     *//*
+
     @Transactional
     public CodeGenerator create(RequestContext context, CodeGeneratorRequest request) {
         return createBaseGenerator(context, request);
     }
 
-    /**
+    */
+/**
      * Update generator (backward compatibility)
-     */
+     *//*
+
     @Transactional
     public CodeGenerator update(RequestContext context, Long id, CodeGeneratorRequest request) {
         return updateGenerator(context, id, request);
     }
 
-    /**
+    */
+/**
      * Get generator by ID
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public CodeGenerator getById(RequestContext context, Long id) {
         return generatorRepo.findById(id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
     }
 
-    /**
+    */
+/**
      * Delete generator (backward compatibility)
-     */
+     *//*
+
     @Transactional
     public void delete(RequestContext context, Long id) {
         deleteGenerator(context, id);
     }
 
-    /**
+    */
+/**
      * Search generators
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public Page<CodeGenerator> search(RequestContext context, String entity, String type, Pageable pageable) {
         if (entity != null && !entity.trim().isEmpty() && !entity.equals("#")) {
@@ -95,9 +108,11 @@ public class CodeGeneratorService {
         return getAllGenerators(context.getCompanyId(), pageable);
     }
 
-    /**
+    */
+/**
      * Create BASE generator (template)
-     */
+     *//*
+
     @Transactional
     public CodeGenerator createBaseGenerator(RequestContext context, CodeGeneratorRequest request) {
         // Validate pattern
@@ -131,9 +146,11 @@ public class CodeGeneratorService {
         return saved;
     }
 
-    /**
+    */
+/**
      * Create DYNAMIC generator from BASE template
-     */
+     *//*
+
     @Transactional
     public CodeGenerator createDynamicGenerator(RequestContext context, String entity, String code) {
         // Get or create BASE generator first (auto-initialization)
@@ -162,9 +179,11 @@ public class CodeGeneratorService {
         return saved;
     }
 
-    /**
+    */
+/**
      * Update generator
-     */
+     *//*
+
     @Transactional
     public CodeGenerator updateGenerator(RequestContext context, Long id, CodeGeneratorRequest request) {
         CodeGenerator generator = generatorRepo.findById(id)
@@ -190,9 +209,11 @@ public class CodeGeneratorService {
         return updated;
     }
 
-    /**
+    */
+/**
      * Delete generator (soft delete)
-     */
+     *//*
+
     @Transactional
     public void deleteGenerator(RequestContext context, Long id) {
         CodeGenerator generator = generatorRepo.findById(id)
@@ -212,17 +233,21 @@ public class CodeGeneratorService {
 
     // =============== Query Operations ===============
 
-    /**
+    */
+/**
      * Get BASE generator for entity
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public Optional<CodeGenerator> getBaseGenerator(Long companyId, String entity) {
         return generatorRepo.findBaseGenerator(companyId, entity);
     }
 
-    /**
+    */
+/**
      * Get or create BASE generator for entity (auto-initialization)
-     */
+     *//*
+
     @Transactional
     public CodeGenerator getOrCreateBaseGenerator(RequestContext context, String entity) {
         // Try to get existing base generator
@@ -250,9 +275,11 @@ public class CodeGeneratorService {
     }
 
 
-    /**
+    */
+/**
      * Get or create DYNAMIC generator
-     */
+     *//*
+
     @Transactional
     public CodeGenerator getOrCreateDynamicGenerator(RequestContext context, String entity, String code) {
         // Try cache first
@@ -280,25 +307,31 @@ public class CodeGeneratorService {
         return createDynamicGenerator(context, entity, code);
     }
 
-    /**
+    */
+/**
      * Get all generators for entity
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<CodeGenerator> getAllGenerators(Long companyId, String entity) {
         return generatorRepo.findAllByEntity(companyId, entity);
     }
 
-    /**
+    */
+/**
      * Get all generators for company with pagination
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public Page<CodeGenerator> getAllGenerators(Long companyId, Pageable pageable) {
         return generatorRepo.findAllByCompany(companyId, pageable);
     }
 
-    /**
+    */
+/**
      * Search generators by entity pattern
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public Page<CodeGenerator> searchGenerators(Long companyId, String entityPattern, Pageable pageable) {
         return generatorRepo.searchByEntity(companyId, "%" + entityPattern + "%", pageable);
@@ -306,9 +339,11 @@ public class CodeGeneratorService {
 
     // =============== Code Generation Operations ===============
 
-    /**
+    */
+/**
      * Generate single code
-     */
+     *//*
+
     public String generateCode(RequestContext context, String entity, String code,
                                Map<String, Object> params) {
 
@@ -350,9 +385,11 @@ public class CodeGeneratorService {
         return generatedCode;
     }
 
-    /**
+    */
+/**
      * Generate multiple codes (batch)
-     */
+     *//*
+
     public List<String> generateCodes(RequestContext context, CodeGenerator generator, String code,
                                       List<ItemWithCategoryInfo<?>> items, Map<String, Object> params) {
 
@@ -391,9 +428,11 @@ public class CodeGeneratorService {
         return generateCodes(context, generator, code, count, params);
     }
 
-    /**
+    */
+/**
      * Generate multiple codes (batch)
-     */
+     *//*
+
     public List<String> generateCodes(RequestContext context, CodeGenerator generator, String code,
                                       int count, Map<String, Object> params) {
 
@@ -426,9 +465,11 @@ public class CodeGeneratorService {
 
     // =============== Maintenance Operations ===============
 
-    /**
+    */
+/**
      * Reset sequences for entity
-     */
+     *//*
+
     @Transactional
     public int resetSequencesForEntity(Long companyId, String entity) {
         int updated = generatorRepo.resetSequencesForEntity(companyId, entity);
@@ -443,9 +484,11 @@ public class CodeGeneratorService {
         return updated;
     }
 
-    /**
+    */
+/**
      * Synchronize Redis sequences to database
-     */
+     *//*
+
     @Transactional
     public void syncSequencesToDatabase(Long companyId, String entity) {
         List<CodeGenerator> generators = generatorRepo.findAllByEntity(companyId, entity);
@@ -476,17 +519,21 @@ public class CodeGeneratorService {
         }
     }
 
-    /**
+    */
+/**
      * Get or create by pattern (legacy method)
-     */
+     *//*
+
     @Transactional
     public CodeGenerator getOrCreateByPattern(RequestContext context, String entity, String pattern) {
         return getOrCreateByPattern(context, entity, pattern, ApplicationConstants.SequencePolicy.common.name());
     }
 
-    /**
+    */
+/**
      * Get or create by pattern with policy (legacy method)
-     */
+     *//*
+
     @Transactional
     public CodeGenerator getOrCreateByPattern(RequestContext context, String entity, String pattern, String policy) {
         // Try to get BASE generator first
@@ -508,9 +555,11 @@ public class CodeGeneratorService {
         return createBaseGenerator(context, request);
     }
 
-    /**
+    */
+/**
      * Generate code with generator object (legacy method)
-     */
+     *//*
+
     public String generateCode(RequestContext context, CodeGenerator generator, Map<String, String> params) {
         Map<String, Object> objectParams = new java.util.HashMap<>();
         if (params != null) {
@@ -521,9 +570,11 @@ public class CodeGeneratorService {
         return generateCode(context, generator.getEntity(), code, objectParams);
     }
 
-    /**
+    */
+/**
      * Generate multiple codes (legacy method)
-     */
+     *//*
+
     public List<String> generateMultipleCodes(RequestContext context, CodeGenerator generator,
                                               Map<String, String> params, int count) {
         Map<String, Object> objectParams = new HashMap<>();
@@ -536,9 +587,11 @@ public class CodeGeneratorService {
     }
 
 
-    /**
+    */
+/**
      * Reset sequence (legacy method)
-     */
+     *//*
+
     @Transactional
     public void resetSequence(RequestContext context, Long id) {
         CodeGenerator generator = generatorRepo.findById(id)
@@ -551,9 +604,11 @@ public class CodeGeneratorService {
         cacheService.removeFromCache(generator.getCacheKey());
     }
 
-    /**
+    */
+/**
      * Sync all sequences to database (legacy method)
-     */
+     *//*
+
     @Transactional
     public void syncAllSequencesToDatabase() {
         // Get all entities and sync their sequences
@@ -568,3 +623,4 @@ public class CodeGeneratorService {
     }
 
 }
+*/
