@@ -1,13 +1,19 @@
-package com.xdp.inv.production.cost;
+package com.xdp.inv.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.service.header.InvHeaderWriter.Patch;
+import com.xdp.inv.dto.ProductionCostData.Accounting;
+import com.xdp.inv.dto.ProductionCostData.AccountingChange;
+import com.xdp.inv.dto.ProductionCostData.Change;
+import com.xdp.inv.dto.ProductionCostData.Header;
+import com.xdp.inv.dto.ProductionCostData.HeaderMatch;
+import com.xdp.inv.dto.ProductionCostData.Line;
+import com.xdp.inv.dto.ProductionCostData.Selector;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.header.InvHeaderWriter.Patch;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.request.ProductionCostUpdateRequest;
-import com.xdp.scm_inv.sdk.dto.request.ProductionTransactionCostRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ProductionCostValidation;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +24,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Repository;
 
-import java.math.BigDecimal;
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -26,7 +32,6 @@ import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
-import javax.sql.DataSource;
 
 /**
  * I/O theo tập dữ liệu cho bổ sung giá sản xuất. Không dùng entity managed để tránh auto-flush trước snapshot.
@@ -34,13 +39,13 @@ import javax.sql.DataSource;
  */
 @Repository
 @RequiredArgsConstructor
-@RegisterReflectionForBinding({ProductionCostRepository.Selector.class, ProductionCostRepository.Change.class,
-        ProductionCostRepository.AccountingChange.class})
+@RegisterReflectionForBinding({Selector.class, Change.class,
+        AccountingChange.class})
 public class ProductionCostRepository {
 
-    static final int MAX_HEADERS = 500;
-    static final int MAX_LOADED_LINES = 10000;
-    static final int MAX_ACCOUNTING_ROWS = MAX_LOADED_LINES * 2;
+    public static final int MAX_HEADERS = 500;
+    public static final int MAX_LOADED_LINES = 10000;
+    public static final int MAX_ACCOUNTING_ROWS = MAX_LOADED_LINES * 2;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -50,35 +55,8 @@ public class ProductionCostRepository {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
 
-    record Header(Long id, String code, Long version, String transaction, String transType, Integer status,
-                  boolean canceled, String refType, Long productionOrderId, String productionOrderCode,
-                  BigDecimal totalAmount, boolean cancellationExists) {
-    }
-
-    record HeaderMatch(int requestIndex, Long headerId) {
-    }
-
-    record Line(Long id, Long headerId, Long version, Long refId, String refType, Long prdOrdId,
-                String prdOrdCode, BigDecimal quantity, BigDecimal unitCost, BigDecimal totalAmount,
-                boolean snapshotExists, BigDecimal appliedUnitCost, BigDecimal appliedTotalAmount,
-                String itemCode, String itemName, String unit) {
-    }
-
-    record Selector(int requestIndex, String invHeaderCode, Long productionOrderId, String productionOrderCode) {
-    }
-
-    record Change(Long id, Long version, Long snapshotId, BigDecimal unitCost, BigDecimal totalAmount,
-                  ProductionTransactionCostRequest request) {
-    }
-
-    record Accounting(Long id, Long transactionId, Long version, Long lotTransactionId, String type,
-                      String account, BigDecimal amount, boolean snapshotCaptured) {
-    }
-
-    record AccountingChange(Long id, Long transactionId, Long version, BigDecimal amount) {
-    }
-
-    List<HeaderMatch> resolveHeaders(RequestContext context, List<ProductionCostUpdateRequest> requests) {
+    public List<HeaderMatch> resolveHeaders(
+            RequestContext context, List<ProductionCostUpdateRequest> requests) {
         List<Selector> selectors = IntStream.range(0, requests.size())
                 .mapToObj(index -> new Selector(index, text(requests.get(index).getInvHeaderCode()),
                         requests.get(index).getProductionOrderId(), text(requests.get(index).getProductionOrderCode())))
@@ -116,7 +94,7 @@ public class ProductionCostRepository {
                 (row, index) -> new HeaderMatch(row.getInt("requestIndex"), row.getLong("id")));
     }
 
-    List<Header> lockHeaders(RequestContext context, List<Long> ids) {
+    public List<Header> lockHeaders(RequestContext context, List<Long> ids) {
         // Thứ tự Redis header trước, SQL header theo ID rồi mới SQL transaction để đồng bộ với writer workflow/hủy.
         return jdbc.query(sql("""
                 SELECT h.*, EXISTS (SELECT 1 FROM {{schema}}.inv_header c
@@ -135,7 +113,7 @@ public class ProductionCostRepository {
                 row.getBigDecimal("total_amount"), row.getBoolean("cancellation_exists")));
     }
 
-    List<Line> lockLines(RequestContext context, List<Long> headerIds) {
+    public List<Line> lockLines(RequestContext context, List<Long> headerIds) {
         // Đọc đủ dòng phiếu và tên hàng cùng query, giữ company ở cả JOIN để không lộ danh mục tenant khác.
         // LEFT JOIN giữ được dòng lịch sử khi danh mục thiếu; lỗi vẫn chỉ rõ phiếu và tham chiếu nguồn.
         return jdbc.query(sql("""
@@ -159,7 +137,7 @@ public class ProductionCostRepository {
                 row.getString("unit")));
     }
 
-    List<Accounting> lockAccountings(RequestContext context, List<Long> transactionIds) {
+    public List<Accounting> lockAccountings(RequestContext context, List<Long> transactionIds) {
         // Khóa sau header/transaction, theo ID tăng dần. Chỉ cặp actual gốc; COGS/variance là bút toán độc lập.
         return jdbc.query(sql("""
                 SELECT a.*, s.accounting_snapshot IS NOT NULL AS snapshot_captured
@@ -176,7 +154,7 @@ public class ProductionCostRepository {
                         row.getString("accounting"), row.getBigDecimal("amount"), row.getBoolean("snapshot_captured")));
     }
 
-    void insertSnapshots(RequestContext context, Long batchId, List<Change> changes) {
+    public void insertSnapshots(RequestContext context, Long batchId, List<Change> changes) {
         // Snapshot raw JSON chụp trực tiếp row DB trước UPDATE: giữ nguyên null và giá trị tiền đã lưu,
         // không đi qua getter getTotalAmount() vốn tự tính lại. Lỗi bất kỳ bước sau rollback cả snapshot.
         int count = jdbc.update(sql("""
@@ -197,7 +175,7 @@ public class ProductionCostRepository {
         requireCount(count, changes.size());
     }
 
-    void updateCosts(RequestContext context, List<Change> changes) {
+    public void updateCosts(RequestContext context, List<Change> changes) {
         // Một UPDATE cho cả lô, bảo vệ NULL/version lần cuối; không thay quantity, LSX, lô hoặc WAC.
         int count = jdbc.update(sql("""
                 UPDATE {{schema}}.inv_transaction t
@@ -212,7 +190,7 @@ public class ProductionCostRepository {
         requireCount(count, changes.size());
     }
 
-    void snapshotAccountings(RequestContext context, List<AccountingChange> accounts) {
+    public void snapshotAccountings(RequestContext context, List<AccountingChange> accounts) {
         // Chụp đúng các row đã khóa trước mọi UPDATE tiền. Snapshot giá từ phiên bản cũ được bổ sung kế toán
         // đúng một lần, kèm người/thời điểm chụp riêng; không viết lại snapshot giá/header/request ban đầu.
         int count = jdbc.update(sql("""
@@ -231,10 +209,11 @@ public class ProductionCostRepository {
                 WHERE s.company_id=:companyId AND s.inv_transaction_id=original.inv_transaction_id
                   AND s.accounting_snapshot IS NULL
                 """), bindings(context, accounts));
-        requireCount(count, (int) accounts.stream().map(AccountingChange::transactionId).distinct().count());
+        requireCount(count, (int) accounts.stream().map(AccountingChange::transactionId)
+                .distinct().count());
     }
 
-    void updateAccountings(RequestContext context, List<AccountingChange> changes) {
+    public void updateAccountings(RequestContext context, List<AccountingChange> changes) {
         // Cả Nợ/Có nhận actual total_amount của dòng, không phải unitCost. Chỉ patch tiền/audit/version;
         // giữ nguyên tài khoản, COA/SOB, dimension, ref_type, trạng thái và liên kết nguồn đã được duyệt.
         int count = jdbc.update(sql("""
@@ -250,7 +229,7 @@ public class ProductionCostRepository {
         requireCount(count, changes.size());
     }
 
-    void updateHeaderTotals(RequestContext context, List<Patch> patches) {
+    public void updateHeaderTotals(RequestContext context, List<Patch> patches) {
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
             // Writer chung batch một lần cuối, chỉ patch tổng tiền và audit/version, không ghi đè cột khác.
