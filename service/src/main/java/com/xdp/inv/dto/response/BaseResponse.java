@@ -21,12 +21,13 @@ import java.util.Map;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PROTECTED)
+@Schema(description = "Kết quả xử lý chứng từ; kiểm item.error và lỗi theo dòng trước khi coi lần lưu thành công.")
 public class BaseResponse<H extends XDPBaseDTO, B extends InfoResponse> {
 
-    @Schema(description = "Đầu phiếu")
+    @Schema(description = "Đầu phiếu khi thành công; không trả đầu phiếu đã lưu khi item.error=true.", nullable = true)
     H header;
 
-    @Schema(description = "Vật tư/hàng hóa")
+    @Schema(description = "Cờ lỗi và các thông báo theo checkId. Khi có lỗi, toàn bộ transaction bị rollback.")
     B item;
 
     @SuppressWarnings("unchecked")

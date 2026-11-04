@@ -26,13 +26,15 @@ import java.util.Map;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Schema(description = "Đầu phiếu nhập/xuất/điều chỉnh/điều chuyển. Trước lưu, import và gửi duyệt phải có cấu hình "
+        + "quản lý giá COMPANY hoặc SITE phù hợp với toàn bộ tồn giá của công ty; thiếu hoặc đổi cấp sẽ bị chặn.")
 // Phieu nhap/xuat/transfer/adjust kho
 public class InvHeaderDTO extends XDPBaseDTO {
 
     @Schema(description = "Mã định danh (ID)")
     Long id;
 
-    @Schema(description = "ID kiểm tra")
+    @Schema(description = "Khóa đầu phiếu nguồn để liên kết lỗi import; không thay cho ID DB được sinh khi nhập.")
     Long checkId;
 
     @Schema(description = "Ứng dụng nguồn")
@@ -193,7 +195,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     Map<String, Object> workflowConfig = new HashMap<>();
 
     // Danh sach du lieu giao dich
-    @Schema(description = "Danh sách các dòng giao dịch chi tiết")
+    @Schema(description = "Dòng chi tiết dùng cho import/sync và kết quả chứng từ. Trong cùng đầu phiếu, "
+            + "hàng/site/kho/vị trí không được trùng; location trống/0 là cấp kho, tách khỏi từng vị trí. "
+            + "API tạo/sửa V2 nhận các dòng đầu vào tại item.transactions.")
     List<InvTransactionDTO> transactions;
 
     @Builder.Default
@@ -202,7 +206,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     // Danh sach du lieu giao dich lo
     @Builder.Default
-    @Schema(description = "Danh sách giao dịch lô chi tiết")
+    @Schema(description = "Phân bổ lô của chứng từ. Một dòng hàng có thể phân bổ nhiều lô; không dùng nhiều dòng hàng "
+            + "cùng bucket để thay cho phân bổ. TRANSFER V2 nhận item.transactions, không nhận payload lô legacy.")
     List<LotTransactionDTO> lotTransactions = new ArrayList<>();
 
     @Schema(description = "Yêu cầu cập nhật rõ ràng cấu hình HSD mới nhất cho mọi dòng GR nháp khi bị lỗi lệch phiên "

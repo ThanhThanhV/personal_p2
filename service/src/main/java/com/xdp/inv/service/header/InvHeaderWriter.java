@@ -3,6 +3,7 @@ package com.xdp.inv.service.header;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.custom.JdbcParameterBinder;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -59,6 +60,7 @@ public class InvHeaderWriter {
     private final DataSource dataSource;
     private final EntityManager entityManager;
     private final HistoricalStockValidator historicalStockValidator;
+    private final InventoryDocumentValidator inventoryDocumentValidator;
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema;
@@ -103,11 +105,15 @@ public class InvHeaderWriter {
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
             requireTransaction(connection);
+            // Kiểm ảnh cuối gồm cả dòng cũ không nằm trong payload update. Lỗi rollback toàn phiếu;
+            // chặn cấu hình thiếu/đổi cấp và trùng bucket trước điểm ghi header cuối.
+            entityManager.flush();
+            inventoryDocumentValidator.validate(context,
+                    List.of(InventoryDocumentValidator.Document.of(header)));
             HistoricalStockValidator.Document document = HistoricalStockValidator.Document.of(header);
             if (document.consumesStock() && (ApplicationConstants.STATUS_NEW.equals(header.getStatus())
                     || ApplicationConstants.STATUS_APPROVED.equals(header.getStatus()))) {
                 // Chi tiết đã ghi batch trong cùng transaction; kiểm ảnh cuối trước khi chốt header một lần.
-                entityManager.flush();
                 historicalStockValidator.validate(connection, context, List.of(document));
             }
             Map<String, Object> fields = businessFields(header);
@@ -137,9 +143,10 @@ public class InvHeaderWriter {
             return;
         }
         HistoricalStockValidator.Document document = HistoricalStockValidator.Document.of(header);
+        entityManager.flush();
+        inventoryDocumentValidator.validate(context, InventoryDocumentValidator.Document.of(header));
         if (ApplicationConstants.STATUS_APPROVED.equals(header.getStatus()) && document.consumesStock()) {
             // Guard cuối dùng nguồn/phân bổ vừa tính, không dùng snapshot available của master.
-            entityManager.flush();
             historicalStockValidator.validate(context, document);
         }
         Map<String, Object> fields = new LinkedHashMap<>();
@@ -214,10 +221,12 @@ public class InvHeaderWriter {
         if (headers == null || headers.isEmpty()) {
             return;
         }
-        List<HistoricalStockValidator.Document> stockDocuments = validateHeaders(context, headers);
+        List<InventoryDocumentValidator.Document> inventoryDocuments = new ArrayList<>();
+        List<HistoricalStockValidator.Document> stockDocuments = validateHeaders(context, headers, inventoryDocuments);
         requireTransaction(connection);
+        entityManager.flush();
+        inventoryDocumentValidator.validate(context, inventoryDocuments);
         if (!stockDocuments.isEmpty()) {
-            entityManager.flush();
             historicalStockValidator.validate(connection, context, stockDocuments);
         }
         Instant now = auditTime(context);
@@ -258,7 +267,8 @@ public class InvHeaderWriter {
         });
     }
 
-    private List<HistoricalStockValidator.Document> validateHeaders(RequestContext context, List<InvHeaderDTO> headers) {
+    private List<HistoricalStockValidator.Document> validateHeaders(RequestContext context, List<InvHeaderDTO> headers,
+            List<InventoryDocumentValidator.Document> inventoryDocuments) {
         List<HistoricalStockValidator.Document> stockDocuments = new ArrayList<>();
         if (headers == null || headers.isEmpty()) {
             return stockDocuments;
@@ -269,6 +279,8 @@ public class InvHeaderWriter {
             if (!ids.add(header.getId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_update_invalid);
             }
+            // Tận dụng vòng validate có sẵn: import nhiều phiếu chỉ kiểm một batch sau flush chi tiết.
+            inventoryDocuments.add(InventoryDocumentValidator.Document.of(header));
             // Gom ngay trong lượt validate sẵn có; toàn batch import chỉ chạy một SELECT lịch sử.
             HistoricalStockValidator.Document document = HistoricalStockValidator.Document.of(header);
             if (document.consumesStock() && (ApplicationConstants.STATUS_NEW.equals(header.getStatus())
@@ -413,7 +425,7 @@ public class InvHeaderWriter {
         if (headers.isEmpty()) {
             return;
         }
-        validateHeaders(context, headers);
+        validateHeaders(context, headers, new ArrayList<>());
         requireTransaction(connection);
         boolean createdAndPosted = headers.stream().allMatch(InvHeaderDTO::isNew);
         if (!createdAndPosted && headers.stream().anyMatch(InvHeaderDTO::isNew)) {

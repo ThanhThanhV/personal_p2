@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.repository;
 
 import com.xdp.inv.model.WorkflowConfig;
@@ -29,3 +30,4 @@ public interface WorkflowConfigRepo extends BaseRepo<WorkflowConfig, Long> {
     List<WorkflowConfig> list(@Param("companyId") Long companyId,
                               @Param("status") Integer status);
 }
+*/

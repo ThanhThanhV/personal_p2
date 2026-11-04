@@ -10,13 +10,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Request DTO cho InvStatistic
+ * Đầu phiếu kiểm kê; phạm vi nhà máy/kho/vị trí được đối chiếu lại khi lưu và gửi duyệt.
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(description = "Đầu phiếu kiểm kê. Chi tiết chỉ một hàng/nhà máy/kho/vị trí, kể cả khác lô. "
+        + "Cấu hình cấp giá phải hợp lệ và khớp dữ liệu tồn trước lưu/gửi duyệt.")
 public class InvAuditRequest {
 
     @Schema(description = "Mã định danh (ID)")
@@ -56,7 +58,7 @@ public class InvAuditRequest {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
-    @Schema(description = "From ngày")
+    @Schema(description = "Thời điểm bắt đầu phạm vi kiểm kê", format = "date-time")
     Instant fromDate;
 
     /*@JsonFormat(
@@ -64,14 +66,14 @@ public class InvAuditRequest {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
-    @Schema(description = "To ngày")
+    @Schema(description = "Thời điểm kết thúc phạm vi kiểm kê", format = "date-time")
     Instant toDate;
 
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
     // Muc dich
-    @Schema(description = "Purpose")
+    @Schema(description = "Mục đích kiểm kê", example = "Kiểm kê cuối tháng")
     String purpose;
 
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
@@ -88,7 +90,7 @@ public class InvAuditRequest {
     String state;
 
     // Structure : {role: ["uid":{"title":"","org":""}]
-    @Schema(description = "Involves")
+    @Schema(description = "Người tham gia theo vai trò, UID và metadata chức danh/đơn vị của workflow")
     Map<String, Map<String, Map<String, Object>>> involves;
 
 }

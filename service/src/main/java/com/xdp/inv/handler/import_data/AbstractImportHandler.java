@@ -262,6 +262,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             initHeader(context, header);
 
             boolean hasTransactionError = false;
+            // Mỗi đầu phiếu có tập khóa riêng. TRANSFER gọi business dùng chung response nên cũng reset tại đây.
+            ValidateUtils.ItemStorageDuplicates duplicates = new ValidateUtils.ItemStorageDuplicates();
+            response.setItemStorageDuplicates(new ValidateUtils.ItemStorageDuplicates());
             // Xu ly transactions
             for (BaseTransactionDTO transaction : getImportRecords(header)) {
                 // Build du lieu Transaction
@@ -276,6 +279,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
                 validateQuantityPolicy(context, transaction, response, errors);
                 if (errors.getTransactions().containsKey(transaction.getCheckId())) {
+                    hasTransactionError = true;
+                    continue;
+                }
+
+                // Đã resolve hàng/kho/vị trí: trả đúng lỗi theo checkId import trước xử lý lô/tài khoản/save.
+                if (!duplicates.add(transaction, response)) {
+                    errors.addTransaction(transaction.getCheckId(), "item",
+                            ValidationCode.inv_header_duplicate_item_storage,
+                            ValidateUtils.ItemStorageDuplicates.messageArgs(header.getCode(), transaction, response));
                     hasTransactionError = true;
                     continue;
                 }

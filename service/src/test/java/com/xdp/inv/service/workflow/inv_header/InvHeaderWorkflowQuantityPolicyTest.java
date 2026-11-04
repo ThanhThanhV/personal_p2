@@ -12,6 +12,7 @@ import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -99,7 +100,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
                 .transaction(transaction).transType(transType).type("DIRECT").build();
         when(documents.getById(context, 100L)).thenReturn(header);
         InvHeaderCompletionValidator completion = new InvHeaderCompletionValidator(documents, grPo, null,
-                provider(null), provider(null), provider(null), policies);
+                provider(null), provider(null), provider(null), policies, mock(InventoryDocumentValidator.class));
 
         assertWholeQuantityFailure(() -> completion.validate(context, ApplicationConstants.STATUS_APPROVED, 100L));
         verifyNoInteractions(grPo);
@@ -132,7 +133,7 @@ class InvHeaderWorkflowQuantityPolicyTest {
         when(documents.getById(context, 100L)).thenReturn(InvHeaderDTO.builder().id(100L)
                 .transaction("GR").status(storedStatus).build());
         InvHeaderCompletionValidator completion = new InvHeaderCompletionValidator(documents, grPo, null,
-                provider(null), provider(null), provider(null), policies);
+                provider(null), provider(null), provider(null), policies, mock(InventoryDocumentValidator.class));
         completion.validate(context, targetStatus, 100L);
         verifyNoInteractions(transactions, exchanges, lotRepo);
     }

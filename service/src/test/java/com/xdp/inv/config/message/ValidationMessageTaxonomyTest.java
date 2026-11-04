@@ -8,8 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.Collection;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,6 +56,14 @@ class ValidationMessageTaxonomyTest {
             ValidationCode.lot_master_expired_not_allowed
     );
 
+    private static final List<ValidationCode> INVENTORY_DOCUMENT_CODES = List.of(
+            ValidationCode.item_site_config_required,
+            ValidationCode.item_site_config_changed,
+            ValidationCode.item_site_stock_insufficient,
+            ValidationCode.item_site_stock_source_invalid,
+            ValidationCode.inv_header_duplicate_item_storage
+    );
+
     @Test
     void usesValidateNamespaceForItemExchangeAndManualLotMessages() {
         assertNamespace(ITEM_EXCHANGE_CODES, "item_exchange.validate.");
@@ -65,8 +75,9 @@ class ValidationMessageTaxonomyTest {
 
     @Test
     void providesManagedMessagesInEverySupportedBundle() throws Exception {
-        List<ValidationCode> managedCodes = java.util.stream.Stream
-                .concat(ITEM_EXCHANGE_CODES.stream(), MANUAL_LOT_CODES.stream())
+        List<ValidationCode> managedCodes = Stream
+                .of(ITEM_EXCHANGE_CODES, MANUAL_LOT_CODES, INVENTORY_DOCUMENT_CODES)
+                .flatMap(Collection::stream)
                 .toList();
 
         for (String resource : BUNDLES) {

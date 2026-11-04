@@ -100,7 +100,7 @@ public class GiSyncHandler extends BaseSyncHandler {
 
         // [B3c] Validate item/site/warehouse tồn tại và ACTIVE
         log.info("---> [B3-GI] [B3c] validateTransactionIds() → check {} transactions", invTransactionDTOs.size());
-        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs);
+        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs, headerDTO.getCode());
         for (InvTransactionDTO transaction : invTransactionDTOs) {
             siteIds.add(transaction.getSiteId());
             itemIds.add(transaction.getItemId());

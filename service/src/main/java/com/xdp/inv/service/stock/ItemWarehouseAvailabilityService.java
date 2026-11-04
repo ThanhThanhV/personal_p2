@@ -1,5 +1,8 @@
 package com.xdp.inv.service.stock;
 
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilitySummary;
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -29,7 +32,10 @@ import java.util.Set;
 @RegisterReflectionForBinding({
         ItemWarehouseAvailabilityRequest.class,
         ItemWarehouseAvailabilityResponse.class,
-        ItemWarehouseAvailabilityRow.class
+        ItemWarehouseAvailabilityRow.class,
+        ItemWarehouseAvailabilityListRequest.class,
+        ItemWarehouseAvailabilityListResponse.class,
+        ItemWarehouseAvailabilitySummary.class
 })
 public class ItemWarehouseAvailabilityService {
 
@@ -58,6 +64,49 @@ public class ItemWarehouseAvailabilityService {
         response.setSize(request.getSize());
 
         return response;
+    }
+
+    /**
+     * Danh sách chỉ đọc tồn khi có cả nhà máy và hàng hóa. Ngày chỉ quyết định nguồn tồn;
+     * giữ vẫn là hiện tại, cùng quy tắc với availability theo bucket.
+     */
+    public ItemWarehouseAvailabilityListResponse list(
+            RequestContext context,
+            ItemWarehouseAvailabilityListRequest request
+    ) {
+        if (context == null || context.getCompanyId() == null || context.getCompanyId() <= 0 || request == null
+                || invalidIds(request.getSiteIds()) || invalidIds(request.getItemIds())
+                || invalidIds(request.getWarehouseIds()) || invalidIds(request.getLocationIds())
+                || invalidCodes(request.getSiteCodes()) || invalidCodes(request.getItemCodes())
+                || invalidCodes(request.getWarehouseCodes()) || invalidCodes(request.getLocationCodes())) {
+            throw new BusinessException(ValidationCode.request_invalid);
+        }
+
+        boolean historical = request.getFromDate() != null || request.getToDate() != null;
+        Instant toDate = historical
+                ? (request.getToDate() == null ? context.getRequestTime() : request.getToDate()) : null;
+        if (request.getFromDate() != null && !request.getFromDate().isBefore(toDate)) {
+            throw new BusinessException(ValidationCode.request_invalid);
+        }
+
+        // Chặn bộ lọc thiếu ngay tại service, không biến tập rỗng thành truy vấn toàn bộ tồn.
+        if ((isEmpty(request.getSiteCodes()) && isEmpty(request.getSiteIds()))
+                || (isEmpty(request.getItemCodes()) && isEmpty(request.getItemIds()))) {
+            ItemWarehouseAvailabilityListResponse response = new ItemWarehouseAvailabilityListResponse();
+            response.setModeSum(request.getModeSum());
+            return response;
+        }
+
+        return repository.list(context.getCompanyId(), request, toDate, historical);
+    }
+
+    private boolean isEmpty(Set<?> values) {
+        return values == null || values.isEmpty();
+    }
+
+    private boolean invalidCodes(Set<String> codes) {
+        return codes != null && (codes.size() > 500
+                || codes.stream().anyMatch(code -> code == null || code.isBlank()));
     }
 
     /** Kiểm ở service boundary để caller nội bộ cũng phải tuân thủ tenant và giới hạn đọc. */

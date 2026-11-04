@@ -18,5 +18,7 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(description = "Kết quả tạo/sửa/chạy thử chứng từ V2. item.error=true trả lỗi theo dòng và không lưu dữ liệu; "
+        + "header chỉ có khi thành công. API chạy thử luôn rollback kể cả khi kiểm tra hợp lệ.")
 public class InvResponse extends BaseResponse<InvHeaderDTO, InfoResponse> {
 }

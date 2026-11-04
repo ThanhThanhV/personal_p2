@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -21,6 +22,26 @@ import java.time.Instant;
 
 @Repository
 public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> {
+
+    interface DuplicateItemStorage {
+        String getAuditCode();
+
+        String getLotCode();
+    }
+
+    /** Một batch cho các audit đang sửa số lượng; không query từng audit/dòng trong vòng lặp. */
+    @Query(value = """
+            SELECT MIN(a.code) AS "auditCode", MIN(l.code) AS "lotCode"
+            FROM {h-schema}inv_audit_detail d
+            JOIN {h-schema}inv_audit a ON a.company_id=d.company_id AND a.id=d.audit_id
+            JOIN {h-schema}lot_master l ON l.company_id=d.company_id AND l.id=d.lot_id
+            WHERE d.company_id=:companyId AND d.audit_id IN (:auditIds)
+            GROUP BY d.audit_id,d.item_id,l.site_id,l.warehouse_id,NULLIF(l.location_id,0)
+            HAVING COUNT(*)>1
+            ORDER BY MIN(a.code),MIN(l.code) LIMIT 1
+            """, nativeQuery = true)
+    Optional<DuplicateItemStorage> findDuplicateItemStorage(@Param("companyId") Long companyId,
+            @Param("auditIds") Collection<Long> auditIds);
 
     // Callback chi doi trang thai, khong insert lai snapshot va khong tang version qua ca JDBC va JPA.
     @Modifying

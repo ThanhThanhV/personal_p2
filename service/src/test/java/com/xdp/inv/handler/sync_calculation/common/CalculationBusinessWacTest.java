@@ -78,6 +78,36 @@ class CalculationBusinessWacTest {
     }
 
     @Test
+    void standardCostIssuePreservesExistingSitePriceAndTransactionSnapshot() {
+        ItemSiteDTO site = site("20", "200");
+        site.setStandardCost(new BigDecimal("80"));
+        InvTransactionDTO issue = transaction(23L, "5", "200", "1000");
+        issue.setPricingMethod("STANDARD_COST");
+        issue.setStandardCost(new BigDecimal("70"));
+        List<ItemSiteHistoryDTO> histories = new ArrayList<>();
+
+        // Giá chuẩn của layer xuất có thể khác giá chuẩn tại site; GI không được ghi đè hai đường giá.
+        ItemSiteDTO result = CalculationBusiness.processItemSiteForGI(context, KEY, header,
+                new HashMap<>(Map.of(KEY, site)), Map.of(), Map.of(KEY, "STANDARD_COST"), Map.of(KEY, issue),
+                List.of(issue), histories, InvTransactionDTO::getQuantity, InvTransactionDTO::getUnitCost,
+                InvTransactionDTO::getStandardCost, InvTransactionDTO::getId);
+
+        assertThat(result).isSameAs(site);
+        assertThat(site.getAvailable()).isEqualByComparingTo("15");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("200");
+        assertThat(site.getStandardCost()).isEqualByComparingTo("80");
+        assertThat(site.getLastCost()).isEqualByComparingTo("200");
+        assertThat(issue.getStandardCost()).isEqualByComparingTo("70");
+        assertThat(issue.getUnitCost()).isEqualByComparingTo("200");
+        assertThat(issue.getTotalAmount()).isEqualByComparingTo("1000");
+        assertThat(histories).singleElement().satisfies(history -> {
+            assertThat(history.getAvailable()).isEqualByComparingTo("15");
+            assertThat(history.getStandardCost()).isEqualByComparingTo("80");
+            assertThat(history.getTransactionIds()).containsExactly(23L);
+        });
+    }
+
+    @Test
     void issueCannotWriteNegativeItemSiteOrHistory() {
         ItemSiteDTO site = site("2", "200");
         InvTransactionDTO issue = transaction(22L, "3", "200", "600");

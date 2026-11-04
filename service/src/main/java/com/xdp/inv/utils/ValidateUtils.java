@@ -415,6 +415,85 @@ public class ValidateUtils {
         record.setLocationType(locationDTO.getType());
     }
 
+    /**
+     * Bộ nhớ kiểm trùng riêng cho một phiếu/request, dùng ngay trong vòng validate đang có.
+     * Khóa chỉ gồm hàng/nhà máy/kho/vị trí; đơn vị, số lượng, lô và tham chiếu không tách dòng.
+     * Chỉ tra snapshot RAM, không gọi repository/API/save. Cấp kho NULL/0 tách khỏi cấp vị trí.
+     */
+    public static final class ItemStorageDuplicates {
+
+        private final Set<ItemStorageKey> seen = new HashSet<>();
+
+        public boolean add(BaseTransactionDTO row, RefTransactionResponse references) {
+            StorageReference storage = resolveStorage(row.getWarehouseCode(), row.getWarehouseId(),
+                    row.getLocationCode(), row.getLocationId(), references);
+            ItemDTO item = resolveByCodeThenId(row.getItemCode(), row.getItemId(),
+                    references.getItemDTOMap(), references.getItemDTOByIdMap());
+            WarehouseDTO warehouse = resolveByCodeThenId(storage.warehouseCode, storage.warehouseId,
+                    references.getWarehouseDTOMap(), references.getWarehouseDTOByIdMap());
+            SiteDTO site = resolveByCodeThenId(row.getSiteCode(), row.getSiteId(),
+                    references.getSiteDTOMap(), references.getSiteDTOByIdMap());
+            Long siteId = warehouse != null && warehouse.getSiteId() != null
+                    ? warehouse.getSiteId() : site != null ? site.getId() : row.getSiteId();
+            return register(new ItemStorageKey(item != null ? item.getId() : row.getItemId(),
+                    siteId, storage.warehouseId, storage.locationId));
+        }
+
+        public boolean add(BaseTransactionDTO row) {
+            return register(key(row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()));
+        }
+
+        /** Nạp dòng cũ không bị sửa/xóa bằng một cursor trước vòng xử lý payload. */
+        public void seed(Long itemId, Long siteId, Long warehouseId, Long locationId) {
+            register(key(itemId, siteId, warehouseId, locationId));
+        }
+
+        private ItemStorageKey key(Long itemId, Long siteId, Long warehouseId, Long locationId) {
+            return new ItemStorageKey(itemId, siteId, warehouseId,
+                    locationId == null || locationId == 0 ? null : locationId);
+        }
+
+        private boolean register(ItemStorageKey key) {
+            // Dữ liệu thiếu khóa để validator tham chiếu hiện hữu báo đúng lỗi bắt buộc trước.
+            if (key.itemId == null || key.siteId == null || key.warehouseId == null) {
+                return true;
+            }
+            ItemStorageKey normalized = key(key.itemId, key.siteId, key.warehouseId, key.locationId);
+            return seen.add(normalized);
+        }
+
+        public static Object[] messageArgs(String headerCode, BaseTransactionDTO row) {
+            return new Object[]{label(headerCode), label(row.getItemCode()), label(row.getSiteCode()),
+                    label(row.getWarehouseCode()), label(row.getLocationCode())};
+        }
+
+        /** Dòng chỉ gửi ID vẫn hiển thị mã thân thiện từ snapshot đã nạp; không query thêm để tạo thông báo. */
+        public static Object[] messageArgs(
+                String headerCode, BaseTransactionDTO row, RefTransactionResponse references
+        ) {
+            StorageReference storage = resolveStorage(row.getWarehouseCode(), row.getWarehouseId(),
+                    row.getLocationCode(), row.getLocationId(), references);
+            ItemDTO item = resolveByCodeThenId(row.getItemCode(), row.getItemId(),
+                    references.getItemDTOMap(), references.getItemDTOByIdMap());
+            WarehouseDTO warehouse = resolveByCodeThenId(storage.warehouseCode, storage.warehouseId,
+                    references.getWarehouseDTOMap(), references.getWarehouseDTOByIdMap());
+            SiteDTO site = warehouse == null ? resolveByCodeThenId(row.getSiteCode(), row.getSiteId(),
+                    references.getSiteDTOMap(), references.getSiteDTOByIdMap())
+                    : resolveByCodeThenId(warehouse.getSiteCode(), warehouse.getSiteId(),
+                            references.getSiteDTOMap(), references.getSiteDTOByIdMap());
+            return new Object[]{label(headerCode), label(item == null ? row.getItemCode() : item.getCode()),
+                    label(site == null ? row.getSiteCode() : site.getCode()), label(storage.warehouseCode),
+                    storage.locationId == null || storage.locationId == 0 ? "-" : label(storage.locationCode)};
+        }
+
+        private static String label(String code) {
+            return code == null || code.isBlank() ? "-" : code;
+        }
+
+        private record ItemStorageKey(Long itemId, Long siteId, Long warehouseId, Long locationId) {
+        }
+    }
+
     public static void normalizeStorageForPersistence(RefTransactionResponse references) {
         if (references == null) return;
 

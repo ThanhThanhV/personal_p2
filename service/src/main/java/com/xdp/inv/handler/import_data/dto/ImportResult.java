@@ -11,17 +11,20 @@ import lombok.experimental.FieldDefaults;
 @Builder
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Schema(name = "ImportResult", description = "Kết quả xử lý import dữ liệu")
+@Schema(name = "ImportResult", description = "Kết quả import. Chỉ success=true mới xác nhận toàn batch thành công; "
+        + "success=false nghĩa là dữ liệu bị từ chối và transaction ghi bị rollback.")
 public class ImportResult {
 
     @Builder.Default
     @Schema(description = "Toàn bộ dữ liệu import hợp lệ và đã xử lý thành công", example = "true")
     boolean success = false;
 
-    @Schema(description = "Số dòng hoặc serial đã xử lý thành công", example = "2")
+    @Schema(description = "Số đối tượng hợp lệ theo API: phiếu kho đếm đầu phiếu, API dòng/serial đếm dòng/serial. "
+            + "Khi success=false, đây không phải số đối tượng đã commit.", example = "2")
     int successCount;
 
-    @Schema(description = "Chi tiết lỗi theo đầu phiếu, dòng giao dịch hoặc dòng import; null khi thành công")
+    @Schema(description = "Chi tiết lỗi theo khóa nguồn để người dùng sửa và import lại; null khi thành công.",
+            nullable = true)
     ImportErrors errors;
 
     public static ImportResult success(int count) {

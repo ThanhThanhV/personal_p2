@@ -93,7 +93,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             invTransactionDTOs.add(transaction);
 
         }
-        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs);
+        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs, headerDTO.getCode());
         headerDTO.setTotalAmount(totalAmount);
 
         Map<Long, LotMasterDTO> lotMasterDTOByMap = ObjectUtils.isNotEmpty(lotIds)

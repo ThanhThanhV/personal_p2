@@ -8,10 +8,12 @@ import com.xdp.inv.dto.request.TransferSourceOptionsRequest;
 import com.xdp.inv.dto.response.TransferSourceAvailabilityResponse;
 import com.xdp.inv.dto.response.TransferSourceBulkAvailabilityResponse;
 import com.xdp.inv.dto.response.TransferV2DetailResponse;
+import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
+import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.transaction.transfer.TransferSourceAvailabilityService;
 import com.xdp.inv.service.GiProdIssueQueryService;
 import com.xdp.inv.service.GrProdReceiptQueryService;
@@ -20,6 +22,7 @@ import com.xdp.inv.service.SoldQuantityQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.policy.utils.Permission;
@@ -89,9 +92,16 @@ public class InvHeaderController {
                     + "không chọn auditId/refCode ở header. Mỗi dòng item.transactions truyền refType=AUDIT, "
                     + "refHeaderCode là mã kiểm kê đã duyệt, refId là ID dòng kiểm kê, quantity dương và unit. "
                     + "Hỗ trợ nhiều phiếu kiểm kê cùng chiều tăng/giảm; backend kế thừa hàng/lô/kho, giá và tài khoản Nợ/Có. "
-                    + "item.showError=true trả lỗi theo checkId của từng dòng; tổng lượng cùng refId không được vượt phần còn lại.")
+                    + "item.showError=true trả lỗi theo checkId từng dòng; "
+                    + "tổng lượng cùng refId không vượt phần còn lại. "
+                    + "Mỗi hàng/site/kho/vị trí chỉ một dòng, khác lô/đơn vị/tham chiếu vẫn bị chặn (8423); "
+                    + "cấp kho trống vị trí tách khỏi từng vị trí cụ thể. Thiếu/đổi cấu hình giá bị chặn (5004/5005), "
+                    + "thiếu tồn cấp giá bị chặn (5006), dữ liệu tồn/đơn vị không hợp lệ bị chặn (5007). "
+                    + "data.item.error=true nghĩa là rollback toàn bộ, không có dòng hoặc header được lưu riêng.")
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true,
+            description = "BaseResponse<InvResponse>; đọc data.item.error và infoMessages, không chỉ trạng thái HTTP")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    public ResponseEntity<?> createV2(
+    public ResponseEntity<BaseResponse<InvResponse>> createV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Payload Request") @Valid @RequestBody InvRequest request
@@ -109,8 +119,10 @@ public class InvHeaderController {
                     + "(rollback toàn bộ). Dùng cho hệ thống khác kiểm tra trước khi đẩy chứng từ, vd phiếu yêu cầu "
                     + "nhập/xuất kho của mrp-service. Truyền item.showError=true để nhận lỗi theo checkId của từng dòng; "
                     + "lỗi header trả về như create.")
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true,
+            description = "BaseResponse<InvResponse>; chạy đủ kiểm tra rồi rollback, không trả ID/mã chứng từ đã lưu")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    public ResponseEntity<?> validateV2(
+    public ResponseEntity<BaseResponse<InvResponse>> validateV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Payload Request") @Valid @RequestBody InvRequest request
@@ -144,9 +156,14 @@ public class InvHeaderController {
                     + "lotManaged=true phải chọn lot nguồn đích danh, lotManaged=false dùng AUTO. "
                     + "Điều chỉnh kiểm kê dùng tham chiếu ở từng dòng như API create; dòng sửa truyền id đã lưu, "
                     + "item.deleteIds chỉ định dòng xóa. Backend tính cả dòng cũ giữ lại khi kiểm tra hạn mức "
-                    + "và loại trừ chính phiếu đang sửa để tránh tính hai lần.")
+                    + "và loại trừ chính phiếu đang sửa để tránh tính hai lần. Kiểm trùng hàng/site/kho/vị trí "
+                    + "trong payload và với dòng DB còn giữ; loại dòng đang sửa/xóa khỏi khóa cũ. Có lỗi theo dòng "
+                    + "thì rollback toàn bộ và dừng trước chốt header/serial; "
+                    + "sửa riêng header vẫn kiểm lại chi tiết DB.")
+    @ApiResponse(responseCode = "200", useReturnTypeSchema = true,
+            description = "BaseResponse<InvResponse>; data.item.error=true trả lỗi theo checkId và rollback toàn bộ")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> updateV2(
+    public ResponseEntity<BaseResponse<InvResponse>> updateV2(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable ID") @PathVariable("id") Long id,
@@ -464,7 +481,10 @@ public class InvHeaderController {
     @PutMapping("/start-request/{id}")
     @Operation(summary = "Gửi duyệt chứng từ kho",
             description = "Với điều chỉnh kiểm kê, kiểm tra lại nguồn đã duyệt, snapshot và hạn mức của toàn bộ dòng đã lưu. "
-                    + "Hạn mức trừ lượng nháp/mở lại, đã duyệt và đang chờ duyệt của các phiếu khác; lỗi vượt có tham chiếu dòng nguồn và các phiếu đã sử dụng.")
+                    + "Hạn mức trừ lượng nháp/mở lại, đã duyệt và chờ duyệt của các phiếu khác; "
+                    + "lỗi vượt có tham chiếu. "
+                    + "Mọi nghiệp vụ đều đọc lại cấu hình giá, trùng hàng/site/kho/vị trí và tồn cấp giá từ DB. "
+                    + "Có lỗi thì chặn trước serial/giữ tồn/workflow, rollback toàn thao tác.")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -501,7 +521,10 @@ public class InvHeaderController {
     @Operation(summary = "Hoàn tất workflow duyệt hoặc từ chối chứng từ kho",
             description = "Với điều chỉnh kiểm kê, khi phê duyệt phải kiểm tra lại tham chiếu, snapshot, hạn mức và tồn kho "
                     + "trước khi chạy tính toán kho/kế toán chung; khi từ chối, phần chờ duyệt không còn được tính vào hạn mức. "
-                    + "AUDIT chỉ nhận trạng thái kết thúc 1 (phê duyệt), 3 (từ chối) hoặc 4 (hủy) từ phiếu đang chờ duyệt.")
+                    + "AUDIT chỉ nhận trạng thái kết thúc 1 (phê duyệt), 3 (từ chối) hoặc 4 (hủy) "
+                    + "từ phiếu đang chờ duyệt. "
+                    + "Phê duyệt kiểm lại cấu hình, trùng dòng và tồn cấp giá trước callback/tính toán; "
+                    + "kết quả item_site sai cấp bị chặn trước ghi batch, một lỗi rollback toàn thao tác.")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> finishRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -539,16 +562,21 @@ public class InvHeaderController {
     @Operation(
             operationId = "importInventoryDocuments",
             summary = "Import phiếu kho",
-            description = "Hỗ trợ GR, GI, điều chỉnh, điều chuyển, GI-MATERIAL, GR-MATERIAL và GR-PROD. "
+            description = "Hỗ trợ GR, GI, TRANSFER, GI-MATERIAL, GR-MATERIAL và GR-PROD. "
                     + "Các luồng sản xuất được khóa theo lệnh sản xuất, đối soát MRP và kiểm tra "
-                    + "số lượng khả dụng trước khi ghi dữ liệu."
+                    + "số lượng khả dụng trước khi ghi dữ liệu. Mỗi phiếu kiểm trùng hàng/site/kho/vị trí riêng; "
+                    + "dòng trùng nhận errors.transactions theo checkId gốc, field=item. success=false không ghi "
+                    + "toàn batch; successCount khi đó chỉ là số đối tượng đã kiểm hợp lệ. Kiểm lại cấu hình giá, "
+                    + "tồn item_site và ảnh DB trước ghi header. Hiện không có handler import ADJ/kiểm kê."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Đã xử lý import; xem success và errors trong payload"),
+            @ApiResponse(responseCode = "200", useReturnTypeSchema = true,
+                    description = "BaseResponse<ImportResult>; đọc data.success/data.errors để biết batch được lưu "
+                            + "hay bị từ chối"),
             @ApiResponse(responseCode = "400", description = "Payload hoặc loại import không hợp lệ"),
             @ApiResponse(responseCode = "500", description = "Lỗi hệ thống hoặc dịch vụ tham chiếu")
     })
-    public ResponseEntity<?> importData(
+    public ResponseEntity<BaseResponse<ImportResult>> importData(
             @Parameter(description = "ID công ty", example = "137", required = true)
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "ID người gọi", example = "system")

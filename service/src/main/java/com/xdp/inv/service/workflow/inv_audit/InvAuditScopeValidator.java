@@ -47,6 +47,8 @@ public class InvAuditScopeValidator {
      * Đối chiếu snapshot detail đã lưu với lô/Item hiện tại theo batch trước khi gửi hoặc duyệt kiểm kê.
      */
     public void validateStoredScope(RequestContext context, InvAudit audit) {
+        // Kể cả kiểm kê cấp kho không có location vẫn phải đối chiếu cấp giá trước workflow.
+        auditStorageValidator.validatePricingScope(context);
         if (audit.getLocationId() != null) {
             auditStorageValidator.resolve(context, null, audit.getSiteId(), null, audit.getWarehouseId(), null,
                     audit.getLocationId());
@@ -80,6 +82,13 @@ public class InvAuditScopeValidator {
         }
     }
 
+    public void validateStoredItemStorage(RequestContext context, Set<Long> auditIds) {
+        invAuditDetailRepo.findDuplicateItemStorage(context.getCompanyId(), auditIds).ifPresent(duplicate -> {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_audit_duplicate_item_storage,
+                    duplicate.getAuditCode(), duplicate.getLotCode());
+        });
+    }
+
     /**
      * Guard phạm vi và dữ liệu lô thực tế cho cả Web/Mobile; kiểm trùng ID trước khi CRUD tạo detail.
      */
@@ -87,6 +96,7 @@ public class InvAuditScopeValidator {
         // Web/Mobile và allWarehouse đều kiểm tra lô thực tế; bộ lọc của màn chọn lô
         // không thay thế được guard company/kho/vị trí trước khi lưu hoặc phê duyệt.
         Set<Long> selected = new HashSet<>();
+        Set<ItemStorage> selectedStorage = new HashSet<>();
         for (LotMaster lot : lots) {
             if (lot == null || lot.getId() == null || !selected.add(lot.getId())
                     || !Objects.equals(audit.getCompanyId(), lot.getCompanyId())
@@ -98,6 +108,55 @@ public class InvAuditScopeValidator {
                     || lot.getUnitCost() == null || lot.getUnitCost().signum() < 0) {
                 throw invalidSelectedLot(audit, lot);
             }
+            // Mã lô/đơn vị/trạng thái không tạo thêm một dòng hàng cho cùng bucket kiểm kê.
+            // Kiểm ngay trong lượt đối chiếu lô sẵn có; location null là bucket cấp kho riêng.
+            if (!selectedStorage.add(ItemStorage.of(lot))) {
+                throw duplicateItemStorage(audit, lot);
+            }
+        }
+    }
+
+    /**
+     * Retry cùng lot không tạo lại detail; lot mới phải khác bucket của mọi detail đã lưu.
+     * Nạp lô cũ một batch trước filter có sẵn, trong filter chỉ tra Map/Set và không phát sinh I/O.
+     */
+    public List<LotMaster> selectNewLots(RequestContext context, InvAudit audit, List<LotMaster> lots) {
+        Set<Long> existingIds = invAuditDetailRepo
+                .findByCompanyIdAndAuditIdOrderById(context.getCompanyId(), audit.getId()).stream()
+                .map(InvAuditDetail::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<ItemStorage, LotMaster> existingStorage;
+        if (existingIds.isEmpty()) {
+            existingStorage = new LinkedHashMap<>();
+        } else {
+            try (Stream<LotMaster> stream = lotMasterRepo.findByCompanyIdAndIdIn(context.getCompanyId(), existingIds)) {
+                existingStorage = stream.collect(Collectors.toMap(ItemStorage::of, lot -> lot,
+                        (first, duplicate) -> {
+                            throw duplicateItemStorage(audit, duplicate);
+                        }, LinkedHashMap::new));
+            }
+        }
+        return lots.stream().filter(lot -> {
+            if (existingIds.contains(lot.getId())) {
+                return false;
+            }
+            if (existingStorage.putIfAbsent(ItemStorage.of(lot), lot) != null) {
+                throw duplicateItemStorage(audit, lot);
+            }
+            return true;
+        }).toList();
+    }
+
+    private BusinessException duplicateItemStorage(InvAudit audit, LotMaster lot) {
+        return new BusinessException(ApplicationConstants.ValidationCode.inv_audit_duplicate_item_storage,
+                audit.getCode(), lot.getCode());
+    }
+
+    private record ItemStorage(Long itemId, Long siteId, Long warehouseId, Long locationId) {
+
+        private static ItemStorage of(LotMaster lot) {
+            Long location = lot.getLocationId();
+            return new ItemStorage(lot.getItemId(), lot.getSiteId(), lot.getWarehouseId(),
+                    location == null || location == 0 ? null : location);
         }
     }
 

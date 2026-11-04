@@ -3,6 +3,7 @@ package com.xdp.inv.service.header;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -37,7 +38,8 @@ class InvHeaderWriterTest {
     final Connection connection = mock(Connection.class);
     final EntityManager entityManager = mock(EntityManager.class);
     final HistoricalStockValidator historicalStock = mock(HistoricalStockValidator.class);
-    final InvHeaderWriter writer = new InvHeaderWriter(dataSource, entityManager, historicalStock);
+    final InventoryDocumentValidator inventoryDocuments = mock(InventoryDocumentValidator.class);
+    final InvHeaderWriter writer = new InvHeaderWriter(dataSource, entityManager, historicalStock, inventoryDocuments);
     final RequestContext context = RequestContext.of(137L, "approver");
     final List<StatementLog> statements = new ArrayList<>();
     int affected = 1;
@@ -306,6 +308,25 @@ class InvHeaderWriterTest {
         verify(connection, never()).commit();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"GR", "GI", "ADJ-IN", "ADJ-OUT", "TRANSFER"})
+    void configurationOrDuplicateFailureRollsBackBeforeWritingTheHeader(String transactionType) throws Exception {
+        TransactionSynchronizationManager.unbindResource(dataSource);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true);
+        InvHeader header = header();
+        header.setTransaction(transactionType);
+        header.setStatus(ApplicationConstants.STATUS_NEW);
+        BusinessException failure = new BusinessException(ApplicationConstants.ValidationCode.item_site_config_changed);
+        doThrow(failure).when(inventoryDocuments).validate(eq(context), anyList());
+        TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        assertThatThrownBy(() -> transaction.execute(status -> writer.insert(context, header))).isSameAs(failure);
+        assertThat(statements).isEmpty();
+        verify(connection).rollback();
+        verify(connection, never()).commit();
+        verifyNoInteractions(historicalStock);
+    }
+
     @Test
     void importChecks502HeadersOnceBeforeAnyBatchWrite() throws Exception {
         List<InvHeaderDTO> headers = IntStream.rangeClosed(1, 502).mapToObj(id -> {
@@ -317,11 +338,15 @@ class InvHeaderWriterTest {
             return dto;
         }).toList();
         writer.saveAll(context, headers);
-        InOrder order = inOrder(historicalStock, connection);
+        InOrder order = inOrder(inventoryDocuments, historicalStock, connection);
+        order.verify(inventoryDocuments).validate(eq(context),
+                argThat((List<InventoryDocumentValidator.Document> documents) ->
+                        documents.size() == 502 && documents.getFirst().checkStock()));
         order.verify(historicalStock).validate(eq(connection), eq(context), argThat(documents ->
                 documents.size() == 502 && documents.getFirst().transDate().equals(context.getRequestTime())));
         order.verify(connection).prepareStatement(anyString());
         verifyNoMoreInteractions(historicalStock);
+        verifyNoMoreInteractions(inventoryDocuments);
         assertThat(statements.getFirst().chunkSizes).containsExactly(500, 2);
     }
 

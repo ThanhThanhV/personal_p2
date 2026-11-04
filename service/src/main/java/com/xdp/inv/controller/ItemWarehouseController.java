@@ -1,5 +1,7 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
+import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
@@ -127,6 +129,60 @@ public class ItemWarehouseController {
 
     @Schema(name = "ItemWarehouseAvailabilityEnvelope", description = "Envelope chuẩn; data chứa trang tồn/giữ")
     public static class AvailabilityEnvelope extends BaseResponse<ItemWarehouseAvailabilityResponse> {
+    }
+
+    @PostMapping("/availability/list")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Danh sách tồn và tổng theo nhóm",
+            description = """
+                    Trả đầy đủ content theo nhà máy, hàng hóa, kho và vị trí tồn chính thức, không phân trang.
+                    Nhận ID hoặc mã cho từng chiều. Nếu truyền cả hai, phải khớp cả hai.
+                    Thiếu bộ lọc nhà máy hoặc hàng hóa thì trả rỗng. Kho và vị trí là tùy chọn.
+                    Mỗi danh sách tối đa 500 giá trị. Tất cả bộ lọc kết hợp AND trong đúng công ty.
+                    modeSum chỉ nhóm summary theo đơn vị và các chiều đã chọn:
+                    SITE (mặc định), ITEM, WAREHOUSE, SITE_ITEM, SITE_WAREHOUSE_ITEM hoặc NONE.
+
+                    Không truyền ngày: tồn hiện tại. Có fromDate/toDate: tồn lũy kế trước toDate,
+                    gồm số dư trước fromDate và biến động [fromDate,toDate). Chỉ fromDate: cuối là thời điểm request;
+                    chỉ toDate: tính từ đầu lịch sử. fromDate phải nhỏ hơn toDate; ngày là Instant ISO-8601.
+                    Giữ luôn là HIỆN TẠI. available = onHand - allocated, không ép âm về 0.
+                    Cộng các bucket tồn chính thức, không cộng item_location vật lý WMS.
+                    Dùng headers cid/uid/key và policy VIEW hiện hữu.
+                    """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "BaseResponse code=0; "
+                    + "code=1701 khi bộ lọc/ngày không hợp lệ.",
+                    content = @Content(schema = @Schema(implementation = AvailabilityListEnvelope.class))),
+            @ApiResponse(responseCode = "400", description = "JSON/Instant không hợp lệ hoặc thiếu cid")
+    })
+    ResponseEntity<?> listAvailability(
+            @Parameter(description = "Company/tenant theo cơ chế xác thực hiện hữu", required = true)
+            @RequestHeader(name = "cid") Long cid,
+            @Parameter(description = "Người gọi")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(schema = @Schema(implementation = ItemWarehouseAvailabilityListRequest.class),
+                            examples = @ExampleObject(name = "Danh sách tồn theo ngày", value = """
+                                    {
+                                      "siteCodes": ["NM01", "NM02"],
+                                      "itemCodes": ["VT001", "VT002"],
+                                      "fromDate": "2026-10-01T00:00:00+07:00",
+                                      "toDate": "2026-11-01T00:00:00+07:00",
+                                      "modeSum": "SITE_ITEM"
+                                    }
+                                    """)))
+            @RequestBody ItemWarehouseAvailabilityListRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(availabilityService.list(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @Schema(name = "ItemWarehouseAvailabilityListEnvelope",
+            description = "Envelope chuẩn chứa chi tiết tồn và summary")
+    public static class AvailabilityListEnvelope extends BaseResponse<ItemWarehouseAvailabilityListResponse> {
     }
 
     @PostMapping("/search")

@@ -2,6 +2,7 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -32,7 +33,7 @@ class InvHeaderCustomRepoUpdateTest {
 
     private final javax.sql.DataSource dataSource = mock(javax.sql.DataSource.class);
     private final InvHeaderWriter headerWriter = new InvHeaderWriter(dataSource,
-            mock(EntityManager.class), mock(HistoricalStockValidator.class));
+            mock(EntityManager.class), mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
     private final InvHeaderCustomRepo repository = new InvHeaderCustomRepo(headerWriter);
     private final Connection connection = mock(Connection.class);
     private final PreparedStatement statement = mock(PreparedStatement.class);

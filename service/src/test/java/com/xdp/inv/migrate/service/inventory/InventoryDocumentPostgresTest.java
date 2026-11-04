@@ -14,6 +14,7 @@ import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -547,7 +548,7 @@ class InventoryDocumentPostgresTest {
             transaction.executeWithoutResult(status -> wac.recalculateAll(RequestContext.of(137L, "test"),
                     WacRecalculateRequest.builder().rebuildFromHeader(true).build()));
             InvHeaderWriter writer = new InvHeaderWriter(jdbc.getJdbcTemplate().getDataSource(), mock(EntityManager.class),
-                    mock(HistoricalStockValidator.class));
+                    mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
             ReflectionTestUtils.setField(writer, "schema", schema);
             InventoryV2MergeService merge = new InventoryV2MergeService(jdbc, service,
                     new InventoryWorkspaceValuation(jdbc, writer, mock(RevaluePeriodGuard.class), mock(RedisLockService.class)));
@@ -599,7 +600,7 @@ class InventoryDocumentPostgresTest {
         transaction.executeWithoutResult(status -> wac.recalculateAll(RequestContext.of(137L, "test"),
                 WacRecalculateRequest.builder().rebuildFromHeader(true).build()));
         InvHeaderWriter writer = new InvHeaderWriter(jdbc.getJdbcTemplate().getDataSource(), mock(EntityManager.class),
-                mock(HistoricalStockValidator.class));
+                mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
         ReflectionTestUtils.setField(writer, "schema", schema);
         return new InventoryV2MergeService(jdbc, service, new InventoryWorkspaceValuation(jdbc, writer,
                 mock(RevaluePeriodGuard.class), mock(RedisLockService.class)));
@@ -1487,7 +1488,7 @@ class InventoryDocumentPostgresTest {
             assertDecimal(jdbc, "migrate_item_warehouse", "on_hand", "6");
             assertDecimal(jdbc, "migrate_lot_master", "available", "6");
             InvHeaderWriter writer = new InvHeaderWriter(jdbc.getJdbcTemplate().getDataSource(), mock(EntityManager.class),
-                    mock(HistoricalStockValidator.class));
+                    mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
             ReflectionTestUtils.setField(writer, "schema", schema);
             InventoryWorkspaceValuation valuation = new InventoryWorkspaceValuation(jdbc, writer,
                     mock(RevaluePeriodGuard.class), mock(RedisLockService.class));

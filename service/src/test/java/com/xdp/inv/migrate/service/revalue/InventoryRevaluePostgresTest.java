@@ -7,6 +7,7 @@ import com.xdp.inv.migrate.service.inventory.InventoryResyncLockService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.lib.dto.RequestContext;
 import jakarta.persistence.EntityManager;
 import javax.sql.DataSource;
@@ -97,7 +98,8 @@ class InventoryRevaluePostgresTest {
         }
         jdbc.execute(Files.readString(Path.of("src/main/resources/db/migration/V20261030_04__inventory_revaluation_audit.sql"))
                 .replace("scm_inv_service", schema));
-        InvHeaderWriter writer = new InvHeaderWriter(source, mock(EntityManager.class), mock(HistoricalStockValidator.class));
+        InvHeaderWriter writer = new InvHeaderWriter(source, mock(EntityManager.class),
+                mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
         ReflectionTestUtils.setField(writer, "schema", schema);
         repository = new InventoryRevalueRepository(named, source, writer);
         ReflectionTestUtils.setField(repository, "schema", schema);

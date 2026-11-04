@@ -2,6 +2,8 @@ package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -102,12 +105,40 @@ class BaseTransactionHandlerReferenceTest {
         verify(handler.warehouseLocationService, never()).getMapByIds(any(), anySet());
     }
 
+    @Test
+    void seedsOnlyUnchangedActiveRowsAndLoadsThemOnceForTheWholeRequest() {
+        TestHandler handler = new TestHandler();
+        RequestContext context = RequestContext.of(7L, "tester");
+        IdCollector collector = new IdCollector();
+        collector.addRecordId(1L);
+        InvHeader header = InvHeader.builder().id(100L).build();
+        when(handler.invTransactionRepo.findByCompanyIdAndInvHeaderId(7L, 100L)).thenReturn(Stream.of(
+                InvTransaction.builder().id(1L).itemId(20L).siteId(30L).warehouseId(40L).status(1).build(),
+                InvTransaction.builder().id(2L).itemId(21L).siteId(30L).warehouseId(40L).status(1).build(),
+                InvTransaction.builder().id(3L).itemId(22L).siteId(30L).warehouseId(40L).status(1).build(),
+                InvTransaction.builder().id(4L).itemId(23L).siteId(30L).warehouseId(40L).status(0).build()));
+
+        RefTransactionResponse refs = handler.loadReferences(context, header, collector, Set.of(2L));
+
+        assertThat(refs.getItemStorageDuplicates().add(InvTransactionDTO.builder()
+                .itemId(20L).siteId(30L).warehouseId(40L).build())).isTrue();
+        assertThat(refs.getItemStorageDuplicates().add(InvTransactionDTO.builder()
+                .itemId(21L).siteId(30L).warehouseId(40L).build())).isTrue();
+        assertThat(refs.getItemStorageDuplicates().add(InvTransactionDTO.builder()
+                .itemId(22L).siteId(30L).warehouseId(40L).build())).isFalse();
+        assertThat(refs.getItemStorageDuplicates().add(InvTransactionDTO.builder()
+                .itemId(23L).siteId(30L).warehouseId(40L).build())).isTrue();
+        verify(handler.invTransactionRepo).findByCompanyIdAndInvHeaderId(7L, 100L);
+        verifyNoMoreInteractions(handler.invTransactionRepo);
+    }
+
     private static class TestHandler extends BaseTransactionHandler<InvTransactionDTO> {
         TestHandler() {
             itemService = mock(ItemService.class);
             warehouseService = mock(WarehouseService.class);
             siteService = mock(SiteService.class);
             invTransactionService = mock(InvTransactionService.class);
+            invTransactionRepo = mock(InvTransactionRepo.class);
             warehouseLocationService = mock(WarehouseLocationService.class);
             configService = mock(ConfigService.class);
         }

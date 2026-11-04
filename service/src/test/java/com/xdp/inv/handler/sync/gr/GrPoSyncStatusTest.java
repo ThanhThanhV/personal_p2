@@ -456,7 +456,9 @@ class GrPoSyncStatusTest {
         protected void lockExpiryItems(RequestContext context, Set<Long> ids) {
         }
 
-        @Override protected Map<Long, ItemDTO> validateTransactionIds(RequestContext context, List<InvTransactionDTO> rows) { return itemService.findMapByIds(context, Set.of(20L)); }
+        @Override protected Map<Long, ItemDTO> validateTransactionIds(
+                RequestContext context, List<InvTransactionDTO> rows, String headerCode
+        ) { return itemService.findMapByIds(context, Set.of(20L)); }
         @Override protected CalculationHandlerFactory getCalculationHandlerFactory() { return factory; }
         @Override protected void saveBatchAll(RequestContext context, HeaderRequest request) { saved = request; }
         @Override protected void syncErpGL(RequestContext context, InvHeaderDTO header,
