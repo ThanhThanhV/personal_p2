@@ -89,7 +89,7 @@ public class ItemService {
     private final CategoryService categoryService;
     private final CategoryRepo categoryRepo;
     private final CategoryInfoService categoryInfoService;
-    private final CodeGeneratorService codeGeneratorService;
+    // private final CodeGeneratorService codeGeneratorService;
     private final ItemAttributeService itemAttributeService;
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
@@ -1204,7 +1204,7 @@ public class ItemService {
     /**
      * Generate codes for batch of items using CategoryInfo for clear handling
      */
-    public void generateItemCodes(RequestContext context, Map<Long, CategoryDTO> categoryMap, List<ItemRequest> items,
+    /*public void generateItemCodes(RequestContext context, Map<Long, CategoryDTO> categoryMap, List<ItemRequest> items,
                                   Map<String, Object> globalParams) {
         if (items == null || items.isEmpty()) {
             return;
@@ -1224,12 +1224,12 @@ public class ItemService {
             log.error("Failed to generate batch item codes", e);
             throw new RuntimeException("Failed to generate batch item codes: " + e.getMessage(), e);
         }
-    }
+    }*/
 
     /**
      * Generate codes for a group of items with same CategoryInfo
      */
-    private void generateCodesForCategoryGroup(RequestContext context, String entity, String dynamicKey,
+    /*private void generateCodesForCategoryGroup(RequestContext context, String entity, String dynamicKey,
                                                List<ItemWithCategoryInfo<?>> groupItems) {
 
         // Generate codes for this group using direct CodeGeneratorService call
@@ -1239,7 +1239,7 @@ public class ItemService {
             ItemWithCategoryInfo<ItemRequest> itemWithCategoryInfo = (ItemWithCategoryInfo<ItemRequest>) groupItems.get(i);
             itemWithCategoryInfo.getItem().setCode(itemWithCategoryInfo.getCode());
         }
-    }
+    }*/
 
     /**
      * Import Item trong một transaction: nạp/khóa trước, validate và tạo thay đổi
