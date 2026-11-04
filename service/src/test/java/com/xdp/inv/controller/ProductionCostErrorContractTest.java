@@ -1,10 +1,13 @@
-package com.xdp.inv.production.cost;
+package com.xdp.inv.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.production.cost.ProductionCostRepository.Header;
-import com.xdp.inv.production.cost.ProductionCostRepository.Accounting;
-import com.xdp.inv.production.cost.ProductionCostRepository.HeaderMatch;
-import com.xdp.inv.production.cost.ProductionCostRepository.Line;
+import com.xdp.inv.dto.ProductionCostData.Accounting;
+import com.xdp.inv.dto.ProductionCostData.Header;
+import com.xdp.inv.dto.ProductionCostData.HeaderMatch;
+import com.xdp.inv.dto.ProductionCostData.Line;
+import com.xdp.inv.repository.ProductionCostRepository;
+import com.xdp.inv.service.ProductionCostService;
+import com.xdp.inv.service.ProductionCostServiceTest;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.exceptions.GlobalExceptionHandler;
 import com.xdp.lib.utils.MessageContext;
@@ -152,7 +155,8 @@ class ProductionCostErrorContractTest {
 
     @Test
     void ambiguousSourceNamesTheItemsToCheckWithoutTechnicalReferences() throws Exception {
-        Line other = new Line(12L, 1L, 0L, 99L, "OTHER-SOURCE", 88L, "PRO-88", new BigDecimal("2"),
+        Line other = new Line(12L, 1L, 0L, 99L, "OTHER-SOURCE", 88L, "PRO-88",
+                new BigDecimal("2"),
                 null, BigDecimal.ZERO, false, null, null, "FG-02", "Thành phẩm khác", "BOX");
         when(repository.lockLines(any(), anyList()))
                 .thenReturn(List.of(line(11L, "2", null), line(13L, "3", null), line(14L, "4", null), other));

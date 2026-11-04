@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.CodeGeneratorRequest;
@@ -126,3 +127,4 @@ public class CodeGeneratorController {
         }
     }
 }
+*/

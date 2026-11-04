@@ -1,14 +1,17 @@
-package com.xdp.inv.production.cost;
+package com.xdp.inv.repository;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.dto.ProductionCostData.Change;
+import com.xdp.inv.dto.ProductionCostData.Line;
+import com.xdp.inv.model.ProductionCostSnapshot;
+import com.xdp.inv.service.ProductionCostService;
+import com.xdp.inv.service.ProductionCostServiceTest;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.header.InvHeaderWriter.Patch;
-import com.xdp.inv.production.cost.ProductionCostRepository.Change;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
-import com.xdp.inv.model.ProductionCostSnapshot;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ProductionCostUpdateResult;
@@ -34,8 +37,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -249,7 +252,8 @@ class ProductionCostPostgresTest {
 
     @Test
     void retryRepairsAccountingFromTheOldApiWithoutRewritingTheOriginalPriceSnapshotOrHeader() {
-        Change legacyChange = new Change(11L, 0L, 9001L, new BigDecimal("1997"), new BigDecimal("4992.5"),
+        Change legacyChange = new Change(11L, 0L, 9001L,
+                new BigDecimal("1997"), new BigDecimal("4992.5"),
                 ProductionCostServiceTest.cost("1997"));
         transactions.executeWithoutResult(status -> {
             repository.insertSnapshots(context, 9000L, List.of(legacyChange));
@@ -460,7 +464,7 @@ class ProductionCostPostgresTest {
 
     @Test
     void itemLabelsComeFromTheSameTenantAndMissingCatalogDoesNotHideReceiptLines() {
-        List<ProductionCostRepository.Line> lines = transactions.execute(
+        List<Line> lines = transactions.execute(
                 status -> repository.lockLines(context, List.of(1L)));
 
         assertThat(lines).hasSize(2).allSatisfy(line -> {
@@ -469,7 +473,7 @@ class ProductionCostPostgresTest {
             assertThat(line.unit()).isEqualTo("BOX");
         });
         jdbc.update(sql("DELETE FROM {{schema}}.item WHERE company_id=137"));
-        List<ProductionCostRepository.Line> legacyLines = transactions.execute(
+        List<Line> legacyLines = transactions.execute(
                 status -> repository.lockLines(context, List.of(1L)));
         assertThat(legacyLines).hasSize(2).allSatisfy(line -> {
             assertThat(line.itemCode()).isNull();
@@ -497,7 +501,8 @@ class ProductionCostPostgresTest {
             // Schema UUID đã được guard ở setUp; chỉ xóa bảng fixture trống để tái hiện tenant thiếu bảng.
             jdbc.execute(sql("DROP TABLE {{schema}}.production_cost_snapshot"));
         } else if ("legacy".equals(mode)) {
-            Change oldApi = new Change(11L, 0L, 9001L, new BigDecimal("1997"), new BigDecimal("4992.5"),
+            Change oldApi = new Change(11L, 0L, 9001L,
+                    new BigDecimal("1997"), new BigDecimal("4992.5"),
                     ProductionCostServiceTest.cost("1997"));
             transactions.executeWithoutResult(status -> {
                 repository.insertSnapshots(context, 9000L, List.of(oldApi));
