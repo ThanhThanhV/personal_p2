@@ -1053,7 +1053,14 @@ public class ApplicationConstants extends Constants {
         HOLD, // Dang giu
         RELEASED, // Da huy giu
         CONFIRMED, // Da xac nhan giu
-        CANCELLED // Huy
+        CANCELLED, // Huy
+        EXECUTED // Da thuc thi xuat kho
+    }
+
+    public enum RefUsageState {
+        HOLD, // Dang giu han muc chung tu
+        EXECUTED, // Da thuc thi xuat/nhap kho
+        CANCELLED // Da huy thuc thi
     }
 
     @Getter
