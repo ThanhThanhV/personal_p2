@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.AverageCostByFactoryResponse;
@@ -54,4 +53,3 @@ public class AverageCostByFactoryService {
         return result;
     }
 }
- */

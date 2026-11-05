@@ -1205,8 +1205,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("ignoreIds") Set<Long> ignoreIds
     );
 
-    /**
-    nhập kho
+    // nhập kho
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -1262,7 +1261,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadInbound(@Param("companyId") Long companyId);
 
-    xuất kho tb
+    // xuất kho tb
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1327,7 +1326,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadOutboundAlert(@Param("companyId") Long companyId);
 
-    xuất kho khác
+    // xuất kho khác
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1393,7 +1392,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadOtherOutbound(@Param("companyId") Long companyId);
 
-    điều chỉnh
+    // điều chỉnh
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1439,7 +1438,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadAdjustment(@Param("companyId") Long companyId);
 
-    điều chỉnh kk
+    // điều chỉnh kk
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1487,7 +1486,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadStockTakeAdjustment(@Param("companyId") Long companyId);
 
-    điều chuyển
+    // điều chuyển
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1535,7 +1534,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadTransfer(@Param("companyId") Long companyId);
 
-    tach lô
+    // tach lô
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1585,7 +1584,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadLotSplit(@Param("companyId") Long companyId);
 
-    dieu_chuyen_gop
+    // dieu_chuyen_gop
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1634,7 +1633,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadTransferMerge(@Param("companyId") Long companyId);
 
-    điều chỉnh kiểm kê 2
+    // điều chỉnh kiểm kê 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1677,7 +1679,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadStockTakeAdjustments(@Param("companyId") Long companyId);
 
-    1. NHẬP KHO (GR) 2
+    // 1. NHẬP KHO (GR) 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -1729,7 +1734,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> inbound(@Param("cid") Long cid);
 
-    2. XUẤT KHO tb 2
+    // 2. XUẤT KHO tb 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -1796,7 +1804,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> outboundAvg(@Param("cid") Long cid);
 
-    3. XUẤT KHO KHÁC
+    // 3. XUẤT KHO KHÁC
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -1814,11 +1825,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                     WHEN lth.command = 'INCREASE' THEN lt.quantity
                             END
                     END AS quantity,
-     */
-    //
-    //                 lh.unit_cost,
-    //
-    /**
+
+                    lh.unit_cost,
+
                     CASE
                         WHEN ih."transaction" = 'GI' THEN
                             CASE
@@ -1867,7 +1876,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> outboundOther(@Param("cid") Long cid);
 
-    4. ĐIỀU CHỈNH THƯỜNG 2
+    // 4. ĐIỀU CHỈNH THƯỜNG 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -1905,7 +1917,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> adjustment(@Param("cid") Long cid);
 
-    5. ĐIỀU CHUYỂN TRANSFER 2
+    // 5. ĐIỀU CHUYỂN TRANSFER 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -1940,7 +1955,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> transfer(@Param("cid") Long cid);
 
-    6. TÁCH LÔ (SPLIT) 2
+    // 6. TÁCH LÔ (SPLIT) 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -1978,7 +1996,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> splitLot(@Param("cid") Long cid);
 
-    7. ĐIỀU CHỈNH KIỂM KÊ 2
+    // 7. ĐIỀU CHỈNH KIỂM KÊ 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -2014,7 +2035,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> stockTakeAdjust(@Param("cid") Long cid);
 
-    8. GỘP LÔ (MERGE) 2
+    // 8. GỘP LÔ (MERGE) 2
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -2052,7 +2076,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> mergeLot(@Param("cid") Long cid);
 
 
-    2. Xuất kho – mặt hàng tính giá trung bình (AVERAGE) – thêm dấu âm
+    // 2. Xuất kho – mặt hàng tính giá trung bình (AVERAGE) – thêm dấu âm
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -2113,7 +2140,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadOutboundAlertS(@Param("companyId") Long companyId);
 
-    3. Xuất kho – mặt hàng không tính giá trung bình (FIFO, LIFO,...) – thêm dấu âm
+    // 3. Xuất kho – mặt hàng không tính giá trung bình (FIFO, LIFO,...) – thêm dấu âm
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -2179,7 +2209,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadOtherOutboundS(@Param("companyId") Long companyId);
 
-    4. Điều chỉnh – thêm dấu âm cho trường hợp ADJ-OUT
+    // 4. Điều chỉnh – thêm dấu âm cho trường hợp ADJ-OUT
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -2221,7 +2254,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadAdjustmentS(@Param("companyId") Long companyId);
 
-    5. Điều chỉnh kiểm kê – KHÔNG dấu âm (giống CTE dieu_chinh_kk)
+    // 5. Điều chỉnh kiểm kê – KHÔNG dấu âm (giống CTE dieu_chinh_kk)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -2256,7 +2292,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadStockTakeAdjustmentS(@Param("companyId") Long companyId);
 
-    6. Điều chuyển – thêm dấu âm cho kho nguồn (source)
+    // 6. Điều chuyển – thêm dấu âm cho kho nguồn (source)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -2296,7 +2335,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadTransferS(@Param("companyId") Long companyId);
 
-    7. Tách lô – thêm dấu âm cho lô giảm (DECREASE)
+    // 7. Tách lô – thêm dấu âm cho lô giảm (DECREASE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -2338,7 +2380,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadLotSplitS(@Param("companyId") Long companyId);
 
-    8. Gộp lô – thêm dấu âm cho lô giảm (DECREASE)
+    // 8. Gộp lô – thêm dấu âm cho lô giảm (DECREASE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -2379,7 +2424,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<InvHeaderResponse> loadTransferMergeS(@Param("companyId") Long companyId);
 
-    Nhập kho (GR)
+    // Nhập kho (GR)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
@@ -2421,7 +2469,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     List<Object[]> getGRTransactions(@Param("companyId") Long companyId);
 
-    Xuất kho theo phương pháp trung bình (GI - AVERAGE) + phương pháp khác (GI - không AVERAGE)
+    // Xuất kho theo phương pháp trung bình (GI - AVERAGE) + phương pháp khác (GI - không AVERAGE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(nativeQuery = true,
             value = """
@@ -2450,88 +2501,87 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                 WHEN i2.pricing_method = 'MOVING_AVERAGE' THEN ish.average_cost
                                 ELSE lh1.unit_cost
                             END AS cost,
-     */
-    //
-    //                         ROW_NUMBER() OVER (
-    //                             PARTITION BY ih.id, it.item_id, lt.lot_id, lt.location_id
-    //                             ORDER BY lth.create_date DESC
-    //                         ) AS rn
-    //
-    //                     FROM scm_inv_service.inv_header ih
-    //                     JOIN scm_inv_service.inv_transaction it\s
-    //                         ON ih.id = it.inv_header_id AND it.company_id = :companyId
-    //                     LEFT JOIN scm_inv_service.lot_transaction lt\s
-    //                         ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-    //                     JOIN scm_inv_service.item i2\s
-    //                         ON i2.id = it.item_id AND i2.company_id = :companyId
-    //
-    //                     -- lot_history chính (có thể gây duplicate)
-    //                     JOIN scm_inv_service.lot_history lth
-    //                         ON lth.inv_header_id = ih.id
-    //                         AND lth.item_id = it.item_id
-    //                         AND lth.action = 'GI'
-    //                         AND lth.company_id = :companyId
-    //
-    //                     -- average cost
-    //                     LEFT JOIN LATERAL (
-    //                         SELECT ish.average_cost
-    //                         FROM scm_inv_service.item_site_history ish
-    //                         WHERE ish.item_id = it.item_id
-    //                           AND ish.inv_header_id = ih.id
-    //                           AND ish.company_id = :companyId
-    //                         ORDER BY ish.create_date DESC
-    //                         LIMIT 1
-    //                     ) ish ON true
-    //
-    //                     -- unit cost
-    //                     LEFT JOIN LATERAL (
-    //                         SELECT lh1.unit_cost
-    //                         FROM scm_inv_service.lot_history lh1
-    //                         WHERE lh1.lot_id = it.lot_id
-    //                           AND lh1.item_id = it.item_id
-    //                           AND lh1.trans_date <= ih.trans_date
-    //                           AND lh1.company_id = :companyId
-    //                         ORDER BY lh1.trans_date DESC
-    //                         LIMIT 1
-    //                     ) lh1 ON true
-    //                     LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-    //                     JOIN scm_inv_service.site site ON site.id = lt.site_id
-    //                     JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
-    //                     JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
-    //
-    //                     WHERE ih.company_id = :companyId
-    //                       AND ih.status = 1
-    //                       AND ih.transaction = 'GI'
-    //                 )
-    //
-    //                 SELECT
-    //                     item_id,
-    //                     ma_gd,
-    //                     so_ct,
-    //                     trans_date,
-    //                     lot_id,
-    //                     site_id,
-    //                     warehouse_id,
-    //                     location_id,
-    //
-    //                     CASE
-    //                         WHEN command = 'DECREASE' THEN -quantity
-    //                         WHEN command = 'INCREASE' THEN quantity
-    //                     END AS quantity,
-    //
-    //                     cost,
-    //
-    //                     CASE
-    //                         WHEN command = 'DECREASE' THEN -(quantity * cost)
-    //                         WHEN command = 'INCREASE' THEN  (quantity * cost)
-    //                     END AS thanh_tien,
-    //
-    //                     'Xuất hàng' AS loai_gd
-    //
-    //                 FROM base
-    //                 WHERE rn = 1;
-    //                 """)
-    // List<Object[]> getGIAverageTransactions(@Param("companyId") Long companyId);
+
+                            ROW_NUMBER() OVER (
+                                PARTITION BY ih.id, it.item_id, lt.lot_id, lt.location_id
+                                ORDER BY lth.create_date DESC
+                            ) AS rn
+
+                        FROM scm_inv_service.inv_header ih
+                        JOIN scm_inv_service.inv_transaction it\s
+                            ON ih.id = it.inv_header_id AND it.company_id = :companyId
+                        LEFT JOIN scm_inv_service.lot_transaction lt\s
+                            ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+                        JOIN scm_inv_service.item i2\s
+                            ON i2.id = it.item_id AND i2.company_id = :companyId
+
+                        -- lot_history chính (có thể gây duplicate)
+                        JOIN scm_inv_service.lot_history lth
+                            ON lth.inv_header_id = ih.id
+                            AND lth.item_id = it.item_id
+                            AND lth.action = 'GI'
+                            AND lth.company_id = :companyId
+
+                        -- average cost
+                        LEFT JOIN LATERAL (
+                            SELECT ish.average_cost
+                            FROM scm_inv_service.item_site_history ish
+                            WHERE ish.item_id = it.item_id
+                              AND ish.inv_header_id = ih.id
+                              AND ish.company_id = :companyId
+                            ORDER BY ish.create_date DESC
+                            LIMIT 1
+                        ) ish ON true
+
+                        -- unit cost
+                        LEFT JOIN LATERAL (
+                            SELECT lh1.unit_cost
+                            FROM scm_inv_service.lot_history lh1
+                            WHERE lh1.lot_id = it.lot_id
+                              AND lh1.item_id = it.item_id
+                              AND lh1.trans_date <= ih.trans_date
+                              AND lh1.company_id = :companyId
+                            ORDER BY lh1.trans_date DESC
+                            LIMIT 1
+                        ) lh1 ON true
+                        LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+                        JOIN scm_inv_service.site site ON site.id = lt.site_id
+                        JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+                        JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
+
+                        WHERE ih.company_id = :companyId
+                          AND ih.status = 1
+                          AND ih.transaction = 'GI'
+                    )
+
+                    SELECT
+                        item_id,
+                        ma_gd,
+                        so_ct,
+                        trans_date,
+                        lot_id,
+                        site_id,
+                        warehouse_id,
+                        location_id,
+
+                        CASE
+                            WHEN command = 'DECREASE' THEN -quantity
+                            WHEN command = 'INCREASE' THEN quantity
+                        END AS quantity,
+
+                        cost,
+
+                        CASE
+                            WHEN command = 'DECREASE' THEN -(quantity * cost)
+                            WHEN command = 'INCREASE' THEN  (quantity * cost)
+                        END AS thanh_tien,
+
+                        'Xuất hàng' AS loai_gd
+
+                    FROM base
+                    WHERE rn = 1;
+                    """)
+    List<Object[]> getGIAverageTransactions(@Param("companyId") Long companyId);
 
 //    // Xuất kho các phương pháp khác (GI - không AVERAGE)
 //    @Query(nativeQuery = true, value = """
@@ -2587,8 +2637,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 //            """)
 //    List<Object[]> getGIOtherTransactions(@Param("companyId") Long companyId);
 
-    /**
-    Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
+    // Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
     @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
@@ -2627,7 +2676,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     List<Object[]> getAdjTransactions(@Param("companyId") Long companyId);
 
-    Điều chỉnh kiểm kê (ADJ-IN, ADJ-OUT) qua bảng inv_audit
+    // Điều chỉnh kiểm kê (ADJ-IN, ADJ-OUT) qua bảng inv_audit
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
@@ -2669,7 +2721,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     List<Object[]> getAdjAuditTransactions(@Param("companyId") Long companyId);
 
-    Điều chuyển kho TRANSFER
+    // Điều chuyển kho TRANSFER
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
@@ -2709,7 +2764,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     List<Object[]> getTransferTransactions(@Param("companyId") Long companyId);
 
-    Tách lô (SPLIT)
+    // Tách lô (SPLIT)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
@@ -2750,7 +2808,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     List<Object[]> getSplitTransactions(@Param("companyId") Long companyId);
 
-    Gộp lô (MERGE)
+    // Gộp lô (MERGE)
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(nativeQuery = true, value = """
             SELECT
@@ -2790,7 +2851,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
               AND ih.transaction = 'GR'
             """)
     List<Object[]> getMergeTransactions(@Param("companyId") Long companyId); // 1. Nhập kho (GR)
-     */
 
     /**
      * @deprecated Query for legacy reports scheduled for removal.
@@ -3182,8 +3242,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> TransferMerge(@Param("companyId") Long companyId);
 
+    // nhập kho
     /**
-    nhập kho
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
                 SELECT
@@ -3236,7 +3298,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> loadInboundK(@Param("companyId") Long companyId);
 
-    xuất kho tb
+    // xuất kho tb
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -3303,7 +3368,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> loadOutboundAlertK(
             @Param("companyId") Long companyId);
 
-    xuất kho khác
+    // xuất kho khác
+    /**
+     * @deprecated Query for legacy reports scheduled for removal.
+     */
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -3368,10 +3436,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> loadOtherOutboundK(
             @Param("companyId") Long companyId);
 
-    ================== Các query theo InvHeaderFilter cho báo cáo tồn kho (giữ nguyên dữ liệu trả về theo mã - code) ==================
+    // ================== Các query theo InvHeaderFilter cho báo cáo tồn kho (giữ nguyên dữ liệu trả về theo mã - code) ==================
 
-    nhập kho (theo filter)
-     */
+    // nhập kho (theo filter)
     @Query(value = """
                 SELECT
                     item.id,

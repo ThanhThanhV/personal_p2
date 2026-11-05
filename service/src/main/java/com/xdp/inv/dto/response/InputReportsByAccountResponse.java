@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -24,4 +23,3 @@ public class InputReportsByAccountResponse {
     @Schema(description = "Input warehouses")
     private List<InputWarehouseResponse> inputWarehouses;
 }
- */

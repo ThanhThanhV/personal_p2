@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
@@ -400,4 +399,3 @@ public class SlowMovingReportService {
         return null;
     }
 }
- */
