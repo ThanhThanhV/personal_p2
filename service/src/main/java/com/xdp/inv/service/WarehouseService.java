@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.response.WarehouseFlatNode;
 import com.xdp.inv.dto.response.WarehouseResponse;
@@ -504,6 +506,9 @@ public class WarehouseService {
             String action,
             EventRequest<Map<String, Object>> eventRequest
     ) {
+        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "warehouse", warehouseId)) {
+            return;
+        }
         try {
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);

@@ -1,5 +1,8 @@
 package com.xdp.inv.model;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+import jakarta.persistence.EntityListeners;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.annotation.IdSnowflake;
@@ -20,10 +23,11 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * @deprecated Quyền danh mục chuyển sang MD. Bảng cũ còn lưu người tham gia InvAudit;
- * phải tách dữ liệu và caller kiểm kê trước khi gỡ entity/bảng dùng chung này.
+ * @deprecated Quyền danh mục chuyển sang MD; Web/Mobile InvAudit không còn lưu Involve.
+ * Chỉ gỡ class danh mục này; bảng involve còn chứa dữ liệu phân công InvAudit của Inventory.
  */
 @Deprecated(forRemoval = true)
+@EntityListeners(CatalogCoexistenceListener.class)
 @Entity
 @Data
 @RequiredArgsConstructor

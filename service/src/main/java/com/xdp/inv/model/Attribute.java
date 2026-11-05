@@ -1,5 +1,8 @@
 package com.xdp.inv.model;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+import jakarta.persistence.EntityListeners;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.AttributeDTO;
 import com.xdp.lib.dto.RequestContext;
@@ -18,6 +21,7 @@ import org.hibernate.annotations.Type;
 import java.util.ArrayList;
 import java.util.List;
 
+@EntityListeners(CatalogCoexistenceListener.class)
 @Entity
 @Data
 @SuperBuilder

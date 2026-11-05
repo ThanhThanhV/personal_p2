@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.model.Attribute;
@@ -425,6 +427,9 @@ public class CategoryService {
             Long categoryId,
             EventRequest<Map<String, Object>> eventRequest
     ) {
+        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "category", categoryId)) {
+            return;
+        }
         try {
             StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), eventRequest);
             log.info("--------> eventRequest: {}", eventRequest);

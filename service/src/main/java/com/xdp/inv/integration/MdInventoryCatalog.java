@@ -8,6 +8,13 @@ import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.request.StorageRequests;
+import com.xdp.md.sdk.dto.request.ItemRequests;
+import com.xdp.md.sdk.dto.request.CategoryRequests;
+import com.xdp.md.sdk.dto.record.ItemRecords;
+import com.xdp.md.sdk.dto.record.CategoryRecords;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.md.sdk.shared.CategorySharedService;
 import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.md.sdk.shared.SiteSharedService;
@@ -40,6 +47,33 @@ public class MdInventoryCatalog {
     private final SiteSharedService siteSharedService;
     private final WarehouseSharedService warehouseSharedService;
     private final WarehouseLocationSharedService warehouseLocationSharedService;
+
+    public List<SiteDTO> allSites(RequestContext context) {
+        return siteSharedService.list(context.getCompanyId(), context.getRequester(), StorageRequests.SearchRequest.all());
+    }
+
+    /** Báo cáo cũ cần tập danh mục đầy đủ; duyệt từng trang MD, không cache tại Kho. */
+    public List<ItemDTO> allItems(RequestContext context) {
+        List<ItemDTO> result = new ArrayList<>();
+        for (int page = 0; ; page++) {
+            ItemRecords.PageRecord rows = itemSharedService.searchV2(context.getCompanyId(), context.getRequester(),
+                    new ItemRequests.SearchRequest(null, -1, null, null, null, page, 200));
+            result.addAll(rows.content());
+            if (result.size() >= rows.total()) return result;
+            if (rows.content().isEmpty()) throw new BusinessException(ValidationCode.request_invalid);
+        }
+    }
+
+    public List<CategoryDetailsDTO> allCategories(RequestContext context) {
+        List<CategoryDetailsDTO> result = new ArrayList<>();
+        for (int page = 0; ; page++) {
+            CategoryRecords.PageRecord rows = categorySharedService.search(context.getCompanyId(), context.getRequester(),
+                    new CategoryRequests.SearchRequest(null, null, -1, page, 1000, "md-service"));
+            result.addAll(rows.content());
+            if (result.size() >= rows.total()) return result;
+            if (rows.content().isEmpty()) throw new BusinessException(ValidationCode.request_invalid);
+        }
+    }
 
     public Map<Long, ItemDTO> itemsByIds(RequestContext context, Set<Long> ids) {
         return batches(ids, ITEM_LIMIT,
@@ -115,6 +149,19 @@ public class MdInventoryCatalog {
                 batch -> warehouseSharedService.findMapByCodes(context.getCompanyId(), context.getRequester(), batch));
     }
 
+    /** Dùng cho luồng cần toàn bộ Kho; MD kiểm soát trần kết quả và truyền lỗi khi vượt giới hạn. */
+    public List<WarehouseDTO> allWarehouses(RequestContext context) {
+        return warehouseSharedService.list(
+                context.getCompanyId(), context.getRequester(), StorageRequests.SearchRequest.all());
+    }
+
+    public Map<Long, CategoryDetailsDTO> categoriesByTypeAndIds(
+            RequestContext context, String type, Set<Long> ids) {
+        return categoriesByIds(context, ids).values().stream()
+                .filter(category -> type.equals(category.getType()))
+                .collect(Collectors.toMap(CategoryDetailsDTO::getId, Function.identity()));
+    }
+
     public Map<Long, WarehouseLocationDTO> locationsByIds(RequestContext context, Set<Long> ids) {
         return batches(ids, STORAGE_LIMIT,
                 batch -> warehouseLocationSharedService.findMapByIds(context.getCompanyId(), context.getRequester(), batch));
@@ -154,13 +201,13 @@ public class MdInventoryCatalog {
 
     public Map<Long, CategoryDetailsDTO> categoriesByIds(RequestContext context, Set<Long> ids) {
         return batches(ids, CATEGORY_LIMIT,
-                batch -> categorySharedService.mapByIds(context.getCompanyId(), context.getRequester(), batch));
+                batch -> categorySharedService.findMapByIds(context.getCompanyId(), context.getRequester(), batch));
     }
 
     public Map<String, CategoryDetailsDTO> categoriesByTypeAndCodes(
             RequestContext context, String type, Set<String> codes) {
         return batches(codes, CATEGORY_LIMIT,
-                batch -> categorySharedService.mapByCodes(context.getCompanyId(), context.getRequester(), type, batch));
+                batch -> categorySharedService.findMapByCodes(context.getCompanyId(), context.getRequester(), type, batch));
     }
 
     public Map<Long, String> categoryCodesByIds(RequestContext context, Set<Long> ids) {

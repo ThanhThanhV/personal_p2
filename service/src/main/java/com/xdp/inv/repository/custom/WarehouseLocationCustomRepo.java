@@ -25,6 +25,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public class WarehouseLocationCustomRepo {
 
     @Value("${DB_SCHEMA:scm_inv_service}")

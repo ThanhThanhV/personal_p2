@@ -9,14 +9,10 @@ import com.xdp.inv.dto.response.ItemAuditDetail;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvAuditDetail;
-import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.integration.MdInventoryCatalog;
-import com.xdp.md.sdk.dto.SiteDTO;
-import com.xdp.md.sdk.dto.WarehouseDTO;
-import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -29,6 +25,9 @@ import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -65,7 +64,7 @@ public class InvAuditService {
     final MdInventoryCatalog mdCatalog;
 
     final LotService lotService;
-    final InvolveService involveService;
+
 
     final SupportService supportService;
     final EntityReferenceResolver entityReferenceResolver;
@@ -91,7 +90,7 @@ public class InvAuditService {
         invAudit = invAuditRepo.save(invAudit);
         // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
 //        createAuditDetailsFromLotMasters(context, invAudit);
-        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
+
         return invAudit;
     }
 
@@ -199,7 +198,7 @@ public class InvAuditService {
         validateScopeChange(context, existing, request.getSiteId(), request.getWarehouseId(), request.getLocationId());
         existing.update(context, request);
         existing = invAuditRepo.save(existing);
-        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
+
         return existing;
     }
 
@@ -211,7 +210,7 @@ public class InvAuditService {
         log.info("Tìm invAudit với id: {}", id);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
+        Map<String, Map<String, Object>> involves = Map.of();
         SiteDTO site = mdCatalog.sitesByIds(context, Set.of(invAudit.getSiteId())).get(invAudit.getSiteId());
         WarehouseDTO warehouse = mdCatalog.warehousesByIds(context, Set.of(invAudit.getWarehouseId()))
                 .get(invAudit.getWarehouseId());
@@ -219,7 +218,7 @@ public class InvAuditService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found);
         }
         InvAuditInvolveResponse response = InvAuditInvolveResponse.of(
-                invAudit, warehouse.getCode(), site.getCode(), Involve.toMap(involves));
+                invAudit, warehouse.getCode(), site.getCode(), involves);
         if (invAudit.getLocationId() != null) {
             WarehouseLocationDTO location = mdCatalog.locationsByIds(context, Set.of(invAudit.getLocationId()))
                     .get(invAudit.getLocationId());

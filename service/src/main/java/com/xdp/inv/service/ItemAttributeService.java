@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import com.xdp.inv.dto.AttributeDTO;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -245,6 +248,10 @@ public class ItemAttributeService {
      * Phát nguyên bộ thuộc tính của item sang md-service, ngữ nghĩa replace-all.
      */
     private void sendItemAttributeEvent(RequestContext context, Long itemId) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            CatalogCoexistenceListener.register(context.getCompanyId(), "item", itemId);
+            return;
+        }
         try {
             String itemCode = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemId)
                     .map(Item::getCode).orElse(null);

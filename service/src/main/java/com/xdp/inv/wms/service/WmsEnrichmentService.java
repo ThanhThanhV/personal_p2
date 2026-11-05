@@ -1,9 +1,5 @@
 package com.xdp.inv.wms.service;
 
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.SiteDTO;
-import com.xdp.md.sdk.dto.WarehouseDTO;
-import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
@@ -14,9 +10,17 @@ import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
 import com.xdp.scm_inv.sdk.dto.*;
-import lombok.extern.slf4j.Slf4j;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,7 +43,7 @@ public class WmsEnrichmentService {
     private final MdInventoryCatalog mdCatalog;
 
     private final LotMasterRepo lotMasterRepo;
-    private final CategoryRepo categoryRepo;
+    private final CategorySharedService categorySharedService;
 
     // ============================================================================
     // BATCH ENRICHMENT METHODS FOR LEGACY TRANSACTION DATA
@@ -179,13 +183,16 @@ public class WmsEnrichmentService {
         if (header == null || dto == null) return;
         
         if (header.getCateRequestId() == null && dto.getCateRequestCode() != null) {
-            // Payload cũ chỉ có mã, còn SDK MD yêu cầu type khi tra Category theo mã.
-            // Dùng ID tìm được để đối chiếu MD trước khi gán vào chứng từ.
-            List<Category> cats = categoryRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCateRequestCode());
+            // Mã legacy không có type phải tra trực tiếp MD; không dùng ID từ bảng Category cũ của Kho.
+            List<CategoryDetailsDTO> cats = categorySharedService.findByCodes(
+                    context.getCompanyId(), context.getRequester(), Set.of(dto.getCateRequestCode()));
+            if (cats.size() > 1) {
+                // Trùng mã giữa các type: caller phải truyền ID, không tự chọn một danh mục bất kỳ.
+                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+            }
             if (!cats.isEmpty()) {
-                Category candidate = cats.getFirst();
-                String code = mdCatalog.categoryCodesByIds(context, Set.of(candidate.getId())).get(candidate.getId());
-                if (Objects.equals(code, dto.getCateRequestCode())) {
+                CategoryDetailsDTO candidate = cats.getFirst();
+                if (Objects.equals(candidate.getCode(), dto.getCateRequestCode())) {
                     header.setCateRequestId(candidate.getId());
                     dto.setCateRequestId(candidate.getId());
                 }

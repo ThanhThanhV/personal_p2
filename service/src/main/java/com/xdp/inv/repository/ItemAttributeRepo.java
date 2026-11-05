@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
 
     Stream<ItemAttribute> findByCompanyIdAndItemId(Long cid, Long itemId);

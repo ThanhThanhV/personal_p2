@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import com.xdp.inv.dto.AttributeDTO;
 import com.xdp.inv.dto.request.AttributeRequest;
 import com.xdp.inv.model.Attribute;
@@ -40,6 +43,9 @@ public class AttributeService {
 
     @Transactional
     public void processSave(RequestContext context, Long categoryId, AttributeRequest request) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            CatalogCoexistenceListener.register(context.getCompanyId(), "category", categoryId);
+        }
         request.getAttributes().forEach(a -> AttributeValueValidator.validate(a.getDataType(), a.getValues(), a.getCode()));
 
         categoryService.findById(context, categoryId);

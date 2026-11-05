@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
@@ -2293,6 +2295,10 @@ public class ItemService {
 
     /** Đường Item đơn lẻ đọc thuộc tính một lần, dùng cùng publisher với import batch. */
     private void sendItemEvent(RequestContext context, Item item, String action) {
+        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "item", item.getId())) {
+            return;
+        }
+
         List<CommonSyncErrorLog> failures = new ArrayList<>();
         List<ItemAttribute> attributes = List.of();
         try (Stream<ItemAttribute> rows = itemAttributeRepo.findByCompanyIdAndItemId(
@@ -2311,6 +2317,9 @@ public class ItemService {
     /** Chỉ tạo payload/phát event; import truyền thuộc tính đã nạp và gom lỗi để lưu cuối batch. */
     private void sendItemEvent(RequestContext context, Item item, String action,
                                List<ItemAttribute> attributes, List<CommonSyncErrorLog> failures) {
+        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "item", item.getId())) {
+            return;
+        }
         try {
             Map<String, Object> itemInfo = MapUtils.toMap(item);
             itemInfo.remove("itemNameXML");

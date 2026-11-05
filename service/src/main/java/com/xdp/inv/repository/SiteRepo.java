@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface SiteRepo extends BaseRepo<Site, Long> {
 
     Optional<Site> findByCompanyIdAndCode(Long cid, String code);

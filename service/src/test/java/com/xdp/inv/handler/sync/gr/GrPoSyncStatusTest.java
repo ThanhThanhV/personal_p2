@@ -1,21 +1,20 @@
 package com.xdp.inv.handler.sync.gr;
 
-import com.xdp.inv.integration.MdInventoryCatalog;
-
-import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.config.JsonObjectConfig;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.CoElement;
-import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.md.sdk.shared.ItemSharedService;
-import com.xdp.md.sdk.dto.ItemContracts.Children;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
+import com.xdp.md.sdk.dto.request.ItemRequests.ChildrenRequest;
+import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
@@ -297,7 +296,7 @@ class GrPoSyncStatusTest {
         handler.item.setExpiryManaged(true);
         handler.item.setExpiryCalculationMethod("MANUFACTURE_DATE");
         handler.item.setExpiryDays(30);
-        when(handler.history.expiryHistoryV2(137L, context.getRequester(), new Children(Set.of(20L), Set.of(), null))).thenReturn(List.of(
+        when(handler.history.expiryHistoryV2(137L, context.getRequester(), new ChildrenRequest(Set.of(20L), Set.of(), null))).thenReturn(List.of(
                 ItemExpiryPolicyHistoryDTO.builder().itemId(20L).companyId(137L)
                         .policyVersion(1L).expiryManaged(false).build()));
         InvHeaderDTO header = expiryHeader(true, context.getRequestTime());
@@ -307,7 +306,7 @@ class GrPoSyncStatusTest {
             assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion")).isEqualTo(1L);
             assertThat(line.getData()).containsEntry("custom", "keep");
         });
-        verify(handler.history).expiryHistoryV2(137L, context.getRequester(), new Children(Set.of(20L), Set.of(), null));
+        verify(handler.history).expiryHistoryV2(137L, context.getRequester(), new ChildrenRequest(Set.of(20L), Set.of(), null));
         verify(handler.factory).calculateSync(eq(context), eq("GR"), any(), eq(false));
     }
 

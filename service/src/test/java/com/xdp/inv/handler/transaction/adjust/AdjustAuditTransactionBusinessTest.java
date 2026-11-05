@@ -1,20 +1,17 @@
 package com.xdp.inv.handler.transaction.adjust;
 
-import com.xdp.inv.integration.MdItemExchangeService;
-
-import java.util.stream.Collectors;
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.AuditAdjustmentOptionsRequest;
-import com.xdp.inv.repository.custom.AuditAdjustmentOptionsCustomRepo;
-import org.springframework.data.domain.PageRequest;
+import com.xdp.inv.dto.request.InvRequest;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.custom.AuditAdjustmentOptionsCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -26,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -36,6 +34,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -48,14 +47,13 @@ class AdjustAuditTransactionBusinessTest {
     final InvAuditDetailRepo details = mock(InvAuditDetailRepo.class);
     final InvTransactionRepo transactions = mock(InvTransactionRepo.class);
     final LotMasterRepo lots = mock(LotMasterRepo.class);
-    final ItemRepo items = mock(ItemRepo.class);
     final MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
     final ExecuteErpMdService md = mock(ExecuteErpMdService.class);
     final RedisLockService locks = mock(RedisLockService.class);
     final AuditAdjustmentOptionsCustomRepo optionsRepo = mock(AuditAdjustmentOptionsCustomRepo.class);
     final AccountUsageValidator accounts = new AccountUsageValidator(md);
     final AdjustAuditTransactionBusiness business = new AdjustAuditTransactionBusiness(
-            audits, details, transactions, lots, items, mdItemExchangeService, md, accounts, locks, optionsRepo);
+            audits, details, transactions, lots, mdItemExchangeService, md, accounts, locks, optionsRepo);
 
     @BeforeEach
     void setup() {
@@ -66,8 +64,6 @@ class AdjustAuditTransactionBusinessTest {
         when(details.findByCompanyIdAndAuditIdInOrderById(eq(137L), anyCollection()))
                 .thenReturn(List.of(detail(11L, 10L), detail(21L, 20L)));
         when(lots.findByCompanyIdAndIdIn(eq(137L), anySet())).thenAnswer(call -> List.of(lot()).stream());
-        when(items.findByCompanyIdAndIds(eq(137L), anySet())).thenAnswer(call ->
-                List.of(Item.builder().id(1L).companyId(137L).code("ITEM").accountId("INV").build()).stream());
         when(mdItemExchangeService.loadMdItemsWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
                 ItemDTO.builder().id(1L).code("ITEM").unit("KG").accountId("INV").build()));
         when(md.getActiveLeafAccounts(context)).thenReturn(List.of(
@@ -323,7 +319,7 @@ class AdjustAuditTransactionBusinessTest {
         });
         when(redisLock.isHeldByCurrentThread()).thenAnswer(call -> localLock.isHeldByCurrentThread());
         doAnswer(call -> { localLock.unlock(); return null; }).when(redisLock).unlock();
-        var concurrentBusiness = new AdjustAuditTransactionBusiness(audits, details, transactions, lots, items,
+        AdjustAuditTransactionBusiness concurrentBusiness = new AdjustAuditTransactionBusiness(audits, details, transactions, lots,
                 mdItemExchangeService, md, accounts, new RedisLockService(redis), optionsRepo);
         var committed = new AtomicReference<List<InvTransactionRepo.AuditAdjustmentUsage>>(List.of());
         var savedUsage = usage(11L, 5, 6);
@@ -545,9 +541,6 @@ class AdjustAuditTransactionBusinessTest {
 
     @Test
     void taiKhoanHangLayTheoItemDTOMaHandlerDungKhongLayBanDongBoCu() {
-        when(items.findByCompanyIdAndIds(eq(137L), anySet())).thenAnswer(call ->
-                List.of(Item.builder().id(1L).companyId(137L).code("ITEM")
-                        .accountId("STALE").build()).stream());
         var input = row(11L, "AUDIT-10", 1);
         assertThat(business.prepare(context, request(List.of(input)), null)).isEmpty();
         assertThat(input.getDebit()).isEqualTo("EXP");
@@ -601,7 +594,6 @@ class AdjustAuditTransactionBusinessTest {
     @ParameterizedTest
     @ValueSource(strings = {"service", "asset"})
     void loiLoaiHangDungMaTuDtoKhiMapEntityThieuItem(String type) {
-        when(items.findByCompanyIdAndIds(eq(137L), anySet())).thenAnswer(call -> java.util.stream.Stream.empty());
         when(mdItemExchangeService.loadMdItemsWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
                 ItemDTO.builder().id(1L).code("ITEM").unit("KG").status(1).itemType(type).build()));
 

@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 
 /**
  * @deprecated Service Involve legacy chờ gỡ sau chuyển danh mục sang MD.
- * Caller Web/Mobile của InvAudit còn dùng chung; phải tách phần người tham gia kiểm kê trước khi gỡ.
+ * Web/Mobile InvAudit không còn lưu Involve; class này giữ adapter danh mục cũ trong thời gian chuyển đổi.
  */
 @Deprecated(forRemoval = true)
 @Service

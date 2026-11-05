@@ -1,21 +1,18 @@
 package com.xdp.inv.report.warehouse_monthly.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportRow;
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
 import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
 import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.WarehouseMonthlySummary;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.CategoryRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.common.ReportNumbers;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -38,6 +35,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // Kho tháng: chỉ warehouse_monthly_summary closed, không nối realtime; unit luôn là khóa gom.
 // Có MONTH trả từng tháng; bỏ MONTH lấy đầu tháng đầu, cộng nhập/xuất, lấy cuối tháng cuối.
@@ -48,16 +46,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class WarehouseMonthlyReportService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private static final List<Long> EMPTY_ID_FILTER = List.of(-1L);
     private static final List<String> EMPTY_TEXT_FILTER = List.of("#");
 
     private final WarehouseMonthlySummaryRepo repository;
     private final WarehouseMonthlyReportRepository reportRepository;
-    private final ItemRepo itemRepo;
-    private final SiteRepo siteRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
-    private final CategoryRepo categoryRepo;
+
     private final UnitSharedService unitSharedService;
     private final ReportScalePolicy scalePolicy;
 
@@ -148,31 +144,31 @@ public class WarehouseMonthlyReportService {
                         .map(WarehouseMonthlySummary::getLocationId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
-        Map<Long, Site> sites =
+        Map<Long, SiteDTO> sites =
                 siteIds.isEmpty()
                         ? Map.of()
-                        : siteRepo.findAllByIdInAndCompanyId(siteIds, cid).stream()
+                        : mdCatalog.sitesByIds(context, siteIds).values().stream()
                                 .collect(
                                         Collectors.toMap(
-                                                Site::getId,
+                                                SiteDTO::getId,
                                                 Function.identity(),
                                                 (first, ignored) -> first));
-        Map<Long, Warehouse> warehouses =
+        Map<Long, WarehouseDTO> warehouses =
                 warehouseIds.isEmpty()
                         ? Map.of()
-                        : warehouseRepo.findAllByIdInAndCompanyId(warehouseIds, cid).stream()
+                        : mdCatalog.warehousesByIds(context, warehouseIds).values().stream()
                                 .collect(
                                         Collectors.toMap(
-                                                Warehouse::getId,
+                                                WarehouseDTO::getId,
                                                 Function.identity(),
                                                 (first, ignored) -> first));
-        Map<Long, WarehouseLocation> locations =
+        Map<Long, WarehouseLocationDTO> locations =
                 locationIds.isEmpty()
                         ? Map.of()
-                        : warehouseLocationRepo.findAllByIdInAndCompanyId(locationIds, cid).stream()
+                        : mdCatalog.locationsByIds(context, locationIds).values().stream()
                                 .collect(
                                         Collectors.toMap(
-                                                WarehouseLocation::getId,
+                                                WarehouseLocationDTO::getId,
                                                 Function.identity(),
                                                 (first, ignored) -> first));
         Set<Long> itemIds =
@@ -180,30 +176,27 @@ public class WarehouseMonthlyReportService {
                         .map(WarehouseMonthlySummary::getItemId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
-        Map<Long, Item> items =
+        Map<Long, ItemDTO> items =
                 itemIds.isEmpty()
                         ? Map.of()
-                        : itemRepo.findAllByIdInAndCompanyId(itemIds, cid).stream()
+                        : mdCatalog.itemsByIds(context, itemIds).values().stream()
                                 .collect(
                                         Collectors.toMap(
-                                                Item::getId,
+                                                ItemDTO::getId,
                                                 Function.identity(),
                                                 (first, ignored) -> first));
         Set<Long> categoryIds =
                 items.values().stream()
                         .flatMap(
                                 item ->
-                                        java.util.stream.Stream.of(
+                                        Stream.of(
                                                 item.getGoodsTypeId(), item.getGoodsGroupId()))
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
-        Map<String, Category> categories =
+        Map<String, CategoryDetailsDTO> categories =
                 categoryIds.isEmpty()
                         ? Map.of()
-                        : categoryRepo
-                                .findAllByIdInAndCompanyIdAndTypeIn(
-                                        categoryIds, cid, List.of("goods-type", "goods-group"))
-                                .stream()
+                        : mdCatalog.categoriesByIds(context, categoryIds).values().stream()
                                 .collect(
                                         Collectors.toMap(
                                                 category ->
@@ -230,21 +223,21 @@ public class WarehouseMonthlyReportService {
 
     private WarehouseMonthlySummaryDataResponse toDataResponse(
             WarehouseMonthlySummary value,
-            Map<Long, Site> sites,
-            Map<Long, Warehouse> warehouses,
-            Map<Long, WarehouseLocation> locations,
-            Map<Long, Item> items,
-            Map<String, Category> categories,
+            Map<Long, SiteDTO> sites,
+            Map<Long, WarehouseDTO> warehouses,
+            Map<Long, WarehouseLocationDTO> locations,
+            Map<Long, ItemDTO> items,
+            Map<String, CategoryDetailsDTO> categories,
             Map<String, String> unitNames) {
-        Item item = items.get(value.getItemId());
-        Site site = value.getSiteId() == null ? null : sites.get(value.getSiteId());
-        Warehouse warehouse =
+        ItemDTO item = items.get(value.getItemId());
+        SiteDTO site = value.getSiteId() == null ? null : sites.get(value.getSiteId());
+        WarehouseDTO warehouse =
                 value.getWarehouseId() == null ? null : warehouses.get(value.getWarehouseId());
-        WarehouseLocation location =
+        WarehouseLocationDTO location =
                 value.getLocationId() == null ? null : locations.get(value.getLocationId());
-        Category goodsType =
+        CategoryDetailsDTO goodsType =
                 item == null ? null : categoryOf(categories, item.getGoodsTypeId(), "goods-type");
-        Category goodsGroup =
+        CategoryDetailsDTO goodsGroup =
                 item == null ? null : categoryOf(categories, item.getGoodsGroupId(), "goods-group");
         String unit =
                 value.getUnit() != null ? value.getUnit() : item == null ? null : item.getUnit();
@@ -310,7 +303,7 @@ public class WarehouseMonthlyReportService {
                 value.closedDate());
     }
 
-    private Category categoryOf(Map<String, Category> categories, Long id, String type) {
+    private CategoryDetailsDTO categoryOf(Map<String, CategoryDetailsDTO> categories, Long id, String type) {
         return id == null ? null : categories.get(categoryKey(id, type));
     }
 

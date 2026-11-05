@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     String WAREHOUSE_SITE_ROLE_PREDICATE = """

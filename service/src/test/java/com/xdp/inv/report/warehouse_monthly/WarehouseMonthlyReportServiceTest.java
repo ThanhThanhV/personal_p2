@@ -1,25 +1,24 @@
 package com.xdp.inv.report.warehouse_monthly;
 
 import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import java.util.Map;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
 import com.xdp.inv.report.warehouse_monthly.service.WarehouseMonthlyReportService;
 import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.CategoryRepo;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.PageImpl;
 import com.xdp.inv.model.WarehouseMonthlySummary;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 
 import java.time.LocalDate;
@@ -90,40 +89,33 @@ class WarehouseMonthlyReportServiceTest {
     @Test
     void enrichesSearchRowsWithItemCategoriesAndUnitNameInBatch() {
         WarehouseMonthlySummaryRepo repository = mock(WarehouseMonthlySummaryRepo.class);
-        ItemRepo itemRepo = mock(ItemRepo.class);
-        CategoryRepo categoryRepo = mock(CategoryRepo.class);
-        SiteRepo siteRepo = mock(SiteRepo.class);
-        WarehouseRepo warehouseRepo = mock(WarehouseRepo.class);
-        WarehouseLocationRepo locationRepo = mock(WarehouseLocationRepo.class);
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
         UnitSharedService unitService = mock(UnitSharedService.class);
         WarehouseMonthlyReportService service = new WarehouseMonthlyReportService(
-                repository, mock(WarehouseMonthlyReportRepository.class), itemRepo,
-                siteRepo, warehouseRepo, locationRepo, categoryRepo,
-                unitService, scalePolicy());
+                mdCatalog, repository, mock(WarehouseMonthlyReportRepository.class), unitService, scalePolicy());
         WarehouseMonthlySummary summary = WarehouseMonthlySummary.builder()
                 .id(1L).companyId(100L).siteId(101L).warehouseId(201L).locationId(301L)
                 .itemId(500L).unit("KG").build();
-        Site site = Site.builder().id(101L).code("SITE-101").name("Nhà máy 101").build();
-        Warehouse warehouse = Warehouse.builder().id(201L).code("WH-201").name("Kho 201")
+        SiteDTO site = SiteDTO.builder().id(101L).code("SITE-101").name("Nhà máy 101").build();
+        WarehouseDTO warehouse = WarehouseDTO.builder().id(201L).code("WH-201").name("Kho 201")
                 .type("warehouse").build();
-        WarehouseLocation location = WarehouseLocation.builder().id(301L).code("LOC-301")
+        WarehouseLocationDTO location = WarehouseLocationDTO.builder().id(301L).code("LOC-301")
                 .name("Vị trí 301").build();
-        Item item = Item.builder().id(500L).code("ITEM-500").name("Hàng 500")
+        ItemDTO item = ItemDTO.builder().id(500L).code("ITEM-500").name("Hàng 500")
                 .unit("KG").goodsTypeId(11L).goodsGroupId(22L).build();
-        Category goodsType = Category.builder().id(11L).type("goods-type")
+        CategoryDetailsDTO goodsType = CategoryDetailsDTO.builder().id(11L).type("goods-type")
                 .code("TYPE-11").name("Loại 11").build();
-        Category goodsGroup = Category.builder().id(22L).type("goods-group")
+        CategoryDetailsDTO goodsGroup = CategoryDetailsDTO.builder().id(22L).type("goods-group")
                 .code("GROUP-22").name("Nhóm 22").build();
         UnitInfo unit = mock(UnitInfo.class);
         when(unit.getCode()).thenReturn("KG");
         when(unit.getName()).thenReturn("Kilogram");
-        when(itemRepo.findAllByIdInAndCompanyId(Set.of(500L), 100L)).thenReturn(List.of(item));
-        when(siteRepo.findAllByIdInAndCompanyId(Set.of(101L), 100L)).thenReturn(List.of(site));
-        when(warehouseRepo.findAllByIdInAndCompanyId(Set.of(201L), 100L)).thenReturn(List.of(warehouse));
-        when(locationRepo.findAllByIdInAndCompanyId(Set.of(301L), 100L)).thenReturn(List.of(location));
-        when(categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(
-                Set.of(11L, 22L), 100L, List.of("goods-type", "goods-group")))
-                .thenReturn(List.of(goodsType, goodsGroup));
+        when(mdCatalog.itemsByIds(any(), eq(Set.of(500L)))).thenReturn(Map.of(500L, item));
+        when(mdCatalog.sitesByIds(any(), eq(Set.of(101L)))).thenReturn(Map.of(101L, site));
+        when(mdCatalog.warehousesByIds(any(), eq(Set.of(201L)))).thenReturn(Map.of(201L, warehouse));
+        when(mdCatalog.locationsByIds(any(), eq(Set.of(301L)))).thenReturn(Map.of(301L, location));
+        when(mdCatalog.categoriesByIds(any(), eq(Set.of(11L, 22L))))
+                .thenReturn(Map.of(11L, goodsType, 22L, goodsGroup));
         when(unitService.getAllUnitInfoByCompany(100L, "all", 1)).thenReturn(List.of(unit));
 
         var result = service.enrichData(context(), new PageImpl<>(List.of(summary)));
@@ -142,9 +134,7 @@ class WarehouseMonthlyReportServiceTest {
 
     private WarehouseMonthlyReportService service(
             WarehouseMonthlySummaryRepo repository, WarehouseMonthlyReportRepository reportRepository) {
-        return new WarehouseMonthlyReportService(repository, reportRepository, mock(ItemRepo.class),
-                mock(SiteRepo.class), mock(WarehouseRepo.class), mock(WarehouseLocationRepo.class),
-                mock(CategoryRepo.class), mock(UnitSharedService.class), scalePolicy());
+        return new WarehouseMonthlyReportService(mock(MdInventoryCatalog.class), repository, reportRepository, mock(UnitSharedService.class), scalePolicy());
     }
 
     @Test
@@ -154,9 +144,7 @@ class WarehouseMonthlyReportServiceTest {
         ReportScalePolicy policy = mock(ReportScalePolicy.class);
         when(policy.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(new ReportScalePolicy.Scale(0, 3));
         WarehouseMonthlyReportService service = new WarehouseMonthlyReportService(
-                repository, reportRepository, mock(ItemRepo.class), mock(SiteRepo.class),
-                mock(WarehouseRepo.class), mock(WarehouseLocationRepo.class), mock(CategoryRepo.class),
-                mock(UnitSharedService.class), policy);
+                mock(MdInventoryCatalog.class), repository, reportRepository, mock(UnitSharedService.class), policy);
         WarehouseMonthlyReportSearch search = new WarehouseMonthlyReportSearch();
         search.setFromMonth(LocalDate.of(2026, 8, 1));
         search.setToMonth(LocalDate.of(2026, 8, 1));

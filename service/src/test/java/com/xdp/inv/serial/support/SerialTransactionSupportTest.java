@@ -1,27 +1,51 @@
 package com.xdp.inv.serial.support;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class SerialTransactionSupportTest {
+
+    @Test
+    void loadsDistinctItemIdsAtMdWithAuthenticatedCaller() {
+        RequestContext context = RequestContext.of(137L, "serial-user");
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        SerialTransactionSupport source = new SerialTransactionSupport(mock(InvTransactionRepo.class), catalog);
+        ItemDTO item = ItemDTO.builder().id(20L).serialRequired(true).serialSupplierRequired(true).build();
+        when(catalog.itemsByIds(context, Set.of(20L))).thenReturn(Map.of(20L, item));
+
+        Map<Long, ItemDTO> result = source.loadItems(context, List.of(
+                InvTransaction.builder().id(1L).itemId(20L).build(),
+                InvTransaction.builder().id(2L).itemId(20L).build()));
+
+        assertThat(result).containsEntry(20L, item);
+        verify(catalog).itemsByIds(context, Set.of(20L));
+    }
 
     private SerialTransactionSupport support;
 
     @BeforeEach
     void setUp() {
         support = new SerialTransactionSupport(
-                mock(InvTransactionRepo.class), mock(ItemRepo.class));
+                mock(InvTransactionRepo.class), mock(MdInventoryCatalog.class));
     }
 
     @Test

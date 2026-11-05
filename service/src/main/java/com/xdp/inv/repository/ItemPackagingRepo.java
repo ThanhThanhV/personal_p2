@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.Set;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface ItemPackagingRepo extends BaseRepo<ItemPackaging, Long> {
 
     Optional<ItemPackaging> findByCompanyIdAndId(Long companyId, Long id);

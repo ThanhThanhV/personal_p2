@@ -21,6 +21,83 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
+
+    // Nguồn tồn cố định theo endpoint; mã/tên và tập hàng ứng viên được giải quyết tại MD.
+    String SUGGESTION_STOCK = """
+            SELECT iw.item_id, iw.site_id, iw.warehouse_id, iw.location_id,
+                   iw.on_hand, iw.allocated, iw.available
+            FROM {h-schema}item_warehouse iw
+            WHERE :physical = FALSE AND iw.company_id = :companyId
+              AND iw.warehouse_id IN (:warehouseIds)
+              AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+              AND (-1 IN (:locationIds) OR iw.location_id IN (:locationIds))
+            UNION ALL
+            SELECT iw.item_id, iw.site_id, iw.warehouse_id, iw.location_id,
+                   iw.on_hand, iw.allocated, iw.available
+            FROM {h-schema}item_location iw
+            WHERE :physical = TRUE AND iw.company_id = :companyId
+              AND iw.warehouse_id IN (:warehouseIds)
+              AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+              AND (-1 IN (:locationIds) OR iw.location_id IN (:locationIds))
+            """;
+
+    @Query(value = """
+            WITH stock AS (
+            """ + SUGGESTION_STOCK + """
+            )
+            SELECT stock.item_id
+            FROM stock
+            JOIN unnest(CAST(:itemIds AS bigint[])) WITH ORDINALITY chosen(id, ordinal)
+              ON chosen.id = stock.item_id
+            GROUP BY stock.item_id
+            HAVING SUM(COALESCE(stock.available, 0)) > 0
+            ORDER BY MIN(chosen.ordinal)
+            """, countQuery = """
+            WITH stock AS (
+            """ + SUGGESTION_STOCK + """
+            )
+            SELECT COUNT(*) FROM (
+                SELECT stock.item_id
+                FROM stock
+                JOIN unnest(CAST(:itemIds AS bigint[])) chosen(id) ON chosen.id = stock.item_id
+                GROUP BY stock.item_id
+                HAVING SUM(COALESCE(stock.available, 0)) > 0
+            ) candidates
+            """, nativeQuery = true)
+    Page<Long> findSuggestionItemIds(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") String itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("physical") boolean physical,
+            Pageable pageable
+    );
+
+    @Query(value = """
+            WITH stock AS (
+            """ + SUGGESTION_STOCK + """
+            )
+            SELECT stock.item_id AS "itemId", stock.site_id AS "siteId",
+                   stock.warehouse_id AS "warehouseId", stock.location_id AS "locationId",
+                   SUM(COALESCE(stock.on_hand, 0)) AS "onHand",
+                   SUM(COALESCE(stock.allocated, 0)) AS allocated,
+                   SUM(COALESCE(stock.available, 0)) AS available
+            FROM stock
+            WHERE stock.item_id IN (:itemIds)
+            GROUP BY stock.item_id, stock.site_id, stock.warehouse_id, stock.location_id
+            ORDER BY stock.item_id, stock.site_id, stock.warehouse_id, stock.location_id
+            LIMIT 20001
+            """, nativeQuery = true)
+    List<ItemWarehouseResponse> findSuggestionBuckets(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("physical") boolean physical
+    );
+
     @Query("""
             SELECT DISTINCT iw
             FROM ItemWarehouse iw

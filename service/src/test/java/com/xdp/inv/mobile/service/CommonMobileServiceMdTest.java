@@ -5,10 +5,11 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.md.sdk.dto.ItemContracts;
 import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.StorageContracts;
 import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.record.ItemRecords;
+import com.xdp.md.sdk.dto.request.ItemRequests;
+import com.xdp.md.sdk.dto.request.StorageRequests;
 import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.md.sdk.shared.SiteSharedService;
 import com.xdp.md.sdk.shared.WarehouseSharedService;
@@ -57,15 +58,15 @@ class CommonMobileServiceMdTest {
         search.setUnits(Set.of("EA"));
         ItemDTO item = ItemDTO.builder().id(1L).code("ITEM").build();
         when(itemSharedService.searchV2(eq(137L), eq("tester"), any()))
-                .thenReturn(new ItemContracts.Page(List.of(item), 42, 1, 10));
+                .thenReturn(new ItemRecords.PageRecord(List.of(item), 42, 1, 10));
 
         Page<ItemDTO> result = service.findSearch(context, search, PageRequest.of(1, 10));
 
         assertThat(result.getContent()).containsExactly(item);
         assertThat(result.getTotalElements()).isEqualTo(42);
-        ArgumentCaptor<ItemContracts.Search> input = ArgumentCaptor.forClass(ItemContracts.Search.class);
+        ArgumentCaptor<ItemRequests.SearchRequest> input = ArgumentCaptor.forClass(ItemRequests.SearchRequest.class);
         verify(itemSharedService).searchV2(eq(137L), eq("tester"), input.capture());
-        assertThat(input.getValue()).isEqualTo(new ItemContracts.Search("item", 1, Set.of(11L), Set.of(12L),
+        assertThat(input.getValue()).isEqualTo(new ItemRequests.SearchRequest("item", 1, Set.of(11L), Set.of(12L),
                 Set.of("EA"), 1, 10, Set.of(13L), Set.of(14L), Set.of("FIFO"), Set.of("156")));
         verifyNoInteractions(catalog, lots, stocks, warehouseSharedService, siteSharedService);
     }
@@ -73,9 +74,9 @@ class CommonMobileServiceMdTest {
     @Test
     void legacyWildcardMeansUnfilteredSelectorsAtMd() {
         when(itemSharedService.searchV2(eq(137L), eq("tester"), any()))
-                .thenReturn(new ItemContracts.Page(List.of(), 0, 0, 20));
+                .thenReturn(new ItemRecords.PageRecord(List.of(), 0, 0, 20));
         service.findSearch(context, new ItemSearch(), PageRequest.of(0, 20));
-        ArgumentCaptor<ItemContracts.Search> input = ArgumentCaptor.forClass(ItemContracts.Search.class);
+        ArgumentCaptor<ItemRequests.SearchRequest> input = ArgumentCaptor.forClass(ItemRequests.SearchRequest.class);
         verify(itemSharedService).searchV2(eq(137L), eq("tester"), input.capture());
         assertThat(input.getValue().keyword()).isNull();
         assertThat(input.getValue().goodsTypeIds()).isEmpty();
@@ -88,7 +89,7 @@ class CommonMobileServiceMdTest {
         when(warehouseSharedService.list(eq(137L), eq("tester"), any())).thenReturn(List.of());
         List<WarehouseDTO> result = service.getWarehouseByUser(context);
         assertThat(result).isEmpty();
-        ArgumentCaptor<StorageContracts.Search> input = ArgumentCaptor.forClass(StorageContracts.Search.class);
+        ArgumentCaptor<StorageRequests.SearchRequest> input = ArgumentCaptor.forClass(StorageRequests.SearchRequest.class);
         verify(warehouseSharedService).list(eq(137L), eq("tester"), input.capture());
         assertThat(input.getValue().permission()).isTrue();
         assertThat(input.getValue().status()).isEqualTo(1);

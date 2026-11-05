@@ -1,5 +1,6 @@
 package com.xdp.inv.mobile.service;
 
+import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.mobile.dto.filter.InvAuditDetailMobileFilter;
 import com.xdp.inv.mobile.dto.filter.InvAuditMobileFilter;
@@ -12,17 +13,13 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.service.InvolveService;
 import com.xdp.inv.service.InvAuditService;
-import com.xdp.inv.dto.request.AuditQuantityRequest;
-import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -44,9 +41,8 @@ public class InvAuditMobileService {
     final InvAuditDetailRepo invAuditDetailRepo;
     final LotMasterRepo lotMasterRepo;
     final LotService lotService;
-    final InvolveService involveService;
+
     final SupportService supportService;
-    final WarehouseRepo warehouseRepo;
     final InvAuditService invAuditService;
     final com.xdp.inv.service.support.AuditStorageValidator auditStorageValidator;
 
@@ -65,7 +61,7 @@ public class InvAuditMobileService {
         request.setSiteId(storage.siteId()); request.setWarehouseId(storage.warehouseId()); request.setLocationId(storage.locationId());
         InvAudit invAudit = InvAudit.of(context, request);
         invAudit = invAuditRepo.save(invAudit);
-        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
+
         return InvAuditCreateMobileResponse.of(invAudit);
     }
 
@@ -84,8 +80,8 @@ public class InvAuditMobileService {
         invAuditService.validateScopeChange(context, existing, request.getSiteId(), request.getWarehouseId(), request.getLocationId());
         existing.update(context, request);
         existing = invAuditRepo.save(existing);
-        Map<String, Map<String, Map<String, Object>>> involve = involveService
-                .updateInvolveMobile(context, InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
+        // Không lưu Involve kiểm kê; trường response cũ giữ map rỗng để tương thích UI.
+        Map<String, Map<String, Map<String, Object>>> involve = Map.of();
         return InvAuditUpdateMobileResponse.of(existing, involve);
     }
 
@@ -94,8 +90,8 @@ public class InvAuditMobileService {
         log.info("Tìm invAudit với id: {}", id);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
-        return InvAuditInvolveMobileResponse.of(invAudit, Involve.toMap(involves));
+        Map<String, Map<String, Object>> involves = Map.of();
+        return InvAuditInvolveMobileResponse.of(invAudit, involves);
     }*/
 
     @Transactional(readOnly = true)

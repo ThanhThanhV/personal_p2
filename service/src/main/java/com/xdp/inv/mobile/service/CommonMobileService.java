@@ -1,19 +1,21 @@
 package com.xdp.inv.mobile.service;
 
 import com.xdp.inv.dto.response.LotMasterResponse;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.mobile.dto.response.MobileItemLotResponse;
 import com.xdp.inv.mobile.dto.response.MobileScanResponse;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.ItemContracts;
 import com.xdp.md.sdk.dto.SiteDTO;
-import com.xdp.md.sdk.dto.StorageContracts;
 import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.record.ItemRecords;
+import com.xdp.md.sdk.dto.record.StorageRecords;
+import com.xdp.md.sdk.dto.request.ItemRequests;
+import com.xdp.md.sdk.dto.request.StorageRequests;
 import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.md.sdk.shared.SiteSharedService;
 import com.xdp.md.sdk.shared.WarehouseSharedService;
@@ -87,14 +89,14 @@ public class CommonMobileService {
     }
 
     public List<WarehouseDTO> getAllWarehouse(RequestContext context) {
-        return warehouseSharedService.list(context.getCompanyId(), context.getRequester(), StorageContracts.Search.all());
+        return warehouseSharedService.list(context.getCompanyId(), context.getRequester(), StorageRequests.SearchRequest.all());
     }
 
     public Page<SiteDTO> siteSearch(RequestContext context, BasicSearch search, Pageable pageable) {
-        StorageContracts.Search request = new StorageContracts.Search(search.getKeyword(), search.getStatus(),
+        StorageRequests.SearchRequest request = new StorageRequests.SearchRequest(search.getKeyword(), search.getStatus(),
                 null, null, null, null, null, null, null, null, false, false,
                 pageable.getPageNumber(), pageable.getPageSize());
-        StorageContracts.Page<SiteDTO> page = siteSharedService.search(
+        StorageRecords.PageRecord<SiteDTO> page = siteSharedService.search(
                 context.getCompanyId(), context.getRequester(), request);
         return new PageImpl<>(page.content(), pageable, page.totalElements());
     }
@@ -105,18 +107,18 @@ public class CommonMobileService {
     }
 
     public List<WarehouseDTO> getWarehouseByUser(RequestContext context) {
-        StorageContracts.Search request = new StorageContracts.Search(null, 1, null, null, null, null,
+        StorageRequests.SearchRequest request = new StorageRequests.SearchRequest(null, 1, null, null, null, null,
                 null, null, null, null, false, true, 0, 500);
         return warehouseSharedService.list(context.getCompanyId(), context.getRequester(), request);
     }
 
     public Page<ItemDTO> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
-        ItemContracts.Search request = new ItemContracts.Search(
+        ItemRequests.SearchRequest request = new ItemRequests.SearchRequest(
                 "#".equals(search.getKeyword()) ? null : search.getKeyword(), search.getStatus(),
                 ids(search.getGoodsTypeIds()), ids(search.getGoodsGroupIds()), strings(search.getUnits()),
                 pageable.getPageNumber(), pageable.getPageSize(), ids(search.getGoodsOriginIds()),
                 ids(search.getGoodsPropertyIds()), strings(search.getPricingMethods()), strings(search.getAccountIds()));
-        ItemContracts.Page page = itemSharedService.searchV2(context.getCompanyId(), context.getRequester(), request);
+        ItemRecords.PageRecord page = itemSharedService.searchV2(context.getCompanyId(), context.getRequester(), request);
         return new PageImpl<>(page.content(), pageable, page.total());
     }
 

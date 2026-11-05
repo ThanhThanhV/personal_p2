@@ -1,5 +1,13 @@
 package com.xdp.inv.service.report;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+
 import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.request.OpeningBalanceRequest;
 import com.xdp.inv.dto.report.request.PeriodTransactionRequest;
@@ -7,10 +15,6 @@ import com.xdp.inv.dto.report.request.TransactionRequest;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.report.response.InventoryReportResponse;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
@@ -39,12 +43,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InventoryReportService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private final InvHeaderRepo invHeaderRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
+
     private final UnitSharedService unitSharedService;
-    private final CategoryRepo categoryRepo;
+
     private final ConfigService configService;
     private final ItemSiteHistoryRepo itemSiteHistoryRepo;
     private final ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
@@ -199,8 +204,8 @@ public class InventoryReportService {
     @Deprecated(forRemoval = true)
     public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
         List<InventoryReportResponse> flat = report(companyId, search);
-        Set<String> stockItemCodes = itemRepo.findByCompanyIdAndStockTrue(companyId).stream()
-                .map(Item::getCode)
+        Set<String> stockItemCodes = mdCatalog.allItems(RequestContext.of(companyId, "system")).stream().filter(item -> Boolean.TRUE.equals(item.getStock())).toList().stream()
+                .map(ItemDTO::getCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         flat.removeIf(row -> !stockItemCodes.contains(row.getItemCode()));
@@ -406,18 +411,18 @@ public class InventoryReportService {
                 .values());
     }
     public Map<Long, String> fetchSiteNameMap(Long companyId) {
-        return siteRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Site::getId, Site::getName));
+        return mdCatalog.allSites(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getName));
     }
     public Map<Long, String> fetchWarehouseNameMap(Long companyId) {
-        return warehouseRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getName));
+        return mdCatalog.allWarehouses(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName));
     }
     public Map<Long, ItemInfo> fetchItemInfoMap(Long companyId) {
-        Map<String, String> categoryNameMap = categoryRepo.findByCompanyId(companyId).stream()
+        Map<String, String> categoryNameMap = mdCatalog.allCategories(RequestContext.of(companyId, "system")).stream()
                 .collect(Collectors.toMap(
                         c -> c.getId() + "_" + c.getType(),
-                        Category::getName
+                        CategoryDetailsDTO::getName
                 ));
 
         Map<String, UnitInfo> unitMap;
@@ -435,10 +440,10 @@ public class InventoryReportService {
             unitMap = Collections.emptyMap();
         }
 
-        List<Item> items = itemRepo.findByCompanyId(companyId);
+        List<ItemDTO> items = mdCatalog.allItems(RequestContext.of(companyId, "system"));
         Map<Long, ItemInfo> map = new HashMap<>(items.size());
 
-        for (Item item : items) {
+        for (ItemDTO item : items) {
             String unitName = Optional.ofNullable(item.getUnit())
                     .map(unitMap::get)
                     .map(UnitInfo::getName)

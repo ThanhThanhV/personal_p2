@@ -38,6 +38,7 @@ import java.util.Set;
 @RequestMapping("/item")
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class ItemController {
 
     final ItemService itemService;

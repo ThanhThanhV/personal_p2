@@ -1,29 +1,31 @@
 package com.xdp.inv.wms.service;
 
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.SiteDTO;
-import com.xdp.md.sdk.dto.WarehouseDTO;
-import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.wms.request.dto.WmsOutboundSummaryDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
-import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -42,6 +45,31 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class WmsEnrichmentServiceTest {
+
+    @Test
+    void requestWithoutCategoryIdResolvesCodeEntirelyAtMd() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        WmsRequestHeader header = WmsRequestHeader.builder().build();
+        WmsRequestHeaderDTO dto = WmsRequestHeaderDTO.builder().cateRequestCode("REQ_01").build();
+        when(categorySharedService.findByCodes(137L, "tester", Set.of("REQ_01"))).thenReturn(List.of(
+                CategoryDetailsDTO.builder().id(10L).code("REQ_01").type("request").build()));
+
+        service.enrichRequestHeader(context, header, dto);
+
+        assertEquals(10L, header.getCateRequestId());
+        assertEquals(10L, dto.getCateRequestId());
+        verifyNoInteractions(mdCatalog);
+    }
+
+    @Test
+    void ambiguousCategoryCodeAcrossTypesRequiresExplicitId() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        when(categorySharedService.findByCodes(137L, "tester", Set.of("REQ"))).thenReturn(List.of(
+                CategoryDetailsDTO.builder().id(10L).code("REQ").type("request").build(),
+                CategoryDetailsDTO.builder().id(11L).code("REQ").type("other").build()));
+        assertThrows(BusinessException.class, () -> service.enrichRequestHeader(context,
+                WmsRequestHeader.builder().build(), WmsRequestHeaderDTO.builder().cateRequestCode("REQ").build()));
+    }
 
 
     @Mock
@@ -54,7 +82,7 @@ class WmsEnrichmentServiceTest {
     LotMasterRepo lotMasterRepo;
 
     @Mock
-    CategoryRepo categoryRepo;
+    CategorySharedService categorySharedService;
 
     @InjectMocks
     WmsEnrichmentService service;
@@ -70,7 +98,7 @@ class WmsEnrichmentServiceTest {
 
         assertEquals(10L, dto.getCateRequestId());
         assertEquals("REQ01", dto.getCateRequestCode());
-        verifyNoInteractions(categoryRepo);
+        verifyNoInteractions(categorySharedService);
     }
 
     @ParameterizedTest

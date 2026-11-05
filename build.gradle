@@ -74,6 +74,8 @@ subprojects {
         dependencies {
             // Lib Core
             dependency "com.xdp:config-share:${configShareVersion}"
+            // Outbox danh mục cần API lưu message cùng transaction, có từ bản Kafka này.
+            dependency "com.xdp:ns-kafka:4.2.16"
             dependency "com.xdp:md-sdk:${mdSdkVersion}"
             dependency "com.xdp:notice-share:${noticeShareVersion}"
             dependency "com.xdp:storage-share:${storageShareVersion}"

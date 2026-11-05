@@ -17,6 +17,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface CategoryRepo extends BaseRepo<Category, Long> {
 
     @Query(value = "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))", nativeQuery = true)

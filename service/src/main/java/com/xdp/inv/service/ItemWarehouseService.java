@@ -25,6 +25,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -43,6 +45,33 @@ public class ItemWarehouseService {
     final ItemWarehouseRepo itemWarehouseRepo;
     // final LotTransactionRepo lotTransactionRepo;
     private final MdInventoryCatalog mdCatalog;
+
+    public record SuggestionStock(List<Long> itemIds, long total, List<ItemWarehouseResponse> buckets) {
+    }
+
+    /** Đọc trang hàng và bucket trên cùng snapshot; mọi lần gọi MD đã hoàn tất trước transaction này. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public SuggestionStock findSuggestionStock(Long companyId, List<Long> itemIds, Set<Long> siteIds,
+            Set<Long> warehouseIds, Set<Long> locationIds, Pageable pageable, boolean physical) {
+        if (itemIds.isEmpty() || warehouseIds.isEmpty()) {
+            return new SuggestionStock(List.of(), 0, List.of());
+        }
+        String candidates = "{" + itemIds.stream().map(String::valueOf).collect(Collectors.joining(",")) + "}";
+        Set<Long> sites = siteIds.isEmpty() ? Set.of(-1L) : siteIds;
+        Set<Long> locations = locationIds.isEmpty() ? Set.of(-1L) : locationIds;
+        // Thứ tự theo kết quả tìm MD, không nhận sort SQL tùy ý từ request.
+        Page<Long> selected = itemWarehouseRepo.findSuggestionItemIds(companyId, candidates, sites,
+                warehouseIds, locations, physical, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        if (selected.isEmpty()) {
+            return new SuggestionStock(List.of(), selected.getTotalElements(), List.of());
+        }
+        List<ItemWarehouseResponse> buckets = itemWarehouseRepo.findSuggestionBuckets(companyId,
+                new HashSet<>(selected.getContent()), sites, warehouseIds, locations, physical);
+        if (buckets.size() > 20000) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        return new SuggestionStock(List.copyOf(selected.getContent()), selected.getTotalElements(), buckets);
+    }
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseResponse> search(RequestContext context, ItemWarehouseSearch search, Pageable pageable) {

@@ -11,8 +11,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * @deprecated Query quyền danh mục chuyển sang MD. Các thao tác người tham gia InvAudit
- * còn dùng bảng cũ; phải tách dữ liệu/caller kiểm kê trước khi gỡ repository này.
+ * @deprecated Query quyền danh mục chuyển sang MD. Web/Mobile InvAudit không còn đọc hoặc ghi người tham gia;
+ * không xóa bảng involve hoặc các dòng entity=InvAudit khi gỡ repository danh mục này.
  */
 @Deprecated(forRemoval = true)
 public interface InvolveRepo extends JpaRepository<Involve, Long> {

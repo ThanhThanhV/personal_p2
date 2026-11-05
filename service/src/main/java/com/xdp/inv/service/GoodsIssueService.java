@@ -1,22 +1,21 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.MdItemExchangeService;
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,7 +45,6 @@ public class GoodsIssueService {
     // private final LotTransactionRepo lotTransactionRepo;
     private final ItemSiteRepo itemSiteRepo;
     private final MdInventoryCatalog mdCatalog;
-    private final WarehouseRepo warehouseRepo;
 
     /**
      * Xử lý xuất kho cho InvTransaction với transaction type = "GI"
@@ -122,7 +120,8 @@ public class GoodsIssueService {
             }
             ItemDTO itemInfo = itemOpt.get();
             SiteDTO site = mdCatalog.sitesByCodes(context, Set.of(request.getSiteCode())).get(request.getSiteCode());
-            Warehouse warehouse = warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), request.getWarehouseCode())
+            WarehouseDTO warehouse = Optional.ofNullable(mdCatalog.warehousesByCodes(
+                            context, Set.of(request.getWarehouseCode())).get(request.getWarehouseCode()))
                     .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.request_invalid));
             if (site == null || !Objects.equals(site.getId(), warehouse.getSiteId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);

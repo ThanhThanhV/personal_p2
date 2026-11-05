@@ -1,24 +1,23 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.report.request.ShiftHandoverReportRowRequest;
-import com.xdp.inv.dto.report.request.ShiftHandoverReportRequest;
-import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.dto.report.response.ShiftHandoverReportResponse;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRequest;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRowRequest;
+import com.xdp.inv.dto.report.response.ShiftHandoverReportResponse;
+import com.xdp.inv.dto.response.LocationResolved;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.Item;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.md.sdk.dto.StorageContracts;
+import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.dto.WarehouseLocationDTO;
-import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
-import com.xdp.inv.utils.helper.ConfigUtils;
-import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.dto.request.StorageRequests;
 import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import com.xdp.user.share.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,9 +27,9 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.function.Function;
 
 /**
  * @deprecated Legacy report component scheduled for removal.
@@ -401,7 +400,7 @@ public class ShiftHandoverReportService {
     }
 
     private Map<String, LocationResolved> buildLocationMap(RequestContext context) {
-        List<WarehouseLocationDTO> all = warehouseLocationSharedService.list(context.getCompanyId(), context.getRequester(), StorageContracts.Search.all());
+        List<WarehouseLocationDTO> all = warehouseLocationSharedService.list(context.getCompanyId(), context.getRequester(), StorageRequests.SearchRequest.all());
         Map<Long, WarehouseLocationDTO> locationMap = all.stream()
                 .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity()));
 

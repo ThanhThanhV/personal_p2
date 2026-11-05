@@ -26,6 +26,8 @@ import java.util.List;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public class ItemCustomRepo extends AbstractSqlProvider {
 
     static final String DEFAULT_STRING = "#";

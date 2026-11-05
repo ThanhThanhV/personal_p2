@@ -1,27 +1,27 @@
 package com.xdp.inv.handler.transaction.adjust;
 
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.AuditAdjustmentOptionsRequest;
+import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.AuditAdjustmentHeaderOption;
 import com.xdp.inv.dto.response.AuditAdjustmentTransactionOption;
-import com.xdp.inv.repository.custom.AuditAdjustmentOptionsCustomRepo;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.custom.AuditAdjustmentOptionsCustomRepo;
 import com.xdp.inv.service.AccountUsageValidator;
-import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +31,7 @@ import java.math.RoundingMode;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode.*;
 
@@ -53,7 +54,6 @@ public class AdjustAuditTransactionBusiness {
     private final InvAuditDetailRepo details;
     private final InvTransactionRepo transactions;
     private final LotMasterRepo lots;
-    private final ItemRepo items;
     private final MdItemExchangeService mdItemExchangeService;
     private final ExecuteErpMdService masterData;
     private final AccountUsageValidator accounts;
@@ -265,16 +265,13 @@ public class AdjustAuditTransactionBusiness {
         Set<Long> itemIds = detailRows.stream().map(InvAuditDetail::getItemId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, LotMaster> lotById;
-        Map<Long, Item> itemById;
-        try (var stream = lots.findByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
+        Map<Long, ItemDTO> itemById;
+        try (Stream<LotMaster> stream = lots.findByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
             lotById = stream.collect(Collectors.toMap(LotMaster::getId, Function.identity()));
         }
-        try (var stream = items.findByCompanyIdAndIds(context.getCompanyId(), itemIds)) {
-            itemById = stream.collect(Collectors.toMap(Item::getId, Function.identity()));
-        }
-        // Tai quy doi mot lan cho ca tap Item; convert trong loop chi tinh tren snapshot nay.
-        Snapshot snapshot = new Snapshot(auditByCode, detailRows, lotById, itemById,
-                mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds));
+        // Một lần nạp MD lấy cả metadata và quy đổi; các vòng tính chỉ tra cùng snapshot.
+        itemById = mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds);
+        Snapshot snapshot = new Snapshot(auditByCode, detailRows, lotById, itemById, itemById);
         // Nhap, mo lai, cho duyet va da duyet deu chiem han muc da keo.
         // Huy/tu choi tra lai han muc; validate luu/duyet loai tru chinh phieu.
         // API chon nguon khong loai tru phieu nao, ke ca phieu dang sua.
@@ -364,7 +361,7 @@ public class AdjustAuditTransactionBusiness {
             }
             InvAuditDetail detail = row.getRefId() == null ? null : snapshot.byId.get(row.getRefId());
             LotMaster lot = detail == null ? null : snapshot.lots.get(detail.getLotId());
-            Item item = detail == null ? null : snapshot.items.get(detail.getItemId());
+            ItemDTO item = detail == null ? null : snapshot.items.get(detail.getItemId());
             if (item != null && Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
                 error(showError, errors, row, "item", item_validate_inactive, item.getCode());
                 continue;
@@ -495,7 +492,7 @@ public class AdjustAuditTransactionBusiness {
     }
 
     /** Cung mot quy tac cho API chon nguon va validate luu/gui/phe duyet. */
-    private boolean validSource(String direction, InvAudit audit, InvAuditDetail detail, LotMaster lot, Item item) {
+    private boolean validSource(String direction, InvAudit audit, InvAuditDetail detail, LotMaster lot, ItemDTO item) {
         return audit != null && detail != null && lot != null && item != null
                 && Objects.equals(detail.getAuditId(), audit.getId())
                 && !Integer.valueOf(0).equals(detail.getStatus())
@@ -619,12 +616,12 @@ public class AdjustAuditTransactionBusiness {
         final Map<Long, InvAudit> auditById;
         final Map<Long, InvAuditDetail> byId = new HashMap<>();
         final Map<Long, LotMaster> lots;
-        final Map<Long, Item> items;
+        final Map<Long, ItemDTO> items;
         final Map<Long, ItemDTO> exchangeItems;
         final Map<Long, Used> used = new HashMap<>();
 
         Snapshot(Map<String, InvAudit> auditByCode, List<InvAuditDetail> lines,
-                 Map<Long, LotMaster> lots, Map<Long, Item> items, Map<Long, ItemDTO> exchangeItems) {
+                 Map<Long, LotMaster> lots, Map<Long, ItemDTO> items, Map<Long, ItemDTO> exchangeItems) {
             this.auditByCode = auditByCode;
             this.auditById = auditByCode.values().stream().collect(Collectors.toMap(InvAudit::getId, Function.identity()));
             this.lots = lots;

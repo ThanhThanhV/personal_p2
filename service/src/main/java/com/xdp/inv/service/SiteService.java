@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.CatalogCoexistenceListener;
+
 import com.xdp.inv.dto.BaseResponse;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.mobile.dto.response.SiteMobileResponse;
@@ -432,6 +434,9 @@ public class SiteService {
             String action,
             EventRequest<Map<String, Object>> eventRequest
     ) {
+        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "site", siteId)) {
+            return;
+        }
         try {
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);

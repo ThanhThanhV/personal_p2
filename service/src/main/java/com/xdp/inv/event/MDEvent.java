@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
@@ -40,6 +41,11 @@ public class MDEvent extends AbstractHandler<Map<String, Object>> {
         try {
             JsonObject payload = new JsonObject(record.getPayload());
             String entityName = payload.getString("entity");
+            // MD đã ghi các bản danh mục trên cùng PostgreSQL trước commit.
+            // Replay sync-to-app cũ không được đẩy snapshot lỗi thời vào Kho lần nữa.
+            if (Set.of("scm_category", "item", "site", "warehouse", "scm_item_attribute").contains(entityName)) {
+                return null;
+            }
             if (entityMapper.containsKey(entityName)) {
                 entityMapper.get(entityName).process(payload);
             }

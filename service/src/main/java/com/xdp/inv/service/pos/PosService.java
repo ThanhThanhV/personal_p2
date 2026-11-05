@@ -4,27 +4,28 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.md.CurrencyDTO;
 import com.xdp.inv.dto.request.DoSearchRequest;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.ItemExchange;
-import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.model.pos.DoDetails;
 import com.xdp.inv.model.pos.DoHeader;
 import com.xdp.inv.model.pos.DoHeaderLog;
 import com.xdp.inv.model.pos.DoPayment;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.md.sdk.dto.UnitDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.dto.crm.CustomerDTO;
 import com.xdp.md.sdk.dto.erp.PaymentMethodDTO;
 import com.xdp.md.sdk.dto.erp.SegmentValueDTO;
 import com.xdp.md.sdk.dto.erp.TaxDTO;
 import com.xdp.scm_inv.sdk.dto.pos.*;
-import com.xdp.md.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -37,7 +38,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -47,6 +47,8 @@ import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.SYNC_INVOICE;
 @Service
 @RequiredArgsConstructor
 public class PosService {
+
+    private final MdInventoryCatalog mdCatalog;
     private final DoHeaderLogService doHeaderLogService;
     private final DoHeaderRepo doHeaderRepo;
     private final DoDetailsRepo detailsRepo;
@@ -54,13 +56,9 @@ public class PosService {
     private final ErpMdModuleService erpMdModuleService;
     private final SoModuleService soModuleService;
     private final DoProducerService doProducerService;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final ItemExchangeRepo itemExchangeRepo;
     private final MdItemExchangeService mdItemExchangeService;
     private final DoHeaderLogRepo doHeaderLogRepo;
     private final ObjectMapper objectMapper;
-    private final CategoryRepo categoryRepo;
 
     @Transactional
     public DoHeaderDTO create(Long cid, String uid, DoHeaderDTO request) throws Exception {
@@ -405,37 +403,21 @@ public class PosService {
         request.setObjectType(1);
         request.setRefId(null);
 
-//        Map<Long, Item> itemDTOS = erpMdModuleService.getAllItem(cid, uid);
-        Map<Long, Item> itemDTOS = itemRepo.findByCompanyId(cid)
-                .stream()
-                .collect(Collectors.toMap(
-                        item -> item.getId(), // Key
-                        item -> item,         // Value
-                        (existing, replacement) -> existing
-                ));
-        Map<String, Long> itemMap = new ConcurrentHashMap<>();
-        Map<String, Item> itemMapObject = new ConcurrentHashMap<>();
-        Map<Long, Item> longItemMap = new ConcurrentHashMap<>();
-        itemDTOS.values().parallelStream().forEach(item -> {
-            itemMapObject.put(item.getCode(), item);
-            longItemMap.put(item.getId(), item);
-            itemMap.put(item.getCode(), item.getId());
-        });
-//        Map<String, Long> invOrgMap = erpMdModuleService.listInvOrganization(cid, uid).parallelStream().collect(Collectors.toMap(InvOrganizationDTO::getInvOrganizationCode, InvOrganizationDTO::getId));
-        Map<String, Long> invOrgMap = warehouseRepo.findByCompanyId(cid)
-                .stream()
-                .collect(Collectors.toMap(
-                        Warehouse::getCode, // Key
-                        Warehouse::getId,         // Value
-                        (existing, replacement) -> existing
-                ));
-
-//        Map<Long, List<ItemConvertUnitDTO>> convertUnitMap = erpMdModuleService.getAllItemConvertUnit(cid, uid, ENTITY_ACTIVE).stream().filter(x -> x.getItemId() != null && x.getConvertUnitId() != null).collect(Collectors.groupingBy(ItemConvertUnitDTO::getItemId, Collectors.toList()));
-
-        Map<Long, List<ItemExchange>> convertUnitMap = itemExchangeRepo.findByCompanyId(cid)
-                .stream()
-                .filter(x -> x.getItemId() != null && x.getFromUnit() != null)
-                .collect(Collectors.groupingBy(ItemExchange::getItemId, Collectors.toList()));
+        RequestContext context = RequestContext.of(cid, uid);
+        Set<String> itemCodes = request.getDetails().stream().map(DoDetailsDTO::getItemCode)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        // Chỉ tải hàng của bill và quy đổi tương ứng, không đọc toàn bộ bảng Item/ItemExchange cũ.
+        Map<String, ItemDTO> itemMapObject = mdCatalog.itemsWithExchangesByCodes(context, itemCodes);
+        Map<String, Long> itemMap = itemMapObject.values().stream()
+                .collect(Collectors.toMap(ItemDTO::getCode, ItemDTO::getId));
+        Map<Long, ItemDTO> longItemMap = itemMapObject.values().stream()
+                .collect(Collectors.toMap(ItemDTO::getId, Function.identity()));
+        Map<String, Long> invOrgMap = mdCatalog.allWarehouses(context).stream()
+                .collect(Collectors.toMap(WarehouseDTO::getCode, WarehouseDTO::getId,
+                        (existing, replacement) -> existing));
+        Map<Long, List<ItemExchangeDTO>> convertUnitMap = itemMapObject.values().stream()
+                .collect(Collectors.toMap(ItemDTO::getId,
+                        item -> item.getExchanges() == null ? List.of() : item.getExchanges()));
 
         Map<String, Long> unitMap = getUnitInfo(cid, uid);
         Map<String, Long> taxMap = getTaxCodeInfo(cid, uid);
@@ -445,11 +427,9 @@ public class PosService {
                 .collect(Collectors.toMap(SegmentValueDTO::getSegmentValueCode, SegmentValueDTO::getId, (existing, replacement) -> existing));
 
         // Loại hàng hóa thuộc 4 loại này  FG001 (Thành phẩm Omakase), FG002 (Thành phẩm Bar), TPDU001(Thành phẩm đồ uống BEV), TPDV001(Phí dịch vụ);  thì ko tính kho
-        Set<Long> ignoredGoodsTypeIds = categoryRepo.findByCompanyIdAndType(cid, "goods-type")
-                .stream()
-                .filter(c -> c.getCode() != null && PosEventConstants.IGNORED_GOODS_TYPE_CODES.contains(c.getCode()))
-                .map(Category::getId)
-                .collect(Collectors.toSet());
+        Set<Long> ignoredGoodsTypeIds = mdCatalog.categoriesByTypeAndCodes(
+                        context, "goods-type", PosEventConstants.IGNORED_GOODS_TYPE_CODES).values().stream()
+                .map(CategoryDetailsDTO::getId).collect(Collectors.toSet());
 
         StringBuilder errorMessage = new StringBuilder();
         for (DoDetailsDTO doDetailsDTO : request.getDetails()) {
@@ -482,7 +462,7 @@ public class PosService {
                 continue;
             }
 
-            Item item = longItemMap.get(doDetailsDTO.getItemId());
+            ItemDTO item = longItemMap.get(doDetailsDTO.getItemId());
             Long goodsTypeId = item != null ? item.getGoodsTypeId() : null;
 
             if (goodsTypeId == null) {
@@ -580,13 +560,13 @@ public class PosService {
             }
 
             // Validate convertUnit
-            List<ItemExchange> convertUnitDTOS = convertUnitMap.get(doDetailsDTO.getItemId());
+            List<ItemExchangeDTO> convertUnitDTOS = convertUnitMap.get(doDetailsDTO.getItemId());
             if (ObjectUtils.isEmpty(convertUnitDTOS)) {
                 errorMessage.append("Không tìm thấy đơn vị chuyển đổi của item: ").append(doDetailsDTO.getItemCode()).append("; ");
                 doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy đơn vị chuyển đổi: " + doDetailsDTO.getConvertUnitCode());
             } else {
                 try {
-                    ItemDTO conversionItem = item.toItemDto(convertUnitDTOS);
+                    ItemDTO conversionItem = item;
                     BigDecimal quantity = doDetailsDTO.getQuantity();
                     BigDecimal baseQuantity = mdItemExchangeService.convertQuantity(
                             item.getId(), doDetailsDTO.getConvertUnitCode(), item.getUnit(),

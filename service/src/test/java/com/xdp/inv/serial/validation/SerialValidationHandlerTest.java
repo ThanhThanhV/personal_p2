@@ -3,13 +3,13 @@ package com.xdp.inv.serial.validation;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +26,9 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,7 +49,7 @@ class SerialValidationHandlerTest {
             .itemId(20L)
             .quantity(BigDecimal.valueOf(2))
             .build();
-    private final Item serialItem = Item.builder()
+    private final ItemDTO serialItem = ItemDTO.builder()
             .id(20L)
             .serialRequired(true)
             .build();
@@ -56,7 +58,7 @@ class SerialValidationHandlerTest {
     void setUpCommonData() {
         when(transactionSupport.loadTransactions(137L, 99L))
                 .thenReturn(List.of(transaction));
-        when(transactionSupport.loadItems(137L, List.of(transaction)))
+        when(transactionSupport.loadItems(any(), eq(List.of(transaction))))
                 .thenReturn(Map.of(20L, serialItem));
         when(transactionSupport.requireItem(transaction, Map.of(20L, serialItem)))
                 .thenReturn(serialItem);
@@ -186,7 +188,7 @@ class SerialValidationHandlerTest {
         when(serialTransactionRepository.findByCompanyIdAndHeaderIdAndState(
                 137L, 99L, SerialState.ACTIVE.getValue())).thenReturn(List.of());
         when(transactionSupport.requireItem(transaction, Map.of(20L, serialItem)))
-                .thenReturn(Item.builder().id(20L).serialRequired(false).build());
+                .thenReturn(ItemDTO.builder().id(20L).serialRequired(false).build());
 
         SerialValidationResult result = service.validate(context, 99L);
 

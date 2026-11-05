@@ -1,10 +1,11 @@
 package com.xdp.inv.serial.support;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -41,13 +41,13 @@ public class SerialTransactionSupport {
     }
 
     private final InvTransactionRepo transactionRepository;
-    private final ItemRepo itemRepository;
+    private final MdInventoryCatalog mdCatalog;
 
     public List<InvTransaction> loadTransactions(Long companyId, Long headerId) {
         return transactionRepository.findByCompanyIdAndInvHeaderId(companyId, headerId).toList();
     }
 
-    public Map<Long, Item> loadItems(Long companyId, List<InvTransaction> transactions) {
+    public Map<Long, ItemDTO> loadItems(RequestContext context, List<InvTransaction> transactions) {
         Set<Long> itemIds = transactions.stream()
                 .map(InvTransaction::getItemId)
                 .filter(Objects::nonNull)
@@ -55,17 +55,17 @@ public class SerialTransactionSupport {
         if (itemIds.isEmpty()) {
             return Map.of();
         }
-        return itemRepository.findAllByCompanyIdAndIdIn(companyId, itemIds).stream()
-                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        // Cấu hình serial là cấu hình Item tại MD; Kho giữ transaction/reservation/snapshot.
+        return mdCatalog.itemsByIds(context, itemIds);
     }
 
-    public Item requireItem(InvTransaction transaction, Map<Long, Item> itemById) {
+    public ItemDTO requireItem(InvTransaction transaction, Map<Long, ItemDTO> itemById) {
         if (transaction.getItemId() == null) {
             throw new BusinessException(
                     ValidationCode.serial_validate_required_item_id,
                     transaction.getId());
         }
-        Item item = itemById.get(transaction.getItemId());
+        ItemDTO item = itemById.get(transaction.getItemId());
         if (item == null) {
             throw new BusinessException(
                     ValidationCode.serial_validate_not_found_item,

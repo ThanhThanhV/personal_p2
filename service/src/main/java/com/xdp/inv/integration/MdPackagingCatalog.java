@@ -1,8 +1,8 @@
 package com.xdp.inv.integration;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.md.sdk.dto.ItemContracts.DetailKeys;
 import com.xdp.md.sdk.dto.ItemPackagingDTO;
+import com.xdp.md.sdk.dto.request.ItemRequests.DetailKeysRequest;
 import com.xdp.md.sdk.shared.ItemSharedService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,7 +32,7 @@ public class MdPackagingCatalog {
         }
         List<Long> keys = new ArrayList<>(ids);
         for (int start = 0; start < keys.size(); start += BATCH_SIZE) {
-            DetailKeys input = new DetailKeys(
+            DetailKeysRequest input = new DetailKeysRequest(
                     new HashSet<>(keys.subList(start, Math.min(start + BATCH_SIZE, keys.size()))),
                     Set.of(), Set.of(), null);
             itemSharedService.packagingRowsV2(context.getCompanyId(), context.getRequester(), input)
@@ -40,7 +40,7 @@ public class MdPackagingCatalog {
         }
         List<String> barcodeKeys = new ArrayList<>(barcodes);
         for (int start = 0; start < barcodeKeys.size(); start += BATCH_SIZE) {
-            DetailKeys input = new DetailKeys(Set.of(), Set.of(),
+            DetailKeysRequest input = new DetailKeysRequest(Set.of(), Set.of(),
                     new HashSet<>(barcodeKeys.subList(start, Math.min(start + BATCH_SIZE, barcodeKeys.size()))), 1);
             itemSharedService.packagingRowsV2(context.getCompanyId(), context.getRequester(), input)
                     .forEach(row -> result.put(row.getId(), row));

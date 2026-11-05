@@ -1,17 +1,18 @@
 package com.xdp.inv.serial.handler.transfer;
 
-import com.xdp.inv.model.SerialTransaction;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.SerialInventory;
-import com.xdp.inv.repository.SerialTransactionRepo;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.SerialInventoryRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
-import com.xdp.inv.serial.support.SerialReservationSupport;
-import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.inv.serial.orchestration.SerialCommand;
+import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
+import com.xdp.inv.serial.support.SerialReservationSupport;
+import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -67,7 +68,7 @@ class TransferSerialHandlerLifecycleTest {
         draftService = new TransferSerialHandler(
                 planningService, selectionService, new SerialTransactionSupport(
                         mock(com.xdp.inv.repository.InvTransactionRepo.class),
-                        mock(com.xdp.inv.repository.ItemRepo.class)),
+                        mock(MdInventoryCatalog.class)),
                 reservationSupport, serialTransactionRepository,
                 serialInventoryRepository, customRepository, mock(EntityManager.class));
         approvalService = draftService;

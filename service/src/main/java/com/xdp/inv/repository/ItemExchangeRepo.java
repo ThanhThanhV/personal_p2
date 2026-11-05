@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
     // Doc ID/code theo batch de tao cung Redis namespace voi cac writer Item.

@@ -1,11 +1,11 @@
 package com.xdp.inv.service;
 
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
-import com.xdp.md.sdk.shared.ItemSharedService;
-import com.xdp.md.sdk.dto.ItemContracts.Children;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
+import com.xdp.md.sdk.dto.request.ItemRequests.ChildrenRequest;
+import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,11 +41,11 @@ class GrPoExpirySnapshotServiceTest {
     void pendingPoRetainsItsFrozenPolicyAfterItemChanges(int schema) {
         InvTransactionDTO line = line(item(1L, false), schema);
         Map<?, ?> original = new LinkedHashMap<>(ReceiptExpiryPolicy.snapshot(line));
-        when(history.expiryHistoryV2(137L, "tester", new Children(Set.of(10L), Set.of(), null))).thenReturn(List.of(
+        when(history.expiryHistoryV2(137L, "tester", new ChildrenRequest(Set.of(10L), Set.of(), null))).thenReturn(List.of(
                 ItemExpiryPolicyHistoryDTO.builder().companyId(137L).itemId(10L).policyVersion(1L)
                         .expiryManaged(false).build()));
         assertThat(service.verify(context, List.of(line), Map.of(10L, item(2L, true)), date)).containsExactly(100L);
-        verify(history).expiryHistoryV2(137L, "tester", new Children(Set.of(10L), Set.of(), null));
+        verify(history).expiryHistoryV2(137L, "tester", new ChildrenRequest(Set.of(10L), Set.of(), null));
         verifyNoMoreInteractions(history);
         assertThat(ReceiptExpiryPolicy.snapshot(line)).isEqualTo(original);
     }

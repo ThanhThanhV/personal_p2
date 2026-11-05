@@ -24,6 +24,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface ItemRepo extends BaseRepo<Item, Long> {
 
     String TRANSLATE_I = "(LOWER(TRANSLATE(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.name, '')), '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')) LIKE CONCAT('%', LOWER(TRANSLATE(:keyword, '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')), '%') OR :keyword = '#')";

@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
+import com.xdp.inv.service.stock.ItemWarehouseSuggestionService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
@@ -15,6 +16,8 @@ import com.xdp.scm_inv.sdk.dto.request.ItemSiteContextRequest;
 import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseSuggestionDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,9 +33,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -56,6 +61,47 @@ public class ItemWarehouseController {
     final SoTransactionService soTransactionService;
 
     final ItemWarehouseAvailabilityService availabilityService;
+
+    final ItemWarehouseSuggestionService suggestionService;
+
+    @PostMapping({"/suggest", "/site/suggest", "/warehouse/suggest"})
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Tìm hàng MD rồi lấy tồn khả dụng chính thức",
+            description = "Body BasicSearch giữ keyword/itemTypes/ignoreItemTypes và bộ lọc ID hoặc mã Site/Kho/Vị trí. "
+                    + "Lọc AND tất cả scope; page/size là trang Item sau lọc tổng available>0. "
+                    + "Trả trường Item/exchanges từ MD và onHand/allocated/available, site, warehouses, locations tại Kho.")
+    public ResponseEntity<BaseResponse<Page<ItemWarehouseSuggestionDTO>>> suggest(
+            @RequestHeader("cid") Long cid, @RequestHeader("uid") String uid,
+            @RequestBody BasicSearch search, Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(suggestionService.suggest(RequestContext.of(cid, uid), search, pageable, false));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
+
+    @PostMapping("/suggest/{warehouseCode}")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Gợi ý hàng có tồn trong kho theo mã", description = "Cùng response /item-warehouse/suggest; mã kho trên path là bộ lọc bắt buộc.")
+    public ResponseEntity<BaseResponse<Page<ItemWarehouseSuggestionDTO>>> suggestByWarehouse(
+            @RequestHeader("cid") Long cid, @RequestHeader("uid") String uid,
+            @PathVariable String warehouseCode, @RequestBody BasicSearch search, Pageable pageable) {
+        search.setWarehouseCode(warehouseCode);
+        return suggest(cid, uid, search, pageable);
+    }
+
+    @PostMapping("/physical/suggest")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Gợi ý hàng có tồn vật lý tại vị trí WMS", description = "Đọc item_location, stockSource=LOCATION; không cộng với tồn chính thức item_warehouse.")
+    public ResponseEntity<BaseResponse<Page<ItemWarehouseSuggestionDTO>>> suggestPhysical(
+            @RequestHeader("cid") Long cid, @RequestHeader("uid") String uid,
+            @RequestBody BasicSearch search, Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(suggestionService.suggest(RequestContext.of(cid, uid), search, pageable, true));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
 
     @PostMapping("/availability")
     @ActionMapping(action = Permission.VIEW)

@@ -18,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,6 +42,33 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MdInventoryCatalogTest {
+
+    @Test
+    void migratedRuntimeBeansDoNotInjectClassesMarkedForRemoval() throws Exception {
+        // Hàng rào giai đoạn 1: không đưa service/repo danh mục legacy trở lại luồng đang hoạt động.
+        List<String> classes = List.of(
+                "com.xdp.inv.service.pos.PosInvService", "com.xdp.inv.service.pos.PosService",
+                "com.xdp.inv.service.GoodsIssueService", "com.xdp.inv.service.LotCatalogManagementService",
+                "com.xdp.inv.service.InvAuditService", "com.xdp.inv.mobile.service.InvAuditMobileService",
+                "com.xdp.inv.service.workflow.inv_audit.InvAuditScopeValidator",
+                "com.xdp.inv.handler.transaction.adjust.AdjustAuditTransactionBusiness",
+                "com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor",
+                "com.xdp.inv.serial.support.SerialTransactionSupport",
+                "com.xdp.inv.serial.handler.import_data.SerialImportHandler",
+                "com.xdp.inv.wms.service.WmsEnrichmentService",
+                "com.xdp.inv.report.closing_stock.service.ClosingStockV2Service",
+                "com.xdp.inv.report.stock_card.service.StockCardService",
+                "com.xdp.inv.report.inventory_movement_site.service.InventoryMovementSiteService",
+                "com.xdp.inv.report.warehouse_monthly.service.WarehouseMonthlyReportService",
+                "com.xdp.inv.service.report.InventoryReportService");
+        for (String name : classes) {
+            for (Field field : Class.forName(name).getDeclaredFields()) {
+                Deprecated marker = field.getType().getAnnotation(Deprecated.class);
+                assertFalse(marker != null && marker.forRemoval(),
+                        name + " còn phụ thuộc class chờ bỏ: " + field.getType().getName());
+            }
+        }
+    }
     private static final RequestContext CONTEXT = RequestContext.of(137L, "tester");
     @Mock private CategorySharedService categorySharedService;
     @Mock private ItemSharedService itemSharedService;
@@ -164,8 +193,8 @@ class MdInventoryCatalogTest {
     @Test
     void categoryLookupUsesMdIdsAndScopedCodes() {
         CategoryDetailsDTO category = CategoryDetailsDTO.builder().id(10L).type("goods-group").code("GROUP01").build();
-        when(categorySharedService.mapByIds(137L, "tester", Set.of(10L))).thenReturn(Map.of(10L, category));
-        when(categorySharedService.mapByCodes(137L, "tester", "goods-group", Set.of("GROUP01")))
+        when(categorySharedService.findMapByIds(137L, "tester", Set.of(10L))).thenReturn(Map.of(10L, category));
+        when(categorySharedService.findMapByCodes(137L, "tester", "goods-group", Set.of("GROUP01")))
                 .thenReturn(Map.of("GROUP01", category));
 
         assertSame(category, catalog.categoriesByIds(CONTEXT, Set.of(10L)).get(10L));

@@ -1,12 +1,12 @@
 package com.xdp.inv.service;
 
-import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
-import com.xdp.md.sdk.dto.ItemContracts.Children;
-import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
+import com.xdp.md.sdk.dto.request.ItemRequests.ChildrenRequest;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ReceiptExpiryRules;
 import lombok.RequiredArgsConstructor;
@@ -64,7 +64,7 @@ public class GrPoExpirySnapshotService {
             Set<Long> versions = chunk.stream().map(GrPoExpirySnapshotService::version).collect(Collectors.toSet());
             Map<PolicyKey, ItemExpiryPolicyHistoryDTO> policies = new HashMap<>();
             for (ItemExpiryPolicyHistoryDTO policy : itemSharedService.expiryHistoryV2(
-                    context.getCompanyId(), context.getRequester(), new Children(ids, Set.of(), null))) {
+                    context.getCompanyId(), context.getRequester(), new ChildrenRequest(ids, Set.of(), null))) {
                 if (versions.contains(policy.getPolicyVersion())) {
                     policies.put(new PolicyKey(policy.getItemId(), policy.getPolicyVersion()), policy);
                 }

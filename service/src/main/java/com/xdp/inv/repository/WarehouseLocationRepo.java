@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+@Deprecated(forRemoval = true)
 public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long> {
 
     Optional<WarehouseLocation> findByCompanyIdAndCode(Long cid, String code);
