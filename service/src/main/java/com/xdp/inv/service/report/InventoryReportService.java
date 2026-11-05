@@ -141,7 +141,6 @@ public class InventoryReportService {
         return result;
     }
 
-    /**
     @Deprecated(forRemoval = true)
     public List<FullDataRequest> computeFullData(Long companyId, InventoryReportFilter search) {
         Instant startInstant = search.getStartDate() != null ? search.getStartDate() : Instant.EPOCH;
@@ -189,7 +188,6 @@ public class InventoryReportService {
         return buildFullData(periodMap, openingMap, itemInfoMap, siteNameMap, warehouseNameMap,
                 openingOnHandMap, openingAverageCostMap, companyId);
     }
-     */
 
     /**
      * Báo cáo tồn kho nhóm theo site.

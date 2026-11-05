@@ -1079,24 +1079,24 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 WHERE company_id = :cid
                   AND ref_header_code IN (:refHeaderCodes)
             ),
-            
+
             gr_header AS (
                 SELECT id, code, company_id
                 FROM scm_inv_service.inv_header
                 WHERE company_id = :cid
                   AND application = 'scm-po-service'
             ),
-            
+
             lot_ids AS (
                 SELECT DISTINCT lot_id
                 FROM filtered_transaction
                 WHERE lot_id IS NOT NULL
             ),
-            
+
             lot_summary AS (
                 SELECT
                     lh.lot_id,
-            
+
                     -- GR
                     SUM(CASE WHEN lh.action = 'GR' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS gr_quantity,
                     -- GI
@@ -1113,13 +1113,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     -- TRANSFER
                     SUM(CASE WHEN lh.action = 'TRANSFER' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
                     SUM(CASE WHEN lh.action = 'TRANSFER' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
-            
+
                 FROM scm_inv_service.lot_history lh
                 JOIN lot_ids li
                     ON li.lot_id = lh.lot_id
                 GROUP BY lh.lot_id
             )
-            
+
             SELECT
                 it.ref_id           AS transactionId,
                 it.site_id          AS siteId,
@@ -1129,17 +1129,17 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 it.location_id      AS locationId,
                 it.item_id          AS itemId,
                 item.code           AS itemCode,
-            
+
                 gh.id               AS headerId,
                 gh.code             AS headerCode,
                 gh.company_id       AS companyId,
-            
+
                 it.lot_id           AS lotId,
                 lm.code             AS lotCode,
                 lm.unit             AS unit,
                 lm.quantity         AS initQuantity,
                 lm.available        AS availableQuantity,
-            
+
                 COALESCE(ls.gr_quantity, 0)     AS grQuantity,
                 COALESCE(ls.gi_quantity, 0)     AS giQuantity,
                 COALESCE(ls.merge_in, 0)        AS mergeIn,
@@ -1150,7 +1150,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 COALESCE(ls.adjust_out, 0)      AS adjustOut,
                 COALESCE(ls.transfer_in, 0)     AS transferIn,
                 COALESCE(ls.transfer_out, 0)    AS transferOut
-            
+
             FROM filtered_transaction it
             JOIN gr_header gh ON gh.code = it.ref_header_code
             LEFT JOIN scm_inv_service.lot_master lm ON lm.id = it.lot_id
@@ -1170,7 +1170,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     List<LotMaster> findByCompanyId(Long companyId);
 
-    /**
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1203,5 +1202,5 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 s.code, w.code
             """, nativeQuery = true)
     List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
-     */
+
 }

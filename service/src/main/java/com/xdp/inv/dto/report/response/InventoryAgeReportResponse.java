@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,4 +20,3 @@ public class InventoryAgeReportResponse {
     private Double totalAvailable; // tổng số lượng tồn kho
 //
 }
- */

@@ -95,7 +95,6 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             @Param("headerIds") Set<Long> headerIds
     );
 
-    /**
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -137,6 +136,5 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             ) AS virtual_table
             """, nativeQuery = true)
     List<Object[]> getItemSiteHistory(@Param("companyId") Long companyId);
-     */
 
 }

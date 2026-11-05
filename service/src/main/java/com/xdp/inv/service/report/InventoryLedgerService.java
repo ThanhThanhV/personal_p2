@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.md.AccountDTO;
@@ -245,7 +244,7 @@ public class InventoryLedgerService {
     // =====================================================
     // XÂY DỰNG MAP TÀI KHOẢN THEO NHÓM (item_id, ma_gd, lot_id)
     // =====================================================
-    / *private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
+    /*private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
         Map<String, AccountSum> map = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             if (r.getCredit() != null) {
@@ -258,9 +257,9 @@ public class InventoryLedgerService {
             }
         }
         return map;
-    }* /
+    }*/
 
-    private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
+    /*private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
         Map<String, AccountSum> map = new HashMap<>();
 
         for (InventoryByAccountResponse r : list) {
@@ -286,12 +285,12 @@ public class InventoryLedgerService {
         }
 
         return map;
-    }
+    }*/
 
     // =====================================================
     // XÂY DỰNG DANH SÁCH CÁC TÀI KHOẢN TRONG MỖI NHÓM
     // =====================================================
-    / *private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
+    private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
         Map<String, Set<String>> groupAccounts = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             String groupKey = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode();
@@ -300,9 +299,9 @@ public class InventoryLedgerService {
             if (r.getDebit() != null) accounts.add(r.getDebit());
         }
         return groupAccounts;
-    }* /
+    }
 
-    private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
+    /*private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
         Map<String, Set<String>> groupAccounts = new HashMap<>();
 
         for (InventoryByAccountResponse r : list) {
@@ -322,12 +321,12 @@ public class InventoryLedgerService {
         }
 
         return groupAccounts;
-    }
+    }*/
 
     // =====================================================
     // MỞ RỘNG DÒNG: mỗi dòng raw ghép với mọi tài khoản trong nhóm
     // =====================================================
-    / *private List<InventoryByAccountResponse> expandRows(List<InventoryByAccountResponse> rawList,
+    /*private List<InventoryByAccountResponse> expandRows(List<InventoryByAccountResponse> rawList,
                                                         Map<String, Set<String>> groupAccounts,
                                                         Map<String, AccountSum> accMap) {
         List<InventoryByAccountResponse> expanded = new ArrayList<>();
@@ -351,9 +350,9 @@ public class InventoryLedgerService {
             }
         }
         return expanded;
-    }* /
+    }*/
 
-    private List<InventoryByAccountResponse> expandRowsByGroup(
+    /*private List<InventoryByAccountResponse> expandRowsByGroup(
             List<InventoryByAccountResponse> rawList,
             Map<String, Set<String>> groupAccounts,
             Map<String, AccountSum> accMap
@@ -388,7 +387,7 @@ public class InventoryLedgerService {
         }
 
         return result;
-    }
+    }*/
 
     private InventoryByAccountResponse createAccountRow(InventoryByAccountResponse source, String account, AccountSum sum) {
         InventoryByAccountResponse clone = new InventoryByAccountResponse();
@@ -591,4 +590,3 @@ public class InventoryLedgerService {
     }
 
 }
- */

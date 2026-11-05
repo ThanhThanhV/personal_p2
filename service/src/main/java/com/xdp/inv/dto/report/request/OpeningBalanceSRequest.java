@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.report.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -98,4 +97,3 @@ public class OpeningBalanceSRequest {
         return new OpeningBalanceSRequest(itemCode, siteCode, warehouseCode, locationCode);
     }
 }
- */
