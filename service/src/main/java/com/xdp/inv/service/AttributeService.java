@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class AttributeService {
 
     final AttributeRepo repo;

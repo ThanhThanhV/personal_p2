@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.CommonSyncErrorLogRepo;
 import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
@@ -12,7 +13,6 @@ import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +39,6 @@ class ItemServiceSuggestQueryTest {
             mock(CategoryService.class),
             mock(com.xdp.inv.repository.CategoryRepo.class),
             mock(CategoryInfoService.class),
-            mock(CodeGeneratorService.class),
             mock(ItemAttributeService.class),
             mock(ItemExchangeRepo.class),
             mock(ItemWarehouseRepo.class),
@@ -47,14 +46,13 @@ class ItemServiceSuggestQueryTest {
             mock(SupportService.class),
             referenceResolver,
             mock(UnitSharedService.class),
-            mock(ItemClient.class),
             mock(ItemCustomRepo.class),
             mock(ItemSiteCustomRepo.class),
             mock(RedisLockService.class),
             mock(ItemAttributeRepo.class),
             mock(ApplicationEventPublisher.class),
             mock(ItemMutationPolicy.class)
-            , mock(ItemExpiryPolicyService.class));
+            , mock(ItemExpiryPolicyService.class), mock(MdInventoryCatalog.class));
 
     private final RequestContext context = RequestContext.of(137L, "query-test");
 

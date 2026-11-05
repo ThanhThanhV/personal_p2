@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.ref_usage.RefUsagePoProcessor;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
@@ -272,7 +273,7 @@ public class GRCalculationHandler
                 .map(InvTransactionDTO::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, ItemDTO> itemDTOMap = itemService.findMapByIds(context, filterItemIds);
+        Map<Long, ItemDTO> itemDTOMap = mdCatalog.itemsWithExchangesByIds(context, filterItemIds);
 
         // Nạp/khóa lô đã chọn trước vòng tính; GR-PO auto tạo catalog riêng từng dòng trong RAM.
         ReceiptBatch manualReceipts = invTransactions.stream()

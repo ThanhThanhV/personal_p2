@@ -1,5 +1,6 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.cancel_document.DocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
 import com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics;
@@ -16,8 +17,8 @@ import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemService;
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.support.ItemExchangeConversionEngine;
 import com.xdp.inv.utils.ValidateUtils;
@@ -26,7 +27,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -71,10 +71,10 @@ public class InvHeaderSubmissionValidator {
     private final WmsInboundRequestExecutionService inboundRequestExecutionService;
     private final InvHeaderDocumentReader documents;
     private final ObjectProvider<LotMasterRepo> lotMasterRepo;
-    private final ObjectProvider<ItemExchangeService> itemExchangeService;
+    private final ObjectProvider<MdItemExchangeService> mdItemExchangeServiceProvider;
     private final ObjectProvider<InvTransactionService> invTransactionService;
     private final ObjectProvider<InvAccountingRepo> invAccountingRepo;
-    private final ObjectProvider<ItemService> itemService;
+    private final ObjectProvider<MdInventoryCatalog> mdCatalog;
     private final ObjectProvider<DocumentHandlerFactory> documentHandlerFactory;
 
     /**
@@ -139,9 +139,9 @@ public class InvHeaderSubmissionValidator {
                 .map(LotTransaction::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        ItemExchangeService itemExchangeService = this.itemExchangeService.getObject();
-        Map<Long, ItemDTO> itemsById = itemExchangeService
-                .getItemMapWithExchanges(context, sourceItemIds);
+        MdItemExchangeService mdItemExchangeService = this.mdItemExchangeServiceProvider.getObject();
+        Map<Long, ItemDTO> itemsById = mdItemExchangeService
+                .loadMdItemsWithExchanges(context, sourceItemIds);
 
         Map<Long, BigDecimal> currentQuantityByLot = sumSourceQuantitiesByLot(
                 currentLotTransactions,
@@ -151,7 +151,7 @@ public class InvHeaderSubmissionValidator {
                         throw new BusinessException(ValidationCode.item_not_found_or_inactive);
                     }
 
-                    return itemExchangeService.convertQuantity(
+                    return mdItemExchangeService.convertQuantity(
                             transaction.getItemId(),
                             transaction.getUnit(),
                             item.getUnit(),
@@ -264,9 +264,9 @@ public class InvHeaderSubmissionValidator {
             // Chỉ gom ID để nạp cấu hình một batch; kiểm số lượng ngay trong vòng xử lý dòng sẵn có.
             Set<Long> quantityItemIds = invTransactions.stream().map(InvTransaction::getItemId)
                     .filter(Objects::nonNull).collect(Collectors.toSet());
-            ItemExchangeService exchanges = validateQuantity ? itemExchangeService.getObject() : null;
+            MdItemExchangeService mdItemExchangeService = validateQuantity ? mdItemExchangeServiceProvider.getObject() : null;
             Map<Long, ItemDTO> quantityItems = validateQuantity
-                    ? exchanges.getItemMapWithExchanges(context, quantityItemIds) : Map.of();
+                    ? mdItemExchangeService.loadMdItemsWithExchanges(context, quantityItemIds) : Map.of();
             invTransactions.forEach(tx -> {
                 if (tx.getItemId() != null) {
                     itemIds.add(tx.getItemId());
@@ -283,7 +283,7 @@ public class InvHeaderSubmissionValidator {
                     }
                     String sourceUnit = tx.getUnit() == null ? item.getUnit() : tx.getUnit();
                     // Không ghi lại snapshot baseQuantity/baseUnit của giao dịch đã lưu.
-                    exchanges.convertQuantity(tx.getItemId(), sourceUnit, item.getUnit(), tx.getQuantity(), item);
+                    mdItemExchangeService.convertQuantity(tx.getItemId(), sourceUnit, item.getUnit(), tx.getQuantity(), item);
                 }
             });
         }
@@ -413,7 +413,7 @@ public class InvHeaderSubmissionValidator {
             }
         }
         if (!itemIds.isEmpty()) {
-            itemService.getObject().validateActiveItems(context, itemIds);
+            mdCatalog.getObject().validateActiveItems(context, itemIds);
         }
     }
 
@@ -454,7 +454,7 @@ public class InvHeaderSubmissionValidator {
         if (ids.isEmpty() || ValidateUtils.isCancelDocument(transaction, refType)) {
             return Map.of();
         }
-        return itemExchangeService.getObject().getItemMapWithExchanges(context, ids);
+        return mdItemExchangeServiceProvider.getObject().loadMdItemsWithExchanges(context, ids);
     }
 
     private void validateQuantityPolicy(Map<Long, ItemDTO> items, Long itemId, String unit, BigDecimal quantity) {

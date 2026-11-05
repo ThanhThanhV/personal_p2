@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.Set;
 
 @Component
+@Deprecated(forRemoval = true)
 public class CategorySync implements MDSync {
 
     @Autowired

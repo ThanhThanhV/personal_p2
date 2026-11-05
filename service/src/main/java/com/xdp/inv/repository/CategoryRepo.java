@@ -2,7 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.Category;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -23,7 +23,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     void acquireSyncLock(@Param("lockKey") String lockKey);
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
+            SELECT NEW com.xdp.md.sdk.dto.CategoryDetailsDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
                 c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description, c.prefix,
                 c.companyId, c.createDate, c.createBy, c.modifiedDate,
@@ -35,13 +35,13 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
               AND (c.status = 1)
             ORDER BY c.createDate DESC
             """)
-    Stream<CategoryDTO> getCategoriesByIDs(
+    Stream<CategoryDetailsDTO> getCategoriesByIDs(
             @Param("cid") Long cid,
             @Param("ids") Set<Long> ids
     );
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
+            SELECT NEW com.xdp.md.sdk.dto.CategoryDetailsDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
                 c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description, c.prefix,
                 c.companyId, c.createDate, c.createBy, c.modifiedDate,
@@ -53,13 +53,13 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
               AND (c.status = 1)
             ORDER BY c.createDate DESC
             """)
-    Stream<CategoryDTO> getCategoriesByCodes(
+    Stream<CategoryDetailsDTO> getCategoriesByCodes(
             @Param("cid") Long cid,
             @Param("codes") Set<String> codes
     );
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
+            SELECT NEW com.xdp.md.sdk.dto.CategoryDetailsDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
                 c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description, c.prefix,
                 c.companyId, c.createDate, c.createBy, c.modifiedDate,
@@ -72,7 +72,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
               AND (c.status = 1)
             ORDER BY c.createDate DESC
             """)
-    Stream<CategoryDTO> getCategoriesByTypeAndCodes(
+    Stream<CategoryDetailsDTO> getCategoriesByTypeAndCodes(
             @Param("cid") Long cid,
             @Param("type") String type,
             @Param("codes") Set<String> codes

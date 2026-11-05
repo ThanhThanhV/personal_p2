@@ -18,7 +18,7 @@ import com.xdp.inv.utils.AttributeValueValidator;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +37,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class ItemAttributeService {
 
     final ItemAttributeRepo itemAttributeRepo;
@@ -61,8 +62,8 @@ public class ItemAttributeService {
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
 
-            Map<String, CategoryDTO> attributeCategoryMap =
-                    categoryService.getTypeAndCodesByMap(
+            Map<String, CategoryDetailsDTO> attributeCategoryMap =
+                    categoryService.loadMdCategoriesByTypeAndCodes(
                             context,
                             ApplicationConstants.CategoryType.attribute.name(),
                             attributeCodes
@@ -71,7 +72,7 @@ public class ItemAttributeService {
             List<ItemAttribute> toSave = new ArrayList<>();
 
             for (ItemAttributeRequest req : attributeRequests) {
-                CategoryDTO category = attributeCategoryMap.get(req.getCode());
+                CategoryDetailsDTO category = attributeCategoryMap.get(req.getCode());
 
                 // Khong tim thay danh muc thi bo qua
                 if (category == null) continue;
@@ -284,7 +285,7 @@ public class ItemAttributeService {
         return itemRepo.findByCompanyIdAndId(companyId, itemId).map(Item::getId).orElse(null);
     }
 
-    private String getDataType(CategoryDTO category) {
+    private String getDataType(CategoryDetailsDTO category) {
         if (category.getProps() == null) return ApplicationConstants.DataType.STRING.name();
         Object dt = category.getProps().get("dataType");
         return dt == null ? ApplicationConstants.DataType.STRING.name() : dt.toString();

@@ -1,10 +1,11 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
@@ -20,7 +21,6 @@ import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,7 +71,7 @@ class WmsRequestServiceOutboundSourceTest {
     @Mock
     ItemWarehouseAllocationRepo allocationRepo;
     @Mock
-    WarehouseLocationService warehouseLocationService;
+    private MdInventoryCatalog mdCatalog;
     @InjectMocks
     WmsRequestService service;
 
@@ -132,7 +132,7 @@ class WmsRequestServiceOutboundSourceTest {
                 .thenAnswer(invocation -> Stream.of(lot));
         when(allocationRepo.findByCompanyIdAndIdIn(eq(137L), any()))
                 .thenAnswer(invocation -> Stream.of(allocation));
-        when(warehouseLocationService.findMapByIds(eq(context), any())).thenReturn(Map.of(
+        when(mdCatalog.locationsByIds(eq(context), any())).thenReturn(Map.of(
                 60L, WarehouseLocationDTO.builder().id(60L).code("SOURCE").build(),
                 61L, WarehouseLocationDTO.builder().id(61L).code("STAGING").build()));
     }

@@ -15,7 +15,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,5 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
 import com.xdp.inv.model.InvTransaction;
@@ -9,10 +14,7 @@ import com.xdp.inv.service.external.PoItemUsageClient;
 import com.xdp.inv.wms.operation.service.query.WmsPutAwayProgressService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,7 +36,7 @@ class InvTransactionServiceEnrichmentTest {
     @Test
     void returnsPersistedPickingExecutionInGiDetailUsingExistingSnapshotBatch() {
         InvTransactionService service = service(
-                mock(SiteService.class), mock(WarehouseService.class), mock(WarehouseLocationService.class));
+                mock(MdInventoryCatalog.class));
         InvTransactionRepo repository = mock(InvTransactionRepo.class);
         ReflectionTestUtils.setField(service, "invTransactionRepo", repository);
         RequestContext context = RequestContext.of(137L, "tester");
@@ -56,10 +58,8 @@ class InvTransactionServiceEnrichmentTest {
 
     @Test
     void resolvesSourceAndDestinationNamesWithOneBatchCallPerReferenceType() {
-        SiteService siteService = mock(SiteService.class);
-        WarehouseService warehouseService = mock(WarehouseService.class);
-        WarehouseLocationService locationService = mock(WarehouseLocationService.class);
-        InvTransactionService service = service(siteService, warehouseService, locationService);
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
+        InvTransactionService service = service(mdCatalog);
         RequestContext context = RequestContext.of(1L, "tester");
         ItemTransactionResponseDTO first = ItemTransactionResponseDTO.builder()
                 .siteCode("SITE-A").toSiteCode("SITE-B")
@@ -72,13 +72,13 @@ class InvTransactionServiceEnrichmentTest {
                 .locationCode("LOC-A").toLocationCode("LOC-B")
                 .build();
 
-        when(siteService.findMapByCodes(context, Set.of("SITE-A", "SITE-B"))).thenReturn(Map.of(
+        when(mdCatalog.sitesByCodes(context, Set.of("SITE-A", "SITE-B"))).thenReturn(Map.of(
                 "SITE-A", SiteDTO.builder().code("SITE-A").name("Nha may A").build(),
                 "SITE-B", SiteDTO.builder().code("SITE-B").name("Nha may B").build()));
-        when(warehouseService.findMapByCodes(context, Set.of("WH-A", "WH-B"))).thenReturn(Map.of(
+        when(mdCatalog.warehousesByCodes(context, Set.of("WH-A", "WH-B"))).thenReturn(Map.of(
                 "WH-A", WarehouseDTO.builder().code("WH-A").name("Kho A").build(),
                 "WH-B", WarehouseDTO.builder().code("WH-B").name("Kho B").build()));
-        when(locationService.findMapByCodes(context, Set.of("LOC-A", "LOC-B"))).thenReturn(Map.of(
+        when(mdCatalog.locationsByCodes(context, Set.of("LOC-A", "LOC-B"))).thenReturn(Map.of(
                 "LOC-A", WarehouseLocationDTO.builder().code("LOC-A").name("Vi tri A").build(),
                 "LOC-B", WarehouseLocationDTO.builder().code("LOC-B").name("Vi tri B").build()));
 
@@ -96,18 +96,16 @@ class InvTransactionServiceEnrichmentTest {
         assertThat(second.getToWarehouseName()).isEqualTo("Kho B");
         assertThat(second.getLocationName()).isEqualTo("Vi tri A");
         assertThat(second.getToLocationName()).isEqualTo("Vi tri B");
-        verify(siteService).findMapByCodes(context, Set.of("SITE-A", "SITE-B"));
-        verify(warehouseService).findMapByCodes(context, Set.of("WH-A", "WH-B"));
-        verify(locationService).findMapByCodes(context, Set.of("LOC-A", "LOC-B"));
-        verifyNoMoreInteractions(siteService, warehouseService, locationService);
+        verify(mdCatalog).sitesByCodes(context, Set.of("SITE-A", "SITE-B"));
+        verify(mdCatalog).warehousesByCodes(context, Set.of("WH-A", "WH-B"));
+        verify(mdCatalog).locationsByCodes(context, Set.of("LOC-A", "LOC-B"));
+        verifyNoMoreInteractions(mdCatalog);
     }
 
     @Test
     void skipsReferenceCallsWhenCodesAreEmpty() {
-        SiteService siteService = mock(SiteService.class);
-        WarehouseService warehouseService = mock(WarehouseService.class);
-        WarehouseLocationService locationService = mock(WarehouseLocationService.class);
-        InvTransactionService service = service(siteService, warehouseService, locationService);
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
+        InvTransactionService service = service(mdCatalog);
         RequestContext context = RequestContext.of(1L, "tester");
 
         ReflectionTestUtils.invokeMethod(
@@ -117,21 +115,18 @@ class InvTransactionServiceEnrichmentTest {
                 List.of(ItemTransactionResponseDTO.builder().build())
         );
 
-        verifyNoInteractions(siteService, warehouseService, locationService);
+        verifyNoInteractions(mdCatalog);
     }
 
     private InvTransactionService service(
-            SiteService siteService,
-            WarehouseService warehouseService,
-            WarehouseLocationService locationService
+            MdInventoryCatalog mdCatalog
     ) {
         InvTransactionService service = new InvTransactionService(
                 mock(WmsPutAwayProgressService.class), mock(InvHeaderRepo.class),
                 mock(ReceiptExpiryService.class), mock(PoItemUsageClient.class),
                 mock(InvHeaderWriter.class), mock(TransactionTemplate.class));
-        ReflectionTestUtils.setField(service, "siteService", siteService);
-        ReflectionTestUtils.setField(service, "warehouseService", warehouseService);
-        ReflectionTestUtils.setField(service, "warehouseLocationService", locationService);
+        ReflectionTestUtils.setField(service, "mdCatalog", mdCatalog);
+        ReflectionTestUtils.setField(service, "mdCatalog", mdCatalog);
         ReflectionTestUtils.setField(service, "unitSharedService", mock(UnitSharedService.class));
         return service;
     }

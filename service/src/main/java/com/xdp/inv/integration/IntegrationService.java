@@ -1,5 +1,6 @@
 package com.xdp.inv.integration;
 
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.dto.ErpGL;
 import com.xdp.inv.integration.dto.GlSyncResult;
@@ -22,19 +23,17 @@ import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.service.SiteService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -64,10 +63,7 @@ public class IntegrationService {
     CoElementService coElementService;
 
     @Autowired
-    SiteService siteService;
-
-    @Autowired
-    SiteClient siteClient;
+    MdInventoryCatalog mdCatalog;
 
     @Autowired
     AccountUsageValidator accountUsageValidator;
@@ -626,11 +622,11 @@ public class IntegrationService {
 
     private Set<Long> getPriceManagedSiteIds(RequestContext context, Set<Long> siteIds) {
         if (ObjectUtils.isEmpty(siteIds)) return Collections.emptySet();
-        Map<Long, SiteDTO> siteMap = siteClient.getMapByIds(context, siteIds);
+        Map<Long, SiteDTO> siteMap = mdCatalog.sitesByIds(context, siteIds);
         if (ObjectUtils.isEmpty(siteMap)) return Collections.emptySet();
 
         return siteMap.entrySet().stream()
-                .filter(e -> e.getValue() != null && SiteService.hasManageType(e.getValue().getConfig(), ApplicationConstants.ManageType.PRICE.key()))
+                .filter(e -> e.getValue() != null && ConfigUtils.hasManageType(e.getValue().getConfig(), ApplicationConstants.ManageType.PRICE.key()))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
     }

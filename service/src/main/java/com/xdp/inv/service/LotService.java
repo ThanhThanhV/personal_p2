@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.LotBasicResponse;
@@ -19,7 +22,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.LotInventoryResponse;
 import com.xdp.scm_inv.sdk.dto.search.LotSearch;
@@ -59,8 +61,8 @@ public class LotService {
     private final LotHistoryRepo lotHistoryRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
-    private final ItemExchangeService itemExchangeService;
-    private final ItemClient itemClient;
+    private final MdItemExchangeService mdItemExchangeService;
+    private final MdInventoryCatalog mdCatalog;
     private final SupportService supportService;
     private final RedisLockService locks;
     private final InvHeaderRepo invHeaderRepo;
@@ -138,18 +140,21 @@ public class LotService {
             throw new BusinessException(ValidationCode.lot_item_not_found);
         }
         List<LotMaster> lotMasters = new ArrayList<>();
+        Map<String, ItemDTO> lotItems = mdCatalog.itemsWithExchangesByCodes(context, itemTransactions.stream()
+                .filter(line -> !Objects.equals(line.getBaseUnit(), line.getUnit()))
+                .map(LotMasterRequest::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet()));
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
 
             LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
 
             if (!transaction.getBaseUnit().equals(transaction.getUnit())) {
-                BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                BigDecimal baseQuantity = mdItemExchangeService.convertQuantity(
                         context,
                         transaction.getItemCode(),
                         transaction.getUnit(),
                         transaction.getBaseUnit(),
-                        transaction.getQuantity());
+                        transaction.getQuantity(), lotItems.get(transaction.getItemCode()));
 
                 lotMaster.setQuantity(baseQuantity);
                 lotMaster.setUnit(transaction.getBaseUnit());
@@ -236,7 +241,7 @@ public class LotService {
 
     public String generateCode(RequestContext context, LotMaster request) {
         try {
-            ItemDTO item = itemClient.getMapByIds(context, Set.of(request.getItemId()))
+            ItemDTO item = mdCatalog.itemsByIds(context, Set.of(request.getItemId()))
                     .get(request.getItemId());
             if (item == null) {
                 throw new BusinessException(ValidationCode.item_code_invalid);
@@ -765,7 +770,7 @@ public class LotService {
 
         try {
             // Get item information to determine base unit
-            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, request.getItemCode());
+            Optional<ItemDTO> itemResponseOpt = mdItemExchangeService.loadMdItemWithExchanges(context, request.getItemCode());
             if (itemResponseOpt.isEmpty()) {
                 log.warn("Item not found for warehouse allocation update: {}", request.getItemCode());
                 return;
@@ -784,8 +789,8 @@ public class LotService {
                 log.debug("Converting quantity {} from {} to base unit {} for item {}",
                         quantity, requestUnit, baseUnit, request.getItemCode());
 
-                adjustedQuantity = itemExchangeService.convertQuantity(
-                        context, request.getItemCode(), requestUnit, baseUnit, quantity);
+                adjustedQuantity = mdItemExchangeService.convertQuantity(
+                        context, request.getItemCode(), requestUnit, baseUnit, quantity, itemResponse);
                 log.debug("Converted quantity: {} {} = {} {}",
                         quantity, requestUnit, adjustedQuantity, baseUnit);
             }
@@ -1489,12 +1494,13 @@ public class LotService {
             BigDecimal inputQuantity = Optional.ofNullable(lotMasterDTO.getQuantity())
                     .orElse(BigDecimal.ZERO);
 
-            BigDecimal convertQuantity = itemExchangeService.convertQuantity(
+            BigDecimal convertQuantity = mdItemExchangeService.convertQuantity(
                     context,
                     currentDTO.getItemCode(),
                     currentDTO.getUnit(),
                     baseUnit,
-                    inputQuantity
+                    inputQuantity,
+                    refResponse.getItemDTOMap().get(currentDTO.getItemCode())
             );
 
             BigDecimal lotUnitCost = Optional.ofNullable(currentDTO.getUnitCost())

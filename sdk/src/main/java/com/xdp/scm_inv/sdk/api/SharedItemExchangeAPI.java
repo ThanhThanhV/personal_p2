@@ -1,7 +1,7 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -20,6 +20,7 @@ import java.util.Set;
  * Shared API for Item Exchange operations and unit conversions.
  */
 @Service
+@Deprecated(forRemoval = true)
 public class SharedItemExchangeAPI extends XDPAbstractApiClient {
 
     @Value("${nspace.service.scm-inv.URL:}")

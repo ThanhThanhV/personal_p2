@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.cancel_document.process;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -38,7 +40,7 @@ public class CancellationSourceLoader {
     private final ItemSiteService siteService;
     private final ConfigService configService;
     private final SharedInvoiceAPI invoiceApi;
-    private final ItemExchangeService itemExchangeService;
+    private final MdItemExchangeService mdItemExchangeService;
 
     /**
      * Nạp dữ liệu của toàn bộ header trong một lượt. Với GI_RET hủy, khóa AP được
@@ -259,14 +261,14 @@ public class CancellationSourceLoader {
     ) {
         Set<Long> itemIdsMissingBaseUnit = transactions.stream()
                 .filter(Objects::nonNull)
-                .filter(transaction -> transaction.getUnitBase() == null
+                .filter(transaction -> transaction.getBaseQuantity() == null || transaction.getUnitBase() == null
                         || transaction.getUnitBase().isBlank())
                 .map(InvTransactionDTO::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<Long, ItemDTO> itemsById = itemIdsMissingBaseUnit.isEmpty()
                 ? Map.of()
-                : itemExchangeService.getItemMapWithExchanges(context, itemIdsMissingBaseUnit);
+                : mdItemExchangeService.loadMdItemsWithExchanges(context, itemIdsMissingBaseUnit);
 
         for (InvTransactionDTO transaction : transactions) {
             if (transaction.getQuantity() == null
@@ -280,20 +282,14 @@ public class CancellationSourceLoader {
                 continue;
             }
 
-            ItemDTO item = hasBaseUnit ? null : itemsById.get(transaction.getItemId());
+            ItemDTO item = itemsById.get(transaction.getItemId());
             if (!hasBaseUnit && (item == null || item.getUnit() == null || item.getUnit().isBlank())) {
                 throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
             }
             String baseUnit = hasBaseUnit ? transaction.getUnitBase() : item.getUnit();
             BigDecimal baseQuantity = sameText(transaction.getUnit(), baseUnit)
                     ? transaction.getQuantity()
-                    : item == null ? itemExchangeService.convertQuantity(
-                    context,
-                    transaction.getItemId(),
-                    transaction.getUnit(),
-                    baseUnit,
-                    transaction.getQuantity())
-                    : itemExchangeService.convertQuantity(
+                    : mdItemExchangeService.convertQuantity(
                     transaction.getItemId(),
                     transaction.getUnit(),
                     baseUnit,

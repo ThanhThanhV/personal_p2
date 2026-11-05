@@ -1,14 +1,15 @@
 package com.xdp.inv.wms.request.service.outbound.query;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
@@ -76,7 +77,7 @@ class WmsPickingSourceQueryServiceTest {
     @Mock
     private ItemLocationRepo itemLocationRepo;
     @Mock
-    private WarehouseLocationRepo warehouseLocationRepo;
+    private MdInventoryCatalog mdCatalog;
     @Mock
     private LotMasterRepo lotMasterRepo;
     @Mock
@@ -84,8 +85,6 @@ class WmsPickingSourceQueryServiceTest {
     @Mock
     private WmsPickingExecutionRepo pickingExecutionRepo;
 
-    @Mock
-    private ItemRepo itemRepo;
     private WmsPickingAvailabilityService availabilityService;
     private WmsPickingSourceQueryService queryService;
     private RequestContext context;
@@ -93,7 +92,7 @@ class WmsPickingSourceQueryServiceTest {
     @BeforeEach
     void setUp() {
         availabilityService = new WmsPickingAvailabilityService(new WmsPickingStockService(
-                itemLocationRepo, lotMasterRepo, warehouseLocationRepo, itemRepo, taskLineRepo, pickingExecutionRepo));
+                itemLocationRepo, lotMasterRepo, mdCatalog, taskLineRepo, pickingExecutionRepo));
         queryService = new WmsPickingSourceQueryService(
                 requestHeaderRepo, requestLineRepo, allocationRepo, fulfillmentRepo,
                 availabilityService, new WmsPickingReferenceMapper());
@@ -191,19 +190,19 @@ class WmsPickingSourceQueryServiceTest {
                 any(), any(), any(), any()))
                 .thenAnswer(inv -> Stream.of(locA, locB));
 
-        WarehouseLocation locationA = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
+        WarehouseLocationDTO locationA = WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(locAId)
                 .code("LOC-A")
                 .name("Vị trí A")
                 .build();
-        WarehouseLocation locationB = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
+        WarehouseLocationDTO locationB = WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(locBId)
                 .code("LOC-B")
                 .name("Vị trí B")
                 .build();
 
-        when(warehouseLocationRepo.findByCompanyIdAndIdIn(any(), any()))
-                .thenAnswer(inv -> Stream.of(locationA, locationB));
+        when(mdCatalog.locationsByIds(any(), any()))
+                .thenAnswer(inv -> Stream.of(locationA, locationB).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
         when(taskLineRepo.streamActivePhysicalPlans(any(), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(inv -> Stream.empty());
         when(pickingExecutionRepo.streamAllByCompanyIdAndItemIdInAndStateIn(any(), any(), any()))
@@ -461,11 +460,11 @@ class WmsPickingSourceQueryServiceTest {
         when(itemLocationRepo.streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(eq(1L), any(), any(), any()))
                 .thenAnswer(inv -> physical.stream());
         when(lotMasterRepo.streamPickingLots(eq(1L), any(), any(), any())).thenAnswer(inv -> lots.stream());
-        when(warehouseLocationRepo.findByCompanyIdAndIdIn(eq(1L), any())).thenAnswer(inv -> Stream.of(
-                WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(301L).warehouseId(20L).isLeaf(true).code("A").build(),
-                WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(302L).warehouseId(20L).isLeaf(true).code("B").build(),
-                WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(303L).warehouseId(20L).isLeaf(true).code("C").build()
-        ));
+        when(mdCatalog.locationsByIds(eq(context), any())).thenAnswer(inv -> Stream.of(
+                WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE).id(301L).warehouseId(20L).isLeaf(true).code("A").build(),
+                WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE).id(302L).warehouseId(20L).isLeaf(true).code("B").build(),
+                WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE).id(303L).warehouseId(20L).isLeaf(true).code("C").build()
+        ).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
         when(taskLineRepo.streamActivePhysicalPlans(eq(1L), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(inv -> Stream.empty());
         when(pickingExecutionRepo.streamAllByCompanyIdAndItemIdInAndStateIn(eq(1L), any(), any()))

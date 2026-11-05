@@ -5,7 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -30,6 +30,8 @@ import java.util.Optional;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+// Danh mục đã chuyển quyền sở hữu sang MD; giữ mapping cho truy vấn cũ chờ giai đoạn 2/4.
+@Deprecated(forRemoval = true)
 public class WarehouseLocation extends PersistableEntity<Long> {
 
     @Id

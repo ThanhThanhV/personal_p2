@@ -1,5 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
@@ -91,16 +96,10 @@ public class InvTransactionService {
     private ConfigService configService;
 
     @Autowired
-    private SiteService siteService;
+    private MdInventoryCatalog mdCatalog;
 
-    @Autowired
-    private ItemService itemService;
 
-    @Autowired
-    private WarehouseService warehouseService;
 
-    @Autowired
-    private WarehouseLocationService warehouseLocationService;
 
     @Autowired
     private UnitSharedService unitSharedService;
@@ -359,17 +358,17 @@ public class InvTransactionService {
             );
         }
 
-        ItemDTO item = itemService.findMapByIds(context, Set.of(invTransaction.getItemId()))
+        ItemDTO item = mdCatalog.itemsByIds(context, Set.of(invTransaction.getItemId()))
                 .get(invTransaction.getItemId());
 
-        SiteDTO site = siteService.findMapByIds(context, Set.of(invTransaction.getSiteId()))
+        SiteDTO site = mdCatalog.sitesByIds(context, Set.of(invTransaction.getSiteId()))
                 .get(invTransaction.getSiteId());
 
-        WarehouseDTO warehouse = warehouseService.findMapByIds(context, Set.of(invTransaction.getWarehouseId()))
+        WarehouseDTO warehouse = mdCatalog.warehousesByIds(context, Set.of(invTransaction.getWarehouseId()))
                 .get(invTransaction.getWarehouseId());
 
         WarehouseLocationDTO location = invTransaction.getLocationId() == null ? null
-                : warehouseLocationService.getMapByIds(context, Set.of(invTransaction.getLocationId()))
+                : mdCatalog.locationsByIds(context, Set.of(invTransaction.getLocationId()))
                 .get(invTransaction.getLocationId());
 
         InvTransactionResponse response = InvTransactionResponse.of(
@@ -382,18 +381,17 @@ public class InvTransactionService {
                 transactions
         );
         if (invTransaction.getToSiteId() != null) {
-            SiteDTO toSite = siteService.findMapByIds(context, Set.of(invTransaction.getToSiteId()))
+            SiteDTO toSite = mdCatalog.sitesByIds(context, Set.of(invTransaction.getToSiteId()))
                     .get(invTransaction.getToSiteId());
             response.setToSiteCode(toSite == null ? null : toSite.getCode());
         }
         if (invTransaction.getToWarehouseId() != null) {
-            WarehouseDTO toWarehouse = warehouseService.findMapByIds(context, Set.of(invTransaction.getToWarehouseId()))
+            WarehouseDTO toWarehouse = mdCatalog.warehousesByIds(context, Set.of(invTransaction.getToWarehouseId()))
                     .get(invTransaction.getToWarehouseId());
             response.setToWarehouseCode(toWarehouse == null ? null : toWarehouse.getCode());
         }
         if (invTransaction.getToLocationId() != null) {
-            WarehouseLocationDTO toLocation = warehouseLocationService
-                    .findMapByIds(context, Set.of(invTransaction.getToLocationId()))
+            WarehouseLocationDTO toLocation = mdCatalog.locationsByIds(context, Set.of(invTransaction.getToLocationId()))
                     .get(invTransaction.getToLocationId());
             response.setToLocationCode(toLocation == null ? null : toLocation.getCode());
         }
@@ -629,13 +627,13 @@ public class InvTransactionService {
         }
 
         Map<String, SiteDTO> siteMap = siteCodes.isEmpty()
-                ? Map.of() : siteService.findMapByCodes(context, siteCodes);
+                ? Map.of() : mdCatalog.sitesByCodes(context, siteCodes);
 
         Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty()
-                ? Map.of() : warehouseService.findMapByCodes(context, warehouseCodes);
+                ? Map.of() : mdCatalog.warehousesByCodes(context, warehouseCodes);
 
         Map<String, WarehouseLocationDTO> locationMap = locationCodes.isEmpty()
-                ? Map.of() : warehouseLocationService.findMapByCodes(context, locationCodes);
+                ? Map.of() : mdCatalog.locationsByCodes(context, locationCodes);
         list.forEach(dto -> {
             if (dto.getUnit() != null) {
                 String unitName = unitMap.get(dto.getUnit());

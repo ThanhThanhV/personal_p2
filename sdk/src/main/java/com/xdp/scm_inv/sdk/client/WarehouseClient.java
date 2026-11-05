@@ -1,3 +1,4 @@
+/**
 package com.xdp.scm_inv.sdk.client;
 
 import com.xdp.lib.dto.RequestContext;
@@ -22,7 +23,7 @@ import java.util.Set;
  *
  * @deprecated Legacy cache client scheduled for phased removal. Use the corresponding
  * Inventory service for local reads or {@link SharedWarehouseAPI} for remote calls.
- */
+ * /
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -82,4 +83,4 @@ public class WarehouseClient extends AnnotationCacheService<Long, WarehouseDTO> 
     }
 
 }
-
+*/

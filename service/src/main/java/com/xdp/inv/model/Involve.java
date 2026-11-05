@@ -7,7 +7,7 @@ import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.BaseEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import jakarta.persistence.*;
 import lombok.Builder;
 import lombok.Data;
@@ -19,6 +19,11 @@ import lombok.experimental.SuperBuilder;
 import java.time.Instant;
 import java.util.*;
 
+/**
+ * @deprecated Quyền danh mục chuyển sang MD. Bảng cũ còn lưu người tham gia InvAudit;
+ * phải tách dữ liệu và caller kiểm kê trước khi gỡ entity/bảng dùng chung này.
+ */
+@Deprecated(forRemoval = true)
 @Entity
 @Data
 @RequiredArgsConstructor
@@ -70,6 +75,7 @@ public class Involve extends BaseEntity<Long> {
      * request structure: {role_code: [userId 1, userId 2]}
      * example: {"follower":["user01","user02"],"manager":["user3"]}
      */
+    @Deprecated(forRemoval = true)
     public static List<Involve> of(RequestContext context, String entity, Long entityId, SiteDTO site) {
         List<Involve> involves = new ArrayList<>();
         if (site != null && site.getInvolves() != null && !site.getInvolves().isEmpty()) {

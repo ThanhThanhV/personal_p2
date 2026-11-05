@@ -4,7 +4,7 @@ import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.repository.InvolveRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,6 +19,11 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * @deprecated Service Involve legacy chờ gỡ sau chuyển danh mục sang MD.
+ * Caller Web/Mobile của InvAudit còn dùng chung; phải tách phần người tham gia kiểm kê trước khi gỡ.
+ */
+@Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -55,6 +60,7 @@ public class InvolveService {
     }
 
     @Transactional
+    @Deprecated(forRemoval = true)
     public void updateInvolves(RequestContext context, String entity, SiteDTO request) {
         //check involves
         if (request != null && request.getInvolves() != null && !request.getInvolves().isEmpty()) {
@@ -146,28 +152,33 @@ public class InvolveService {
 
 
     @Transactional
+    @Deprecated(forRemoval = true)
     public void saveAll(List<Involve> involve) {
         involveRepo.saveAll(involve);
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public List<Involve> findSiteRolesByUid(Set<Long> siteIds, RequestContext context) {
         if (siteIds == null || siteIds.isEmpty()) return new ArrayList<>();
         return involveRepo.findSiteRolesByUid(siteIds, context.getRequester(), context.getCompanyId());
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Set<Long> findAllowedSiteIdsByUid(RequestContext context) {
         return involveRepo.findAllowedSiteIdsByUid(context.getCompanyId(), context.getRequester());
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Set<String> findMemberUidsBySiteIds(Set<Long> siteIds) {
         if (siteIds == null || siteIds.isEmpty()) return new HashSet<>();
         return involveRepo.findMemberUidsBySiteIds(siteIds);
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Set<String> getAllowedSiteCodes(RequestContext context) {
         return involveRepo.findAllowedSiteCodes(context.getCompanyId(), context.getRequester());
     }

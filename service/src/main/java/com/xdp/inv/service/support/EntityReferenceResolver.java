@@ -1,14 +1,15 @@
 package com.xdp.inv.service.support;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -28,15 +29,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class EntityReferenceResolver {
 
-    private final ItemClient itemClient;
-    private final SiteClient siteClient;
-    private final WarehouseClient warehouseClient;
-    private final WarehouseLocationClient warehouseLocationClient;
+    private final MdInventoryCatalog mdCatalog;
     private static final Long DEFAULT_LONG = -1L;
 
     public void resolve(RequestContext context, BasicSearch search) {
         if (hasCode(search.getItemCode())) {
-            ItemDTO item = itemClient.getMapByCodes(context, Set.of(search.getItemCode()))
+            ItemDTO item = mdCatalog.itemsByCodes(context, Set.of(search.getItemCode()))
                     .get(search.getItemCode());
             Long itemId = item == null ? null : item.getId();
             search.setItemId(itemId);
@@ -53,7 +51,7 @@ public class EntityReferenceResolver {
             }
         }
         if (hasCode(search.getSiteCode())) {
-            SiteDTO site = siteClient.getMapByCodes(context, Set.of(search.getSiteCode()))
+            SiteDTO site = mdCatalog.sitesByCodes(context, Set.of(search.getSiteCode()))
                     .get(search.getSiteCode());
             search.setSiteId(site == null ? null : site.getId());
         }
@@ -61,10 +59,7 @@ public class EntityReferenceResolver {
             search.setWarehouseId(resolveWarehouseId(context, search.getWarehouseCode()));
         }
         if (hasCode(search.getLocationCode())) {
-            WarehouseLocationDTO location = warehouseLocationClient
-                    .getMapByCodes(context, Set.of(search.getLocationCode()))
-                    .get(search.getLocationCode());
-            search.setLocationId(location == null ? null : location.getId());
+            search.setLocationId(mdCatalog.locationIdByCode(context, search.getLocationCode()));
         }
     }
 
@@ -72,13 +67,13 @@ public class EntityReferenceResolver {
         if (!hasCode(code)) {
             return -1L;
         }
-        WarehouseDTO warehouse = warehouseClient.getMapByCodes(context, Set.of(code)).get(code);
+        WarehouseDTO warehouse = mdCatalog.warehousesByCodes(context, Set.of(code)).get(code);
         return warehouse == null ? null : warehouse.getId();
     }
 
     public void resolve(RequestContext context, InvAuditSearch search) {
         if (hasCode(search.getSiteCode())) {
-            SiteDTO site = siteClient.getMapByCodes(context, Set.of(search.getSiteCode()))
+            SiteDTO site = mdCatalog.sitesByCodes(context, Set.of(search.getSiteCode()))
                     .get(search.getSiteCode());
             search.setSiteId(site == null ? null : site.getId());
         }
@@ -91,9 +86,9 @@ public class EntityReferenceResolver {
         if (search == null) {
             return;
         }
-        var siteCodes = search.resolveSiteCodes();
+        Set<String> siteCodes = search.resolveSiteCodes();
         if (!siteCodes.isEmpty()) {
-            search.setSiteIds(siteClient.getMapByCodes(context, siteCodes).values().stream()
+            search.setSiteIds(mdCatalog.sitesByCodes(context, siteCodes).values().stream()
                     .map(SiteDTO::getId)
                     .collect(Collectors.toSet()));
         }

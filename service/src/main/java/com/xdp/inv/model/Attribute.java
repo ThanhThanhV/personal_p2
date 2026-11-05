@@ -33,6 +33,7 @@ import java.util.List;
 @IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class Attribute extends PersistableEntity<Long> {
 
     @Id

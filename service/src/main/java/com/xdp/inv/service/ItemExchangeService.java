@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.response.ItemExchangeHistoryResponse;
@@ -18,9 +19,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistoryAction;
@@ -36,8 +36,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -46,14 +44,15 @@ import java.util.stream.Stream;
 
 @Service
 @Slf4j
+@Deprecated(forRemoval = true)
 public class ItemExchangeService {
 
     public static final boolean DEFAULT_WHOLE_QUANTITY_ONLY = false;
 
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemExchangeHistoryRepo itemExchangeHistoryRepo;
-    private final ItemClient itemClient;
     private final ItemRepo itemRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final UnitSharedService unitSharedService;
     private final RedisLockService redisLockService;
 
@@ -64,24 +63,40 @@ public class ItemExchangeService {
     public ItemExchangeService(
             ItemExchangeRepo itemExchangeRepo,
             ItemExchangeHistoryRepo itemExchangeHistoryRepo,
-            ItemClient itemClient,
             ItemRepo itemRepo,
             UnitSharedService unitSharedService,
             RedisLockService redisLockService,
-            ScmProperties scmProperties
+            ScmProperties scmProperties,
+            MdInventoryCatalog mdCatalog
     ) {
         this.itemExchangeRepo = itemExchangeRepo;
         this.itemExchangeHistoryRepo = itemExchangeHistoryRepo;
-        this.itemClient = itemClient;
         this.itemRepo = itemRepo;
         this.unitSharedService = unitSharedService;
         this.redisLockService = redisLockService;
         this.itemExchangeProperties = scmProperties.getItemExchange();
+        this.mdCatalog = mdCatalog;
+    }
+
+    @Deprecated(forRemoval = true)
+    public Map<Long, ItemDTO> loadMdItemsWithExchanges(RequestContext context, Set<Long> ids) {
+        return mdCatalog.itemsWithExchangesByIds(context, ids);
+    }
+
+    @Deprecated(forRemoval = true)
+    public Optional<ItemDTO> loadMdItemWithExchanges(RequestContext context, Long id) {
+        return Optional.ofNullable(loadMdItemsWithExchanges(context, Set.of(id)).get(id));
+    }
+
+    @Deprecated(forRemoval = true)
+    public Optional<ItemDTO> loadMdItemWithExchanges(RequestContext context, String code) {
+        return Optional.ofNullable(mdCatalog.itemsWithExchangesByCodes(context, Set.of(code)).get(code));
     }
 
     // =============== Lenh cap nhat ===============
 
     @Transactional
+    @Deprecated(forRemoval = true)
     public ItemExchange create(RequestContext context, ItemExchangeRequest request) {
         ItemDTO itemDTO = resolveItem(context, request)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
@@ -96,11 +111,11 @@ public class ItemExchangeService {
         ItemExchange saved = itemExchangeRepo.save(entity);
         validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
-        evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
     }
 
     @Transactional
+    @Deprecated(forRemoval = true)
     public ItemExchange update(RequestContext context, Long id, ItemExchangeRequest request) {
         Long itemId = itemExchangeRepo.findItemIdByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(ItemExchange.class, id));
@@ -130,11 +145,11 @@ public class ItemExchangeService {
         ItemExchange saved = itemExchangeRepo.save(existing);
         validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
-        evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
     }
 
     @Transactional
+    @Deprecated(forRemoval = true)
     public ItemExchange changeStatus(RequestContext context, Long id, Integer status) {
         Long itemId = itemExchangeRepo.findItemIdByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(ItemExchange.class, id));
@@ -154,13 +169,13 @@ public class ItemExchangeService {
         ItemExchange saved = itemExchangeRepo.save(existing);
         validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
-        evictItemCacheAfterCommit(context, saved.getItemId());
         return saved;
     }
 
     // =============== Truy van va tai du lieu theo lo ===============
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public ItemExchange findById(RequestContext context, Long id) {
         return itemExchangeRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(ItemExchange.class, id));
@@ -179,6 +194,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public List<ItemExchangeDTO> findByItemIds(RequestContext context, Set<Long> itemIds) {
         if (ObjectUtils.isEmpty(itemIds)) {
             return Collections.emptyList();
@@ -189,6 +205,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Map<Long, List<ItemExchangeDTO>> findMapByItemIds(RequestContext context, Set<Long> itemIds) {
         if (ObjectUtils.isEmpty(itemIds)) {
             return Collections.emptyMap();
@@ -203,6 +220,7 @@ public class ItemExchangeService {
      * phai goi master-data theo tung dong.
      */
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Map<Long, ItemDTO> getItemMapWithExchanges(
             RequestContext context,
             Set<Long> itemIds
@@ -231,6 +249,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public List<ItemExchangeDTO> findByItemCodes(RequestContext context, Set<String> itemCodes) {
         if (ObjectUtils.isEmpty(itemCodes)) {
             return Collections.emptyList();
@@ -241,6 +260,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Map<String, List<ItemExchangeDTO>> findMapByItemCodes(RequestContext context, Set<String> itemCodes) {
         if (ObjectUtils.isEmpty(itemCodes)) {
             return Collections.emptyMap();
@@ -254,6 +274,7 @@ public class ItemExchangeService {
      * Lay Item kem cau hinh quy doi truc tiep tu DB.
      */
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, Long itemId) {
         if (itemId == null) {
             return Optional.empty();
@@ -275,6 +296,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, String itemCode) {
         if (ObjectUtils.isEmpty(itemCode)) {
             return Optional.empty();
@@ -287,6 +309,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public List<ItemExchangeHistoryResponse> findHistory(RequestContext context, Long itemExchangeId) {
         return itemExchangeHistoryRepo
                 .findAllByCompanyIdAndItemExchangeIdOrderByCreateDateDescIdDesc(
@@ -301,6 +324,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Page<ItemExchangeDTO> findConfigurationPage(
             RequestContext context, Long itemId, Integer status, int page, int size) {
         if (status != null && status != 0 && status != 1) {
@@ -311,6 +335,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Page<ItemExchangeHistoryResponse> searchHistory(
             RequestContext context, Long itemExchangeId, Pageable pageable) {
         if (pageable == null || pageable.isUnpaged()) {
@@ -573,7 +598,6 @@ public class ItemExchangeService {
                 .unit(dto.getUnit()).serialRequired(dto.getSerialRequired()).build();
         List<ItemExchangeDTO> result = replaceForItem(context, item, requests, ItemExchangeHistorySource.UI_API)
                 .stream().map(ItemExchange::toItemExchangeDTO).toList();
-        evictItemCacheAfterCommit(context, itemId);
         return result;
     }
 
@@ -644,58 +668,11 @@ public class ItemExchangeService {
 
     /** Import đã khóa Item và nạp danh mục đơn vị; method này không có DB/HTTP I/O. */
     public List<ItemExchangeRequest> prepareBaseUnitChangeFromPreloadedUnits(
-            RequestContext context,
-            Item item,
-            String newUnit,
-            boolean serialRequired,
-            List<ItemExchangeRequest> requestedRules,
-            Set<String> knownUnits
+            RequestContext context, Item item, String newUnit, boolean serialRequired,
+            List<ItemExchangeRequest> requestedRules, Set<String> knownUnits
     ) {
-        boolean bidirectional = isBidirectionalEnabled(context.getCompanyId());
-        List<ItemExchangeRequest> rules = ItemBaseUnitChangePlanner.prepare(
-                item, newUnit, requestedRules, bidirectional);
-        String normalizedNewUnit = CodeValidator.validateAndNormalizeUnit(newUnit);
-        if (rules.stream().noneMatch(rule -> normalizedNewUnit.equals(rule.getFromUnit())
-                && normalizedNewUnit.equals(rule.getToUnit()))) {
-            boolean baseWholeQuantityOnly = serialRequired || rules.stream()
-                    .filter(rule -> normalizedNewUnit.equals(rule.getFromUnit()))
-                    .findFirst()
-                    .map(rule -> Boolean.TRUE.equals(rule.getWholeQuantityOnly()))
-                    .orElse(false);
-            rules.add(ItemExchangeRequest.builder()
-                    .itemId(item.getId())
-                    .itemCode(item.getCode())
-                    .fromUnit(normalizedNewUnit)
-                    .toUnit(normalizedNewUnit)
-                    .rate(BigDecimal.ONE)
-                    .wholeQuantityOnly(baseWholeQuantityOnly)
-                    .lock(true)
-                    .build());
-        }
-        normalizeAndValidateRequests(rules, serialRequired);
-        validateKnownUnits(rules, knownUnits);
-        Set<String> keys = new HashSet<>();
-        for (ItemExchangeRequest rule : rules) {
-            String key = exchangeKey(rule.getFromUnit(), rule.getToUnit());
-            if (!keys.add(key)) {
-                throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_duplicate, key);
-            }
-            BigDecimal rate = rule.getRate().stripTrailingZeros();
-            // NUMERIC(38,12) không được âm thầm làm tròn payload hoặc tỷ lệ mới.
-            if (rate.scale() > 12 || rate.precision() - rate.scale() > 26) {
-                throw exchangeError(ApplicationConstants.ValidationCode.item_exchange_precision_exceeded,
-                        rule.getRate().toPlainString());
-            }
-        }
-        ItemExchangeGraphValidator.validate(ItemDTO.builder()
-                .id(item.getId())
-                .code(item.getCode())
-                .unit(normalizedNewUnit)
-                .serialRequired(serialRequired)
-                .exchanges(rules.stream().map(ItemBaseUnitChangePlanner::toDto).toList())
-                .build(),
-                bidirectional);
-        return rules;
+        return ItemBaseUnitChangePlanner.prepareValidated(item.toItemDto(), newUnit, serialRequired,
+                requestedRules, knownUnits, isBidirectionalEnabled(context.getCompanyId()));
     }
 
     /** Toàn bộ Item/quy đổi/history cùng transaction; không đọc/ghi DB trong loop. */
@@ -1230,19 +1207,5 @@ public class ItemExchangeService {
         return new BusinessException(code, args);
     }
 
-    private void evictItemCacheAfterCommit(RequestContext context, Long itemId) {
-        // Chi xoa cache sau commit; transaction rollback phai giu snapshot cache dang hop le.
-        Runnable evict = () -> itemClient.removeCache(context, Set.of(itemId));
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            evict.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                evict.run();
-            }
-        });
-    }
 
 }

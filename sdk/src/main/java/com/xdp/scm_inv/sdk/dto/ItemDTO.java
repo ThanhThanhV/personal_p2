@@ -27,6 +27,7 @@ import java.util.Map;
 @Data
 // Hang hoa
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Deprecated(forRemoval = true)
 public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();

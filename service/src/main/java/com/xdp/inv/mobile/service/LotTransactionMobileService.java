@@ -10,7 +10,8 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.InvAuditService;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.service.ItemService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -49,7 +50,7 @@ public class LotTransactionMobileService {
     final LotTransactionRepo lotTransactionRepo;
     final InvHeaderService invHeaderService;
     final InvAuditService invAuditService;
-    final ItemService itemService;
+    final MdInventoryCatalog mdCatalog;
     final LotService lotService;
 
 
@@ -206,10 +207,7 @@ public class LotTransactionMobileService {
         }
 
         // Lay va xu lu danh sach Item
-        Map<String, Item> itemByMap;
-        try (Stream<Item> stream = itemService.findItemByCodes(context, itemCodes)) {
-            itemByMap = stream.collect(Collectors.toMap(Item::getCode, item -> item, (existing, replacement) -> existing));
-        }
+        Map<String, ItemDTO> itemByMap = mdCatalog.itemsByCodes(context, itemCodes);
 
         // Lay va xu lu danh sach Lot
         Map<String, LotMaster> lotByMap;
@@ -224,7 +222,7 @@ public class LotTransactionMobileService {
 
             LotTransaction transaction = existTransactionByMap.get(id);
             if (ObjectUtils.isEmpty(transaction)) {
-                Item item = itemByMap.get(dto.getItemCode());
+                ItemDTO item = itemByMap.get(dto.getItemCode());
                 if (ObjectUtils.isEmpty(item)) {
                     handleInfoMessages(
                             showError, infoMessages, id, "item",

@@ -5,7 +5,7 @@ import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.QueryHint;
@@ -220,7 +220,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+            SELECT NEW com.xdp.md.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
                 it.pricingMethod, COALESCE(it.lotManaged, FALSE), COALESCE(it.useManualLot, FALSE),
@@ -266,7 +266,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     String ITEM_DTO_BY_IDS_QUERY = """
-            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+            SELECT DISTINCT NEW com.xdp.md.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
                 it.pricingMethod, COALESCE(it.lotManaged, FALSE), COALESCE(it.useManualLot, FALSE),
@@ -315,7 +315,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     String ITEM_DTO_BY_CODES_QUERY = """
-            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+            SELECT DISTINCT NEW com.xdp.md.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
                 it.pricingMethod, COALESCE(it.lotManaged, FALSE), COALESCE(it.useManualLot, FALSE),
@@ -357,7 +357,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     @Query(value = """
-            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+            SELECT DISTINCT NEW com.xdp.md.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
                 it.pricingMethod, it.standardCost, it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand,
@@ -1104,7 +1104,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("keyword") String keyword
     );
 
-    @Query(value = "select new com.xdp.scm_inv.sdk.dto.ItemDTO(i.id,i.code,i.name,c.code,i.status) " +
+    @Query(value = "select new com.xdp.md.sdk.dto.ItemDTO(i.id,i.code,i.name,c.code,i.status) " +
             "from Item i " +
             "LEFT JOIN Category c on i.goodsGroupId = c.id " +
             "where i.companyId = :cid")

@@ -1,7 +1,9 @@
 package com.xdp.inv.handler.import_data.gr;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
-import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.service.ReceiptExpiryPolicy;
@@ -21,9 +23,7 @@ import org.springframework.stereotype.Component;
 import java.sql.Connection;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+ import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -107,7 +107,7 @@ public class GrImportHandler extends AbstractImportHandler {
                     .acquireItemLocksUntilTransactionCompletion(expiryItemIds.stream()
                             .map(id -> RedisLockService.LockKeyBuilder.itemId(context.getCompanyId(), id)).sorted()
                             .toList());
-            itemService.findMapByIds(
+            mdCatalog.itemsWithExchangesByIds(
                             context, expiryItemIds).values()
                     .forEach(item -> response.getItemDTOMap().put(item.getCode(), item));
         }
@@ -120,15 +120,7 @@ public class GrImportHandler extends AbstractImportHandler {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseResponseByMap;
-        if (ObjectUtils.isNotEmpty(locationCodes)) {
-            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
-                warehouseResponseByMap = new ConcurrentHashMap<>(stream.collect(
-                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a)));
-            }
-        } else {
-            warehouseResponseByMap = new HashMap<>();
-        }
+        Map<String, WarehouseLocationDTO> locations = mdCatalog.locationsByCodes(context, locationCodes);
 
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
 
@@ -137,9 +129,9 @@ public class GrImportHandler extends AbstractImportHandler {
             dto.getTransactions().forEach(transaction -> {
                 String locationCode = transaction.getLocationCode();
 
-                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationCode);
-                if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                    String warehouseCode = warehouseResponse.getCode();
+                WarehouseLocationDTO location = locations.get(locationCode);
+                if (location != null && ObjectUtils.isNotEmpty(location.getWarehouseCode())) {
+                    String warehouseCode = location.getWarehouseCode();
                     transaction.setWarehouseCode(warehouseCode);
                     warehouseCodes.add(warehouseCode);
                 }
@@ -148,15 +140,13 @@ public class GrImportHandler extends AbstractImportHandler {
 
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findByCodes(context, warehouseCodes).stream()
-                    .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
+            Map<String, WarehouseDTO> warehouseDTOMap = mdCatalog.warehousesByCodes(context, warehouseCodes);
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.findMapByCodes(context, locationCodes);
-            response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
+            response.setWarehouseLocationDTOMap(new HashMap<>(locations));
         }
         response.setReceiptCatalogs(lotAssignmentPolicyService.prepareDraftCatalogs(context,
                 headers.stream().map(InvHeaderDTO::getTransactions).filter(Objects::nonNull)

@@ -6,7 +6,7 @@ import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;

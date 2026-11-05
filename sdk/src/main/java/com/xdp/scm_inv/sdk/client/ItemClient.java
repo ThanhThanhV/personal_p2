@@ -1,3 +1,4 @@
+/**
 package com.xdp.scm_inv.sdk.client;
 
 import com.xdp.lib.dto.RequestContext;
@@ -22,7 +23,7 @@ import java.util.Set;
  *
  * @deprecated Legacy cache client scheduled for phased removal. Use the corresponding
  * Inventory service for local reads or {@link SharedItemAPI} for remote calls.
- */
+ * /
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -61,7 +62,7 @@ public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
 
     /**
      * Get items by code(s)
-     */
+     * /
     public List<ItemDTO> getByCode(RequestContext context, Set<String> codes) {
         return getByIndex(context, "code", codes);
     }
@@ -73,10 +74,10 @@ public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
 
     /**
      * Get as map by codes
-     */
+     * /
     public Map<String, ItemDTO> getMapByCodes(RequestContext context, Set<String> codes) {
         return getMapByIndex(context, "code", codes);
     }
 
 }
-
+*/

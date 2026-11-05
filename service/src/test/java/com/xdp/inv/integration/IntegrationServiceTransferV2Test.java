@@ -1,5 +1,6 @@
 package com.xdp.inv.integration;
 
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.dto.GlSyncResult;
 import com.xdp.inv.integration.dto.GlSyncStatus;
@@ -12,9 +13,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
-import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +36,7 @@ class IntegrationServiceTransferV2Test {
     private IntegrationService service;
     private InvTransactionRepo transactionRepo;
     private InvAccountingRepo accountingRepo;
-    private SiteClient siteClient;
+    private MdInventoryCatalog mdCatalog;
     private InvHeaderService headerService;
     private TenantManager tenantManager;
     private EventPublish eventPublish;
@@ -59,11 +58,11 @@ class IntegrationServiceTransferV2Test {
         };
         transactionRepo = mock(InvTransactionRepo.class);
         accountingRepo = mock(InvAccountingRepo.class);
-        siteClient = mock(SiteClient.class);
+        mdCatalog = mock(MdInventoryCatalog.class);
         eventPublish = mock(EventPublish.class);
         service.invTransactionRepo = transactionRepo;
         service.invAccountingRepo = accountingRepo;
-        service.siteClient = siteClient;
+        service.mdCatalog = mdCatalog;
         service.eventPublish = eventPublish;
     }
 
@@ -95,7 +94,7 @@ class IntegrationServiceTransferV2Test {
         AccountResponse credit = mock(AccountResponse.class);
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
+        when(mdCatalog.sitesByIds(CONTEXT, Set.of(100L, 200L)))
                 .thenReturn(Map.of(
                         100L, priceManagedSite(100L),
                         200L, priceManagedSite(200L)));
@@ -116,7 +115,7 @@ class IntegrationServiceTransferV2Test {
                 .build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
+        when(mdCatalog.sitesByIds(CONTEXT, Set.of(100L, 200L)))
                 .thenReturn(Map.of(
                         100L, priceManagedSite(100L),
                         200L, SiteDTO.builder().id(200L).config(Map.of()).build()));
@@ -141,7 +140,7 @@ class IntegrationServiceTransferV2Test {
                 .build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(siteClient.getMapByIds(CONTEXT, Set.of(100L)))
+        when(mdCatalog.sitesByIds(CONTEXT, Set.of(100L)))
                 .thenReturn(Map.of(100L, priceManagedSite(100L)));
 
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L)).isEmpty();
@@ -159,7 +158,7 @@ class IntegrationServiceTransferV2Test {
                 .build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
+        when(mdCatalog.sitesByIds(CONTEXT, Set.of(100L, 200L)))
                 .thenReturn(Map.of(
                         100L, priceManagedSite(100L),
                         200L, priceManagedSite(200L)));

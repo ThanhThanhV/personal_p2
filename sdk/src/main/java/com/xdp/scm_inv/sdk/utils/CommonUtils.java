@@ -2,8 +2,8 @@ package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
@@ -33,12 +33,27 @@ public class CommonUtils {
                 && !Objects.equals(locationCode, warehouseCode));
     }
 
+    @Deprecated(forRemoval = true)
     public static String warehouseLabel(WarehouseDTO warehouse) {
         return warehouse == null ? StringUtils.displayOrPlaceholder(null)
                 : StringUtils.displayCodeAndName(warehouse.getCode(), warehouse.getName());
     }
 
+    public static String mdWarehouseLabel(WarehouseDTO warehouse) {
+        return warehouse == null ? StringUtils.displayOrPlaceholder(null)
+                : StringUtils.displayCodeAndName(warehouse.getCode(), warehouse.getName());
+    }
+
+    public static String mdLocationLabel(Long locationId, Map<Long, WarehouseLocationDTO> locations) {
+        if (locationId == null) {
+            return StringUtils.displayOrPlaceholder(null);
+        }
+        WarehouseLocationDTO location = locations == null ? null : locations.get(locationId);
+        return location == null ? "?" : StringUtils.displayCodeAndName(location.getCode(), location.getName());
+    }
+
     /** Chỉ định dạng snapshot đã nạp; không truy vấn từng vị trí khi tạo thông báo lỗi. */
+    @Deprecated(forRemoval = true)
     public static String locationLabel(Long locationId, Map<Long, WarehouseLocationDTO> locations) {
         if (locationId == null) {
             return StringUtils.displayOrPlaceholder(null);

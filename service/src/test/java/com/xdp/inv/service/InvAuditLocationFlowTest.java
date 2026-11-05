@@ -1,6 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.AuditDetailRequest;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import java.util.Map;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.AuditStorageValidator;
@@ -41,7 +44,7 @@ class InvAuditLocationFlowTest {
     @Mock
     LotService lotService;
     @Mock
-    WarehouseRepo warehouses;
+    MdInventoryCatalog mdCatalog;
     @Mock
     RedisLockService locks;
     @Mock
@@ -105,8 +108,8 @@ class InvAuditLocationFlowTest {
     @Test
     void webChonMaLoKhongDuyNhatPhaiBaoLoi() {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
-        when(warehouses.findByCompanyIdAndCode(137L, "WH"))
-                .thenReturn(Optional.of(Warehouse.builder().id(3L).build()));
+        when(mdCatalog.warehousesByCodes(context, Set.of("WH")))
+                .thenReturn(Map.of("WH", WarehouseDTO.builder().id(3L).build()));
         LotMaster first = lot(4);
         first.setCode("DUP");
         LotMaster second = lot(4);
@@ -122,8 +125,8 @@ class InvAuditLocationFlowTest {
     @Test
     void webChonLoDungMaNhungSaiViTriPhaiBaoLoiTheoLo() {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
-        when(warehouses.findByCompanyIdAndCode(137L, "WH"))
-                .thenReturn(Optional.of(Warehouse.builder().id(3L).build()));
+        when(mdCatalog.warehousesByCodes(context, Set.of("WH")))
+                .thenReturn(Map.of("WH", WarehouseDTO.builder().id(3L).build()));
         LotMaster wrong = lot(99);
         wrong.setCode("LOT-OUTSIDE");
         when(lotService.findByCodes(context, Set.of("LOT-OUTSIDE"))).thenReturn(Stream.of(wrong));

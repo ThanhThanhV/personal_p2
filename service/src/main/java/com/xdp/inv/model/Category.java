@@ -8,7 +8,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.CategoryInfoDTO;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -37,6 +38,8 @@ import java.util.Set;
 @IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+// Danh mục đã chuyển quyền sở hữu sang MD; giữ mapping cho truy vấn cũ chờ giai đoạn 2/4.
+@Deprecated(forRemoval = true)
 public class Category extends PersistableEntity<Long> {
 
     @Id
@@ -82,21 +85,19 @@ public class Category extends PersistableEntity<Long> {
     @ToString.Exclude
     List<Attribute> attributes;
 
-    public CategoryDTO toCategoryDTO() {
-        return CategoryDTO.builder()
+    public CategoryDetailsDTO toCategoryDTO() {
+        return CategoryDetailsDTO.builder()
                 .id(getId())
                 .type(getType())
                 .name(getName())
                 .code(getCode())
                 .parentId(getParentId())
-                .itemType(getItemType())
-                .accountId(getAccountId())
-                .revenueAccount(getRevenueAccount())
-                .cogsAccount(getCogsAccount())
+                .info(CategoryInfoDTO.builder().categoryId(getId()).companyId(getCompanyId())
+                        .itemType(getItemType()).accountId(getAccountId()).revenueAccount(getRevenueAccount())
+                        .cogsAccount(getCogsAccount()).prefix(getPrefix()).build())
                 .locale(getLocale())
                 .props(getProps())
                 .description(getDescription())
-                .prefix(getPrefix())
                 .companyId(getCompanyId())
                 .version(getVersion())
                 .createDate(getCreateDate())
@@ -136,7 +137,7 @@ public class Category extends PersistableEntity<Long> {
     }
 
     /**
-     * Factory method để tạo Category từ CategoryDTO
+     * Factory method để tạo Category từ CategoryDetailsDTO
      */
     public static Category of(RequestContext context, CategoryRequest dto) {
         return Category.builder()
@@ -164,7 +165,7 @@ public class Category extends PersistableEntity<Long> {
     }
 
     /**
-     * Factory method để tạo Category từ CategoryDTO
+     * Factory method để tạo Category từ CategoryDetailsDTO
      */
     public static Category syncFromMD(RequestContext context, CategoryRequest dto) {
         return Category.builder()

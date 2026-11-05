@@ -16,6 +16,7 @@ import java.util.Set;
 @AllArgsConstructor
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class ItemSearch extends BasicSearch {
 
     @Builder.Default

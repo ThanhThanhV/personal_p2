@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.transaction.adjust;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.AuditAdjustmentOptionsRequest;
 import com.xdp.inv.dto.response.AuditAdjustmentHeaderOption;
@@ -8,7 +9,7 @@ import com.xdp.inv.repository.custom.AuditAdjustmentOptionsCustomRepo;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.AccountUsageValidator;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.utils.ValidateUtils;
@@ -53,7 +54,7 @@ public class AdjustAuditTransactionBusiness {
     private final InvTransactionRepo transactions;
     private final LotMasterRepo lots;
     private final ItemRepo items;
-    private final ItemExchangeService exchanges;
+    private final MdItemExchangeService mdItemExchangeService;
     private final ExecuteErpMdService masterData;
     private final AccountUsageValidator accounts;
     private final RedisLockService redisLockService;
@@ -273,7 +274,7 @@ public class AdjustAuditTransactionBusiness {
         }
         // Tai quy doi mot lan cho ca tap Item; convert trong loop chi tinh tren snapshot nay.
         Snapshot snapshot = new Snapshot(auditByCode, detailRows, lotById, itemById,
-                exchanges.getItemMapWithExchanges(context, itemIds));
+                mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds));
         // Nhap, mo lai, cho duyet va da duyet deu chiem han muc da keo.
         // Huy/tu choi tra lai han muc; validate luu/duyet loai tru chinh phieu.
         // API chon nguon khong loai tru phieu nao, ke ca phieu dang sua.
@@ -541,7 +542,7 @@ public class AdjustAuditTransactionBusiness {
         if (unit != null && !unit.equals(detail.getUnit())) {
             ItemDTO item = snapshot.exchangeItems.get(detail.getItemId());
             if (item == null) throw new BusinessException(inv_audit_validate_row, detail.getAuditId(), detail.getId());
-            converted = exchanges.convertQuantity(context, item.getCode(), unit, detail.getUnit(), quantity, item);
+            converted = mdItemExchangeService.convertQuantity(context, item.getCode(), unit, detail.getUnit(), quantity, item);
         }
         try {
             // Quantity NUMERIC(38,6): khong de DB tu lam tron sau khi da check han muc.

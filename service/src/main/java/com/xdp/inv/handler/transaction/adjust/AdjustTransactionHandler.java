@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.transaction.adjust;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
@@ -102,7 +103,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
 
         Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = locationCodes.isEmpty()
                 ? new HashMap<>()
-                : warehouseLocationService.getByCodes(context, locationCodes);
+                : mdCatalog.locationsByCodes(context, locationCodes);
         refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
 
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
@@ -120,7 +121,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         });
 
         if (ObjectUtils.isNotEmpty(warehouseCodes)) {
-            refResponse.getWarehouseDTOMap().putAll(warehouseService.findMapByCodes(context, warehouseCodes));
+            refResponse.getWarehouseDTOMap().putAll(mdCatalog.warehousesByCodes(context, warehouseCodes));
         }
 
         // Load ItemSite

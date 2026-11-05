@@ -19,7 +19,6 @@ import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -406,20 +405,14 @@ public class InventoryReportService {
                 ))
                 .values());
     }
-
-    @Cacheable(value = "siteNames", key = "#companyId")
     public Map<Long, String> fetchSiteNameMap(Long companyId) {
         return siteRepo.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(Site::getId, Site::getName));
     }
-
-    @Cacheable(value = "warehouseNames", key = "#companyId")
     public Map<Long, String> fetchWarehouseNameMap(Long companyId) {
         return warehouseRepo.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(Warehouse::getId, Warehouse::getName));
     }
-
-    @Cacheable(value = "itemInfo", key = "#companyId")
     public Map<Long, ItemInfo> fetchItemInfoMap(Long companyId) {
         Map<String, String> categoryNameMap = categoryRepo.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(

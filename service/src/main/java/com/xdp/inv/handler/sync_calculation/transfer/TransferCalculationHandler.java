@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.transfer;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
@@ -165,7 +166,7 @@ public abstract class TransferCalculationHandler
             }
             if (transaction.getItemId() != null) itemIds.add(transaction.getItemId());
         }
-        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, itemIds);
 
         // Helper Xu ly Source va Target
         Function<LotTransactionDTO, String> putTransactionToMap = dto -> {
@@ -198,13 +199,13 @@ public abstract class TransferCalculationHandler
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(sourceDTO.getUnitBase(), sourceDTO.getUnit())) {
                 // Gan cho TransactionDTO
-                BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                BigDecimal baseQuantity = mdItemExchangeService.convertQuantity(
                         sourceDTO.getItemId(), sourceDTO.getUnit(),
                         sourceDTO.getUnitBase(), sourceDTO.getQuantity(), item);
                 sourceDTO.setUnit(sourceDTO.getUnitBase());
                 sourceDTO.setQuantity(baseQuantity);
-            } else if (sourceDTO.getUnitBase() != null && itemExchangeService != null) {
-                itemExchangeService.convertQuantity(
+            } else if (sourceDTO.getUnitBase() != null && mdItemExchangeService != null) {
+                mdItemExchangeService.convertQuantity(
                         sourceDTO.getItemId(), sourceDTO.getUnit(),
                         sourceDTO.getUnitBase(), sourceDTO.getQuantity(), item);
             }

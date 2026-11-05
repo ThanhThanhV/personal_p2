@@ -1,5 +1,9 @@
 package com.xdp.inv.utils;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -15,13 +19,26 @@ import java.util.*;
 
 public class ValidateUtils {
 
+    public static void requireActiveInventoryItems(Set<Long> ids, Map<Long, ItemDTO> items) {
+        for (Long id : ids) {
+            ItemDTO item = items.get(id);
+            if (item == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive, id);
+            }
+            ApplicationConstants.ValidationCode error = inventoryItemError(item);
+            if (error != null) {
+                throw new BusinessException(error, item.getCode());
+            }
+        }
+    }
+
     /** Kiem tra tren Item da nap; khong query/cache hay quet lai danh sach giao dich. */
     public static ApplicationConstants.ValidationCode inventoryItemError(ItemDTO item) {
         if (item == null) return null;
         if (Objects.equals(item.getStatus(), ApplicationConstants.ENTITY_INACTIVE)) {
             return ApplicationConstants.ValidationCode.item_validate_inactive;
         }
-        return ApplicationConstants.ItemType.isNonInventory(item.getItemType())
+        return Boolean.FALSE.equals(item.getStock()) || ApplicationConstants.ItemType.isNonInventory(item.getItemType())
                 ? ApplicationConstants.ValidationCode.item_validate_non_inventory_type : null;
     }
 

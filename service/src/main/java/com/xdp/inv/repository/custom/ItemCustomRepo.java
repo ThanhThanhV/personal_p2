@@ -1,7 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants.Scope;
 import com.xdp.scm_inv.sdk.dto.condition.ConditionSqlBuilder;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;

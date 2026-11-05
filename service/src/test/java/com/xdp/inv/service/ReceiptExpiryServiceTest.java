@@ -1,18 +1,20 @@
 package com.xdp.inv.service;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo;
 import com.xdp.inv.repository.custom.ManualLotReceiptCustomRepo.ReceiptCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -38,7 +40,7 @@ import static org.mockito.Mockito.*;
 
 class ReceiptExpiryServiceTest {
     final InvTransactionRepo transactions = mock(InvTransactionRepo.class);
-    final ItemRepo items = mock(ItemRepo.class);
+    final MdInventoryCatalog items = mock(MdInventoryCatalog.class);
     final RedisLockService locks = mock(RedisLockService.class);
     final InvTransactionCustomRepo writer = mock(InvTransactionCustomRepo.class);
     final LotAssignmentPolicyService lotPolicy = mock(LotAssignmentPolicyService.class);
@@ -53,7 +55,7 @@ class ReceiptExpiryServiceTest {
         when(context.getCompanyId()).thenReturn(137L);
         when(context.getRequestTime()).thenReturn(now);
         when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null)).thenAnswer(call -> Stream.of(line));
-        when(items.findItemDTOByIds(137L, Set.of(10L))).thenAnswer(call -> Stream.of(item));
+        when(items.validationItemsByIds(context, Set.of(10L))).thenAnswer(call -> (Stream.of(item)).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
     }
 
     ItemDTO item() {
@@ -76,7 +78,7 @@ class ReceiptExpiryServiceTest {
         InOrder order = inOrder(locks, items, writer);
         order.verify(locks)
                 .acquireItemLocksUntilTransactionCompletion(List.of(RedisLockService.LockKeyBuilder.itemId(137L, 10L)));
-        order.verify(items).findItemDTOByIds(137L, Set.of(10L));
+        order.verify(items).validationItemsByIds(context, Set.of(10L));
         order.verify(writer).updateExpirySnapshots(context, List.of(line));
     }
 
@@ -181,15 +183,15 @@ class ReceiptExpiryServiceTest {
         ItemDTO invalidItem = ItemDTO.builder().id(20L).code("VT-OLD").expiryManaged(true).build();
         when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
                 .thenAnswer(call -> Stream.of(validLine, invalidLine));
-        when(items.findItemDTOByIds(137L, Set.of(10L, 20L)))
-                .thenAnswer(call -> Stream.of(item(), invalidItem));
+        when(items.validationItemsByIds(context, Set.of(10L, 20L)))
+                .thenAnswer(call -> (Stream.of(item(), invalidItem)).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
 
         assertThatThrownBy(() -> service.validateDraft(context, header(), false, freeze))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getCode())
                         .isEqualTo(ValidationCode.lot_master_expiry_policy_invalid.getCode()));
 
         verifyNoInteractions(writer);
-        verify(items).findItemDTOByIds(137L, Set.of(10L, 20L));
+        verify(items).validationItemsByIds(context, Set.of(10L, 20L));
     }
 
     @Test
@@ -331,8 +333,8 @@ class ReceiptExpiryServiceTest {
         Set<Long> itemIds = first.getItemId().equals(second.getItemId())
                 ? Set.of(first.getItemId()) : Set.of(first.getItemId(), second.getItemId());
         ItemDTO policyForSecond = secondItem;
-        when(items.findItemDTOByIds(137L, itemIds)).thenAnswer(call -> itemIds.size() == 1
-                ? Stream.of(firstItem) : Stream.of(firstItem, policyForSecond));
+        when(items.validationItemsByIds(context, itemIds)).thenAnswer(call -> (itemIds.size() == 1
+                ? Stream.of(firstItem) : Stream.of(firstItem, policyForSecond)).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
         ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
         ReceiptExpiryService warehouseService = warehouseService(catalogRepo, true);
 

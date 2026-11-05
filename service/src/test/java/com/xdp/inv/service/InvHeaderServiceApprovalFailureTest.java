@@ -1,5 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
@@ -27,7 +32,6 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.service.WorkflowService;
@@ -530,14 +534,14 @@ class InvHeaderServiceApprovalFailureTest {
         when(transactionService.findByHeaderId(context, header.getId())).thenReturn(List.of(
                 InvTransaction.builder().id(20L).itemId(1L).siteId(2L).warehouseId(3L).status(5)
                         .unit("KG").quantity(BigDecimal.ONE).build()));
-        ItemExchangeService exchanges = mock(ItemExchangeService.class);
-        when(exchanges.getItemMapWithExchanges(context, Set.of(1L))).thenReturn(Map.of(1L,
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(1L))).thenReturn(Map.of(1L,
                 ItemDTO.builder().id(1L).code("ITEM").unit("KG").status(1).build()));
         try (MockedStatic<StaticContextAccessor> accessor = mockStatic(StaticContextAccessor.class)) {
             accessor.when(() -> StaticContextAccessor.getBean(InvTransactionService.class))
                     .thenReturn(transactionService);
-            accessor.when(() -> StaticContextAccessor.getBean(ItemService.class)).thenReturn(mock(ItemService.class));
-            accessor.when(() -> StaticContextAccessor.getBean(ItemExchangeService.class)).thenReturn(exchanges);
+            accessor.when(() -> StaticContextAccessor.getBean(MdInventoryCatalog.class)).thenReturn(mock(MdInventoryCatalog.class));
+            accessor.when(() -> StaticContextAccessor.getBean(MdItemExchangeService.class)).thenReturn(mdItemExchangeService);
             workflow.workflow().start(context, header.getId());
         }
         assertThat(header.getStatus()).isEqualTo(2);

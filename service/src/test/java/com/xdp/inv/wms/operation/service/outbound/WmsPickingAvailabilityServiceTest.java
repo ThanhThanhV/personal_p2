@@ -1,12 +1,13 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
@@ -38,7 +39,7 @@ class WmsPickingAvailabilityServiceTest {
     private ItemLocationRepo itemLocationRepo;
 
     @Mock
-    private WarehouseLocationRepo warehouseLocationRepo;
+    private MdInventoryCatalog mdCatalog;
 
     @Mock
     private LotMasterRepo lotMasterRepo;
@@ -49,15 +50,13 @@ class WmsPickingAvailabilityServiceTest {
     @Mock
     private WmsPickingExecutionRepo pickingExecutionRepo;
 
-    @Mock
-    private ItemRepo itemRepo;
 
     private WmsPickingAvailabilityService service;
 
     @BeforeEach
     void setUp() {
         service = new WmsPickingAvailabilityService(new WmsPickingStockService(
-                itemLocationRepo, lotMasterRepo, warehouseLocationRepo, itemRepo, taskLineRepo, pickingExecutionRepo)
+                itemLocationRepo, lotMasterRepo, mdCatalog, taskLineRepo, pickingExecutionRepo)
         );
     }
 
@@ -131,10 +130,10 @@ class WmsPickingAvailabilityServiceTest {
                 )
         )).thenReturn(Stream.of(picked));
 
-        when(warehouseLocationRepo.findByCompanyIdAndIdIn(eq(1L), any())).thenReturn(Stream.of(
+        when(mdCatalog.locationsByIds(eq(context), any())).thenReturn(Stream.of(
                 location(101L, "A", "Kệ A"),
                 location(102L, "B", "Kệ B")
-        ));
+        ).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
         when(lotMasterRepo.streamPickingLots(eq(1L), any(), any(), any()))
                 .thenReturn(Stream.of(LotMaster.builder()
                         .id(40L)
@@ -211,8 +210,8 @@ class WmsPickingAvailabilityServiceTest {
                         ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
                 )
         )).thenReturn(Stream.empty());
-        when(warehouseLocationRepo.findByCompanyIdAndIdIn(1L, Set.of(101L)))
-                .thenReturn(Stream.of(location(101L, "A", "Ká»‡ A")));
+        when(mdCatalog.locationsByIds(context, Set.of(101L)))
+                .thenReturn(Stream.of(location(101L, "A", "Ká»‡ A")).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
         when(lotMasterRepo.streamPickingLots(eq(1L), any(), any(), any()))
                 .thenReturn(Stream.of(LotMaster.builder()
                         .id(40L)
@@ -247,8 +246,8 @@ class WmsPickingAvailabilityServiceTest {
                 .build();
     }
 
-    private WarehouseLocation location(Long id, String code, String name) {
-        return WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
+    private WarehouseLocationDTO location(Long id, String code, String name) {
+        return WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(id)
                 .warehouseId(20L).isLeaf(true).code(code)
                 .name(name)

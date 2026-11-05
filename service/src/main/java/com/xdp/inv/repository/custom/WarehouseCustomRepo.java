@@ -3,7 +3,7 @@ package com.xdp.inv.repository.custom;
 import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

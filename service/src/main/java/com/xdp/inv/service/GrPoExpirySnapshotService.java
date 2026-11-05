@@ -1,11 +1,12 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.model.ItemExpiryPolicyHistory;
-import com.xdp.inv.repository.ItemExpiryPolicyHistoryRepo;
+import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
+import com.xdp.md.sdk.dto.ItemContracts.Children;
+import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ReceiptExpiryRules;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +33,7 @@ public class GrPoExpirySnapshotService {
 
     private static final int BATCH_SIZE = 200;
 
-    private final ItemExpiryPolicyHistoryRepo itemExpiryPolicyHistoryRepo;
+    private final ItemSharedService itemSharedService;
 
     public Set<Long> verify(RequestContext context, List<InvTransactionDTO> lines,
                             Map<Long, ItemDTO> items, Instant transDate) {
@@ -61,13 +62,16 @@ public class GrPoExpirySnapshotService {
             List<InvTransactionDTO> chunk = historical.subList(from, Math.min(from + BATCH_SIZE, historical.size()));
             Set<Long> ids = chunk.stream().map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
             Set<Long> versions = chunk.stream().map(GrPoExpirySnapshotService::version).collect(Collectors.toSet());
-            Map<PolicyKey, ItemExpiryPolicyHistory> policies = new HashMap<>();
-            for (ItemExpiryPolicyHistory policy : itemExpiryPolicyHistoryRepo.findPolicies(context.getCompanyId(), ids, versions)) {
-                policies.put(new PolicyKey(policy.getItemId(), policy.getPolicyVersion()), policy);
+            Map<PolicyKey, ItemExpiryPolicyHistoryDTO> policies = new HashMap<>();
+            for (ItemExpiryPolicyHistoryDTO policy : itemSharedService.expiryHistoryV2(
+                    context.getCompanyId(), context.getRequester(), new Children(ids, Set.of(), null))) {
+                if (versions.contains(policy.getPolicyVersion())) {
+                    policies.put(new PolicyKey(policy.getItemId(), policy.getPolicyVersion()), policy);
+                }
             }
             for (InvTransactionDTO line : chunk) {
                 // Query có thể trả nhiều cặp Item/version; phải tra đúng cặp của từng dòng.
-                ItemExpiryPolicyHistory history = policies.get(new PolicyKey(line.getItemId(), version(line)));
+                ItemExpiryPolicyHistoryDTO history = policies.get(new PolicyKey(line.getItemId(), version(line)));
                 ItemDTO recorded = history == null ? null : ItemDTO.builder()
                         .id(history.getItemId()).expiryManaged(history.getExpiryManaged())
                         .expiryCalculationMethod(history.getExpiryCalculationMethod()).expiryDays(history.getExpiryDays())

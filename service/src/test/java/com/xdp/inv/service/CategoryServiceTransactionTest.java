@@ -1,11 +1,11 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,15 +26,13 @@ import static org.mockito.Mockito.*;
 class CategoryServiceTransactionTest {
 
     private final CategoryRepo repo = mock(CategoryRepo.class);
-    private final CategoryClient categoryClient = mock(CategoryClient.class);
     private final ItemService itemService = mock(ItemService.class);
-    private final CategoryService service = new CategoryService();
+    private final CategoryService service = new CategoryService(mock(MdInventoryCatalog.class));
 
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(service, "repo", repo);
         ReflectionTestUtils.setField(service, "categoryRepo", repo);
-        ReflectionTestUtils.setField(service, "categoryClient", categoryClient);
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -46,7 +44,7 @@ class CategoryServiceTransactionTest {
     }
 
     @Test
-    void createDefersCacheAndReferenceUpdatesUntilAfterCommit() {
+    void createDefersReferenceUpdatesUntilAfterCommit() {
         CategoryRequest request = newCategoryRequest();
         when(repo.findByCompanyIdAndTypeAndCode(10L, "goods-type", "CAT-01"))
                 .thenReturn(Optional.empty());
@@ -68,17 +66,15 @@ class CategoryServiceTransactionTest {
             ordered.verify(repo).findByCompanyIdAndTypeAndCode(10L, "goods-type", "CAT-01");
             ordered.verify(repo).findByCompanyIdAndId(10L, 100L);
             ordered.verify(repo).save(any(Category.class));
-            verifyNoInteractions(categoryClient, itemService);
+            verifyNoInteractions(itemService);
 
             commitRegisteredSynchronizations();
-
-            verify(categoryClient).putCache(any(), any(List.class));
             verify(itemService).updateCategoryReferencesAfterCommit(any(), any(Category.class));
         }
     }
 
     @Test
-    void rollbackDoesNotRunCacheOrReferenceUpdates() {
+    void rollbackDoesNotRunReferenceUpdates() {
         CategoryRequest request = newCategoryRequest();
         when(repo.findByCompanyIdAndTypeAndCode(10L, "goods-type", "CAT-01"))
                 .thenReturn(Optional.empty());
@@ -93,7 +89,7 @@ class CategoryServiceTransactionTest {
         rollbackRegisteredSynchronizations();
 
         verify(repo).save(any(Category.class));
-        verifyNoInteractions(categoryClient, itemService);
+        verifyNoInteractions(itemService);
     }
 
     @Test

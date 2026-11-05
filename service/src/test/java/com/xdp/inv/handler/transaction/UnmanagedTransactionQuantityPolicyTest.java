@@ -1,15 +1,17 @@
 package com.xdp.inv.handler.transaction;
 
+import org.mockito.Mockito;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,8 +68,8 @@ class UnmanagedTransactionQuantityPolicyTest {
         assertThat(row.getUnitBase()).isEqualTo("KG");
     }
 
-    private static ItemExchangeService exchanges() {
-        return new ItemExchangeService(null, null, null, null, null, null, new ScmProperties());
+    private static MdItemExchangeService mdItemExchangeService() {
+        return new MdItemExchangeService(Mockito.mock(MdInventoryCatalog.class), new ScmProperties());
     }
 
     private static InvTransactionDTO row(String quantity) {
@@ -107,7 +109,7 @@ class UnmanagedTransactionQuantityPolicyTest {
                 // Fixture này chỉ kiểm policy số lượng trên Item/exchanges đã nạp sẵn.
             }
         };
-        handler.configureItemExchangeService(exchanges());
+        handler.configureMdItemExchangeService(mdItemExchangeService());
         return handler.processSave(RequestContext.of(137L, "tester"),
                 InvHeader.builder().transaction(transaction).transType(type).build(),
                 TransactionRequest.<InvTransactionDTO>builder().transactions(rows).showError(rowErrors)

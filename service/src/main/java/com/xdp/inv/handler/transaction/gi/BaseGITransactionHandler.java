@@ -1,7 +1,8 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
-import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
@@ -22,7 +23,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -55,15 +55,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseLocationResByMap;
-        if (ObjectUtils.isNotEmpty(locationCodes)) {
-            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
-                warehouseLocationResByMap = stream.collect(
-                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity()));
-            }
-        } else {
-            warehouseLocationResByMap = new HashMap<>();
-        }
+        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap =
+                mdCatalog.locationsByCodes(context, locationCodes);
 
         // Gan ID, collect lot IDs
         records.forEach(dto -> {
@@ -86,9 +79,9 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
             String locationCode = dto.getLocationCode();
 
-            WarehouseResponse warehouseResponse = warehouseLocationResByMap.get(locationCode);
-            if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                String warehouseCode = warehouseResponse.getCode();
+            WarehouseLocationDTO location = warehouseLocationDTOMap.get(locationCode);
+            if (location != null && ObjectUtils.isNotEmpty(location.getWarehouseCode())) {
+                String warehouseCode = location.getWarehouseCode();
                 dto.setWarehouseCode(warehouseCode);
                 warehouseCodes.add(warehouseCode);
             }
@@ -119,11 +112,10 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                         context, siteCodes, warehouseCodes, itemCodes)));
 
         // Load Warehouse
-        Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findMapByCodes(context, warehouseCodes);
+        Map<String, WarehouseDTO> warehouseDTOMap = mdCatalog.warehousesByCodes(context, warehouseCodes);
         refResponse.setWarehouseDTOMap(warehouseDTOMap);
 
         // Load WarehouseLocation
-        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
         refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
     }
 

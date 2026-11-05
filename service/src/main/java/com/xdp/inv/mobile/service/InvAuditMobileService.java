@@ -18,7 +18,6 @@ import com.xdp.inv.service.InvAuditService;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.service.LotService;
-import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -47,7 +46,6 @@ public class InvAuditMobileService {
     final LotService lotService;
     final InvolveService involveService;
     final SupportService supportService;
-    final SiteService siteService;
     final WarehouseRepo warehouseRepo;
     final InvAuditService invAuditService;
     final com.xdp.inv.service.support.AuditStorageValidator auditStorageValidator;

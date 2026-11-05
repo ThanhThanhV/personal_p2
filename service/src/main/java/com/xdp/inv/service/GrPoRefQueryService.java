@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.request.GrPoRefRequest;
 import com.xdp.inv.dto.response.GrPoLineResponse;
 import com.xdp.inv.model.InvHeader;
@@ -7,8 +9,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.lib.dto.PageResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.inv.service.support.MdUnitConverter;
 import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrHeaderDTO;
@@ -48,7 +49,7 @@ public class GrPoRefQueryService {
     private final SharedGrHeaderAPI headers;
     private final SharedGrTransactionAPI transactions;
     private final GrPoRefService references;
-    private final ItemService items;
+    private final MdInventoryCatalog mdCatalog;
     private final DataSource dataSource;
 
     @Transactional(readOnly = true)
@@ -93,7 +94,7 @@ public class GrPoRefQueryService {
                         .anyMatch(ref -> !Objects.equals(ref.getUnit(), line.source().getUnit())))
                 .map(line -> line.source().getItemId())
                 .collect(Collectors.toSet());
-        Map<Long, ItemDTO> itemMap = convertedIds.isEmpty() ? Map.of() : items.getMapByIds(context, convertedIds);
+        Map<Long, ItemDTO> itemMap = mdCatalog.itemsWithExchangesByIds(context, convertedIds);
         List<GrPoLineResponse> rows = result.getContent().stream()
                 .map(line -> new GrPoLineResponse(
                         line.source(),
@@ -154,7 +155,7 @@ public class GrPoRefQueryService {
         BigDecimal total = BigDecimal.ZERO;
         for (RefUsagePoDTO ref : own) {
             BigDecimal quantity = Objects.equals(ref.getUnit(), source.getUnit()) ? ref.getQuantity()
-                    : UnitConverter.convertAll(item, ref.getUnit(), ref.getQuantity()).get(source.getUnit());
+                    : MdUnitConverter.convertAll(item, ref.getUnit(), ref.getQuantity()).get(source.getUnit());
             if (quantity == null) {
                 throw new BusinessException(ValidationCode.transaction_validate_not_found_quantity_exchange);
             }

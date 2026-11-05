@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.cancel_document.process;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.model.InvHeader;
@@ -7,7 +8,7 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.lib.dto.RequestContext;
@@ -15,7 +16,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_invoice.sdk.api.SharedInvoiceAPI;
 import org.junit.jupiter.api.Test;
@@ -39,20 +39,22 @@ class CancellationSourceLoaderSnapshotTest {
     private final ItemSiteService siteService = mock(ItemSiteService.class);
     private final ConfigService configService = mock(ConfigService.class);
     private final SharedInvoiceAPI invoiceApi = mock(SharedInvoiceAPI.class);
-    private final ItemExchangeService exchangeService = mock(ItemExchangeService.class);
+    private final MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
     private final CancellationSourceLoader loader = new CancellationSourceLoader(
             transactionService, headerRepo, accountingService, lotMasterRepo,
-            warehouseService, siteService, configService, invoiceApi, exchangeService);
+            warehouseService, siteService, configService, invoiceApi, mdItemExchangeService);
 
     @Test
     void legacyTransactionUsesCurrentExchangeOnlyWhenSnapshotIsMissing() {
         RequestContext context = RequestContext.of(10L, "test");
         InvHeaderDTO header = header(1L, "ADJ", null);
         InvTransactionDTO transaction = transaction(2L, 1L, "2", "BOX", null, "EA");
+        ItemDTO item = ItemDTO.builder().id(3L).unit("EA").build();
         when(transactionService.getListDTOByHeaderIds(context, Set.of(1L)))
                 .thenReturn(List.of(transaction));
-        when(exchangeService.convertQuantity(
-                context, 3L, "BOX", "EA", new BigDecimal("2")))
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(3L))).thenReturn(Map.of(3L, item));
+        when(mdItemExchangeService.convertQuantity(
+                3L, "BOX", "EA", new BigDecimal("2"), item))
                 .thenReturn(new BigDecimal("20"));
         mockInventory(context);
 
@@ -60,8 +62,10 @@ class CancellationSourceLoaderSnapshotTest {
 
         assertThat(source.transactionsByHeader().get(1L).getFirst().getBaseQuantity())
                 .isEqualByComparingTo("20");
-        verify(exchangeService).convertQuantity(
-                context, 3L, "BOX", "EA", new BigDecimal("2"));
+        verify(mdItemExchangeService).convertQuantity(
+                3L, "BOX", "EA", new BigDecimal("2"), item);
+        verify(mdItemExchangeService).loadMdItemsWithExchanges(context, Set.of(3L));
+        verifyNoMoreInteractions(mdItemExchangeService);
     }
 
     @Test
@@ -75,9 +79,9 @@ class CancellationSourceLoaderSnapshotTest {
         item.setUnit("EA");
         when(transactionService.getListDTOByHeaderIds(context, Set.of(1L)))
                 .thenReturn(List.of(transaction));
-        when(exchangeService.getItemMapWithExchanges(context, Set.of(3L)))
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(3L)))
                 .thenReturn(Map.of(3L, item));
-        when(exchangeService.convertQuantity(
+        when(mdItemExchangeService.convertQuantity(
                 3L, "BOX", "EA", new BigDecimal("2"), item))
                 .thenReturn(new BigDecimal("20"));
         mockInventory(context);
@@ -102,7 +106,7 @@ class CancellationSourceLoaderSnapshotTest {
 
         assertThat(source.transactionsByHeader().get(1L).getFirst().getBaseQuantity())
                 .isEqualByComparingTo("20");
-        verifyNoInteractions(exchangeService);
+        verifyNoInteractions(mdItemExchangeService);
     }
 
     @Test
@@ -155,7 +159,7 @@ class CancellationSourceLoaderSnapshotTest {
         InvTransactionDTO resolved = data.transactionsByHeader().get(9L).getFirst();
         assertThat(resolved.getUnitBase()).isEqualTo("EA");
         assertThat(resolved.getBaseQuantity()).isEqualByComparingTo("20");
-        verifyNoInteractions(exchangeService);
+        verifyNoInteractions(mdItemExchangeService);
     }
 
     @Test

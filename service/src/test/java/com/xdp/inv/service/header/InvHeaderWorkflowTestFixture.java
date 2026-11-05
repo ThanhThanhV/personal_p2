@@ -1,5 +1,9 @@
 package com.xdp.inv.service.header;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.inv.integration.MdItemExchangeService;
+
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
 
@@ -119,9 +123,9 @@ public record InvHeaderWorkflowTestFixture(
                 dependency(owner, "itemWarehouseAllocationRepo", ItemWarehouseAllocationRepo.class),
                 dependency(owner, "inboundRequestExecutionService",
                         WmsInboundRequestExecutionService.class),
-                documents, beans(LotMasterRepo.class), beans(ItemExchangeService.class),
+                documents, beans(LotMasterRepo.class), beans(MdItemExchangeService.class),
                 beans(InvTransactionService.class),
-                beans(InvAccountingRepo.class), beans(ItemService.class), beans(DocumentHandlerFactory.class));
+                beans(InvAccountingRepo.class), beans(MdInventoryCatalog.class), beans(DocumentHandlerFactory.class));
         InvHeaderWorkflowSnapshotService snapshots =
                 new InvHeaderWorkflowSnapshotService(dependency(owner, "repo", InvHeaderRepo.class),
                         dependency(owner, "wmsRequestHeaderRepo",

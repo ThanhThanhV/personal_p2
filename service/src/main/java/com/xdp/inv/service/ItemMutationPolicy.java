@@ -25,7 +25,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Guard dung chung; caller giu khoa Item toi cuoi transaction, khong cache usage. */
+/**
+ * @deprecated Guard mutation của Item Inventory legacy; cấu hình Item hiện do MD quản lý.
+ * Kiểm tra số liệu sử dụng cho MD tiếp tục qua ItemUsageService.
+ */
+@Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
 public class ItemMutationPolicy {
@@ -33,6 +37,7 @@ public class ItemMutationPolicy {
     private final ItemUnitUsageRepository itemUnitUsageRepository;
     private final PoItemUsageClient poItemUsageClient;
 
+    @Deprecated(forRemoval = true)
     public record Change(Item item, String unit, String pricingMethod, Integer status) {
         public Change(Item item, String unit, String pricingMethod) {
             this(item, unit, pricingMethod, null);

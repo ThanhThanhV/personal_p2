@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
@@ -28,7 +30,7 @@ public class PickingLotTransactionService {
     private final InvTransactionRepo invTransactionRepo;
     private final InvHeaderRepo invHeaderRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final LotTransactionRepo lotTransactionRepo;
 
     @Transactional
@@ -47,7 +49,7 @@ public class PickingLotTransactionService {
 
         Map<Long, InvHeader> headerMap = loadHeaders(context, transactionMap);
         Map<Long, LotMaster> lotMap = loadLots(context, executions);
-        Map<Long, WarehouseLocation> locationMap = loadLocations(context, executions);
+        Map<Long, WarehouseLocationDTO> locationMap = loadLocations(context, executions);
 
         Map<PickedLotKey, BigDecimal> quantityByActualLot = executions.stream()
                 .collect(Collectors.groupingBy(
@@ -133,7 +135,7 @@ public class PickingLotTransactionService {
         }
     }
 
-    private Map<Long, WarehouseLocation> loadLocations(
+    private Map<Long, WarehouseLocationDTO> loadLocations(
             RequestContext context,
             List<WmsPickingExecution> executions
     ) {
@@ -149,15 +151,7 @@ public class PickingLotTransactionService {
             return Map.of();
         }
 
-        try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndIdIn(
-                context.getCompanyId(),
-                locationIds
-        )) {
-            return stream.collect(Collectors.toMap(
-                    WarehouseLocation::getId,
-                    Function.identity()
-            ));
-        }
+        return mdCatalog.locationsByIds(context, locationIds);
     }
 
     private List<LotTransaction> buildActualLotTransactions(
@@ -166,7 +160,7 @@ public class PickingLotTransactionService {
             Map<Long, InvTransaction> transactionMap,
             Map<Long, InvHeader> headerMap,
             Map<Long, LotMaster> lotMap,
-            Map<Long, WarehouseLocation> locationMap
+            Map<Long, WarehouseLocationDTO> locationMap
     ) {
         return quantityByActualLot.entrySet().stream()
                 .map(entry -> {
@@ -176,7 +170,7 @@ public class PickingLotTransactionService {
                             ? headerMap.get(transaction.getInvHeaderId())
                             : null;
                     LotMaster lot = lotMap.get(key.lotId());
-                    WarehouseLocation location = locationMap.get(key.locationId());
+                    WarehouseLocationDTO location = locationMap.get(key.locationId());
 
                     if (transaction == null || header == null || lot == null || location == null) {
                         throw new BusinessException(
@@ -189,7 +183,8 @@ public class PickingLotTransactionService {
                             header,
                             transaction,
                             lot,
-                            location,
+                            location.getId(),
+                            location.getType(),
                             entry.getValue()
                     );
                 })

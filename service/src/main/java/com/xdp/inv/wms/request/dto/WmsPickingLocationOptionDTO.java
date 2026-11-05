@@ -1,8 +1,8 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -56,7 +56,7 @@ public class WmsPickingLocationOptionDTO {
 
     public static WmsPickingLocationOptionDTO from(
             ItemLocation stock,
-            WarehouseLocation location,
+            WarehouseLocationDTO location,
             LotMaster lot,
             BigDecimal physicalAvailable,
             BigDecimal suggestedQuantity
@@ -81,7 +81,7 @@ public class WmsPickingLocationOptionDTO {
             Long lotId,
             String locationLotCode,
             BigDecimal onHand,
-            WarehouseLocation location,
+            WarehouseLocationDTO location,
             LotMaster lot,
             BigDecimal physicalAvailable,
             BigDecimal suggestedQuantity

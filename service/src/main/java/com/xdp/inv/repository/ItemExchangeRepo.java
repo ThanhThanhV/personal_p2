@@ -3,7 +3,7 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -119,7 +119,7 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     Instant getMaxLastModifiedDate(@Param("cid") Long cid);
 
     @Query("""
-             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
+             SELECT NEW com.xdp.md.sdk.dto.ItemExchangeDTO(
                     ite.id, ite.itemId, it.code, ite.rate, ite.wholeQuantityOnly, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status
@@ -137,7 +137,7 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     );
 
     @Query("""
-             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
+             SELECT NEW com.xdp.md.sdk.dto.ItemExchangeDTO(
                     ite.id, ite.itemId, it.code, ite.rate, ite.wholeQuantityOnly, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status

@@ -29,13 +29,14 @@ import java.util.Set;
 @RestController
 @RequestMapping("/category")
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class CategoryController {
 
     @Autowired
     private CategoryService categoryService;
 
     @PostMapping
-    @Operation(summary = "Create new category")
+    @Operation(deprecated = true, summary = "Create new category")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -50,7 +51,7 @@ public class CategoryController {
     }
 
     @PostMapping("/import/{type}")
-    @Operation(summary = "Create new category")
+    @Operation(deprecated = true, summary = "Create new category")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> importData(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -67,7 +68,7 @@ public class CategoryController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update existing category")
+    @Operation(deprecated = true, summary = "Update existing category")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -83,7 +84,7 @@ public class CategoryController {
     }
 
     @PutMapping("/{id}/enable")
-    @Operation(summary = "Enable category")
+    @Operation(deprecated = true, summary = "Enable category")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -98,7 +99,7 @@ public class CategoryController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Disable category")
+    @Operation(deprecated = true, summary = "Disable category")
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -113,7 +114,7 @@ public class CategoryController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get category by ID")
+    @Operation(deprecated = true, summary = "Get category by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -127,8 +128,9 @@ public class CategoryController {
         }
     }
 
+    @Deprecated(forRemoval = true)
     @PostMapping("get-by-ids")
-    @Operation(summary = "Get Categories by IDs")
+    @Operation(deprecated = true, summary = "Get Categories by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -136,14 +138,14 @@ public class CategoryController {
             @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
     ) {
         try {
-            return ResponseUtils.handlerSuccess(categoryService.getByIds(RequestContext.of(cid, uid), ids));
+            return ResponseUtils.handlerSuccess(categoryService.loadMdCategoriesByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
     @PostMapping("get-by-codes")
-    @Operation(summary = "Get Categories by Codes")
+    @Operation(deprecated = true, summary = "Get Categories by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -158,7 +160,7 @@ public class CategoryController {
     }
 
     @PostMapping("get-by-composite-keys")
-    @Operation(summary = "Get Categories by Composite Keys (code:type)")
+    @Operation(deprecated = true, summary = "Get Categories by Composite Keys (code:type)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByCompositeKeys(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -173,7 +175,7 @@ public class CategoryController {
     }
 
     @GetMapping("/type/{type}")
-    @Operation(summary = "Get all category by type with paging and status filter")
+    @Operation(deprecated = true, summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getConfigsByType(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -191,7 +193,7 @@ public class CategoryController {
     }
 
     @GetMapping("/list/type/{type}")
-    @Operation(summary = "Get all category by type with paging and status filter")
+    @Operation(deprecated = true, summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByType(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -207,7 +209,7 @@ public class CategoryController {
     }
 
     @PostMapping("/tree/{type}")
-    @Operation(summary = "Lấy danh sách phẳng danh mục theo loại để dựng cây, không phân trang",
+    @Operation(deprecated = true, summary = "Lấy danh sách phẳng danh mục theo loại để dựng cây, không phân trang",
             description = "Trả đầy đủ trường Category, gồm parentId, dưới dạng danh sách phẳng. Không có keyword: lấy toàn bộ type. Có keyword: tìm theo mã hoặc tên, không phân biệt hoa thường; lấy nút khớp và toàn bộ tổ tiên. status mặc định -1 (mọi trạng thái); tổ tiên vẫn được giữ dù khác status.")
     @ApiResponse(responseCode = "200", description = "Danh sách phẳng các danh mục trong trường data của phản hồi",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = Category.class))))
@@ -230,7 +232,7 @@ public class CategoryController {
     }
 
     @PostMapping("/list/search/{type}")
-    @Operation(summary = "Get all category by type with paging and status filter")
+    @Operation(deprecated = true, summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchByType(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -246,7 +248,7 @@ public class CategoryController {
     }
 
     @PostMapping({"/search-by-codes-or-ids/{type}"})
-    @Operation(
+    @Operation(deprecated = true,
             summary = "Search categories by type and keyWord (codes) or ids with paging",
             description = "Tìm kiếm phân trang theo loại danh mục (vd: goods-group, unit...) theo mảng mã danh mục (keyWord/codes) hoặc mảng IDs. Nhận thông qua payload RequestBody. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
     )
@@ -265,7 +267,7 @@ public class CategoryController {
     }
 
     @PostMapping("/list/search")
-    @Operation(summary = "Get all category by type with paging and status filter")
+    @Operation(deprecated = true, summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -284,7 +286,7 @@ public class CategoryController {
     // =============== Cache Management Endpoints ===============
 
     @PostMapping("/cache/by-ids")
-    @Operation(summary = "Get BaseCategories by IDs with Redis cache")
+    @Operation(deprecated = true, summary = "Get BaseCategories by IDs with Redis cache")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getCategoriesByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -293,7 +295,7 @@ public class CategoryController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    categoryService.getByIds(RequestContext.of(cid, uid), categoryIds)
+                    categoryService.loadMdCategoriesByIds(RequestContext.of(cid, uid), categoryIds)
             );
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
@@ -301,7 +303,7 @@ public class CategoryController {
     }
 
     @GetMapping("/cache/{id}")
-    @Operation(summary = "Get BaseCategory by ID with Redis cache")
+    @Operation(deprecated = true, summary = "Get BaseCategory by ID with Redis cache")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getCategoryById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -318,23 +320,8 @@ public class CategoryController {
     }
 
 
-    @DeleteMapping("/cache/clear")
-    @Operation(summary = "Clear category cache for company")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> clearCache(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
-    ) {
-        try {
-            categoryService.clearCache(RequestContext.of(cid, uid));
-            return ResponseUtils.handlerSuccess("Cache cleared successfully");
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
     @GetMapping("/by-level/{type}")
-    @Operation(summary = "Get BaseCategory by ID with Redis cache")
+    @Operation(deprecated = true, summary = "Get BaseCategory by ID with Redis cache")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByLevel(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

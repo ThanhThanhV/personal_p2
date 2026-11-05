@@ -3,7 +3,7 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.BaseResponse;
 import com.xdp.inv.model.Site;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -100,7 +100,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     );
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
+            SELECT NEW com.xdp.md.sdk.dto.SiteDTO(
                 s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
                 s.lotRequired, s.isLocation,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
@@ -115,7 +115,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     Stream<SiteDTO> getByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
+            SELECT NEW com.xdp.md.sdk.dto.SiteDTO(
                 s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
                 s.lotRequired, s.isLocation,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
@@ -130,7 +130,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     Stream<SiteDTO> getByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
 
     @Query(value = """
-            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
+            SELECT DISTINCT NEW com.xdp.md.sdk.dto.SiteDTO(
                 s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
                 s.lotRequired, s.isLocation,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,

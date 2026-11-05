@@ -1,9 +1,10 @@
 package com.xdp.inv.handler.sync_calculation.transfer;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
@@ -279,7 +280,7 @@ class TransferCalculationHandlerMultiLotTest {
                 ItemSiteService siteService,
                 SupportService supportService
         ) {
-            this.itemService = mock(ItemService.class);
+            this.mdCatalog = mock(MdInventoryCatalog.class);
             this.configService = configService;
             this.lotService = lotService;
             this.itemWarehouseService = warehouseService;

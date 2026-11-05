@@ -6,7 +6,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.ItemPackagingDTO;
+import com.xdp.md.sdk.dto.ItemPackagingDTO;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -32,6 +32,8 @@ import java.util.Locale;
         @Index(name = "item_packaging_barcode_idx", columnList = "companyId, barcode", unique = true),
         @Index(name = "item_packaging_item_idx", columnList = "companyId, itemId, status")
 })
+// Danh mục đã chuyển quyền sở hữu sang MD; giữ mapping cho truy vấn cũ chờ giai đoạn 2/4.
+@Deprecated(forRemoval = true)
 public class ItemPackaging extends PersistableEntity<Long> {
 
     @Id
@@ -129,7 +131,7 @@ public class ItemPackaging extends PersistableEntity<Long> {
      * Chuyển entity sang DTO SDK.
      */
     public ItemPackagingDTO toDTO(String itemCode) {
-        return ItemPackagingDTO.builder().id(id).code(code).itemCode(itemCode).uom(uom)
+        return ItemPackagingDTO.builder().id(id).code(code).itemId(itemId).itemCode(itemCode).uom(uom)
                 .packagingType(packagingType).barcode(barcode).barcodeSource(barcodeSource)
                 .barcodeType(barcodeType).length(length).width(width).height(height)
                 .dimensionUom(dimensionUom).netWeight(netWeight).grossWeight(grossWeight)

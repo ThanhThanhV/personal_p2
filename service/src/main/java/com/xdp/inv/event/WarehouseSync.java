@@ -2,13 +2,14 @@ package com.xdp.inv.event;
 
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class WarehouseSync implements MDSync {
 
     private final WarehouseService warehouseService;

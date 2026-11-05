@@ -13,13 +13,13 @@ import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvAuditDetail;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.support.AuditStorageValidator;
 import com.xdp.inv.service.support.AuditStorageValidator.Storage;
 import com.xdp.inv.service.support.EntityReferenceResolver;
@@ -62,10 +62,9 @@ public class InvAuditService {
     final InvAuditRepo invAuditRepo;
     final InvAuditDetailRepo invAuditDetailRepo;
     final LotMasterRepo lotMasterRepo;
-    final WarehouseRepo warehouseRepo;
+    final MdInventoryCatalog mdCatalog;
 
     final LotService lotService;
-    final SiteService siteService;
     final InvolveService involveService;
 
     final SupportService supportService;
@@ -73,7 +72,6 @@ public class InvAuditService {
     // final WorkflowConfigService workflowConfigService;
     final RedisLockService redisLockService;
     final AuditStorageValidator auditStorageValidator;
-    final WarehouseLocationRepo warehouseLocationRepo;
 
     /**
      * Tạo mới invAudit
@@ -110,11 +108,12 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
-            Long warehouseId = warehouseRepo.findByCompanyIdAndCode(
-                            context.getCompanyId(), request.getWarehouseCode())
-                    .orElseThrow(() -> new BusinessException(
-                            ApplicationConstants.ValidationCode.transaction_validate_not_found_warehouse))
-                    .getId();
+            WarehouseDTO warehouse = mdCatalog.warehousesByCodes(context, Set.of(request.getWarehouseCode()))
+                    .get(request.getWarehouseCode());
+            if (warehouse == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_found_warehouse);
+            }
+            Long warehouseId = warehouse.getId();
             if (!Objects.equals(warehouseId, invAudit.getWarehouseId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_audit_validate_storage);
             }
@@ -213,16 +212,21 @@ public class InvAuditService {
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
-        Site site = siteService.findById(context, invAudit.getSiteId());
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), invAudit.getWarehouseId())
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        SiteDTO site = mdCatalog.sitesByIds(context, Set.of(invAudit.getSiteId())).get(invAudit.getSiteId());
+        WarehouseDTO warehouse = mdCatalog.warehousesByIds(context, Set.of(invAudit.getWarehouseId()))
+                .get(invAudit.getWarehouseId());
+        if (site == null || warehouse == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found);
+        }
         InvAuditInvolveResponse response = InvAuditInvolveResponse.of(
                 invAudit, warehouse.getCode(), site.getCode(), Involve.toMap(involves));
         if (invAudit.getLocationId() != null) {
-            response.setLocationCode(
-                    warehouseLocationRepo.findByCompanyIdAndId(context.getCompanyId(), invAudit.getLocationId())
-                            .orElseThrow(() -> new BusinessException(
-                                    ApplicationConstants.ValidationCode.inv_audit_validate_storage)).getCode());
+            WarehouseLocationDTO location = mdCatalog.locationsByIds(context, Set.of(invAudit.getLocationId()))
+                    .get(invAudit.getLocationId());
+            if (location == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_audit_validate_storage);
+            }
+            response.setLocationCode(location.getCode());
         }
         response.buildConfigWorkflow();
         return response;

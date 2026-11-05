@@ -1,19 +1,26 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.model.ItemPackaging;
-import com.xdp.inv.repository.ItemPackagingRepo;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemPackagingDTO;
+import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.inv.integration.MdPackagingCatalog;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
-import com.xdp.scm_inv.sdk.client.ItemPackagingClient;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemPackagingDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Xác định quy cách đóng gói cho dòng giao dịch nhập tay hoặc quét barcode.
@@ -25,8 +32,48 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class PackagingResolverService {
 
-    private final ItemPackagingRepo repo;
-    private final ItemPackagingClient itemPackagingClient;
+    private final MdPackagingCatalog mdPackagingCatalog;
+
+    public Snapshot prepare(RequestContext context, List<? extends BaseTransactionDTO> rows,
+                            RefTransactionResponse references) {
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> ids = new HashSet<>();
+        Set<String> barcodes = new HashSet<>();
+        for (BaseTransactionDTO row : rows) {
+            if (row instanceof InvTransactionDTO transaction) {
+                ItemDTO item = ValidateUtils.resolveByCodeThenId(
+                        transaction.getItemCode(), transaction.getItemId(),
+                        references.getItemDTOMap(), references.getItemDTOByIdMap());
+                if (item != null && item.getId() != null) {
+                    itemIds.add(item.getId());
+                }
+                if (transaction.getItemPackagingId() != null) {
+                    ids.add(transaction.getItemPackagingId());
+                } else if (ObjectUtils.isNotEmpty(transaction.getPackagingBarcode())) {
+                    barcodes.add(transaction.getPackagingBarcode());
+                }
+            }
+        }
+        Map<Long, ItemPackagingDTO> byId = mdPackagingCatalog.resolve(context, itemIds, ids, barcodes);
+        Map<String, ItemPackagingDTO> byBarcode = new HashMap<>();
+        Map<Long, List<ItemPackagingDTO>> byItem = new HashMap<>();
+        for (ItemPackagingDTO dto : byId.values()) {
+            if (Objects.equals(Constants.ENTITY_ACTIVE, dto.getStatus())) {
+                if (dto.getBarcode() != null) {
+                    byBarcode.put(dto.getBarcode(), dto);
+                }
+                byItem.computeIfAbsent(dto.getItemId(), ignored -> new ArrayList<>()).add(dto);
+            }
+        }
+        return new Snapshot(byId, byBarcode, byItem);
+    }
+
+    public record Snapshot(Map<Long, ItemPackagingDTO> byId, Map<String, ItemPackagingDTO> byBarcode,
+                           Map<Long, List<ItemPackagingDTO>> byItem) {
+        public static Snapshot empty() {
+            return new Snapshot(Map.of(), Map.of(), Map.of());
+        }
+    }
 
     /**
      * Chuẩn hóa snapshot packaging trực tiếp trên DTO.
@@ -34,9 +81,9 @@ public class PackagingResolverService {
      * @return null nếu hợp lệ; trả ValidationCode nếu dữ liệu packaging được truyền nhưng không hợp lệ.
      */
     public ApplicationConstants.ValidationCode resolve(
-            RequestContext context,
             String transaction,
-            InvTransactionDTO dto
+            InvTransactionDTO dto,
+            Snapshot snapshot
     ) {
         if (ObjectUtils.isEmpty(dto.getItemCode()) || ObjectUtils.isEmpty(dto.getUnit())) {
             clear(dto);
@@ -47,25 +94,22 @@ public class PackagingResolverService {
         ApplicationConstants.PackagingSelectionSource source;
 
         if (dto.getItemPackagingId() != null) {
-            packaging = itemPackagingClient.getById(context, dto.getItemPackagingId()).orElse(null);
+            packaging = snapshot.byId().get(dto.getItemPackagingId());
             source = ApplicationConstants.PackagingSelectionSource.MANUAL;
         } else if (ObjectUtils.isNotEmpty(dto.getPackagingBarcode())) {
-            packaging = itemPackagingClient.getActiveByBarcode(context, dto.getPackagingBarcode());
+            packaging = snapshot.byBarcode().get(dto.getPackagingBarcode());
             source = ApplicationConstants.PackagingSelectionSource.BARCODE;
         } else {
-            List<ItemPackaging> candidates =
-                    repo.findByCompanyIdAndItemIdAndUomIgnoreCaseAndStatus(
-                            context.getCompanyId(),
-                            dto.getItemId(),
-                            dto.getUnit(),
-                            Constants.ENTITY_ACTIVE
-                    );
+            List<ItemPackagingDTO> candidates = dto.getItemId() == null ? List.of()
+                    : snapshot.byItem().getOrDefault(dto.getItemId(), List.of()).stream()
+                            .filter(candidate -> dto.getUnit().equalsIgnoreCase(candidate.getUom()))
+                            .toList();
 
-            packaging = selectDefault(candidates, transaction, dto.getItemCode());
+            packaging = selectDefault(candidates, transaction);
             if (packaging != null) {
                 source = ApplicationConstants.PackagingSelectionSource.DEFAULT;
             } else if (candidates.size() == 1) {
-                packaging = candidates.getFirst().toDTO(dto.getItemCode());
+                packaging = candidates.getFirst();
                 source = ApplicationConstants.PackagingSelectionSource.AUTO_UNIQUE;
             } else {
                 clear(dto);
@@ -76,7 +120,7 @@ public class PackagingResolverService {
         if (packaging == null || !Objects.equals(Constants.ENTITY_ACTIVE, packaging.getStatus())) {
             return ApplicationConstants.ValidationCode.item_packaging_transaction_not_found;
         }
-        if (!packaging.getItemCode().equalsIgnoreCase(dto.getItemCode())) {
+        if (!Objects.equals(packaging.getItemId(), dto.getItemId())) {
             return ApplicationConstants.ValidationCode.item_packaging_transaction_item_mismatch;
         }
         if (!packaging.getUom().equalsIgnoreCase(dto.getUnit())) {
@@ -91,7 +135,7 @@ public class PackagingResolverService {
         return null;
     }
 
-    private ItemPackagingDTO selectDefault(List<ItemPackaging> candidates, String transaction, String itemCode) {
+    private ItemPackagingDTO selectDefault(List<ItemPackagingDTO> candidates, String transaction) {
         ApplicationConstants.TransactionType type;
         try {
             type = ApplicationConstants.TransactionType.fromValue(transaction);
@@ -102,11 +146,10 @@ public class PackagingResolverService {
         return candidates.stream()
                 .filter(packaging -> isDefault(packaging, type))
                 .findFirst()
-                .map(value -> value.toDTO(itemCode))
                 .orElse(null);
     }
 
-    private boolean isDefault(ItemPackaging packaging, ApplicationConstants.TransactionType type) {
+    private boolean isDefault(ItemPackagingDTO packaging, ApplicationConstants.TransactionType type) {
         return switch (type) {
             case GR, GR_PO, INV_GR, SR, ADJ_IN ->
                     Boolean.TRUE.equals(packaging.getDefaultReceiving());

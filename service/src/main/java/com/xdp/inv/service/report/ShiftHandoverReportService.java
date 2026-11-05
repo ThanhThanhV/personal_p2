@@ -10,7 +10,12 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.StorageContracts;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
@@ -25,6 +30,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.function.Function;
 
 /**
  * @deprecated Legacy report component scheduled for removal.
@@ -36,7 +42,8 @@ import java.util.stream.Stream;
 public class ShiftHandoverReportService {
 
     private final InvHeaderRepo invHeaderRepo;
-    private final WarehouseLocationService warehouseLocationService;
+    private final WarehouseLocationSharedService warehouseLocationSharedService;
+    private final MdInventoryCatalog mdCatalog;
     private final ItemRepo itemRepo;
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
@@ -78,7 +85,7 @@ public class ShiftHandoverReportService {
         allTransactions.addAll(transferMerge);
 
         // 2. Xây dựng map thông tin vị trí kho (tương tự wh_resolved)
-        Map<String, LocationResolved> locationMap = warehouseLocationService.buildLocationMap(companyId);
+        Map<String, LocationResolved> locationMap = buildLocationMap(RequestContext.of(companyId, uid));
         // Giao dịch cấp kho không có locationCode vẫn phải xuất hiện; tra tên kho một lần theo tenant.
         Map<String, String> warehouseNames = warehouseRepo.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(w -> w.getCode(), w -> w.getName(), (first, ignored) -> first));
@@ -391,5 +398,42 @@ public class ShiftHandoverReportService {
             return BigDecimal.valueOf(((Number) obj).doubleValue());
         }
         return null;
+    }
+
+    private Map<String, LocationResolved> buildLocationMap(RequestContext context) {
+        List<WarehouseLocationDTO> all = warehouseLocationSharedService.list(context.getCompanyId(), context.getRequester(), StorageContracts.Search.all());
+        Map<Long, WarehouseLocationDTO> locationMap = all.stream()
+                .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity()));
+
+        Map<Long, String> warehouseNameMap = mdCatalog.warehousesByIds(context, all.stream().map(WarehouseLocationDTO::getWarehouseId).filter(Objects::nonNull).collect(Collectors.toSet())).values().stream()
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName, (a, b) -> a));
+
+        Map<String, LocationResolved> result = new HashMap<>();
+        for (WarehouseLocationDTO wl : all) {
+            LocationResolved resolved = new LocationResolved();
+            resolved.setLocationCode(wl.getCode());
+            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseId()));
+
+            WarehouseLocationDTO current = wl;
+            while (current != null) {
+                if (current.getType() != null) {
+                    switch (current.getType().toLowerCase()) {
+                        case "zone":
+                            resolved.setZone(current.getName());
+                            break;
+                        case "rack":
+                            resolved.setRack(current.getName());
+                            break;
+                        case "cell":
+                        case "bin":
+                            resolved.setCell(current.getName());
+                            break;
+                    }
+                }
+                current = locationMap.get(current.getParentId());
+            }
+            result.put(wl.getCode(), resolved);
+        }
+        return result;
     }
 }

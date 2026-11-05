@@ -1,5 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.PickingLocationStock;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
@@ -22,7 +27,6 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
@@ -61,14 +65,12 @@ public class ItemWarehouseAllocationService {
     final ItemLocationRepo itemLocationRepo;
     final LotTransactionRepo lotTransactionRepo;
     final InvTransactionRepo invTransactionRepo;
-    final ItemClient itemClient;
+    final MdInventoryCatalog mdCatalog;
 
     final ItemSiteService itemSiteService;
     final ItemWarehouseService itemWarehouseService;
-    final SiteService siteService;
-    final WarehouseService warehouseService;
     final LotService lotService;
-    final ItemExchangeService itemExchangeService;
+    final MdItemExchangeService mdItemExchangeService;
     final ConfigService configService;
     final WmsRequestFulfillmentRepo fulfillmentRepo;
     final WmsRequestLineRepo requestLineRepo;
@@ -599,7 +601,7 @@ public class ItemWarehouseAllocationService {
             transIds.add(t.getId());
         }
 
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
+        Map<Long, ItemDTO> itemDTOMap = mdCatalog.itemsByIds(context, itemIds);
 
         Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
                 .getItemWarehouseByIdsMap(cid, itemIds, warehouseIds, siteIds);
@@ -1648,9 +1650,9 @@ public class ItemWarehouseAllocationService {
                         });
             }
         }
-        Map<Long, ItemDTO> catalog = itemExchangeService.getItemMapWithExchanges(context, itemIds);
-        Map<Long, SiteDTO> siteMap = siteService.findMapByIds(context, siteIds);
-        Map<Long, WarehouseDTO> warehouseMap = warehouseService.findMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> catalog = mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds);
+        Map<Long, SiteDTO> siteMap = mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouseMap = mdCatalog.warehousesByIds(context, warehouseIds);
         Map<String, ItemWarehouse> stockMap = itemWarehouseService.getItemWarehouseByCodesMap(
                 cid, itemCodes, warehouseCodes, siteCodes);
         Set<Long> seen = new HashSet<>();
@@ -1840,7 +1842,7 @@ public class ItemWarehouseAllocationService {
         List<ItemWarehouseAllocation> updatedSoAllocations = new ArrayList<>();
         Set<Long> itemIds = soAllocationMap.values().stream().map(ItemWarehouseAllocation::getItemId)
                 .collect(Collectors.toSet());
-        Map<Long, ItemDTO> items = itemExchangeService.getItemMapWithExchanges(context, itemIds);
+        Map<Long, ItemDTO> items = mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds);
 
         for (BaseTransactionDTO dto : DTOs) {
             ItemWarehouseAllocation so = soAllocationMap.get(dto.getRefId());
@@ -1858,7 +1860,7 @@ public class ItemWarehouseAllocationService {
                 throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_found);
             }
             // Allocation SO và DO đều giữ đơn vị gốc, không trừ trực tiếp đơn vị giao hàng vào lượng giữ.
-            BigDecimal qty = itemExchangeService.convertQuantity(item.getId(), dto.getUnit(), item.getUnit(),
+            BigDecimal qty = mdItemExchangeService.convertQuantity(item.getId(), dto.getUnit(), item.getUnit(),
                     dto.getQuantity(), item);
             BigDecimal remaining = MapUtils.safe(so.getRemainingQuantity());
 
@@ -2461,7 +2463,7 @@ public class ItemWarehouseAllocationService {
             return qty;
         }
 
-        return itemExchangeService.convertQuantity(itemDTO.getId(), unit, unitBase, qty, itemDTO);
+        return mdItemExchangeService.convertQuantity(itemDTO.getId(), unit, unitBase, qty, itemDTO);
     }
 
     public Map<Long, ItemWarehouseAllocationDTO> getAllocationDTOByMap(

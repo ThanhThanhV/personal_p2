@@ -2,7 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.condition.ConditionSqlBuilder;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -18,6 +18,7 @@ import java.util.List;
  */
 @Component
 @Slf4j
+@Deprecated(forRemoval = true)
 public class ItemAttributeSync implements MDSync {
 
     @Autowired

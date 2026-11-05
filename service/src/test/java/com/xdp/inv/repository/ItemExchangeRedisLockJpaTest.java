@@ -7,11 +7,11 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,7 +87,6 @@ class ItemExchangeRedisLockJpaTest {
     @Autowired LotMasterRepo lotMasterRepo;
     @Autowired ItemExchangeService service;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean ItemExchangeHistoryRepo history;
-    @MockitoBean ItemClient itemClient;
     @MockitoBean UnitSharedService units;
     @MockitoBean RedissonClient redissonClient;
     private final Map<String, RLock> locks = new HashMap<>();
@@ -133,8 +132,6 @@ class ItemExchangeRedisLockJpaTest {
                     .wholeQuantityOnly(true).lock(true).status(1).build());
         });
         var context = RequestContext.of(7L, "test");
-        when(itemClient.getById(context, 40L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(40L).code("ITEM40").unit("EA").serialRequired(false).build()));
         transaction.executeWithoutResult(status -> {
             service.create(context, rule("BOX", "EA", "10"));
             // Service da return nhung outer transaction chua commit: Redis phai van giu khoa.
@@ -166,9 +163,6 @@ class ItemExchangeRedisLockJpaTest {
                     .wholeQuantityOnly(true).lock(true).status(1).build());
         });
         var context = RequestContext.of(7L, "test");
-        when(itemClient.getById(context, 45L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(45L).code("ITEM45").unit("KG")
-                        .serialRequired(false).build()));
 
         ItemExchangeRequest request = ItemExchangeRequest.builder()
                 .itemId(45L).fromUnit("CAI").toUnit("KH")
@@ -201,11 +195,11 @@ class ItemExchangeRedisLockJpaTest {
         var context = RequestContext.of(7L, "tester");
         var all = service.findConfigurationPage(context, 50L, null, 0, 1);
         assertThat(all.getTotalElements()).isEqualTo(2);
-        assertThat(all.getContent()).extracting(com.xdp.scm_inv.sdk.dto.ItemExchangeDTO::getId).containsExactly(202L);
+        assertThat(all.getContent()).extracting(ItemExchangeDTO::getId).containsExactly(202L);
         assertThat(service.findConfigurationPage(context, 50L, 1, 0, 20).getContent())
-                .extracting(com.xdp.scm_inv.sdk.dto.ItemExchangeDTO::getId).containsExactly(201L);
+                .extracting(ItemExchangeDTO::getId).containsExactly(201L);
         assertThat(service.findConfigurationPage(context, 50L, 0, 0, 20).getContent())
-                .extracting(com.xdp.scm_inv.sdk.dto.ItemExchangeDTO::getId).containsExactly(202L);
+                .extracting(ItemExchangeDTO::getId).containsExactly(202L);
         var snapshots = service.searchHistory(context, 201L, org.springframework.data.domain.PageRequest.of(0, 1));
         assertThat(snapshots.getTotalElements()).isEqualTo(2);
         assertThat(snapshots.getContent()).extracting(com.xdp.inv.dto.response.ItemExchangeHistoryResponse::id)
@@ -220,8 +214,6 @@ class ItemExchangeRedisLockJpaTest {
         var tx = new TransactionTemplate(transactionManager);
         tx.executeWithoutResult(status -> em.persist(item(60L, 7L)));
         var context = RequestContext.of(7L, "test");
-        when(itemClient.getById(context, 60L)).thenReturn(java.util.Optional.of(
-                ItemDTO.builder().id(60L).companyId(7L).code("ITEM60").unit("EA").serialRequired(false).build()));
         var initial = service.replaceConfiguration(context, 60L, graphRules("4", "6", "24"));
         var directId = initial.stream().filter(e -> "BOX".equals(e.getFromUnit()) && "EA".equals(e.getToUnit()))
                 .findFirst().orElseThrow().getId();

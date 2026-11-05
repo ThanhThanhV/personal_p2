@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Component
+@Deprecated(forRemoval = true)
 public class ItemSync implements MDSync {
 
     @Autowired

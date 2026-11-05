@@ -2,7 +2,7 @@ package com.xdp.inv.event;
 
 import com.xdp.inv.service.SiteService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
+@Deprecated(forRemoval = true)
 public class SiteSync implements MDSync {
 
     @Autowired

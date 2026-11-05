@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.CostItemSearch;
@@ -9,8 +10,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,6 +28,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -40,12 +41,12 @@ import java.util.Set;
 public class ItemController {
 
     final ItemService itemService;
-
-    final ItemClient itemClient;
+    final MdInventoryCatalog mdCatalog;
 
     @PostMapping
     @Operation(summary = "Create new item")
     @ActionMapping(action = ApplicationPermission.CREATE)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -77,6 +78,7 @@ public class ItemController {
                             content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class)))
             })
     @ActionMapping(action = ApplicationPermission.UPDATE)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> update(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -92,6 +94,7 @@ public class ItemController {
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item")
     @ActionMapping(action = ApplicationPermission.UPDATE)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> enable(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -106,6 +109,7 @@ public class ItemController {
     @DeleteMapping("/{id}")
     @Operation(summary = "Disable item")
     @ActionMapping(action = ApplicationPermission.DELETE)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> disable(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -120,6 +124,7 @@ public class ItemController {
     @GetMapping("/{id}")
     @Operation(summary = "Get item by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> findById(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -134,6 +139,7 @@ public class ItemController {
     @GetMapping("/by-goods-group-code/{goodsGroupCode}")
     @Operation(summary = "Get all items by goods group code, goods type, pricing method, unit")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> findByGoodsGroupCode(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -154,6 +160,7 @@ public class ItemController {
     @GetMapping("/by-code/{code}")
     @Operation(summary = "Get item by Code")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> findByCode(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -168,6 +175,7 @@ public class ItemController {
     @PostMapping("get-by-ids")
     @Operation(summary = "Get item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> getByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -183,6 +191,7 @@ public class ItemController {
     @GetMapping("/integrate/by/{code}")
     @Operation(summary = "Get item by Code")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> getByCode(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -198,6 +207,7 @@ public class ItemController {
     @PostMapping("get-by-codes")
     @Operation(summary = "Get item by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> getByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -213,6 +223,7 @@ public class ItemController {
     @PostMapping("find-by-codes")
     @Operation(summary = "Find item by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> findByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -225,6 +236,7 @@ public class ItemController {
         }
     }
 
+    @Deprecated(forRemoval = true)
     @PostMapping("find-map-by-codes")
     @Operation(summary = "Find map item by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -234,7 +246,7 @@ public class ItemController {
             @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
     ) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findMapByCodes(RequestContext.of(cid, uid), codes));
+            return ResponseUtils.handlerSuccess(itemService.loadMdItemsByCodes(RequestContext.of(cid, uid), codes));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -243,6 +255,7 @@ public class ItemController {
     @PostMapping("find-by-ids")
     @Operation(summary = "Find item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> findByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -255,6 +268,7 @@ public class ItemController {
         }
     }
 
+    @Deprecated(forRemoval = true)
     @PostMapping("find-map-by-ids")
     @Operation(summary = "Find map item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -264,7 +278,7 @@ public class ItemController {
             @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
     ) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findMapByIds(RequestContext.of(cid, uid), ids));
+            return ResponseUtils.handlerSuccess(itemService.loadMdItemsByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -302,6 +316,7 @@ public class ItemController {
     @PostMapping("/search")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -321,6 +336,7 @@ public class ItemController {
             description = "Tìm kiếm phân trang theo mảng mã hàng hóa (keyWord/codes) hoặc mảng IDs. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> searchByCodesOrIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -337,6 +353,7 @@ public class ItemController {
     @PostMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> getList(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -445,6 +462,7 @@ public class ItemController {
     @PostMapping("/all")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> getAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -536,6 +554,7 @@ public class ItemController {
                     @ApiResponse(responseCode = "default", description = "Envelope lỗi ResponseUtils cho lỗi usage service, giới hạn batch hoặc lỗi quy đổi/persistence; import rollback",
                             content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class)))
             })
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> importFromList(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -552,6 +571,7 @@ public class ItemController {
 
     @PostMapping("/import/cost")
     @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> importStandardCost(
             @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -566,6 +586,7 @@ public class ItemController {
 
     @PostMapping("/test-cache")
     @ActionMapping(action = ApplicationPermission.CREATE)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> testCache(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -573,12 +594,12 @@ public class ItemController {
     ) {
         try {
             if (ObjectUtils.isNotEmpty(request.getIds())) {
-                List<ItemDTO> itemDTOs = itemClient.getByIds(RequestContext.of(cid, uid), request.getIds());
+                List<ItemDTO> itemDTOs = new ArrayList<>(mdCatalog.itemsWithExchangesByIds(RequestContext.of(cid, uid), request.getIds()).values());
                 return ResponseUtils.handlerSuccess(itemDTOs);
             }
             if (ObjectUtils.isNotEmpty(request.getCodes())) {
-                Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
-                List<ItemDTO> itemDTOs = itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
+                Map<String, ItemDTO> itemMap = mdCatalog.itemsWithExchangesByCodes(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
+                List<ItemDTO> itemDTOs = new ArrayList<>(itemMap.values());
                 
                 Map<String, Object> debugResults = new HashMap<>();
                 debugResults.put("mapResult", itemMap);
@@ -591,8 +612,10 @@ public class ItemController {
         }
     }
 
+    /** Cache danh mục do MD sở hữu; giữ endpoint cũ để gỡ ở giai đoạn 4.
     @PostMapping("/remove-cache")
     @ActionMapping(action = ApplicationPermission.CREATE)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> removeCache(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -600,30 +623,33 @@ public class ItemController {
     ) {
         try {
             if (ObjectUtils.isNotEmpty(request.getIds())) {
-                itemClient.removeCache(RequestContext.of(cid, uid), request.getIds());
             }
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
+    */
 
+    /** Cache danh mục do MD sở hữu; giữ endpoint cũ để gỡ ở giai đoạn 4.
     @PostMapping("/clear-cache")
     @ActionMapping(action = ApplicationPermission.CREATE)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> clearCache(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            itemClient.clearCompanyCache(RequestContext.of(cid, uid));
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
+    */
 
     @PostMapping("/list-base")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> getListBase(
             @Parameter(description = "Id of Company") @RequestHeader("cid") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
@@ -638,6 +664,7 @@ public class ItemController {
     @GetMapping("/sync-couchDB")
     @Operation(summary = "Get category cache statistics")
     @ActionMapping(action = ApplicationPermission.VIEW)
+    @Deprecated(forRemoval = true)
     public ResponseEntity<?> syncCouchDB(@Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid) {
         try {
             return ResponseUtils.handlerSuccess(itemService.syncCouchDB(cid));

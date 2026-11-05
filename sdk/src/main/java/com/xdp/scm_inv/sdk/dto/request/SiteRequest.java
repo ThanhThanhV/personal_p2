@@ -21,6 +21,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(description = "Chọn nguồn tham chiếu theo header/dòng; list-by/for-inv loại trùng khi hai selector "
             + "cùng chỉ một dòng")
+@Deprecated(forRemoval = true)
 public class SiteRequest {
 
     @Schema(description = "Lọc mã Site nguồn; bỏ trống để lấy các Site được chọn", example = "SITE-A")

@@ -1,10 +1,7 @@
 package com.xdp.inv.event;
 
-import com.xdp.inv.model.Item;
-import com.xdp.inv.service.ItemService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.handler.AbstractHandler;
-import com.xdp.lib.tenant.TenantManager;
 import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @Slf4j
+@Deprecated(forRemoval = true)
 public class MDEvent extends AbstractHandler<Map<String, Object>> {
 
     @Autowired

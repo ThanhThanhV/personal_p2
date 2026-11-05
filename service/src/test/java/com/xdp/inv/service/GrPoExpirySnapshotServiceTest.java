@@ -1,11 +1,12 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.model.ItemExpiryPolicyHistory;
-import com.xdp.inv.repository.ItemExpiryPolicyHistoryRepo;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.dto.ItemContracts.Children;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,7 +22,7 @@ import static org.mockito.Mockito.*;
 
 class GrPoExpirySnapshotServiceTest {
 
-    private final ItemExpiryPolicyHistoryRepo history = mock(ItemExpiryPolicyHistoryRepo.class);
+    private final ItemSharedService history = mock(ItemSharedService.class);
     private final GrPoExpirySnapshotService service = new GrPoExpirySnapshotService(history);
     private final RequestContext context = RequestContext.of(137L, "tester");
     private final Instant date = Instant.parse("2026-10-10T05:00:00Z");
@@ -40,11 +41,11 @@ class GrPoExpirySnapshotServiceTest {
     void pendingPoRetainsItsFrozenPolicyAfterItemChanges(int schema) {
         InvTransactionDTO line = line(item(1L, false), schema);
         Map<?, ?> original = new LinkedHashMap<>(ReceiptExpiryPolicy.snapshot(line));
-        when(history.findPolicies(137L, Set.of(10L), Set.of(1L))).thenReturn(List.of(
-                ItemExpiryPolicyHistory.builder().companyId(137L).itemId(10L).policyVersion(1L)
+        when(history.expiryHistoryV2(137L, "tester", new Children(Set.of(10L), Set.of(), null))).thenReturn(List.of(
+                ItemExpiryPolicyHistoryDTO.builder().companyId(137L).itemId(10L).policyVersion(1L)
                         .expiryManaged(false).build()));
         assertThat(service.verify(context, List.of(line), Map.of(10L, item(2L, true)), date)).containsExactly(100L);
-        verify(history).findPolicies(137L, Set.of(10L), Set.of(1L));
+        verify(history).expiryHistoryV2(137L, "tester", new Children(Set.of(10L), Set.of(), null));
         verifyNoMoreInteractions(history);
         assertThat(ReceiptExpiryPolicy.snapshot(line)).isEqualTo(original);
     }

@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LegacyShiftHandoverWarehouseTest {
     @Test
     void warehouseMovementWithoutLocationIsRetained() {
-        var service = new ShiftHandoverReportService(null, null, null, null, null, null, null, null, null);
+        var service = new ShiftHandoverReportService(null, null, null, null, null, null, null, null, null, null);
         var transaction = new ShiftHandoverReportRequest();
         transaction.setSiteCode("S1");
         transaction.setWarehouseCode("W1");

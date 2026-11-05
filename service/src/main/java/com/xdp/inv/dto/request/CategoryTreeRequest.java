@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 @Data
+@Deprecated(forRemoval = true)
 public class CategoryTreeRequest {
 
     @Schema(description = "Tìm theo mã hoặc tên; để trống để lấy toàn bộ danh mục", example = "leaf")

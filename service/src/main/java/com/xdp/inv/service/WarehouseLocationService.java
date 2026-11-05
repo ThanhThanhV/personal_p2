@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.response.LocationResolved;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemWarehouseRepo;
@@ -12,12 +13,9 @@ import com.xdp.inv.repository.custom.WarehouseLocationCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.utils.MapperUtils;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
@@ -41,6 +39,7 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class WarehouseLocationService {
 
     final WarehouseLocationRepo repo;
@@ -53,11 +52,7 @@ public class WarehouseLocationService {
 
     final WarehouseService warehouseService;
 
-    final com.xdp.scm_inv.sdk.client.SiteClient siteClient;
-
-    final WarehouseClient warehouseClient;
-
-    final WarehouseLocationClient warehouseLocationClient;
+    final MdInventoryCatalog mdCatalog;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseLocationDTO dto) {
@@ -131,7 +126,7 @@ public class WarehouseLocationService {
         resolveParentReference(context, dto);
 
         // Chặn tạo vị trí chi tiết nếu nhà máy cấu hình dùng kho (isLocation = false)
-        SiteDTO site = siteClient.getMapByIds(context, Set.of(warehouse.getSiteId())).get(warehouse.getSiteId());
+        SiteDTO site = mdCatalog.sitesByIds(context, Set.of(warehouse.getSiteId())).get(warehouse.getSiteId());
         if (site != null && !Boolean.TRUE.equals(site.getIsLocation())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
         }
@@ -216,18 +211,6 @@ public class WarehouseLocationService {
         return repo.save(location);
     }
 
-    private void updateLocationCaches(RequestContext context, WarehouseLocation... locations) {
-        List<WarehouseLocationDTO> locationDTOs = Arrays.stream(locations)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity(), (left, right) -> right))
-                .values().stream()
-                .map(location -> toDtoWithReferences(context, location))
-                .toList();
-        if (ObjectUtils.isNotEmpty(locationDTOs)) {
-            warehouseLocationClient.putCache(context, locationDTOs);
-        }
-    }
-
     @Transactional
     public WarehouseLocation create(RequestContext context, WarehouseLocationDTO dto) {
         valid(context, dto);
@@ -239,9 +222,8 @@ public class WarehouseLocationService {
         checkExists(context, dto);
         processPath(context, dto);
         WarehouseLocation location = WarehouseLocation.of(context, dto);
-        WarehouseLocation parent = updateHierarchyFields(context, location);
+        updateHierarchyFields(context, location);
         WarehouseLocation saved = repo.save(location);
-        updateLocationCaches(context, saved, parent);
         return saved;
     }
 
@@ -259,17 +241,16 @@ public class WarehouseLocationService {
         }
         processPath(context, dto);
         location.update(context, dto);
-        WarehouseLocation parent = updateHierarchyFields(context, location);
+        updateHierarchyFields(context, location);
         WarehouseLocation updated = repo.save(location);
-        WarehouseLocation oldParent = !Objects.equals(oldParentId, updated.getParentId())
-                ? refreshLeaf(context, oldParentId)
-                : null;
+        if (!Objects.equals(oldParentId, updated.getParentId())) {
+            refreshLeaf(context, oldParentId);
+        }
         if (!Objects.equals(oldParentId, dto.getParentId())
                 || !Objects.equals(oldName, dto.getName())
                 || !Objects.equals(oldCode, dto.getCode())) {
             updateDescendantsPaths(context, updated);
         }
-        updateLocationCaches(context, updated, parent, oldParent);
         return updated;
     }
 
@@ -299,19 +280,7 @@ public class WarehouseLocationService {
         WarehouseLocation location = findById(context, id);
         location.changeStatus(context, status);
         WarehouseLocation saved = repo.save(location);
-        warehouseLocationClient.putCache(context, List.of(toDtoWithReferences(context, saved)));
         return saved;
-    }
-
-    private WarehouseLocationDTO toDtoWithReferences(RequestContext context, WarehouseLocation location) {
-        WarehouseLocationDTO dto = MapperUtils.copy(location, new WarehouseLocationDTO());
-        warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), location.getWarehouseId())
-                .ifPresent(warehouse -> dto.setWarehouseCode(warehouse.getCode()));
-        if (location.getParentId() != null) {
-            repo.findByCompanyIdAndId(context.getCompanyId(), location.getParentId())
-                    .ifPresent(parent -> dto.setParentCode(parent.getCode()));
-        }
-        return dto;
     }
 
     @Transactional
@@ -367,172 +336,34 @@ public class WarehouseLocationService {
 
     @Transactional(readOnly = true)
     public Map<Long, WarehouseLocationDTO> getMapByIds(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            return Collections.emptyMap();
-        }
-        Map<Long, WarehouseLocationDTO> results = new HashMap<>();
-        Set<Long> finds = new HashSet<>(ids);
-        Map<Long, WarehouseLocationDTO> cached = warehouseLocationClient.getCacheByIds(context, finds);
-
-        if (ObjectUtils.isNotEmpty(cached)) {
-            cached.values().stream()
-                    .filter(this::isWarehouseReference)
-                    .forEach(location -> {
-                        results.put(location.getId(), location);
-                        finds.remove(location.getId());
-                    });
-        }
-
-        if (ObjectUtils.isEmpty(finds)) {
-            return results;
-        }
-
-        Map<Long, WarehouseLocationDTO> missDTOs = repo.getByIds(context.getCompanyId(), finds)
-                .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (a, b) -> a));
-
-        if (ObjectUtils.isNotEmpty(missDTOs)) {
-            warehouseLocationClient.putCache(context, missDTOs.values().stream().toList());
-            results.putAll(missDTOs);
-        }
-
-        return results;
+        return mdCatalog.locationsByIds(context, ids);
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Map<Long, WarehouseLocationDTO> findMapByIds(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            return Collections.emptyMap();
-        }
-        try (Stream<WarehouseLocationDTO> stream =
-                     repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
-            return stream.collect(Collectors.toMap(
-                    WarehouseLocationDTO::getId, Function.identity(), (a, b) -> a));
-        }
+        return getMapByIds(context, ids);
     }
 
     @Transactional(readOnly = true)
     public Map<String, WarehouseLocationDTO> getByCodes(RequestContext context, Set<String> codes) {
-        if (ObjectUtils.isEmpty(codes)) {
-            return Collections.emptyMap();
-        }
-        Map<String, WarehouseLocationDTO> results = new HashMap<>();
-        Set<String> finds = new HashSet<>(codes);
-        Map<String, WarehouseLocationDTO> cached = warehouseLocationClient.getMapByCodes(context, finds);
-
-        if (ObjectUtils.isNotEmpty(cached)) {
-            cached.values().stream()
-                    .filter(this::isWarehouseReference)
-                    .forEach(location -> {
-                        results.put(location.getCode(), location);
-                        finds.remove(location.getCode());
-                    });
-        }
-
-        if (ObjectUtils.isEmpty(finds)) {
-            return results;
-        }
-
-        try (Stream<WarehouseLocationDTO> stream = repo.getByCodes(context.getCompanyId(), finds)) {
-            List<WarehouseLocationDTO> missDTOs = stream.toList();
-            if (ObjectUtils.isNotEmpty(missDTOs)) {
-                warehouseLocationClient.putCache(context, missDTOs);
-                missDTOs.forEach(loc -> results.put(loc.getCode(), loc));
-            }
-        }
-
-        Set<String> missingCodes = finds.stream()
-                .filter(code -> !results.containsKey(code))
-                .collect(Collectors.toSet());
-
-        if (ObjectUtils.isNotEmpty(missingCodes)) {
-            try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, missingCodes)) {
-                List<WarehouseLocationDTO> warehouseLocDTOs = new ArrayList<>();
-                warehouseStream.forEach(wh -> {
-                    WarehouseLocationDTO dto = WarehouseLocationDTO.builder()
-                            .id(wh.getId())
-                            .code(wh.getCode())
-                            .name(wh.getName())
-                            .type(wh.getType())
-                            .siteId(wh.getSiteId())
-                            .warehouseId(wh.getId())
-                            .warehouseCode(wh.getCode())
-                            .parentCode(null)
-                            .pathCode(wh.getCode())
-                            .pathName(wh.getName())
-                            .level(0)
-                            .description(wh.getDescription())
-                            .companyId(wh.getCompanyId())
-                            .createDate(wh.getCreateDate())
-                            .createBy(wh.getCreateBy())
-                            .modifiedDate(wh.getModifiedDate())
-                            .updateBy(wh.getUpdateBy())
-                            .version(wh.getVersion())
-                            .status(wh.getStatus())
-                            .build();
-                    results.put(wh.getCode(), dto);
-                    warehouseLocDTOs.add(dto);
-                });
-                if (!warehouseLocDTOs.isEmpty()) {
-                    warehouseLocationClient.putCache(context, warehouseLocDTOs);
-                }
-            }
-        }
-
-        return results;
+        return mdCatalog.locationsByCodes(context, codes);
     }
 
     @Transactional(readOnly = true)
-    public Map<String, WarehouseLocationDTO> findMapByCodes(
-            RequestContext context, Set<String> codes
-    ) {
-        if (ObjectUtils.isEmpty(codes)) {
-            return Collections.emptyMap();
-        }
-
-        Map<String, WarehouseLocationDTO> results;
-        try (Stream<WarehouseLocationDTO> stream =
-                     repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
-            results = stream.collect(Collectors.toMap(
-                    WarehouseLocationDTO::getCode, Function.identity(), (a, b) -> a));
-        }
-
-        Set<String> missingCodes = new HashSet<>(codes);
-        missingCodes.removeAll(results.keySet());
-        if (ObjectUtils.isNotEmpty(missingCodes)) {
-            try (Stream<Warehouse> warehouseStream =
-                         warehouseService.findWarehouseByCodes(context, missingCodes)) {
-                warehouseStream.map(wh -> WarehouseLocationDTO.builder()
-                                .id(wh.getId())
-                                .code(wh.getCode())
-                                .name(wh.getName())
-                                .type(wh.getType())
-                                .siteId(wh.getSiteId())
-                                .warehouseId(wh.getId())
-                                .warehouseCode(wh.getCode())
-                                .parentCode(null)
-                                .pathCode(wh.getCode())
-                                .pathName(wh.getName())
-                                .level(0)
-                                .description(wh.getDescription())
-                                .companyId(wh.getCompanyId())
-                                .createDate(wh.getCreateDate())
-                                .createBy(wh.getCreateBy())
-                                .modifiedDate(wh.getModifiedDate())
-                                .updateBy(wh.getUpdateBy())
-                                .version(wh.getVersion())
-                                .status(wh.getStatus())
-                                .build())
-                        .forEach(dto -> results.put(dto.getCode(), dto));
-            }
-        }
-        return results;
+    @Deprecated(forRemoval = true)
+    public Map<String, WarehouseLocationDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        return getByCodes(context, codes);
     }
 
-    private boolean isWarehouseReference(WarehouseLocationDTO location) {
-        return location != null
-                && Objects.equals(location.getId(), location.getWarehouseId())
-                && Objects.equals(location.getCode(), location.getWarehouseCode())
-                && (location.getLevel() == null || location.getLevel() <= 0);
+    @Deprecated(forRemoval = true)
+    public Map<Long, WarehouseLocationDTO> loadMdLocationsByIds(RequestContext context, Set<Long> ids) {
+        return mdCatalog.locationsByIds(context, ids);
+    }
+
+    @Deprecated(forRemoval = true)
+    public Map<String, WarehouseLocationDTO> loadMdLocationsByCodes(RequestContext context, Set<String> codes) {
+        return mdCatalog.locationsByCodes(context, codes);
     }
 
     /**
@@ -598,6 +429,7 @@ public class WarehouseLocationService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Stream<WarehouseResponse> findWarehouseByCodes(RequestContext context, Set<String> findCodes) {
         if (ObjectUtils.isEmpty(findCodes)) {
             return Stream.empty();
@@ -673,7 +505,7 @@ public class WarehouseLocationService {
 
         Map<String, SiteDTO> siteMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(siteCodes)) {
-            siteMap.putAll(siteClient.getMapByCodes(context, siteCodes));
+            siteMap.putAll(mdCatalog.sitesByCodes(context, siteCodes));
         }
 
         results.forEach((code, loc) -> {
@@ -715,7 +547,7 @@ public class WarehouseLocationService {
 
         Map<String, SiteDTO> siteMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(siteCodes)) {
-            siteMap.putAll(siteClient.getMapByCodes(context, siteCodes));
+            siteMap.putAll(mdCatalog.sitesByCodes(context, siteCodes));
         }
 
         list.forEach(loc -> {

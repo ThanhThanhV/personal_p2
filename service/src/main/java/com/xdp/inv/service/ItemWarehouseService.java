@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
@@ -8,13 +11,12 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.inv.service.support.MdUnitConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +42,7 @@ public class ItemWarehouseService {
 
     final ItemWarehouseRepo itemWarehouseRepo;
     // final LotTransactionRepo lotTransactionRepo;
-    private final ItemClient itemClient;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseResponse> search(RequestContext context, ItemWarehouseSearch search, Pageable pageable) {
@@ -172,8 +174,8 @@ public class ItemWarehouseService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, ItemDTO> itemByCodeMap = itemCodes.isEmpty() ? Collections.emptyMap() : itemClient.getMapByCodes(context, itemCodes);
-        Map<Long, ItemDTO> itemByIdMap = itemIds.isEmpty() ? Collections.emptyMap() : itemClient.getMapByIds(context, itemIds);
+        Map<String, ItemDTO> itemByCodeMap = mdCatalog.itemsByCodes(context, itemCodes);
+        Map<Long, ItemDTO> itemByIdMap = mdCatalog.itemsByIds(context, itemIds);
 
         DTOs.forEach(dto -> {
             if (dto.getItemId() == null && StringUtils.isNotEmpty(dto.getItemCode())) {
@@ -273,7 +275,7 @@ public class ItemWarehouseService {
                     .filter(e -> e.getFromUnit() != null && e.getRate() != null)
                     .collect(Collectors.toMap(ItemExchangeDTO::getFromUnit, ItemExchangeDTO::getRate, (a, b) -> a));
 
-            Map<String, BigDecimal> convertedMap = UnitConverter.convertAll(
+            Map<String, BigDecimal> convertedMap = MdUnitConverter.convertAll(
                     itemDTO,
                     itemDTO.getUnit(),
                     baseAvailable

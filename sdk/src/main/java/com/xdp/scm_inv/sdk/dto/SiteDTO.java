@@ -20,6 +20,7 @@ import java.util.Map;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
     @Schema(description = "Tên đối tượng")

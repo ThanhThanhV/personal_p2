@@ -1,7 +1,8 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.response.ItemStockUnitsResponse;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 @Service
+@Deprecated(forRemoval = true)
 public class SharedItemAPI extends XDPAbstractApiClient {
 
     @Value("${nspace.service.scm-inv.URL:}")
@@ -100,7 +102,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         return findMapByCodes(context, codes);
     }
 
-    public List<ItemDTO> getItemWithInfoExchanges(RequestContext context, ItemSearch search) {
+    public List<ItemStockUnitsResponse> getItemWithInfoExchanges(RequestContext context, ItemSearch search) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/get-with-info-exchanges")

@@ -1,10 +1,10 @@
 package com.xdp.inv.wms.operation.service.execution;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
@@ -16,7 +16,6 @@ import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -45,9 +44,7 @@ class WmsTaskExecutionServiceTest {
             null,
             null,
             null,
-            null,
-            List.of(),
-            null, mock(LotExpiryValidationService.class));
+            List.of(), null, mock(LotExpiryValidationService.class));
 
     @Test
     void keepsPersistedPutAwayTargetWhenExecutionHasNoLocationCode() {
@@ -77,7 +74,7 @@ class WmsTaskExecutionServiceTest {
                 .toLocationCode("TARGET")
                 .actualQuantity(BigDecimal.ONE)
                 .build();
-        WarehouseLocation target = WarehouseLocation.builder()
+        WarehouseLocationDTO target = WarehouseLocationDTO.builder()
                 .id(50L)
                 .code("TARGET")
                 .build();
@@ -106,12 +103,10 @@ class WmsTaskExecutionServiceTest {
         WmsTaskLineRepo lineRepo = mock(WmsTaskLineRepo.class);
         WmsConfigService configService = mock(WmsConfigService.class);
         WmsTaskProcessSaveHandler handler = mock(WmsTaskProcessSaveHandler.class);
-        ItemService itemService = mock(ItemService.class);
-        ItemRepo itemRepo = mock(ItemRepo.class);
-        ReflectionTestUtils.setField(itemService, "itemRepo", itemRepo);
-        doCallRealMethod().when(itemService).validateActiveItems(context, Set.of(6L));
-        when(itemRepo.findItemDTOByIds(137L, Set.of(6L))).thenAnswer(call ->
-                Stream.of(ItemDTO.builder().id(6L).code("ITEM-6").status(status).itemType(itemType).build()));
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
+        doCallRealMethod().when(mdCatalog).validateActiveItems(context, Set.of(6L));
+        when(mdCatalog.validationItemsByIds(context, Set.of(6L))).thenReturn(Map.of(
+                6L, ItemDTO.builder().id(6L).code("ITEM-6").status(status).itemType(itemType).build()));
                 TenantWmsConfig config = new TenantWmsConfig();
                 config.setEnableWarehouseLogistics(true);
         when(configService.getWmsConfig(context)).thenReturn(config);
@@ -124,9 +119,9 @@ class WmsTaskExecutionServiceTest {
         when(lineRepo.findByCompanyIdAndTaskId(137L, 20L)).thenReturn(lines);
         when(handler.supports(task)).thenReturn(true);
         when(handler.normalizeExecutions(context, task, lines, executions)).thenReturn(executions);
-        WmsTaskExecutionService executionService = new WmsTaskExecutionService(taskRepo, lineRepo, null, null,
+        WmsTaskExecutionService executionService = new WmsTaskExecutionService(taskRepo, lineRepo, null,
                 configService,
-                null, List.of(handler), itemService, mock(LotExpiryValidationService.class));
+                null, List.of(handler), mdCatalog, mock(LotExpiryValidationService.class));
 
         BusinessException error = assertThrows(BusinessException.class,
                 () -> executionService.execute(context, 20L, executions));
@@ -178,9 +173,9 @@ class WmsTaskExecutionServiceTest {
                 LotMasterDTO.builder().id(70L).code("LOT-SCAN").expiredDate(now).build()));
         LotExpiryValidationService expiry = new LotExpiryValidationService(lotRepo,
                 mock(RedisLockService.class));
-        WmsTaskExecutionService service = new WmsTaskExecutionService(taskRepo, linesRepo, null, lotRepo, configService,
+        WmsTaskExecutionService service = new WmsTaskExecutionService(taskRepo, linesRepo, lotRepo, configService,
                 null,
-                List.of(handler), mock(ItemService.class), expiry);
+                List.of(handler), mock(MdInventoryCatalog.class), expiry);
         assertThrows(BusinessException.class, () -> service.execute(context, 20L, List.of(execution)));
         verify(lotRepo).getLotMasterDTOsByIds(137L, Set.of(70L), 1);
         verify(linesRepo, never()).saveAll(any());

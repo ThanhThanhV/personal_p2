@@ -72,8 +72,8 @@ public class TransferV2TransactionHandler extends BaseGRTransactionHandler {
                     throw new BusinessException(
                             ApplicationConstants.ValidationCode.invalid_request);
                 }
-                lotSourceResolver.resolve(context, row, request.isShowError(), messages);
             }
+            lotSourceResolver.resolveBatch(context, request.getTransactions(), request.isShowError(), messages);
         }
         if (ObjectUtils.isNotEmpty(messages)) {
             return messages;

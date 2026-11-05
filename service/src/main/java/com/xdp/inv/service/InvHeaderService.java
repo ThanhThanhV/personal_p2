@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.request.GoodsIssueTransactionSearch;
 import com.xdp.inv.dto.request.InvHeaderBatch;
@@ -119,6 +121,7 @@ public class InvHeaderService {
     final InvHeaderPostingService postingService;
     final InvHeaderWorkflowResources workflowResources;
     final InvHeaderRepo repo;
+    final MdInventoryCatalog mdCatalog;
     final InvHeaderWriter headerWriter;
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
@@ -168,10 +171,6 @@ public class InvHeaderService {
 
     private ItemWarehouseService getItemWarehouseService() {
         return StaticContextAccessor.getBean(ItemWarehouseService.class);
-    }
-
-    private ItemService getItemService() {
-        return StaticContextAccessor.getBean(ItemService.class);
     }
 
     Set<String> validateApprovalPostingAccounts(RequestContext context, InvHeaderDTO headerDTO, String source) {
@@ -670,7 +669,14 @@ public class InvHeaderService {
         String pricingMethod = Optional.ofNullable(lotMaster.getInvTransactionId())
                 .flatMap(id -> invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), id))
                 .map(InvTransaction::getPricingMethod)
-                .orElseGet(() -> getItemService().findById(context, lotMaster.getItemId()).getPricingMethod());
+                .orElseGet(() -> {
+                    ItemDTO item = mdCatalog.itemsByIds(context, Set.of(lotMaster.getItemId()))
+                            .get(lotMaster.getItemId());
+                    if (item == null) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+                    }
+                    return item.getPricingMethod();
+                });
         InvTransaction transaction = InvTransaction.cloneForLot(
                 context, header, lotMaster, pricingMethod);
 

@@ -13,7 +13,7 @@ import com.xdp.inv.model.pos.DoHeader;
 import com.xdp.inv.model.pos.DoHeaderLog;
 import com.xdp.inv.model.pos.DoPayment;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
@@ -24,7 +24,7 @@ import com.xdp.md.sdk.dto.erp.PaymentMethodDTO;
 import com.xdp.md.sdk.dto.erp.SegmentValueDTO;
 import com.xdp.md.sdk.dto.erp.TaxDTO;
 import com.xdp.scm_inv.sdk.dto.pos.*;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -57,7 +57,7 @@ public class PosService {
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
     private final ItemExchangeRepo itemExchangeRepo;
-    private final ItemExchangeService itemExchangeService;
+    private final MdItemExchangeService mdItemExchangeService;
     private final DoHeaderLogRepo doHeaderLogRepo;
     private final ObjectMapper objectMapper;
     private final CategoryRepo categoryRepo;
@@ -588,7 +588,7 @@ public class PosService {
                 try {
                     ItemDTO conversionItem = item.toItemDto(convertUnitDTOS);
                     BigDecimal quantity = doDetailsDTO.getQuantity();
-                    BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                    BigDecimal baseQuantity = mdItemExchangeService.convertQuantity(
                             item.getId(), doDetailsDTO.getConvertUnitCode(), item.getUnit(),
                             quantity, conversionItem);
                     doDetailsDTO.setItemConvertUnitQuantity(baseQuantity.divide(

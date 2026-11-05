@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.BaseResponse;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.mobile.dto.response.SiteMobileResponse;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
@@ -12,10 +13,10 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -28,23 +29,23 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class SiteService {
+
+    private final MdInventoryCatalog mdCatalog;
 
     @Autowired
     private SiteRepo repo;
 
     @Autowired
     private InvolveService involveService;
-
-    @Autowired
-    private SiteClient siteClient;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, SiteDTO dto) {
@@ -87,7 +88,6 @@ public class SiteService {
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
 
         // Update cache
-        siteClient.putCache(context, List.of(saveSite.toDTO()));
 
         return saveSite;
     }
@@ -107,7 +107,6 @@ public class SiteService {
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
 
         // Update cache
-        siteClient.putCache(context, List.of(updatedSite.toDTO()));
 
         return updatedSite;
     }
@@ -125,7 +124,6 @@ public class SiteService {
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
 
         // Update cache
-        siteClient.putCache(context, List.of(updatedSite.toDTO()));
 
         return site;
     }
@@ -161,56 +159,12 @@ public class SiteService {
     }
 
     public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
-        Map<Long, SiteDTO> results = new ConcurrentHashMap<>();
-        if (ObjectUtils.isEmpty(ids)) {
-            return results;
-        }
-        Set<Long> finds = new HashSet<>(ids);
-        Map<Long, SiteDTO> cached = siteClient.getCacheByIds(context, finds);
-
-        if (ObjectUtils.isNotEmpty(cached)) {
-            // Gan vao cache
-            results.putAll(cached);
-            finds.removeAll(cached.keySet());
-        }
-
-        if (ObjectUtils.isEmpty(finds)) {
-            return results;
-        }
-
-        Map<Long, SiteDTO> missDTOs = repo.getByIds(context.getCompanyId(), new HashSet<>(finds))
-                .collect(Collectors.toMap(SiteDTO::getId, dto -> dto));
-
-        if (ObjectUtils.isNotEmpty(missDTOs)) {
-            siteClient.putCache(context, missDTOs.values().stream().toList());
-        }
-
-        results.putAll(missDTOs);
-        return results;
+        return mdCatalog.sitesByIds(context, ids);
     }
 
     @Transactional(readOnly = true)
     public List<SiteDTO> getByCodes(RequestContext context, Set<String> codes) {
-        List<SiteDTO> results = new ArrayList<>();
-        Set<String> finds = new HashSet<>(codes);
-        Map<String, SiteDTO> cached = siteClient.getMapByCodes(context, finds);
-
-        if (ObjectUtils.isNotEmpty(cached)) {
-            results.addAll(cached.values());
-            finds.removeAll(cached.keySet());
-        }
-
-        if (ObjectUtils.isEmpty(finds)) {
-            return results;
-        }
-
-        List<SiteDTO> missDTOs;
-        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds))) {
-            missDTOs = stream.toList();
-        }
-        siteClient.putCache(context, missDTOs);
-        results.addAll(missDTOs);
-        return results;
+        return new ArrayList<>(mdCatalog.sitesByCodes(context, codes).values());
     }
 
     @Transactional(readOnly = true)
@@ -224,13 +178,14 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Map<String, SiteDTO> findMapByCodes(RequestContext context, Set<String> codes) {
-        if (ObjectUtils.isEmpty(codes)) {
-            return Collections.emptyMap();
-        }
-        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
-            return stream.collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (existing, replacement) -> existing));
-        }
+        return loadMdSitesByCodes(context, codes);
+    }
+
+    @Deprecated(forRemoval = true)
+    public Map<String, SiteDTO> loadMdSitesByCodes(RequestContext context, Set<String> codes) {
+        return mdCatalog.sitesByCodes(context, codes);
     }
 
     @Transactional(readOnly = true)
@@ -244,13 +199,14 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
+    @Deprecated(forRemoval = true)
     public Map<Long, SiteDTO> findMapByIds(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            return Collections.emptyMap();
-        }
-        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
-            return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (existing, replacement) -> existing));
-        }
+        return loadMdSitesByIds(context, ids);
+    }
+
+    @Deprecated(forRemoval = true)
+    public Map<Long, SiteDTO> loadMdSitesByIds(RequestContext context, Set<Long> ids) {
+        return mdCatalog.sitesByIds(context, ids);
     }
 
     @Transactional(readOnly = true)
@@ -397,13 +353,12 @@ public class SiteService {
     }
 
     private Map<Long, String> buildRoleMap(Set<Long> siteIds, RequestContext context) {
-        List<Involve> involves = involveService.findSiteRolesByUid(siteIds, context);
         Map<Long, String> roleMap = new HashMap<>();
-        for (Involve inv : involves) {
-            // admin wins over member if duplicate
-            roleMap.merge(inv.getEntityId(), inv.getRole(), (existing, incoming) ->
-                    "admin".equals(existing) ? existing : incoming);
-        }
+        mdCatalog.sitesByIds(context, siteIds).forEach((id, site) -> {
+            if ("admin".equals(site.getRole()) || "member".equals(site.getRole())) {
+                roleMap.put(id, site.getRole());
+            }
+        });
         return roleMap;
     }
 
@@ -437,7 +392,6 @@ public class SiteService {
         repo.save(site);
 
         // Put vao cache
-        siteClient.putCache(context, List.of(site.toDTO()));
     }
 
     private static void removeLegacyWarehouseConfig(Site site) {
