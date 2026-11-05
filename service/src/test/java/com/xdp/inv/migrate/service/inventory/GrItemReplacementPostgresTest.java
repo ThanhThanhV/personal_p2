@@ -92,7 +92,7 @@ class GrItemReplacementPostgresTest {
                 assertThat(jdbc.queryForObject("SELECT accounting FROM scm_inv_service.inv_accounting WHERE id=302",
                         Map.of(), String.class)).isEqualTo("1562");
                 assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE inv_transaction_id=102",
-                        Map.of(), String.class)).startsWith("LOTNEW");
+                        Map.of(), String.class)).matches("LOT_NEW_[0-9]{8}");
                 assertThat(jdbc.queryForObject("SELECT data FROM scm_inv_service.inv_transaction WHERE id=102",
                         Map.of(), String.class)).contains("migrationItemReplacements", "OLD", "NEW", "expiryPolicy", "serialPolicy");
                 assertThat(jdbc.queryForObject("SELECT item_id FROM scm_inv_service.inv_transaction WHERE id=102",

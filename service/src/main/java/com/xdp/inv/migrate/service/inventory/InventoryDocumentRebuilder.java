@@ -23,7 +23,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 
-/** Bổ sung master/movement bị thiếu từ chứng từ; mọi thao tác ghi dùng transaction WAC của caller. */
+/**
+ * Phục hồi master/history theo page chứng từ, cùng transaction WAC của caller.
+ * Mỗi page: nạp nguồn và map bằng chứng -> vòng movement chỉ tính RAM -> ghi batch -> chuyển trang bằng keyset.
+ * Không commit từng trang: gặp lỗi ở trang sau phải rollback cả workspace của request.
+ */
 final class InventoryDocumentRebuilder {
 
     private static final MathContext MONEY = MigrationConstants.DECIMAL_CONTEXT;
@@ -35,7 +39,8 @@ final class InventoryDocumentRebuilder {
     private final Map<Long, Map<String, Object>> restoredLots = new LinkedHashMap<>();
     private final Map<Long, LotBalance> balances = new HashMap<>();
     private final Set<Long> restoredWarehouses = new HashSet<>();
-    private final Map<Long, Long> codeSequences = new HashMap<>();
+    private final Set<Long> codeSequenceItems = new HashSet<>();
+    private final Map<String, Long> codeSequences = new HashMap<>();
 
     InventoryDocumentRebuilder(NamedParameterJdbcTemplate jdbc,
                                BiConsumer<String, List<Map<String, Object>>> writer) {
@@ -51,17 +56,29 @@ final class InventoryDocumentRebuilder {
 
     Map<String, Object> restore(Long companyId, String requester, WacRecalculateRequest request,
                                boolean warehouse, String filter, Map<String, Object> scopeParams) {
-        String masterTable = warehouse ? "migrate_item_warehouse" : "migrate_lot_master";
-        String historyTable = warehouse ? "migrate_item_warehouse_history" : "migrate_lot_history";
-        String sourceHistory = warehouse ? "item_warehouse_history" : "lot_history";
-        long masters = 0;
-        long histories = 0;
+        return restorePages(companyId, requester, request, List.of(warehouse), filter, scopeParams)
+                .get(warehouse);
+    }
+
+    Map<Boolean, Map<String, Object>> restoreBoth(Long companyId, String requester, WacRecalculateRequest request,
+                                                String filter, Map<String, Object> scopeParams) {
+        if (!clean) {
+            throw new IllegalStateException("Chỉ dựng sạch toàn kỳ mới dùng chung page nguồn kho/lô.");
+        }
+        return restorePages(companyId, requester, request, List.of(true, false), filter, scopeParams);
+    }
+
+    private Map<Boolean, Map<String, Object>> restorePages(Long companyId, String requester,
+            WacRecalculateRequest request, List<Boolean> sides, String filter, Map<String, Object> scopeParams) {
+        Map<Boolean, long[]> counts = new LinkedHashMap<>();
+        Map<Boolean, InventoryWorkspaceValidationException> failures = new LinkedHashMap<>();
+        for (Boolean side : sides) {
+            counts.put(side, new long[2]);
+        }
         Timestamp afterDate = Timestamp.from(Instant.parse("0001-01-01T00:00:00Z"));
         long afterId = Long.MIN_VALUE;
         int afterOrder = -1;
-        InventoryLotIdentityResolver resolver = clean && !warehouse ? new InventoryLotIdentityResolver(jdbc) : null;
         while (true) {
-            Map<Object, Map<String, Object>> parents = new HashMap<>();
             Map<String, Object> params = new HashMap<>(scopeParams);
             params.put("companyId", companyId);
             params.put("afterDate", afterDate);
@@ -76,181 +93,235 @@ final class InventoryDocumentRebuilder {
             afterId = id(last.get("id"));
             afterOrder = ((Number) last.get("movement_order")).intValue();
             params.put("headerIds", headers.stream().map(row -> id(row.get("id"))).toList());
-            List<Map<String, Object>> rows = jdbc.queryForList(InventoryDocumentMovements.rows(filter), params);
-            if (rows.isEmpty()) {
+            List<Map<String, Object>> source = jdbc.queryForList(InventoryDocumentMovements.rows(filter), params);
+            if (source.isEmpty()) {
                 continue;
             }
-            Set<Long> itemIds = new HashSet<>();
-            Set<Long> lotIds = new HashSet<>();
-            for (Map<String, Object> row : rows) {
-                row.put("inventory_rebuild_clean", clean);
-                row.put("source_quantity", row.get("quantity"));
-                row.put("source_unit", row.get("unit"));
-                normalize(row);
-                if (!clean && !warehouse && row.get("lot_id") == null) {
-                    throw invalid(row, "thiếu lotId; không được tự ghép giao dịch với một lô khác");
+            // Giữ đúng một page nguồn trong RAM; hai cặp chuẩn hóa/resolve trên bản sao riêng, không đọc lại DB.
+            for (Boolean side : sides) {
+                if (failures.containsKey(side)) {
+                    continue;
                 }
-                itemIds.add(id(row.get("item_id")));
-                if (row.get("lot_id") != null) {
-                    lotIds.add(id(row.get("lot_id")));
+                List<Map<String, Object>> rows = new ArrayList<>(source.size());
+                for (Map<String, Object> row : source) {
+                    rows.add(new LinkedHashMap<>(row));
+                }
+                try {
+                    long[] page = restorePage(companyId, requester, request, side, new HashMap<>(params), rows);
+                    counts.get(side)[0] += page[0];
+                    counts.get(side)[1] += page[1];
+                } catch (InventoryWorkspaceValidationException failure) {
+                    if (sides.size() == 1) {
+                        throw failure;
+                    }
+                    failures.put(side, failure);
                 }
             }
-            params.put("itemIds", itemIds);
-            params.put("lotIds", lotIds);
-            String parentQuery = warehouse ? "SELECT * FROM scm_inv_service." + masterTable
-                    + " WHERE company_id=:companyId AND item_id IN (:itemIds)"
-                    : "SELECT m.*," + (clean ? "TRUE" : "(s.id IS NULL)")
-                    + " restored_from_documents FROM scm_inv_service.migrate_lot_master m"
-                    + " LEFT JOIN scm_inv_service.lot_master s ON s.company_id=m.company_id AND s.id=m.id"
-                    + " WHERE m.company_id=:companyId AND m."
-                    + (clean ? "item_id IN (:itemIds)" : "id IN (:lotIds)");
-            for (Map<String, Object> parent : jdbc.queryForList(parentQuery, params)) {
-                parents.put(parentKey(parent, warehouse), parent);
+        }
+        if (!failures.isEmpty()) {
+            List<Object> issues = new ArrayList<>();
+            long total = 0;
+            for (InventoryWorkspaceValidationException failure : failures.values()) {
+                issues.addAll((List<?>) failure.getReport().get("issues"));
+                total += ((Number) failure.getReport().get("totalErrors")).longValue();
             }
-            Map<HistoryKey, Map<String, Object>> existing = historyIndex(jdbc.queryForList(
-                    "SELECT * FROM scm_inv_service." + historyTable
-                            + " WHERE company_id=:companyId AND status=1 AND inv_header_id IN (:headerIds)", params),
-                    warehouse);
-            Map<HistoryKey, Map<String, Object>> original = historyIndex(jdbc.queryForList(
-                    "SELECT * FROM scm_inv_service." + sourceHistory
-                            + " WHERE company_id=:companyId AND status=1 AND inv_header_id IN (:headerIds)", params),
-                    warehouse, !clean);
-            Map<Object, Map<String, Object>> warehouseIdentity = new HashMap<>();
-            if (clean && warehouse) {
-                List<Map<String, Object>> sourceMasters = jdbc.queryForList("""
-                        SELECT * FROM scm_inv_service.item_warehouse
-                        WHERE company_id=:companyId AND item_id IN (:itemIds)
-                        """, params);
-                for (Map<String, Object> source : sourceMasters) {
-                    Object key = parentKey(source, true);
-                    if (warehouseIdentity.putIfAbsent(key, source) != null) {
-                        throw InventoryRebuildProblems.failure(source, "inventory_migrate_master_identity_ambiguous",
-                                Map.of("table", "item_warehouse"));
+            throw new InventoryWorkspaceValidationException(Map.of("companyId", companyId, "targetTable", "migrate",
+                    "readyToMerge", false, "totalErrors", total, "issues", issues));
+        }
+        Map<Boolean, Map<String, Object>> result = new LinkedHashMap<>();
+        counts.forEach((side, count) -> result.put(side,
+                Map.of("restoredMasters", count[0], "restoredHistories", count[1])));
+        return result;
+    }
+
+    private long[] restorePage(Long companyId, String requester, WacRecalculateRequest request,
+                               boolean warehouse, Map<String, Object> params, List<Map<String, Object>> rows) {
+        String masterTable = warehouse ? "migrate_item_warehouse" : "migrate_lot_master";
+        String historyTable = warehouse ? "migrate_item_warehouse_history" : "migrate_lot_history";
+        String sourceHistory = warehouse ? "item_warehouse_history" : "lot_history";
+        InventoryLotIdentityResolver resolver = clean && !warehouse ? new InventoryLotIdentityResolver(jdbc) : null;
+        Map<Object, Map<String, Object>> parents = new HashMap<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+        for (Map<String, Object> row : rows) {
+            row.put("inventory_rebuild_clean", clean);
+            row.put("source_quantity", row.get("quantity"));
+            row.put("source_unit", row.get("unit"));
+            normalize(row);
+            if (!clean && !warehouse && row.get("lot_id") == null) {
+                throw invalid(row, "thiếu lotId; không được tự ghép giao dịch với một lô khác");
+            }
+            itemIds.add(id(row.get("item_id")));
+            if (row.get("lot_id") != null) {
+                lotIds.add(id(row.get("lot_id")));
+            }
+        }
+        params.put("itemIds", itemIds);
+        params.put("lotIds", lotIds);
+        String parentQuery = warehouse ? "SELECT " + (clean
+                ? "id,company_id,item_id,site_id,warehouse_id,location_id,unit,available,on_hand,allocated,"
+                    + "allocated_so,allocated_gi,allocated_transfer" : "*") + " FROM scm_inv_service." + masterTable
+                + " WHERE company_id=:companyId AND item_id IN (:itemIds)"
+                : "SELECT " + (clean
+                    ? "m.id,m.company_id,m.item_id,m.site_id,m.warehouse_id,m.location_id,m.unit,"
+                        + "m.quantity,m.available,"
+                        + "m.unit_cost,m.total_amount,m.status,m.code,m.manufactured_at,m.expired_date,m.receiver_date,"
+                        + "m.lot_catalog_id,m.lot_binding_id,m.inv_header_id,m.inv_transaction_id,TRUE"
+                    : "m.*,(s.id IS NULL)")
+                + " restored_from_documents FROM scm_inv_service.migrate_lot_master m"
+                + (clean ? "" : " LEFT JOIN scm_inv_service.lot_master s ON s.company_id=m.company_id AND s.id=m.id")
+                + " WHERE m.company_id=:companyId AND m."
+                + (clean ? "item_id IN (:itemIds)" : "id IN (:lotIds)");
+        for (Map<String, Object> parent : jdbc.queryForList(parentQuery, params)) {
+            parents.put(parentKey(parent, warehouse), parent);
+        }
+        // Clean đã xóa workspace và keyset không lặp header: không đọc lại history rỗng ở từng page.
+        Map<HistoryKey, Map<String, Object>> existing = clean ? Map.of() : historyIndex(jdbc.queryForList(
+                "SELECT * FROM scm_inv_service." + historyTable
+                        + " WHERE company_id=:companyId AND status=1 AND inv_header_id IN (:headerIds)", params),
+                warehouse);
+        // Clean chỉ giữ định danh gốc; old_data/snapshot JSON lớn không tham gia dựng lại từ chứng từ.
+        String originalColumns = clean ? "id,inv_header_id,inv_transaction_id,item_id,site_id,warehouse_id,"
+                + "location_id,command,action,"
+                + (warehouse ? "item_warehouse_id,lot_transaction_id" : "lot_id") : "*";
+        Map<HistoryKey, Map<String, Object>> original = historyIndex(jdbc.queryForList(
+                "SELECT " + originalColumns + " FROM scm_inv_service." + sourceHistory
+                        + " WHERE company_id=:companyId AND status=1 AND inv_header_id IN (:headerIds)", params),
+                warehouse, !clean);
+        Map<Object, Map<String, Object>> warehouseIdentity = new HashMap<>();
+        if (clean && warehouse) {
+            List<Map<String, Object>> sourceMasters = jdbc.queryForList("""
+                    SELECT id,item_id,site_id,warehouse_id,location_id,unit FROM scm_inv_service.item_warehouse
+                    WHERE company_id=:companyId AND item_id IN (:itemIds)
+                    """, params);
+            for (Map<String, Object> source : sourceMasters) {
+                Object key = parentKey(source, true);
+                if (warehouseIdentity.putIfAbsent(key, source) != null) {
+                    throw InventoryRebuildProblems.failure(source, "inventory_migrate_master_identity_ambiguous",
+                            Map.of("table", "item_warehouse"));
+                }
+            }
+        }
+        if (resolver != null) {
+            resolver.prepare(companyId, rows, parents.values());
+        }
+        if (request.getMonths() != null && !request.getMonths().isEmpty()) {
+            rows = rows.stream().filter(row -> request.getMonths()
+                    .contains(row.get("trans_date").toString().substring(0, 7))).toList();
+        }
+        if (!warehouse) {
+            if (lotIds.isEmpty()) {
+                lotIds.add(-1L);
+            }
+            List<Map<String, Object>> conflicts = jdbc.queryForList("""
+                    SELECT id FROM scm_inv_service.migrate_lot_master
+                    WHERE id IN (:lotIds) AND company_id<>:companyId
+                    UNION ALL SELECT id FROM scm_inv_service.lot_master
+                    WHERE id IN (:lotIds) AND company_id<>:companyId
+                    """, params);
+            if (!conflicts.isEmpty()) {
+                throw new IllegalStateException("Cannot rebuild lots: lotId belongs to another company");
+            }
+            loadCodeSequences(companyId, itemIds);
+        }
+        List<Map<String, Object>> newParents = new ArrayList<>();
+        Map<HistoryKey, Map<String, Object>> candidates = new LinkedHashMap<>();
+        Map<HistoryKey, List<Map<String, Object>>> links = new HashMap<>();
+        Map<String, Map<String, Object>> transferSources = new HashMap<>();
+        // Nguồn, metadata, mã lô và bằng chứng đã nạp theo tập; không thêm query/save vào vòng này.
+        for (Map<String, Object> row : rows) {
+            String command = direction(row);
+            if (command == null) {
+                throw invalid(row, "không xác định được chiều nhập/xuất hoặc phân bổ TRANSFER");
+            }
+            row.put("command", command);
+            if (resolver != null) {
+                resolver.resolve(row);
+            }
+            String transferKey = row.get("inv_header_id") + ":" + row.get("lot_ref_code");
+            String side = Objects.toString(row.get("lot_ref_type"), "");
+            if (MigrationConstants.PairSide.SOURCE.equalsIgnoreCase(side)) {
+                transferSources.put(transferKey, row);
+            } else if (MigrationConstants.PairSide.TARGET.equalsIgnoreCase(side)) {
+                Map<String, Object> source = transferSources.get(transferKey);
+                if (source != null) {
+                    Map<String, Object> sourceLot = parents.get(parentKey(source, false));
+                    for (String date : List.of("manufactured_at", "expired_date")) {
+                        Object sourceDate = sourceLot == null ? source.get(date) : sourceLot.get(date);
+                        if (row.get(date) == null && !Boolean.TRUE.equals(row.get("existing_lot_metadata"))) {
+                            row.put(date, sourceDate);
+                        }
                     }
                 }
+            }
+            HistoryKey key = historyKey(row, warehouse);
+            Map<String, Object> parent = parents.get(parentKey(row, warehouse));
+            if (parent == null) {
+                if (request.getMonths() != null && !request.getMonths().isEmpty()) {
+                    throw invalid(row, "thiếu master/đầu kỳ; cần rebuild toàn kỳ trước khi chạy theo tháng");
+                }
+                Map<String, Object> hint = original.get(key);
+                if (clean && warehouse && warehouseIdentity.containsKey(parentKey(row, true))) {
+                    hint = new LinkedHashMap<>(hint == null ? Map.of() : hint);
+                    hint.put("item_warehouse_id", warehouseIdentity.get(parentKey(row, true)).get("id"));
+                }
+                parent = parent(companyId, requester, row, hint, warehouse);
+                parents.put(parentKey(row, warehouse), parent);
+                newParents.add(parent);
+                if (warehouse) {
+                    restoredWarehouses.add(id(parent.get("id")));
+                } else {
+                    restoredLots.put(id(parent.get("id")), parent);
+                    balances.put(id(parent.get("id")), new LotBalance(row, clean ? null : hint));
+                }
+            }
+            validateIdentity(parent, row);
+            Long parentId = id(parent.get("id"));
+            if (!warehouse && Boolean.TRUE.equals(parent.get("restored_from_documents"))
+                    && !balances.containsKey(parentId)) {
+                if (request.getMonths() != null && !request.getMonths().isEmpty()) {
+                    throw invalid(row, "master chỉ còn trong workspace; cần rebuild toàn kỳ để xác định đầu kỳ");
+                }
+                restoredLots.put(parentId, parent);
+                balances.put(parentId, new LotBalance(parent));
+            }
+            if (!warehouse && balances.containsKey(parentId) && !existing.containsKey(key)) {
+                balances.get(id(parent.get("id"))).apply(row, !clean);
             }
             if (resolver != null) {
-                resolver.prepare(companyId, rows, parents.values());
+                resolver.apply(row, parent);
+                links.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(InventoryLotRebuildLinks.from(row));
             }
-            if (request.getMonths() != null && !request.getMonths().isEmpty()) {
-                rows = rows.stream().filter(row -> request.getMonths()
-                        .contains(row.get("trans_date").toString().substring(0, 7))).toList();
-            }
-            if (!warehouse) {
-                if (lotIds.isEmpty()) {
-                    lotIds.add(-1L);
-                }
-                List<Map<String, Object>> conflicts = jdbc.queryForList("""
-                        SELECT id FROM scm_inv_service.migrate_lot_master
-                        WHERE id IN (:lotIds) AND company_id<>:companyId
-                        UNION ALL SELECT id FROM scm_inv_service.lot_master
-                        WHERE id IN (:lotIds) AND company_id<>:companyId
-                        """, params);
-                if (!conflicts.isEmpty()) {
-                    throw new IllegalStateException("Cannot rebuild lots: lotId belongs to another company");
-                }
-                loadCodeSequences(companyId, itemIds);
-            }
-            List<Map<String, Object>> newParents = new ArrayList<>();
-            Map<HistoryKey, Map<String, Object>> candidates = new LinkedHashMap<>();
-            Map<HistoryKey, List<Map<String, Object>>> links = new HashMap<>();
-            Map<String, Map<String, Object>> transferSources = new HashMap<>();
-            for (Map<String, Object> row : rows) {
-                String command = direction(row);
-                if (command == null) {
-                    throw invalid(row, "không xác định được chiều nhập/xuất hoặc phân bổ TRANSFER");
-                }
-                row.put("command", command);
-                if (resolver != null) {
-                    resolver.resolve(row);
-                }
-                String transferKey = row.get("inv_header_id") + ":" + row.get("lot_ref_code");
-                String side = Objects.toString(row.get("lot_ref_type"), "");
-                if (MigrationConstants.PairSide.SOURCE.equalsIgnoreCase(side)) {
-                    transferSources.put(transferKey, row);
-                } else if (MigrationConstants.PairSide.TARGET.equalsIgnoreCase(side)) {
-                    Map<String, Object> source = transferSources.get(transferKey);
-                    if (source != null) {
-                        Map<String, Object> sourceLot = parents.get(parentKey(source, false));
-                        for (String date : List.of("manufactured_at", "expired_date")) {
-                            Object sourceDate = sourceLot == null ? source.get(date) : sourceLot.get(date);
-                            if (row.get(date) == null && !Boolean.TRUE.equals(row.get("existing_lot_metadata"))) {
-                                row.put(date, sourceDate);
-                            }
-                        }
+            if (!existing.containsKey(key)) {
+                Map<String, Object> candidate = candidates.get(key);
+                if (candidate == null) {
+                    candidate = history(companyId, requester, row, parent, original.get(key), warehouse);
+                    candidates.put(key, candidate);
+                } else {
+                    BigDecimal quantity = number(candidate.get("quantity")).add(number(row.get("quantity")));
+                    if (!warehouse) {
+                        BigDecimal amount = number(candidate.get("total_amount"))
+                                .add(number(row.get("quantity")).multiply(number(row.get("unit_cost"))));
+                        candidate.put("total_amount", amount);
+                        candidate.put("unit_cost", quantity.signum() == 0 ? row.get("unit_cost")
+                                : amount.divide(quantity, MONEY));
                     }
-                }
-                HistoryKey key = historyKey(row, warehouse);
-                Map<String, Object> parent = parents.get(parentKey(row, warehouse));
-                if (parent == null) {
-                    if (request.getMonths() != null && !request.getMonths().isEmpty()) {
-                        throw invalid(row, "thiếu master/đầu kỳ; cần rebuild toàn kỳ trước khi chạy theo tháng");
-                    }
-                    Map<String, Object> hint = original.get(key);
-                    if (clean && warehouse && warehouseIdentity.containsKey(parentKey(row, true))) {
-                        hint = new LinkedHashMap<>(hint == null ? Map.of() : hint);
-                        hint.put("item_warehouse_id", warehouseIdentity.get(parentKey(row, true)).get("id"));
-                    }
-                    parent = parent(companyId, requester, row, hint, warehouse);
-                    parents.put(parentKey(row, warehouse), parent);
-                    newParents.add(parent);
-                    if (warehouse) {
-                        restoredWarehouses.add(id(parent.get("id")));
-                    } else {
-                        restoredLots.put(id(parent.get("id")), parent);
-                        balances.put(id(parent.get("id")), new LotBalance(row, clean ? null : hint));
-                    }
-                }
-                validateIdentity(parent, row);
-                Long parentId = id(parent.get("id"));
-                if (!warehouse && Boolean.TRUE.equals(parent.get("restored_from_documents"))
-                        && !balances.containsKey(parentId)) {
-                    if (request.getMonths() != null && !request.getMonths().isEmpty()) {
-                        throw invalid(row, "master chỉ còn trong workspace; cần rebuild toàn kỳ để xác định đầu kỳ");
-                    }
-                    restoredLots.put(parentId, parent);
-                    balances.put(parentId, new LotBalance(parent));
-                }
-                if (!warehouse && balances.containsKey(parentId) && !existing.containsKey(key)) {
-                    balances.get(id(parent.get("id"))).apply(row, !clean);
-                }
-                if (resolver != null) {
-                    resolver.apply(row, parent);
-                    links.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(InventoryLotRebuildLinks.from(row));
-                }
-                if (!existing.containsKey(key)) {
-                    Map<String, Object> candidate = candidates.get(key);
-                    if (candidate == null) {
-                        candidate = history(companyId, requester, row, parent, original.get(key), warehouse);
-                        candidates.put(key, candidate);
-                    } else {
-                        BigDecimal quantity = number(candidate.get("quantity")).add(number(row.get("quantity")));
-                        if (!warehouse) {
-                            BigDecimal amount = number(candidate.get("total_amount"))
-                                    .add(number(row.get("quantity")).multiply(number(row.get("unit_cost"))));
-                            candidate.put("total_amount", amount);
-                            candidate.put("unit_cost", quantity.signum() == 0 ? row.get("unit_cost")
-                                    : amount.divide(quantity, MONEY));
-                        }
-                        candidate.put("quantity", quantity);
-                    }
+                    candidate.put("quantity", quantity);
                 }
             }
-            assertOwnedIds(companyId, masterTable, newParents);
-            if (clean && !warehouse) {
-                candidates.forEach((key, candidate) -> candidate.put("old_data",
-                        InventoryLotRebuildLinks.encode(links.getOrDefault(key, List.of()))));
-            }
-            assertOwnedIds(companyId, historyTable, new ArrayList<>(candidates.values()));
-            writer.accept(masterTable, newParents);
-            writer.accept(historyTable, new ArrayList<>(candidates.values()));
-            // Chốt số dư từng page trong workspace để page sau nạp lại lô dùng chung;
-            // không giữ toàn bộ master/lịch sử của công ty trong bộ nhớ.
-            finishLots();
-            masters += newParents.size();
-            histories += candidates.size();
         }
-        return Map.of("restoredMasters", masters, "restoredHistories", histories);
+        assertOwnedIds(companyId, masterTable, newParents);
+        if (clean && !warehouse) {
+            candidates.forEach((key, candidate) -> candidate.put("old_data",
+                    InventoryLotRebuildLinks.encode(links.getOrDefault(key, List.of()))));
+        }
+        assertOwnedIds(companyId, historyTable, new ArrayList<>(candidates.values()));
+        writer.accept(masterTable, newParents);
+        writer.accept(historyTable, new ArrayList<>(candidates.values()));
+        // Chốt số dư từng page trong workspace để page sau nạp lại lô dùng chung;
+        // không giữ toàn bộ master/lịch sử của công ty trong bộ nhớ.
+        finishLots();
+        return new long[]{newParents.size(), candidates.size()};
     }
 
     private Map<HistoryKey, Map<String, Object>> historyIndex(List<Map<String, Object>> rows, boolean warehouse) {
@@ -335,12 +406,18 @@ final class InventoryDocumentRebuilder {
                 if (row.get("lot_catalog_id") != null) {
                     throw invalid(row, "lot_master: thiếu mã danh mục lô thủ công; cần phục hồi danh mục gốc");
                 }
-                Long itemId = id(row.get("item_id"));
-                long sequence = codeSequences.merge(itemId, 1L, Long::sum);
+                String itemCode = Objects.toString(row.get("item_code"), "");
+                if (itemCode.isBlank()) {
+                    throw invalid(row, "lot_master: thiếu mã hàng hóa để sinh mã lô AUTO");
+                }
+                String prefix = "LOT_" + itemCode + "_";
+                // Dùng chung bộ đếm theo tiền tố, không theo itemId: mã hàng chỉ khác hoa/thường vẫn không trùng.
+                // MAX đã nạp từ cả ba nguồn; tăng tiếp trong RAM cho mọi lô/trang của request, không query từng lô.
+                long sequence = codeSequences.merge(prefix.toUpperCase(Locale.ROOT), 1L, Long::sum);
                 if (sequence > 99_999_999L) {
                     throw invalid(row, "lot_master: số tự tăng của mã LOT vượt 8 chữ số");
                 }
-                code = "LOT" + row.get("item_code") + String.format(Locale.ROOT, "%08d", sequence);
+                code = prefix + String.format(Locale.ROOT, "%08d", sequence);
             }
             if (code.length() > 255) {
                 throw invalid(row, "lot_master: mã lô phục hồi vượt độ dài cho phép");
@@ -415,35 +492,36 @@ final class InventoryDocumentRebuilder {
 
     private void loadCodeSequences(Long companyId, Set<Long> items) {
         Set<Long> missing = new HashSet<>(items);
-        missing.removeAll(codeSequences.keySet());
+        missing.removeAll(codeSequenceItems);
         if (missing.isEmpty()) {
             return;
-        }
-        for (Long item : missing) {
-            codeSequences.put(item, 0L);
         }
         // Catalog đã giữ mã MANUAL dù master bị mất/chưa được dựng; AUTO không được chiếm lại mã đó.
         // Nạp theo tập trước vòng movement để tránh trùng mã với hàng khác trong cùng company.
         List<Map<String, Object>> codes = jdbc.queryForList("""
                 WITH prefixes AS (
-                  SELECT id item_id,'LOT'||code prefix FROM scm_inv_service.item
+                  SELECT 'LOT_'||code||'_' prefix FROM scm_inv_service.item
                   WHERE company_id=:companyId AND id IN (:itemIds)
                 ), existing_codes AS (
                   SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
                   UNION SELECT code FROM scm_inv_service.migrate_lot_master WHERE company_id=:companyId
                   UNION SELECT code FROM scm_inv_service.lot_catalog WHERE company_id=:companyId
+                ), sequences AS (
+                  SELECT UPPER(parts[1]) prefix,MAX(parts[2]::bigint) max_sequence
+                  FROM existing_codes
+                  CROSS JOIN LATERAL regexp_match(code,'^(.*_)([0-9]{1,8})$') parts
+                  GROUP BY UPPER(parts[1])
                 )
-                SELECT p.item_id,MAX(CASE WHEN SUBSTRING(e.code FROM LENGTH(p.prefix)+1) ~ '^[0-9]{1,8}$'
-                  THEN CAST(SUBSTRING(e.code FROM LENGTH(p.prefix)+1) AS bigint) ELSE 0 END) max_sequence
-                FROM prefixes p LEFT JOIN existing_codes e ON UPPER(LEFT(e.code,LENGTH(p.prefix)))=UPPER(p.prefix)
-                GROUP BY p.item_id,p.prefix
+                SELECT p.prefix,COALESCE(s.max_sequence,0) max_sequence
+                FROM prefixes p LEFT JOIN sequences s ON s.prefix=UPPER(p.prefix)
                 """, Map.of("companyId", companyId, "itemIds", missing));
         for (Map<String, Object> row : codes) {
-            Long item = id(row.get("item_id"));
+            String prefix = row.get("prefix").toString().toUpperCase(Locale.ROOT);
             if (row.get("max_sequence") instanceof Number maximum) {
-                codeSequences.merge(item, maximum.longValue(), Math::max);
+                codeSequences.merge(prefix, maximum.longValue(), Math::max);
             }
         }
+        codeSequenceItems.addAll(missing);
     }
 
     private void finishLots() {

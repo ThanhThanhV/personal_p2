@@ -16,11 +16,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Chỉ nối khi có định danh nguồn hoặc đúng một lô đủ lượng trong bucket; không chọn lô tùy ý. */
+/**
+ * Chỉ nối khi có định danh nguồn hoặc đúng một lô đủ lượng trong bucket; không chọn lô tùy ý.
+ * prepare nạp bằng chứng theo page; resolve/apply chỉ tra chỉ mục và cập nhật số dư RAM, không JDBC/save.
+ */
 final class InventoryLotIdentityResolver {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final Map<Long, Map<String, Object>> stocks = new LinkedHashMap<>();
+    private final Map<String, List<Map<String, Object>>> stocksByBucket = new HashMap<>();
     private final Map<String, Set<Long>> evidence = new HashMap<>();
     private final Map<Long, Long> aliases = new HashMap<>();
     private final Map<Long, Map<String, Object>> sourceMetadata = new HashMap<>();
@@ -32,14 +36,21 @@ final class InventoryLotIdentityResolver {
 
     void prepare(Long companyId, List<Map<String, Object>> rows, Collection<Map<String, Object>> parents) {
         stocks.clear();
+        stocksByBucket.clear();
         evidence.clear();
         aliases.clear();
         sourceMetadata.clear();
         generated.clear();
         for (Map<String, Object> parent : parents) {
-            stocks.put(id(parent.get("id")), new LinkedHashMap<>(parent));
+            Map<String, Object> stock = new LinkedHashMap<>(parent);
+            stocks.put(id(parent.get("id")), stock);
             addEvidence(parent, parent.get("id"));
         }
+        // Dựng chỉ mục từ map cuối cùng để giữ đúng semantics ID khi caller lặp cùng parent.
+        for (Map<String, Object> stock : stocks.values()) {
+            stocksByBucket.computeIfAbsent(bucket(stock), ignored -> new ArrayList<>()).add(stock);
+        }
+
         Set<Long> transactionIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -61,7 +72,9 @@ final class InventoryLotIdentityResolver {
                 "transactionIds", transactionIds, "lotIds", lotIds, "itemIds", itemIds);
         List<Map<String, Object>> metadata = jdbc.queryForList("""
                 /* inventory_rebuild_lot_identity_metadata */
-                SELECT m.*,t.lot_id referenced_lot_id
+                SELECT m.id,m.inv_header_id,m.inv_transaction_id,m.item_id,m.site_id,m.warehouse_id,m.location_id,
+                       m.unit,m.code,m.manufactured_at,m.expired_date,m.receiver_date,m.lot_catalog_id,m.lot_binding_id,
+                       t.lot_id referenced_lot_id
                 FROM scm_inv_service.lot_master m
                 LEFT JOIN scm_inv_service.inv_transaction t ON t.company_id=m.company_id
                   AND t.id=m.inv_transaction_id AND t.inv_header_id=m.inv_header_id AND t.item_id=m.item_id
@@ -91,7 +104,7 @@ final class InventoryLotIdentityResolver {
                 FROM scm_inv_service.migrate_lot_history h
                 CROSS JOIN LATERAL jsonb_array_elements(h.old_data::jsonb->'inventoryRebuild'->'links') link
                 WHERE h.company_id=:companyId AND h.item_id IN (:itemIds)
-                  AND h.old_data LIKE '{"inventoryRebuild":%'
+                  AND h.old_data LIKE '%"inventoryRebuild":%'
                 """, params);
         for (Map<String, Object> link : priorLinks) {
             Long target = id(link.get("lot_id"));
@@ -105,6 +118,7 @@ final class InventoryLotIdentityResolver {
         }
     }
 
+    /** Ưu tiên ID/bằng chứng đã lưu; fallback chỉ khi bucket có đúng một lô hợp lệ, không chọn theo thứ tự tùy ý. */
     void resolve(Map<String, Object> row) {
         Long original = positiveId(row.get("lot_id"));
         row.put("original_lot_id", row.get("lot_id"));
@@ -195,9 +209,15 @@ final class InventoryLotIdentityResolver {
         }
     }
 
+    /** Ghi nhận số dư RAM ngay sau movement để dòng sau cùng page nhìn thấy lô vừa sinh/cạn, chưa ghi DB. */
     void apply(Map<String, Object> row, Map<String, Object> parent) {
         Long lotId = id(row.get("lot_id"));
-        Map<String, Object> stock = stocks.computeIfAbsent(lotId, ignored -> new LinkedHashMap<>(parent));
+        Map<String, Object> stock = stocks.get(lotId);
+        if (stock == null) {
+            stock = new LinkedHashMap<>(parent);
+            stocks.put(lotId, stock);
+            stocksByBucket.computeIfAbsent(bucket(stock), ignored -> new ArrayList<>()).add(stock);
+        }
         BigDecimal quantity = number(row.get("quantity"));
         BigDecimal before = number(stock.get("available"));
         boolean increase = "INCREASE".equals(row.get("command"));
@@ -212,13 +232,13 @@ final class InventoryLotIdentityResolver {
 
     private List<Map<String, Object>> candidates(Map<String, Object> row, boolean requireGenerated) {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Map<String, Object> stock : stocks.values()) {
+        // Chỉ quét lô cùng hàng/site/kho/vị trí/đơn vị; tránh quét mọi hàng trong page ở từng dòng thiếu lotId.
+        for (Map<String, Object> stock : stocksByBucket.getOrDefault(bucket(row), List.of())) {
             if (requireGenerated && !generated.contains(id(stock.get("id")))) {
                 continue;
             }
             boolean increase = "INCREASE".equals(row.get("command"));
-            if (!bucket(stock).equals(bucket(row))
-                    || !increase && number(stock.get("available")).compareTo(number(row.get("quantity"))) < 0) {
+            if (!increase && number(stock.get("available")).compareTo(number(row.get("quantity"))) < 0) {
                 continue;
             }
             if (row.get("lot_catalog_id") != null

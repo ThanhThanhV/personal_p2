@@ -89,7 +89,7 @@ public class ItemService {
     private final CategoryService categoryService;
     private final CategoryRepo categoryRepo;
     private final CategoryInfoService categoryInfoService;
-    private final CodeGeneratorService codeGeneratorService;
+    // private final CodeGeneratorService codeGeneratorService;
     private final ItemAttributeService itemAttributeService;
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
@@ -988,6 +988,53 @@ public class ItemService {
         return itemCustomRepo.search(context, search, pageable);
     }
 
+    /**
+     * Tìm kiếm item phân trang theo mảng mã hàng hóa (keyWord/codes) hoặc mảng IDs.
+     */
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> searchByCodesOrIds(RequestContext context, BasicSearch request, Pageable pageable) {
+        // Lọc các mã hàng hóa hợp lệ (loại bỏ null, rỗng và sentinel "#")
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getKeyWord())) {
+            validCodes = request.getKeyWord().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        // Lọc các ID hợp lệ (loại bỏ null và sentinel <= 0 / -1L)
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+        // Gán sentinel values cho SQL query nếu tập hợp rỗng
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        Page<ItemDTO> page = itemRepo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status, pageable);
+        if (page.hasContent()) {
+            Set<String> resultCodes = page.getContent().stream()
+                    .map(ItemDTO::getCode)
+                    .filter(StringUtils::isNotBlank)
+                    .collect(Collectors.toSet());
+
+            Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+            try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), resultCodes)) {
+                exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+            }
+            enrichItemDTOs(context, page.getContent(), exchangeByItemCode);
+
+            Map<Long, ItemDTO> dtoMap = page.getContent().stream()
+                    .collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (a, b) -> a));
+            enrichTagInfo(context, dtoMap);
+        }
+        return page;
+    }
+
     @Transactional(readOnly = true)
     public Page<ItemDTO> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
         return itemRepo.findSearch(
@@ -1157,7 +1204,7 @@ public class ItemService {
     /**
      * Generate codes for batch of items using CategoryInfo for clear handling
      */
-    public void generateItemCodes(RequestContext context, Map<Long, CategoryDTO> categoryMap, List<ItemRequest> items,
+    /*public void generateItemCodes(RequestContext context, Map<Long, CategoryDTO> categoryMap, List<ItemRequest> items,
                                   Map<String, Object> globalParams) {
         if (items == null || items.isEmpty()) {
             return;
@@ -1177,12 +1224,12 @@ public class ItemService {
             log.error("Failed to generate batch item codes", e);
             throw new RuntimeException("Failed to generate batch item codes: " + e.getMessage(), e);
         }
-    }
+    }*/
 
     /**
      * Generate codes for a group of items with same CategoryInfo
      */
-    private void generateCodesForCategoryGroup(RequestContext context, String entity, String dynamicKey,
+    /*private void generateCodesForCategoryGroup(RequestContext context, String entity, String dynamicKey,
                                                List<ItemWithCategoryInfo<?>> groupItems) {
 
         // Generate codes for this group using direct CodeGeneratorService call
@@ -1192,7 +1239,7 @@ public class ItemService {
             ItemWithCategoryInfo<ItemRequest> itemWithCategoryInfo = (ItemWithCategoryInfo<ItemRequest>) groupItems.get(i);
             itemWithCategoryInfo.getItem().setCode(itemWithCategoryInfo.getCode());
         }
-    }
+    }*/
 
     /**
      * Import Item trong một transaction: nạp/khóa trước, validate và tạo thay đổi

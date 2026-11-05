@@ -40,6 +40,12 @@ public class BasicSearch {
     String keyword = DEFAULT_STRING;
 
     @Builder.Default
+    @Schema(description = "Mảng từ khóa / mã hàng hóa (tự động loại bỏ giá trị sentinel '#', null hoặc rỗng nếu bị trộn lẫn)")
+    @JsonProperty("keyWord")
+    @JsonAlias({"keywords", "codes", "itemCodes"})
+    Set<String> keyWord = DEFAULT_STRING_SET;
+
+    @Builder.Default
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = DEFAULT_INT;
 
@@ -106,7 +112,7 @@ public class BasicSearch {
     Set<String> units = DEFAULT_STRING_SET;
 
     @Builder.Default
-    @Schema(description = "Ids")
+    @Schema(description = "Mảng IDs hàng hóa (tự động loại bỏ giá trị sentinel -1L, null hoặc <= 0 nếu bị trộn lẫn)")
     Set<Long> ids = DEFAULT_LONG_SET;
 
     /*@JsonFormat(
@@ -366,6 +372,17 @@ public class BasicSearch {
 
     public void setLocationIds(Set<Long> locationIds) {
         this.locationIds = ObjectUtils.isEmpty(locationIds) ? DEFAULT_LONG_SET : locationIds;
+    }
+
+    public Set<String> getKeyWord() {
+        if (keyWord == null) {
+            return DEFAULT_STRING_SET;
+        }
+        return keyWord;
+    }
+
+    public void setKeyWord(Set<String> keyWord) {
+        this.keyWord = ObjectUtils.isEmpty(keyWord) ? DEFAULT_STRING_SET : keyWord;
     }
 
 }

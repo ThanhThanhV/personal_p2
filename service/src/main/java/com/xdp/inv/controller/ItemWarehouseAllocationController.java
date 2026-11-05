@@ -35,7 +35,7 @@ public class ItemWarehouseAllocationController {
 
     final AllocationCommandService service;
 
-    @PostMapping("/process/so/{policy}")
+    @PostMapping("/process/so")
     @Operation(
             summary = "Giữ tồn cấp kho cho SO",
             description = "AUTO kiểm tồn cấp kho khớp hàng/Site/kho và đơn vị; "
@@ -60,9 +60,6 @@ public class ItemWarehouseAllocationController {
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Người thực hiện dùng cho audit", example = "sales-user")
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Chính sách giữ; luồng SO mới chỉ gọi AUTO",
-                    schema = @Schema(allowableValues = {"AUTO", "NONE", "MANUAL"}, example = "AUTO"))
-            @PathVariable("policy") String policy,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     description = "Header/dòng là ID tại SO; hàng/Site/kho dùng mã nghiệp vụ. "
                             + "quantity theo unit đầu vào, Kho quy đổi về đơn vị gốc. Không nhập vị trí thực.",
@@ -75,14 +72,14 @@ public class ItemWarehouseAllocationController {
             @RequestBody List<BaseTransactionDTO> DTOs
     ) {
         try {
-            service.processSO(RequestContext.of(cid, uid), policy, DTOs);
+            service.processSO(RequestContext.of(cid, uid), DTOs);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
-    @PostMapping("/process-cancel/so/{policy}")
+    @PostMapping("/process-cancel/so")
     @Operation(
             summary = "Hoàn giữ tồn của SO",
             description = "AUTO hoàn phần giữ còn hợp lệ của đúng SO/dòng. Dùng mã hàng/Site/kho; "
@@ -104,9 +101,6 @@ public class ItemWarehouseAllocationController {
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Người thực hiện dùng cho audit", example = "sales-user")
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Luồng SO mới chỉ gọi AUTO khi cần hoàn giữ",
-                    schema = @Schema(allowableValues = {"AUTO", "NONE", "MANUAL"}, example = "AUTO"))
-            @PathVariable("policy") String policy,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     description = "Đúng identity SO/header/dòng đã giữ; không truyền identity của DO hoặc GI để hoàn SO.",
                     content = @Content(array = @ArraySchema(schema = @Schema(implementation = BaseTransactionDTO.class)),
@@ -118,7 +112,7 @@ public class ItemWarehouseAllocationController {
             @RequestBody List<BaseTransactionDTO> DTOs
     ) {
         try {
-            service.processCancelSO(RequestContext.of(cid, uid), policy, DTOs);
+            service.processCancelSO(RequestContext.of(cid, uid), DTOs);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.InvRequest;
+import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -15,6 +16,7 @@ import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +26,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -171,6 +179,51 @@ class InvHeaderSingleWriteTest {
         assertThat(InvHeaderWriter.toDTO(header, true).isNew()).isTrue();
         verifyNoInteractions(writer);
         verify(repo, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void collectedRowErrorsRollbackTheRequestAndStopHeaderAndSerialWrites(boolean update) throws Exception {
+        bindType();
+        if (update) {
+            InvHeader old = InvHeader.builder().id(10L).companyId(137L).code(dto.getCode())
+                    .transCode(dto.getTransCode()).transType("GR-INT").transaction("GR")
+                    .status(ApplicationConstants.STATUS_NEW).build();
+            when(repo.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(old));
+        } else {
+            doReturn("GR-TEST").when(service).generateCode(context, dto);
+            doReturn("DOC-TEST").when(service).generateDocumentNo(context, dto);
+        }
+
+        Map<Long, List<InfoMessageDTO>> errors = Map.of(7L,
+                List.of(InfoMessageDTO.builder().field("item").message("Hàng hóa bị trùng tại kho đã chọn").build()));
+        when(details.process(eq(context), eq("GR-INT"), any(), any())).thenReturn(errors);
+        InvRequest request = request();
+        request.getItem().setShowError(true);
+
+        DataSource source = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true);
+        ProxyFactory factory = new ProxyFactory(service);
+        factory.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(source),
+                new AnnotationTransactionAttributeSource()));
+        InvHeaderService transactional = (InvHeaderService) factory.getProxy();
+
+        try (MockedStatic<StaticContextAccessor> beans = mockStatic(StaticContextAccessor.class)) {
+            beans.when(() -> StaticContextAccessor.getBean(TransactionProcessor.class)).thenReturn(details);
+            InvResponse response = update ? transactional.updateV2(context, 10L, request)
+                    : transactional.createV2(context, request);
+            assertThat(response.getItem().isError()).isTrue();
+            assertThat(response.getItem().getInfoMessages()).containsAllEntriesOf(errors);
+            assertThat(response.getHeader()).isNull();
+        }
+
+        verify(connection).rollback();
+        verify(connection, never()).commit();
+        verify(writer, never()).insert(any(), any());
+        verify(writer, never()).update(any(), any());
+        verifyNoInteractions(serial, receiptExpiryService);
     }
 
     @ParameterizedTest

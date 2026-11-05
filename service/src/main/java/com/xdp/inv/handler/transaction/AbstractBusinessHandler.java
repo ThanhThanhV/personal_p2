@@ -7,6 +7,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -67,6 +68,20 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             try {
                 if (validateCommon(header, record, showError, infoMessages)) {
                     if (validateQuantityPolicy(context, record, refResponse, showError, infoMessages)) {
+                        // Kiểm ngay trong lượt validate sẵn có, trước phân bổ lô/tài khoản/nghiệp vụ dòng.
+                        // Resolver chỉ dùng các map đã nạp batch, nhận cùng khóa dù FE gửi code hay ID.
+                        if (!refResponse.getItemStorageDuplicates().add(record, refResponse)) {
+                            Long checkId = record.getCheckId() != null ? record.getCheckId() : record.getId();
+                            if (checkId == null) {
+                                checkId = SnowflakeId.getInstance().nextId();
+                                record.setCheckId(checkId);
+                            }
+                            handleInfoMessages(showError, infoMessages, checkId, "item",
+                                    ApplicationConstants.ValidationCode.inv_header_duplicate_item_storage,
+                                    ValidateUtils.ItemStorageDuplicates.messageArgs(
+                                            header.getCode(), record, refResponse));
+                            continue;
+                        }
                         processRecord(context, header, record, refResponse, showError, infoMessages);
                     }
                 }

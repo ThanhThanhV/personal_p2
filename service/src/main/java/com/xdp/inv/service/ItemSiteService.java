@@ -69,10 +69,6 @@ public class ItemSiteService {
                                 return replacement;
                             }
                     ));
-        } catch (Exception ex) {
-            log.error("---> Error fetching ItemSiteDTOs for companyId={}, siteCodes={}, itemCodes={}",
-                    context.getCompanyId(), siteCodes, itemCodes, ex);
-            return Collections.emptyMap();
         }
     }
 
@@ -101,8 +97,11 @@ public class ItemSiteService {
             Set<Long> siteIds,
             boolean isCompany
     ) {
+        // Phiếu vẫn mang site thực của kho, nhưng tồn giá COMPANY chỉ được đọc từ site_id=0.
+        // Không truyền siteIds của phiếu xuống query rồi hiểu nhầm map rỗng là chưa có tồn nguồn.
+        Set<Long> findSiteIds = isCompany ? Set.of(0L) : siteIds;
         try (Stream<ItemSite> stream = itemSiteRepo.findByCompanyIdAndItemIdInAndSiteIdIn(
-                cid, itemIds, siteIds)) {
+                cid, itemIds, findSiteIds)) {
             return stream.collect(Collectors.toMap(
                     itemSite -> buildKey(isCompany, itemSite.getItemId(), itemSite.getSiteId()),
                     Function.identity(),

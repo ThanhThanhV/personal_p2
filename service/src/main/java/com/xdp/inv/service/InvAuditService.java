@@ -170,11 +170,8 @@ public class InvAuditService {
         // Tạo InvAuditDetail cho mỗi LotMaster
         scopeValidator.validateLotScope(invAudit, lotMasters);
         scopeValidator.validateSelectedItems(context, invAudit, lotMasters);
-        // Bo lot da co trong chinh audit theo mot query; retry khong tao detail trung.
-        Set<Long> existingLots =
-                invAuditDetailRepo.findByCompanyIdAndAuditIdOrderById(context.getCompanyId(), invAudit.getId())
-                        .stream().map(InvAuditDetail::getLotId).collect(Collectors.toSet());
-        lotMasters = lotMasters.stream().filter(lot -> !existingLots.contains(lot.getId())).toList();
+        // Giữ retry theo lô, đồng thời chặn hàng hóa trùng bucket với detail đã lưu từ lần trước.
+        lotMasters = scopeValidator.selectNewLots(context, invAudit, lotMasters);
         Long auditId = invAudit.getId();
         List<InvAuditDetail> auditDetails = lotMasters.stream()
                 .map(lotMaster -> InvAuditDetail.of(context, auditId, lotMaster))
@@ -322,7 +319,7 @@ public class InvAuditService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
             }
         }
-        List<InvAuditDetail> details = lockEditableDetails(context, requestMap.keySet());
+        List<InvAuditDetail> details = lockEditableDetails(context, requestMap.keySet(), true);
         details = details.stream().map(detail -> {
             AuditQuantityRequest request = requestMap.get(detail.getId());
             BigDecimal storedQuantity = validateCountQuantity(detail, request.getQuantity());
@@ -352,7 +349,7 @@ public class InvAuditService {
     @Transactional
     public void cancelAuditItem(RequestContext context, Map<String, Set<Long>> payload) {
         Set<Long> ids = payload == null ? null : payload.get("ids");
-        List<InvAuditDetail> rows = lockEditableDetails(context, ids);
+        List<InvAuditDetail> rows = lockEditableDetails(context, ids, false);
         if (rows.stream().anyMatch(row -> !ApplicationConstants.AuditState.INIT.name().equals(row.getState()))) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_change_record);
         }
@@ -431,6 +428,7 @@ public class InvAuditService {
     @Transactional
     public InvAudit findLockedEditableAudit(RequestContext context, Long id) {
         redisLockService.acquireTransactionLock(RedisLockService.LockKeyBuilder.audit(context.getCompanyId(), id));
+        auditStorageValidator.validatePricingScope(context);
         InvAudit audit = invAuditRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, id));
         if (!Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING).contains(audit.getStatus())) {
@@ -444,6 +442,7 @@ public class InvAuditService {
      */
     public void validateScopeChange(RequestContext context, InvAudit existing, Long siteId, Long warehouseId,
                                     Long locationId) {
+        scopeValidator.validateStoredItemStorage(context, Set.of(existing.getId()));
         if ((!Objects.equals(existing.getSiteId(), siteId) || !Objects.equals(existing.getWarehouseId(), warehouseId)
                 || !Objects.equals(existing.getLocationId(), locationId))
                 && invAuditDetailRepo.existsByCompanyIdAndAuditId(context.getCompanyId(), existing.getId())) {
@@ -454,7 +453,8 @@ public class InvAuditService {
     /**
      * Doc ID audit truoc de lay khoa, sau do moi tai entity detail; tranh dung entity cu khi cho khoa.
      */
-    private List<InvAuditDetail> lockEditableDetails(RequestContext context, Set<Long> ids) {
+    private List<InvAuditDetail> lockEditableDetails(
+            RequestContext context, Set<Long> ids, boolean validateItemStorage) {
         if (ids == null || ids.isEmpty() || ids.stream().anyMatch(Objects::isNull)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
@@ -464,6 +464,10 @@ public class InvAuditService {
         }
         redisLockService.acquireItemLocksUntilTransactionCompletion(auditIds.stream()
                 .map(id -> RedisLockService.LockKeyBuilder.audit(context.getCompanyId(), id)).sorted().toList());
+        if (validateItemStorage) {
+            // Đọc lại cấu hình sau khi có khóa; nhánh hủy dòng không tạo/cập nhật tồn nên giữ lifecycle cũ.
+            auditStorageValidator.validatePricingScope(context);
+        }
         List<InvAuditDetail> rows;
         try (Stream<InvAuditDetail> stream = invAuditDetailRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids)) {
             rows = stream.toList();
@@ -476,6 +480,9 @@ public class InvAuditService {
                 !Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING)
                         .contains(audit.getStatus()))) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_change_record);
+        }
+        if (validateItemStorage) {
+            scopeValidator.validateStoredItemStorage(context, auditIds);
         }
         return rows;
     }

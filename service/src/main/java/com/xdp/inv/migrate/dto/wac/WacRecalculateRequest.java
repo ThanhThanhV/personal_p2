@@ -37,7 +37,8 @@ public class WacRecalculateRequest extends MigrationKeyRequest {
     private List<String> months;
 
     @Builder.Default
-    @Schema(description = "Chỉ kiểm tra, không cập nhật DB", defaultValue = "false")
+    @Schema(description = "Chỉ kiểm tra. Với rebuildFromHeader=true: dựng/replay workspace như chạy thật rồi rollback "
+            + "savepoint; không commit dữ liệu thử. Cấu trúc migrate thiếu được chuẩn bị riêng.", defaultValue = "false")
     private Boolean check = false;
 
     @Builder.Default
@@ -48,7 +49,8 @@ public class WacRecalculateRequest extends MigrationKeyRequest {
     private String targetTable;
 
     @Builder.Default
-    @Schema(description = "Tái tạo lịch sử từ chứng từ", defaultValue = "false")
+    @Schema(description = "Tái tạo đầy đủ từ chứng từ đã duyệt. Check và chạy thật dùng cùng pipeline; "
+            + "check-differences luôn rollback dù payload check=false.", defaultValue = "false")
     private Boolean rebuildFromHeader = false;
 
     @Schema(description = "Ngưỡng chênh lệch WAC", defaultValue = "0.000001")

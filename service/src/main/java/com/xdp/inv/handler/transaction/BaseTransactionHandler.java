@@ -2,6 +2,7 @@ package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -33,6 +34,7 @@ import java.util.*;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -260,6 +262,20 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             response.getSiteDTOMap().putAll(siteService.findMapByCodes(context, idCollector.getSiteCodes()));
             response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionMap));
             response.setCompany(configService.isCompany(context));
+
+            // So payload với cả các dòng cũ không gửi lại; dòng đang sửa/xóa không chiếm khóa cũ.
+            // Một cursor cho toàn phiếu, ngoài vòng xử lý dòng; không nạp để save lại các dòng không đổi.
+            Set<Long> replacedIds = new HashSet<>(idCollector.getRecordIds());
+            if (deleteIds != null) {
+                replacedIds.addAll(deleteIds);
+            }
+            try (Stream<InvTransaction> rows = invTransactionRepo.findByCompanyIdAndInvHeaderId(
+                    context.getCompanyId(), invHeader.getId())) {
+                rows.filter(row -> !Objects.equals(row.getStatus(), ApplicationConstants.STATUS_INACTIVE)
+                                && !replacedIds.contains(row.getId()))
+                        .forEach(row -> response.getItemStorageDuplicates().seed(
+                                row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()));
+            }
 
             return response;
         } catch (CompletionException e) {

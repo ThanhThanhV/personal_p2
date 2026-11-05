@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.constant.MigrationConstants;
 
 import com.xdp.inv.migrate.dto.wac.ItemSiteTarget;
@@ -16,8 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.temporal.TemporalAccessor;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /** Dựng và đối soát tồn trong sáu bảng migrate_*; các bảng không hậu tố là nguồn chuẩn. */
 @Slf4j
@@ -25,6 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @RequiredArgsConstructor
 public class InventoryV2RebuildService {
 
+    private static final ObjectMapper WORKSPACE_JSON = new ObjectMapper();
     public static final String ITEM_SITE = MigrationConstants.InventoryEntityType.ITEM_SITE;
     public static final String ITEM_WAREHOUSE = MigrationConstants.InventoryEntityType.ITEM_WAREHOUSE;
     public static final String LOT = MigrationConstants.InventoryEntityType.LOT;
@@ -80,8 +86,27 @@ public class InventoryV2RebuildService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void prepareWorkspace() {
+        if (workspaceTablesExist()) {
+            return;
+        }
         // DDL commit riêng trước transaction dữ liệu: lỗi chứng từ vẫn để lại đủ sáu cấu trúc rỗng.
         jdbcTemplate.queryForList("SELECT pg_advisory_xact_lock(hashtext('scm_inventory_migrate_schema'))", Map.of());
+        ensureWorkspaceTables();
+    }
+
+    private boolean workspaceTablesExist() {
+        List<String> tables = List.copyOf(MIGRATE_SOURCE_TABLES.keySet());
+        Long existing = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM unnest(ARRAY[:tables]::text[]) t(name)
+                WHERE to_regclass('scm_inv_service.' || t.name) IS NOT NULL
+                """, Map.of("tables", tables), Long.class);
+        return existing != null && existing == tables.size();
+    }
+
+    private void ensureWorkspaceTables() {
+        if (workspaceTablesExist()) {
+            return;
+        }
         for (String table : MIGRATE_SOURCE_TABLES.keySet()) {
             ensureTable(table);
         }
@@ -230,25 +255,31 @@ public class InventoryV2RebuildService {
                     "inventory_migrate_header_full_scope_required", Map.of());
         }
         long started = System.nanoTime();
-        for (String table : MIGRATE_SOURCE_TABLES.keySet()) {
-            ensureTable(table);
-        }
+        ensureWorkspaceTables();
         for (String table : List.of("migrate_item_site_history", "migrate_item_warehouse_history",
                 "migrate_lot_history", "migrate_item_site", "migrate_item_warehouse", "migrate_lot_master")) {
             jdbcTemplate.update("DELETE FROM scm_inv_service." + table + " WHERE company_id=:companyId",
                     Map.of("companyId", companyId));
         }
-        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::batchUpsert, true);
+        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::bulkUpsert, true);
         List<InventoryWorkspaceValidationException> problems = new ArrayList<>();
+        Map<String, Object> scope = new HashMap<>();
+        String filter = buildFilter(request, scope, "m.item_id", "m.site_id");
+        Map<Boolean, Map<String, Object>> restored = documents.restoreBoth(
+                companyId, requester, request, filter, scope);
+        for (Boolean warehouse : List.of(true, false)) {
+            Map<String, Object> count = new LinkedHashMap<>(restored.get(warehouse));
+            count.put("masters", count.get("restoredMasters"));
+            count.put("histories", count.get("restoredHistories"));
+            result.put(warehouse ? "itemWarehouse" : "lot", count);
+        }
         try {
-            restoreDocuments(companyId, requester, request, true, documents, result, "itemWarehouse");
             replayWarehouse(companyId, requester, request);
             documents.finishWarehouses(companyId, requester);
         } catch (InventoryWorkspaceValidationException exception) {
             problems.add(exception);
         }
         try {
-            restoreDocuments(companyId, requester, request, false, documents, result, "lot");
             replayLots(companyId, requester, request);
         } catch (InventoryWorkspaceValidationException exception) {
             problems.add(exception);
@@ -874,8 +905,12 @@ public class InventoryV2RebuildService {
         return new java.sql.Timestamp(nextMillis);
     }
 
+    /** Một statement tái dùng cho cả page; vòng ngoài chỉ chia chunk 500 row, không save DB từng master/history. */
     private void batchUpsert(String table, List<Map<String, Object>> rows) {
-        if (rows.isEmpty()) return;
+        if (rows.isEmpty()) {
+            return;
+        }
+
         List<String> columns = new ArrayList<>(rows.get(0).keySet());
         String updates = columns.stream().filter(column -> !"id".equalsIgnoreCase(column))
                 .map(column -> column + "=EXCLUDED." + column)
@@ -888,6 +923,50 @@ public class InventoryV2RebuildService {
             SqlParameterSource[] batch = rows.subList(offset, end).stream()
                     .map(MapSqlParameterSource::new).toArray(SqlParameterSource[]::new);
             jdbcTemplate.batchUpdate(sql, batch);
+        }
+    }
+
+    /** Clean rebuild gửi một JSONB/chunk; PostgreSQL ép đúng kiểu cột, không bind hàng chục nghìn tham số. */
+    private void bulkUpsert(String table, List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        if (!MIGRATE_SOURCE_TABLES.containsKey(table)) {
+            throw new IllegalArgumentException("Unsupported migrate table: " + table);
+        }
+        List<String> columns = new ArrayList<>(rows.getFirst().keySet());
+        String updates = columns.stream().filter(column -> !"id".equalsIgnoreCase(column))
+                .map(column -> column + "=EXCLUDED." + column).collect(Collectors.joining(","));
+        String projection = columns.stream().map(column -> "p." + column).collect(Collectors.joining(","));
+        String statement = "INSERT INTO scm_inv_service." + table + " (" + String.join(",", columns)
+                + ") SELECT " + projection + " FROM jsonb_populate_recordset(NULL::scm_inv_service." + table
+                + ",CAST(:rows AS jsonb)) p WHERE TRUE ON CONFLICT (id) DO UPDATE SET " + updates;
+        int chunkSize = 500;
+        for (int offset = 0; offset < rows.size(); offset += chunkSize) {
+            int end = Math.min(offset + chunkSize, rows.size());
+            List<Map<String, Object>> payload = new ArrayList<>(end - offset);
+            for (int index = offset; index < end; index++) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (String column : columns) {
+                    Object value = rows.get(index).get(column);
+                    // Timestamp giữ đúng Instant, không để Jackson biến ngày thành epoch number cho PG cast.
+                    if (value instanceof Timestamp time) {
+                        value = time.toInstant().toString();
+                    } else if (value instanceof java.sql.Date date) {
+                        // java.sql.Date khác java.util.Date của audit: giữ ngày lịch, không đổi múi giờ.
+                        value = date.toLocalDate().toString();
+                    } else if (value instanceof TemporalAccessor temporal) {
+                        value = temporal.toString();
+                    }
+                    row.put(column, value);
+                }
+                payload.add(row);
+            }
+            try {
+                jdbcTemplate.update(statement, Map.of("rows", WORKSPACE_JSON.writeValueAsString(payload)));
+            } catch (JsonProcessingException failure) {
+                throw new IllegalStateException("Không tạo được payload ghi workspace " + table, failure);
+            }
         }
     }
 
@@ -1233,23 +1312,24 @@ public class InventoryV2RebuildService {
                 FROM replay r WHERE h.id=r.id
                   AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(false, fromHeader), timeline, timeline), params);
+
+        // Workspace vừa nạp có thể chưa có thống kê: ép tính DISTINCT ON đúng một lần trước khi nối bảng đích.
+        // Không self-join master trong CTE (planner có thể quét lặp theo từng lô); đọc giá trị cũ từ l ở UPDATE.
+        // Full rebuild bảo toàn giá/giá trị master đã tính ở page; legacy mới lấy giá history cuối như trước.
         jdbcTemplate.update("""
-                WITH latest AS (
-                    SELECT DISTINCT ON (h.lot_id) h.lot_id,h.available,
-                           CASE WHEN :restoreFromHeaders THEN m.unit_cost
-                                ELSE h.unit_cost END unit_cost,
-                           source.id IS NULL original_missing,m.total_amount restored_value
+                WITH latest AS MATERIALIZED (
+                    SELECT DISTINCT ON (h.lot_id) h.lot_id,h.available,h.unit_cost
                     FROM scm_inv_service.migrate_lot_history h
-                    JOIN scm_inv_service.migrate_lot_master m ON m.company_id=h.company_id AND m.id=h.lot_id
-                    LEFT JOIN scm_inv_service.lot_master source ON source.company_id=h.company_id AND source.id=h.lot_id
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
                       AND (h.inv_header_id IS NULL OR ih.status=1)
                     ORDER BY h.lot_id,%s DESC,
                              CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                 UPDATE scm_inv_service.migrate_lot_master l
-                SET available=x.available, unit_cost=COALESCE(x.unit_cost,l.unit_cost),
-                    total_amount=CASE WHEN :restoreFromHeaders THEN x.restored_value
+                SET available=x.available,
+                    unit_cost=CASE WHEN :restoreFromHeaders THEN l.unit_cost
+                                   ELSE COALESCE(x.unit_cost,l.unit_cost) END,
+                    total_amount=CASE WHEN :restoreFromHeaders THEN l.total_amount
                                       ELSE x.available*COALESCE(x.unit_cost,l.unit_cost,0) END,
                     status=CASE WHEN x.available=0 THEN 0 ELSE 1 END,
                     update_by=:requester, modified_date=NOW()

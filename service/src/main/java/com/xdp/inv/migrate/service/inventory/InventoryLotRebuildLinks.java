@@ -49,6 +49,10 @@ final class InventoryLotRebuildLinks {
         result.put("quantity", parent ? row.get("transaction_quantity") : row.get("source_quantity"));
         result.put("unit", parent ? row.get("transaction_unit") : row.get("source_unit"));
         result.put("version", parent ? row.get("transaction_version") : row.get("source_version"));
+        result.put("priceProofVersion", 1);
+        result.put("unitCost", parent ? row.get("transaction_unit_cost") : row.get("source_unit_cost"));
+        result.put("inventoryCost", "LOT_TRANSACTION".equals(table) ? row.get("source_inventory_cost") : null);
+        result.put("totalAmount", "INV_TRANSACTION".equals(table) ? row.get("transaction_total_amount") : null);
         return result;
     }
 

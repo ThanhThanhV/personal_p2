@@ -1,6 +1,8 @@
 package com.xdp.inv.migrate.service.grpo;
 
-import com.xdp.inv.migrate.dto.grpo.GrPoSyncAuditRequest;
+import com.xdp.inv.migrate.service.syncaudit.GrPoSyncAuditService;
+
+import com.xdp.inv.migrate.dto.syncaudit.GrPoSyncAuditRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.Test;
@@ -74,7 +76,7 @@ class GrPoSyncAuditServiceTest {
         assertEquals(2L, result.get("totalElements"));
         assertEquals(2L, result.get("totalPages"));
         assertEquals(1, ((List<?>) result.get("content")).size());
-        assertEquals(Map.of("NOT_IN_INV", 1L, "SYNC_ERROR", 0L, "SYNCED", 1L), result.get("summary"));
+        assertEquals(Map.of("NOT_IN_INV", 1L, "SYNC_ERROR", 0L, "SYNCED", 1L, "SYNC_PENDING", 0L), result.get("summary"));
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc, times(2)).queryForList(sql.capture(), anyMap());
         assertTrue(sql.getAllValues().stream().noneMatch(query -> query.contains("scm_po_service.")));
@@ -143,7 +145,7 @@ class GrPoSyncAuditServiceTest {
         Map<String, Object> result = service.search(RequestContext.of(10L, "tester"), null);
 
         assertEquals(501L, result.get("totalElements"));
-        assertEquals(Map.of("NOT_IN_INV", 501L, "SYNC_ERROR", 0L, "SYNCED", 0L), result.get("summary"));
+        assertEquals(Map.of("NOT_IN_INV", 501L, "SYNC_ERROR", 0L, "SYNCED", 0L, "SYNC_PENDING", 0L), result.get("summary"));
         verify(jdbc, times(2)).queryForList(anyString(), anyMap());
     }
 
@@ -154,7 +156,20 @@ class GrPoSyncAuditServiceTest {
         Map<String, Object> result = service.search(RequestContext.of(10L, "tester"), null);
 
         assertEquals(0L, result.get("totalElements"));
-        assertEquals(Map.of("NOT_IN_INV", 0L, "SYNC_ERROR", 0L, "SYNCED", 0L), result.get("summary"));
+        assertEquals(Map.of("NOT_IN_INV", 0L, "SYNC_ERROR", 0L, "SYNCED", 0L, "SYNC_PENDING", 0L), result.get("summary"));
         verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void missingEligiblePoSourceIsReportedWithoutCallingItAnInventorySyncError() {
+        when(sources.sourceHeaders(eq(10L), any())).thenReturn(List.of(
+                Map.of("id", 1L, "code", "GR-01")));
+        when(jdbc.queryForList(anyString(), anyMap())).thenReturn(List.of());
+
+        Map<String, Object> result = service.search(RequestContext.of(10L, "tester"),
+                GrPoSyncAuditRequest.builder().codes(List.of("GR-01", "MISSING")).build());
+
+        assertEquals(List.of("MISSING"), result.get("sourceNotFoundCodes"));
+        assertEquals(1L, result.get("totalElements"));
     }
 }

@@ -20,7 +20,8 @@ class AuditStorageValidatorTest {
     final SiteService sites = mock(SiteService.class);
     final WarehouseRepo warehouses = mock(WarehouseRepo.class);
     final WarehouseLocationRepo locations = mock(WarehouseLocationRepo.class);
-    final AuditStorageValidator validator = new AuditStorageValidator(sites, warehouses, locations);
+    final AuditStorageValidator validator = new AuditStorageValidator(
+            sites, warehouses, locations, mock(ConfigService.class));
     final Site site = Site.builder().id(2L).companyId(137L).code("SITE").isLocation(true).build();
     final Warehouse warehouse = Warehouse.builder().id(3L).companyId(137L).code("WH").siteId(2L).maxLocationType("row").build();
     final WarehouseLocation location = WarehouseLocation.builder().id(4L).companyId(137L).code("LOC")

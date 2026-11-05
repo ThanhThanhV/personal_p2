@@ -23,7 +23,8 @@ public class InventoryV2MergeRequest extends MigrationKeyRequest {
     private List<String> pairs;
 
     @Builder.Default
-    @Schema(description = "Chỉ thống kê, không ghi bảng gốc", defaultValue = "true")
+    @Schema(description = "Kiểm cùng điều kiện với merge thật; kế hoạch tiền được ghi thử rồi rollback. "
+            + "Dữ liệu không hợp lệ trả lỗi như check=false; không commit thay đổi bảng gốc", defaultValue = "true")
     private Boolean check = true;
 
     @Builder.Default

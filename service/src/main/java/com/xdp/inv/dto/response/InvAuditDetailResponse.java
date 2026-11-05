@@ -3,6 +3,7 @@ package com.xdp.inv.dto.response;
 // import com.fasterxml.jackson.annotation.JsonFormat;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.xdp.inv.model.InvAuditDetail;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -18,6 +19,8 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+@Schema(description = "Ảnh chi tiết kiểm kê đã lưu. Lô không tạo thêm khóa dòng nếu hàng/site/kho/vị trí đã có; "
+        + "số lượng/giá trị chênh lệch được xử lý theo luồng điều chỉnh kiểm kê riêng.")
 public class InvAuditDetailResponse {
 
     @Schema(description = "Mã định danh (ID)")
@@ -26,10 +29,10 @@ public class InvAuditDetailResponse {
     @Schema(description = "ID Kiểm kê")
     Long auditId;
 
-    @Schema(description = "Mã vật tư / hàng hóa")
+    @Schema(description = "ID hàng hóa nội bộ Kho")
     Long itemId;
 
-    @Schema(description = "Mã lô hàng")
+    @Schema(description = "ID lô hàng nội bộ Kho")
     Long lotId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
@@ -44,7 +47,7 @@ public class InvAuditDetailResponse {
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     BigDecimal available;
 
-    @Schema(description = "Reason")
+    @Schema(description = "Lý do ghi nhận hoặc điều chỉnh số lượng")
     String reason;
 
     @Schema(description = "Trạng thái xử lý")
@@ -84,7 +87,7 @@ public class InvAuditDetailResponse {
     /**
      * Tạo InvAuditDetailResponse từ InvAuditDetail entity
      */
-    public static InvAuditDetailResponse of(com.xdp.inv.model.InvAuditDetail detail) {
+    public static InvAuditDetailResponse of(InvAuditDetail detail) {
         return InvAuditDetailResponse.builder()
                 .id(detail.getId())
                 .auditId(detail.getAuditId())

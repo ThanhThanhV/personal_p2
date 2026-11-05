@@ -2,6 +2,7 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
+import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -46,7 +47,8 @@ class JdbcPersistenceErrorTest {
         when(sql.getDeleteSql()).thenReturn(new StringBuilder("DELETE test"));
         when(sql.getDeleteOtherSql()).thenReturn(new StringBuilder("DELETE test"));
         InvHeaderWriter writer = new InvHeaderWriter(headerDataSource,
-                mock(EntityManager.class), mock(HistoricalStockValidator.class));
+                mock(EntityManager.class), mock(HistoricalStockValidator.class),
+                mock(InventoryDocumentValidator.class));
         org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(
                 headerDataSource, new org.springframework.jdbc.datasource.ConnectionHolder(connection));
         InvHeaderCustomRepo headerRepo = new InvHeaderCustomRepo(writer);

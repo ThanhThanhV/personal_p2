@@ -179,7 +179,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         // [B3c] Validate item/site/warehouse tồn tại và ACTIVE
         log.info("---> [B3-GR] [B3c] validateTransactionIds() → check {} transactions", invTransactionDTOs.size());
         lockExpiryItems(context, itemIds);
-        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs);
+        Map<Long, ItemDTO> itemDTOByMap = validateTransactionIds(context, invTransactionDTOs, headerDTO.getCode());
         log.info("---> [B3-GR] [B3c] → validate OK | itemIds={}", itemIds);
 
         if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {

@@ -2,6 +2,7 @@ package com.xdp.inv.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.inv.service.LotAssignmentPolicyService.ReceiptCatalogs;
+import com.xdp.inv.utils.ValidateUtils.ItemStorageDuplicates;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -21,8 +22,19 @@ import java.util.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(hidden = true, description = "Ngữ cảnh nội bộ của một lần xử lý: dữ liệu tham chiếu nạp batch và kết quả RAM. "
+        + "Không phải response API và không công bố các map/khóa kiểm trùng cho client.")
 // Thong tin du lieu chung
 public class RefTransactionResponse {
+
+    /**
+     * Snapshot khóa dòng của riêng request. Nạp dòng DB còn giữ trước khi kiểm payload;
+     * tạo lại theo từng đầu phiếu import, không dùng state trên business bean singleton.
+     */
+    @JsonIgnore
+    @Schema(hidden = true)
+    @Builder.Default
+    ItemStorageDuplicates itemStorageDuplicates = new ItemStorageDuplicates();
 
     @Schema(description = "Is công ty")
     boolean isCompany;

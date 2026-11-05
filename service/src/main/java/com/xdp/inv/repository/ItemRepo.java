@@ -357,6 +357,48 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     @Query(value = """
+            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
+                it.pricingMethod, it.standardCost, it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand,
+                it.maxOnHand, gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.grossWeight, it.weightUnit, it.size, it.netWeight, it.oldMaterialNumber,
+                it.vendorId, it.vendorItemCode, it.orgId,
+                it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                it.updateBy, it.version, it.status
+            )
+            FROM Item it
+            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category gt ON gt.id = it.goodsTypeId
+            WHERE it.companyId = :companyId
+              AND (-1 = :status OR it.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (it.code IN :codes)
+                  OR (it.id IN :ids)
+              )
+            ORDER BY it.createDate DESC
+            """,
+            countQuery = """
+            SELECT COUNT(DISTINCT it.id)
+            FROM Item it
+            WHERE it.companyId = :companyId
+              AND (-1 = :status OR it.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (it.code IN :codes)
+                  OR (it.id IN :ids)
+              )
+            """)
+    Page<ItemDTO> searchByCodesOrIds(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes,
+            @Param("ids") Set<Long> ids,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query(value = """
             SELECT
                 i.id        AS id,
                 i.code      AS code,

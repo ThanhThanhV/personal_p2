@@ -23,18 +23,42 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.contains;
 
 class InventoryDocumentRebuilderTest {
 
     @Test
+    void cleanPairsReadOneSourcePageAndNormalizeIndependentCopies() {
+        Map<String, Object> source = movement(1, "GR", "2", "120");
+        source.put("unit", "BOX");
+        source.put("unit_factor", new BigDecimal("12"));
+        Fixture fixture = new Fixture(List.of(source));
+        InventoryDocumentRebuilder clean = new InventoryDocumentRebuilder(fixture.jdbc, fixture::write, true);
+
+        Map<Boolean, Map<String, Object>> result = clean.restoreBoth(137L, "test",
+                WacRecalculateRequest.builder().build(), "", Map.of());
+
+        assertThat(result.get(true)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
+        assertThat(result.get(false)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
+        verify(fixture.jdbc, times(1)).queryForList(contains("inventory_document_rebuild_movements"), anyMap());
+        assertNumber(fixture.only("migrate_item_warehouse_history"), "quantity", "24");
+        assertNumber(fixture.only("migrate_lot_history"), "quantity", "24");
+        assertNumber(fixture.only("migrate_lot_master"), "total_amount", "240");
+        assertThat(source.get("unit")).isEqualTo("BOX");
+        assertNumber(source, "quantity", "2");
+    }
+
+    @Test
     void restoresLostLotIdAndGeneratesPaddedEightDigitCodeAfterExistingMaximum() {
         Fixture fixture = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        fixture.codes = List.of(Map.of("item_id", 20L, "max_sequence", 17L));
+        fixture.codes = List.of(Map.of("prefix", "LOT_ITEM_", "max_sequence", 17L));
 
         assertThat(fixture.restore(false)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
 
         Map<String, Object> lot = fixture.only("migrate_lot_master");
-        assertThat(lot).containsEntry("id", 500L).containsEntry("code", "LOTITEM00000018")
+        assertThat(lot).containsEntry("id", 500L).containsEntry("code", "LOT_ITEM_00000018")
                 .containsEntry("type", "AUTO").containsEntry("unit", "EA");
         assertNumber(lot, "available", "10");
         assertNumber(lot, "total_amount", "200");
@@ -139,7 +163,7 @@ class InventoryDocumentRebuilderTest {
         Fixture fixture = new Fixture(List.of(missing));
         assertThatThrownBy(() -> fixture.restore(false)).hasMessageContaining("thiếu lotId");
         Fixture overflow = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        overflow.codes = List.of(Map.of("item_id", 20L, "max_sequence", 99_999_999L));
+        overflow.codes = List.of(Map.of("prefix", "LOT_ITEM_", "max_sequence", 99_999_999L));
         assertThatThrownBy(() -> overflow.restore(false)).hasMessageContaining("vượt 8 chữ số");
     }
 
