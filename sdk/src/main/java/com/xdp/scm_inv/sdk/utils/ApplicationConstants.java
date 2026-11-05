@@ -689,6 +689,8 @@ public class ApplicationConstants extends Constants {
             }
             return item.value.equalsIgnoreCase(value)
                     || semi_finished.value.equalsIgnoreCase(value)
+                    || raw_material.value.equalsIgnoreCase(value)
+                    || tools_equipment.value.equalsIgnoreCase(value)
                     || finished_goods.value.equalsIgnoreCase(value);
         }
 
@@ -2507,13 +2509,13 @@ public class ApplicationConstants extends Constants {
             description = """
                     Chế độ tạo task vận hành kho. Enum này hiện được dùng chung cho các field
                     putAwayCreationMode, pickingCreationMode và transferCreationMode.
-                    
+
                     - AUTO_CREATE: backend tự sinh task khi chứng từ nguồn đã đủ điều kiện nghiệp vụ.
                       Với Put-away, task được sinh từ GR; với Picking, task được sinh sau khi REQ-GI
                       được duyệt; với Transfer, task được sinh khi TRANSFER được release.
                     - MANUAL_CREATE (enum MANUAL): backend không tự sinh task. Người dùng vào màn hình Put-away/Picking,
                       chọn một hoặc nhiều nguồn còn số lượng khả dụng rồi tự tạo task.
-                    
+
                     Chế độ này chỉ quyết định cách tạo task, không quyết định cách tồn vị trí được
                     tăng/giảm khi task được thực hiện.
                     """
@@ -2543,14 +2545,14 @@ public class ApplicationConstants extends Constants {
             name = "PickingLocationMode",
             description = """
                     Cách xử lý tồn vật lý theo vị trí khi nhân viên xác nhận lấy hàng.
-                    
+
                     - CONFIRM_ONLY: Picking ghi nhận vị trí/lô/số lượng thực lấy và khóa chống quét
                       trùng, nhưng chưa chuyển hàng sang vị trí staging. Tồn tại vị trí nguồn được
                       giảm theo bước ghi sổ GI.
                     - MOVE_TO_STAGING: ngay khi Picking được xác nhận, hàng được chuyển vật lý từ
                       vị trí nguồn sang vị trí staging/outbound. Khi GI ghi sổ, tồn staging được
                       giảm; nếu GI bị hủy theo luồng hỗ trợ put-back thì hàng được trả về nguồn.
-                    
+
                     Đây là chính sách tồn vị trí, không phải chế độ tự động hay thủ công tạo task.
                     """
     )
@@ -2580,10 +2582,10 @@ public class ApplicationConstants extends Constants {
             description = """
                     Loại mã nhận dạng được quét trong một lần thực hiện Picking và lưu vào bảng audit
                     wms_picking_execution_code.
-                    
+
                     - SERIAL: số serial nhận dạng riêng từng đơn vị sản phẩm.
                     - HANDLING_UNIT: mã đơn vị chứa/xử lý như pallet, thùng, kiện hoặc tote.
-                    
+
                     Backend từ chối mã rỗng, mã trùng trong cùng request và mã đã được sử dụng bởi
                     execution còn hiệu lực. Đây không phải field cấu hình cách tạo Picking.
                     """
@@ -2601,14 +2603,14 @@ public class ApplicationConstants extends Constants {
             name = "InventoryRequestSource",
             description = """
                     Nguồn nghiệp vụ của phiếu Inventory GR/GI.
-                    
+
                     - DIRECT: phiếu được tạo trực tiếp hoặc từ tích hợp khác, không claim số lượng từ
                       WMS Request. DIRECT không mặc định đồng nghĩa bỏ qua Put-away/Picking; execution
                       mode của phiếu vẫn được xác định bởi application, dữ liệu tích hợp và chính sách WMS.
                     - WMS_REQUEST: phiếu tham chiếu các dòng REQ-GR/REQ-GI. Backend kiểm tra request
                       planning, số lượng còn lại và quan hệ refId; với outbound, GI nhận/claim phần đã
                       giữ và tham gia lifecycle fulfillment của yêu cầu.
-                    
+
                     Nếu client không truyền giá trị, backend tương thích ngược về DIRECT.
                     """
     )
