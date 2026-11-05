@@ -6,6 +6,8 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.WmsTransactionRefConfigDTO;
+import java.util.List;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -139,6 +141,49 @@ public class WmsConfigController {
         try {
             return ResponseUtils.handlerSuccess(
                     wmsConfigService.disableWms(RequestContext.of(cid, uid))
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/transaction-ref")
+    @Operation(
+            summary = "Lấy danh sách cấu hình tham chiếu chứng từ theo profile WMS và loại danh mục",
+            description = "Trả về danh sách cấu hình của profile WMS hiện hành hoặc profile truyền vào"
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTransactionRefConfigs(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(name = "wmsConfigId", required = false) Long wmsConfigId,
+            @RequestParam(name = "categoryType", defaultValue = "EXPORT") String categoryType
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsConfigService.getTransactionRefConfigs(RequestContext.of(cid, uid), wmsConfigId, categoryType)
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/transaction-ref/batch")
+    @Operation(
+            summary = "Lưu danh sách cấu hình tham chiếu chứng từ theo profile WMS",
+            description = "Lưu hoặc thay thế toàn bộ danh sách cấu hình theo wmsConfigId và categoryType"
+    )
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> saveTransactionRefConfigs(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(name = "wmsConfigId", required = false) Long wmsConfigId,
+            @RequestParam(name = "categoryType", defaultValue = "EXPORT") String categoryType,
+            @RequestBody(required = false) List<WmsTransactionRefConfigDTO> dtos
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsConfigService.saveTransactionRefConfigs(RequestContext.of(cid, uid), wmsConfigId, categoryType, dtos)
             );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

@@ -35,6 +35,13 @@ import java.time.Instant;
 public class TenantWmsConfig {
 
     @Schema(
+            title = "ID bản ghi cấu hình trong bảng config",
+            description = "ID khóa chính của profile cấu hình trong bảng config",
+            example = "123456789"
+    )
+    Long id;
+
+    @Schema(
             title = "Tenant sở hữu cấu hình",
             description = "ID công ty/tenant sở hữu cấu hình. Giá trị thực tế được backend lấy từ header cid; client không được dùng field này để ghi cấu hình cho tenant khác.",
             example = "1",
