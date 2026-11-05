@@ -1,7 +1,6 @@
-/**
 package com.xdp.inv.dto.report.response;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -23,11 +22,11 @@ public class AverageCostByFactoryResponse {
     private String itemName; // tên hàng hóa vật tư
     private Double averageCost; // giá trung bình
 
-    / *@JsonFormat(
+    @JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )* /
+    )
     Instant createdDate; // ngày tạo
 
     private String transactionCode; // mã giao dịch
@@ -47,4 +46,3 @@ public class AverageCostByFactoryResponse {
         return dto;
     }
 }
- */

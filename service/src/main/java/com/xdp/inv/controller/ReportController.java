@@ -1,8 +1,18 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
+import com.xdp.inv.service.report.AverageCostByFactoryService;
+import com.xdp.inv.service.report.InventoryAgeReportService;
+import com.xdp.inv.service.report.InventoryClosingStockService;
+import com.xdp.inv.service.report.InventoryInboundOutboundService;
+import com.xdp.inv.service.report.InventoryLedgerService;
+import com.xdp.inv.service.report.InventoryReportDetailService;
 import com.xdp.inv.service.report.InventoryReportService;
+import com.xdp.inv.service.report.InventoryWarehouseTypeReportService;
+import com.xdp.inv.service.report.ItemHistoryReportService;
 import com.xdp.inv.service.report.ShiftHandoverReportService;
+import com.xdp.inv.service.report.SlowMovingReportService;
+import com.xdp.inv.service.report.WarehouseInventoryService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
@@ -23,20 +33,20 @@ import org.springframework.web.bind.annotation.*;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Tag(name = "ReportController", description = "Report Controller")
 public class ReportController {
-    /**
+
     final WarehouseInventoryService warehouseInventoryService;
     final InventoryInboundOutboundService inventoryInboundOutboundService;
     final InventoryLedgerService inventoryLedgerService;
     final ItemHistoryReportService itemHistoryReportService;
-     */
+
     final InventoryReportService inventoryReportService;
-    /**
+
     final InventoryAgeReportService inventoryAgeReportService;
     final InventoryWarehouseTypeReportService inventoryWarehouseTypeReportService;
     final AverageCostByFactoryService averageCostByFactoryService;
-     */
+
     final ShiftHandoverReportService shiftHandoverReportService;
-    /**
+
     final SlowMovingReportService slowMovingReportService;
     final InventoryReportDetailService inventoryReportDetailService;
     final InventoryClosingStockService inventoryClosingStockService;
@@ -125,8 +135,6 @@ public class ReportController {
         }
     }
 
-    Báo cáo tồn kho
-     */
     /**
      * @deprecated Legacy report API scheduled for removal.
      */
@@ -166,7 +174,6 @@ public class ReportController {
         }
     }
 
-    /**
     // Báo cáo tuổi hàng tôn kho
     @Deprecated(forRemoval = true)
     @Operation(deprecated = true)
@@ -218,8 +225,6 @@ public class ReportController {
         }
     }
 
-    Báo cáo bàn giao ca
-     */
     /**
      * @deprecated Legacy report API scheduled for removal.
      */
@@ -239,7 +244,6 @@ public class ReportController {
         }
     }
 
-    /**
     // Báo cáo chậm luân chuyển
     @Deprecated(forRemoval = true)
     @Operation(deprecated = true)
@@ -273,6 +277,7 @@ public class ReportController {
             return ResponseUtils.handlerException(e);
         }
     }
+
     // Báo cáo trạng thái tồn theo kho
     @Deprecated(forRemoval = true)
     @Operation(deprecated = true)
@@ -289,5 +294,4 @@ public class ReportController {
             return ResponseUtils.handlerException(e);
         }
     }
-     */
 }

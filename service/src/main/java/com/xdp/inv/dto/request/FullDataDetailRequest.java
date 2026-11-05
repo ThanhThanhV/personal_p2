@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -93,4 +92,3 @@ public class FullDataDetailRequest {
     @Schema(description = "Gt ton cuoi")
     private BigDecimal gtTonCuoi;
 }
- */

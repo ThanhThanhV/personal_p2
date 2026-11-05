@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
@@ -160,11 +159,15 @@ public class ItemHistoryReportService {
 
     // Hàm chuyển đổi từ Object[] của native query sang TransactionRequest
     private List<TransactionRequest> convertToDTO(List<InvHeaderResponse> responses) {
-        if (ObjectUtils.isEmpty(responses)) return Collections.emptyList();
+        if (ObjectUtils.isEmpty(responses)) {
+            return Collections.emptyList();
+        }
         List<TransactionRequest> list = new ArrayList<>();
         int errorCount = 0;
         for (InvHeaderResponse response : responses) {
-            if (response == null) continue;
+            if (response == null) {
+                continue;
+            }
             try {
                 list.add(TransactionRequest.convertDTO(response));
             } catch (Exception e) {
@@ -172,7 +175,8 @@ public class ItemHistoryReportService {
                 log.warn("Error converting row to TransactionRequest: {}", response, e);
             }
         }
-        log.info("convertToDTO: received {} rows, converted {} rows, errors {}", responses.size(), list.size(), errorCount);
+        log.info("convertToDTO: received {} rows, converted {} rows, errors {}", responses.size(), list.size(),
+                errorCount);
         return list;
     }
 
@@ -248,15 +252,21 @@ public class ItemHistoryReportService {
         private BigDecimal amountSum = BigDecimal.ZERO;
 
         public void addQuantity(BigDecimal q) {
-            if (q != null) quantitySum = quantitySum.add(q);
+            if (q != null) {
+                quantitySum = quantitySum.add(q);
+            }
         }
 
         public void addUnitCost(BigDecimal u) {
-            if (u != null) unitCostSum = unitCostSum.add(u);
+            if (u != null) {
+                unitCostSum = unitCostSum.add(u);
+            }
         }
 
         public void addAmount(BigDecimal a) {
-            if (a != null) amountSum = amountSum.add(a);
+            if (a != null) {
+                amountSum = amountSum.add(a);
+            }
         }
 
         public BigDecimal getQuantitySum() {
@@ -306,8 +316,12 @@ public class ItemHistoryReportService {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o) {
+                return true;
+            }
+            if (o == null || getClass() != o.getClass()) {
+                return false;
+            }
             GroupKey groupKey = (GroupKey) o;
             return Objects.equals(itemName, groupKey.itemName) &&
                     Objects.equals(siteName, groupKey.siteName) &&
@@ -329,45 +343,4 @@ public class ItemHistoryReportService {
         }
     }
 
-    // Các hàm chuyển đổi an toàn
-    private Long toLong(Object obj) {
-        if (obj == null) return null;
-        if (obj instanceof Number) return ((Number) obj).longValue();
-        try {
-            return Long.parseLong(obj.toString());
-        } catch (NumberFormatException e) {
-            log.warn("Cannot parse to Long: {}", obj);
-            return null;
-        }
-    }
-
-    private String toString(Object obj) {
-        return obj == null ? null : obj.toString();
-    }
-
-    / *private LocalDateTime toLocalDateTime(Object obj) {
-        if (obj == null) return null;
-        if (obj instanceof java.sql.Timestamp) {
-            return ((java.sql.Timestamp) obj).toLocalDateTime();
-        }
-        if (obj instanceof java.sql.Instant) {
-            return ((java.sql.Instant) obj).toLocalDate().atStartOfDay();
-        }
-        if (obj instanceof LocalDateTime) return (LocalDateTime) obj;
-        log.warn("Cannot convert to LocalDateTime: {}", obj);
-        return null;
-    }* /
-
-    private BigDecimal toBigDecimal(Object obj) {
-        if (obj == null) return null;
-        if (obj instanceof BigDecimal) return (BigDecimal) obj;
-        if (obj instanceof Number) return BigDecimal.valueOf(((Number) obj).doubleValue());
-        try {
-            return new BigDecimal(obj.toString());
-        } catch (NumberFormatException e) {
-            log.warn("Cannot parse to BigDecimal: {}", obj);
-            return null;
-        }
-    }
 }
- */

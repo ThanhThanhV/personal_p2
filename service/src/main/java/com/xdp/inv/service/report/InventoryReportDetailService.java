@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.filter.InvHeaderFilter;
@@ -270,4 +269,3 @@ public class InventoryReportDetailService {
     public record TonDauKey(Long itemId, Long siteId, Long warehouseId, Long locationId) {
     }
 }
- */

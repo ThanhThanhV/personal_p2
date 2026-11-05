@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
@@ -194,4 +193,3 @@ public class InventoryClosingStockService {
                 .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
     }
 }
- */
