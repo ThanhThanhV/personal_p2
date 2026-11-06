@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.CategoryInfo;
@@ -19,6 +18,7 @@ import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
+import com.xdp.inv.service.support.ItemExchangeGraphValidator;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
@@ -49,6 +49,9 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemExchangeHistorySource;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.TextSanitizer;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -86,6 +89,92 @@ import java.util.stream.Stream;
 @Slf4j
 @Deprecated(forRemoval = true)
 public class ItemService {
+
+    private static final Object CATALOG_SYNC_KEY = new Object();
+
+    private static final ThreadLocal<Boolean> COMPLETE_MD_SYNC = new ThreadLocal<>();
+
+    /** Consumer giữ nguồn tới hết commit để bảng con không phát echo về MD lần nữa. */
+    public static boolean isReceivingMasterData() {
+        return Boolean.TRUE.equals(COMPLETE_MD_SYNC.get());
+    }
+
+    public static void receiveMasterData(boolean complete, Runnable action) {
+        Boolean previous = COMPLETE_MD_SYNC.get();
+        COMPLETE_MD_SYNC.set(complete);
+        try {
+            action.run();
+        } finally {
+            if (previous == null) COMPLETE_MD_SYNC.remove(); else COMPLETE_MD_SYNC.set(previous);
+        }
+    }
+
+    /** Gom Item/child trong transaction hiện hữu; chụp cả lô trước commit, Kafka gửi sau commit. */
+    public static void queueCatalogSync(RequestContext context, Set<Long> itemIds) {
+        if (Boolean.TRUE.equals(COMPLETE_MD_SYNC.get()) || itemIds.isEmpty()
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) return;
+        @SuppressWarnings("unchecked")
+        Map<Long, Set<Long>> pending = (Map<Long, Set<Long>>) TransactionSynchronizationManager.getResource(CATALOG_SYNC_KEY);
+        if (pending == null) {
+            pending = new LinkedHashMap<>();
+            TransactionSynchronizationManager.bindResource(CATALOG_SYNC_KEY, pending);
+            Map<Long, Set<Long>> registered = pending;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                private final List<EventRequest<Map<String, Object>>> snapshots = new ArrayList<>();
+
+                @Override
+                public void suspend() {
+                    TransactionSynchronizationManager.unbindResourceIfPossible(CATALOG_SYNC_KEY);
+                }
+
+                @Override
+                public void resume() {
+                    TransactionSynchronizationManager.bindResource(CATALOG_SYNC_KEY, registered);
+                }
+
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    EntityManagerFactory factory = StaticContextAccessor.getBean(EntityManagerFactory.class);
+                    EntityManager manager = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+                    if (manager == null) throw new IllegalStateException("Item sync requires the writer transaction");
+                    manager.flush();
+                    ItemCustomRepo repository = StaticContextAccessor.getBean(ItemCustomRepo.class);
+                    for (Map.Entry<Long, Set<Long>> company : registered.entrySet()) {
+                        Map<Long, String> rows = repository.catalogSnapshots(company.getKey(), company.getValue());
+                        if (!rows.keySet().containsAll(company.getValue())) throw new IllegalStateException("Missing Item sync source");
+                        for (Long itemId : company.getValue()) {
+                            String snapshot = rows.get(itemId);
+                            Map<String, Object> parent = repository.readCatalogSnapshot(snapshot).get("item").getFirst();
+                            Map<String, Object> payload = new LinkedHashMap<>();
+                            payload.put("entity", "item");
+                            payload.put("action", "update");
+                            payload.put("uid", Objects.toString(parent.get("update_by"), "system"));
+                            payload.put("item", parent);
+                            payload.put("catalogSnapshot", snapshot);
+                            EventRequest<Map<String, Object>> event = new EventRequest<>();
+                            event.setCompanyId(company.getKey());
+                            event.setEvent("sync-entity");
+                            event.setPayload(payload);
+                            snapshots.add(event);
+                        }
+                    }
+                }
+
+                @Override
+                public void afterCommit() {
+                    EventPublish events = StaticContextAccessor.getBean(EventPublish.class);
+                    for (EventRequest<Map<String, Object>> event : snapshots) events.publish("md-service", event.getCompanyId(), event);
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    TransactionSynchronizationManager.unbindResourceIfPossible(CATALOG_SYNC_KEY);
+                }
+            });
+        }
+        pending.computeIfAbsent(context.getCompanyId(), ignored -> new LinkedHashSet<>()).addAll(itemIds);
+    }
 
     private final ItemRepo itemRepo;
     private final ItemStandardCostHistoryRepo itemStandardCostHistoryRepo;
@@ -136,6 +225,7 @@ public class ItemService {
         Item item = Item.of(context, request);
         expiryPolicy.apply(item, request, true);
         Item savedItem = itemRepo.save(item);
+        queueCatalogSync(context, Set.of(savedItem.getId()));
         expiryPolicy.record(context, savedItem, "API");
         saveStandardCostHistory(
                 context, savedItem, null, ItemStandardCostHistory.Source.API_CREATE);
@@ -272,6 +362,7 @@ public class ItemService {
         boolean expiryChanged = expiryPolicy.apply(existingItem, request, false);
         existingItem.update(context, request);
         itemRepo.save(existingItem);
+        queueCatalogSync(context, Set.of(existingItem.getId()));
         if (expiryChanged || restoredExpiryHistories.contains(existingItem.getId())) {
             expiryPolicy.record(context, existingItem, "API");
         }
@@ -329,6 +420,7 @@ public class ItemService {
         Set<Long> restoredExpiryHistories = expiryPolicy.restoreMissingVersions(context, List.of(item));
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
+        queueCatalogSync(context, Set.of(updatedItem.getId()));
         if (restoredExpiryHistories.contains(item.getId())) {
             expiryPolicy.record(context, updatedItem, "API");
         }
@@ -694,6 +786,11 @@ public class ItemService {
             ItemSyncRequest itemSyncRequest,
             Set<String> providedFields
     ) {
+        applyMdItem(context, itemSyncRequest, providedFields, false);
+    }
+
+    private void applyMdItem(RequestContext context, ItemSyncRequest itemSyncRequest,
+                             Set<String> providedFields, boolean preserveSourceId) {
         Set<String> syncFields = new HashSet<>(providedFields);
         // Tương thích sự kiện MD cũ trong thời gian rollout. Entity, database và
         // response chỉ dùng tên chuẩn serialSupplierRequired.
@@ -711,6 +808,10 @@ public class ItemService {
         if (item.isEmpty() && StringUtils.isBlank(itemSyncRequest.getCode()) && itemSyncRequest.getId() != null) {
             item = itemRepo.findByCompanyIdAndId(
                     context.getCompanyId(), itemSyncRequest.getId());
+        }
+
+        if (preserveSourceId && item.isPresent() && !Objects.equals(item.get().getId(), itemSyncRequest.getId())) {
+            throw new IllegalArgumentException("Master data Item ID mismatch");
         }
 
         boolean changed;
@@ -760,7 +861,7 @@ public class ItemService {
                     : item.get().getStandardCost();
             validateRequiredStandardCost(resolvedPricingMethod, resolvedStandardCost);
             normalizeAndValidateSyncSerialPolicy(item.get(), itemSyncRequest, syncFields);
-            if (unitChanged) {
+            if (unitChanged && !Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
                 syncedRules = itemExchangeService.prepareSyncedBaseUnitChange(
                         context,
                         item.get(),
@@ -769,44 +870,82 @@ public class ItemService {
                                 ? Boolean.TRUE.equals(itemSyncRequest.getSerialRequired())
                                 : Boolean.TRUE.equals(item.get().getSerialRequired()));
             }
-            ItemExpiryPolicyService.validateEffective(item.get());
+            if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) ItemExpiryPolicyService.validateEffective(item.get());
             boolean missingExpiryVersion = item.get().getExpiryPolicyVersion() == null;
-            restoredExpiryHistories = expiryPolicy.restoreMissingVersions(context, List.of(item.get()));
+            restoredExpiryHistories = Boolean.TRUE.equals(COMPLETE_MD_SYNC.get()) ? Set.of()
+                    : expiryPolicy.restoreMissingVersions(context, List.of(item.get()));
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields) || missingExpiryVersion;
         } else {
             String itemType = validateCategories(context, itemSyncRequest);
             validateSyncCreate(context, itemSyncRequest, itemType);
-            // MD dung lai ID giua cac company, Inventory so huu PK toan cuc.
-            // Tao ID kho rieng de tranh va cham khi hai company dong bo cung luc.
-            itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
+            // Consumer mới giữ ID chung để snapshot phản hồi khớp bảng chuẩn MD.
+            // Nhánh tương thích gọi trực tiếp vẫn giữ cách cấp ID trước đây.
+            if (!preserveSourceId) {
+                itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
+            } else if (itemSyncRequest.getId() == null || itemRepo.findById(itemSyncRequest.getId()).isPresent()) {
+                throw new IllegalArgumentException("Item sync ID is missing or already occupied");
+            }
             acquireItemMutationLocks(context, itemSyncRequest.getId(), itemSyncRequest.getCode());
             item = Optional.of(Item.of(context, itemSyncRequest));
-            expiryPolicy.apply(item.get(), new ItemRequest(), true);
+            if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) expiryPolicy.apply(item.get(), new ItemRequest(), true);
             changed = true;
         }
-        if (!changed) {
+        if (!changed && !Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
             return;
         }
 
         Item savedItem = itemRepo.save(item.get());
-        if (!existing || restoredExpiryHistories.contains(savedItem.getId())) {
+
+        if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get()) && (!existing || restoredExpiryHistories.contains(savedItem.getId()))) {
             expiryPolicy.record(context, savedItem, "SYNC");
         }
         // Chi thay bo quy doi khi doi goc. Replay/cap nhat truong khac giu nguyen cau hinh.
-        if (unitChanged) {
+        if (unitChanged && !Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
             itemExchangeService.replaceAfterBaseUnitChange(context, savedItem, oldUnit, syncedRules,
                     ItemExchangeHistorySource.MD_SYNC);
-        } else if (!existing) {
+        } else if (!existing && !Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
             itemExchangeService.ensureBaseExchange(
                     context, savedItem, ItemExchangeHistorySource.MD_SYNC);
         }
-        saveStandardCostHistory(
+        if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) saveStandardCostHistory(
                 context,
                 savedItem,
                 oldStandardCost,
                 existing
                         ? ItemStandardCostHistory.Source.MD_SYNC_UPDATE
                         : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
+    }
+
+    /** Snapshot MD mới có đủ cấu hình; API MD cũ tiếp tục dùng nhánh patch và nhận một phản hồi đầy đủ. */
+    @Transactional
+    public void syncMdItem(RequestContext context, ItemSyncRequest request, Set<String> fields, String snapshot) {
+        if (snapshot == null) {
+            applyMdItem(context, request, fields, true);
+            Item source = itemRepo.findByCompanyIdAndCode(context.getCompanyId(), request.getCode())
+                    .orElseThrow(() -> new IllegalArgumentException("Missing synced Item"));
+            queueCatalogSync(context, Set.of(source.getId()));
+            return;
+        }
+        ItemDTO data = itemCustomRepo.snapshotItem(snapshot);
+        if (!context.getCompanyId().equals(data.getCompanyId()) || !Objects.equals(request.getCode(), data.getCode())
+                || !Objects.equals(request.getId(), data.getId())) {
+            throw new IllegalArgumentException("Master data Item snapshot scope mismatch");
+        }
+        data.setExchanges(itemCustomRepo.snapshotExchanges(snapshot));
+        itemCustomRepo.validateSnapshotPolicy(snapshot);
+        ItemExchangeGraphValidator.validate(data, itemExchangeService.isBidirectionalEnabled(context.getCompanyId()));
+        ItemExpiryPolicyService.validateEffective(data.getExpiryManaged(), data.getExpiryCalculationMethod(),
+                data.getExpiryDays(), data.getExpiryPolicyVersion(), data.getCode());
+        applyMdItem(context, request, fields, true);
+        Item target = itemRepo.findByCompanyIdAndCode(context.getCompanyId(), data.getCode())
+                .orElseThrow(() -> new IllegalArgumentException("Missing synced Item"));
+        if (!data.getId().equals(target.getId())) throw new IllegalArgumentException("Master data Item ID mismatch");
+        EntityManagerFactory factory = StaticContextAccessor.getBean(EntityManagerFactory.class);
+        EntityManager manager = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+        if (manager == null) throw new IllegalStateException("Item sync requires a writer transaction");
+        manager.flush();
+        itemCustomRepo.applyCatalogSnapshot(context.getCompanyId(), target.getId(), snapshot, true);
+        manager.detach(target);
     }
 
     private void normalizeSyncCode(ItemSyncRequest request) {
@@ -1443,6 +1582,7 @@ public class ItemService {
         // Update Data
         if (ObjectUtils.isNotEmpty(updateList)) {
             List<Item> savedItems = itemRepo.saveAll(updateList);
+            queueCatalogSync(context, updateList.stream().map(Item::getId).collect(Collectors.toSet()));
             // Đổi gốc là replace toàn bộ cấu hình đã validate, không merge theo
             // từng cạnh: merge sẽ giữ các cạnh cũ bị loại bỏ trong payload mới.
             List<Item> changedBaseItems = savedItems.stream()
@@ -1456,6 +1596,7 @@ public class ItemService {
         // Insert Data
         if (ObjectUtils.isNotEmpty(insertList)) {
             List<Item> savedItems = itemRepo.saveAll(insertList);
+            queueCatalogSync(context, insertList.stream().map(Item::getId).collect(Collectors.toSet()));
             saveStandardCostHistories(context, savedItems, Map.of(), ItemStandardCostHistory.Source.IMPORT_CREATE);
         }
 
@@ -2287,6 +2428,8 @@ public class ItemService {
         if (ObjectUtils.isEmpty(items)) return;
 
         itemRepo.saveAll(items);
+
+        queueCatalogSync(context, items.stream().map(Item::getId).collect(Collectors.toSet()));
     }
 
 
@@ -2295,9 +2438,7 @@ public class ItemService {
 
     /** Đường Item đơn lẻ đọc thuộc tính một lần, dùng cùng publisher với import batch. */
     private void sendItemEvent(RequestContext context, Item item, String action) {
-        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "item", item.getId())) {
-            return;
-        }
+        if (TransactionSynchronizationManager.hasResource(CATALOG_SYNC_KEY)) return;
 
         List<CommonSyncErrorLog> failures = new ArrayList<>();
         List<ItemAttribute> attributes = List.of();
@@ -2317,9 +2458,7 @@ public class ItemService {
     /** Chỉ tạo payload/phát event; import truyền thuộc tính đã nạp và gom lỗi để lưu cuối batch. */
     private void sendItemEvent(RequestContext context, Item item, String action,
                                List<ItemAttribute> attributes, List<CommonSyncErrorLog> failures) {
-        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "item", item.getId())) {
-            return;
-        }
+        if (TransactionSynchronizationManager.hasResource(CATALOG_SYNC_KEY)) return;
         try {
             Map<String, Object> itemInfo = MapUtils.toMap(item);
             itemInfo.remove("itemNameXML");
@@ -2408,6 +2547,7 @@ public class ItemService {
             item.setUpdateBy(context.getRequester());
             item.setModifiedDate(context.getRequestTime());
             itemRepo.save(item);
+            queueCatalogSync(context, Set.of(item.getId()));
             saveStandardCostHistory(
                     context,
                     item,

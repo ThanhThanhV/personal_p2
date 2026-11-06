@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.request.CategoryRequest;
@@ -37,7 +36,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -408,9 +406,19 @@ public class CategoryService {
     }
 
     protected void sendMd(RequestContext context, Category category, String action) {
+        if (ItemService.isReceivingMasterData()) return;
         EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
         Map<String, Object> payload = new HashMap<>();
         Map<String, Object> itemInfo = MapUtils.toMap(category);
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("accountId", category.getAccountId());
+        info.put("revenueAccount", category.getRevenueAccount());
+        info.put("cogsAccount", category.getCogsAccount());
+        info.put("prefix", category.getPrefix());
+        itemInfo.put("catalogInfo", info);
+        try (Stream<Attribute> definitions = attributeRepo.findByCompanyIdAndCategoryId(context.getCompanyId(), category.getId())) {
+            itemInfo.put("attributeDefinitions", definitions.map(MapUtils::toMap).toList());
+        }
         payload.put("scm-category", itemInfo);
         payload.put("action", action);
         payload.put("entity", "scm-category");
@@ -427,9 +435,6 @@ public class CategoryService {
             Long categoryId,
             EventRequest<Map<String, Object>> eventRequest
     ) {
-        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "category", categoryId)) {
-            return;
-        }
         try {
             StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), eventRequest);
             log.info("--------> eventRequest: {}", eventRequest);
@@ -482,6 +487,68 @@ public class CategoryService {
         // Category phải commit xong trước khi cập nhật các Item tham chiếu.
         // Moi Item update se chay trong transaction rieng qua ItemService proxy.
         afterCommit(() -> syncCategoryReferences(context, savedCategory));
+    }
+
+    @Transactional
+    public void syncFromMasterData(RequestContext context, CategoryRequest request, Set<String> fields,
+                                   List<Map<String, Object>> definitions, boolean reply) {
+        if (request.getId() != null) {
+            repo.findByCompanyIdAndTypeAndCode(context.getCompanyId(), request.getType(), request.getCode()).ifPresent(row -> {
+                if (!row.getId().equals(request.getId())) throw new IllegalArgumentException("Category sync ID mismatch");
+            });
+            repo.findByCompanyIdAndId(context.getCompanyId(), request.getId()).ifPresent(row -> {
+                if (!Objects.equals(row.getType(), request.getType()) || !Objects.equals(row.getCode(), request.getCode())) {
+                    throw new IllegalArgumentException("Category sync ID already belongs to another record");
+                }
+            });
+        }
+        syncFromMasterData(context, request, fields);
+        if (definitions != null) {
+            Category category = repo.findByCompanyIdAndTypeAndCode(context.getCompanyId(), request.getType(), request.getCode())
+                    .orElseThrow(() -> new IllegalArgumentException("Missing synced Category"));
+            List<Attribute> before;
+            try (Stream<Attribute> rows = attributeRepo.findByCompanyIdAndCategoryId(context.getCompanyId(), category.getId())) {
+                before = rows.toList();
+            }
+            List<Attribute> desired = definitions.stream().map(value -> {
+                Attribute row = JsonObject.mapFrom(value).mapTo(Attribute.class);
+                row.setCompanyId(context.getCompanyId());
+                row.setCategoryId(category.getId());
+                return row;
+            }).toList();
+            Set<Long> ids = desired.stream().map(Attribute::getId).collect(Collectors.toSet());
+            if (ids.contains(null) || ids.size() != desired.size()
+                    || ids.stream().anyMatch(id -> id <= 0)
+                    || desired.stream().map(Attribute::getCode).distinct().count() != desired.size()) {
+                throw new IllegalArgumentException("Invalid Category attribute snapshot");
+            }
+            if (!ids.isEmpty() && attributeRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids).stream()
+                    .anyMatch(row -> !category.getId().equals(row.getCategoryId()))) {
+                throw new IllegalArgumentException("Category attribute ID belongs to another category");
+            }
+            List<Attribute> removed = before.stream().filter(row -> !ids.contains(row.getId())).toList();
+            Map<Long, Attribute> existing = before.stream().collect(Collectors.toMap(Attribute::getId, row -> row));
+            desired = desired.stream().map(source -> {
+                Attribute row = existing.get(source.getId());
+                if (row == null) {
+                    source.setVersion(null);
+                    return source;
+                }
+                // Revision MD và Kho độc lập; cập nhật entity managed để không persist lại ID đã có.
+                row.setCode(source.getCode());
+                row.setName(source.getName());
+                row.setDataType(source.getDataType());
+                row.setValues(source.getValues());
+                row.setStatus(source.getStatus());
+                row.setModifiedDate(context.getRequestTime());
+                row.setUpdateBy(context.getRequester());
+                return row;
+            }).toList();
+            attributeRepo.deleteAll(removed);
+            attributeRepo.saveAll(desired);
+        }
+        if (reply) repo.findByCompanyIdAndTypeAndCode(context.getCompanyId(), request.getType(), request.getCode())
+                .ifPresent(category -> sendMd(context, category, "update"));
     }
 
     private void syncCategoryReferences(

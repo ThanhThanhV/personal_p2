@@ -1,7 +1,5 @@
 package com.xdp.inv.model;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
-import jakarta.persistence.EntityListeners;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemPackagingRequest;
@@ -22,7 +20,6 @@ import java.util.Locale;
  * Đặc tả vật lý của một cấp đóng gói thuộc item.
  * Tỷ lệ BOX/PCS/PALLET tiếp tục do ItemExchange quản lý.
  */
-@EntityListeners(CatalogCoexistenceListener.class)
 @Entity
 @Data
 @SuperBuilder

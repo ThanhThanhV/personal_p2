@@ -111,6 +111,7 @@ public class ItemExchangeService {
         ItemExchange saved = itemExchangeRepo.save(entity);
         validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
+        ItemService.queueCatalogSync(context, Set.of(saved.getItemId()));
         return saved;
     }
 
@@ -145,6 +146,7 @@ public class ItemExchangeService {
         ItemExchange saved = itemExchangeRepo.save(existing);
         validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
+        ItemService.queueCatalogSync(context, Set.of(saved.getItemId()));
         return saved;
     }
 
@@ -169,6 +171,7 @@ public class ItemExchangeService {
         ItemExchange saved = itemExchangeRepo.save(existing);
         validatePersistedGraph(context, itemDTO);
         saveHistory(context, saved, ItemExchangeHistorySource.UI_API);
+        ItemService.queueCatalogSync(context, Set.of(saved.getItemId()));
         return saved;
     }
 
@@ -598,6 +601,7 @@ public class ItemExchangeService {
                 .unit(dto.getUnit()).serialRequired(dto.getSerialRequired()).build();
         List<ItemExchangeDTO> result = replaceForItem(context, item, requests, ItemExchangeHistorySource.UI_API)
                 .stream().map(ItemExchange::toItemExchangeDTO).toList();
+        ItemService.queueCatalogSync(context, Set.of(itemId));
         return result;
     }
 

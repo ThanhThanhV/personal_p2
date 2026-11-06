@@ -1,7 +1,5 @@
 package com.xdp.inv.model;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
-import jakarta.persistence.EntityListeners;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -24,7 +22,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-@EntityListeners(CatalogCoexistenceListener.class)
 @Entity
 @Data
 @SuperBuilder

@@ -2,11 +2,14 @@ package com.xdp.inv.event;
 
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.service.CategoryService;
+import com.xdp.inv.service.ItemService;
 import com.xdp.lib.dto.RequestContext;
 import io.vertx.core.json.JsonObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Component
@@ -27,7 +30,7 @@ public class CategorySync implements MDSync {
         if (data == null || data.isEmpty())
             return;
         Long companyId = data.getLong("companyId");
-        String updateBy = data.getString("updateBy");
+        String updateBy = data.getString("updateBy", payload.getString("uid", "system"));
         Set<String> providedFields = data.fieldNames();
         CategoryRequest categoryRequest = data.mapTo(CategoryRequest.class);
         // CategoryRequest defaults status to ACTIVE for normal API creation. For a
@@ -37,6 +40,10 @@ public class CategorySync implements MDSync {
             categoryRequest.setStatus(null);
         }
         RequestContext context = RequestContext.of(companyId, updateBy);
-        categoryService.syncFromMasterData(context, categoryRequest, providedFields);
+        List<Map<String, Object>> definitions = data.getJsonArray("attributes") == null ? null
+                : data.getJsonArray("attributes").stream().map(value -> JsonObject.mapFrom(value).getMap()).toList();
+        boolean complete = Boolean.TRUE.equals(payload.getBoolean("catalogComplete"));
+        ItemService.receiveMasterData(complete,
+                () -> categoryService.syncFromMasterData(context, categoryRequest, providedFields, definitions, !complete));
     }
 }

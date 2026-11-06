@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
-import com.xdp.inv.integration.CatalogCoexistenceListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.xdp.inv.integration.MdPackagingCatalog;
 import com.xdp.inv.dto.request.ItemPackagingRequest;
@@ -58,6 +57,7 @@ public class ItemPackagingService {
         ItemPackaging entity = ItemPackaging.create(context, request, item.getId());
         clearOtherDefaults(context, entity, null);
         ItemPackagingDTO saved = repo.save(entity).toDTO(item.getCode());
+        ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
         return saved;
     }
 
@@ -74,12 +74,13 @@ public class ItemPackagingService {
         if (!Objects.equals(entity.getItemId(), item.getId())
                 && TransactionSynchronizationManager.isActualTransactionActive()) {
             // Khi chuyển quy cách sang Item khác, cả hai tập con đều cần reconcile sau commit.
-            CatalogCoexistenceListener.register(context.getCompanyId(), "item", entity.getItemId());
-            CatalogCoexistenceListener.register(context.getCompanyId(), "item", item.getId());
+            ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
+            ItemService.queueCatalogSync(context, Set.of(item.getId()));
         }
         entity.update(context, request, item.getId());
         clearOtherDefaults(context, entity, id);
         ItemPackagingDTO saved = repo.save(entity).toDTO(item.getCode());
+        ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
         return saved;
     }
 
@@ -93,6 +94,7 @@ public class ItemPackagingService {
         entity.changeStatus(context, status);
         ItemDTO item = mdCatalog.itemsByIds(context, Set.of(entity.getItemId())).get(entity.getItemId());
         ItemPackagingDTO saved = repo.save(entity).toDTO(item == null ? null : item.getCode());
+        ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
         return saved;
     }
 

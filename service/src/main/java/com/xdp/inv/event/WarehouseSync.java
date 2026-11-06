@@ -7,6 +7,8 @@ import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Objects;
+
 @Component
 @RequiredArgsConstructor
 @Deprecated(forRemoval = true)
@@ -29,8 +31,8 @@ public class WarehouseSync implements MDSync {
         WarehouseDTO warehouseDTO = data.mapTo(WarehouseDTO.class);
         RequestContext context = RequestContext.of(
                 warehouseDTO.getCompanyId(),
-                warehouseDTO.getUpdateBy()
+                Objects.toString(warehouseDTO.getUpdateBy(), payload.getString("uid", "system"))
         );
-        warehouseService.syncFromMasterData(context, warehouseDTO);
+        warehouseService.syncFromMasterData(context, warehouseDTO, !Boolean.TRUE.equals(payload.getBoolean("catalogComplete")));
     }
 }

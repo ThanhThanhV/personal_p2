@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 @Component
@@ -29,7 +30,10 @@ public class ItemSync implements MDSync {
             return;
         Set<String> providedFields = new HashSet<>(data.fieldNames());
         ItemSyncRequest itemSyncRequest = data.mapTo(ItemSyncRequest.class);
-        RequestContext context = RequestContext.of(itemSyncRequest.getCompanyId(), itemSyncRequest.getUpdateBy());
-        itemService.syncMdItem(context, itemSyncRequest, providedFields);
+        RequestContext context = RequestContext.of(itemSyncRequest.getCompanyId(),
+                Objects.toString(itemSyncRequest.getUpdateBy(), payload.getString("uid", "system")));
+        String snapshot = payload.getString("catalogSnapshot");
+        ItemService.receiveMasterData(snapshot != null,
+                () -> itemService.syncMdItem(context, itemSyncRequest, providedFields, snapshot));
     }
 }

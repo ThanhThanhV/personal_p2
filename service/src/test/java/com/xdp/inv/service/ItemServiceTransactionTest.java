@@ -1,5 +1,9 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.event.ItemSync;
+import com.xdp.inv.event.MDEvent;
+import com.xdp.kafka.dto.EventRequest;
+
 import org.mockito.Mockito;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.ItemExchangeDTO;
@@ -43,6 +47,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.orm.jpa.EntityManagerHolder;
+import org.aopalliance.intercept.MethodInterceptor;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -65,6 +73,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.IntStream;
 
@@ -75,6 +85,50 @@ import static org.mockito.Mockito.*;
 
 class ItemServiceTransactionTest {
 
+    @Test
+    void mdEventDispatchesTheCompleteSnapshotAndClearsTheEchoGuardAfterFailure() {
+        ItemService receiver = mock(ItemService.class);
+        ItemSync itemSync = new ItemSync();
+        ReflectionTestUtils.setField(itemSync, "itemService", receiver);
+        MDEvent consumer = new MDEvent();
+        ReflectionTestUtils.setField(consumer, "processors", List.of(itemSync));
+        consumer.init();
+        String snapshot = "{\"item\":[{\"id\":101,\"company_id\":137,\"code\":\"ITEM001\"}]}";
+        doAnswer(call -> {
+            assertThat(ItemService.isReceivingMasterData()).isTrue();
+            throw new IllegalStateException("rollback aggregate");
+        }).when(receiver).syncMdItem(any(), any(), anySet(), eq(snapshot));
+        EventRequest<Map<String, Object>> event = new EventRequest<>();
+        event.setCompanyId(137L);
+        event.setPayload(Map.of("entity", "item", "data", Map.of("id", 101L, "companyId", 137L, "code", "ITEM001"),
+                "catalogSnapshot", snapshot));
+
+        assertThatThrownBy(() -> consumer.process(event)).isInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("rollback aggregate");
+
+        verify(receiver).syncMdItem(argThat(context -> context.getCompanyId().equals(137L)),
+                argThat(request -> request.getId().equals(101L)), anySet(), eq(snapshot));
+        assertThat(ItemService.isReceivingMasterData()).isFalse();
+    }
+
+    @Test
+    void mdEventRejectsAnotherCompanyBeforeCallingTheCatalogWriter() {
+        ItemService receiver = mock(ItemService.class);
+        ItemSync itemSync = new ItemSync();
+        ReflectionTestUtils.setField(itemSync, "itemService", receiver);
+        MDEvent consumer = new MDEvent();
+        ReflectionTestUtils.setField(consumer, "processors", List.of(itemSync));
+        consumer.init();
+        EventRequest<Map<String, Object>> event = new EventRequest<>();
+        event.setCompanyId(137L);
+        event.setPayload(Map.of("entity", "item", "data", Map.of("companyId", 999L, "id", 101L, "code", "ITEM001")));
+
+        assertThatThrownBy(() -> consumer.process(event)).isInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Catalog sync tenant mismatch");
+
+        verifyNoInteractions(receiver);
+    }
+
     private final ItemRepo itemRepo = mock(ItemRepo.class);
     private final ItemStandardCostHistoryRepo itemStandardCostHistoryRepo =
             mock(ItemStandardCostHistoryRepo.class);
@@ -83,6 +137,7 @@ class ItemServiceTransactionTest {
     private final ItemAttributeRepo itemAttributeRepo = mock(ItemAttributeRepo.class);
     private final CategoryService categoryService = mock(CategoryService.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+    private final EventPublish kafka = mock(EventPublish.class);
     private final RedisLockService redisLockService = mock(RedisLockService.class);
     private final CommonSyncErrorLogRepo commonSyncErrorLogRepo = mock(CommonSyncErrorLogRepo.class);
     private final ItemExchangeService itemExchangeService = mock(ItemExchangeService.class);
@@ -1850,6 +1905,38 @@ class ItemServiceTransactionTest {
     }
 
     @Test
+    void kafkaLegacyItemCreateKeepsMdIdAndReturnsTheCompleteInventoryAggregate() {
+        RequestContext context = RequestContext.of(10L, "md-sync");
+        ItemSyncRequest request = newItemRequest();
+        Item saved = Item.of(context, request);
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.empty(), Optional.of(saved));
+        when(itemRepo.save(any(Item.class))).thenAnswer(call -> call.getArgument(0));
+
+        transactionalService(new TrackingTransactionManager()).syncMdItem(context, request,
+                Set.of("id", "code", "name", "unit", "pricingMethod", "status"), null);
+
+        verify(itemRepo).save(argThat(row -> row.getId().equals(100L) && row.getCompanyId().equals(10L)));
+        verify(itemExchangeService).ensureBaseExchange(any(), any(), eq(ItemExchangeHistorySource.MD_SYNC));
+        verify(kafka).publish(eq("md-service"), eq(10L), argThat(event ->
+                event.getPayload() instanceof Map<?, ?> payload && payload.containsKey("catalogSnapshot")));
+    }
+
+    @Test
+    void kafkaItemCannotCreateUsingAnOccupiedMdId() {
+        RequestContext context = RequestContext.of(10L, "md-sync");
+        Item other = Item.builder().id(100L).companyId(20L).code("OTHER").build();
+        when(itemRepo.findById(100L)).thenReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> service.syncMdItem(context, newItemRequest(),
+                Set.of("id", "code", "name", "unit", "pricingMethod", "status"), null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("occupied");
+
+        verify(itemRepo, never()).save(any());
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
     void repeatedMdCreateResolvesCompanyAndCodeWithoutReplacingOwnerId() {
         RequestContext context = RequestContext.of(10L, "md-sync");
         ItemSyncRequest request = newItemRequest();
@@ -2036,6 +2123,30 @@ class ItemServiceTransactionTest {
         TransactionSynchronizationManager.clearSynchronization();
         ProxyFactory proxy = new ProxyFactory(service);
         proxy.setProxyTargetClass(true);
+        // Fixture transaction có publisher đọc cùng connection JPA; không khởi động DB hoặc Kafka thật.
+        proxy.addAdvice((MethodInterceptor) invocation -> {
+            EntityManagerFactory factory = mock(EntityManagerFactory.class);
+            EntityManager entityManager = mock(EntityManager.class);
+            EntityManagerHolder holder = new EntityManagerHolder(entityManager);
+            holder.setSynchronizedWithTransaction(true);
+            ItemCustomRepo snapshots = (ItemCustomRepo) ReflectionTestUtils.getField(service, "itemCustomRepo");
+            when(snapshots.catalogSnapshots(anyLong(), anySet())).thenAnswer(call -> {
+                Long company = call.getArgument(0);
+                Set<Long> ids = call.getArgument(1);
+                return ids.stream().collect(Collectors.toMap(Function.identity(),
+                        id -> "{\"item\":[{\"id\":" + id + ",\"company_id\":" + company + ",\"code\":\"ITEM-01\"}]}"));
+            });
+            doCallRealMethod().when(snapshots).readCatalogSnapshot(anyString());
+            TransactionSynchronizationManager.bindResource(factory, holder);
+            try (MockedStatic<StaticContextAccessor> beans = mockStatic(StaticContextAccessor.class)) {
+                beans.when(() -> StaticContextAccessor.getBean(EntityManagerFactory.class)).thenReturn(factory);
+                beans.when(() -> StaticContextAccessor.getBean(ItemCustomRepo.class)).thenReturn(snapshots);
+                beans.when(() -> StaticContextAccessor.getBean(EventPublish.class)).thenReturn(kafka);
+                return invocation.proceed();
+            } finally {
+                TransactionSynchronizationManager.unbindResourceIfPossible(factory);
+            }
+        });
         proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         return (ItemService) proxy.getProxy();
     }

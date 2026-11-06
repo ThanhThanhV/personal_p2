@@ -31,6 +31,19 @@ public class InvolveService {
 
     private final InvolveRepo involveRepo;
 
+    @Transactional
+    public void replaceSiteMembers(RequestContext context, Long siteId, Map<String, List<String>> members) {
+        if (members == null) return;
+        Set<Involve> current = involveRepo.findByEntityAndEntityId("Site", siteId).stream()
+                .filter(row -> context.getCompanyId().equals(row.getCompanyId())).collect(Collectors.toSet());
+        SiteDTO dto = SiteDTO.builder().id(siteId).involves(members).build();
+        Map<String, Involve> expected = Involve.of(context, "Site", siteId, dto).stream()
+                .collect(Collectors.toMap(Involve::getHashKey, Function.identity()));
+        Map<String, Involve> previous = current.stream().collect(Collectors.toMap(Involve::getHashKey, Function.identity()));
+        involveRepo.deleteAll(current.stream().filter(row -> !expected.containsKey(row.getHashKey())).toList());
+        involveRepo.saveAll(expected.values().stream().filter(row -> !previous.containsKey(row.getHashKey())).toList());
+    }
+
     public void createInvolve(RequestContext context, String entity, Long entityId, Map<String, Map<String, Map<String, Object>>> involves) {
         if (involves != null && !involves.isEmpty()) {
             List<Involve> involveList = Involve.of(context, entity, entityId, involves);

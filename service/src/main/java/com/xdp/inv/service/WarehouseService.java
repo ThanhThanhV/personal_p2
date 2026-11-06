@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.response.WarehouseFlatNode;
@@ -500,15 +499,29 @@ public class WarehouseService {
         afterCommit(() -> publishWarehouseEvent(context, warehouse.getId(), action, eventRequest));
     }
 
+    @Transactional
+    public void syncFromMasterData(RequestContext context, WarehouseDTO dto, boolean reply) {
+        if (dto.getId() != null) {
+            repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(row -> {
+                if (!row.getId().equals(dto.getId())) throw new IllegalArgumentException("Warehouse sync ID mismatch");
+            });
+            repo.findById(dto.getId()).ifPresent(row -> {
+                if (!context.getCompanyId().equals(row.getCompanyId()) || !Objects.equals(dto.getCode(), row.getCode())) {
+                    throw new IllegalArgumentException("Warehouse sync ID already belongs to another record");
+                }
+            });
+        }
+        syncFromMasterData(context, dto);
+        if (reply) repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode())
+                .ifPresent(warehouse -> sendWareHouseEvent(context, warehouse, "update"));
+    }
+
     private void publishWarehouseEvent(
             RequestContext context,
             Long warehouseId,
             String action,
             EventRequest<Map<String, Object>> eventRequest
     ) {
-        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "warehouse", warehouseId)) {
-            return;
-        }
         try {
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);

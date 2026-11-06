@@ -30,13 +30,13 @@ public class SiteSync implements MDSync {
         }
 
         Long cid = data.getLong("companyId");
-        String uid = data.getString("updateBy");
+        String uid = data.getString("updateBy", payload.getString("uid", "system"));
         RequestContext context = RequestContext.of(cid, uid);
 
         SiteDTO siteDTO = data.mapTo(SiteDTO.class);
 
         log.info("---> SiteSync.process() ---> With Site ID: {}", siteDTO.getId());
 
-        siteService.syncFromMasterData(context, siteDTO);
+        siteService.syncFromMasterData(context, siteDTO, !Boolean.TRUE.equals(payload.getBoolean("catalogComplete")));
     }
 }

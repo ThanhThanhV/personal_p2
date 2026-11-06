@@ -22,10 +22,6 @@ scm-build:
     smoke-tests: {}
 
 nspace:
-  kafka:
-    outbox:
-      # Chỉ caller dùng OutboxPublisher (bridge danh mục); EventPublish của luồng khác giữ cách gửi hiện hữu.
-      capture-failures: false
   tenant:
     migrate:
       strategy: both

@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
 
 import com.xdp.inv.dto.BaseResponse;
 import com.xdp.inv.integration.MdInventoryCatalog;
@@ -378,6 +377,7 @@ public class SiteService {
         }
 
         if (existingSite.isPresent() && !existingSite.get().updateSyncMD(context, siteDTO)) {
+            involveService.replaceSiteMembers(context, existingSite.get().getId(), siteDTO.getInvolves());
             return;
         }
 
@@ -392,8 +392,26 @@ public class SiteService {
 
         removeLegacyWarehouseConfig(site);
         repo.save(site);
+        involveService.replaceSiteMembers(context, site.getId(), siteDTO.getInvolves());
 
         // Put vao cache
+    }
+
+    @Transactional
+    public void syncFromMasterData(RequestContext context, SiteDTO dto, boolean reply) {
+        if (dto.getId() != null) {
+            repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(row -> {
+                if (!row.getId().equals(dto.getId())) throw new IllegalArgumentException("Site sync ID mismatch");
+            });
+            repo.findById(dto.getId()).ifPresent(row -> {
+                if (!context.getCompanyId().equals(row.getCompanyId()) || !Objects.equals(dto.getCode(), row.getCode())) {
+                    throw new IllegalArgumentException("Site sync ID already belongs to another record");
+                }
+            });
+        }
+        syncFromMasterData(context, dto);
+        if (reply) repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode())
+                .ifPresent(site -> sendSiteEvent(context, site, "update"));
     }
 
     private static void removeLegacyWarehouseConfig(Site site) {
@@ -434,9 +452,6 @@ public class SiteService {
             String action,
             EventRequest<Map<String, Object>> eventRequest
     ) {
-        if (CatalogCoexistenceListener.contains(context.getCompanyId(), "site", siteId)) {
-            return;
-        }
         try {
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);

@@ -1,7 +1,5 @@
 package com.xdp.inv.model;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
-import jakarta.persistence.EntityListeners;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -27,7 +25,6 @@ import java.util.*;
  * Chỉ gỡ class danh mục này; bảng involve còn chứa dữ liệu phân công InvAudit của Inventory.
  */
 @Deprecated(forRemoval = true)
-@EntityListeners(CatalogCoexistenceListener.class)
 @Entity
 @Data
 @RequiredArgsConstructor

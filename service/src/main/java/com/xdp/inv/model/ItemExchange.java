@@ -1,7 +1,5 @@
 package com.xdp.inv.model;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
-import jakarta.persistence.EntityListeners;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
@@ -20,7 +18,6 @@ import lombok.experimental.SuperBuilder;
 import java.math.BigDecimal;
 import java.util.List;
 
-@EntityListeners(CatalogCoexistenceListener.class)
 @Entity
 @Data
 @SuperBuilder

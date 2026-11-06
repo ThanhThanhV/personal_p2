@@ -1,5 +1,11 @@
 package com.xdp.inv.service;
 
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
+import com.xdp.lib.utils.StaticContextAccessor;
+import io.vertx.core.json.JsonObject;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.xdp.inv.dto.response.LocationResolved;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
@@ -53,6 +59,37 @@ public class WarehouseLocationService {
     final WarehouseService warehouseService;
 
     final MdInventoryCatalog mdCatalog;
+
+    @Transactional
+    public void syncFromMasterData(RequestContext context, WarehouseLocationDTO dto) {
+        if (dto.getId() == null || dto.getCode() == null) throw new IllegalArgumentException("Missing location sync identity");
+        WarehouseLocation row = repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).orElse(null);
+        if (row != null && !row.getId().equals(dto.getId())) throw new IllegalArgumentException("Location ID mismatch");
+        if (row == null) {
+            if (repo.findById(dto.getId()).isPresent()) throw new IllegalArgumentException("Location sync ID already occupied");
+            row = WarehouseLocation.of(context, dto);
+            row.setId(dto.getId());
+        } else row.update(context, dto);
+        if (dto.getStatus() != null) row.setStatus(dto.getStatus());
+        row.setLevel(dto.getLevel());
+        row.setIsLeaf(dto.getIsLeaf());
+        repo.save(row);
+    }
+
+    private void sendMasterData(RequestContext context, WarehouseLocation row) {
+        Map<String, Object> data = JsonObject.mapFrom(row).getMap();
+        EventRequest<Map<String, Object>> event = new EventRequest<>();
+        event.setCompanyId(context.getCompanyId());
+        event.setEvent("sync-entity");
+        event.setPayload(Map.of("entity", "warehouse_location", "action", "update", "uid", context.getRequester(), "warehouse_location", data));
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) throw new IllegalStateException("Location sync requires a writer transaction");
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), event);
+            }
+        });
+    }
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseLocationDTO dto) {
@@ -224,6 +261,7 @@ public class WarehouseLocationService {
         WarehouseLocation location = WarehouseLocation.of(context, dto);
         updateHierarchyFields(context, location);
         WarehouseLocation saved = repo.save(location);
+        sendMasterData(context, saved);
         return saved;
     }
 
@@ -251,6 +289,7 @@ public class WarehouseLocationService {
                 || !Objects.equals(oldCode, dto.getCode())) {
             updateDescendantsPaths(context, updated);
         }
+        sendMasterData(context, updated);
         return updated;
     }
 
@@ -266,6 +305,7 @@ public class WarehouseLocationService {
             child.setPathCode(childDto.getPathCode());
             child.setPathName(childDto.getPathName());
             repo.save(child);
+            sendMasterData(context, child);
             updateDescendantsPaths(context, child);
         }
     }
@@ -280,6 +320,7 @@ public class WarehouseLocationService {
         WarehouseLocation location = findById(context, id);
         location.changeStatus(context, status);
         WarehouseLocation saved = repo.save(location);
+        sendMasterData(context, saved);
         return saved;
     }
 

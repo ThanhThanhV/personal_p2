@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.CatalogCoexistenceListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.xdp.inv.dto.AttributeDTO;
@@ -93,6 +92,7 @@ public class ItemAttributeService {
 
             if (ObjectUtils.isNotEmpty(toSave)) {
                 itemAttributeRepo.saveAll(toSave);
+                ItemService.queueCatalogSync(context, toSave.stream().map(ItemAttribute::getItemId).collect(Collectors.toSet()));
             }
 
             return;
@@ -116,6 +116,8 @@ public class ItemAttributeService {
                         .toList();
 
                 itemAttributeRepo.saveAll(listSave);
+
+                ItemService.queueCatalogSync(context, listSave.stream().map(ItemAttribute::getItemId).collect(Collectors.toSet()));
             }
         }
     }
@@ -170,6 +172,7 @@ public class ItemAttributeService {
         List<ItemAttribute> toSave = existingMap.values().stream().toList();
         if (ObjectUtils.isNotEmpty(toSave)) {
             itemAttributeRepo.saveAll(toSave);
+            ItemService.queueCatalogSync(context, toSave.stream().map(ItemAttribute::getItemId).collect(Collectors.toSet()));
         }
 
         if (!request.getDeleteIds().isEmpty())
@@ -221,6 +224,7 @@ public class ItemAttributeService {
         }
         if (!toSave.isEmpty()) {
             itemAttributeRepo.saveAll(toSave);
+            ItemService.queueCatalogSync(context, toSave.stream().map(ItemAttribute::getItemId).collect(Collectors.toSet()));
         }
     }
 
@@ -249,7 +253,7 @@ public class ItemAttributeService {
      */
     private void sendItemAttributeEvent(RequestContext context, Long itemId) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            CatalogCoexistenceListener.register(context.getCompanyId(), "item", itemId);
+            ItemService.queueCatalogSync(context, Set.of(itemId));
             return;
         }
         try {
