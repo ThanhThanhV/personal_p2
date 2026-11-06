@@ -5,6 +5,7 @@ import com.xdp.inv.dto.projection.GiDoHoldDetail;
 import com.xdp.inv.dto.projection.GiDoIssueLine;
 import com.xdp.inv.dto.projection.GiDoUsageSummary;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.RefUsage;
 import com.xdp.inv.repository.RefUsageRepo;
 import com.xdp.lib.utils.SnowflakeId;
@@ -86,6 +87,8 @@ public class GiDoReferenceService {
     private final WarehouseLocationService locations;
     private final SiteService sites;
     private final RefUsageRepo refUsageRepo;
+    private final org.springframework.beans.factory.ObjectProvider<com.xdp.inv.wms.service.WmsConfigService> wmsConfigServiceProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.xdp.inv.wms.operation.repository.WmsTaskLineRepo> wmsTaskLineRepoProvider;
 
     /**
      * Kết quả dùng chung cho chuyển giữ SO → GI và ghi sổ: parents/quantities cùng khóa ID dòng GI,
@@ -102,9 +105,46 @@ public class GiDoReferenceService {
         }
     }
 
+    public boolean supportsDoReference(RequestContext context, InvHeader header) {
+        if (header == null || ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType())) {
+            return false;
+        }
+        Long companyId = context != null && context.getCompanyId() != null ? context.getCompanyId() : header.getCompanyId();
+
+        // Điều kiện 1 (Ưu tiên theo yêu cầu của người dùng): Kiểm tra phiếu có tồn tại ít nhất 1 dòng mang refType == 'DO'
+        if (companyId != null && header.getId() != null
+                && transactions.existsByCompanyIdAndInvHeaderIdAndRefType(companyId, header.getId(), "DO")) {
+            return true;
+        }
+
+        // Điều kiện 2: transCode có cấu hình bật DO trong wms_transaction_ref_config
+        if (companyId != null && StringUtils.isNotBlank(header.getTransCode())) {
+            com.xdp.inv.wms.service.WmsConfigService wmsConfigService = wmsConfigServiceProvider.getIfAvailable();
+            if (wmsConfigService != null && wmsConfigService.isRefSourceEnabled(companyId, header.getTransCode(), "EXPORT", "DO")) {
+                return true;
+            }
+        }
+
+        // Tương thích ngược: transType là GI-SO
+        return TransactionType.GI_SO.getValue().equals(header.getTransType());
+    }
+
+    public boolean supportsDoReference(RequestContext context, InvHeaderDTO headerDTO) {
+        if (headerDTO == null) {
+            return false;
+        }
+        InvHeader header = InvHeader.builder()
+                .id(headerDTO.getId())
+                .companyId(headerDTO.getCompanyId() != null ? headerDTO.getCompanyId() : (context != null ? context.getCompanyId() : null))
+                .transCode(headerDTO.getTransCode())
+                .transType(headerDTO.getTransType())
+                .refType(headerDTO.getRefType())
+                .build();
+        return supportsDoReference(context, header);
+    }
+
     public boolean supportsDoReference(InvHeader header) {
-        return TransactionType.GI_SO.getValue().equals(header.getTransType())
-                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(header.getRefType());
+        return supportsDoReference(null, header);
     }
 
     /** Lưu hoặc gửi duyệt: loại chính GI đang sửa khi tính các phiếu khác đã kéo từ DO. */
@@ -116,8 +156,14 @@ public class GiDoReferenceService {
     /** Ghi sổ: không giữ thêm lần nữa; chỉ cho tiêu thụ đúng allocation GI đã claim khi gửi duyệt. */
     @Transactional(readOnly = true)
     public DoIssuePlan validateDoReferenceForPosting(RequestContext context, InvHeaderDTO header) {
-        return buildDoIssuePlan(context, InvHeader.builder().id(header.getId()).code(header.getCode())
-                .transType(header.getTransType()).refType(header.getRefType()).build(), true);
+        return buildDoIssuePlan(context, InvHeader.builder()
+                .id(header.getId())
+                .code(header.getCode())
+                .companyId(header.getCompanyId() != null ? header.getCompanyId() : (context != null ? context.getCompanyId() : null))
+                .transCode(header.getTransCode())
+                .transType(header.getTransType())
+                .refType(header.getRefType())
+                .build(), true);
     }
 
     /**
@@ -207,7 +253,7 @@ public class GiDoReferenceService {
      * plan.usages chỉ giữ snapshot của GI hiện tại để ghi/bù cuối.
      */
     private DoIssuePlan buildDoIssuePlan(RequestContext context, InvHeader header, boolean posting) {
-        if (!supportsDoReference(header)) {
+        if (!supportsDoReference(context, header)) {
             return DoIssuePlan.empty();
         }
 
@@ -644,6 +690,101 @@ public class GiDoReferenceService {
                 u.setUpdateBy(user);
             }
             refUsageRepo.saveAll(usages);
+        }
+    }
+
+    /**
+     * Giai doan 3: Khi phe duyet phieu GI keo tu Picking Task co goc tu DO,
+     * truy vet dong TaskLine de lay DO code va doTransactionId, giai phong allocation cua DO
+     * va chuyen trang thai inv_ref_usage sang EXECUTED.
+     */
+    public void recordApprovedPickingDoUsage(RequestContext context, InvHeaderDTO headerDTO) {
+        if (headerDTO == null || headerDTO.getId() == null) {
+            return;
+        }
+        com.xdp.inv.wms.operation.repository.WmsTaskLineRepo taskLineRepo = wmsTaskLineRepoProvider.getIfAvailable();
+        if (taskLineRepo == null) {
+            return;
+        }
+
+        List<InvTransaction> giTrans;
+        try (Stream<InvTransaction> s = transactions.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerDTO.getId())) {
+            giTrans = s.filter(t -> t.getStatus() != null && t.getStatus() != 0).toList();
+        }
+        if (giTrans.isEmpty()) {
+            return;
+        }
+
+        Set<Long> taskLineIds = giTrans.stream()
+                .map(InvTransaction::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (taskLineIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, com.xdp.inv.wms.operation.model.WmsTaskLine> taskLines = taskLineRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), taskLineIds).stream()
+                .collect(Collectors.toMap(com.xdp.inv.wms.operation.model.WmsTaskLine::getId, Function.identity()));
+
+        List<RefUsageSoDTO> usages = new ArrayList<>();
+        Set<String> affectedTaskCodes = new HashSet<>();
+
+        for (InvTransaction tran : giTrans) {
+            if (tran.getRefId() == null) {
+                continue;
+            }
+            com.xdp.inv.wms.operation.model.WmsTaskLine taskLine = taskLines.get(tran.getRefId());
+            if (taskLine == null) {
+                continue;
+            }
+
+            boolean isDoOrigin = "DO".equalsIgnoreCase(taskLine.getRefType())
+                    || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(taskLine.getRefType());
+            if (!isDoOrigin) {
+                continue;
+            }
+
+            Long doTransactionId = taskLine.getRefLineId() != null ? taskLine.getRefLineId() : taskLine.getRefId();
+            String doCode = taskLine.getRefHeaderCode();
+            if (doTransactionId == null) {
+                continue;
+            }
+
+            if (taskLine.getRefHeaderCode() != null) {
+                affectedTaskCodes.add(taskLine.getRefHeaderCode());
+            }
+
+            usages.add(RefUsageSoDTO.builder()
+                    .sourceCode(doCode)
+                    .sourceTransId(doTransactionId)
+                    .targetCode(headerDTO.getCode())
+                    .targetTransId(tran.getId())
+                    .targetItemCode(tran.getCode())
+                    .quantity(tran.getQuantity())
+                    .build());
+        }
+
+        if (usages.isEmpty()) {
+            return;
+        }
+
+        recordApprovedDoUsage(context, new DoIssuePlan(Map.of(), Map.of(), usages));
+
+        for (String taskCode : affectedTaskCodes) {
+            List<RefUsage> taskUsages = refUsageRepo.findByCompanyIdAndTargetTypeAndTargetHeaderCodeAndStateNot(
+                    context.getCompanyId(), "INV-PICKING", taskCode,
+                    ApplicationConstants.AllocationState.CANCELLED.name());
+            if (!taskUsages.isEmpty()) {
+                Instant now = Instant.now();
+                String user = context.getRequester() != null ? context.getRequester() : "system";
+                for (RefUsage u : taskUsages) {
+                    u.setState(ApplicationConstants.AllocationState.EXECUTED.name());
+                    u.setModifiedDate(now);
+                    u.setUpdateBy(user);
+                }
+                refUsageRepo.saveAll(taskUsages);
+            }
         }
     }
 }

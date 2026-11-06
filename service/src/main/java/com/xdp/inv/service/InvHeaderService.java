@@ -419,7 +419,7 @@ public class InvHeaderService {
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
 
-        if (TransactionType.GI_SO.getValue().equals(entity.getTransType())) {
+        if (giDoReferences.supportsDoReference(context, entity)) {
             giDoReferences.validateDoReference(context, entity);
         }
 
@@ -490,7 +490,7 @@ public class InvHeaderService {
         receiptExpiryService.validateDraft(context, entity, Boolean.TRUE.equals(dto.getRefreshExpiryPolicy()), false);
 
         // Lưu riêng header vẫn phải tái kiểm dữ liệu DO/SO hiện tại của toàn bộ dòng đã lưu.
-        if (TransactionType.GI_SO.getValue().equals(entity.getTransType()) && !hasDetailWork(request.getItem())) {
+        if (giDoReferences.supportsDoReference(context, entity) && !hasDetailWork(request.getItem())) {
             giDoReferences.validateDoReference(context, entity);
         }
 
@@ -579,6 +579,7 @@ public class InvHeaderService {
         // Loai giao dich
         if (Objects.equals(transType, TransactionType.GR_PO.getValue())
                 || Objects.equals(transType, TransactionType.GI_SO.getValue())
+                || giDoReferences.supportsDoReference(entity)
         ) {
             throw new BusinessException(
                     ValidationCode.inv_header_validate_not_change_site_with_trans_type.getMsg(),

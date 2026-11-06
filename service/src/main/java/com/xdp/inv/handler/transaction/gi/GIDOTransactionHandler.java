@@ -70,11 +70,13 @@ public class GIDOTransactionHandler extends BaseGITransactionHandler {
         }
 
         for (InvTransactionDTO line : Optional.ofNullable(request.getTransactions()).orElseGet(List::of)) {
-            if (line.getRefId() != null) {
-                ids.add(line.getRefId());
-            }
-            if (line.getRefCode() != null) {
-                codes.add(line.getRefCode());
+            if ("DO".equalsIgnoreCase(line.getRefType()) || line.getRefType() == null) {
+                if (line.getRefId() != null) {
+                    ids.add(line.getRefId());
+                }
+                if (line.getRefCode() != null) {
+                    codes.add(line.getRefCode());
+                }
             }
         }
 
@@ -108,11 +110,13 @@ public class GIDOTransactionHandler extends BaseGITransactionHandler {
         List<InvTransactionDTO> candidates = new ArrayList<>(records);
         candidates.addAll(refResponse.getInvTransactionDTOMap().values());
         for (InvTransactionDTO line : candidates) {
-            if (line.getRefId() != null) {
-                ids.add(line.getRefId());
-            }
-            if (line.getRefCode() != null && !line.getRefCode().isBlank()) {
-                codes.add(line.getRefCode());
+            if ("DO".equalsIgnoreCase(line.getRefType()) || line.getRefType() == null) {
+                if (line.getRefId() != null) {
+                    ids.add(line.getRefId());
+                }
+                if (line.getRefCode() != null && !line.getRefCode().isBlank()) {
+                    codes.add(line.getRefCode());
+                }
             }
         }
 
@@ -146,6 +150,9 @@ public class GIDOTransactionHandler extends BaseGITransactionHandler {
 
         // ID được chọn phải khớp mã DO; không tự sửa một cặp ID/mã mâu thuẫn.
         for (InvTransactionDTO line : records) {
+            if (line.getRefType() != null && !"DO".equalsIgnoreCase(line.getRefType())) {
+                continue;
+            }
             DoTransactionDTO source = line.getRefId() == null ? byCode.get(line.getRefCode())
                     : byId.get(line.getRefId());
             if (source == null) {

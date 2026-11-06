@@ -68,6 +68,13 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
                         AND request.id = execution.requestHeaderId
                         AND LOWER(request.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
                   )
+                  OR EXISTS (
+                      SELECT line.id
+                      FROM WmsTaskLine line
+                      WHERE line.companyId = :companyId
+                        AND line.taskId = task.id
+                        AND LOWER(line.refHeaderCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  )
               )
               AND EXISTS (
                   SELECT execution.id

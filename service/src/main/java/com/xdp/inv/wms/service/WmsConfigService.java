@@ -635,10 +635,22 @@ public class WmsConfigService {
 
         String cat = (categoryType != null && !categoryType.isBlank()) ? categoryType.toUpperCase().trim() : "EXPORT";
 
-        // Xoa cau hinh cu cua (companyId, wmsConfigId, categoryType)
-        transactionRefRepo.deleteAllByCompanyIdAndWmsConfigIdAndCategoryType(companyId, effectiveConfigId, cat);
+        // Lấy danh sách cấu hình hiện có để cập nhật (UPSERT), tránh lỗi vi phạm Unique Constraint
+        List<WmsTransactionRefConfig> existingEntities = transactionRefRepo.findAllByCompanyIdAndWmsConfigIdAndCategoryType(
+                companyId, effectiveConfigId, cat
+        );
+        Map<String, WmsTransactionRefConfig> existingMap = new HashMap<>();
+        for (WmsTransactionRefConfig existing : existingEntities) {
+            if (existing.getTransCode() != null) {
+                existingMap.put(existing.getTransCode().trim(), existing);
+            }
+        }
 
         if (dtos == null || dtos.isEmpty()) {
+            if (!existingEntities.isEmpty()) {
+                transactionRefRepo.deleteAll(existingEntities);
+                transactionRefRepo.flush();
+            }
             return List.of();
         }
 
@@ -677,27 +689,66 @@ public class WmsConfigService {
                 throw new BusinessException("Không thể chọn nguồn Lệnh xuất hàng (DO) / Yêu cầu xuất kho cho loại giao dịch " + code + " khi Tầng 3 (Tác nghiệp theo vị trí) đang bật");
             }
 
-            WmsTransactionRefConfig entity = WmsTransactionRefConfig.builder()
-                    .companyId(companyId)
-                    .wmsConfigId(effectiveConfigId)
-                    .categoryType(cat)
-                    .transCode(code)
-                    .transName(dto.getTransName())
-                    .refSources(WmsTransactionRefConfigDTO.joinSources(sources))
-                    .status(ApplicationConstants.STATUS_ACTIVE)
-                    .createBy(creator)
-                    .createDate(now)
-                    .updateBy(creator)
-                    .modifiedDate(now)
-                    .build();
+            WmsTransactionRefConfig entity = existingMap.remove(code);
+            if (entity != null) {
+                // Tái sử dụng ID đã có để UPDATE, tránh lỗi duplicate key trên bảng DB
+                entity.setTransName(dto.getTransName());
+                entity.setRefSources(WmsTransactionRefConfigDTO.joinSources(sources));
+                entity.setStatus(ApplicationConstants.STATUS_ACTIVE);
+                entity.setUpdateBy(creator);
+                entity.setModifiedDate(now);
+            } else {
+                entity = WmsTransactionRefConfig.builder()
+                        .companyId(companyId)
+                        .wmsConfigId(effectiveConfigId)
+                        .categoryType(cat)
+                        .transCode(code)
+                        .transName(dto.getTransName())
+                        .refSources(WmsTransactionRefConfigDTO.joinSources(sources))
+                        .status(ApplicationConstants.STATUS_ACTIVE)
+                        .createBy(creator)
+                        .createDate(now)
+                        .updateBy(creator)
+                        .modifiedDate(now)
+                        .build();
+            }
             entitiesToSave.add(entity);
         }
 
+        // Xóa những dòng cấu hình đã bị gỡ bỏ khỏi bảng
+        if (!existingMap.isEmpty()) {
+            transactionRefRepo.deleteAll(existingMap.values());
+            transactionRefRepo.flush();
+        }
+
         List<WmsTransactionRefConfig> saved = transactionRefRepo.saveAll(entitiesToSave);
+        transactionRefRepo.flush();
 
         return saved.stream().map(this::toTransactionRefConfigDTO).toList();
     }
 
+
+    @Transactional(readOnly = true)
+    public boolean isRefSourceEnabled(Long companyId, String transCode, String categoryType, String refSource) {
+        if (companyId == null || transCode == null || transCode.isBlank() || refSource == null) {
+            return false;
+        }
+        String cat = (categoryType != null && !categoryType.isBlank()) ? categoryType.toUpperCase().trim() : "EXPORT";
+        TenantWmsConfig active = getWmsConfig(RequestContext.builder().companyId(companyId).build());
+        Long configId = active != null ? active.getId() : null;
+        if (configId != null && configId > 0) {
+            Optional<WmsTransactionRefConfig> configOpt = transactionRefRepo.findByCompanyIdAndWmsConfigIdAndCategoryTypeAndTransCodeAndStatus(
+                    companyId, configId, cat, transCode.trim(), ApplicationConstants.STATUS_ACTIVE
+            );
+            if (configOpt.isPresent()) {
+                return WmsTransactionRefConfigDTO.parseSources(configOpt.get().getRefSources()).contains(refSource);
+            }
+        }
+        return transactionRefRepo.findFirstByCompanyIdAndCategoryTypeAndTransCodeAndStatusOrderByIdDesc(
+                companyId, cat, transCode.trim(), ApplicationConstants.STATUS_ACTIVE
+        ).map(cfg -> WmsTransactionRefConfigDTO.parseSources(cfg.getRefSources()).contains(refSource))
+        .orElse(false);
+    }
 
     private WmsTransactionRefConfigDTO toTransactionRefConfigDTO(WmsTransactionRefConfig e) {
         return WmsTransactionRefConfigDTO.builder()
