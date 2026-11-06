@@ -52,10 +52,10 @@ public class WmsTaskExecutionService {
     @Transactional
     public WmsTaskDTO execute(RequestContext context, Long taskId,
                               List<WmsTaskExecutionDTO> requestedExecutions) {
-        validateLogistics(context);
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), taskId)
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, taskId));
+        validateLogistics(context, task);
         List<WmsTaskLine> lines = taskLineRepo.findByCompanyIdAndTaskId(
                 context.getCompanyId(), taskId);
         Map<Long, WmsTaskLine> lineById = lines.stream().collect(Collectors.toMap(
@@ -111,9 +111,11 @@ public class WmsTaskExecutionService {
                         task.getId(), task.getTaskType()));
     }
 
-    private void validateLogistics(RequestContext context) {
+    private void validateLogistics(RequestContext context, WmsTask task) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
-        if (config == null || !config.isEnableWarehouseLogistics()) {
+        boolean isLogisticsEnabled = config != null && config.isEnableWarehouseLogistics();
+        boolean isPicking = task != null && ApplicationConstants.WmsTaskType.PICKING.getCode().equalsIgnoreCase(task.getTaskType());
+        if (isPicking ? isLogisticsEnabled : !isLogisticsEnabled) {
             throw new BusinessException(ApplicationConstants.ValidationCode
                     .wms_config_validate_not_equals_enable_warehouse_logistics);
         }

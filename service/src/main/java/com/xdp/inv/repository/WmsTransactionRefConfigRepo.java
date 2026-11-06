@@ -17,9 +17,22 @@ public interface WmsTransactionRefConfigRepo extends BaseRepo<WmsTransactionRefC
             Integer status
     );
 
+    List<WmsTransactionRefConfig> findAllByCompanyIdAndWmsConfigIdAndCategoryType(
+            Long companyId,
+            Long wmsConfigId,
+            String categoryType
+    );
+
     Optional<WmsTransactionRefConfig> findByCompanyIdAndWmsConfigIdAndCategoryTypeAndTransCodeAndStatus(
             Long companyId,
             Long wmsConfigId,
+            String categoryType,
+            String transCode,
+            Integer status
+    );
+
+    Optional<WmsTransactionRefConfig> findFirstByCompanyIdAndCategoryTypeAndTransCodeAndStatusOrderByIdDesc(
+            Long companyId,
             String categoryType,
             String transCode,
             Integer status

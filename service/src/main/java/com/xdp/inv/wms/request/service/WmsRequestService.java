@@ -1124,40 +1124,88 @@ public class WmsRequestService {
         Map<Long, WmsRequestHeader> requestByTask = new HashMap<>();
         Instant at = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
 
-        // Moi task phai thuoc mot REQ-GI; khong tron execution truc tiep GI hoac request khac.
+        // Moi task phai thuoc mot REQ-GI hoac mot nhiem vu Picking co nguon tu DO.
         // Toan bo I/O da nap theo batch, vong lap chi doi chieu lien ket va map response.
+        Set<Long> itemIds = taskLines.values().stream().map(WmsTaskLine::getItemId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
+
+        Set<Long> siteIds = taskLines.values().stream().map(WmsTaskLine::getSiteId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
+
+        Set<Long> warehouseIds = taskLines.values().stream().map(WmsTaskLine::getWarehouseId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty() ? Map.of() : warehouseService.findMapByIds(context, warehouseIds);
+
         for (WmsTask task : tasks) {
             List<WmsPickingExecution> taskExecutions = byTask.getOrDefault(task.getId(), List.of());
+            if (taskExecutions.isEmpty()) {
+                continue;
+            }
+
             Set<Long> taskRequestIds = taskExecutions.stream().map(WmsPickingExecution::getRequestHeaderId)
-                    .collect(Collectors.toSet());
-            if (taskRequestIds.size() != 1 || taskRequestIds.contains(null)) {
-                continue;
-            }
-            WmsRequestHeader request = requestById.get(taskRequestIds.iterator().next());
-            if (!isAvailableOutboundHeader(request)) {
-                continue;
-            }
-            List<WmsRequestLineRefDTO> rows = new ArrayList<>();
-            for (WmsPickingExecution execution : taskExecutions) {
-                if (execution.getRequestLineId() == null || execution.getTaskLineId() == null
-                        || execution.getLotId() == null || execution.getRequestAllocationId() == null) {
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+
+            boolean isReqGiBased = !taskRequestIds.isEmpty() && taskRequestIds.size() == 1
+                    && taskExecutions.stream().allMatch(e -> e.getRequestHeaderId() != null);
+
+            if (isReqGiBased) {
+                WmsRequestHeader request = requestById.get(taskRequestIds.iterator().next());
+                if (!isAvailableOutboundHeader(request)) {
                     continue;
                 }
-                WmsRequestLineRefProjection requestLine = requestLines.get(execution.getRequestLineId());
-                WmsTaskLine taskLine = taskLines.get(execution.getTaskLineId());
-                LotMaster lot = lots.get(execution.getLotId());
-                ItemWarehouseAllocation allocation = allocations.get(execution.getRequestAllocationId());
-                if (!isUsableOutboundReference(execution, requestLine, taskLine, lot, allocation, at)) {
-                    continue;
+                List<WmsRequestLineRefDTO> rows = new ArrayList<>();
+                for (WmsPickingExecution execution : taskExecutions) {
+                    if (execution.getRequestLineId() == null || execution.getTaskLineId() == null
+                            || execution.getLotId() == null || execution.getRequestAllocationId() == null) {
+                        continue;
+                    }
+                    WmsRequestLineRefProjection requestLine = requestLines.get(execution.getRequestLineId());
+                    WmsTaskLine taskLine = taskLines.get(execution.getTaskLineId());
+                    LotMaster lot = lots.get(execution.getLotId());
+                    ItemWarehouseAllocation allocation = allocations.get(execution.getRequestAllocationId());
+                    if (!isUsableOutboundReference(execution, requestLine, taskLine, lot, allocation, at)) {
+                        continue;
+                    }
+                    BigDecimal available = safeQuantity(execution.getQuantity())
+                            .subtract(claimedByExecution.getOrDefault(execution.getId(), BigDecimal.ZERO))
+                            .max(BigDecimal.ZERO);
+                    rows.add(toOutboundPickingLine(WmsRequestLineRefDTO.fromProjection(requestLine, 0),
+                            execution, taskLine, locations, lot, available));
                 }
-                BigDecimal available = safeQuantity(execution.getQuantity())
-                        .subtract(claimedByExecution.getOrDefault(execution.getId(), BigDecimal.ZERO))
-                        .max(BigDecimal.ZERO);
-                rows.add(toOutboundPickingLine(WmsRequestLineRefDTO.fromProjection(requestLine, 0),
-                        execution, taskLine, locations, lot, available));
+                linesByTask.put(task.getId(), rows);
+                requestByTask.put(task.getId(), request);
+            } else {
+                // Nhanh DO-origin Picking Task (execution khong co requestHeaderId, taskLine co refType == 'DO')
+                boolean isDoBased = taskExecutions.stream().allMatch(execution -> {
+                    WmsTaskLine taskLine = taskLines.get(execution.getTaskLineId());
+                    return taskLine != null && ("DO".equalsIgnoreCase(taskLine.getRefType())
+                            || ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(taskLine.getRefType()));
+                });
+                if (isDoBased) {
+                    List<WmsRequestLineRefDTO> rows = new ArrayList<>();
+                    for (WmsPickingExecution execution : taskExecutions) {
+                        if (execution.getTaskLineId() == null || execution.getLotId() == null) {
+                            continue;
+                        }
+                        WmsTaskLine taskLine = taskLines.get(execution.getTaskLineId());
+                        LotMaster lot = lots.get(execution.getLotId());
+                        if (taskLine == null || lot == null || !matchesOutboundLot(execution, lot, at)) {
+                            continue;
+                        }
+                        BigDecimal available = safeQuantity(execution.getQuantity())
+                                .subtract(claimedByExecution.getOrDefault(execution.getId(), BigDecimal.ZERO))
+                                .max(BigDecimal.ZERO);
+                        ItemDTO item = items.get(execution.getItemId());
+                        SiteDTO site = sites.get(execution.getSiteId());
+                        WarehouseDTO warehouse = warehouses.get(execution.getWarehouseId());
+                        rows.add(toOutboundDoPickingLine(task, execution, taskLine, locations, lot, available, item, site, warehouse));
+                    }
+                    linesByTask.put(task.getId(), rows);
+                    requestByTask.put(task.getId(), null);
+                }
             }
-            linesByTask.put(task.getId(), rows);
-            requestByTask.put(task.getId(), request);
         }
         return new OutboundReferenceBatch(linesByTask, requestByTask);
     }
@@ -1284,6 +1332,72 @@ public class WmsRequestService {
                         ? inventoryLocation.getCode() : null)
                 .inventoryLocationName(inventoryLocation != null
                         ? inventoryLocation.getName() : null)
+                .fromLocationId(execution.getSourceLocationId())
+                .fromLocationCode(physicalLocation != null
+                        ? physicalLocation.getCode() : null)
+                .fromLocationName(physicalLocation != null
+                        ? physicalLocation.getName() : null)
+                .lotId(execution.getLotId())
+                .lotCode(lot != null ? lot.getCode() : null)
+                .toLocationId(execution.getTargetLocationId())
+                .toLocationCode(stagingLocation != null
+                        ? stagingLocation.getCode() : null)
+                .toLocationName(stagingLocation != null
+                        ? stagingLocation.getName() : null)
+                .build();
+    }
+
+    private WmsRequestLineRefDTO toOutboundDoPickingLine(
+            WmsTask task,
+            WmsPickingExecution execution,
+            WmsTaskLine taskLine,
+            Map<Long, WarehouseLocationDTO> locationById,
+            LotMaster lot,
+            BigDecimal available,
+            ItemDTO item,
+            SiteDTO site,
+            WarehouseDTO warehouse
+    ) {
+        if (taskLine == null || execution == null) {
+            return null;
+        }
+        WarehouseLocationDTO physicalLocation = execution.getSourceLocationId() == null ? null : locationById.get(
+                execution.getSourceLocationId());
+        WarehouseLocationDTO stagingLocation = execution.getTargetLocationId() == null ? null : locationById.get(
+                execution.getTargetLocationId());
+
+        return WmsRequestLineRefDTO.builder()
+                .id(taskLine.getId())
+                .pickingTaskId(execution.getTaskId())
+                .pickingTaskLineId(execution.getTaskLineId())
+                .pickingExecutionId(execution.getId())
+                .refId(taskLine.getRefId())
+                .refHeaderCode(taskLine.getRefHeaderCode())
+                .refType("DO")
+                .sourceRefType("DO")
+                .sourceRefId(taskLine.getRefId())
+                .sourceRefHeaderCode(taskLine.getRefHeaderCode())
+                .locationLotCode(taskLine.getLocationLotCode())
+                .itemId(execution.getItemId())
+                .itemCode(item != null ? item.getCode() : null)
+                .itemName(item != null ? item.getName() : null)
+                .reqQuantity(safeQuantity(taskLine.getQuantity()).doubleValue())
+                .executedQuantity(safeQuantity(taskLine.getExecutedQuantity()).doubleValue())
+                .availableQuantity(available.doubleValue())
+                .claimedQuantity(safeQuantity(execution.getQuantity())
+                        .subtract(available).doubleValue())
+                .pickedQuantity(safeQuantity(execution.getQuantity()).doubleValue())
+                .remainingToClaim(available.doubleValue())
+                .unit(execution.getUnit())
+                .siteId(execution.getSiteId())
+                .siteCode(site != null ? site.getCode() : null)
+                .warehouseId(execution.getWarehouseId())
+                .warehouseCode(warehouse != null ? warehouse.getCode() : null)
+                .locationId(execution.getSourceLocationId())
+                .locationCode(physicalLocation != null ? physicalLocation.getCode() : null)
+                .locationName(physicalLocation != null ? physicalLocation.getName() : null)
+                .inventoryLevel("WAREHOUSE")
+                .inventoryLocationRequired(false)
                 .fromLocationId(execution.getSourceLocationId())
                 .fromLocationCode(physicalLocation != null
                         ? physicalLocation.getCode() : null)
