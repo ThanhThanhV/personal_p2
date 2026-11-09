@@ -57,19 +57,30 @@ public class TransactionProcessor {
         if (handlers == null || handlers.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
+        boolean isDoPicking = itemWarehouseAllocationService.isDoPickingTransactions(context, request.getTransactions())
+                || (invHeader.getId() != null && itemWarehouseAllocationService.isDoPickingGoodsIssue(context, invHeader));
         if (ApplicationConstants.TransactionType.GI.getValue().equals(invHeader.getTransaction())
                 && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 .equals(invHeader.getRequestSourceType())) {
-            itemWarehouseAllocationService.normalizeRequestGiStorage(
-                    context,
-                    invHeader,
-                    request.getTransactions()
-            );
+            if (isDoPicking) {
+                itemWarehouseAllocationService.normalizeDoPickingStorage(
+                        context,
+                        invHeader,
+                        request.getTransactions()
+                );
+            } else {
+                itemWarehouseAllocationService.normalizeRequestGiStorage(
+                        context,
+                        invHeader,
+                        request.getTransactions()
+                );
+            }
         }
 
         BaseTransactionHandler<H> handler = null;
         if (ApplicationConstants.TransactionType.GI.getValue().equals(invHeader.getTransaction())
-                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(invHeader.getRefType())) {
+                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(invHeader.getRefType())
+                && !ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(invHeader.getRequestSourceType())) {
             Long companyId = context != null ? context.getCompanyId() : invHeader.getCompanyId();
 
             // Điều kiện 1 (Ưu tiên theo yêu cầu người dùng): Có ít nhất 1 dòng mang refType == 'DO'

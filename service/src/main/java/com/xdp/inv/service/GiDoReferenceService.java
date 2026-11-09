@@ -771,19 +771,24 @@ public class GiDoReferenceService {
 
         recordApprovedDoUsage(context, new DoIssuePlan(Map.of(), Map.of(), usages));
 
-        for (String taskCode : affectedTaskCodes) {
-            List<RefUsage> taskUsages = refUsageRepo.findByCompanyIdAndTargetTypeAndTargetHeaderCodeAndStateNot(
-                    context.getCompanyId(), "INV-PICKING", taskCode,
+        Set<Long> doTransIds = usages.stream().map(RefUsageSoDTO::getSourceTransId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!doTransIds.isEmpty()) {
+            List<RefUsage> taskUsages = refUsageRepo.findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                    context.getCompanyId(), ApplicationConstants.TransactionType.DO.getValue(), doTransIds,
                     ApplicationConstants.AllocationState.CANCELLED.name());
-            if (!taskUsages.isEmpty()) {
+            List<RefUsage> toUpdate = taskUsages.stream()
+                    .filter(u -> "INV-PICKING".equalsIgnoreCase(u.getTargetType()))
+                    .filter(u -> taskLineIds.contains(u.getTargetLineId()) || doTransIds.contains(u.getSourceLineId()))
+                    .toList();
+            if (!toUpdate.isEmpty()) {
                 Instant now = Instant.now();
                 String user = context.getRequester() != null ? context.getRequester() : "system";
-                for (RefUsage u : taskUsages) {
+                for (RefUsage u : toUpdate) {
                     u.setState(ApplicationConstants.AllocationState.EXECUTED.name());
                     u.setModifiedDate(now);
                     u.setUpdateBy(user);
                 }
-                refUsageRepo.saveAll(taskUsages);
+                refUsageRepo.saveAll(toUpdate);
             }
         }
     }

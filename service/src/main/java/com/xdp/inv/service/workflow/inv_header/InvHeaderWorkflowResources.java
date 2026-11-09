@@ -60,10 +60,17 @@ public class InvHeaderWorkflowResources {
         }
 
         if (isWmsRequestGI(entity)) {
-            allocationService.getObject().cancelRequestGI(
-                    context,
-                    entity.getId()
-            );
+            if (allocationService.getObject().isDoPickingGoodsIssue(context, entity)) {
+                allocationService.getObject().cancelDoPickingGI(
+                        context,
+                        entity.getId()
+                );
+            } else {
+                allocationService.getObject().cancelRequestGI(
+                        context,
+                        entity.getId()
+                );
+            }
         } else {
             allocationService.getObject().cancelAllocation(
                     context,
