@@ -214,10 +214,13 @@ public class InvHeaderPostingService {
                     wmsTaskService.getObject().dispatchPickingForGi(context, id, code);
                 }
 
-                if (TransactionType.GI.getValue().equals(transaction)
-                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
-                        .equals(headerDTO.getRequestSourceType())) {
-                    allocationService.getObject().completeRequestGI(context, id);
+                if (TransactionType.GI.getValue().equals(transaction)) {
+                    if (allocationService.getObject().isDoPickingGoodsIssue(context, headerDTO.getId())) {
+                        allocationService.getObject().completeDoPickingGI(context, id);
+                    } else if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                            .equals(headerDTO.getRequestSourceType())) {
+                        allocationService.getObject().completeRequestGI(context, id);
+                    }
                 }
             }
             if (TransactionType.TRANSFER.getValue().equals(transaction)
