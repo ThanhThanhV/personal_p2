@@ -77,6 +77,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.DecimalFormat;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -1327,8 +1328,8 @@ public class InvHeaderService {
             row.put("unitCode", d.getUnitName() != null ? d.getUnitName() : "");
             row.put("refQuantity", d.getPoQuantity() != null ? formatQuantity(d.getPoQuantity()) : "");
             row.put("quantity", d.getQuantity() != null ? formatQuantity(d.getQuantity()) : "");
-            row.put("unitCost", d.getUnitCost() != null ? formatQuantity(d.getUnitCost()) : "");
-            row.put("totalAmount", d.getTotalAmount() != null ? formatQuantity(d.getTotalAmount()) : "");
+            row.put("unitCost", d.getUnitCost() != null ? formatAmount(d.getUnitCost()) : "");
+            row.put("totalAmount", d.getTotalAmount() != null ? formatAmount(d.getTotalAmount()) : "");
             row.put("siteName", d.getSiteName() != null ? d.getSiteName() : "");
             row.put("warehouseName", d.getWarehouseName() != null ? d.getWarehouseName() : "");
             row.put("locationPathName", d.getLocationPath() != null
@@ -1362,7 +1363,7 @@ public class InvHeaderService {
         // table
         props.put("transactions", transactions);
 
-        props.put("totalAmount", formatQuantity(totalAmount));
+        props.put("totalAmount", formatAmount(totalAmount));
         props.put("totalAmountText", totalAmountText);
 
         props.put("transDateDay", transDateDay);
@@ -1376,6 +1377,14 @@ public class InvHeaderService {
         return quantity != null
                 ? quantity.setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
+    }
+
+    public static String formatAmount(BigDecimal quantity) {
+        BigDecimal value = quantity != null
+                ? quantity.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+
+        return new DecimalFormat("#,##0.##").format(value);
     }
 
 }
