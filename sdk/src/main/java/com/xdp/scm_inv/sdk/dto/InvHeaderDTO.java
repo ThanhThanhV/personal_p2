@@ -177,6 +177,12 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "ID người chịu trách nhiệm")
     String responsibleId;
 
+    @Schema(description = "ID nhà cung cấp (MDM)")
+    Long vendorId;
+
+    @Schema(description = "ID khách hàng (MDM)")
+    Long customerId;
+
     // Co the huy chung tu
     @Builder.Default
     // @JsonProperty("isCancelable")
@@ -248,6 +254,36 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         String updateBy, Long version, Integer status, Boolean cancelable,
                         String requestSourceType, Long productionOrderId, String productionOrderCode
     ) {
+        this(id, code, type, refCode, refType, application, transCode, transType, transDate, transaction, period,
+                currency, exchangeRate, exchangeType, exchangeEffectDate, invoiceNo, documentNo, documentDate, totalAmount,
+                expiredDate, description, data, companyId, createDate, createBy, modifiedDate, updateBy, version, status,
+                cancelable, requestSourceType, productionOrderId, productionOrderCode, null, null);
+    }
+
+    public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
+                        String transCode, String transType, Instant transDate, String transaction, String period,
+                        String currency, BigDecimal exchangeRate, String exchangeType, Instant exchangeEffectDate, String invoiceNo,
+                        String documentNo, Instant documentDate, BigDecimal totalAmount, Instant expiredDate, String description,
+                        Map<String, Object> data,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status, Boolean cancelable,
+                        String requestSourceType, Long productionOrderId, String productionOrderCode, Long vendorId
+    ) {
+        this(id, code, type, refCode, refType, application, transCode, transType, transDate, transaction, period,
+                currency, exchangeRate, exchangeType, exchangeEffectDate, invoiceNo, documentNo, documentDate, totalAmount,
+                expiredDate, description, data, companyId, createDate, createBy, modifiedDate, updateBy, version, status,
+                cancelable, requestSourceType, productionOrderId, productionOrderCode, vendorId, null);
+    }
+
+    public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
+                        String transCode, String transType, Instant transDate, String transaction, String period,
+                        String currency, BigDecimal exchangeRate, String exchangeType, Instant exchangeEffectDate, String invoiceNo,
+                        String documentNo, Instant documentDate, BigDecimal totalAmount, Instant expiredDate, String description,
+                        Map<String, Object> data,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status, Boolean cancelable,
+                        String requestSourceType, Long productionOrderId, String productionOrderCode, Long vendorId, Long customerId
+    ) {
         this.id = id;
         this.code = code;
         this.type = type;
@@ -276,6 +312,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
                 : ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
         this.productionOrderId = productionOrderId;
         this.productionOrderCode = productionOrderCode;
+        this.vendorId = vendorId;
+        this.customerId = customerId;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

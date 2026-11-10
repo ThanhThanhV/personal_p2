@@ -13,7 +13,7 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InvReceiptForInvoiceSearch {
-    private Set<String> suppliers;
+    private Long vendorId;
     private Set<String> codes;
     private Set<String> poHeaderCodes;
     private String keyword;

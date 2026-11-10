@@ -123,13 +123,15 @@ public class InvReceiptReferenceService {
                 continue;
             }
 
-            String supplier = null;
-            if (h.getData() != null && h.getData().containsKey("supplier")) {
-                supplier = String.valueOf(h.getData().get("supplier"));
+            Long vendorId = h.getVendorId();
+            if (vendorId == null && h.getData() != null && h.getData().containsKey("vendorId")) {
+                try {
+                    vendorId = Long.valueOf(String.valueOf(h.getData().get("vendorId")));
+                } catch (Exception ignored) {}
             }
 
-            if (search.getSuppliers() != null && !search.getSuppliers().isEmpty()) {
-                if (supplier != null && !search.getSuppliers().contains(supplier)) {
+            if (search.getVendorId() != null) {
+                if (!Objects.equals(vendorId, search.getVendorId())) {
                     continue;
                 }
             }
@@ -144,7 +146,7 @@ public class InvReceiptReferenceService {
                     .currency(h.getCurrency())
                     .totalAmount(h.getTotalAmount())
                     .description(h.getDescription())
-                    .supplier(supplier)
+                    .vendorId(vendorId)
                     .transactions(lines)
                     .build();
 
