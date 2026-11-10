@@ -25,6 +25,7 @@ public class InvReceiptForInvoiceDTO {
     private BigDecimal totalAmount;
     private String description;
     private Long vendorId;
+    private Long customerId;
     @Builder.Default
     private List<InvReceiptTransactionDTO> transactions = new ArrayList<>();
 }
