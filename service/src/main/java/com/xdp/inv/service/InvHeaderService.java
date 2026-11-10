@@ -192,7 +192,6 @@ public class InvHeaderService {
 
     @Transactional
     public InvHeader create(RequestContext context, InvHeaderDTO dto) {
-        normalizeTransactionTime(dto);
         // Lay thong tin don vi tien te mac dinh
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
@@ -201,6 +200,7 @@ public class InvHeaderService {
         validate(context, dto, null, false);
         // Validate du lieu
         validateAndBindTransactionType(context, dto);
+        normalizeTransactionTime(dto, dto.getTransType());
         // Check trung
         checkExists(context, dto);
 
@@ -264,10 +264,10 @@ public class InvHeaderService {
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
         dto.setExchangeRate(BigDecimal.ONE);
         dto.init(context);
-        normalizeTransactionTime(dto);
         // Validate du lieu
         validate(context, dto, null, false);
         validateAndBindTransactionType(context, dto);
+        normalizeTransactionTime(dto, dto.getTransType());
         checkExists(context, dto);
 
         Map<Long, List<InfoMessageDTO>> auditErrors =
@@ -400,8 +400,8 @@ public class InvHeaderService {
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findByIdInternal(context, id);
         rejectLegacyTransfer(entity.getTransaction());
-        normalizeTransactionTime(dto);
         validate(context, dto, entity, true);
+        normalizeTransactionTime(dto, entity.getTransType());
 
         // Cap nhap Site
         // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
@@ -448,9 +448,9 @@ public class InvHeaderService {
             }
         }
         rejectLegacyTransfer(entity.getTransaction());
-        normalizeTransactionTime(dto);
         validate(context, dto, entity, true);
         validateAndBindTransactionType(context, dto);
+        normalizeTransactionTime(dto, dto.getTransType());
         Map<Long, List<InfoMessageDTO>> auditErrors =
                 AdjustAuditTransactionBusiness.isAudit(dto.getType(), dto.getTransType())
                         ? adjustAuditTransactionBusiness.prepare(context, request, entity) : Map.of();
@@ -1130,11 +1130,11 @@ public class InvHeaderService {
         }
     }
 
-    private static void normalizeTransactionTime(InvHeaderDTO dto) {
+    private static void normalizeTransactionTime(InvHeaderDTO dto, String transactionType) {
         Instant requested = dto.getNullableTransDate();
         if (requested != null) {
-            // Chốt một thời điểm trên DTO trước khi kiểm tra và tạo ảnh header để lưu.
-            dto.setTransDate(InventoryTransactionTime.fillMidnight(requested, Instant.now()));
+            // Loại đã xác thực quyết định ghép giờ; ảnh kiểm tồn và ảnh lưu dùng cùng Instant.
+            dto.setTransDate(InventoryTransactionTime.fillMidnight(requested, Instant.now(), transactionType));
         }
     }
 

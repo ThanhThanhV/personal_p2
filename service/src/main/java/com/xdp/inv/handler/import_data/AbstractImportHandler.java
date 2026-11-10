@@ -430,8 +430,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     private void prepareImportHeaders(List<InvHeaderDTO> headers, Instant requestTime) {
         headers.forEach(header -> {
-            // Dùng chung giờ nhận batch trước khi kiểm kỳ, tồn và ghi header.
-            header.setTransDate(InventoryTransactionTime.fillMidnight(header.getNullableTransDate(), requestTime));
+            // Route handler quyết định ghép giờ; GR giữ nguyên ngày giờ nguồn, batch GI dùng chung giờ nhận.
+            header.setTransDate(InventoryTransactionTime.fillMidnight(
+                    header.getNullableTransDate(), requestTime, getType().getValue()));
             getImportRecords(header).forEach(record -> {
                 if (record.getCheckId() == null) {
                     record.setCheckId(record.getId() != null
