@@ -17,8 +17,12 @@ import com.xdp.md.sdk.shared.SiteSharedService;
 import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import com.xdp.md.sdk.shared.WarehouseSharedService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.data.jpa.repository.Query;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,8 +40,9 @@ import static org.mockito.Mockito.when;
 
 class InvReceiptReferenceServiceTest {
 
-    @Test
-    void invoiceLinesKeepExactAmountsAndResolveOnlyRetainedItemsInOneMdBatch() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void invoiceLinesKeepExactAmountsAndResolveOnlyRetainedItemsInOneMdBatch(boolean issue) {
         InvHeaderRepo headers = mock(InvHeaderRepo.class);
         InvTransactionRepo transactions = mock(InvTransactionRepo.class);
         ItemSharedService items = mock(ItemSharedService.class);
@@ -47,16 +52,29 @@ class InvReceiptReferenceServiceTest {
         MdInventoryCatalog catalog = new MdInventoryCatalog(mock(CategorySharedService.class), items, sites, warehouses, locations);
         InvReceiptReferenceService service = new InvReceiptReferenceService(headers, transactions, mock(RefUsageRepo.class), catalog);
         RequestContext context = RequestContext.of(137L, "tester");
-        when(headers.findApprovedReceiptsForInvoice(eq(137L), any(), any(), anyBoolean(), anySet(), anyBoolean(), anyString()))
-                .thenReturn(List.of(InvHeader.builder().id(1L).code("GR-1").build(), InvHeader.builder().id(2L).code("GR-2").build()));
+        List<InvHeader> approved = List.of(InvHeader.builder().id(1L).code("INV-1").build(),
+                InvHeader.builder().id(2L).code("INV-2").build());
+        if (issue) {
+            when(headers.findApprovedIssuesForInvoice(eq(137L), any(), any(), anyBoolean(), anySet(), anyBoolean(), anyString()))
+                    .thenReturn(approved);
+        } else {
+            when(headers.findApprovedReceiptsForInvoice(eq(137L), any(), any(), anyBoolean(), anySet(), anyBoolean(), anyString()))
+                    .thenReturn(approved);
+        }
         List<InvReceiptDetailProjection> lines = List.of(
                 line(11L, 1L, 100L, "3.123456789012", "1.000000000001"),
                 line(12L, 2L, 100L, "2", "0"), line(13L, 2L, 101L, "1", "2"));
-        when(transactions.findReceiptDetailsForInvoice(137L, List.of(1L, 2L))).thenReturn(lines);
+        if (issue) {
+            when(transactions.findIssueDetailsForInvoice(137L, List.of(1L, 2L))).thenReturn(lines);
+        } else {
+            when(transactions.findReceiptDetailsForInvoice(137L, List.of(1L, 2L))).thenReturn(lines);
+        }
         when(items.findMapByIds(137L, "tester", Set.of(100L))).thenReturn(Map.of(100L,
                 ItemDTO.builder().id(100L).code("MD-100").name("MD name").unit("EA").build()));
 
-        List<InvReceiptForInvoiceDTO> result = service.searchForInvoice(context, new InvReceiptForInvoiceSearch());
+        List<InvReceiptForInvoiceDTO> result = issue
+                ? service.searchIssueForInvoice(context, new InvReceiptForInvoiceSearch())
+                : service.searchForInvoice(context, new InvReceiptForInvoiceSearch());
 
         assertThat(result).hasSize(2);
         InvReceiptTransactionDTO first = result.getFirst().getTransactions().getFirst();
@@ -69,6 +87,16 @@ class InvReceiptReferenceServiceTest {
         assertThat(result.get(1).getTransactions()).hasSize(1);
         verify(items).findMapByIds(137L, "tester", Set.of(100L));
         verifyNoInteractions(sites, warehouses, locations);
+    }
+
+    @Test
+    void issueInvoiceQueryReadsTransactionIdsAndAmountsWithoutJoiningLocalItem() throws Exception {
+        String query = InvTransactionRepo.class.getMethod("findIssueDetailsForInvoice", Long.class,
+                Collection.class).getAnnotation(Query.class).value();
+
+        assertThat(query).contains("t.companyId = :companyId", "t.invHeaderId IN :headerIds",
+                        "u.targetType = 'INVOICE_AR'", "t.itemId AS itemId", "t.unitCost AS unitCost")
+                .doesNotContain("JOIN Item", "item.code", "item.name");
     }
 
     private InvReceiptDetailProjection line(Long id, Long headerId, Long itemId, String quantity, String used) {

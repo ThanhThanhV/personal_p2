@@ -2771,6 +2771,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("headerIds") Collection<Long> headerIds
     );
 
+    /** Query cũ lấy metadata Item từ Kho, giữ đối chiếu khi chuyển sang MD.
     @Query("""
             SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
                    t.itemId AS itemId, item.code AS itemCode, item.name AS itemName,
@@ -2788,6 +2789,33 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             FROM InvTransaction t
             JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
             LEFT JOIN Item item ON item.id = t.itemId AND item.companyId = t.companyId
+            WHERE t.companyId = :companyId
+              AND t.invHeaderId IN :headerIds
+              AND (t.status IS NULL OR t.status = 1)
+            ORDER BY t.invHeaderId ASC, t.id ASC
+            """)
+    List<InvReceiptDetailProjection> findIssueDetailsForInvoice(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Collection<Long> headerIds
+    );
+    */
+
+    @Query("""
+            SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
+                   t.itemId AS itemId,
+                   t.unit AS unit, t.quantity AS quantity, t.unitCost AS unitCost,
+                   t.totalAmount AS totalAmount, t.warehouseId AS warehouseId, t.siteId AS siteId,
+                   t.refCode AS refCode, t.refHeaderCode AS refHeaderCode, t.description AS description,
+                   COALESCE((
+                       SELECT SUM(u.quantity)
+                       FROM RefUsage u
+                       WHERE u.companyId = :companyId
+                         AND u.sourceLineId = t.id
+                         AND u.targetType = 'INVOICE_AR'
+                         AND u.state <> 'CANCELLED'
+                   ), 0) AS invoiceUsedQuantity
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
             WHERE t.companyId = :companyId
               AND t.invHeaderId IN :headerIds
               AND (t.status IS NULL OR t.status = 1)
