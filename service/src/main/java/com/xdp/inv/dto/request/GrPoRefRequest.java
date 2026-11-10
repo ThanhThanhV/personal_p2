@@ -28,4 +28,8 @@ public class GrPoRefRequest {
     @Schema(description = "ID site de loc dong GR. Null hoac -1 la tat ca site; "
             + "khong mo rong scope GR goc.", example = "30")
     private Long siteId;
+
+    @Size(max = 100)
+    @Schema(description = "Ma nha cung cap de loc GR tham chieu khi header da chon NCC", example = "NCC-00013", maxLength = 100)
+    private String vendorCode;
 }

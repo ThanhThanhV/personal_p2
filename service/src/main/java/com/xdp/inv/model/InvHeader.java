@@ -156,6 +156,14 @@ public class InvHeader extends PersistableEntity<Long> {
     // Số chứng từ
     String documentNo;
 
+    // Nhà cung cấp
+    @Column(name = "vendor_id")
+    Long vendorId;
+
+    // Khách hàng
+    @Column(name = "customer_id")
+    Long customerId;
+
     // Ngày chứng từ
     @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant documentDate;
@@ -340,6 +348,8 @@ public class InvHeader extends PersistableEntity<Long> {
                 .billId(dto.getBillId())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
+                .vendorId(dto.getVendorId())
+                .customerId(dto.getCustomerId())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
                 .data(manualGrPoData(dto))
@@ -375,6 +385,8 @@ public class InvHeader extends PersistableEntity<Long> {
                 .billId(dto.getBillId())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
+                .vendorId(dto.getVendorId())
+                .customerId(dto.getCustomerId())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
                 .data(dto.getData())
@@ -447,6 +459,8 @@ public class InvHeader extends PersistableEntity<Long> {
         this.billId = dto.getBillId();
         this.documentNo = dto.getDocumentNo();
         this.documentDate = dto.getDocumentDate();
+        this.vendorId = dto.getVendorId();
+        this.customerId = dto.getCustomerId();
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
         this.data = dto.getData();

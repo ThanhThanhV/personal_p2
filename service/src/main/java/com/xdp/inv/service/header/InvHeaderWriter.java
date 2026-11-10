@@ -485,7 +485,7 @@ public class InvHeaderWriter {
         if (!insert) {
             fields.keySet().retainAll(Set.of("status", "trans_date", "period", "currency", "exchange_rate",
                     "exchange_type", "exchange_effect_date", "document_date", "expired_date", "total_amount",
-                    "description", "data"));
+                    "description", "data", "vendor_id", "customer_id"));
         } else {
             fields.put("status", Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
             fields.put("id", dto.getId());
@@ -525,6 +525,8 @@ public class InvHeaderWriter {
         fields.put("expired_date", timestamp(h.getExpiredDate()));
         fields.put("canceled", h.getCanceled());
         fields.put("description", h.getDescription());
+        fields.put("vendor_id", h.getVendorId());
+        fields.put("customer_id", h.getCustomerId());
         fields.put("sync_status", h.getSyncStatus());
         fields.put("data", DbSanitizer.toSafeJson(h.getData()));
         fields.put("status", h.getStatus());
@@ -532,7 +534,7 @@ public class InvHeaderWriter {
     }
 
     private static final Set<String> PATCH_FIELDS =
-            Set.of("status", "total_amount", "data", "canceled", "invoice_no", "sync_status");
+            Set.of("status", "total_amount", "data", "canceled", "invoice_no", "sync_status", "vendor_id", "customer_id");
 
     private String sql(Map<String, Object> fields, boolean insert) {
         if (insert) {

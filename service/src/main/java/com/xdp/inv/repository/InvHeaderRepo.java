@@ -338,6 +338,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -470,6 +472,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -632,6 +636,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -746,6 +752,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -1009,7 +1017,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END,
                 ih.requestSourceType,
                 ih.productionOrderId,
-                ih.productionOrderCode
+                ih.productionOrderCode,
+                ih.vendorId,
+                ih.customerId
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -1043,7 +1053,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END,
                 ih.requestSourceType,
                 ih.productionOrderId,
-                ih.productionOrderCode
+                ih.productionOrderCode,
+                ih.vendorId,
+                ih.customerId
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -1077,7 +1089,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END,
                 ih.requestSourceType,
                 ih.productionOrderId,
-                ih.productionOrderCode
+                ih.productionOrderCode,
+                ih.vendorId,
+                ih.customerId
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
