@@ -1760,6 +1760,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_cancel_document_downstream_inventory_movement("8403", "inv_header.validate.cancel_document.downstream_inventory_movement", "inv_header.validate.cancel_document.downstream_inventory_movement"),
         inv_header_historical_stock_insufficient("8420", "inv_header.stock_history.insufficient",
                 "inv_header.stock_history.insufficient"),
+        inv_header_historical_stock_negative_balance("8420", "inv_header.stock_history.negative_balance",
+                "inv_header.stock_history.negative_balance"),
         inv_header_historical_stock_lot_required("8421", "inv_header.stock_history.lot_required",
                 "inv_header.stock_history.lot_required"),
         inv_header_historical_stock_source_invalid("8422", "inv_header.stock_history.source_invalid",

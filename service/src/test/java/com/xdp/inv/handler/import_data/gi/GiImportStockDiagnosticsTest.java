@@ -10,7 +10,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -31,8 +31,8 @@ import static org.mockito.Mockito.when;
 class GiImportStockDiagnosticsTest {
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void reportsMissingBucketOrAvailableQuantityOnOriginalImportRow(boolean hasStock) {
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void reportsMissingBucketOrAvailableQuantityOnOriginalImportRow(boolean hasStock, boolean hasLocation) {
         GiImportHandler handler = new GiImportHandler();
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class, CALLS_REAL_METHODS);
         LotService lotService = mock(LotService.class);
@@ -43,6 +43,7 @@ class GiImportStockDiagnosticsTest {
 
         InvTransactionDTO line = InvTransactionDTO.builder().checkId(51812L).itemId(20L).itemCode("TPS20091")
                 .siteId(30L).siteCode("06QTMELLOW").warehouseId(40L).warehouseCode("MLBEP0101")
+                .locationCode(hasLocation ? "LOC-A" : null)
                 .unit("KG").unitBase("KG").quantity(new BigDecimal("2.17")).build();
         RefTransactionResponse response = new RefTransactionResponse();
         response.setItemWarehouseDTOMap(new HashMap<>());
@@ -65,6 +66,8 @@ class GiImportStockDiagnosticsTest {
             assertThat(error.getField()).isEqualTo("available");
             assertThat(error.getMessage()).contains("TPS20091", "06QTMELLOW", "MLBEP0101", "2.17 KG")
                     .contains(hasStock ? "tồn khả dụng khi import 1.57 KG" : "chưa có bản ghi tồn");
+            assertThat(error.getMessage().contains("vị trí")).isEqualTo(hasLocation);
+            assertThat(error.getMessage().contains("LOC-A")).isEqualTo(hasLocation);
         });
     }
 }
