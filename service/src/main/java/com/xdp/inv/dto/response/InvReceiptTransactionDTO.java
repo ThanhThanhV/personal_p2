@@ -28,5 +28,7 @@ public class InvReceiptTransactionDTO {
     private Long siteId;
     private String poHeaderCode;
     private String grHeaderCode;
+    private String soHeaderCode;
+    private String doHeaderCode;
     private String description;
 }
