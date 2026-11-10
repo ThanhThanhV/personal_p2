@@ -26,6 +26,15 @@ public interface RefUsageRepo extends BaseRepo<RefUsage, Long> {
     List<RefUsage> findByCompanyIdAndSourceLineIdInAndStateNot(
             Long cid, Collection<Long> sourceLineIds, String state);
 
+    List<RefUsage> findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+            Long cid, String sourceType, Collection<Long> sourceLineIds, String state);
+
+    List<RefUsage> findByCompanyIdAndSourceTypeAndSourceHeaderCodeInAndStateNot(
+            Long cid, String sourceType, Collection<String> sourceHeaderCodes, String state);
+
+    List<RefUsage> findByCompanyIdAndTargetTypeAndTargetHeaderCode(
+            Long cid, String targetType, String targetHeaderCode);
+
     @org.springframework.data.jpa.repository.Query("""
             SELECT u FROM RefUsage u
             WHERE u.companyId = :cid

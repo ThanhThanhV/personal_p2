@@ -34,6 +34,8 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
     private PoReceivingBalanceService receivingBalanceService;
     @Autowired
     private CancellationDownstreamGuard downstreamGuard;
+    @Autowired
+    private com.xdp.inv.service.GiDoReferenceService giDoReferenceService;
 
     @Override
     public String getType() {
@@ -184,6 +186,14 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
         Set<String> grCodes = headers.stream().filter(header -> "GI-RET".equals(header.getTransType()))
                 .map(InvHeaderDTO::getRefCode).filter(Objects::nonNull).collect(Collectors.toSet());
         if (!grCodes.isEmpty()) receivingBalanceService.syncFromGrHeaderCodes(context, grCodes);
+        for (InvHeaderDTO cancelHeader : headers) {
+            if (cancelHeader.getRefCode() != null) {
+                try {
+                    giDoReferenceService.cancelDoUsageByGi(context, cancelHeader.getRefCode());
+                } catch (Exception ignored) {
+                }
+            }
+        }
         super.afterInventoryCommitted(context, headers, result);
     }
 }

@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -40,4 +39,3 @@ public class InputItemsResponse {
     @Schema(description = "Gt ton cuoi")
     private BigDecimal gtTonCuoi;
 }
- */

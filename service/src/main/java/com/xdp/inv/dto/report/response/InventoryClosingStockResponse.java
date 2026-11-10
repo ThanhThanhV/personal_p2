@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -45,4 +44,3 @@ public class InventoryClosingStockResponse {
     @Schema(description = "Giá trung bình theo site (averageCost từ item_site)")
     BigDecimal averageCost;
 }
- */

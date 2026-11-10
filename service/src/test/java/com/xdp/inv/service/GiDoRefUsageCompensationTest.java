@@ -1,6 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.repository.RefUsageRepo;
 
 import com.xdp.inv.service.external.DoInventoryReferenceClient;
 import com.xdp.lib.dto.RequestContext;
@@ -22,7 +22,7 @@ class GiDoRefUsageCompensationTest {
     @CsvSource({"0,false", "1,true", "2,false"})
     void onlyConfirmedLocalRollbackReleasesTheExactRemoteUsage(int status, boolean release) {
         DoInventoryReferenceClient sales = mock(DoInventoryReferenceClient.class);
-        GiDoReferenceService service = new GiDoReferenceService(sales, null, null, null, null, null);
+        GiDoReferenceService service = new GiDoReferenceService(sales, null, null, null, null, null, mock(RefUsageRepo.class));
         RequestContext context = RequestContext.of(137L, "tester");
         List<RefUsageSoDTO> usages = List.of(RefUsageSoDTO.builder().targetCode("GI-001").targetTransId(1L).build());
         GiDoReferenceService.DoIssuePlan plan = new GiDoReferenceService.DoIssuePlan(Map.of(), Map.of(), usages);

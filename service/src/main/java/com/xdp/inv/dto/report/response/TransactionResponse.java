@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.dto.report.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -43,4 +42,3 @@ public class TransactionResponse {
     BigDecimal endingInventory; // Tồn cuối kỳ
 
 }
- */

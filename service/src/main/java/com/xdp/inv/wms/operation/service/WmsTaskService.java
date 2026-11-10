@@ -29,6 +29,7 @@ import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayTaskService;
 import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingFulfillmentService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingStockService;
+import com.xdp.inv.service.GiDoReferenceService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingTaskService;
 import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
 import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
@@ -111,6 +112,7 @@ public class WmsTaskService {
     private final WmsTaskCommandService taskCommandService;
     private final WmsTransferReferenceValidator transferReferenceValidator;
     private final WmsPickingStockService pickingStockService;
+    private final GiDoReferenceService giDoReferenceService;
 
     public WmsTaskResponse createTask(RequestContext context, WmsTaskRequest request) {
         List<String> lockKeys = transactionTemplate.execute(status -> buildTaskSaveLockKeys(context, null, request));
@@ -192,6 +194,7 @@ public class WmsTaskService {
         validatePickingPlan(context, savedTask.getTaskType(), details, true);
         List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
         pickingFulfillmentService.synchronize(context, savedTask, savedDetails);
+        giDoReferenceService.recordDoPickingUsage(context, savedTask, savedDetails);
         validatePersistedPickingSources(context, savedTask, savedDetails);
         headerDTO.setId(savedTask.getId());
         headerDTO.setCode(savedTask.getCode());
@@ -389,6 +392,8 @@ public class WmsTaskService {
             validatePickingPlan(context, savedTask.getTaskType(), effectiveLines, true);
             taskLineRepo.saveAll(toSave);
             pickingFulfillmentService.synchronize(context, savedTask, effectiveLines);
+            giDoReferenceService.cancelDoPickingUsage(context, savedTask.getCode());
+            giDoReferenceService.recordDoPickingUsage(context, savedTask, effectiveLines);
             validatePersistedPickingSources(context, savedTask, effectiveLines);
         } else {
             List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(
@@ -435,6 +440,7 @@ public class WmsTaskService {
                     task.getState());
         }
         pickingFulfillmentService.cancelUnexecuted(context, details);
+        giDoReferenceService.cancelDoPickingUsage(context, task.getCode());
         if (!details.isEmpty()) {
             taskLineRepo.deleteAll(details);
         }
@@ -484,6 +490,7 @@ public class WmsTaskService {
         WmsTask saved = taskRepo.save(task);
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), saved.getId());
         pickingFulfillmentService.cancelUnexecuted(context, details);
+        giDoReferenceService.cancelDoPickingUsage(context, saved.getCode());
         return mapToDTO(context, saved, details);
     }
 
@@ -2574,10 +2581,27 @@ public class WmsTaskService {
             return;
         }
 
+        if (ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(sourceType)
+                || "DO".equalsIgnoreCase(sourceType)) {
+            validateDoPickingSources(context, lines);
+            return;
+        }
+
         throw new BusinessException(
                 ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
                 sourceType
         );
+    }
+
+    private void validateDoPickingSources(
+            RequestContext context,
+            List<WmsTaskLine> lines
+    ) {
+        if (lines.stream().anyMatch(line -> line.getRefLineId() == null && line.getRefId() == null)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id
+            );
+        }
     }
 
     private void validateRequestPickingSources(

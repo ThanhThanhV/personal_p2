@@ -111,9 +111,6 @@ class GiDoReservationLifecycleTest {
         parent.setExecutedQuantity(BigDecimal.TEN);
         when(itemWarehouseAllocationRepo.findData(eq(137L), anySet(), eq(Set.of(200L)), eq("DO"), anySet()))
                 .thenReturn(Stream.of(parent));
-        when(itemWarehouseAllocationRepo.findByCompanyIdAndIdIn(137L, Set.of(700L)))
-                .thenReturn(Stream.of(allocation(700L, "SO", "0")));
-
         assertThatThrownBy(() -> service.processCancelDO(context, List.of(
                 BaseTransactionDTO.builder().id(200L).build())))
                 .isInstanceOf(BusinessException.class);

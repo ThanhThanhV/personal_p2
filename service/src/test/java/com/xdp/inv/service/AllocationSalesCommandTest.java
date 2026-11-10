@@ -42,8 +42,8 @@ class AllocationSalesCommandTest {
     @InjectMocks private AllocationCommandService service;
 
     @Test
-    void unreservedSoDoesNotRequireWarehouseOrResolveMasterData() {
-        service.processSO(RequestContext.of(137L, "tester"), "NONE", List.of(new BaseTransactionDTO()));
+    void emptySoDoesNotRequireWarehouseOrResolveMasterData() {
+        service.processSO(RequestContext.of(137L, "tester"), List.of());
         verifyNoInteractions(mdCatalog, redisLockService, itemWarehouseAllocationService);
     }
 
@@ -86,8 +86,8 @@ class AllocationSalesCommandTest {
             Supplier<?> action = call.getArgument(1);
             return action.get();
         });
-        service.processSO(context, "AUTO", List.of(row));
-        verify(itemWarehouseAllocationService).processSO(context, "AUTO", List.of(row));
+        service.processSO(context, List.of(row));
+        verify(itemWarehouseAllocationService).processSO(context, List.of(row));
         verifyCatalogBatch(context);
     }
 
@@ -97,7 +97,7 @@ class AllocationSalesCommandTest {
         BaseTransactionDTO row = soLine();
         row.setLocationId(999L);
         stubSoMaster(context, false, null);
-        assertThatThrownBy(() -> service.processSO(context, "AUTO", List.of(row)))
+        assertThatThrownBy(() -> service.processSO(context, List.of(row)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         failure -> assertThat(failure.getCode()).isEqualTo("8689"));
         verifyNoInteractions(redisLockService, itemWarehouseAllocationService);
@@ -114,10 +114,10 @@ class AllocationSalesCommandTest {
             Supplier<?> action = call.getArgument(1);
             return action.get();
         });
-        service.processSO(context, "AUTO", List.of(row));
+        service.processSO(context, List.of(row));
         assertThat(row.getItemId()).isEqualTo(10L);
         assertThat(row.getLocationId()).isNull();
-        verify(itemWarehouseAllocationService).processSO(context, "AUTO", List.of(row));
+        verify(itemWarehouseAllocationService).processSO(context, List.of(row));
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> keys = ArgumentCaptor.forClass(List.class);
         verify(redisLockService).executeMultiLock(keys.capture(), any(), eq(2), eq(200L));

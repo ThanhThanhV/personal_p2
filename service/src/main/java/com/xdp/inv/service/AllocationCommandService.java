@@ -41,10 +41,9 @@ public class AllocationCommandService {
 
     public void processSO(
             RequestContext context,
-            String policy,
             List<BaseTransactionDTO> DTOs
     ) {
-        if (ObjectUtils.isEmpty(DTOs) || AllocationPolicy.fromValue(policy) != AllocationPolicy.AUTO) {
+        if (ObjectUtils.isEmpty(DTOs)) {
             return;
         }
 
@@ -54,7 +53,7 @@ public class AllocationCommandService {
 
         try {
             redisLockService.executeMultiLock(lockKeys, () -> {
-                itemWarehouseAllocationService.processSO(context, policy, DTOs);
+                itemWarehouseAllocationService.processSO(context, DTOs);
                 return null;
             }, RETRY, WAIT_TIME);
         } catch (BusinessException e) {
@@ -66,10 +65,9 @@ public class AllocationCommandService {
 
     public void processCancelSO(
             RequestContext context,
-            String policy,
             List<BaseTransactionDTO> DTOs
     ) {
-        if (ObjectUtils.isEmpty(DTOs) || AllocationPolicy.fromValue(policy) != AllocationPolicy.AUTO) {
+        if (ObjectUtils.isEmpty(DTOs)) {
             return;
         }
 
@@ -79,7 +77,7 @@ public class AllocationCommandService {
 
         try {
             redisLockService.executeMultiLock(lockKeys, () -> {
-                itemWarehouseAllocationService.processCancelSO(context, policy, DTOs);
+                itemWarehouseAllocationService.processCancelSO(context, DTOs);
                 return null;
             }, RETRY, WAIT_TIME);
         } catch (BusinessException e) {

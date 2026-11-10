@@ -12,6 +12,7 @@ import com.xdp.inv.handler.sync_calculation.gi.GICalculationHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.RefUsageRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.service.external.DoInventoryReferenceClient;
 import com.xdp.lib.dto.RequestContext;
@@ -56,7 +57,7 @@ class GiDoRealSalesHttpFlowTest {
         ItemWarehouseService stocks = mock(ItemWarehouseService.class);
         MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
         GiDoReferenceService service = new GiDoReferenceService(
-                client, transactions, allocations, mdItemExchangeService, stocks, catalog);
+                client, transactions, allocations, mdItemExchangeService, stocks, catalog, mock(RefUsageRepo.class));
         InvHeader header = InvHeader.builder().id(100L).code("GI-HTTP-001").transType("GI-SO").build();
         ItemDTO item = ItemDTO.builder().id(10L).companyId(137L).code("HH-001").name("Thép tấm").unit("PCS").build();
         ItemWarehouseDTO stock = ItemWarehouseDTO.builder().id(500L).itemId(10L).siteId(20L).warehouseId(30L)

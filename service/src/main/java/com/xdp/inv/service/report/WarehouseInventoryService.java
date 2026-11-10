@@ -1,4 +1,3 @@
-/**
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
@@ -683,4 +682,3 @@ public class WarehouseInventoryService {
         return val == null ? BigDecimal.ZERO : val;
     }
 }
- */

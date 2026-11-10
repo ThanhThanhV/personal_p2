@@ -1,14 +1,17 @@
-/**
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.report.response.InvHeaderResponse;
-import com.xdp.inv.dto.report.request.InventoryInboundOutboundRequest;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
+import com.xdp.inv.dto.report.request.InventoryInboundOutboundRequest;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -20,12 +23,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -210,49 +215,4 @@ public class InventoryInboundOutboundService {
                 .toList();
     }
 
-    private Long toLong(Object o) {
-        if (o == null) return null;
-        if (o instanceof Long l) return l;
-        if (o instanceof Integer i) return i.longValue();
-        if (o instanceof BigInteger b) return b.longValue();
-        return Long.valueOf(o.toString());
-    }
-
-    private String toStr(Object o) {
-        return o == null ? null : o.toString();
-    }
-
-    private Boolean toBool(Object o) {
-        if (o == null) return false;
-        if (o instanceof Boolean b) return b;
-        if (o instanceof Number n) return n.intValue() != 0;
-        String s = o.toString().toLowerCase();
-        return s.equals("true") || s.equals("1") || s.equals("yes");
-    }
-
-    private BigDecimal toBigs(Object o) {
-        if (o == null) return BigDecimal.ZERO;
-        if (o instanceof BigDecimal b) return b;
-        if (o instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
-        return new BigDecimal(o.toString());
-    }
-
-    / *private LocalDateTime toDateTime(Object o) {
-        if (o == null) return null;
-
-        if (o instanceof Timestamp t)
-            return t.toLocalDateTime();
-
-        if (o instanceof LocalDateTime ldt)
-            return ldt;
-
-        if (o instanceof Instant d)
-            return d.toInstant()
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDateTime();
-
-        throw new RuntimeException("Unknown date type: " + o.getClass());
-    }* /
-
 }
- */

@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.scm_so.sdk.dto.DoHeaderDTO;
+import com.xdp.inv.model.RefUsage;
 import com.xdp.inv.integration.MdInventoryCatalog;
 
 import com.xdp.inv.integration.MdItemExchangeService;
@@ -13,6 +15,7 @@ import com.xdp.inv.dto.projection.GiDoUsageSummary;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.RefUsageRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.service.external.DoInventoryReferenceClient;
 import com.xdp.lib.dto.RequestContext;
@@ -72,22 +75,15 @@ class GiDoReferenceServiceTest {
     private final ItemWarehouseAllocationRepo allocations = mock(ItemWarehouseAllocationRepo.class);
     private final MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
     private final ItemWarehouseService stocks = mock(ItemWarehouseService.class);
+    private final RefUsageRepo refUsages = mock(RefUsageRepo.class);
     private final GiDoReferenceService service = new GiDoReferenceService(
-            sales, transactions, allocations, mdItemExchangeService, stocks, catalog);
+            sales, transactions, allocations, mdItemExchangeService, stocks, catalog, refUsages);
     private DoTransactionDTO source;
     private ItemWarehouseDTO stock;
     private ItemWarehouseAllocation so;
 
     @BeforeEach
     void setUp() {
-        when(sales.validateDoGiUsages(eq(context), anyList())).thenAnswer(call -> {
-            List<RefUsageSoDTO> requests = call.getArgument(1);
-            for (RefUsageSoDTO request : requests) {
-                request.setBaseQuantity(request.getQuantity());
-                request.setBaseUnit("PCS");
-            }
-            return requests;
-        });
         source = DoTransactionDTO.builder().id(200L).headerId(201L).code("DO-001-1").headerCode("DO-001")
                 .itemCode("HH-001").itemName("Thép tấm").siteId(999L).siteCode("SITE-A")
                 .warehouseId(888L).warehouseCode("WH-A").warehouseName("Kho A").unit("PCS")
@@ -172,7 +168,8 @@ class GiDoReferenceServiceTest {
         GiDoReferenceService.DoIssuePlan plan = service.validateDoReference(context, header);
         assertThat(plan.parents()).isEmpty();
         assertThat(plan.quantities().get(1L)).isEqualByComparingTo("10");
-        verify(sales).validateDoGiUsages(eq(context), anyList());
+        verify(refUsages).findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                eq(137L), eq("DO"), anySet(), eq("CANCELLED"));
     }
 
     @ParameterizedTest
@@ -262,8 +259,10 @@ class GiDoReferenceServiceTest {
     @Test
     void combinedRowsCannotExceedTheDoOrIgnoreOtherIssues() {
         when(transactions.streamGiDoLines(137L, 100L)).thenAnswer(call -> Stream.of(line(1L, "40"), line(2L, "40")));
-        when(transactions.streamOtherGiDoUsage(eq(137L), eq(100L), anySet(), anySet()))
-                .thenAnswer(call -> Stream.of(new GiDoUsageSummary(200L, "DO-001-1", new BigDecimal("30"))));
+        when(refUsages.findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                eq(137L), eq("DO"), anySet(), eq("CANCELLED"))).thenReturn(List.of(
+                RefUsage.builder().sourceLineId(200L).targetType("INV-GI").targetHeaderCode("OTHER-GI")
+                        .quantity(new BigDecimal("30")).build()));
         assertError("8673", new BigDecimal("70"), new BigDecimal("80"));
     }
 
@@ -397,9 +396,10 @@ class GiDoReferenceServiceTest {
     }
 
     @Test
-    void saveAndSubmitValidateThePairAgainstSalesRefUsage() {
+    void saveAndSubmitValidateThePairAgainstInventoryRefUsage() {
         service.validateDoReference(context, header);
-        verify(sales).validateDoGiUsages(eq(context), anyList());
+        verify(refUsages).findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                eq(137L), eq("DO"), anySet(), eq("CANCELLED"));
     }
 
     @Test
@@ -613,10 +613,19 @@ class GiDoReferenceServiceTest {
                 .thenAnswer(call -> holds.values().stream());
         when(allocations.findData(eq(137L), anySet(), eq(lineIds), eq("GI"), anySet()))
                 .thenAnswer(call -> own.stream());
+        when(sales.getDoHeadersByIds(eq(context), anySet())).thenAnswer(call -> {
+            Set<Long> doHeaderIds = call.getArgument(1);
+            return doHeaderIds.stream().map(id -> DoHeaderDTO.builder().id(id).isKeepStock(true).build()).toList();
+        });
         return new ManySourceFixture(lines, sources, parents);
     }
 
     private void linkSo(String policy) {
+        when(sales.getDoHeadersByIds(eq(context), anySet())).thenAnswer(call -> {
+            Set<Long> ids = call.getArgument(1);
+            return ids.stream().map(id -> DoHeaderDTO.builder().id(id)
+                    .isKeepStock("AUTO".equals(policy)).build()).toList();
+        });
         source.setRefId(300L);
         source.setRefCode("SO-001-1");
         source.setRefHeaderCode("SO-001");

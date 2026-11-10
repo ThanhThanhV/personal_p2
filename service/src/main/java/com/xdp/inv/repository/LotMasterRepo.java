@@ -1697,7 +1697,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     List<LotMaster> findByCompanyId(Long companyId);
 
-    /**
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -1730,7 +1729,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 s.code, w.code
             """, nativeQuery = true)
     List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
-     */
 
     @Query("""
             SELECT lot FROM LotMaster lot

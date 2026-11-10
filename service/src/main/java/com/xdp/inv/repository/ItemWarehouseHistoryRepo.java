@@ -169,7 +169,6 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
-    /**
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
@@ -197,9 +196,7 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
-    --- Site-level queries (no warehouse grouping) ---
-     */
-
+    // Site-level queries (no warehouse grouping) ---
     @Query(value = """
             SELECT iwh.item_id, iwh.site_id,
               SUM(CASE WHEN iwh.command = 'INCREASE' THEN COALESCE(iwh.quantity, 0)

@@ -8,6 +8,7 @@ import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.service.GiDoReferenceService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemLocation;
@@ -95,6 +96,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -473,7 +475,8 @@ class WmsTaskServicePickingTest {
                 taskExecutionService,
                 taskCommandService,
                 transferReferenceValidator,
-                new WmsPickingStockService(itemLocationRepo, lotMasterRepo, mdCatalog, taskLineRepo, pickingExecutionRepo)
+                new WmsPickingStockService(itemLocationRepo, lotMasterRepo, mdCatalog, taskLineRepo, pickingExecutionRepo),
+                mock(GiDoReferenceService.class)
         );
         context = RequestContext.of(1L, "tester");
         lenient().when(mdCatalog.readStockTransactions(any(), any(), eq(true))).thenAnswer(call -> {

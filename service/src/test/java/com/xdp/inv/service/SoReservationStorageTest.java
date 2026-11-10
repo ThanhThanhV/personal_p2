@@ -93,7 +93,7 @@ class SoReservationStorageTest {
     void reservationUsesActualWarehouseStockRegardlessOfLocationConfiguration(boolean siteLocations, String level) {
         site.setIsLocation(siteLocations);
         warehouse.setMaxLocationType(level);
-        service.processSO(context, "AUTO", List.of(line(200L, "10")));
+        service.processSO(context, List.of(line(200L, "10")));
         assertThat(stock.getAllocatedSo()).isEqualByComparingTo("10");
         assertThat(stock.getAvailable()).isEqualByComparingTo("90");
         verify(itemWarehouseAllocationRepo).saveAll(any());
@@ -104,7 +104,7 @@ class SoReservationStorageTest {
     void validWarehouseLevelHoldUpdatesBothTablesInBaseUnits() {
         BaseTransactionDTO row = line(200L, "2");
         row.setUnit("BOX");
-        service.processSO(context, "AUTO", List.of(row));
+        service.processSO(context, List.of(row));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Iterable<ItemWarehouseAllocation>> saved = ArgumentCaptor.forClass(Iterable.class);
@@ -193,7 +193,7 @@ class SoReservationStorageTest {
     }
 
     private void assertFailure(String code, List<BaseTransactionDTO> rows) {
-        assertThatThrownBy(() -> service.processSO(context, "AUTO", rows))
+        assertThatThrownBy(() -> service.processSO(context, rows))
                 .isInstanceOfSatisfying(BusinessException.class, failure -> {
                     assertThat(failure.getCode()).isEqualTo(code);
                     assertThat(List.of(failure.getArgs())).contains("SO-001", "TPS-000377", "Komucha cam đào sả");
