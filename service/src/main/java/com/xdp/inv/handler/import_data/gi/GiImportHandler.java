@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -88,9 +89,23 @@ public class GiImportHandler extends AbstractImportHandler {
         try {
             itemWarehouseService.validateAndConsumeAvailableInMemory(
                     response.getItemWarehouseDTOMap(), transaction, baseQuantity);
-        } catch (com.xdp.lib.exceptions.BusinessException e) {
-            errors.addTransaction(checkId, "available",
-                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+        } catch (BusinessException failure) {
+            ItemWarehouseDTO stock = response.getItemWarehouseDTOMap().get(
+                    itemWarehouseService.buildItemWarehouseKey(transaction));
+            String location = ObjectUtils.defaultIfNull(transaction.getLocationCode(), "-");
+            if (stock == null) {
+                errors.addTransaction(checkId, "available",
+                        ApplicationConstants.ValidationCode.gi_import_stock_not_found,
+                        transaction.getItemCode(), transaction.getSiteCode(), transaction.getWarehouseCode(),
+                        location, baseQuantity.stripTrailingZeros().toPlainString(), baseUnit);
+            } else {
+                BigDecimal available = Optional.ofNullable(stock.getAvailable()).orElse(BigDecimal.ZERO);
+                errors.addTransaction(checkId, "available",
+                        ApplicationConstants.ValidationCode.gi_import_stock_insufficient,
+                        transaction.getItemCode(), transaction.getSiteCode(), transaction.getWarehouseCode(),
+                        location, baseQuantity.stripTrailingZeros().toPlainString(), baseUnit,
+                        available.stripTrailingZeros().toPlainString());
+            }
         }
 
         // Co loi thi dung lai
