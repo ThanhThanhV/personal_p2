@@ -53,6 +53,7 @@ class InventoryV2MergeServiceTest {
         String message = rule.equals("ACCOUNTING_STRUCTURE") ? "GR-1: Nợ=25000, Có=0"
                 : "import_qty đang=2, lượng replay=5";
         when(valuation.inspect(any(), any())).thenThrow(new InventoryWorkspaceValidationException(report, message));
+        when(valuation.prepareApply(any(), any())).thenThrow(new InventoryWorkspaceValidationException(report, message));
         InventoryV2MigrationController controller = new InventoryV2MigrationController(
                 new InventoryV2MergeService(jdbc, pairResolver, valuation));
 
@@ -65,7 +66,8 @@ class InventoryV2MergeServiceTest {
         assertThat(body.path("code").asText()).isEqualTo(InventoryWorkspaceValidationException.CODE);
         assertThat(body.path("message").asText()).isEqualTo(message);
         assertThat(body.path("data")).isEqualTo(new ObjectMapper().valueToTree(report));
-        verify(valuation).inspect(any(), eq(List.of()));
+        verify(valuation, times(check ? 1 : 0)).inspect(any(), eq(List.of()));
+        verify(valuation, times(check ? 0 : 1)).prepareApply(any(), eq(List.of()));
         verify(valuation, never()).apply(any(), any(), any());
         verify(jdbc, never()).update(anyString(), anyMap());
     }
