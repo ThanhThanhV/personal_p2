@@ -17,7 +17,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -56,9 +56,10 @@ class ImportItemStorageDuplicateTest {
         }
     }
 
-    @Test
-    void distinctImportedHeadersShareBatchTimeAndKeepTheirOwnStockScope() {
-        TestImport handler = new TestImport();
+    @ParameterizedTest
+    @ValueSource(strings = {"GI", "GI-MATERIAL", "ADJ-IN", "ADJ-OUT", "TRANSFER"})
+    void distinctImportedHeadersShareBatchTimeAndKeepTheirOwnStockScope(String transactionType) {
+        TestImport handler = new TestImport(TransactionType.fromValue(transactionType));
         InvHeaderDTO first = header(1L, row(10L, null));
         InvHeaderDTO second = header(2L, row(11L, null));
         Instant midnight = Instant.parse("2026-10-30T17:00:00Z");
@@ -75,6 +76,39 @@ class ImportItemStorageDuplicateTest {
         assertThat(second.getNullableTransDate()).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-10-31T00:00:00+07:00", "2026-10-31T17:41:48+07:00", "2026-10-31T00:00:00Z"})
+    void receiptImportsPreserveRequestedInstant(String timestamp) {
+        TestImport handler = new TestImport();
+        InvHeaderDTO header = header(1L, row(10L, null));
+        Instant requested = Instant.parse(timestamp);
+        header.setTransDate(requested);
+
+        ImportResult result = handler.importData(CONTEXT, List.of(header));
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(handler.saved).isTrue();
+        assertThat(header.getNullableTransDate()).isEqualTo(requested);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GR", "GR-MATERIAL", "GR-PROD"})
+    void receiptHandlerPreservesMidnightDespitePayloadType(String transactionType) {
+        TestImport handler = new TestImport(TransactionType.fromValue(transactionType));
+        InvHeaderDTO header = header(1L, row(10L, null));
+        Instant requested = Instant.parse("2026-10-31T00:00:00+07:00");
+        header.setTransDate(requested);
+        header.setTransaction("GI");
+        header.setTransType("GI-OTHER");
+
+        ImportResult result = handler.importData(CONTEXT, List.of(header));
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(handler.saved).isTrue();
+        assertThat(header.getTransType()).isEqualTo(transactionType);
+        assertThat(header.getNullableTransDate()).isEqualTo(requested);
+    }
+
     private static InvHeaderDTO header(long id, InvTransactionDTO... rows) {
         return InvHeaderDTO.builder().id(id).checkId(id).code("IMPORT-" + id).transCode("GR-01")
                 .transDate(DATE).documentDate(DATE).transaction("GR").transactions(List.of(rows)).build();
@@ -88,10 +122,16 @@ class ImportItemStorageDuplicateTest {
     }
 
     private static class TestImport extends AbstractImportHandler {
+        private final TransactionType type;
         int processed;
         boolean saved;
 
         TestImport() {
+            this(TransactionType.GR);
+        }
+
+        TestImport(TransactionType type) {
+            this.type = type;
             itemExchangeService = mock(ItemExchangeService.class);
             when(itemExchangeService.convertQuantity(anyLong(), anyString(), anyString(), any(), any()))
                     .thenReturn(BigDecimal.ONE);
@@ -99,15 +139,20 @@ class ImportItemStorageDuplicateTest {
 
         @Override
         public TransactionType getType() {
-            return TransactionType.GR;
+            return type;
+        }
+
+        @Override
+        protected boolean supportsImportTransType(String transType, String transactionType) {
+            return type.getValue().equals(transType);
         }
 
         @Override
         public RefTransactionResponse initData(RequestContext context, List<InvHeaderDTO> headers) {
             RefTransactionResponse refs = new RefTransactionResponse();
-            TransactionTypeDTO type = new TransactionTypeDTO();
-            type.setType("GR-DR");
-            refs.setTransactionTypeDTOMap(Map.of("GR-01", type));
+            TransactionTypeDTO transactionType = new TransactionTypeDTO();
+            transactionType.setType(type.getValue());
+            refs.setTransactionTypeDTOMap(Map.of("GR-01", transactionType));
             String dateKey = DateUtils.formatDate(DATE, DateUtils.PATTERN_DATE_FORMAT_DMY);
             refs.setPeriodDTOMap(Map.of(dateKey, PeriodDTO.builder().code("202610").build()));
             refs.setCheckPeriodDTOMap(Map.of(dateKey, CheckPeriodDTO.builder().open(true).build()));
