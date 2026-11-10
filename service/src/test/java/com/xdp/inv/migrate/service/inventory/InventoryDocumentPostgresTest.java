@@ -8,10 +8,8 @@ import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
-import com.xdp.inv.migrate.service.revalue.RevaluePeriodGuard;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
 import com.xdp.inv.service.RedisLockService;
-import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
@@ -446,7 +444,7 @@ class InventoryDocumentPostgresTest {
     }
 
     @Test
-    void missingMonthlyPartitionFailsMergeCheckAndRollsBackTrialMoneyAndAudit() throws Exception {
+    void missingMonthlyPartitionReturnsSameMergeErrorAndRollsBackCheckAndApply() throws Exception {
         runFixture((sql, jdbc, service) -> {
             InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
             sql.execute("DROP TABLE fixture.warehouse_monthly_summary");
@@ -459,7 +457,12 @@ class InventoryDocumentPostgresTest {
                     () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
                             InventoryV2MergeRequest.builder().check(true).build())));
             assertThat(preview.getReport().toString())
-                    .contains("MERGE_CHECK_DATABASE", "warehouse_monthly_summary", "rollback");
+                    .contains("MERGE_DATABASE_WRITE", "warehouse_monthly_summary", "SQLSTATE=23514", "rollback");
+            InventoryWorkspaceValidationException apply = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(false).build())));
+            assertThat(apply.getReport()).isEqualTo(preview.getReport());
+            assertThat(apply.getMessage()).isEqualTo(preview.getMessage());
             assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("200");
             assertThat(jdbc.queryForObject("SELECT amount FROM scm_inv_service.inv_accounting WHERE id=301",
@@ -472,31 +475,31 @@ class InventoryDocumentPostgresTest {
     }
 
     @Test
-    void unconfirmedAccountingPeriodBlocksMoneyMergeBeforeAnyCommittedWrite() throws Exception {
+    void recoveryMergeChecksAndCommitsWithoutMasterDataPeriodDependency() throws Exception {
         runFixture((sql, jdbc, service) -> {
             InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
-            ReflectionTestUtils.setField(ReflectionTestUtils.getField(merge, "valuation"), "periods",
-                    new RevaluePeriodGuard(mock(ExecuteErpMdService.class)));
             TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
                     jdbc.getJdbcTemplate().getDataSource()));
-            InventoryWorkspaceValidationException preview = assertThrows(InventoryWorkspaceValidationException.class,
-                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
-                            InventoryV2MergeRequest.builder().check(true).build())));
-            assertThat(preview.getReport().toString()).contains("PERIOD_CLOSED", "ALL", "INV");
-            assertThatThrownBy(() -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
-                    InventoryV2MergeRequest.builder().check(false).build())))
-                    .isInstanceOf(InventoryWorkspaceValidationException.class).hasMessageContaining("ALL")
-                    .hasMessageContaining("INV");
+            Map<String, Object> preview = transaction.execute(status -> merge.merge(RequestContext.of(137L, "system"),
+                    InventoryV2MergeRequest.builder().check(true).build()));
+            assertThat(preview).isNotNull();
             assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("200");
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master", Map.of(), Long.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.inventory_revaluation_run",
                     Map.of(), Long.class)).isZero();
+            transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "system"),
+                    InventoryV2MergeRequest.builder().check(false).build()));
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("300");
+            assertThat(jdbc.queryForObject("SELECT amount FROM scm_inv_service.inv_accounting WHERE id=301",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("300");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.inventory_revaluation_run",
+                    Map.of(), Long.class)).isPositive();
         });
     }
 
     @Test
-    void monthChangedSincePeriodCheckRequiresFreshMergeCheck() throws Exception {
+    void monthChangedSinceWorkspaceCheckRequiresFreshMergeCheck() throws Exception {
         runFixture((sql, jdbc, service) -> {
             InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
             InventoryWorkspaceValuation valuation = (InventoryWorkspaceValuation) ReflectionTestUtils.getField(merge, "valuation");
@@ -551,7 +554,7 @@ class InventoryDocumentPostgresTest {
                     mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
             ReflectionTestUtils.setField(writer, "schema", schema);
             InventoryV2MergeService merge = new InventoryV2MergeService(jdbc, service,
-                    new InventoryWorkspaceValuation(jdbc, writer, mock(RevaluePeriodGuard.class), mock(RedisLockService.class)));
+                    new InventoryWorkspaceValuation(jdbc, writer, mock(RedisLockService.class)));
             transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(false).build()));
             assertThat(jdbc.queryForList("SELECT total_amount FROM scm_inv_service.inv_header ORDER BY id", Map.of(),
@@ -603,7 +606,7 @@ class InventoryDocumentPostgresTest {
                 mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
         ReflectionTestUtils.setField(writer, "schema", schema);
         return new InventoryV2MergeService(jdbc, service, new InventoryWorkspaceValuation(jdbc, writer,
-                mock(RevaluePeriodGuard.class), mock(RedisLockService.class)));
+                mock(RedisLockService.class)));
     }
 
     private static String workspaceSnapshot(NamedParameterJdbcTemplate jdbc) {
@@ -1491,7 +1494,7 @@ class InventoryDocumentPostgresTest {
                     mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
             ReflectionTestUtils.setField(writer, "schema", schema);
             InventoryWorkspaceValuation valuation = new InventoryWorkspaceValuation(jdbc, writer,
-                    mock(RevaluePeriodGuard.class), mock(RedisLockService.class));
+                    mock(RedisLockService.class));
             Map<String, Object> merge = transaction.execute(status -> new InventoryV2MergeService(jdbc, service, valuation).merge(
                     RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(true).build()));

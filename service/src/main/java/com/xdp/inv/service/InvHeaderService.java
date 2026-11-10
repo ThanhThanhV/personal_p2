@@ -32,6 +32,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.external.ExecuteMdService;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.header.InventoryTransactionTime;
 import com.xdp.inv.service.header.execution.InvHeaderExecutionService;
 import com.xdp.inv.service.header.posting.InvHeaderPostingService;
 import com.xdp.inv.service.support.SupportService;
@@ -191,6 +192,7 @@ public class InvHeaderService {
 
     @Transactional
     public InvHeader create(RequestContext context, InvHeaderDTO dto) {
+        normalizeTransactionTime(dto);
         // Lay thong tin don vi tien te mac dinh
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
@@ -262,6 +264,7 @@ public class InvHeaderService {
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
         dto.setExchangeRate(BigDecimal.ONE);
         dto.init(context);
+        normalizeTransactionTime(dto);
         // Validate du lieu
         validate(context, dto, null, false);
         validateAndBindTransactionType(context, dto);
@@ -397,6 +400,7 @@ public class InvHeaderService {
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findByIdInternal(context, id);
         rejectLegacyTransfer(entity.getTransaction());
+        normalizeTransactionTime(dto);
         validate(context, dto, entity, true);
 
         // Cap nhap Site
@@ -444,6 +448,7 @@ public class InvHeaderService {
             }
         }
         rejectLegacyTransfer(entity.getTransaction());
+        normalizeTransactionTime(dto);
         validate(context, dto, entity, true);
         validateAndBindTransactionType(context, dto);
         Map<Long, List<InfoMessageDTO>> auditErrors =
@@ -1122,6 +1127,14 @@ public class InvHeaderService {
             if (!Objects.equals(dto.getTransCode(), entity.getTransCode())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_trans_code);
             }
+        }
+    }
+
+    private static void normalizeTransactionTime(InvHeaderDTO dto) {
+        Instant requested = dto.getNullableTransDate();
+        if (requested != null) {
+            // Chốt một thời điểm trên DTO trước khi kiểm tra và tạo ảnh header để lưu.
+            dto.setTransDate(InventoryTransactionTime.fillMidnight(requested, Instant.now()));
         }
     }
 

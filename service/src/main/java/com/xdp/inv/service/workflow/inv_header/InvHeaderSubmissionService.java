@@ -13,6 +13,7 @@ import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.service.ReceiptExpiryService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.header.InventoryTransactionTime;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.inv.service.support.SupportService;
@@ -98,6 +99,12 @@ public class InvHeaderSubmissionService {
 
         if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ValidationCode.inv_header_not_init);
+        }
+
+        // Phiếu nháp cũ còn giờ 00:00 dùng cùng thời điểm để kiểm tồn và ghi header cuối transaction.
+        if (TransactionType.GI.getValue().equalsIgnoreCase(invHeader.getTransaction())
+                && !RefType.DOCUMENT_CANCEL.getValue().equalsIgnoreCase(invHeader.getRefType())) {
+            invHeader.setTransDate(InventoryTransactionTime.fillMidnight(invHeader.getTransDate(), Instant.now()));
         }
 
         // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và HSD phải hợp lệ trước workflow,

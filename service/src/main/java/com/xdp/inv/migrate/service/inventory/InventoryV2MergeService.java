@@ -177,12 +177,16 @@ public class InventoryV2MergeService {
                   WHERE company_id=:companyId AND old_data LIKE '%"valuationEngine"%')
                 """, params, Boolean.class));
         Map<String, Object> documentValuation = Map.of("applied", false, "legacyWorkspace", true);
+        String checkedHorizon = null;
         if (hasMoneyPlan) {
             if (valuation == null) {
                 throw new IllegalStateException("Workspace có kế hoạch giá; cần cấu hình InventoryWorkspaceValuation để merge nguyên tử.");
             }
-            // Chỉ ghi thử tiền khi proof nguồn hợp lệ; lỗi giữ nguyên rule/chi tiết ở cả check và apply.
-            documentValuation = valuation.inspect(context, itemIds);
+            if (checkOnly) {
+                documentValuation = valuation.inspect(context, itemIds);
+            } else {
+                checkedHorizon = valuation.prepareApply(context, itemIds);
+            }
         }
         if (!checkOnly) {
             if (hasMoneyPlan) {
@@ -203,7 +207,7 @@ public class InventoryV2MergeService {
                 referencePlan.put("updated", references.apply(companyId, context.getRequester()));
             }
             if (hasMoneyPlan) {
-                documentValuation = valuation.apply(context, itemIds, (String) documentValuation.get("monthHorizon"));
+                documentValuation = valuation.apply(context, itemIds, checkedHorizon);
             }
 
             // Chốt tiền/nối lot thành công mới xóa history cũ trước master; lỗi bất kỳ bước nào rollback cả request.

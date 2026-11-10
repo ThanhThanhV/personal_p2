@@ -181,7 +181,7 @@ public class WacMigrationController {
                     + "nguồn không đổi sẽ có cùng lỗi nghiệp vụ như check=false. "
                     + "AVERAGE_PERIOD phục hồi tồn/WAC và giữ nguyên giá phiếu/lô/Nợ-Có hiện có; "
                     + "response periodicPricing=PRESERVED_PENDING_PERIOD_RUN không phải đã chốt giá kỳ. "
-                    + "Không ghi tiền chứng từ trong bước workspace; merge check=true sẽ kiểm kỳ/schema/audit, "
+                    + "Không ghi tiền chứng từ trong bước workspace; merge check=true sẽ kiểm schema/audit, "
                     + "merge check=false mới chốt tổng phiếu, Nợ/Có, giá giao dịch, tồn/history và checkpoint nguyên tử. "
                     + "Dữ liệu vi phạm tồn/lịch sử sẽ rollback và trả chi tiết đối soát.")
     public ResponseEntity<?> recalculateAll(
