@@ -121,7 +121,8 @@ public class WmsTaskService {
     }
 
     private WmsTaskResponse createTaskLocked(RequestContext context, WmsTaskRequest request) {
-        validateWmsLogisticsEnabled(context);
+        String reqTaskType = request != null && request.getHeader() != null ? request.getHeader().getTaskType() : null;
+        validateWmsLogisticsEnabled(context, reqTaskType);
 
         if (request == null || request.getHeader() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_header);
@@ -276,7 +277,8 @@ public class WmsTaskService {
     }
 
     private WmsTaskResponse updateTaskLocked(RequestContext context, Long id, WmsTaskRequest request) {
-        validateWmsLogisticsEnabled(context);
+        String reqTaskType = request != null && request.getHeader() != null ? request.getHeader().getTaskType() : null;
+        validateWmsLogisticsEnabled(context, reqTaskType);
 
         if (request == null || request.getHeader() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_header);
@@ -417,10 +419,10 @@ public class WmsTaskService {
     }
 
     private void deleteTaskLocked(RequestContext context, Long id) {
-        validateWmsLogisticsEnabled(context);
-
         WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
+
+        validateWmsLogisticsEnabled(context, task.getTaskType());
 
         if (!ApplicationConstants.STATUS_NEW.equals(task.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_status, task.getStatus());
@@ -676,9 +678,15 @@ public class WmsTaskService {
         if (!ApplicationConstants.WmsTaskType.PICKING.getCode().equals(taskType)) {
             return;
         }
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        if (config == null || !config.isEnableWarehouseLogistics()) {
+            return;
+        }
         List<WmsTaskLine> activeLines = lines.stream()
                 .filter(line -> !ApplicationConstants.WmsTaskState.CANCELLED.getCode()
                         .equals(line.getState()))
+                .filter(line -> !"DO".equalsIgnoreCase(line.getRefType())
+                        && !ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(line.getRefType()))
                 .toList();
         for (WmsTaskLine line : activeLines) {
             if (line.getLotId() == null) {
@@ -695,7 +703,6 @@ public class WmsTaskService {
         }
         Map<Long, LotMaster> lots = loadPickingLots(context, activeLines);
         Map<Long, WarehouseLocationDTO> locations = loadPickingLocations(context, activeLines);
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         boolean moveToStaging = ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
                 .equals(config.getPickingLocationMode());
         for (WmsTaskLine line : activeLines) {
@@ -1200,7 +1207,7 @@ public class WmsTaskService {
 
     private WmsTaskDTO generatePutAwayTaskLocked(RequestContext context, String grCode,
                                                  boolean requirePersistedApprovedStatus) {
-        validateWmsLogisticsEnabled(context);
+        validateWmsLogisticsEnabled(context, ApplicationConstants.WmsTaskType.PUT_AWAY.getCode());
 
         InvHeader grHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), grCode)
                 .orElseThrow(() -> new BusinessException(
@@ -1533,7 +1540,7 @@ public class WmsTaskService {
     }
 
     public WmsTaskDTO generateTransferTask(RequestContext context, String trnCode) {
-        validateWmsLogisticsEnabled(context);
+        validateWmsLogisticsEnabled(context, ApplicationConstants.WmsTaskType.TRANSFER.getCode());
 
         InvHeader snapshot = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), trnCode)
                 .orElseThrow(() -> new BusinessException(
@@ -2358,7 +2365,7 @@ public class WmsTaskService {
         }
     }
 
-    private void validateWmsLogisticsEnabled(RequestContext context) {
+    private void validateWmsLogisticsEnabled(RequestContext context, String taskType) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableWarehouseLogistics()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);

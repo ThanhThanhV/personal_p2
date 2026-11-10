@@ -545,6 +545,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -678,6 +680,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -1109,6 +1113,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -1224,6 +1230,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.version AS version,
                 ih.status AS status,
                 ih.request_source_type AS requestSourceType,
+                ih.vendor_id AS vendorId,
+                ih.customer_id AS customerId,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -1710,7 +1718,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END,
                 ih.requestSourceType,
                 ih.productionOrderId,
-                ih.productionOrderCode
+                ih.productionOrderCode,
+                ih.vendorId,
+                ih.customerId
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -1744,7 +1754,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END,
                 ih.requestSourceType,
                 ih.productionOrderId,
-                ih.productionOrderCode
+                ih.productionOrderCode,
+                ih.vendorId,
+                ih.customerId
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -1778,7 +1790,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END,
                 ih.requestSourceType,
                 ih.productionOrderId,
-                ih.productionOrderCode
+                ih.productionOrderCode,
+                ih.vendorId,
+                ih.customerId
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -5561,6 +5575,41 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     );
 
     /**
+    @Query("""
+            SELECT ih
+            FROM InvHeader ih
+            WHERE ih.companyId = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GI'
+              AND COALESCE(ih.canceled, FALSE) = FALSE
+              AND COALESCE(ih.refType, '') <> 'DOCUMENT-CANCEL'
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM InvHeader c
+                    WHERE c.companyId = ih.companyId
+                      AND c.refType = 'DOCUMENT-CANCEL'
+                      AND c.refCode = ih.code
+              )
+              AND (CAST(:fromDate AS timestamp) IS NULL OR ih.documentDate >= :fromDate)
+              AND (CAST(:toDate AS timestamp) IS NULL OR ih.documentDate <= :toDate)
+              AND (:hasCodes = FALSE OR ih.code IN :codes)
+              AND (:hasKeyword = FALSE OR (
+                    LOWER(ih.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                    OR LOWER(COALESCE(ih.documentNo, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                    OR LOWER(COALESCE(ih.description, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              ))
+            ORDER BY ih.documentDate DESC, ih.code DESC
+            """)
+    List<InvHeader> findApprovedIssuesForInvoice(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("hasCodes") boolean hasCodes,
+            @Param("codes") Set<String> codes,
+            @Param("hasKeyword") boolean hasKeyword,
+            @Param("keyword") String keyword
+    );
+
     @Query("""
         SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
             it.id,

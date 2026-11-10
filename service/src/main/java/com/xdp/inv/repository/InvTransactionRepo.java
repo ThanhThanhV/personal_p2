@@ -235,9 +235,24 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 t.refId, t.refCode, t.refHeaderCode, t.unit, t.quantity)
             FROM InvTransaction t
             WHERE t.companyId = :cid AND t.invHeaderId = :headerId AND t.status <> 0
+              AND (t.refType = 'DO' OR (t.refType IS NULL AND (t.refId IS NOT NULL OR t.refCode IS NOT NULL)))
             ORDER BY t.id
             """)
     Stream<GiDoIssueLine> streamGiDoLines(@Param("cid") Long cid, @Param("headerId") Long headerId);
+
+    @Query("""
+            SELECT (COUNT(t) > 0)
+            FROM InvTransaction t
+            WHERE t.companyId = :companyId
+              AND t.invHeaderId = :headerId
+              AND t.refType = :refType
+              AND (t.status IS NULL OR t.status <> 0)
+            """)
+    boolean existsByCompanyIdAndInvHeaderIdAndRefType(
+            @Param("companyId") Long companyId,
+            @Param("headerId") Long headerId,
+            @Param("refType") String refType
+    );
 
     /** Tổng GI khác đã kéo DO: nháp/chờ/đã duyệt, loại phiếu hiện tại và phiếu đã đảo hợp lệ. */
     @Query("""
@@ -247,7 +262,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
             WHERE t.companyId = :cid AND h.id <> :headerId
               AND (t.refId IN :refIds OR t.refCode IN :refCodes)
-              AND h.transType = 'GI-SO' AND h.status IN (1, 2, 5) AND t.status <> 0
+              AND (t.refType = 'DO' OR h.transType = 'GI-SO') AND h.status IN (1, 2, 5) AND t.status <> 0
               AND (h.refType IS NULL OR h.refType <> 'DOCUMENT-CANCEL')
               AND NOT EXISTS (SELECT c.id FROM InvHeader c
                   WHERE c.companyId = h.companyId AND c.refCode = h.code
@@ -2829,6 +2844,33 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             ORDER BY t.invHeaderId ASC, t.id ASC
             """)
     List<InvReceiptDetailProjection> findReceiptDetailsForInvoice(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Collection<Long> headerIds
+    );
+
+    @Query("""
+            SELECT t.id AS id, t.invHeaderId AS headerId, h.code AS headerCode,
+                   t.itemId AS itemId, item.code AS itemCode, item.name AS itemName,
+                   t.unit AS unit, t.quantity AS quantity, t.unitCost AS unitCost,
+                   t.totalAmount AS totalAmount, t.warehouseId AS warehouseId, t.siteId AS siteId,
+                   t.refCode AS refCode, t.refHeaderCode AS refHeaderCode, t.description AS description,
+                   COALESCE((
+                       SELECT SUM(u.quantity)
+                       FROM RefUsage u
+                       WHERE u.companyId = :companyId
+                         AND u.sourceLineId = t.id
+                         AND u.targetType = 'INVOICE_AR'
+                         AND u.state <> 'CANCELLED'
+                   ), 0) AS invoiceUsedQuantity
+            FROM InvTransaction t
+            JOIN InvHeader h ON h.id = t.invHeaderId AND h.companyId = t.companyId
+            LEFT JOIN Item item ON item.id = t.itemId AND item.companyId = t.companyId
+            WHERE t.companyId = :companyId
+              AND t.invHeaderId IN :headerIds
+              AND (t.status IS NULL OR t.status = 1)
+            ORDER BY t.invHeaderId ASC, t.id ASC
+            """)
+    List<InvReceiptDetailProjection> findIssueDetailsForInvoice(
             @Param("companyId") Long companyId,
             @Param("headerIds") Collection<Long> headerIds
     );

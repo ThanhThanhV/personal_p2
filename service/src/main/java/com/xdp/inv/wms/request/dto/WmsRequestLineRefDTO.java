@@ -234,6 +234,24 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "ID lần thực hiện Picking; dùng để phân biệt nhiều vị trí/lô", example = "80003")
     Long pickingExecutionId;
 
+    @Schema(description = "Mã chứng từ tham chiếu (ví dụ DO code)")
+    String refHeaderCode;
+
+    @Schema(description = "Loại chứng từ tham chiếu (ví dụ DO)")
+    String refType;
+
+    @Schema(description = "ID dòng chứng từ tham chiếu (ví dụ DO transaction ID)")
+    Long refId;
+
+    @Schema(description = "Nguồn tham chiếu gốc (ví dụ DO)")
+    String sourceRefType;
+
+    @Schema(description = "ID dòng nguồn tham chiếu gốc")
+    Long sourceRefId;
+
+    @Schema(description = "Mã chứng từ nguồn tham chiếu gốc")
+    String sourceRefHeaderCode;
+
     @Schema(description = "ID allocation REQ-GI gắn với dòng Picking", example = "90001")
     Long requestAllocationId;
 

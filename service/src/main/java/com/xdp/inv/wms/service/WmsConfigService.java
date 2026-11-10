@@ -1,7 +1,10 @@
 package com.xdp.inv.wms.service;
 
 import com.xdp.inv.model.Config;
+import com.xdp.inv.model.WmsTransactionRefConfig;
 import com.xdp.inv.repository.ConfigRepo;
+import com.xdp.inv.repository.WmsTransactionRefConfigRepo;
+import com.xdp.scm_inv.sdk.dto.WmsTransactionRefConfigDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
@@ -28,6 +31,7 @@ import java.util.stream.Stream;
 public class WmsConfigService {
 
     private final ConfigRepo configRepo;
+    private final WmsTransactionRefConfigRepo transactionRefRepo;
     private final RedissonClient redissonClient;
 
     private static final String WMS_CONFIG_TYPE = "wms_config";
@@ -161,7 +165,7 @@ public class WmsConfigService {
             return List.of();
         }
         return loadActiveConfigs(companyId).stream()
-                .map(config -> mapToWmsConfig(companyId, config.getConfig()))
+                .map(config -> mapToWmsConfig(companyId, config.getConfig(), config.getId()))
                 .sorted(Comparator.comparing(
                         TenantWmsConfig::getEffectiveFrom,
                         Comparator.nullsFirst(Comparator.naturalOrder())
@@ -272,7 +276,8 @@ public class WmsConfigService {
             existing.setConfig(configMap);
             existing.setUpdateBy(creator);
             existing.setModifiedDate(now);
-            configRepo.save(existing);
+            Config saved = configRepo.save(existing);
+            resolved.setId(saved.getId());
         } else {
             Config newConfig = Config.builder()
                     .companyId(companyId)
@@ -285,7 +290,8 @@ public class WmsConfigService {
                     .modifiedDate(now)
                     //.version(0L)
                     .build();
-            configRepo.save(newConfig);
+            Config saved = configRepo.save(newConfig);
+            resolved.setId(saved.getId());
         }
 
         invalidateCache(companyId);
@@ -353,6 +359,10 @@ public class WmsConfigService {
     }
 
     private TenantWmsConfig mapToWmsConfig(Long companyId, Map<String, Object> configMap) {
+        return mapToWmsConfig(companyId, configMap, null);
+    }
+
+    private TenantWmsConfig mapToWmsConfig(Long companyId, Map<String, Object> configMap, Long id) {
         if (configMap == null) {
             return getDefaultConfig(companyId);
         }
@@ -408,6 +418,7 @@ public class WmsConfigService {
 
         return TenantWmsConfig.builder()
                 .companyId(companyId)
+                .id(id)
                 .version(readVersion(configMap))
                 .effectiveFrom(readInstant(configMap.get("effectiveFrom")))
                 .effectiveTo(readInstant(configMap.get("effectiveTo")))
@@ -436,13 +447,13 @@ public class WmsConfigService {
                                 .orElse(Instant.MIN)));
 
         if (effective.isPresent()) {
-            return mapToWmsConfig(companyId, effective.get().getConfig());
+            return mapToWmsConfig(companyId, effective.get().getConfig(), effective.get().getId());
         }
 
         return activeConfigs.stream()
                 .filter(config -> readVersion(config.getConfig()) == null)
                 .findFirst()
-                .map(config -> mapToWmsConfig(companyId, config.getConfig()))
+                .map(config -> mapToWmsConfig(companyId, config.getConfig(), config.getId()))
                 .orElseGet(() -> getDefaultConfig(companyId));
     }
 
@@ -579,6 +590,176 @@ public class WmsConfigService {
         return Boolean.parseBoolean(value.toString());
     }
 
+    @Transactional(readOnly = true)
+    public List<WmsTransactionRefConfigDTO> getTransactionRefConfigs(
+            RequestContext context, Long wmsConfigId, String categoryType) {
+        Long companyId = context.getCompanyId();
+        if (companyId == null) {
+            return List.of();
+        }
+
+        Long effectiveConfigId = wmsConfigId;
+        if (effectiveConfigId == null || effectiveConfigId <= 0) {
+            TenantWmsConfig active = getWmsConfig(context);
+            effectiveConfigId = active != null ? active.getId() : null;
+        }
+        if (effectiveConfigId == null) {
+            return List.of();
+        }
+
+        String cat = (categoryType != null && !categoryType.isBlank()) ? categoryType.toUpperCase().trim() : "EXPORT";
+        List<WmsTransactionRefConfig> entities = transactionRefRepo
+                .findAllByCompanyIdAndWmsConfigIdAndCategoryTypeAndStatus(
+                        companyId, effectiveConfigId, cat, ApplicationConstants.STATUS_ACTIVE);
+
+        return entities.stream().map(this::toTransactionRefConfigDTO).toList();
+    }
+
+    @Transactional
+    public List<WmsTransactionRefConfigDTO> saveTransactionRefConfigs(
+            RequestContext context, Long wmsConfigId, String categoryType, List<WmsTransactionRefConfigDTO> dtos) {
+        Long companyId = context.getCompanyId();
+        if (companyId == null) {
+            throw new BusinessException("Company ID is required to save transaction ref configs");
+        }
+
+        Long effectiveConfigId = wmsConfigId;
+        if (effectiveConfigId == null || effectiveConfigId <= 0) {
+            TenantWmsConfig active = getWmsConfig(context);
+            if (active != null && active.getId() != null) {
+                effectiveConfigId = active.getId();
+            } else {
+                throw new BusinessException("WMS profile ID is required to save transaction ref configs");
+            }
+        }
+
+        String cat = (categoryType != null && !categoryType.isBlank()) ? categoryType.toUpperCase().trim() : "EXPORT";
+
+        // Lấy danh sách cấu hình hiện có để cập nhật (UPSERT), tránh lỗi vi phạm Unique Constraint
+        List<WmsTransactionRefConfig> existingEntities = transactionRefRepo.findAllByCompanyIdAndWmsConfigIdAndCategoryType(
+                companyId, effectiveConfigId, cat
+        );
+        Map<String, WmsTransactionRefConfig> existingMap = new HashMap<>();
+        for (WmsTransactionRefConfig existing : existingEntities) {
+            if (existing.getTransCode() != null) {
+                existingMap.put(existing.getTransCode().trim(), existing);
+            }
+        }
+
+        if (dtos == null || dtos.isEmpty()) {
+            if (!existingEntities.isEmpty()) {
+                transactionRefRepo.deleteAll(existingEntities);
+                transactionRefRepo.flush();
+            }
+            return List.of();
+        }
+
+        TenantWmsConfig wmsProfile = getWmsConfig(context);
+        boolean isLayer3Enabled = wmsProfile != null && wmsProfile.isEnableWarehouseLogistics();
+
+        Set<String> seenTransCodes = new HashSet<>();
+        List<WmsTransactionRefConfig> entitiesToSave = new ArrayList<>();
+        Instant now = currentTime(context);
+        String creator = context.getRequester() != null ? context.getRequester() : "system";
+
+        for (WmsTransactionRefConfigDTO dto : dtos) {
+            if (dto.getTransCode() == null || dto.getTransCode().isBlank()) {
+                throw new BusinessException("Mã loại giao dịch không được để trống");
+            }
+            String code = dto.getTransCode().trim();
+            if (!seenTransCodes.add(code)) {
+                throw new BusinessException("Loại giao dịch " + code + " bị trùng lặp trong danh sách cấu hình");
+            }
+
+            List<String> sources = dto.getRefSources() != null ? dto.getRefSources() : List.of();
+            boolean hasGroup1 = sources.contains("DO") || sources.contains("REQ_GI");
+            boolean hasGroup2 = sources.contains("PICKING");
+            boolean hasGroup3 = sources.contains("MRP");
+
+            int activeGroups = (hasGroup1 ? 1 : 0) + (hasGroup2 ? 1 : 0) + (hasGroup3 ? 1 : 0);
+            if (activeGroups > 1) {
+                throw new BusinessException("Loại giao dịch " + code + " không thể chọn đồng thời các nhóm nguồn khác nhau (DO/Yêu cầu xuất kho, Lấy hàng, MRP)");
+            }
+
+            if (hasGroup2 && !isLayer3Enabled) {
+                throw new BusinessException("Không thể chọn nguồn Lấy hàng cho loại giao dịch " + code + " khi Tầng 3 (Tác nghiệp theo vị trí) đang tắt");
+            }
+
+            if (hasGroup1 && isLayer3Enabled) {
+                throw new BusinessException("Không thể chọn nguồn Lệnh xuất hàng (DO) / Yêu cầu xuất kho cho loại giao dịch " + code + " khi Tầng 3 (Tác nghiệp theo vị trí) đang bật");
+            }
+
+            WmsTransactionRefConfig entity = existingMap.remove(code);
+            if (entity != null) {
+                // Tái sử dụng ID đã có để UPDATE, tránh lỗi duplicate key trên bảng DB
+                entity.setTransName(dto.getTransName());
+                entity.setRefSources(WmsTransactionRefConfigDTO.joinSources(sources));
+                entity.setStatus(ApplicationConstants.STATUS_ACTIVE);
+                entity.setUpdateBy(creator);
+                entity.setModifiedDate(now);
+            } else {
+                entity = WmsTransactionRefConfig.builder()
+                        .companyId(companyId)
+                        .wmsConfigId(effectiveConfigId)
+                        .categoryType(cat)
+                        .transCode(code)
+                        .transName(dto.getTransName())
+                        .refSources(WmsTransactionRefConfigDTO.joinSources(sources))
+                        .status(ApplicationConstants.STATUS_ACTIVE)
+                        .createBy(creator)
+                        .createDate(now)
+                        .updateBy(creator)
+                        .modifiedDate(now)
+                        .build();
+            }
+            entitiesToSave.add(entity);
+        }
+
+        // Xóa những dòng cấu hình đã bị gỡ bỏ khỏi bảng
+        if (!existingMap.isEmpty()) {
+            transactionRefRepo.deleteAll(existingMap.values());
+            transactionRefRepo.flush();
+        }
+
+        List<WmsTransactionRefConfig> saved = transactionRefRepo.saveAll(entitiesToSave);
+        transactionRefRepo.flush();
+
+        return saved.stream().map(this::toTransactionRefConfigDTO).toList();
+    }
+
+
+    @Transactional(readOnly = true)
+    public boolean isRefSourceEnabled(Long companyId, String transCode, String categoryType, String refSource) {
+        if (companyId == null || transCode == null || transCode.isBlank() || refSource == null) {
+            return false;
+        }
+        String cat = (categoryType != null && !categoryType.isBlank()) ? categoryType.toUpperCase().trim() : "EXPORT";
+        TenantWmsConfig active = getWmsConfig(RequestContext.builder().companyId(companyId).build());
+        Long configId = active != null ? active.getId() : null;
+        if (configId != null && configId > 0) {
+            Optional<WmsTransactionRefConfig> configOpt = transactionRefRepo.findByCompanyIdAndWmsConfigIdAndCategoryTypeAndTransCodeAndStatus(
+                    companyId, configId, cat, transCode.trim(), ApplicationConstants.STATUS_ACTIVE
+            );
+            if (configOpt.isPresent()) {
+                return WmsTransactionRefConfigDTO.parseSources(configOpt.get().getRefSources()).contains(refSource);
+            }
+        }
+        return transactionRefRepo.findFirstByCompanyIdAndCategoryTypeAndTransCodeAndStatusOrderByIdDesc(
+                companyId, cat, transCode.trim(), ApplicationConstants.STATUS_ACTIVE
+        ).map(cfg -> WmsTransactionRefConfigDTO.parseSources(cfg.getRefSources()).contains(refSource))
+        .orElse(false);
+    }
+
+    private WmsTransactionRefConfigDTO toTransactionRefConfigDTO(WmsTransactionRefConfig e) {
+        return WmsTransactionRefConfigDTO.builder()
+                .id(e.getId())
+                .wmsConfigId(e.getWmsConfigId())
+                .categoryType(e.getCategoryType())
+                .transCode(e.getTransCode())
+                .transName(e.getTransName())
+                .refSources(WmsTransactionRefConfigDTO.parseSources(e.getRefSources()))
+                .build();
+    }
     private TenantWmsConfig getDefaultConfig(Long companyId) {
         // Default: If no config exists, we default to standard core transactions only (Layer 1)
         return TenantWmsConfig.builder()

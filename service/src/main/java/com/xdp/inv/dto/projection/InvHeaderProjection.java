@@ -46,6 +46,10 @@ public interface InvHeaderProjection {
     @Deprecated(since = "2026-09", forRemoval = true)
     String getProductionOrderCode();
 
+    Long getVendorId();
+
+    Long getCustomerId();
+
     default InvHeaderDTO toDTO() {
         Map<String, Object> data = null;
         if (getData() != null && !getData().isBlank()) {
@@ -57,7 +61,8 @@ public interface InvHeaderProjection {
                 getCurrency(), getExchangeRate(), getExchangeType(), getExchangeEffectDate(),
                 getInvoiceNo(), getDocumentNo(), getDocumentDate(), getTotalAmount(), getExpiredDate(),
                 getDescription(), data, getCompanyId(), getCreateDate(), getCreateBy(), getModifiedDate(),
-                getUpdateBy(), getVersion(), getStatus(), getCancelable(), getRequestSourceType(), getProductionOrderId(), getProductionOrderCode()
+                getUpdateBy(), getVersion(), getStatus(), getCancelable(), getRequestSourceType(), getProductionOrderId(), getProductionOrderCode(),
+                getVendorId(), getCustomerId()
         );
     }
 }

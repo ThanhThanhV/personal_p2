@@ -62,8 +62,16 @@ public class GrPoRefQueryService {
         PageResponse<GrHeaderDTO> result = headers.inventoryReferencePage(
                 context, search, pageable.getPageNumber(), pageable.getPageSize());
 
+        List<GrHeaderDTO> content = result.getContent();
+        if (request.getVendorCode() != null && !request.getVendorCode().isBlank()) {
+            String target = request.getVendorCode().trim();
+            content = content.stream()
+                    .filter(h -> target.equalsIgnoreCase(h.getVendorCode()))
+                    .toList();
+        }
+
         // PO da loc kha dung truoc COUNT/phan trang; kho giu nguyen content va total.
-        return new PageImpl<>(result.getContent(), pageable, result.getTotal());
+        return new PageImpl<>(content, pageable, result.getTotal());
     }
 
     @Transactional(readOnly = true)
