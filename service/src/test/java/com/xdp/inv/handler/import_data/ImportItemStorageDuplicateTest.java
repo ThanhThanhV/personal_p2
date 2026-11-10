@@ -57,13 +57,22 @@ class ImportItemStorageDuplicateTest {
     }
 
     @Test
-    void sameBucketOnDifferentImportedHeadersIsAllowed() {
+    void distinctImportedHeadersShareBatchTimeAndKeepTheirOwnStockScope() {
         TestImport handler = new TestImport();
+        InvHeaderDTO first = header(1L, row(10L, null));
+        InvHeaderDTO second = header(2L, row(11L, null));
+        Instant midnight = Instant.parse("2026-10-30T17:00:00Z");
+        first.setTransDate(midnight);
+        second.setTransDate(midnight);
         ImportResult result = handler.importData(CONTEXT,
-                List.of(header(1L, row(10L, null)), header(2L, row(11L, null))));
+                List.of(first, second));
         assertThat(result.isSuccess()).isTrue();
         assertThat(handler.saved).isTrue();
         assertThat(handler.processed).isEqualTo(2);
+        Instant expected = midnight.plusSeconds(CONTEXT.getRequestTime().atZone(DateUtils.DEFAULT_ZONE_ID)
+                .toLocalTime().toSecondOfDay());
+        assertThat(first.getNullableTransDate()).isEqualTo(expected);
+        assertThat(second.getNullableTransDate()).isEqualTo(expected);
     }
 
     private static InvHeaderDTO header(long id, InvTransactionDTO... rows) {
