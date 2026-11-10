@@ -1,5 +1,8 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.projection.GiDoIssueLine;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BusinessHandler;
@@ -13,9 +16,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -136,14 +136,14 @@ public class GIDOTransactionHandler extends BaseGITransactionHandler {
         Set<Long> missingSites = new HashSet<>(idCollector.getSiteIds());
         missingSites.removeAll(sitesById.keySet());
         if (!missingSites.isEmpty()) {
-            sitesById.putAll(siteService.findMapByIds(context, missingSites));
+            sitesById.putAll(mdCatalog.sitesByIds(context, missingSites));
         }
 
         Map<Long, WarehouseDTO> warehousesById = refResponse.getWarehouseDTOByIdMap();
         Set<Long> missingWarehouses = new HashSet<>(idCollector.getWarehouseIds());
         missingWarehouses.removeAll(warehousesById.keySet());
         if (!missingWarehouses.isEmpty()) {
-            warehousesById.putAll(warehouseService.findMapByIds(context, missingWarehouses));
+            warehousesById.putAll(mdCatalog.warehousesByIds(context, missingWarehouses));
         }
 
         Map<Long, ItemDTO> itemsById = refResponse.getItemDTOByIdMap();

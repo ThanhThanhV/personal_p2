@@ -23,6 +23,7 @@ import java.util.Set;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class ItemRequest implements Serializable {
 
     @Schema(description = "Ids")

@@ -1,12 +1,18 @@
 package com.xdp.inv.service.pos;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.dto.erp.AccountRefDTO;
 import com.xdp.md.sdk.dto.erp.ErpAccountDTO;
 import com.xdp.md.sdk.dto.erp.TransCoaDTO;
@@ -46,19 +52,17 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 @RequiredArgsConstructor
 public class PosInvService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private final InvHeaderService invHeaderService;
     private final InvHeaderRepo invHeaderRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
-    private final CategoryRepo categoryRepo;
-    private final ItemRepo itemRepo;
     private final ItemSiteRepo itemSiteRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ApplicationEventPublisher eventPublisher;
     private final SharedBomAPI sharedBomAPI;
     private final MrpService mrpService;
     private final ErpMdModuleService erpMdModuleService;
-    private final com.xdp.inv.service.AccountUsageValidator accountUsageValidator;
+    private final AccountUsageValidator accountUsageValidator;
 
     // ==================== CREATE ====================
 
@@ -82,7 +86,7 @@ public class PosInvService {
         try {
             RequestContext context = RequestContext.of(companyId, userId);
 
-            List<InvTransactionDTO> transactionDTOs = buildInvTransactions(companyId, doHeaderDTO);
+            List<InvTransactionDTO> transactionDTOs = buildInvTransactions(context, doHeaderDTO);
 
             InvHeaderDTO headerDTO = buildInvHeaderDTO(context, doHeaderDTO);
 
@@ -191,7 +195,8 @@ public class PosInvService {
         return dto;
     }
 
-    private List<InvTransactionDTO> buildInvTransactions(Long companyId, DoHeaderDTO doHeaderDTO) {
+    private List<InvTransactionDTO> buildInvTransactions(RequestContext context, DoHeaderDTO doHeaderDTO) {
+        Long companyId = context.getCompanyId();
         List<DoDetailsDTO> items = doHeaderDTO.getDetails();
 
         if (ObjectUtils.isEmpty(items)) {
@@ -200,37 +205,27 @@ public class PosInvService {
         }
 
         // Loại hàng hóa thuộc 4 loại này  FG001, FG002, TPDU001, TPDV001;  thì ko tính kho
-        Set<Long> ignoredGoodsTypeIds = categoryRepo.findByCompanyIdAndType(companyId, "goods-type")
-                .stream()
-                .filter(c -> c.getCode() != null && PosEventConstants.IGNORED_GOODS_TYPE_CODES.contains(c.getCode()))
-                .map(Category::getId)
-                .collect(Collectors.toSet());
+        Set<Long> ignoredGoodsTypeIds = mdCatalog.categoriesByTypeAndCodes(
+                        context, "goods-type", PosEventConstants.IGNORED_GOODS_TYPE_CODES).values().stream()
+                .map(CategoryDetailsDTO::getId).collect(Collectors.toSet());
 
         Set<Long> itemIds = items.stream().map(DoDetailsDTO::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Item> itemMap = itemRepo.findAllById(itemIds)
-                .stream()
-                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        Map<Long, ItemDTO> itemMap = mdCatalog.itemsByIds(context, itemIds);
 
         Set<Long> warehouseIds = items.stream().map(DoDetailsDTO::getInvOrganizationId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Warehouse> warehouseMap = warehouseRepo.findAllById(warehouseIds)
-                .stream()
-                .collect(Collectors.toMap(Warehouse::getId, Function.identity()));
+        Map<Long, WarehouseDTO> warehouseMap = mdCatalog.warehousesByIds(context, warehouseIds);
 
         Set<Long> siteIds = warehouseMap.values().stream()
-                .map(Warehouse::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Site> siteMap = siteRepo.findAllById(siteIds)
-                .stream()
-                .collect(Collectors.toMap(Site::getId, Function.identity()));
+                .map(WarehouseDTO::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, SiteDTO> siteMap = mdCatalog.sitesByIds(context, siteIds);
 
         Set<Long> goodsGroupIds = itemMap.values().stream()
-                .map(Item::getGoodsGroupId)
+                .map(ItemDTO::getGoodsGroupId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, Category> goodsGroupCategoryMap = goodsGroupIds.isEmpty() ? Map.of() :
-                categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(goodsGroupIds, companyId, List.of("goods-group"))
-                        .stream()
-                        .collect(Collectors.toMap(Category::getId, Function.identity()));
+        Map<Long, CategoryDetailsDTO> goodsGroupCategoryMap = goodsGroupIds.isEmpty() ? Map.of() :
+                mdCatalog.categoriesByTypeAndIds(context, "goods-group", goodsGroupIds);
 
         // Validate toàn bộ trước khi map — gom hết lỗi cùng lúc
         validateGoodsGroupAccounts(items, itemMap, goodsGroupCategoryMap, ignoredGoodsTypeIds, doHeaderDTO.getBillId());
@@ -238,7 +233,7 @@ public class PosInvService {
         return items.stream()
                 .filter(detail -> !Boolean.TRUE.equals(detail.getGift())) // bỏ quà tặng (không tính kho)
                 .filter(detail -> {
-                    Item item = itemMap.get(detail.getItemId());
+                    ItemDTO item = itemMap.get(detail.getItemId());
                     Long goodsTypeId = item != null ? item.getGoodsTypeId() : null;
                     return goodsTypeId == null || !ignoredGoodsTypeIds.contains(goodsTypeId);
                 })
@@ -247,7 +242,7 @@ public class PosInvService {
                     txDTO.setCompanyId(companyId);
                     txDTO.setId(SnowflakeId.getInstance().nextId());
 
-                    Item item = itemMap.get(detail.getItemId());
+                    ItemDTO item = itemMap.get(detail.getItemId());
                     if (item != null) {
                         txDTO.setItemId(item.getId());
                         txDTO.setItemCode(item.getCode());
@@ -256,22 +251,22 @@ public class PosInvService {
 
                     txDTO.setQuantity(detail.getQuantity());
 
-                    Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
+                    WarehouseDTO warehouse = warehouseMap.get(detail.getInvOrganizationId());
                     if (warehouse != null) {
                         txDTO.setWarehouseId(warehouse.getId());
                         txDTO.setSiteId(warehouse.getSiteId());
                         txDTO.setWarehouseCode(warehouse.getCode());
                         txDTO.setLocationCode(null);
                         // siteCode cần thiết để lot query filter đúng (site.code IN :siteCodes)
-                        Site site = siteMap.get(warehouse.getSiteId());
+                        SiteDTO site = siteMap.get(warehouse.getSiteId());
                         if (site != null) {
                             txDTO.setSiteCode(site.getCode());
                         }
                     }
 
-                    Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
-                    txDTO.setDebit(goodsGroupCategory.getCogsAccount()); // Nợ Tài khoản giá vốn
-                    txDTO.setCredit(goodsGroupCategory.getAccountId()); // Có Tài khoản kho
+                    CategoryDetailsDTO goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
+                    txDTO.setDebit((goodsGroupCategory.getInfo() == null ? null : goodsGroupCategory.getInfo().getCogsAccount())); // Nợ Tài khoản giá vốn
+                    txDTO.setCredit((goodsGroupCategory.getInfo() == null ? null : goodsGroupCategory.getInfo().getAccountId())); // Có Tài khoản kho
 
                     txDTO.setUnit(detail.getConvertUnitCode());
                     txDTO.setUnitCost(detail.getUnitPrice() != null ? detail.getUnitPrice() : BigDecimal.ZERO);
@@ -288,8 +283,8 @@ public class PosInvService {
      */
     private void validateGoodsGroupAccounts(
             List<DoDetailsDTO> details,
-            Map<Long, Item> itemMap,
-            Map<Long, Category> goodsGroupCategoryMap,
+            Map<Long, ItemDTO> itemMap,
+            Map<Long, CategoryDetailsDTO> goodsGroupCategoryMap,
             Set<Long> ignoredGoodsTypeIds,
             String billId
     ) {
@@ -301,7 +296,7 @@ public class PosInvService {
             if (Boolean.TRUE.equals(detail.getGift())) continue;
 
             Long itemId = detail.getItemId();
-            Item item = itemMap.get(itemId);
+            ItemDTO item = itemMap.get(itemId);
 
             if (item == null) {
                 errors.append(String.format("[Dòng %d] Không tìm thấy hàng hóa itemId=%s trong hệ thống kho.%n", line, itemId));
@@ -317,17 +312,17 @@ public class PosInvService {
                 continue;
             }
 
-            Category goodsGroup = goodsGroupCategoryMap.get(goodsGroupId);
+            CategoryDetailsDTO goodsGroup = goodsGroupCategoryMap.get(goodsGroupId);
             if (goodsGroup == null) {
                 errors.append(String.format("[Dòng %d] Không tìm thấy nhóm hàng hóa goodsGroupId=%s của hàng hóa itemId=%s.%n", line, goodsGroupId, itemId));
                 continue;
             }
 
             String groupLabel = "Nhóm hàng '" + goodsGroup.getCode() + "' (id=" + goodsGroupId + ")";
-            if (goodsGroup.getCogsAccount() == null) {
+            if ((goodsGroup.getInfo() == null ? null : goodsGroup.getInfo().getCogsAccount()) == null) {
                 errors.append(String.format("[Dòng %d] %s chưa cấu hình tài khoản giá vốn (cogsAccount). itemId=%s.%n", line, groupLabel, itemId));
             }
-            if (goodsGroup.getAccountId() == null) {
+            if ((goodsGroup.getInfo() == null ? null : goodsGroup.getInfo().getAccountId()) == null) {
                 errors.append(String.format("[Dòng %d] %s chưa cấu hình tài khoản kho (accountId). itemId=%s.%n", line, groupLabel, itemId));
             }
         }
@@ -355,6 +350,7 @@ public class PosInvService {
     @Transactional
     public void processBomCreate(Long companyId, String userId, DoHeaderDTO doHeaderDTO) {
         String billId = doHeaderDTO.getBillId();
+        RequestContext context = RequestContext.of(companyId, userId);
 
         if (PosEventConstants.INTEGRATION_STATUS_SUCCESS.equals(doHeaderDTO.getBomStatus())) {
             log.info("---> PosInvService.processBomCreate() ---> BOM already SUCCESS, skip. billId={}", billId);
@@ -399,20 +395,18 @@ public class PosInvService {
             // Load items và goodsType để tìm FB (thành phẩm có BOM)
             Set<Long> allItemIds = details.stream().map(DoDetailsDTO::getItemId)
                     .filter(Objects::nonNull).collect(Collectors.toSet());
-            Map<Long, Item> itemMap = itemRepo.findAllById(allItemIds).stream()
-                    .collect(Collectors.toMap(Item::getId, Function.identity()));
+            Map<Long, ItemDTO> itemMap = new HashMap<>(mdCatalog.itemsByIds(context, allItemIds));
 
             Set<Long> goodsTypeIds = itemMap.values().stream()
-                    .map(Item::getGoodsTypeId).filter(Objects::nonNull).collect(Collectors.toSet());
-            Map<Long, Category> goodsTypeMap = goodsTypeIds.isEmpty() ? Map.of() :
-                    categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(goodsTypeIds, companyId, List.of("goods-type"))
-                            .stream().collect(Collectors.toMap(Category::getId, Function.identity()));
+                    .map(ItemDTO::getGoodsTypeId).filter(Objects::nonNull).collect(Collectors.toSet());
+            Map<Long, CategoryDetailsDTO> goodsTypeMap = goodsTypeIds.isEmpty() ? Map.of() :
+                    mdCatalog.categoriesByTypeAndIds(context, "goods-type", goodsTypeIds);
 
             List<DoDetailsDTO> fbDetails = details.stream()
                     .filter(d -> {
-                        Item item = itemMap.get(d.getItemId());
+                        ItemDTO item = itemMap.get(d.getItemId());
                         if (item == null || item.getGoodsTypeId() == null) return false;
-                        Category gt = goodsTypeMap.get(item.getGoodsTypeId());
+                        CategoryDetailsDTO gt = goodsTypeMap.get(item.getGoodsTypeId());
                         return gt != null && PosEventConstants.FB_GOODS_TYPE_CODE.contains(gt.getCode()); // item loại thành phẩm
                     })
                     .collect(Collectors.toList());
@@ -446,9 +440,8 @@ public class PosInvService {
             // Search BOM theo itemCode FB
             List<String> fbItemCodes = fbDetails.stream()
                     .map(d -> itemMap.get(d.getItemId())).filter(Objects::nonNull)
-                    .map(Item::getCode).distinct().collect(Collectors.toList());
+                    .map(ItemDTO::getCode).distinct().collect(Collectors.toList());
 
-            RequestContext context = RequestContext.of(companyId, userId);
             BomSharedSearch search = new BomSharedSearch();
             search.setItemCodes(fbItemCodes);
             List<PosBomSharedDTO> boms = mrpService.searchBom(context, search);
@@ -456,11 +449,27 @@ public class PosInvService {
                     .collect(Collectors.toMap(PosBomSharedDTO::getItemCode, Function.identity(), (a, b) -> a));
 
             // Load kho — 1 lần query, build 2 map
-            List<Warehouse> warehouses = warehouseRepo.findByCompanyId(companyId);
+            // Gom toàn bộ NVL của bill trước các vòng validate/tạo phiếu; không gọi MD trong mỗi BOM.
+            List<PosBomMaterialSharedDTO> allMaterials = boms.stream()
+                    .filter(bom -> bom.getMaterials() != null).flatMap(bom -> bom.getMaterials().stream())
+                    .filter(material -> "PRIMARY".equals(material.getType())).toList();
+            enrichMaterialRefs(context, allMaterials);
+            Set<Long> materialIds = allMaterials.stream().map(PosBomMaterialSharedDTO::getMaterialId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+            materialIds.removeAll(itemMap.keySet());
+            itemMap.putAll(mdCatalog.itemsByIds(context, materialIds));
+            Set<Long> allGroupIds = itemMap.values().stream().map(ItemDTO::getGoodsGroupId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+            Map<Long, CategoryDetailsDTO> allGoodsGroups =
+                    mdCatalog.categoriesByTypeAndIds(context, "goods-group", allGroupIds);
+            List<WarehouseDTO> warehouses = mdCatalog.allWarehouses(context);
+            Set<Long> allSiteIds = warehouses.stream().map(WarehouseDTO::getSiteId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+            Map<Long, SiteDTO> allSites = mdCatalog.sitesByIds(context, allSiteIds);
             Map<String, Long> invOrgMap = warehouses.stream()
-                    .collect(Collectors.toMap(Warehouse::getCode, Warehouse::getId, (a, b) -> a));
-            Map<Long, Warehouse> warehouseById = warehouses.stream()
-                    .collect(Collectors.toMap(Warehouse::getId, Function.identity(), (a, b) -> a));
+                    .collect(Collectors.toMap(WarehouseDTO::getCode, WarehouseDTO::getId, (a, b) -> a));
+            Map<Long, WarehouseDTO> warehouseById = warehouses.stream()
+                    .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (a, b) -> a));
 
             // Validate tất cả trước khi xử lý
             validateBomFlow(companyId, billId, fbDetails, itemMap, bomByItemCode, invOrgMap, warehouseById);
@@ -470,10 +479,11 @@ public class PosInvService {
             Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
                     context, "PosInvService.processBomCreate");
             for (DoDetailsDTO fbDetail : fbDetails) {
-                Item fbItem = itemMap.get(fbDetail.getItemId());
+                ItemDTO fbItem = itemMap.get(fbDetail.getItemId());
                 PosBomSharedDTO bom = bomByItemCode.get(fbItem.getCode());
                 List<Long> ids = processSingleBomItem(
                         context, doHeaderDTO, fbDetail, fbItem, bom, invOrgMap, warehouseById,
+                        itemMap, allGoodsGroups, allSites,
                         tranGI, tranGR, tranGI_FG, accountDTOMap, postableAccountCodes);
                 allHeaderIds.addAll(ids);
             }
@@ -492,9 +502,10 @@ public class PosInvService {
     }
 
     private List<Long> processSingleBomItem(RequestContext context, DoHeaderDTO doHeaderDTO,
-                                            DoDetailsDTO fbDetail, Item fbItem, PosBomSharedDTO bom,
-                                            Map<String, Long> invOrgMap, Map<Long, Warehouse> warehouseById,
-                                            TransCoaDTO tranGI, TransCoaDTO tranGR, TransCoaDTO tranGI_FG,
+                                            DoDetailsDTO fbDetail, ItemDTO fbItem, PosBomSharedDTO bom,
+                                            Map<String, Long> invOrgMap, Map<Long, WarehouseDTO> warehouseById,
+                                            Map<Long, ItemDTO> allItems, Map<Long, CategoryDetailsDTO> allGoodsGroups,
+                                            Map<Long, SiteDTO> allSites, TransCoaDTO tranGI, TransCoaDTO tranGR, TransCoaDTO tranGI_FG,
                                             Map<Long, ErpAccountDTO> accountDTOMap,
                                             Set<String> postableAccountCodes) {
         Long companyId = context.getCompanyId();
@@ -509,19 +520,17 @@ public class PosInvService {
         // Kho lấy từ NVL đầu tiên (đã validate tất cả cùng kho)
         String warehouseCode = resolveInvOrgCode(billPrefix, nvlMaterials.get(0).getMaterialCode());
         Long warehouseId = invOrgMap.get(warehouseCode);
-        Warehouse warehouse = warehouseById.get(warehouseId);
+        WarehouseDTO warehouse = warehouseById.get(warehouseId);
 
         // Lookup siteCode từ siteId (cần cho enrichReferences query lot_master)
-        String siteCode = siteRepo.findByCompanyIdAndId(companyId, warehouse.getSiteId())
-                .map(com.xdp.inv.model.Site::getCode)
+        String siteCode = Optional.ofNullable(allSites.get(warehouse.getSiteId())).map(SiteDTO::getCode)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy site với id=" + warehouse.getSiteId()));
 
         // Load NVL items
         Set<Long> nvlItemIds = nvlMaterials.stream()
                 .filter(m -> m.getMaterialId() != null)
                 .map(PosBomMaterialSharedDTO::getMaterialId).collect(Collectors.toSet());
-        Map<Long, Item> nvlItemById = itemRepo.findAllById(nvlItemIds).stream()
-                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        Map<Long, ItemDTO> nvlItemById = allItems;
 
         // Giá trung bình NVL — từ ItemSite (cấp site)
         Map<Long, ItemSite> itemSiteByItemId = itemSiteRepo
@@ -536,22 +545,21 @@ public class PosInvService {
 
         // goodsGroup NVL (credit B1)
         Set<Long> nvlGoodsGroupIds = nvlItemById.values().stream()
-                .map(Item::getGoodsGroupId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Category> nvlGoodsGroupMap = nvlGoodsGroupIds.isEmpty() ? Map.of() :
-                categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(nvlGoodsGroupIds, companyId, List.of("goods-group"))
-                        .stream().collect(Collectors.toMap(Category::getId, Function.identity()));
+                .map(ItemDTO::getGoodsGroupId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, CategoryDetailsDTO> nvlGoodsGroupMap = nvlGoodsGroupIds.isEmpty() ? Map.of() :
+                allGoodsGroups;
 
         // goodsGroup TP (debit B2, credit/debit B3)
         if (fbItem.getGoodsGroupId() == null) {
             throw new BusinessException(String.format("Item '%s' chưa cấu hình nhóm hàng hóa (goodsGroup).", fbItem.getCode()));
         }
-        List<Category> fbGgList = categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(
-                Set.of(fbItem.getGoodsGroupId()), companyId, List.of("goods-group"));
+        List<CategoryDetailsDTO> fbGgList = Optional.ofNullable(allGoodsGroups.get(fbItem.getGoodsGroupId()))
+                .map(List::of).orElseGet(List::of);
         if (fbGgList.isEmpty()) {
             throw new BusinessException(String.format("Không tìm thấy nhóm hàng hóa goodsGroupId=%s của item '%s'.", fbItem.getGoodsGroupId(), fbItem.getCode()));
         }
-        Category fbGoodsGroup = fbGgList.get(0);
-        if (fbGoodsGroup.getAccountId() == null) {
+        CategoryDetailsDTO fbGoodsGroup = fbGgList.get(0);
+        if (fbGoodsGroup.getInfo() == null || fbGoodsGroup.getInfo().getAccountId() == null) {
             throw new BusinessException(String.format("Nhóm hàng '%s' của item '%s' chưa cấu hình tài khoản kho (accountId).", fbGoodsGroup.getCode(), fbItem.getCode()));
         }
 
@@ -612,7 +620,7 @@ public class PosInvService {
         TransactionRequest<InvTransactionDTO> b2Req = new TransactionRequest<>();
         b2Req.setPostableAccountCodes(postableAccountCodes);
         b2Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
-                fbGoodsGroup.getAccountId(), grCreditAccount)));
+                fbGoodsGroup.getInfo().getAccountId(), grCreditAccount)));
         InvHeader step2 = invHeaderService.prepareInvHeaderForPos(context, step2Header, b2Req, TransactionType.GR_PROD.getValue());
         invHeaderService.processCalculationOnlyForPos(
                 context, InvHeaderWriter.toDTO(step2, true),
@@ -624,7 +632,7 @@ public class PosInvService {
         TransactionRequest<InvTransactionDTO> b3Req = new TransactionRequest<>();
         b3Req.setPostableAccountCodes(postableAccountCodes);
         b3Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
-                giFgDebitAccount, fbGoodsGroup.getAccountId())));
+                giFgDebitAccount, fbGoodsGroup.getInfo().getAccountId())));
         InvHeader step3 = invHeaderService.prepareInvHeaderForPos(context, step3Header, b3Req, TransactionType.GI_SEMI.getValue());
         invHeaderService.processCalculationOnlyForPos(
                 context, InvHeaderWriter.toDTO(step3, true),
@@ -685,13 +693,13 @@ public class PosInvService {
     // ==================== BOM Validate ====================
 
     private void validateBomFlow(Long companyId, String billId, List<DoDetailsDTO> fbDetails,
-                                 Map<Long, Item> itemMap, Map<String, PosBomSharedDTO> bomByItemCode,
-                                 Map<String, Long> invOrgMap, Map<Long, Warehouse> warehouseById) {
+                                 Map<Long, ItemDTO> itemMap, Map<String, PosBomSharedDTO> bomByItemCode,
+                                 Map<String, Long> invOrgMap, Map<Long, WarehouseDTO> warehouseById) {
         StringBuilder errors = new StringBuilder();
         String billPrefix = extractBillIdPrefix(billId);
 
         for (DoDetailsDTO detail : fbDetails) {
-            Item fbItem = itemMap.get(detail.getItemId());
+            ItemDTO fbItem = itemMap.get(detail.getItemId());
             String itemCode = fbItem != null ? fbItem.getCode() : "id=" + detail.getItemId();
 
             PosBomSharedDTO bom = bomByItemCode.get(itemCode);
@@ -710,7 +718,7 @@ public class PosInvService {
             }
 
             // Bổ sung materialCode/materialId còn thiếu từ DB trước khi validate
-            enrichMaterialRefs(companyId, primaryMaterials);
+            // Tham chiếu NVL đã được nạp MD theo lô cho cả bill trước khi vào vòng này.
 
             // Check BTP (Không hỗ trợ bom data cấp) và các trường bắt buộc của NVL
             for (PosBomMaterialSharedDTO mat : primaryMaterials) {
@@ -747,7 +755,7 @@ public class PosInvService {
                 if (firstWCode == null) {
                     firstWCode = wCode;
                     firstWarehouseId = wId;
-                    Warehouse wh = warehouseById.get(wId);
+                    WarehouseDTO wh = warehouseById.get(wId);
                     validSiteId = wh != null ? wh.getSiteId() : null;
                 } else if (!firstWCode.equals(wCode)) {
                     errors.append(String.format("[Item %s] NVL '%s' thuộc kho '%s' khác kho đầu '%s' — NVL phải cùng kho.%n",
@@ -771,8 +779,7 @@ public class PosInvService {
                         .collect(Collectors.toMap(ItemWarehouse::getItemId, Function.identity(), (a, b) -> a));
 
                 // Base unit của NVL — để kiểm tra đơn vị tính đồng nhất với ItemSite
-                Map<Long, Item> nvlItemById = itemRepo.findAllById(validNvlItemIds).stream()
-                        .collect(Collectors.toMap(Item::getId, Function.identity()));
+                Map<Long, ItemDTO> nvlItemById = itemMap;
 
                 for (PosBomMaterialSharedDTO mat : primaryMaterials) {
                     if (mat.getMaterialId() == null) continue;
@@ -795,7 +802,7 @@ public class PosInvService {
                     // Validate đơn vị tính: BOM dùng đơn vị cơ bản của NVL; giá trung bình ItemSite phải cùng đơn vị
                     // PosBomMaterialSharedDTO không chứa trường unit → kiểm tra gián tiếp qua Item.unit vs ItemSite.unit
                     if (site != null) {
-                        Item nvlItem = nvlItemById.get(mat.getMaterialId());
+                        ItemDTO nvlItem = nvlItemById.get(mat.getMaterialId());
                         String itemBaseUnit = nvlItem != null ? nvlItem.getUnit() : null;
                         if (itemBaseUnit != null && site.getUnit() != null
                                 && !itemBaseUnit.equals(site.getUnit())) {
@@ -841,17 +848,17 @@ public class PosInvService {
 
     private List<InvTransactionDTO> buildNvlTransactions(Long companyId,
                                                          List<PosBomMaterialSharedDTO> nvlMaterials,
-                                                         Map<Long, Item> nvlItemById,
+                                                         Map<Long, ItemDTO> nvlItemById,
                                                          Map<Long, ItemSite> itemSiteByItemId,
-                                                         Map<Long, Category> nvlGoodsGroupMap,
+                                                         Map<Long, CategoryDetailsDTO> nvlGoodsGroupMap,
                                                          Map<Long, BigDecimal> actualQtyByMaterialId,
-                                                         Warehouse warehouse,
+                                                         WarehouseDTO warehouse,
                                                          String siteCode,
                                                          String giDebitAccount) {
         return nvlMaterials.stream()
                 .filter(m -> m.getMaterialId() != null)
                 .map(m -> {
-                    Item nvlItem = nvlItemById.get(m.getMaterialId());
+                    ItemDTO nvlItem = nvlItemById.get(m.getMaterialId());
                     ItemSite site = itemSiteByItemId.get(m.getMaterialId());
                     BigDecimal nvlQty = actualQtyByMaterialId.getOrDefault(m.getMaterialId(), BigDecimal.ZERO);
                     BigDecimal cost = site.getAverageCost();
@@ -875,15 +882,15 @@ public class PosInvService {
                     tx.setTotalAmount(nvlQty.multiply(cost));
                     // B1: Nợ từ tranGI (accountRefType=1 → 154) / Có TK kho NVL (goodsGroup → 132/152/156)
                     tx.setDebit(giDebitAccount);
-                    Category gg = nvlItem != null ? nvlGoodsGroupMap.get(nvlItem.getGoodsGroupId()) : null;
-                    tx.setCredit(gg != null ? gg.getAccountId() : null);
+                    CategoryDetailsDTO gg = nvlItem != null ? nvlGoodsGroupMap.get(nvlItem.getGoodsGroupId()) : null;
+                    tx.setCredit(gg != null && gg.getInfo() != null ? gg.getInfo().getAccountId() : null);
                     return tx;
                 })
                 .collect(Collectors.toList());
     }
 
-    private InvTransactionDTO buildFgTransaction(Long companyId, DoDetailsDTO fbDetail, Item fbItem,
-                                                 Warehouse warehouse, String siteCode, BigDecimal totalAmount,
+    private InvTransactionDTO buildFgTransaction(Long companyId, DoDetailsDTO fbDetail, ItemDTO fbItem,
+                                                 WarehouseDTO warehouse, String siteCode, BigDecimal totalAmount,
                                                  String debit, String credit) {
         BigDecimal qty = Optional.ofNullable(fbDetail.getQuantity()).orElse(BigDecimal.ONE);
         BigDecimal unitCost = qty.compareTo(BigDecimal.ZERO) != 0
@@ -937,19 +944,18 @@ public class PosInvService {
                 .orElse(null);
     }
 
-    private void enrichMaterialRefs(Long companyId, List<PosBomMaterialSharedDTO> materials) {
+    private void enrichMaterialRefs(RequestContext context, List<PosBomMaterialSharedDTO> materials) {
         // Batch fill materialCode từ materialId
         Set<Long> missingCodeIds = materials.stream()
                 .filter(m -> m.getMaterialId() != null && (m.getMaterialCode() == null || m.getMaterialCode().isBlank()))
                 .map(PosBomMaterialSharedDTO::getMaterialId)
                 .collect(Collectors.toSet());
         if (!missingCodeIds.isEmpty()) {
-            Map<Long, Item> byId = itemRepo.findAllById(missingCodeIds).stream()
-                    .collect(Collectors.toMap(Item::getId, Function.identity()));
+            Map<Long, ItemDTO> byId = mdCatalog.itemsByIds(context, missingCodeIds);
             materials.stream()
                     .filter(m -> m.getMaterialId() != null && (m.getMaterialCode() == null || m.getMaterialCode().isBlank()))
                     .forEach(m -> {
-                        Item item = byId.get(m.getMaterialId());
+                        ItemDTO item = byId.get(m.getMaterialId());
                         if (item != null) m.setMaterialCode(item.getCode());
                     });
         }
@@ -960,12 +966,11 @@ public class PosInvService {
                 .map(PosBomMaterialSharedDTO::getMaterialCode)
                 .collect(Collectors.toSet());
         if (!missingIdCodes.isEmpty()) {
-            Map<String, Item> byCode = itemRepo.findByCompanyIdAndCodeIn(companyId, missingIdCodes).stream()
-                    .collect(Collectors.toMap(Item::getCode, Function.identity(), (a, b) -> a));
+            Map<String, ItemDTO> byCode = mdCatalog.itemsByCodes(context, missingIdCodes);
             materials.stream()
                     .filter(m -> m.getMaterialId() == null && m.getMaterialCode() != null && !m.getMaterialCode().isBlank())
                     .forEach(m -> {
-                        Item item = byCode.get(m.getMaterialCode());
+                        ItemDTO item = byCode.get(m.getMaterialCode());
                         if (item != null) m.setMaterialId(item.getId());
                     });
         }

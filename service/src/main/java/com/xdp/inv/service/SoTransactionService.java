@@ -1,18 +1,17 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -37,11 +36,9 @@ public class SoTransactionService {
     final ItemWarehouseRepo itemWarehouseRepo;
 
     final ItemWarehouseService itemWarehouseService;
-    final ItemExchangeService itemExchangeService;
+    final MdItemExchangeService mdItemExchangeService;
 
-    final SiteClient siteClient;
-    final WarehouseClient warehouseClient;
-    final ItemClient itemClient;
+    final MdInventoryCatalog mdCatalog;
 
     public Map<Long, List<InfoMessageDTO>> processInventory(
             RequestContext context, TransactionRequest<SoTransactionDTO> request
@@ -67,23 +64,27 @@ public class SoTransactionService {
                 .collect(Collectors.toSet());
 
         Set<Long> rawItemIds = DTOs.stream()
+                .filter(dto -> org.apache.commons.lang3.StringUtils.isBlank(dto.getItemCode()))
                 .map(SoTransactionDTO::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Set<Long> rawWarehouseIds = DTOs.stream()
+                .filter(dto -> org.apache.commons.lang3.StringUtils.isBlank(dto.getWarehouseCode()))
                 .map(SoTransactionDTO::getWarehouseId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Set<Long> rawSiteIds = DTOs.stream()
+                .filter(dto -> org.apache.commons.lang3.StringUtils.isBlank(dto.getSiteCode()))
                 .map(SoTransactionDTO::getSiteId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, rawWarehouseCodes);
-        Map<String, SiteDTO> siteDTOMap = siteClient.getMapByCodes(context, rawSiteCodes);
-        Map<Long, WarehouseDTO> warehouseDTOByIdMap = warehouseClient.getMapByIds(context, rawWarehouseIds);
-        Map<Long, SiteDTO> siteDTOByIdMap = siteClient.getMapByIds(context, rawSiteIds);
-        Map<Long, ItemDTO> itemDTOByIdMap = itemClient.getMapByIds(context, rawItemIds);
+        // ID được giữ nguyên khi chuyển danh mục; cả giữ và hoàn giữ tồn đều tra MD.
+        Map<String, WarehouseDTO> warehouseDTOMap = mdCatalog.warehousesByCodes(context, rawWarehouseCodes);
+        Map<String, SiteDTO> siteDTOMap = mdCatalog.sitesByCodes(context, rawSiteCodes);
+        Map<Long, WarehouseDTO> warehouseDTOByIdMap = mdCatalog.warehousesByIds(context, rawWarehouseIds);
+        Map<Long, SiteDTO> siteDTOByIdMap = mdCatalog.sitesByIds(context, rawSiteIds);
+        Map<Long, ItemDTO> itemDTOByIdMap = mdCatalog.itemsWithExchangesByIds(context, rawItemIds);
 
         Set<String> itemCodes = new HashSet<>();
         Set<String> warehouseCodes = new HashSet<>();
@@ -96,7 +97,7 @@ public class SoTransactionService {
                 .map(SoTransactionDTO::getItemCode)
                 .filter(org.apache.commons.lang3.StringUtils::isNotBlank)
                 .collect(Collectors.toSet());
-        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, rawItemCodes);
+        Map<String, ItemDTO> itemDTOMap = mdCatalog.itemsWithExchangesByCodes(context, rawItemCodes);
 
         DTOs.forEach(dto -> {
             ItemDTO item = org.apache.commons.lang3.StringUtils.isNotBlank(dto.getItemCode())
@@ -154,9 +155,9 @@ public class SoTransactionService {
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(itemDTO.getUnit(), dto.getUnit())) {
-                BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                BigDecimal baseQuantity = mdItemExchangeService.convertQuantity(
                         context, dto.getItemCode(), dto.getUnit(),
-                        itemDTO.getUnit(), dto.getQuantity()
+                        itemDTO.getUnit(), dto.getQuantity(), itemDTO
                 );
                 // dto.setUnitBase(item.getUnit());
                 dto.setQuantity(baseQuantity);

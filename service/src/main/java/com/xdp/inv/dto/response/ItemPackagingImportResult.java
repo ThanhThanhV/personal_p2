@@ -15,6 +15,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(name = "ItemPackagingImportResult", description = "Tổng hợp kết quả import Packaging")
+@Deprecated(forRemoval = true)
 public class ItemPackagingImportResult {
 
     @Schema(description = "Tổng số dòng nhận vào")

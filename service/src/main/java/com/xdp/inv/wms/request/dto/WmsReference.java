@@ -1,9 +1,10 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.model.*;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -11,7 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Standalone Class lưu trữ dữ liệu tham chiếu Master Data (Item, Warehouse, Site, Location, Lot)
+ * Standalone Class lưu trữ dữ liệu tham chiếu Master Data (ItemDTO, WarehouseDTO, SiteDTO, Location, Lot)
  * sử dụng dùng chung cho toàn bộ phân hệ WMS (Handlers, Pipelines, Services).
  */
 @Getter
@@ -41,10 +42,10 @@ public class WmsReference {
     Map<String, SiteDTO> siteCodeMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, WarehouseLocation> locationMap = new HashMap<>();
+    Map<Long, WarehouseLocationDTO> locationMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, WarehouseLocation> locationCodeMap = new HashMap<>();
+    Map<String, WarehouseLocationDTO> locationCodeMap = new HashMap<>();
 
     @Builder.Default
     Map<Long, LotMaster> lotMap = new HashMap<>();

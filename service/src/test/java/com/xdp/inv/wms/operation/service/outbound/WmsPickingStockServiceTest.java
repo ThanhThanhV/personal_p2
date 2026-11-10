@@ -1,5 +1,10 @@
 package com.xdp.inv.wms.operation.service.outbound;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.wms.operation.model.*;
@@ -35,9 +40,7 @@ class WmsPickingStockServiceTest {
     @Mock
     LotMasterRepo lotMasterRepo;
     @Mock
-    WarehouseLocationRepo locationRepo;
-    @Mock
-    ItemRepo itemRepo;
+    private MdInventoryCatalog mdCatalog;
     @Mock
     WmsTaskLineRepo taskLineRepo;
     @Mock
@@ -52,7 +55,7 @@ class WmsPickingStockServiceTest {
     @BeforeEach
     void setUp() {
         context = RequestContext.of(137L, "tester");
-        service = new WmsPickingStockService(itemLocationRepo, lotMasterRepo, locationRepo, itemRepo, taskLineRepo, executionRepo);
+        service = new WmsPickingStockService(itemLocationRepo, lotMasterRepo, mdCatalog, taskLineRepo, executionRepo);
         lots = new ArrayList<>(List.of(lot(40L, 60L, "20")));
         physical = new ArrayList<>();
         plans = new ArrayList<>();
@@ -66,18 +69,18 @@ class WmsPickingStockServiceTest {
                 .thenAnswer(i -> plans.stream());
         lenient().when(executionRepo.streamAllByCompanyIdAndItemIdInAndStateIn(eq(137L), eq(Set.of(30L)), any()))
                 .thenAnswer(i -> executions.stream());
-        lenient().when(locationRepo.findByCompanyIdAndIdIn(eq(137L), any())).thenAnswer(i -> {
+        lenient().when(mdCatalog.locationsByIds(eq(context), any())).thenAnswer(i -> {
             Set<Long> ids = i.getArgument(1);
-            return ids.stream().map(id -> WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE).id(id).companyId(137L).warehouseId(20L)
-                    .code("LOC-" + id).isLeaf(true).build());
+            return ids.stream().map(id -> WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE).id(id).companyId(137L).warehouseId(20L)
+                    .code("LOC-" + id).isLeaf(true).build()).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (existing, duplicate) -> existing));
         });
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void officialLocatedLotIsReturnedWithoutUserSelectingLotRegardlessOfItemFlag(boolean lotManaged) {
-        when(itemRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(30L))).thenReturn(Stream.of(
-                Item.builder().id(30L).lotManaged(lotManaged).pricingMethod("FIFO").build()));
+        when(mdCatalog.itemsByIds(context, Set.of(30L))).thenReturn(Stream.of(
+                ItemDTO.builder().id(30L).lotManaged(lotManaged).pricingMethod("FIFO").build()).collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, duplicate) -> existing)));
         WmsRequestLineRefDTO line = reference(60L);
         new WmsPickingAvailabilityService(service).applyLocationOptions(context, List.of(line));
         List<WmsPickingReferenceLineDTO> rows = new WmsPickingReferenceMapper().expand(
@@ -112,9 +115,9 @@ class WmsPickingStockServiceTest {
     @ValueSource(strings = {"ITEM_LOCATION", "OFFICIAL_STOCK"})
     void inactiveSourceIsNotSelectableOrUsableForPlanning(String source) {
         physical.add(stock(40L, 60L, "5"));
-        when(locationRepo.findByCompanyIdAndIdIn(eq(137L), any())).thenAnswer(invocation -> Stream.of(
-                WarehouseLocation.builder().id(60L).code("DISABLED").warehouseId(20L).isLeaf(true)
-                        .status(ApplicationConstants.STATUS_INACTIVE).build()));
+        when(mdCatalog.locationsByIds(eq(context), any())).thenAnswer(invocation -> Stream.of(
+                WarehouseLocationDTO.builder().id(60L).code("DISABLED").warehouseId(20L).isLeaf(true)
+                        .status(ApplicationConstants.STATUS_INACTIVE).build()).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (existing, duplicate) -> existing)));
 
         assertTrue(load().candidates().isEmpty());
         assertThrows(BusinessException.class,
@@ -214,8 +217,8 @@ class WmsPickingStockServiceTest {
         newer.setReceiverDate(Instant.parse("2026-02-01T00:00:00Z"));
         newer.setExpiredDate(Instant.parse("2099-01-01T00:00:00Z"));
         lots.add(newer);
-        when(itemRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(30L)))
-                .thenReturn(Stream.of(Item.builder().id(30L).pricingMethod(method).build()));
+        when(mdCatalog.itemsByIds(context, Set.of(30L)))
+                .thenReturn(Stream.of(ItemDTO.builder().id(30L).pricingMethod(method).build()).collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, duplicate) -> existing)));
         assertEquals(method.equals("LIFO") || method.equals("FEFO") ? 41L : 40L, load().candidates().getFirst().lot().getId());
     }
 
@@ -246,8 +249,7 @@ class WmsPickingStockServiceTest {
         List<ItemWarehouseAllocation> allocations = List.of(
                 allocation(501L, 101L), allocation(502L, 102L));
         WmsPickingTaskService pickingService = new WmsPickingTaskService(
-                null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, service);
+                null, null, null, null, null, null, null, null, null, null, null, null, service);
 
         List<WmsTaskLine> plan = ReflectionTestUtils.invokeMethod(
                 pickingService, "buildRequestPickingPlan", context, 100L,
@@ -489,8 +491,8 @@ class WmsPickingStockServiceTest {
         LotMaster second = lot(41L, 60L, "1");
         second.setReceiverDate(Instant.parse("2026-02-01T00:00:00Z"));
         lots.add(second);
-        when(itemRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(30L)))
-                .thenAnswer(ignored -> Stream.of(Item.builder().id(30L).pricingMethod("FIFO").build()));
+        when(mdCatalog.itemsByIds(context, Set.of(30L)))
+                .thenAnswer(ignored -> Stream.of(ItemDTO.builder().id(30L).pricingMethod("FIFO").build()).collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, duplicate) -> existing)));
     }
 
     private ItemWarehouseAllocation allocation(Long id, Long requestLineId) {

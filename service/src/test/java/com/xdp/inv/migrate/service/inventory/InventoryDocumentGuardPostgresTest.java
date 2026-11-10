@@ -11,6 +11,10 @@ import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import static org.mockito.ArgumentMatchers.anySet;
 import com.xdp.inv.service.stock.InventoryDocumentValidator.Document;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -161,7 +165,7 @@ class InventoryDocumentGuardPostgresTest {
                 ConfigService config = mock(ConfigService.class);
                 when(config.isCompany(CONTEXT)).thenReturn(true);
                 InventoryDocumentValidator validator = new InventoryDocumentValidator(config, repository,
-                        new ObjectMapper());
+                        new ObjectMapper(), StockCatalogTestFixture.catalog(jdbc, schema(jdbc)));
 
                 // Dòng 102 mới ghi bằng JDBC chưa commit phải được query JPA nhìn thấy ngay trong cùng transaction.
                 // Với kho khác, kiểm tổng tồn; với kho trùng, kiểm trùng với dòng 101 đã có trong DB.
@@ -376,17 +380,22 @@ class InventoryDocumentGuardPostgresTest {
         InvTransactionRepo repo = mock(InvTransactionRepo.class);
         // Chạy đúng @Query production trên PostgreSQL fixture; chỉ thay cơ chế bootstrap repository.
         // SQL/nhóm lỗi/quy đổi/tồn/tenant đều thực thi thật, không mock kết quả kiểm chứng từ.
-        when(repo.findInventoryDocumentViolation(anyLong(), anyBoolean(), anyString())).thenAnswer(call -> {
+        when(repo.findInventoryDocumentViolation(anyLong(), anyBoolean(), anyString(), anyString())).thenAnswer(call -> {
             String query = InvTransactionRepo.class.getMethod("findInventoryDocumentViolation",
-                    Long.class, boolean.class, String.class).getAnnotation(Query.class).value()
+                    Long.class, boolean.class, String.class, String.class).getAnnotation(Query.class).value()
                     .replace("{h-schema}", schema(jdbc) + ".");
             List<Map<String, Object>> errors = jdbc.queryForList(query,
                     Map.of("companyId", call.getArgument(0), "company", call.getArgument(1),
-                            "documents", call.getArgument(2)));
+                            "documents", call.getArgument(2), "catalog", call.getArgument(3)));
             return errors.isEmpty() ? Optional.empty() : Optional.of(new SpelAwareProxyProjectionFactory()
                     .createProjection(InventoryDocumentViolation.class, errors.getFirst()));
         });
-        return new InventoryDocumentValidator(config, repo, new ObjectMapper());
+        when(repo.findInventoryDocumentItemIds(anyLong(), anySet())).thenAnswer(call ->
+                new LinkedHashSet<>(jdbc.queryForList(InvTransactionRepo.class.getMethod(
+                                "findInventoryDocumentItemIds", Long.class, Set.class).getAnnotation(Query.class).value()
+                                .replace("{h-schema}", schema(jdbc) + "."),
+                        Map.of("companyId", call.getArgument(0), "headerIds", call.getArgument(1)), Long.class)));
+        return new InventoryDocumentValidator(config, repo, new ObjectMapper(), StockCatalogTestFixture.catalog(jdbc, schema(jdbc)));
     }
 
     private static String schema(NamedParameterJdbcTemplate jdbc) {

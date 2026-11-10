@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
@@ -52,13 +53,13 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
     @Override
     protected void validateLineCustom(RequestContext context, WmsTask task, WmsTaskLine detail,
-                                      WmsTaskExecutionDTO execution, Map<String, WarehouseLocation> locMap) {
+                                      WmsTaskExecutionDTO execution, Map<String, WarehouseLocationDTO> locMap) {
         log.info("Validating Put Away custom rules for task detail line: {}", detail.getId());
 
         String targetLocationCode = execution.getToLocationCode() != null
                 ? execution.getToLocationCode()
                 : execution.getActualLocationCode();
-        WarehouseLocation actualTarget = targetLocationCode != null
+        WarehouseLocationDTO actualTarget = targetLocationCode != null
                 ? locMap.get(targetLocationCode) : null;
         if (detail.getToLocationId() == null && actualTarget == null) {
             throw new BusinessException(

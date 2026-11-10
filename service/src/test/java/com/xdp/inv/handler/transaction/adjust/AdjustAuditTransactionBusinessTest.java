@@ -1,16 +1,23 @@
 package com.xdp.inv.handler.transaction.adjust;
 
-import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.AuditAdjustmentOptionsRequest;
-import com.xdp.inv.repository.custom.AuditAdjustmentOptionsCustomRepo;
-import org.springframework.data.domain.PageRequest;
+import com.xdp.inv.dto.request.InvRequest;
+import com.xdp.inv.dto.response.AuditAdjustmentHeaderOption;
+import com.xdp.inv.dto.response.AuditAdjustmentTransactionOption;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.custom.AuditAdjustmentOptionsCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -22,6 +29,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -32,6 +42,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -44,17 +55,19 @@ class AdjustAuditTransactionBusinessTest {
     final InvAuditDetailRepo details = mock(InvAuditDetailRepo.class);
     final InvTransactionRepo transactions = mock(InvTransactionRepo.class);
     final LotMasterRepo lots = mock(LotMasterRepo.class);
-    final ItemRepo items = mock(ItemRepo.class);
-    final ItemExchangeService exchanges = mock(ItemExchangeService.class);
+    final MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
     final ExecuteErpMdService md = mock(ExecuteErpMdService.class);
     final RedisLockService locks = mock(RedisLockService.class);
     final AuditAdjustmentOptionsCustomRepo optionsRepo = mock(AuditAdjustmentOptionsCustomRepo.class);
+    final MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
     final AccountUsageValidator accounts = new AccountUsageValidator(md);
     final AdjustAuditTransactionBusiness business = new AdjustAuditTransactionBusiness(
-            audits, details, transactions, lots, items, exchanges, md, accounts, locks, optionsRepo);
+            audits, details, transactions, lots, mdItemExchangeService, md, accounts, locks, optionsRepo, mdCatalog);
 
     @BeforeEach
     void setup() {
+        when(mdCatalog.references(eq(context), anyCollection())).thenReturn(
+                new MdInventoryCatalog.CatalogReferences(Map.of(), Map.of(), Map.of(), Map.of()));
         when(audits.findByCompanyIdAndCodeIn(eq(137L), anyCollection())).thenAnswer(call -> {
             Collection<String> codes = call.getArgument(1);
             return List.of(audit(10L), audit(20L)).stream().filter(audit -> codes.contains(audit.getCode())).toList();
@@ -62,9 +75,7 @@ class AdjustAuditTransactionBusinessTest {
         when(details.findByCompanyIdAndAuditIdInOrderById(eq(137L), anyCollection()))
                 .thenReturn(List.of(detail(11L, 10L), detail(21L, 20L)));
         when(lots.findByCompanyIdAndIdIn(eq(137L), anySet())).thenAnswer(call -> List.of(lot()).stream());
-        when(items.findByCompanyIdAndIds(eq(137L), anySet())).thenAnswer(call ->
-                List.of(Item.builder().id(1L).companyId(137L).code("ITEM").accountId("INV").build()).stream());
-        when(exchanges.getItemMapWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
+        when(mdItemExchangeService.loadMdItemsWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
                 ItemDTO.builder().id(1L).code("ITEM").unit("KG").accountId("INV").build()));
         when(md.getActiveLeafAccounts(context)).thenReturn(List.of(
                 AccountRefDTO.builder().accountCode("INV").build(), AccountRefDTO.builder().accountCode("EXP").build()));
@@ -79,7 +90,7 @@ class AdjustAuditTransactionBusinessTest {
         request.setItemIds(Set.of(-1L));
         assertThatThrownBy(() -> business.findDetailOptions(context, request)).isInstanceOf(BusinessException.class);
         request.setItemIds(Set.of()); request.setSiteIds(java.util.stream.LongStream.rangeClosed(1, 101)
-                .boxed().collect(java.util.stream.Collectors.toSet()));
+                .boxed().collect(Collectors.toSet()));
         assertThatThrownBy(() -> business.findDetailOptions(context, request)).isInstanceOf(BusinessException.class);
         request.setSiteIds(Set.of()); request.setWarehouseCodes(Set.of(" "));
         assertThatThrownBy(() -> business.findDetailOptions(context, request)).isInstanceOf(BusinessException.class);
@@ -104,8 +115,8 @@ class AdjustAuditTransactionBusinessTest {
         order.verify(transactions).findAuditAdjustmentUsage(eq(137L), eq(List.of(10L, 20L)), eq(-1L));
         verify(details, times(1)).findByCompanyIdAndAuditIdInOrderById(eq(137L), anyCollection());
         verify(md, times(1)).getTransByCode(context, "IN008");
-        verify(exchanges, times(1)).getItemMapWithExchanges(eq(context), eq(Set.of(1L)));
-        verify(exchanges, never()).convertQuantity(any(RequestContext.class), anyLong(), anyString(), anyString(), any());
+        verify(mdItemExchangeService, times(1)).loadMdItemsWithExchanges(eq(context), eq(Set.of(1L)));
+        verify(mdItemExchangeService, never()).convertQuantity(any(RequestContext.class), anyLong(), anyString(), anyString(), any());
     }
 
     @ParameterizedTest
@@ -202,15 +213,113 @@ class AdjustAuditTransactionBusinessTest {
         when(transactions.findAuditAdjustmentUsage(anyLong(), anyCollection(), anyLong())).thenReturn(List.of(used));
         when(optionsRepo.findNonCanonicalUsage(eq(context), any())).thenReturn(List.of(
                 new AuditAdjustmentOptionsCustomRepo.NonCanonicalUsage(100L, 11L, "TON", new BigDecimal("0.004"), "ADJ-OTHER", "AUDIT-10")));
-        when(exchanges.convertQuantity(eq(context), eq("ITEM"), eq("TON"), eq("KG"), any(), any(ItemDTO.class)))
+        when(mdItemExchangeService.convertQuantity(eq(context), eq("ITEM"), eq("TON"), eq("KG"), any(), any(ItemDTO.class)))
                 .thenReturn(new BigDecimal("4"));
         var request = options();
-        when(optionsRepo.findDetails(eq(context), eq(request), anyMap())).thenReturn(List.of());
+        when(optionsRepo.findDetails(eq(context), any(AuditAdjustmentOptionsRequest.class), anyMap())).thenReturn(List.of());
         business.findDetailOptions(context, request);
-        verify(optionsRepo).findDetails(eq(context), eq(request), argThat(map ->
+        verify(optionsRepo).findDetails(eq(context), argThat(selected -> selected.getAuditCodes().equals(request.getAuditCodes())
+                        && selected.getDirection().equals(request.getDirection())), argThat(map ->
                 map.size() == 1 && map.get(100L).compareTo(new BigDecimal("4")) == 0));
-        verify(exchanges, times(1)).getItemMapWithExchanges(eq(context), anySet());
+        verify(mdItemExchangeService, times(1)).loadMdItemsWithExchanges(eq(context), anySet());
         verifyNoInteractions(locks);
+    }
+
+    @Test
+    void selectorResolvesMdCodesBeforeUsageAndQueryAndKeepsExactQuantities() {
+        stubOptionReferences();
+        AuditAdjustmentOptionsRequest request = options();
+        request.setItemCode("EM-A");
+        request.setSiteCode("WRONG");
+        request.setSiteCodes(Set.of(" s1 "));
+        request.setWarehouseCode(" w1 ");
+        request.setLocationCode("l1");
+        BigDecimal remaining = new BigDecimal("6.123456");
+        AuditAdjustmentTransactionOption raw = new AuditAdjustmentTransactionOption("AUDIT", "AUDIT-10", null,
+                11L, 10L, 1L, 14L, "LOT-10", 2L, 3L, 4L, "KG", new BigDecimal("9500.123456"),
+                new BigDecimal("-10"), BigDecimal.ONE, BigDecimal.ONE, new BigDecimal("1.876544"), remaining, Set.of("ADJ-OLD"));
+        when(optionsRepo.findDetails(eq(context), any(), anyMap())).thenReturn(List.of(raw));
+
+        List<AuditAdjustmentTransactionOption> rows = business.findDetailOptions(context, request);
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.itemCode()).isEqualTo("ITEM-A");
+            assertThat(row.itemName()).isEqualTo("Tên MD");
+            assertThat(row.siteCode()).isEqualTo("S1");
+            assertThat(row.warehouseCode()).isEqualTo("W1");
+            assertThat(row.locationCode()).isEqualTo("L1");
+            assertThat(row.remainingQuantity()).isSameAs(remaining);
+            assertThat(row.unitCost()).isEqualByComparingTo("9500.123456");
+            assertThat(row.refCode()).isNull();
+            assertThat(row.usedDocumentCodes()).containsExactly("ADJ-OLD");
+        });
+        verify(optionsRepo).findNonCanonicalUsage(eq(context), argThat(selected ->
+                selected.getItemIds().equals(Set.of(1L)) && selected.getSiteIds().equals(Set.of(2L))
+                        && selected.getWarehouseIds().equals(Set.of(3L)) && selected.getLocationIds().equals(Set.of(4L))
+                        && selected.getItemCode() == null && selected.getSiteCodes().isEmpty()));
+        assertThat(request.getItemCode()).isEqualTo("EM-A");
+        assertThat(request.getSiteCodes()).containsExactly(" s1 ");
+        verify(mdCatalog).references(eq(context), argThat(dimensions -> dimensions.size() == 2));
+    }
+
+    @Test
+    void selectorKeepsIdPriorityAndWildcardAndNeverDropsAnUnmatchedMdCodeFilter() {
+        stubOptionReferences();
+        AuditAdjustmentOptionsRequest missing = options();
+        missing.setItemCode("missing");
+        business.findDetailOptions(context, missing);
+        verify(optionsRepo).findDetails(eq(context), argThat(selected -> selected.getItemIds().equals(Set.of(-1L))), anyMap());
+
+        AuditAdjustmentOptionsRequest selected = options();
+        selected.setItemId(1L);
+        selected.setItemIds(Set.of(9L));
+        selected.setItemCodes(Set.of("WRONG"));
+        selected.setSiteCode("WRONG");
+        selected.setSiteCodes(Set.of("#", "S1"));
+        business.findDetailOptions(context, selected);
+        verify(optionsRepo).findDetails(eq(context), argThat(resolved -> resolved.getItemIds().equals(Set.of(1L, 9L))
+                && resolved.getSiteIds().isEmpty()), anyMap());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ITEM", "item", "%", "_"})
+    void selectorItemCodeKeepsLiteralCaseSensitivePosition(String code) {
+        stubOptionReferences();
+        AuditAdjustmentOptionsRequest request = options();
+        request.setItemCode(code);
+
+        business.findDetailOptions(context, request);
+
+        Set<Long> expected = "ITEM".equals(code) ? Set.of(1L) : Set.of(-1L);
+        verify(optionsRepo).findDetails(eq(context), argThat(resolved -> resolved.getItemIds().equals(expected)), anyMap());
+    }
+
+    @Test
+    void selectorHeaderMapsAuditLocationWithoutChangingCountOrPage() {
+        stubOptionReferences();
+        PageRequest page = PageRequest.of(0, 1);
+        when(optionsRepo.findHeaders(eq(context), any(), eq(page), anyMap())).thenReturn(new PageImpl<>(List.of(
+                new AuditAdjustmentHeaderOption(10L, "AUDIT-10", "Kiểm kê", "2026-11", 2L, 3L, 5L, 2)), page, 3));
+
+        Page<AuditAdjustmentHeaderOption> result = business.findHeaderOptions(context, options(), page);
+
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.locationCode()).isEqualTo("AUDIT-LOC");
+            assertThat(row.locationName()).isEqualTo("Vị trí kiểm kê MD");
+            assertThat(row.eligibleDetailCount()).isEqualTo(2);
+        });
+    }
+
+    private void stubOptionReferences() {
+        when(optionsRepo.findDimensions(eq(context), any())).thenReturn(List.<Object[]>of(new Object[]{1L, 2L, 3L, 4L, 5L}));
+        when(mdCatalog.references(eq(context), anyCollection())).thenReturn(new MdInventoryCatalog.CatalogReferences(
+                Map.of(1L, ItemDTO.builder().id(1L).code("ITEM-A").name("Tên MD").build()),
+                Map.of(2L, SiteDTO.builder().id(2L).code("S1").build()),
+                Map.of(3L, WarehouseDTO.builder().id(3L).siteId(2L).code("W1").build()),
+                Map.of(4L, WarehouseLocationDTO.builder().id(4L).warehouseId(3L).code("L1").build(),
+                        5L, WarehouseLocationDTO.builder().id(5L).warehouseId(3L).code("AUDIT-LOC")
+                                .name("Vị trí kiểm kê MD").build())));
     }
 
     @Test
@@ -319,8 +428,8 @@ class AdjustAuditTransactionBusinessTest {
         });
         when(redisLock.isHeldByCurrentThread()).thenAnswer(call -> localLock.isHeldByCurrentThread());
         doAnswer(call -> { localLock.unlock(); return null; }).when(redisLock).unlock();
-        var concurrentBusiness = new AdjustAuditTransactionBusiness(audits, details, transactions, lots, items,
-                exchanges, md, accounts, new RedisLockService(redis), optionsRepo);
+        AdjustAuditTransactionBusiness concurrentBusiness = new AdjustAuditTransactionBusiness(audits, details, transactions, lots,
+                mdItemExchangeService, md, accounts, new RedisLockService(redis), optionsRepo, mdCatalog);
         var committed = new AtomicReference<List<InvTransactionRepo.AuditAdjustmentUsage>>(List.of());
         var savedUsage = usage(11L, 5, 6);
         when(transactions.findAuditAdjustmentUsage(anyLong(), anyCollection(), anyLong()))
@@ -415,15 +524,15 @@ class AdjustAuditTransactionBusinessTest {
 
     @Test
     void quyDoiNhieuDongChiDungItemPreloadKhongQueryTungDong() {
-        when(exchanges.convertQuantity(eq(context), eq("ITEM"), eq("TON"), eq("KG"), any(), any(ItemDTO.class)))
+        when(mdItemExchangeService.convertQuantity(eq(context), eq("ITEM"), eq("TON"), eq("KG"), any(), any(ItemDTO.class)))
                 .thenAnswer(call -> ((BigDecimal) call.getArgument(4)).multiply(new BigDecimal("1000")));
         var first = row(11L, "AUDIT-10", 1); first.setUnit("TON"); first.setQuantity(new BigDecimal("0.002"));
         var second = row(21L, "AUDIT-20", 1); second.setUnit("TON"); second.setQuantity(new BigDecimal("0.003"));
         assertThat(business.prepare(context, request(List.of(first, second)), null)).isEmpty();
         assertThat(first.getQuantity()).isEqualByComparingTo("2");
         assertThat(second.getQuantity()).isEqualByComparingTo("3");
-        verify(exchanges, times(1)).getItemMapWithExchanges(eq(context), eq(Set.of(1L)));
-        verify(exchanges, never()).convertQuantity(any(RequestContext.class), anyLong(), anyString(), anyString(), any());
+        verify(mdItemExchangeService, times(1)).loadMdItemsWithExchanges(eq(context), eq(Set.of(1L)));
+        verify(mdItemExchangeService, never()).convertQuantity(any(RequestContext.class), anyLong(), anyString(), anyString(), any());
     }
 
     @Test
@@ -479,7 +588,7 @@ class AdjustAuditTransactionBusinessTest {
         source.setDiscrepancy(new BigDecimal(increase ? "10" : "-10"));
         when(details.findByCompanyIdAndAuditIdInOrderById(eq(137L), anyCollection()))
                 .thenReturn(List.of(source));
-        when(exchanges.getItemMapWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
+        when(mdItemExchangeService.loadMdItemsWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
                 ItemDTO.builder().id(1L).code("ITEM").unit("KG").accountId("156").build()));
         when(md.getTransByCode(context, "IN008")).thenReturn(TransCoaDTO.builder().items(List.of(
                 AccountRefDTO.builder().accountCode("33810000000")
@@ -541,9 +650,6 @@ class AdjustAuditTransactionBusinessTest {
 
     @Test
     void taiKhoanHangLayTheoItemDTOMaHandlerDungKhongLayBanDongBoCu() {
-        when(items.findByCompanyIdAndIds(eq(137L), anySet())).thenAnswer(call ->
-                List.of(Item.builder().id(1L).companyId(137L).code("ITEM")
-                        .accountId("STALE").build()).stream());
         var input = row(11L, "AUDIT-10", 1);
         assertThat(business.prepare(context, request(List.of(input)), null)).isEmpty();
         assertThat(input.getDebit()).isEqualTo("EXP");
@@ -575,7 +681,7 @@ class AdjustAuditTransactionBusinessTest {
     @ParameterizedTest
     @ValueSource(strings = {"service", "asset"})
     void serviceVaAssetBiChanKhiLuuGuiDuyetVaDuyetDieuChinhKiemKe(String type) {
-        when(exchanges.getItemMapWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
+        when(mdItemExchangeService.loadMdItemsWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
                 ItemDTO.builder().id(1L).code("ITEM").unit("KG").status(1).itemType(type).build()));
         InvRequest input = request(List.of(row(11L, "AUDIT-10", 1)));
         assertThat(business.prepare(context, input, null)).containsKey(-1L);
@@ -590,15 +696,14 @@ class AdjustAuditTransactionBusinessTest {
                     .isInstanceOfSatisfying(BusinessException.class, error ->
                             assertThat(error.getCode()).isEqualTo("6413"));
         }
-        verify(exchanges, times(3)).getItemMapWithExchanges(eq(context), anySet());
-        verify(exchanges, never()).convertQuantity(anyLong(), any(), any(), any(), any(ItemDTO.class));
+        verify(mdItemExchangeService, times(3)).loadMdItemsWithExchanges(eq(context), anySet());
+        verify(mdItemExchangeService, never()).convertQuantity(anyLong(), any(), any(), any(), any(ItemDTO.class));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"service", "asset"})
     void loiLoaiHangDungMaTuDtoKhiMapEntityThieuItem(String type) {
-        when(items.findByCompanyIdAndIds(eq(137L), anySet())).thenAnswer(call -> java.util.stream.Stream.empty());
-        when(exchanges.getItemMapWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
+        when(mdItemExchangeService.loadMdItemsWithExchanges(eq(context), anySet())).thenReturn(Map.of(1L,
                 ItemDTO.builder().id(1L).code("ITEM").unit("KG").status(1).itemType(type).build()));
 
         InvRequest input = request(List.of(row(11L, "AUDIT-10", 1)));
@@ -621,7 +726,7 @@ class AdjustAuditTransactionBusinessTest {
                 assertThat(message.getMessage()).isEqualTo(expected);
             });
         }
-        verify(exchanges, times(2)).getItemMapWithExchanges(eq(context), eq(Set.of(1L)));
+        verify(mdItemExchangeService, times(2)).loadMdItemsWithExchanges(eq(context), eq(Set.of(1L)));
     }
 
     private InvRequest request(List<InvTransactionDTO> rows) {

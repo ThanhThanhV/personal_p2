@@ -1,6 +1,6 @@
 package com.xdp.inv.dto;
 
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.response.ItemStockUnitsResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +18,7 @@ class ItemSuggestManualLotMappingTest {
         when(response.getSerialRequired()).thenReturn(true);
         when(response.getSerialSupplierRequired()).thenReturn(true);
 
-        ItemDTO result = ItemDTO.toDTO(response);
+        ItemStockUnitsResponse result = ItemStockUnitsResponse.from(response);
 
         assertThat(result.getUseManualLot()).isTrue();
         assertThat(result.getLotManaged()).isTrue();
@@ -30,7 +30,7 @@ class ItemSuggestManualLotMappingTest {
     void mapsMissingManualLotFlagToFalseForBackwardCompatibility() {
         ItemSuggestResponse response = mock(ItemSuggestResponse.class);
 
-        ItemDTO result = ItemDTO.toDTO(response);
+        ItemStockUnitsResponse result = ItemStockUnitsResponse.from(response);
 
         assertThat(result.getUseManualLot()).isFalse();
         assertThat(result.getLotManaged()).isFalse();

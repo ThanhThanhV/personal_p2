@@ -1,6 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.ItemPackagingDTO;
+import com.xdp.md.sdk.dto.ItemPackagingDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "PackagingBarcodeResponse", description = "Kết quả resolve barcode quy cách đóng gói")
+@Deprecated(forRemoval = true)
 public class PackagingBarcodeResponse {
 
     @Schema(description = "Thông tin quy cách được nhận diện")

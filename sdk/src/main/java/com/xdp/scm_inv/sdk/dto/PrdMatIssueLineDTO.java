@@ -73,6 +73,29 @@ public class PrdMatIssueLineDTO {
     @Schema(description = "Thành tiền xuất kho", example = "131250")
     private BigDecimal totalAmount;
 
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public PrdMatIssueLineDTO(
+            Long transactionId, Long headerId, String giCode, String transType, Integer status, Instant transDate,
+            Instant documentDate, Long prdOrdId, String prdOrdCode, Long itemId, BigDecimal quantity, String unit,
+            Long siteId, Long warehouseId, BigDecimal unitCost, BigDecimal totalAmount) {
+        this.transactionId = transactionId;
+        this.headerId = headerId;
+        this.giCode = giCode;
+        this.transType = transType;
+        this.status = status;
+        this.transDate = transDate;
+        this.documentDate = documentDate;
+        this.prdOrdId = prdOrdId;
+        this.prdOrdCode = prdOrdCode;
+        this.itemId = itemId;
+        this.quantity = quantity;
+        this.unit = unit;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.unitCost = unitCost;
+        this.totalAmount = totalAmount;
+    }
+
     public PrdMatIssueLineDTO(
             Long transactionId, Long headerId, String giCode, String transType, Integer status,
             Instant transDate, Instant documentDate, Long prdOrdId, String prdOrdCode,

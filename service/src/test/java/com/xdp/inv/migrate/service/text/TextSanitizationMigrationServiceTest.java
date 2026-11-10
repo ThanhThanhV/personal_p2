@@ -1,13 +1,10 @@
 package com.xdp.inv.migrate.service.text;
 
+import java.util.ArrayList;
 import com.xdp.inv.migrate.dto.text.TextSanitizationCleanResponse;
 import com.xdp.inv.migrate.dto.text.TextSanitizationRequest;
 import com.xdp.inv.migrate.dto.text.TextSanitizationScanResponse;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -34,25 +31,13 @@ import static org.mockito.Mockito.when;
 class TextSanitizationMigrationServiceTest {
 
     private NamedParameterJdbcTemplate jdbcTemplate;
-    private ItemClient itemClient;
-    private SiteClient siteClient;
-    private WarehouseClient warehouseClient;
-    private CategoryClient categoryClient;
     private TextSanitizationMigrationService service;
 
     @BeforeEach
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
-        itemClient = mock(ItemClient.class);
-        siteClient = mock(SiteClient.class);
-        warehouseClient = mock(WarehouseClient.class);
-        categoryClient = mock(CategoryClient.class);
         service = new TextSanitizationMigrationService(
                 jdbcTemplate,
-                itemClient,
-                siteClient,
-                warehouseClient,
-                categoryClient,
                 "scm_inv_service");
     }
 
@@ -128,7 +113,7 @@ class TextSanitizationMigrationServiceTest {
         assertThat(response.getUpdatedCells()).isEqualTo(1);
         assertThat(response.getUpdatedIds()).containsExactly(101L);
         assertThat(response.getUnchangedIds()).containsExactly(102L);
-        assertThat(response.getCacheInvalidation()).isEqualTo("COMPLETED");
+        assertThat(response.getCacheInvalidation()).isEqualTo("NOT_APPLICABLE");
         verify(jdbcTemplate).batchUpdate(
                 argThat(sql -> sql.contains("\"name\" = :new_name")
                         && sql.contains("\"company_id\" = :companyId")
@@ -138,7 +123,6 @@ class TextSanitizationMigrationServiceTest {
                     return "Sản phẩm".equals(row.getValue("new_name"))
                             && "Sản\u0000 phẩm".equals(row.getValue("old_name"));
                 }));
-        verify(itemClient).removeCache(any(RequestContext.class), argThat(ids -> ids.equals(Set.of(101L))));
     }
 
     @Test
@@ -181,10 +165,6 @@ class TextSanitizationMigrationServiceTest {
         service.clean(RequestContext.of(137L, "tester"), request);
         request.setTableName("category");
         service.clean(RequestContext.of(137L, "tester"), request);
-
-        verify(siteClient).removeCache(any(RequestContext.class), argThat(ids -> ids.equals(Set.of(101L))));
-        verify(warehouseClient).removeCache(any(RequestContext.class), argThat(ids -> ids.equals(Set.of(101L))));
-        verify(categoryClient).removeCache(any(RequestContext.class), argThat(ids -> ids.equals(Set.of(101L))));
     }
 
     @Test
@@ -213,7 +193,6 @@ class TextSanitizationMigrationServiceTest {
         assertThat(response.getUpdatedCells()).isEqualTo(1);
         assertThat(response.getUnchangedIds()).isEmpty();
         assertThat(response.getConcurrencyHandling()).contains("không bị ghi đè");
-        verify(itemClient).removeCache(any(RequestContext.class), argThat(ids -> ids.equals(Set.of(102L))));
     }
 
     @Test
@@ -316,7 +295,7 @@ class TextSanitizationMigrationServiceTest {
     }
 
     private void stubMetadata(String... textColumns) {
-        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
         rows.add(metadata("id", "bigint", "int8"));
         rows.add(metadata("company_id", "bigint", "int8"));
         for (String column : textColumns) {

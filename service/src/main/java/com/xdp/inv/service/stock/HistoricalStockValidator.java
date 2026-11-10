@@ -5,6 +5,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -42,6 +46,7 @@ public class HistoricalStockValidator {
             .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
     private final DataSource dataSource;
     private final ObjectMapper objectMapper;
+    private final MdInventoryCatalog mdCatalog;
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String schema = "scm_inv_service";
@@ -99,6 +104,9 @@ public class HistoricalStockValidator {
         if (!schema.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
             throw new IllegalStateException("Invalid Inventory schema configuration");
         }
+        if (itemIds != null && (itemIds.isEmpty() || itemIds.stream().anyMatch(id -> id == null || id <= 0))) {
+            throw new IllegalArgumentException("Affected item IDs are required");
+        }
         String payload;
         try {
             payload = objectMapper.writeValueAsString(documents);
@@ -108,21 +116,30 @@ public class HistoricalStockValidator {
         NamedParameterJdbcTemplate jdbc = new NamedParameterJdbcTemplate(
                 new SingleConnectionDataSource(connection, true));
         List<Map<String, Object>> errors;
+        Map<Long, ItemDTO> items;
         try {
+            Set<Long> requestedItemIds = new LinkedHashSet<>(jdbc.queryForList(
+                    HistoricalStockSql.ITEM_IDS.replace("scm_inv_service.", schema + "."),
+                    Map.of("companyId", context.getCompanyId(), "documents", payload), Long.class));
+            if (itemIds != null) {
+                requestedItemIds.retainAll(itemIds);
+            }
+            items = mdCatalog.itemsWithExchangesByIds(context, requestedItemIds);
+            String catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
             String sql = HistoricalStockSql.VALIDATE;
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("companyId", context.getCompanyId());
             params.put("documents", payload);
+            params.put("catalog", catalog);
             if (itemIds != null) {
-                if (itemIds.isEmpty() || itemIds.stream().anyMatch(id -> id == null || id <= 0)) {
-                    throw new IllegalArgumentException("Affected item IDs are required");
-                }
                 sql = sql.replace("candidate AS (", "candidate_unfiltered AS (")
                         .replace("), buckets AS (", "), candidate AS (SELECT * FROM candidate_unfiltered"
                                 + " WHERE item_id = ANY(CAST(:itemIds AS bigint[]))), buckets AS (");
                 params.put("itemIds", itemIds.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}")));
             }
             errors = jdbc.queryForList(sql.replace("scm_inv_service.", schema + "."), params);
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Cannot prepare historical stock catalog configuration", failure);
         } catch (DataAccessException cause) {
             BusinessException failure = new BusinessException(ValidationCode.inv_header_validate_datasource_unavailable);
             failure.initCause(cause);
@@ -131,7 +148,7 @@ public class HistoricalStockValidator {
         if (errors.isEmpty()) {
             return;
         }
-        Map<String, Object> error = errors.getFirst();
+        Map<String, Object> error = mdCatalog.enrichCatalogMaps(context, errors, items).getFirst();
         String source = "LOT".equals(error.get("kind"))
                 ? "inv_transaction / lot_transaction → lot_history / lot_master"
                 : "inv_transaction / lot_transaction → item_warehouse_history / item_warehouse";

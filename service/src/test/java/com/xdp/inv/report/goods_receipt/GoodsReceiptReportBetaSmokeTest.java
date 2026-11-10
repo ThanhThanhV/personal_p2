@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.xdp.inv.report.goods_receipt.GoodsReceiptReportServiceTest.catalog;
 
 @EnabledIfEnvironmentVariable(named = "GOODS_RECEIPT_BETA_DB_TEST", matches = "true")
 class GoodsReceiptReportBetaSmokeTest {
@@ -45,7 +46,7 @@ class GoodsReceiptReportBetaSmokeTest {
             GoodsReceiptReportRequest canceledRequest = new GoodsReceiptReportRequest();
             canceledRequest.setDocumentCodes(List.of((String) canceled.get("code")));
             var canceledResult = repository.searchHeaders(
-                    ((Number) canceled.get("company_id")).longValue(), canceledRequest, 0, 10);
+                    ((Number) canceled.get("company_id")).longValue(), canceledRequest, 0, 10, "{}");
             assertThat(canceledResult.rows()).hasSize(1).allSatisfy(header -> {
                 assertThat(header.cancellationDocument()).isTrue();
                 if (header.mixedUnits()) assertThat(header.totalQuantity()).isNull();
@@ -56,7 +57,7 @@ class GoodsReceiptReportBetaSmokeTest {
                     assertThat(detail.amount()).isNotPositive();
                 });
             });
-            assertThat(new GoodsReceiptReportService(repository).export(
+            assertThat(new GoodsReceiptReportService(repository, catalog(), new ObjectMapper()).export(
                     RequestContext.of(((Number) canceled.get("company_id")).longValue(), "beta-test"),
                     canceledRequest)).hasSize(1);
 
@@ -73,7 +74,7 @@ class GoodsReceiptReportBetaSmokeTest {
             GoodsReceiptReportRequest mixedRequest = new GoodsReceiptReportRequest();
             mixedRequest.setDocumentCodes(List.of((String) mixed.get("code")));
             var mixedResult = repository.searchHeaders(
-                    ((Number) mixed.get("company_id")).longValue(), mixedRequest, 0, 10);
+                    ((Number) mixed.get("company_id")).longValue(), mixedRequest, 0, 10, "{}");
             assertThat(mixedResult.rows()).hasSize(1).allSatisfy(header -> {
                 assertThat(header.mixedUnits()).isTrue();
                 assertThat(header.totalQuantity()).isNull();
@@ -115,7 +116,7 @@ class GoodsReceiptReportBetaSmokeTest {
 
             GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
             ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
-            var result = repository.searchHeaders(companyId, request, 0, 10);
+            var result = repository.searchHeaders(companyId, request, 0, 10, "{}");
 
             assertThat(result.totalElements()).isPositive();
             assertThat(result.rows()).isNotEmpty().allSatisfy(header -> {
@@ -237,7 +238,7 @@ class GoodsReceiptReportBetaSmokeTest {
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
         long started = System.nanoTime();
-        var firstPage = repository.searchHeaders(companyId, request, 0, 10);
+        var firstPage = repository.searchHeaders(companyId, request, 0, 10, "{}");
         long elapsedMs = (System.nanoTime() - started) / 1_000_000;
         assertThat(firstPage.totalElements()).isPositive();
         assertThat(firstPage.rows()).isNotEmpty().hasSizeLessThanOrEqualTo(10);
@@ -247,7 +248,7 @@ class GoodsReceiptReportBetaSmokeTest {
             if (header.mixedUnits()) assertThat(header.totalQuantity()).isNull();
         });
 
-        var emptyPage = repository.searchHeaders(companyId, request, Integer.MAX_VALUE / 10, 10);
+        var emptyPage = repository.searchHeaders(companyId, request, Integer.MAX_VALUE / 10, 10, "{}");
         assertThat(emptyPage.rows()).isEmpty();
         assertThat(emptyPage.totalElements()).isEqualTo(firstPage.totalElements());
 
@@ -255,7 +256,7 @@ class GoodsReceiptReportBetaSmokeTest {
                 .getContentAsString(StandardCharsets.UTF_8).replace("{schema}", "scm_inv_service");
         MapSqlParameterSource parameters = ReflectionTestUtils.invokeMethod(repository, "parameters", companyId, request);
         assertThat(parameters).isNotNull();
-        parameters.addValue("limit", 10).addValue("offset", 0L);
+        parameters.addValue("limit", 10).addValue("offset", 0L).addValue("catalog", "{}");
         String plan = String.join(System.lineSeparator(), jdbc.queryForList(
                 "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + reportSql, parameters, String.class));
         assertThat(plan).contains("actual time");

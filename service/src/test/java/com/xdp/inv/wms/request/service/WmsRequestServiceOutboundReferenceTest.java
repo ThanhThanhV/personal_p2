@@ -1,10 +1,11 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseLocationService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.request.dto.WmsRequestLineRefDTO;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -12,10 +13,6 @@ import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -39,13 +36,7 @@ class WmsRequestServiceOutboundReferenceTest {
     @Mock
     WmsRequestLineRepo requestLineRepo;
     @Mock
-    ItemService itemService;
-    @Mock
-    SiteService siteService;
-    @Mock
-    WarehouseService warehouseService;
-    @Mock
-    WarehouseLocationService warehouseLocationService;
+    private MdInventoryCatalog mdCatalog;
     @InjectMocks
     WmsRequestService service;
 
@@ -61,15 +52,15 @@ class WmsRequestServiceOutboundReferenceTest {
                 .warehouseId(30L).reqQuantity(BigDecimal.ONE).build();
         when(requestHeaderRepo.findByCompanyIdAndId(137L, 1L)).thenReturn(Optional.of(header));
         when(requestLineRepo.findByCompanyIdAndRequestCode(137L, header.getCode())).thenReturn(List.of(line, second));
-        when(itemService.findMapByIds(context, Set.of(10L))).thenReturn(Map.of(
+        when(mdCatalog.itemsByIds(context, Set.of(10L))).thenReturn(Map.of(
                 10L, ItemDTO.builder().id(10L).code("ITEM-LOCAL").name("Hàng nội bộ").build()));
-        when(siteService.findMapByIds(context, Set.of(20L, 21L))).thenReturn(Map.of(
+        when(mdCatalog.sitesByIds(context, Set.of(20L, 21L))).thenReturn(Map.of(
                 20L, SiteDTO.builder().id(20L).code("SITE-FROM").build(),
                 21L, SiteDTO.builder().id(21L).code("SITE-TO").build()));
-        when(warehouseService.findMapByIds(context, Set.of(30L, 31L))).thenReturn(Map.of(
+        when(mdCatalog.warehousesByIds(context, Set.of(30L, 31L))).thenReturn(Map.of(
                 30L, WarehouseDTO.builder().id(30L).code("WH-FROM").build(),
                 31L, WarehouseDTO.builder().id(31L).code("WH-TO").build()));
-        when(warehouseLocationService.findMapByIds(context, Set.of(40L, 41L))).thenReturn(Map.of(
+        when(mdCatalog.locationsByIds(context, Set.of(40L, 41L))).thenReturn(Map.of(
                 40L, WarehouseLocationDTO.builder().id(40L).code("LOC-FROM").build(),
                 41L, WarehouseLocationDTO.builder().id(41L).code("LOC-TO").build()));
 
@@ -85,11 +76,11 @@ class WmsRequestServiceOutboundReferenceTest {
         assertEquals("LOC-FROM", row.getLocationCode());
         assertEquals("LOC-TO", row.getToLocationCode());
         assertNull(response.getLines().get(1).getLocationCode());
-        verify(itemService).findMapByIds(context, Set.of(10L));
-        verify(siteService).findMapByIds(context, Set.of(20L, 21L));
-        verify(warehouseService).findMapByIds(context, Set.of(30L, 31L));
-        verify(warehouseLocationService).findMapByIds(context, Set.of(40L, 41L));
-        verifyNoMoreInteractions(itemService, siteService, warehouseService, warehouseLocationService);
+        verify(mdCatalog).itemsByIds(context, Set.of(10L));
+        verify(mdCatalog).sitesByIds(context, Set.of(20L, 21L));
+        verify(mdCatalog).warehousesByIds(context, Set.of(30L, 31L));
+        verify(mdCatalog).locationsByIds(context, Set.of(40L, 41L));
+        verifyNoMoreInteractions(mdCatalog);
     }
 
     @Test

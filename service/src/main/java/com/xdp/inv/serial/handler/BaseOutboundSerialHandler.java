@@ -1,18 +1,18 @@
 package com.xdp.inv.serial.handler;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
+import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialItemPolicy;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
-import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 
@@ -72,8 +72,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
         // Chon ton mot lan cho ca phieu, sau do tao reservation trong bo nho.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         Map<Long, List<SerialInventory>> inventoriesByTransaction = requestedSerials == null
                 || requestedSerials.isEmpty()
                 ? selectionSupport.selectByTransactions(context, transactions, itemById)
@@ -81,7 +80,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
                         context, transactions, itemById, requestedSerials);
         List<SerialTransaction> reservations = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
-            Item item = transactionSupport.requireItem(transaction, itemById);
+            ItemDTO item = transactionSupport.requireItem(transaction, itemById);
             if (!SerialItemPolicy.requiresSerial(item)) {
                 continue;
             }
@@ -122,8 +121,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
         // va ghi hai history ACTIVE, khong duoc chon lai SN003/SN004 luc duyet.
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         List<SerialTransaction> reservations = reservationSupport.loadDrafts(
                 context.getCompanyId(), headerId);
         Set<Long> serialIds = reservations.stream()
@@ -145,7 +143,7 @@ public abstract class BaseOutboundSerialHandler extends AbstractSerialLifecycleH
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         for (InvTransaction transaction : transactions) {
-            Item item = transactionSupport.requireItem(transaction, itemById);
+            ItemDTO item = transactionSupport.requireItem(transaction, itemById);
             if (!SerialItemPolicy.requiresSerialForExecution(
                     transaction, reservedTransactionIds.contains(transaction.getId()))) {
                 continue;

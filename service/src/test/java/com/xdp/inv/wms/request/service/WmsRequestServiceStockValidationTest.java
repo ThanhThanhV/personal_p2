@@ -1,10 +1,10 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingStockService;
@@ -66,7 +66,7 @@ class WmsRequestServiceStockValidationTest {
     @Mock
     WmsRequestProcessSaveHandler handler;
     @Mock
-    ItemService itemService;
+    private MdInventoryCatalog mdCatalog;
     @Mock
     RedisLockService redisLockService;
     @Mock
@@ -75,7 +75,7 @@ class WmsRequestServiceStockValidationTest {
     SupportService supportService;
     @Spy
     WmsRequestAllocationService allocationService = new WmsRequestAllocationService(
-            null, stockRepo, null, null, new WmsPickingStockService(null, lotRepo, null, null, null, null));
+            null, stockRepo, null, null, new WmsPickingStockService(null, lotRepo, null, null, null));
     @InjectMocks
     WmsRequestService service;
     private WmsRequestHeader header;

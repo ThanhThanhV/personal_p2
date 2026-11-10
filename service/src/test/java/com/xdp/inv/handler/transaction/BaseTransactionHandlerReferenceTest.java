@@ -1,5 +1,10 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -39,12 +44,12 @@ class BaseTransactionHandlerReferenceTest {
         WarehouseDTO warehouseById = WarehouseDTO.builder().id(40L).code("WH-40").siteId(60L).status(1).build();
         SiteDTO site = SiteDTO.builder().id(50L).code("SITE-50").status(1).build();
         SiteDTO siteById = SiteDTO.builder().id(60L).code("SITE-60").status(1).build();
-        when(handler.itemService.findMapByCodes(context, Set.of("ITEM-10"))).thenReturn(Map.of("ITEM-10", inactive));
-        when(handler.itemService.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(20L, active));
-        when(handler.warehouseService.findMapByCodes(context, Set.of("WH-30"))).thenReturn(Map.of("WH-30", warehouse));
-        when(handler.warehouseService.findMapByIds(context, Set.of(40L))).thenReturn(Map.of(40L, warehouseById));
-        when(handler.siteService.findMapByCodes(context, Set.of("SITE-50"))).thenReturn(Map.of("SITE-50", site));
-        when(handler.siteService.findMapByIds(context, Set.of(60L)))
+        when(handler.mdCatalog.transactionItemsByCodes(context, Set.of("ITEM-10"))).thenReturn(Map.of("ITEM-10", inactive));
+        when(handler.mdCatalog.transactionItemsByIds(context, Set.of(20L))).thenReturn(Map.of(20L, active));
+        when(handler.mdCatalog.warehousesByCodes(context, Set.of("WH-30"))).thenReturn(Map.of("WH-30", warehouse));
+        when(handler.mdCatalog.warehousesByIds(context, Set.of(40L))).thenReturn(Map.of(40L, warehouseById));
+        when(handler.mdCatalog.sitesByCodes(context, Set.of("SITE-50"))).thenReturn(Map.of("SITE-50", site));
+        when(handler.mdCatalog.sitesByIds(context, Set.of(60L)))
                 .thenReturn(Map.of(60L, siteById));
 
         RefTransactionResponse response = handler.loadReferences(context, new InvHeader(), collector, Set.of());
@@ -56,17 +61,12 @@ class BaseTransactionHandlerReferenceTest {
         assertThat(response.getItemDTOByIdMap()).isSameAs(itemsById);
         assertThat(response.getWarehouseDTOByIdMap()).containsEntry(40L, warehouseById);
         assertThat(response.getSiteDTOByIdMap()).containsEntry(60L, siteById);
-        verify(handler.itemService).findMapByCodes(context, Set.of("ITEM-10"));
-        verify(handler.itemService).findMapByIds(context, Set.of(20L));
-        verifyNoMoreInteractions(handler.itemService);
-        verify(handler.warehouseService).findMapByCodes(context, Set.of("WH-30"));
-        verify(handler.warehouseService).findMapByIds(context, Set.of(40L));
-        verify(handler.siteService).findMapByCodes(context, Set.of("SITE-50"));
-        verify(handler.siteService).findMapByIds(context, Set.of(60L));
-        verify(handler.warehouseService, never()).getMapByCodes(any(), anySet());
-        verify(handler.warehouseService, never()).getMapByIds(any(), anySet());
-        verify(handler.siteService, never()).getByCodes(any(), anySet());
-        verify(handler.siteService, never()).getMapByIds(any(), anySet());
+        verify(handler.mdCatalog).transactionItemsByCodes(context, Set.of("ITEM-10"));
+        verify(handler.mdCatalog).transactionItemsByIds(context, Set.of(20L));
+        verify(handler.mdCatalog).warehousesByCodes(context, Set.of("WH-30"));
+        verify(handler.mdCatalog).warehousesByIds(context, Set.of(40L));
+        verify(handler.mdCatalog).sitesByCodes(context, Set.of("SITE-50"));
+        verify(handler.mdCatalog).sitesByIds(context, Set.of(60L));
     }
 
     @Test
@@ -81,10 +81,10 @@ class BaseTransactionHandlerReferenceTest {
                 .warehouseId(40L).siteId(60L).level(1).build();
         WarehouseDTO warehouse = WarehouseDTO.builder().id(40L).code("WH-40").siteId(60L).status(1).build();
         SiteDTO site = SiteDTO.builder().id(60L).code("SITE-60").status(1).build();
-        when(handler.itemService.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(20L, item));
-        when(handler.warehouseLocationService.findMapByIds(context, Set.of(70L))).thenReturn(Map.of(70L, location));
-        when(handler.warehouseService.findMapByIds(context, Set.of(40L, 70L))).thenReturn(Map.of(40L, warehouse));
-        when(handler.siteService.findMapByIds(context, Set.of(60L))).thenReturn(Map.of(60L, site));
+        when(handler.mdCatalog.transactionItemsByIds(context, Set.of(20L))).thenReturn(Map.of(20L, item));
+        when(handler.mdCatalog.locationsByIds(context, Set.of(70L))).thenReturn(Map.of(70L, location));
+        when(handler.mdCatalog.warehousesByIds(context, Set.of(40L, 70L))).thenReturn(Map.of(40L, warehouse));
+        when(handler.mdCatalog.sitesByIds(context, Set.of(60L))).thenReturn(Map.of(60L, site));
 
         RefTransactionResponse response = handler.loadReferences(context, new InvHeader(), collector, Set.of());
         handler.completeStorageReferences(context, collector, response);
@@ -100,9 +100,8 @@ class BaseTransactionHandlerReferenceTest {
         assertThat(row.getWarehouseCode()).isEqualTo("WH-40");
         assertThat(row.getLocationId()).isEqualTo(70L);
         assertThat(row.getLocationCode()).isEqualTo("LOC-70");
-        verify(handler.itemService).findMapByIds(context, Set.of(20L));
-        verify(handler.warehouseLocationService).findMapByIds(context, Set.of(70L));
-        verify(handler.warehouseLocationService, never()).getMapByIds(any(), anySet());
+        verify(handler.mdCatalog).transactionItemsByIds(context, Set.of(20L));
+        verify(handler.mdCatalog).locationsByIds(context, Set.of(70L));
     }
 
     @Test
@@ -134,12 +133,10 @@ class BaseTransactionHandlerReferenceTest {
 
     private static class TestHandler extends BaseTransactionHandler<InvTransactionDTO> {
         TestHandler() {
-            itemService = mock(ItemService.class);
-            warehouseService = mock(WarehouseService.class);
-            siteService = mock(SiteService.class);
             invTransactionService = mock(InvTransactionService.class);
             invTransactionRepo = mock(InvTransactionRepo.class);
-            warehouseLocationService = mock(WarehouseLocationService.class);
+            mdCatalog = mock(MdInventoryCatalog.class);
+            mdCatalog = mock(MdInventoryCatalog.class);
             configService = mock(ConfigService.class);
         }
 

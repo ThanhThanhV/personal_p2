@@ -1,20 +1,30 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import com.xdp.scm_so.sdk.dto.DoHeaderDTO;
+import com.xdp.inv.model.RefUsage;
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.projection.GiDoHoldDetail;
 import com.xdp.inv.dto.projection.GiDoIssueLine;
 import com.xdp.inv.dto.projection.GiDoUsageSummary;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.RefUsageRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.service.external.DoInventoryReferenceClient;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationType;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
@@ -48,9 +58,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class GiDoReferenceServiceTest {
+    private final MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
     @Test
     void inactiveSiteBlocksSaveSubmitAndPostingOfAnOldApprovedSource() {
-        when(sites.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(
+        when(catalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(
                 20L, SiteDTO.builder().id(20L).code("SITE-A").name("Nhà máy A").status(0).build()));
         assertError("8695", "HH-001", "Thép tấm", "DO-001", "SITE-A", "Nhà máy A");
         assertThatThrownBy(() -> service.validateDoReferenceForPosting(context,
@@ -65,27 +76,19 @@ class GiDoReferenceServiceTest {
     private final DoInventoryReferenceClient sales = mock(DoInventoryReferenceClient.class);
     private final InvTransactionRepo transactions = mock(InvTransactionRepo.class);
     private final ItemWarehouseAllocationRepo allocations = mock(ItemWarehouseAllocationRepo.class);
-    private final ItemExchangeService exchanges = mock(ItemExchangeService.class);
+    private final MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
     private final ItemWarehouseService stocks = mock(ItemWarehouseService.class);
-    private final WarehouseService warehouses = mock(WarehouseService.class);
-    private final WarehouseLocationService locations = mock(WarehouseLocationService.class);
-    private final SiteService sites = mock(SiteService.class);
+    private final RefUsageRepo refUsages = mock(RefUsageRepo.class);
     private final GiDoReferenceService service = new GiDoReferenceService(
-            sales, transactions, allocations, exchanges, stocks, warehouses, locations, sites);
+            sales, transactions, allocations, mdItemExchangeService, stocks, catalog, refUsages,
+                new StaticListableBeanFactory().getBeanProvider(WmsConfigService.class),
+                new StaticListableBeanFactory().getBeanProvider(WmsTaskLineRepo.class));
     private DoTransactionDTO source;
     private ItemWarehouseDTO stock;
     private ItemWarehouseAllocation so;
 
     @BeforeEach
     void setUp() {
-        when(sales.validateDoGiUsages(eq(context), anyList())).thenAnswer(call -> {
-            List<RefUsageSoDTO> requests = call.getArgument(1);
-            for (RefUsageSoDTO request : requests) {
-                request.setBaseQuantity(request.getQuantity());
-                request.setBaseUnit("PCS");
-            }
-            return requests;
-        });
         source = DoTransactionDTO.builder().id(200L).headerId(201L).code("DO-001-1").headerCode("DO-001")
                 .itemCode("HH-001").itemName("Thép tấm").siteId(999L).siteCode("SITE-A")
                 .warehouseId(888L).warehouseCode("WH-A").warehouseName("Kho A").unit("PCS")
@@ -104,18 +107,18 @@ class GiDoReferenceServiceTest {
         when(allocations.streamGiDoHoldDetails(eq(137L), anySet())).thenAnswer(call -> Stream.empty());
         ItemDTO item = ItemDTO.builder().id(10L).companyId(137L).code("HH-001").name("Thép tấm")
                 .unit("PCS").build();
-        when(exchanges.getItemMapWithExchanges(context, Set.of(10L))).thenReturn(Map.of(10L, item));
-        when(exchanges.convertQuantity(eq(10L), any(), eq("PCS"), any(), eq(item))).thenAnswer(call -> {
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(10L))).thenReturn(Map.of(10L, item));
+        when(mdItemExchangeService.convertQuantity(eq(10L), any(), eq("PCS"), any(), eq(item))).thenAnswer(call -> {
             BigDecimal quantity = call.getArgument(3);
             return "BOX".equals(call.getArgument(1)) ? quantity.multiply(BigDecimal.TEN) : quantity;
         });
         when(stocks.getItemWarehouseDTOByIdsMap(eq(context), anySet(), anySet(), anySet()))
                 .thenReturn(Map.of("stock", stock));
         when(stocks.buildItemWarehouseKey(eq("PCS"), eq(10L), eq(20L), eq(30L), any())).thenReturn("stock");
-        when(warehouses.findMapByIds(eq(context), anySet())).thenReturn(Map.of(
+        when(catalog.warehousesByIds(eq(context), anySet())).thenReturn(Map.of(
                 30L, WarehouseDTO.builder().id(30L).siteId(20L).siteCode("SITE-A").code("WH-A").name("Kho A").build(),
                 31L, WarehouseDTO.builder().id(31L).siteId(20L).siteCode("SITE-A").code("WH-B").name("Kho B").build()));
-        when(sites.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(
+        when(catalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(
                 20L, SiteDTO.builder().id(20L).code("SITE-A").status(1).build()));
     }
 
@@ -170,7 +173,8 @@ class GiDoReferenceServiceTest {
         GiDoReferenceService.DoIssuePlan plan = service.validateDoReference(context, header);
         assertThat(plan.parents()).isEmpty();
         assertThat(plan.quantities().get(1L)).isEqualByComparingTo("10");
-        verify(sales).validateDoGiUsages(eq(context), anyList());
+        verify(refUsages).findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                eq(137L), eq("DO"), anySet(), eq("CANCELLED"));
     }
 
     @ParameterizedTest
@@ -260,8 +264,10 @@ class GiDoReferenceServiceTest {
     @Test
     void combinedRowsCannotExceedTheDoOrIgnoreOtherIssues() {
         when(transactions.streamGiDoLines(137L, 100L)).thenAnswer(call -> Stream.of(line(1L, "40"), line(2L, "40")));
-        when(transactions.streamOtherGiDoUsage(eq(137L), eq(100L), anySet(), anySet()))
-                .thenAnswer(call -> Stream.of(new GiDoUsageSummary(200L, "DO-001-1", new BigDecimal("30"))));
+        when(refUsages.findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                eq(137L), eq("DO"), anySet(), eq("CANCELLED"))).thenReturn(List.of(
+                RefUsage.builder().sourceLineId(200L).targetType("INV-GI").targetHeaderCode("OTHER-GI")
+                        .quantity(new BigDecimal("30")).build()));
         assertError("8673", new BigDecimal("70"), new BigDecimal("80"));
     }
 
@@ -332,14 +338,14 @@ class GiDoReferenceServiceTest {
 
     @Test
     void siteRequiringLocationsCannotBeSilentlyChangedToWarehouseLevel() {
-        when(sites.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(
+        when(catalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(
                 20L, SiteDTO.builder().id(20L).code("SITE-A").isLocation(true).status(1).build()));
         assertError("8683");
     }
 
     @Test
     void warehouseLocationConfigurationIsCheckedEvenWhenSiteUsesWarehouseLevel() {
-        when(warehouses.findMapByIds(eq(context), anySet())).thenReturn(Map.of(
+        when(catalog.warehousesByIds(eq(context), anySet())).thenReturn(Map.of(
                 30L, WarehouseDTO.builder().id(30L).siteId(20L).siteCode("SITE-A").code("WH-A")
                         .name("Kho A").maxLocationType("zone").build()));
         assertError("8683", "WH-A - Kho A", "zone");
@@ -349,7 +355,7 @@ class GiDoReferenceServiceTest {
     void wrongItemIsReportedBeforeLocationAndConfigurationErrors() {
         source.setItemCode("HH-OTHER");
         source.setLocationId(40L);
-        when(sites.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(
+        when(catalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(
                 20L, SiteDTO.builder().id(20L).code("SITE-A").isLocation(true).status(1).build()));
         assertError("8672", "HH-OTHER");
     }
@@ -369,7 +375,7 @@ class GiDoReferenceServiceTest {
     @Test
     void sourceDoLocationIsRejectedBeforeSiteConfiguration() {
         source.setLocationId(40L);
-        when(sites.findMapByIds(context, Set.of(20L))).thenReturn(Map.of(
+        when(catalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(
                 20L, SiteDTO.builder().id(20L).code("SITE-A").isLocation(true).status(1).build()));
         assertError("8682", "DO");
     }
@@ -395,9 +401,10 @@ class GiDoReferenceServiceTest {
     }
 
     @Test
-    void saveAndSubmitValidateThePairAgainstSalesRefUsage() {
+    void saveAndSubmitValidateThePairAgainstInventoryRefUsage() {
         service.validateDoReference(context, header);
-        verify(sales).validateDoGiUsages(eq(context), anyList());
+        verify(refUsages).findByCompanyIdAndSourceTypeAndSourceLineIdInAndStateNot(
+                eq(137L), eq("DO"), anySet(), eq("CANCELLED"));
     }
 
     @Test
@@ -487,7 +494,7 @@ class GiDoReferenceServiceTest {
 
     @Test
     void warehouseMustStillBelongToTheIssueSiteWhenSavingOrPosting() {
-        when(warehouses.findMapByIds(eq(context), anySet())).thenReturn(Map.of(
+        when(catalog.warehousesByIds(eq(context), anySet())).thenReturn(Map.of(
                 30L, WarehouseDTO.builder().id(30L).siteId(999L).siteCode("OTHER-SITE")
                         .code("WH-A").name("Kho A").build()));
         assertError("8693", "SITE-A", "OTHER-SITE", "WH-A - Kho A");
@@ -611,10 +618,19 @@ class GiDoReferenceServiceTest {
                 .thenAnswer(call -> holds.values().stream());
         when(allocations.findData(eq(137L), anySet(), eq(lineIds), eq("GI"), anySet()))
                 .thenAnswer(call -> own.stream());
+        when(sales.getDoHeadersByIds(eq(context), anySet())).thenAnswer(call -> {
+            Set<Long> doHeaderIds = call.getArgument(1);
+            return doHeaderIds.stream().map(id -> DoHeaderDTO.builder().id(id).isKeepStock(true).build()).toList();
+        });
         return new ManySourceFixture(lines, sources, parents);
     }
 
     private void linkSo(String policy) {
+        when(sales.getDoHeadersByIds(eq(context), anySet())).thenAnswer(call -> {
+            Set<Long> ids = call.getArgument(1);
+            return ids.stream().map(id -> DoHeaderDTO.builder().id(id)
+                    .isKeepStock("AUTO".equals(policy)).build()).toList();
+        });
         source.setRefId(300L);
         source.setRefCode("SO-001-1");
         source.setRefHeaderCode("SO-001");

@@ -47,6 +47,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     Stream<LotMaster> findByCompanyIdAndIdInAndStatus(Long cid, Set<Long> ids, Integer status);
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId,
@@ -65,6 +66,48 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             JOIN Site site ON site.id = lot.siteId
             JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId
             LEFT JOIN WarehouseLocation location ON location.id = lot.locationId
+            WHERE lot.companyId = :companyId
+              AND lot.id IN :lotIds
+              AND (:status = -1 OR lot.status = :status)
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsByIds(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("status") Integer status
+    );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                lot.id,
+                lot.code,
+                lot.transCode,
+                lot.type,
+                lot.invHeaderId,
+                lot.invTransactionId,
+                lot.index,
+                lot.itemId,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                lot.locationType,
+                lot.receiverDate,
+                lot.expiredDate,
+                lot.quantity,
+                lot.available,
+                lot.unit,
+                lot.unitCost,
+                lot.totalAmount,
+                lot.description,
+                lot.companyId,
+                lot.createDate,
+                lot.createBy,
+                lot.modifiedDate,
+                lot.updateBy,
+                lot.version,
+                lot.status,
+                lot.manufacturedAt
+            )
+            FROM LotMaster lot
             WHERE lot.companyId = :companyId
               AND lot.id IN :lotIds
               AND (:status = -1 OR lot.status = :status)
@@ -160,6 +203,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
     Stream<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Deprecated
     @Query("""
             SELECT
@@ -195,7 +239,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("siteCode") String siteCode,
             @Param("warehouseCode") String warehouseCode
     );
+     */
 
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT
                 lot.itemId AS itemId,
@@ -230,13 +277,19 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("siteCode") String siteCode,
             @Param("warehouseCode") String warehouseCode
     );
+     */
+
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id = :id")
     Optional<LotMaster> getById(@Param("companyId") Long companyId, @Param("id") Long id);
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("select lot from LotMaster lot join Warehouse warehouse on warehouse.id = lot.warehouseId where lot.companyId = :companyId and warehouse.code = :warehouseCode and lot.id in :ids")
     List<LotMaster> getByIds(@Param("companyId") Long companyId, @Param("warehouseCode") String warehouseCode, @Param("ids") Set<Long> ids);
+     */
 
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("SELECT lot FROM LotMaster lot JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId " +
             "   WHERE lot.companyId = :companyId " +
             "       AND ('#' = :warehouseCode OR warehouse.code = :warehouseCode) " +
@@ -244,6 +297,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     Stream<LotMaster> findByIds(@Param("companyId") Long companyId,
                                 @Param("warehouseCode") String warehouseCode,
                                 @Param("ids") Set<Long> ids);
+     */
+
 
     @Modifying
     @Query("update LotMaster  lot set lot.available= :available, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
@@ -255,6 +310,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot theo invHeader
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT
                 lot.id AS id,
@@ -305,10 +361,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+     */
+
 
     /**
      * Tìm kiếm lot theo warehouse theo paging với bộ lọc tùy chọn
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query(
             value = """
                     SELECT
@@ -490,6 +549,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("warehouseIds") Set<Long> warehouseIds,
             Pageable pageable
     );
+     */
+
 
     /**
      * Tìm tất cả lot theo invHeader với status
@@ -515,6 +576,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Tìm tất cả item transaction với thông tin item và invHeader để tạo lot
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
                 SELECT
                     trans.id AS id,
@@ -563,6 +625,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("companyId") Long companyId,
             @Param("invHeaderId") Long invHeaderId
     );
+     */
+
 
     /**
      * Tìm tất cả lot theo siteCode và warehouseCode
@@ -601,6 +665,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot theo itemCode và warehouseCode
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Deprecated
     @Query("SELECT lot.id AS id,lot.unit AS unit, lot.unitCost AS unitCost, lot.code AS code, lot.available AS available " +
             " FROM LotMaster lot JOIN Item item ON item.id = lot.itemId JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId " +
@@ -615,7 +680,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                                       @Param("unit") String unit,
                                                                       @Param("warehouseCode") String warehouseCode,
                                                                       @Param("status") Integer status);
+     */
 
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("SELECT lot.id AS id,lot.unit AS unit, lot.unitCost AS unitCost, lot.code AS code, lot.available AS available " +
             " FROM LotMaster lot JOIN Item item ON item.id = lot.itemId JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId " +
             " WHERE lot.companyId = :companyId " +
@@ -629,7 +697,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                                       @Param("unit") String unit,
                                                                       @Param("warehouseCode") String warehouseCode,
                                                                       @Param("status") Integer status);
+     */
 
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
                 SELECT
                     lot.id AS id,
@@ -657,10 +728,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("locationCode") String locationCode,
             @Param("status") Integer status
     );
+     */
+
 
     /**
      * Tìm tất cả lot khả dụng cho phân bổ
      */
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Deprecated
     @Query("SELECT lot FROM LotMaster lot JOIN Item item ON item.id = lot.itemId JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId JOIN Site site ON site.id = lot.siteId " +
             " WHERE lot.companyId = :companyId " +
@@ -677,6 +751,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                    @Param("warehouseCode") String warehouseCode,
                                                    @Param("siteCode") String siteCode,
                                                    @Param("status") Integer status);
+     */
+
 
     @Query("SELECT lot FROM LotMaster lot " +
             " WHERE lot.companyId = :companyId " +
@@ -722,6 +798,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     );
 
     /** Quyền đọc giống search: admin, member READ_GROUP hoặc chủ lô/system READ_ONLY. */
+    /** Giai đoạn 2: bản cũ đọc quyền/danh mục Kho, giữ để đối chiếu.
     @Query(value = """
             SELECT lot.id FROM {h-schema}lot_master lot
             WHERE lot.company_id = :cid AND lot.id IN (:ids)
@@ -737,8 +814,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             """, nativeQuery = true)
     Set<Long> findReadableTransferLotIds(@Param("cid") Long cid, @Param("uid") String uid,
                                         @Param("ids") Set<Long> ids);
+     */
+
 
     /** Đọc các lô khả dụng cho một chunk nguồn TRANSFER, không khóa repository. */
+    /** Giai đoạn 2: bản cũ đọc quyền/danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT lot
             FROM LotMaster lot
@@ -755,6 +835,24 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     OR (site.isLocation = TRUE
                         AND lot.locationId IS NOT NULL AND lot.locationId <> 0)
               )
+            """)
+    List<LotMaster> findTransferLotsBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
+     */
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId IN :itemIds
+              AND lot.siteId IN :siteIds
+              AND lot.warehouseId IN :warehouseIds
+              AND lot.status = :status
+              AND lot.available > 0
             """)
     List<LotMaster> findTransferLotsBulk(
             @Param("companyId") Long companyId,
@@ -798,6 +896,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                              @Param("siteId") Long siteId,
                                                              @Param("status") Integer status);
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT lot
             FROM LotMaster lot
@@ -820,7 +919,28 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("siteCodes") Set<String> siteCodes,
             @Param("warehouseCodes") Set<String> warehouseCodes
     );
+     */
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :cid
+                AND ('#' IN (:lotCodes) OR lot.code IN :lotCodes)
+                AND (lot.itemId IN :itemIds)
+                AND (lot.warehouseId IN :warehouseIds)
+                AND (lot.siteId IN :siteIds)
+                AND (lot.status = 1)
+                AND (lot.available > 0)
+            ORDER BY lot.createDate ASC
+            """)
+    Stream<LotMaster> findDataBy(
+            @Param("cid") Long cid,
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
@@ -854,7 +974,58 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("status") Integer status
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                lot.id,
+                lot.code,
+                lot.transCode,
+                lot.type,
+                lot.invHeaderId,
+                lot.invTransactionId,
+                lot.index,
+                lot.itemId,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                lot.locationType,
+                lot.receiverDate,
+                lot.expiredDate,
+                lot.quantity,
+                lot.available,
+                lot.unit,
+                lot.unitCost,
+                lot.totalAmount,
+                lot.description,
+                lot.companyId,
+                lot.createDate,
+                lot.createBy,
+                lot.modifiedDate,
+                lot.updateBy,
+                lot.version,
+                lot.status,
+                lot.manufacturedAt
+            )
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+                AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
+                AND (lot.itemId IN :itemIds)
+                AND (lot.warehouseId IN :warehouseIds)
+                AND (lot.siteId IN :siteIds)
+                AND (lot.status = :status)
+                AND (lot.available > 0)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
@@ -881,7 +1052,51 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("lotCodes") Set<String> lotCodes,
             @Param("status") Integer status
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                lot.id,
+                lot.code,
+                lot.transCode,
+                lot.type,
+                lot.invHeaderId,
+                lot.invTransactionId,
+                lot.index,
+                lot.itemId,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                lot.locationType,
+                lot.receiverDate,
+                lot.expiredDate,
+                lot.quantity,
+                lot.available,
+                lot.unit,
+                lot.unitCost,
+                lot.totalAmount,
+                lot.description,
+                lot.companyId,
+                lot.createDate,
+                lot.createBy,
+                lot.modifiedDate,
+                lot.updateBy,
+                lot.version,
+                lot.status,
+                lot.manufacturedAt
+            )
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+                AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
+                AND (-1 = :status OR lot.status = :status)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("status") Integer status
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
@@ -907,7 +1122,50 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("cid") Long cid,
             @Param("invTransactionIds") Set<Long> invTransactionIds
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                lot.id,
+                lot.code,
+                lot.transCode,
+                lot.type,
+                lot.invHeaderId,
+                lot.invTransactionId,
+                lot.index,
+                lot.itemId,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                lot.locationType,
+                lot.receiverDate,
+                lot.expiredDate,
+                lot.quantity,
+                lot.available,
+                lot.unit,
+                lot.unitCost,
+                lot.totalAmount,
+                lot.description,
+                lot.companyId,
+                lot.createDate,
+                lot.createBy,
+                lot.modifiedDate,
+                lot.updateBy,
+                lot.version,
+                lot.status,
+                lot.manufacturedAt
+            )
+            FROM LotMaster lot
+            LEFT JOIN InvHeader ivh ON ivh.id = lot.invHeaderId
+            WHERE lot.companyId = :cid
+                AND (-1 IN :invTransactionIds OR lot.invTransactionId IN :invTransactionIds)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("cid") Long cid,
+            @Param("invTransactionIds") Set<Long> invTransactionIds
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
@@ -938,7 +1196,55 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("status") Integer status
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                lot.id,
+                lot.code,
+                lot.transCode,
+                lot.type,
+                lot.invHeaderId,
+                lot.invTransactionId,
+                lot.index,
+                lot.itemId,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                lot.locationType,
+                lot.receiverDate,
+                lot.expiredDate,
+                lot.quantity,
+                lot.available,
+                lot.unit,
+                lot.unitCost,
+                lot.totalAmount,
+                lot.description,
+                lot.companyId,
+                lot.createDate,
+                lot.createBy,
+                lot.modifiedDate,
+                lot.updateBy,
+                lot.version,
+                lot.status,
+                lot.manufacturedAt
+            )
+            FROM LotMaster lot
+            WHERE lot.companyId = :cid
+                AND (lot.itemId IN :itemIds)
+                AND (lot.warehouseId IN :warehouseIds)
+                AND (lot.siteId IN :siteIds)
+                AND (-1 = :status OR lot.status = :status)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("cid") Long cid,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
@@ -963,7 +1269,51 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("cid") Long cid,
             @Param("refIds") Set<Long> refIds
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                lot.id,
+                lot.code,
+                lot.transCode,
+                lot.type,
+                lot.invHeaderId,
+                lot.invTransactionId,
+                ivt.refId,
+                lot.index,
+                lot.itemId,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                lot.locationType,
+                lot.receiverDate,
+                lot.expiredDate,
+                lot.quantity,
+                lot.available,
+                lot.unit,
+                lot.unitCost,
+                lot.totalAmount,
+                lot.description,
+                lot.companyId,
+                lot.createDate,
+                lot.createBy,
+                lot.modifiedDate,
+                lot.updateBy,
+                lot.version,
+                lot.status,
+                lot.manufacturedAt
+            )
+            FROM LotMaster lot
+            JOIN InvTransaction ivt ON ivt.id = lot.invTransactionId
+            WHERE lot.companyId = :cid
+                AND (-1 IN :refIds OR ivt.refId IN :refIds)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterByRefIds(
+            @Param("cid") Long cid,
+            @Param("refIds") Set<Long> refIds
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
@@ -993,7 +1343,56 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("cid") Long cid,
             @Param("refHeaderCodes") Set<String> refHeaderCodes
     );
+     */
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id,
+                    lot.code,
+                    lot.transCode,
+                    lot.type,
+                    lot.invHeaderId,
+                    lot.invTransactionId,
+                    ivt.refId,
+                    lot.index,
+                    lot.itemId,
+                    lot.siteId,
+                    lot.warehouseId,
+                    lot.locationId,
+                    lot.locationType,
+                    lot.receiverDate,
+                    lot.expiredDate,
+                    lot.quantity,
+                    lot.available,
+                    lot.unit,
+                    lot.unitCost,
+                    lot.totalAmount,
+                    lot.description,
+                    lot.companyId,
+                    lot.createDate,
+                    lot.createBy,
+                    lot.modifiedDate,
+                    lot.updateBy,
+                    lot.version,
+                    lot.status,
+                    lot.manufacturedAt
+                )
+                FROM LotMaster lot
+                JOIN InvTransaction ivt ON ivt.lotId = lot.id
+                WHERE lot.companyId = :cid
+                  AND EXISTS (
+                      SELECT 1
+                      FROM InvTransaction iv
+                      WHERE ivt.lotId = lot.id
+                        AND iv.refHeaderCode IN (:refHeaderCodes)
+                  )
+                ORDER BY lot.expiredDate ASC
+                """)
+    Stream<LotMasterDTO> getLotMasterByRefHeaderCodes(
+            @Param("cid") Long cid,
+            @Param("refHeaderCodes") Set<String> refHeaderCodes
+    );
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
@@ -1015,7 +1414,47 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 AND (lot.id = :id)
             """)
     Optional<LotMasterDTO> findById(@Param("cid") Long cid, @Param("id") Long id);
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                lot.id,
+                lot.code,
+                lot.transCode,
+                lot.type,
+                lot.invHeaderId,
+                ivh.code,
+                lot.invTransactionId,
+                lot.index,
+                lot.itemId,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                lot.locationType,
+                lot.receiverDate,
+                lot.expiredDate,
+                lot.quantity,
+                lot.available,
+                lot.unit,
+                lot.unitCost,
+                lot.totalAmount,
+                lot.description,
+                lot.companyId,
+                lot.createDate,
+                lot.createBy,
+                lot.modifiedDate,
+                lot.updateBy,
+                lot.version,
+                lot.status,
+                lot.manufacturedAt
+            )
+            FROM LotMaster lot
+            LEFT JOIN InvHeader ivh ON ivh.id = lot.invHeaderId
+            WHERE lot.companyId = :cid
+                AND (lot.id = :id)
+            """)
+    Optional<LotMasterDTO> findById(@Param("cid") Long cid, @Param("id") Long id);
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
@@ -1062,7 +1501,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+     */
 
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     @Query(value = """
             WITH filtered_transaction AS (
                 SELECT
@@ -1163,6 +1605,91 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("cid") Long cid,
             @Param("refHeaderCodes") Set<String> refHeaderCodes
     );
+     */
+    @Query(value = """
+            WITH filtered_transaction AS (
+                SELECT
+                    id,
+                    ref_id,
+                    inv_header_id,
+                    site_id,
+                    warehouse_id,
+                    location_id,
+                    item_id,
+                    ref_header_code,
+                    lot_id
+                FROM scm_inv_service.inv_transaction
+                WHERE company_id = :cid
+                  AND ref_header_code IN (:refHeaderCodes)
+            ),
+            gr_header AS (
+                SELECT id, code, company_id
+                FROM scm_inv_service.inv_header
+                WHERE company_id = :cid
+                  AND application = 'scm-po-service'
+            ),
+            lot_ids AS (
+                SELECT DISTINCT lot_id
+                FROM filtered_transaction
+                WHERE lot_id IS NOT NULL
+            ),
+            lot_summary AS (
+                SELECT
+                    lh.lot_id,
+                    -- GR
+                    SUM(CASE WHEN lh.action = 'GR' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS gr_quantity,
+                    -- GI
+                    SUM(CASE WHEN lh.action = 'GI' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS gi_quantity,
+                    -- MERGE
+                    SUM(CASE WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS merge_in,
+                    SUM(CASE WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS merge_out,
+                    -- SPLIT
+                    SUM(CASE WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS split_in,
+                    SUM(CASE WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS split_out,
+                    -- ADJUST
+                    SUM(CASE WHEN lh.action = 'ADJ-IN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS adjust_in,
+                    SUM(CASE WHEN lh.action = 'ADJ-OUT' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS adjust_out,
+                    -- TRANSFER
+                    SUM(CASE WHEN lh.action = 'TRANSFER' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
+                    SUM(CASE WHEN lh.action = 'TRANSFER' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
+                FROM scm_inv_service.lot_history lh
+                JOIN lot_ids li
+                    ON li.lot_id = lh.lot_id
+                GROUP BY lh.lot_id
+            )
+            SELECT
+                it.ref_id           AS transactionId,
+                it.site_id          AS siteId,
+                it.warehouse_id     AS warehouseId,
+                it.location_id      AS locationId,
+                it.item_id          AS itemId,
+                gh.id               AS headerId,
+                gh.code             AS headerCode,
+                gh.company_id       AS companyId,
+                it.lot_id           AS lotId,
+                lm.code             AS lotCode,
+                lm.unit             AS unit,
+                lm.quantity         AS initQuantity,
+                lm.available        AS availableQuantity,
+                COALESCE(ls.gr_quantity, 0)     AS grQuantity,
+                COALESCE(ls.gi_quantity, 0)     AS giQuantity,
+                COALESCE(ls.merge_in, 0)        AS mergeIn,
+                COALESCE(ls.merge_out, 0)       AS mergeOut,
+                COALESCE(ls.split_in, 0)        AS splitIn,
+                COALESCE(ls.split_out, 0)       AS splitOut,
+                COALESCE(ls.adjust_in, 0)       AS adjustIn,
+                COALESCE(ls.adjust_out, 0)      AS adjustOut,
+                COALESCE(ls.transfer_in, 0)     AS transferIn,
+                COALESCE(ls.transfer_out, 0)    AS transferOut
+            FROM filtered_transaction it
+            JOIN gr_header gh ON gh.code = it.ref_header_code
+            LEFT JOIN scm_inv_service.lot_master lm ON lm.id = it.lot_id
+            LEFT JOIN lot_summary ls ON ls.lot_id = it.lot_id;
+            """, nativeQuery = true)
+    Stream<LotInventoryResponse> getLotInventory(
+            @Param("cid") Long cid,
+            @Param("refHeaderCodes") Set<String> refHeaderCodes
+    );
 
     List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
@@ -1203,4 +1730,114 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             """, nativeQuery = true)
     List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
 
+    @Query("""
+            SELECT lot FROM LotMaster lot
+            WHERE lot.companyId=:cid AND lot.id IN :ids
+              AND (-1L IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
+            """)
+    Stream<LotMaster> streamByIdsAndWarehouses(@Param("cid") Long cid,
+            @Param("warehouseIds") Set<Long> warehouseIds, @Param("ids") Set<Long> ids);
+
+    @Query("""
+            SELECT lot.id AS id, lot.unit AS unit, lot.unitCost AS unitCost,
+                   lot.code AS code, lot.available AS available
+            FROM LotMaster lot WHERE lot.companyId=:cid AND lot.itemId IN :itemIds
+              AND (-1L IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
+              AND (-1L IN :locationIds OR lot.locationId IN :locationIds)
+              AND (:unit='#' OR lot.unit=:unit) AND lot.status=:status
+            ORDER BY lot.createDate DESC
+            """)
+    Stream<LotBasicResponse> streamBasicByCatalogIds(@Param("cid") Long cid,
+            @Param("itemIds") Set<Long> itemIds, @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds, @Param("unit") String unit, @Param("status") Integer status);
+
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.response.LotMasterResponse(
+                lot.id,
+                lot.code,
+                lot.itemId,
+                lot.receiverDate,
+                lot.siteId,
+                lot.warehouseId,
+                lot.expiredDate,
+                lot.locationId,
+                lot.locationType,
+                lot.quantity,
+                lot.available,
+                lot.totalAmount,
+                lot.status,
+                lot.unit,
+                lot.unitCost
+            )
+            FROM LotMaster lot JOIN InvTransaction tran ON tran.id=lot.invTransactionId AND tran.companyId=lot.companyId
+            WHERE lot.companyId=:cid AND tran.invHeaderId=:headerId
+              AND (:code='#' OR lot.code LIKE CONCAT('%',:code,'%'))
+              AND (-1L IN :itemIds OR lot.itemId IN :itemIds)
+              AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expiredDate>=:fromExpired)
+              AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expiredDate<=:toExpired)
+              AND (:status=-1 OR lot.status=:status)
+            ORDER BY lot.createDate DESC
+            """)
+    Page<LotMasterResponse> findPageByHeaderAndItemIds(@Param("cid") Long cid, @Param("headerId") Long headerId,
+            @Param("code") String code, @Param("itemIds") Set<Long> itemIds,
+            @Param("fromExpired") Instant fromExpired, @Param("toExpired") Instant toExpired,
+            @Param("status") Integer status, Pageable pageable);
+
+    @Query("""
+            SELECT lot FROM LotMaster lot WHERE lot.companyId=:cid
+              AND (-1L IN :itemIds OR lot.itemId IN :itemIds)
+              AND (-1L IN :siteIds OR lot.siteId IN :siteIds)
+              AND (-1L IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
+              AND (-1L IN :locationIds OR lot.locationId IN :locationIds)
+              AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
+              AND (:lotCode='#' OR LOWER(lot.code) LIKE CONCAT('%',LOWER(:lotCode),'%'))
+              AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expiredDate>=:fromExpired)
+              AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expiredDate<=:toExpired)
+              AND (:fromUnitCost IS NULL OR :fromUnitCost=-1 OR lot.unitCost>=:fromUnitCost)
+              AND (:toUnitCost IS NULL OR :toUnitCost=-1 OR lot.unitCost<=:toUnitCost)
+              AND (:status=-1 OR lot.status=:status)
+              AND (-1L IN :readAllSites OR lot.siteId IN :readAllSites
+                   OR (lot.siteId IN :readOwnSites AND (lot.createBy=:uid OR lot.createBy='system')))
+            ORDER BY lot.createDate DESC, lot.id DESC
+            """)
+    Stream<LotMaster> streamSearchCandidates(@Param("cid") Long cid, @Param("uid") String uid,
+            @Param("itemIds") Set<Long> itemIds, @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds, @Param("locationIds") Set<Long> locationIds,
+            @Param("lotCodes") Set<String> lotCodes, @Param("lotCode") String lotCode,
+            @Param("fromExpired") Instant fromExpired, @Param("toExpired") Instant toExpired,
+            @Param("fromUnitCost") BigDecimal fromUnitCost, @Param("toUnitCost") BigDecimal toUnitCost,
+            @Param("status") Integer status, @Param("readAllSites") Set<Long> readAllSites,
+            @Param("readOwnSites") Set<Long> readOwnSites);
+
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.request.LotMasterRequest(
+                trans.id,
+                trans.code,
+                trans.invHeaderId,
+                header.transCode,
+                header.type,
+                trans.itemId,
+                trans.siteId,
+                trans.warehouseId,
+                trans.locationId,
+                trans.locationType,
+                trans.quantity,
+                trans.unit,
+                trans.unitBase,
+                trans.unitCost,
+                trans.totalAmount,
+                trans.description,
+                trans.state,
+                header.transDate,
+                trans.manufacturedAt,
+                trans.expiredAt,
+                header.invoiceNo,
+                header.code
+            )
+            FROM InvTransaction trans JOIN InvHeader header ON header.id=trans.invHeaderId AND header.companyId=trans.companyId
+            WHERE trans.companyId=:companyId AND trans.invHeaderId=:invHeaderId AND trans.status=1
+            ORDER BY trans.createDate DESC
+            """)
+    List<LotMasterRequest> findItemTransactionsForLot(@Param("companyId") Long companyId,
+            @Param("invHeaderId") Long invHeaderId);
 }

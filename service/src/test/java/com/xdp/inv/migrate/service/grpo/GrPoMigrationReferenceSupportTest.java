@@ -29,6 +29,27 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class GrPoMigrationReferenceSupportTest {
+
+    @Test
+    void usageSourceReferencesAreFetchedInChunksAndPreserveExactQuantity() {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (long id = 1; id <= 401; id++) {
+            ids.add(id);
+        }
+        when(transactions.getByIds(eq(context), anySet())).thenAnswer(call -> {
+            Set<Long> batch = call.getArgument(1);
+            assertTrue(batch.size() <= 200);
+            return batch.stream().map(id -> GrTransactionDTO.builder().id(id)
+                    .quantity(new BigDecimal("9007199254740993.123456789012")).unit("EA").build()).toList();
+        });
+
+        Map<Long, Map<String, Object>> rows = service.sourceLinesByIds(context, ids);
+
+        assertEquals(401, rows.size());
+        assertEquals(new BigDecimal("9007199254740993.123456789012"), rows.get(1L).get("quantity"));
+        verify(transactions, times(3)).getByIds(eq(context), anySet());
+        verifyNoInteractions(jdbc, headers, usages);
+    }
     private final RequestContext context = RequestContext.of(137L, "tester");
     private final SharedGrHeaderAPI headers = mock(SharedGrHeaderAPI.class);
     private final SharedGrTransactionAPI transactions = mock(SharedGrTransactionAPI.class);

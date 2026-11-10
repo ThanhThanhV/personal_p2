@@ -6,6 +6,10 @@ import com.xdp.inv.handler.transaction.gr.GRTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.material.GRMaterialTransactionHandler;
 import com.xdp.inv.handler.transaction.gr.product.GRProdTransactionHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.ItemWarehouseAllocationService;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.wms.service.WmsConfigService;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -25,6 +29,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 class ProductionTransactionFallbackTest {
@@ -53,6 +58,11 @@ class ProductionTransactionFallbackTest {
         doReturn(Map.of()).when(expected).processSave(context, header, request);
         TransactionProcessor processor = new TransactionProcessor();
         ReflectionTestUtils.setField(processor, "handlers", List.of(receipts, issues));
+        ReflectionTestUtils.setField(processor, "itemWarehouseAllocationService", mock(ItemWarehouseAllocationService.class));
+        ReflectionTestUtils.setField(processor, "invTransactionRepo",
+                new StaticListableBeanFactory().getBeanProvider(InvTransactionRepo.class));
+        ReflectionTestUtils.setField(processor, "wmsConfigService",
+                new StaticListableBeanFactory().getBeanProvider(WmsConfigService.class));
 
         assertThat(processor.process(context, type, header, request)).isEmpty();
         verify(expected).processSave(context, header, request);

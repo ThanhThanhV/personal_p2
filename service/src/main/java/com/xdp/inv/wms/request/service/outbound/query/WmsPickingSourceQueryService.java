@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.request.service.outbound.query;
 
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingAvailabilityService;
@@ -42,6 +43,7 @@ public class WmsPickingSourceQueryService {
     private static final int SEARCH_BATCH_SIZE = 100;
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
+    private final WmsEnrichmentService wmsEnrichmentService;
     private final WmsRequestLineRepo requestLineRepo;
     private final ItemWarehouseAllocationRepo allocationRepo;
     private final WmsRequestFulfillmentRepo fulfillmentRepo;
@@ -107,7 +109,7 @@ public class WmsPickingSourceQueryService {
                 .collect(Collectors.groupingBy(WmsRequestLine::getHeaderId));
         Map<Long, LineQuantity> quantityByLine = buildQuantityByLine(context, lines);
         Map<Long, WmsRequestLineRefDTO> dtoByLine = buildReferenceLines(
-                requestLineRepo.findReferenceLinesByHeaderIds(context.getCompanyId(), headerIds), quantityByLine);
+                wmsEnrichmentService.enrichReferenceProjections(context, requestLineRepo.findReferenceLinesByHeaderIds(context.getCompanyId(), headerIds)), quantityByLine);
         Map<Long, List<WmsRequestLineRefDTO>> referencesByHeader = linesByHeader.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> selectRequestLines(entry.getValue(), dtoByLine)));
@@ -137,7 +139,7 @@ public class WmsPickingSourceQueryService {
                 context.getCompanyId(), requestId);
         Map<Long, LineQuantity> quantityByLine = buildQuantityByLine(context, lines);
         Map<Long, WmsRequestLineRefDTO> dtoByLine = buildReferenceLines(
-                requestLineRepo.findReferenceLines(context.getCompanyId(), header.getId()), quantityByLine);
+                wmsEnrichmentService.enrichReferenceProjections(context, requestLineRepo.findReferenceLines(context.getCompanyId(), header.getId())), quantityByLine);
         List<WmsRequestLineRefDTO> result = selectRequestLines(lines, dtoByLine);
         pickingAvailabilityService.applyLocationOptions(context, result);
         return result;

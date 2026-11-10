@@ -1,12 +1,13 @@
 package com.xdp.inv.model;
 
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
@@ -31,6 +32,8 @@ import java.util.Optional;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+// Danh mục đã chuyển quyền sở hữu sang MD; giữ mapping cho truy vấn cũ chờ giai đoạn 2/4.
+@Deprecated(forRemoval = true)
 public class Site extends PersistableEntity<Long> {
 
     @Id

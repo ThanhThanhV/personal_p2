@@ -33,6 +33,7 @@ import java.util.Set;
  */
 @Service
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class ItemExpiryPolicyService {
 
     private static final long BASELINE_VERSION = 1L;
@@ -54,6 +55,7 @@ public class ItemExpiryPolicyService {
         return ReceiptExpiryRules.effectiveVersion(version);
     }
 
+    @Deprecated(forRemoval = true)
     public Set<Long> restoreMissingVersions(RequestContext context, Collection<Item> items) {
         List<Item> missing = items.stream().filter(item -> item.getExpiryPolicyVersion() == null).toList();
         if (missing.isEmpty()) {
@@ -96,6 +98,7 @@ public class ItemExpiryPolicyService {
         return needsHistory;
     }
 
+    @Deprecated(forRemoval = true)
     public boolean apply(Item item, ItemRequest request, boolean creating) {
         if (!creating) {
             validateEffective(item);
@@ -146,10 +149,12 @@ public class ItemExpiryPolicyService {
     }
 
     // Thêm bản cấu hình bất biến cùng transaction Item; không cung cấp thao tác sửa/xóa history.
+    @Deprecated(forRemoval = true)
     public void record(RequestContext context, Item item, String source) {
         itemExpiryPolicyHistoryRepo.save(snapshot(context, item, source));
     }
 
+    @Deprecated(forRemoval = true)
     public ItemExpiryPolicyHistory snapshot(RequestContext context, Item item, String source) {
         validateEffective(item);
         // Chỉ dựng history bất biến trong RAM; caller gom ghi cùng transaction Item.
@@ -171,6 +176,7 @@ public class ItemExpiryPolicyService {
                 .build();
     }
 
+    @Deprecated(forRemoval = true)
     public void recordAll(List<ItemExpiryPolicyHistory> histories) {
         if (!histories.isEmpty()) {
             itemExpiryPolicyHistoryRepo.saveAll(histories);

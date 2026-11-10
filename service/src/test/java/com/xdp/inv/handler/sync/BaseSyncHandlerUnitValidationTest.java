@@ -1,15 +1,14 @@
 package com.xdp.inv.handler.sync;
 
-import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -64,15 +63,15 @@ class BaseSyncHandlerUnitValidationTest {
 
         assertThatThrownBy(() -> handler.validateTransactions(fixture.context(), List.of(row)))
                 .isInstanceOf(BusinessException.class);
-        verify(fixture.exchangeService(), never()).convertQuantity(
-                anyLong(), anyString(), anyString(), any(), any());
+        verify(fixture.mdItemExchangeService(), never()).convertQuantity(
+                anyLong(), anyString(), anyString(), any(), any(ItemDTO.class));
     }
 
     @Test
     void shouldRejectSourceBaseQuantityThatDoesNotMatchConversion() {
         SyncFixture fixture = fixture();
         InvTransactionDTO row = transaction("BOX", "EA", new BigDecimal("99"));
-        when(fixture.exchangeService().convertQuantity(
+        when(fixture.mdItemExchangeService().convertQuantity(
                 10L, "BOX", "EA", new BigDecimal("2"), fixture.item()))
                 .thenReturn(new BigDecimal("20"));
 
@@ -84,7 +83,7 @@ class BaseSyncHandlerUnitValidationTest {
     void shouldCreateSnapshotOnlyAfterSourceUnitIsValidated() {
         SyncFixture fixture = fixture();
         InvTransactionDTO row = transaction("BOX", null, null);
-        when(fixture.exchangeService().convertQuantity(
+        when(fixture.mdItemExchangeService().convertQuantity(
                 10L, "BOX", "EA", new BigDecimal("2"), fixture.item()))
                 .thenReturn(new BigDecimal("20"));
 
@@ -98,7 +97,7 @@ class BaseSyncHandlerUnitValidationTest {
     @Test
     void repeatedItemsUseOneDatabaseBatchAndReturnTheValidatedMapForReuse() {
         SyncFixture fixture = fixture();
-        when(fixture.exchangeService().convertQuantity(
+        when(fixture.mdItemExchangeService().convertQuantity(
                 10L, "BOX", "EA", new BigDecimal("2"), fixture.item()))
                 .thenReturn(new BigDecimal("20"));
 
@@ -109,20 +108,18 @@ class BaseSyncHandlerUnitValidationTest {
                 List.of(warehouseRow, locationRow));
 
         assertThat(result).containsEntry(10L, fixture.item());
-        verify(handler.itemService).findMapByIds(fixture.context(), java.util.Set.of(10L));
-        verifyNoMoreInteractions(handler.itemService);
-        verify(handler.siteService).findMapByIds(fixture.context(), java.util.Set.of(20L));
-        verifyNoMoreInteractions(handler.siteService);
-        verify(handler.warehouseService).findMapByIds(fixture.context(), java.util.Set.of(30L));
-        verifyNoMoreInteractions(handler.warehouseService);
-        verify(fixture.exchangeService(), never()).getItemMapWithExchanges(any(), anySet());
+        verify(handler.mdCatalog).itemsWithExchangesByIds(fixture.context(), Set.of(10L));
+        verify(handler.mdCatalog).sitesByIds(fixture.context(), Set.of(20L));
+        verify(handler.mdCatalog).warehousesByIds(fixture.context(), Set.of(30L));
+        verifyNoMoreInteractions(handler.mdCatalog);
+        verify(fixture.mdItemExchangeService(), never()).loadMdItemsWithExchanges(any(), anySet());
     }
 
     @ParameterizedTest
     @CsvSource({",", "40,40", ",0"})
     void duplicateStorageIsRejectedBeforeSyncCanBuildLotsOrWrite(String first, String second) {
         SyncFixture fixture = fixture();
-        when(fixture.exchangeService().convertQuantity(
+        when(fixture.mdItemExchangeService().convertQuantity(
                 10L, "BOX", "EA", new BigDecimal("2"), fixture.item()))
                 .thenReturn(new BigDecimal("20"));
         InvTransactionDTO firstRow = transaction("BOX", null, null);
@@ -136,8 +133,10 @@ class BaseSyncHandlerUnitValidationTest {
                 .isInstanceOfSatisfying(BusinessException.class, failure ->
                         assertThat(failure.getCode()).isEqualTo(
                                 ApplicationConstants.ValidationCode.inv_header_duplicate_item_storage.getCode()));
-        verify(handler.itemService).findMapByIds(fixture.context(), Set.of(10L));
-        verifyNoMoreInteractions(handler.itemService);
+        verify(handler.mdCatalog).itemsWithExchangesByIds(fixture.context(), Set.of(10L));
+        verify(handler.mdCatalog).sitesByIds(fixture.context(), Set.of(20L));
+        verify(handler.mdCatalog).warehousesByIds(fixture.context(), Set.of(30L));
+        verifyNoMoreInteractions(handler.mdCatalog);
     }
 
     @ParameterizedTest
@@ -153,16 +152,14 @@ class BaseSyncHandlerUnitValidationTest {
                         error -> assertThat(error.getCode()).isEqualTo(code));
         assertThat(row.getUnitBase()).isNull();
         assertThat(row.getBaseQuantity()).isNull();
-        verify(fixture.exchangeService(), never()).convertQuantity(
-                anyLong(), anyString(), anyString(), any(), any());
+        verify(fixture.mdItemExchangeService(), never()).convertQuantity(
+                anyLong(), anyString(), anyString(), any(), any(ItemDTO.class));
     }
 
     private SyncFixture fixture() {
         RequestContext context = mock(RequestContext.class);
-        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
-        ItemService itemService = mock(ItemService.class);
-        SiteService siteService = mock(SiteService.class);
-        WarehouseService warehouseService = mock(WarehouseService.class);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
         ItemDTO item = ItemDTO.builder()
                 .id(10L).code("ITEM-01").unit("EA")
                 .status(ApplicationConstants.ENTITY_ACTIVE)
@@ -175,14 +172,14 @@ class BaseSyncHandlerUnitValidationTest {
                 .id(30L).code("WH-01").siteId(20L)
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
-        when(itemService.findMapByIds(context, java.util.Set.of(10L)))
+        when(mdCatalog.itemsWithExchangesByIds(context, Set.of(10L)))
                 .thenReturn(Map.of(10L, item));
-        when(siteService.findMapByIds(context, java.util.Set.of(20L)))
+        when(mdCatalog.sitesByIds(context, Set.of(20L)))
                 .thenReturn(Map.of(20L, site));
-        when(warehouseService.findMapByIds(context, java.util.Set.of(30L)))
+        when(mdCatalog.warehousesByIds(context, Set.of(30L)))
                 .thenReturn(Map.of(30L, warehouse));
-        handler.setDependencies(exchangeService, itemService, siteService, warehouseService);
-        return new SyncFixture(context, exchangeService, item);
+        handler.setDependencies(mdItemExchangeService, mdCatalog);
+        return new SyncFixture(context, mdItemExchangeService, item);
     }
 
     private InvTransactionDTO transaction(
@@ -200,7 +197,7 @@ class BaseSyncHandlerUnitValidationTest {
 
     private record SyncFixture(
             RequestContext context,
-            ItemExchangeService exchangeService,
+            MdItemExchangeService mdItemExchangeService,
             ItemDTO item
     ) {}
 
@@ -222,15 +219,11 @@ class BaseSyncHandlerUnitValidationTest {
         }
 
         void setDependencies(
-                ItemExchangeService exchangeService,
-                ItemService itemService,
-                SiteService siteService,
-                WarehouseService warehouseService
+                MdItemExchangeService mdItemExchangeService,
+                MdInventoryCatalog mdCatalog
         ) {
-            this.itemExchangeService = exchangeService;
-            this.itemService = itemService;
-            this.siteService = siteService;
-            this.warehouseService = warehouseService;
+            this.mdItemExchangeService = mdItemExchangeService;
+            this.mdCatalog = mdCatalog;
         }
     }
 }

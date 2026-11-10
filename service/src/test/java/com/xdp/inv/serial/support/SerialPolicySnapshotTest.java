@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +26,7 @@ class SerialPolicySnapshotTest {
 
     @Test
     void approveUuTienSnapshotThayViCauHinhItemHienTai() {
-        Item itemDaTatSerial = Item.builder().serialRequired(false).build();
+        ItemDTO itemDaTatSerial = ItemDTO.builder().serialRequired(false).build();
         InvTransaction transaction = InvTransaction.builder().build();
         new SerialPolicySnapshot(
                 1, true, SerialSourceType.SYSTEM.getValue(), true)

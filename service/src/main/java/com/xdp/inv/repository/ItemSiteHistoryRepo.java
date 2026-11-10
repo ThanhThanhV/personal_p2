@@ -2,7 +2,6 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.ItemSiteHistory;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -41,6 +40,7 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             @Param("siteIdsEmpty") boolean siteIdsEmpty
     );
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
                     ish.id, ish.itemSiteId, ish.siteId, ish.itemId, site.code, item.code, ish.invHeaderId,
@@ -63,7 +63,10 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             Set<String> siteCodes,
             Set<String> itemCodes
     );
+     */
 
+
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
                         ish.id, ish.itemSiteId, ish.siteId, ish.itemId, site.code, item.code, ish.invHeaderId,
@@ -94,6 +97,8 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             @Param("cid") Long cid,
             @Param("headerIds") Set<Long> headerIds
     );
+     */
+
 
     @Deprecated(forRemoval = true)
     @Query(value = """

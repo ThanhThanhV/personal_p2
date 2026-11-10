@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.xdp.inv.report.goods_issue.GoodsIssueReportServiceTest.catalog;
 
 @EnabledIfEnvironmentVariable(named = "GOODS_ISSUE_BETA_DB_TEST", matches = "true")
 class GoodsIssueReportBetaSmokeTest {
@@ -38,7 +39,7 @@ class GoodsIssueReportBetaSmokeTest {
             ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
             Instant started = Instant.now();
-            var firstPage = repository.searchHeaders(companyId, request(false), 0, 5);
+            var firstPage = repository.searchHeaders(companyId, request(false), 0, 5, "{}");
             long elapsedMillis = Duration.between(started, Instant.now()).toMillis();
 
             assertThat(firstPage.totalElements()).isPositive();
@@ -61,7 +62,7 @@ class GoodsIssueReportBetaSmokeTest {
                 });
             });
 
-            var outsidePage = repository.searchHeaders(companyId, request(false), 1_000_000, 5);
+            var outsidePage = repository.searchHeaders(companyId, request(false), 1_000_000, 5, "{}");
             assertThat(outsidePage.rows()).isEmpty();
             assertThat(outsidePage.totalElements()).isEqualTo(firstPage.totalElements());
             System.out.println("GOODS_ISSUE_BETA_REPORT_MS=" + elapsedMillis
@@ -86,7 +87,7 @@ class GoodsIssueReportBetaSmokeTest {
             GoodsIssueReportRequest returnRequest = request(true);
             returnRequest.setDocumentCodes(java.util.List.of((String) returnHeader.get("code")));
             var returnResult = repository.searchHeaders(((Number) returnHeader.get("company_id")).longValue(),
-                    returnRequest, 0, 5);
+                    returnRequest, 0, 5, "{}");
             assertThat(returnResult.rows()).singleElement()
                     .satisfies(header -> assertThat(header.transactionType()).isEqualTo("GI-RET"));
 
@@ -99,7 +100,7 @@ class GoodsIssueReportBetaSmokeTest {
             GoodsIssueReportRequest cancelRequest = request(false);
             cancelRequest.setDocumentCodes(java.util.List.of((String) canceledHeader.get("code")));
             var cancelResult = repository.searchHeaders(((Number) canceledHeader.get("company_id")).longValue(),
-                    cancelRequest, 0, 5);
+                    cancelRequest, 0, 5, "{}");
             assertThat(cancelResult.rows()).singleElement().satisfies(header -> {
                 assertThat(header.cancellationDocument()).isTrue();
                 assertThat(header.transactions()).allSatisfy(transaction -> {
@@ -111,7 +112,7 @@ class GoodsIssueReportBetaSmokeTest {
                     });
                 });
             });
-            assertThat(new GoodsIssueReportService(repository).export(
+            assertThat(new GoodsIssueReportService(repository, catalog(), new ObjectMapper()).export(
                     RequestContext.of(((Number) canceledHeader.get("company_id")).longValue(), "beta-test"),
                     cancelRequest)).hasSize(1);
         }

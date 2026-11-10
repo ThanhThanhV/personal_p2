@@ -3,6 +3,8 @@ package com.xdp.inv.report.support.purchase_transaction;
 import com.xdp.inv.report.support.purchase_transaction.dto.PurchaseMovementRequest;
 import com.xdp.inv.report.support.purchase_transaction.dto.PurchaseTransactionMovement;
 import com.xdp.inv.report.support.purchase_transaction.repository.PurchaseMovementRepository;
+import com.xdp.inv.report.support.purchase_transaction.service.PurchaseMovementService;
+import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +17,7 @@ import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.*;
 
 /** Fixture PostgreSQL riêng: kiểm tra quan hệ nguồn, không giả lập query bằng H2. */
@@ -91,14 +94,16 @@ class PurchaseMovementLineagePostgresTest {
                     -- buildHistory(MERGE) giữ ngày phiếu gốc; cần dùng create_date để không gán nguồn tương lai.
                     UPDATE lot_history SET trans_date='2026-09-01Z' WHERE id IN (4,5);
                     """);
-                PurchaseMovementRepository repository = new PurchaseMovementRepository(
-                        new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true)));
+                NamedParameterJdbcTemplate fixtureJdbc = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true));
+                PurchaseMovementRepository repository = new PurchaseMovementRepository(fixtureJdbc);
                 ReflectionTestUtils.setField(repository, "schema", schema);
+                PurchaseMovementService movementService = new PurchaseMovementService(repository,
+                        PurchaseMovementPostgresTest.mdFixture(fixtureJdbc, schema));
                 PurchaseMovementRequest request = new PurchaseMovementRequest();
                 request.setFromDate(Instant.parse("2026-10-01T00:00:00Z"));
                 request.setToDate(Instant.parse("2026-10-07T23:59:59Z"));
                 request.setTransactions(List.of("GR", "ADJ-IN", "ADJ-OUT", "TRANSFER"));
-                List<PurchaseTransactionMovement> rows = repository.find(137L, request, 50_001);
+                List<PurchaseTransactionMovement> rows = movementService.find(RequestContext.of(137L, "test"), request);
                 assertThat(rows).hasSize(7).noneMatch(row -> "USD".equals(row.currency()));
                 assertThat(rows).filteredOn(row -> !"ADJ3".equals(row.documentCode()))
                         .allMatch(row -> row.sourceCount() == 1 && "GR-A".equals(row.sourceGrCode()) && row.sourceGrTransactionId() == 501L);

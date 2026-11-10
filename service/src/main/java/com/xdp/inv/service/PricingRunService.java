@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import java.util.Set;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import com.xdp.inv.dto.config.PricingValidationError;
 import com.xdp.inv.dto.filter.PricingBalanceFilter;
 import com.xdp.inv.dto.response.PricingBalanceResponse;
@@ -27,11 +30,13 @@ import java.util.List;
 import java.util.Optional;
 
 @Service
+@RegisterReflectionForBinding({PricingBalanceResponse.class, PricingRunErrorResponse.class})
 @RequiredArgsConstructor
 public class PricingRunService {
     private final PricingRunRepo pricingRunRepo;
     private final PricingRunErrorRepo pricingRunErrorRepo;
     private final PricingPeriodBalanceRepo balanceRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     private static final String RUN_CODE_PREFIX = "RUN";
     private static final DateTimeFormatter PERIOD_FORMATTER = DateTimeFormatter.ofPattern("yyyyMM");
@@ -39,13 +44,25 @@ public class PricingRunService {
     public Page<PricingRunErrorResponse> findErrorById(RequestContext context, Long pricingRunId, Pageable pageable) {
         PricingRun run = pricingRunRepo.findByIdAndCompanyId(pricingRunId, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException("Pricing run not found"));
-        return pricingRunErrorRepo.findByPricingRunIdAndCompanyId(run.getId(), context.getCompanyId(), pageable);
+        Page<PricingRunErrorResponse> page = pricingRunErrorRepo.findByPricingRunIdAndCompanyId(run.getId(), context.getCompanyId(), pageable);
+        mdCatalog.enrichCatalogRows(context, page.getContent());
+        return page;
     }
 
     public Page<PricingBalanceResponse> findBalanceById(RequestContext context, Long pricingRunId,
                                                         PricingBalanceFilter search, String itemCode, String level, Pageable pageable) {
         search.normalized(itemCode, level);
-        return balanceRepo.findByPricingRunIdAndCompanyId(pricingRunId, context.getCompanyId(), search, pageable);
+        Set<Long> itemIds = search.getItemCode() == null || search.getItemCode().isEmpty()
+                ? Set.of(-1L) : mdCatalog.itemIdsForSqlLike(context, null, search.getItemCode());
+        if (itemIds.isEmpty()) return Page.empty(pageable);
+        Page<PricingBalanceResponse> page = balanceRepo.findByPricingRunIdAndCompanyId(
+                pricingRunId, context.getCompanyId(), search.getLevel(), itemIds, pageable);
+        mdCatalog.enrichCatalogRows(context, page.getContent());
+        page.forEach(row -> {
+            if (Long.valueOf(0).equals(row.getSiteId())) row.setSiteCode("0");
+            if (Long.valueOf(0).equals(row.getWarehouseId())) row.setWarehouseCode("0");
+        });
+        return page;
     }
 
     public Page<PricingRunResponse> findByCompanyId(RequestContext context, Pageable pageable) {

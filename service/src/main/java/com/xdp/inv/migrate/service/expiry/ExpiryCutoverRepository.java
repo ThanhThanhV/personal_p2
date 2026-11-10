@@ -10,10 +10,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * I/O theo tập cho cutover HSD. Mỗi query giới hạn theo company và keyset/ID của batch.
@@ -37,24 +35,40 @@ public class ExpiryCutoverRepository {
     public record Policy(Boolean managed, String method, Integer days, Long version) {
     }
 
-    public record ItemRow(long id, Policy policy) {
+    public record ItemRow(long id, Policy policy, Long revision) {
+        public ItemRow(long id, Policy policy) {
+            this(id, policy, null);
+        }
     }
 
     public record ReceiptRow(long id, Long itemId, Long headerId, boolean missingHeader,
-            boolean existingItem, String transaction, Integer status, String refType,
+            Boolean existingItem, String transaction, Integer status, String refType,
             String data, Instant transDate, Instant manufacturedAt, Instant expiredAt) {
+        public ReceiptRow(long id, Long itemId, Long headerId, boolean missingHeader,
+                String transaction, Integer status, String refType, String data,
+                Instant transDate, Instant manufacturedAt, Instant expiredAt) {
+            this(id, itemId, headerId, missingHeader, null, transaction, status, refType,
+                    data, transDate, manufacturedAt, expiredAt);
+        }
+
+        public ReceiptRow withExistingItem(boolean exists) {
+            return new ReceiptRow(id, itemId, headerId, missingHeader, exists, transaction, status, refType,
+                    data, transDate, manufacturedAt, expiredAt);
+        }
     }
 
     public record HistoryMatch(long count, Long version) {
     }
 
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public long[] highWater(long companyId) {
         return jdbc.queryForObject(sql("""
                 SELECT COALESCE((SELECT MAX(id) FROM {schema}.item WHERE company_id = :cid), 0),
                        COALESCE((SELECT MAX(id) FROM {schema}.inv_transaction WHERE company_id = :cid), 0)
                 """), Map.of("cid", companyId), (rs, row) -> new long[]{rs.getLong(1), rs.getLong(2)});
     }
-
+    */
     /** Khóa riêng các lần chạy API cùng company; fail nhanh để caller retry nguyên checkpoint. */
     public boolean acquire(long companyId) {
         jdbc.getJdbcTemplate().execute("SET LOCAL lock_timeout = '5s'");
@@ -64,6 +78,8 @@ public class ExpiryCutoverRepository {
                 """, Map.of("lockKey", ReceiptExpiryPolicy.CUTOVER_MIGRATION_ID + ":" + companyId), Boolean.class));
     }
 
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public List<ItemRow> items(MapSqlParameterSource params, boolean lock) {
         String query = """
                 SELECT i.id, i.expiry_managed, i.expiry_calculation_method, i.expiry_days, i.expiry_policy_version
@@ -74,7 +90,9 @@ public class ExpiryCutoverRepository {
         return jdbc.query(sql(query + (lock ? " FOR UPDATE OF i" : "")), params,
                 (rs, row) -> new ItemRow(rs.getLong("id"), policy(rs, "expiry_policy_version")));
     }
-
+    */
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public Map<Long, Policy> latestPolicies(long companyId, Collection<Long> ids) {
         if (ids.isEmpty()) {
             return Map.of();
@@ -87,6 +105,34 @@ public class ExpiryCutoverRepository {
                 """), Map.of("cid", companyId, "ids", ids),
                 (rs, row) -> Map.entry(rs.getLong("item_id"), policy(rs, "policy_version")))
                 .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+    */
+    public long transactionHighWater(long companyId) {
+        Long value = jdbc.queryForObject(sql("""
+                SELECT COALESCE(MAX(id),0) FROM {schema}.inv_transaction WHERE company_id=:cid
+                """), Map.of("cid", companyId), Long.class);
+        return value == null ? 0L : value;
+    }
+
+    public List<ReceiptRow> receipts(long companyId, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(sql("""
+                SELECT t.id, t.item_id, t.inv_header_id, h.id IS NULL AS missing_header,
+                       h.transaction, h.status, h.ref_type,
+                       CASE WHEN h.transaction = 'GR' AND h.status = 2
+                                 AND h.ref_type IS DISTINCT FROM 'DOCUMENT-CANCEL' THEN t.data END AS data,
+                       h.trans_date, t.manufactured_at, t.expired_at
+                FROM {schema}.inv_transaction t
+                LEFT JOIN {schema}.inv_header h ON h.company_id = t.company_id AND h.id = t.inv_header_id
+                WHERE t.company_id = :cid AND t.id IN (:ids)
+                ORDER BY t.id
+                """), Map.of("cid", companyId, "ids", ids), (rs, row) -> new ReceiptRow(rs.getLong("id"),
+                rs.getObject("item_id", Long.class), rs.getObject("inv_header_id", Long.class),
+                rs.getBoolean("missing_header"), rs.getString("transaction"),
+                rs.getObject("status", Integer.class), rs.getString("ref_type"), rs.getString("data"),
+                instant(rs, "trans_date"), instant(rs, "manufactured_at"), instant(rs, "expired_at")));
     }
 
     public List<Long> transactionIds(MapSqlParameterSource params) {
@@ -121,6 +167,8 @@ public class ExpiryCutoverRepository {
                 """), params, Long.class);
     }
 
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public List<ReceiptRow> receipts(long companyId, List<Long> ids) {
         if (ids.isEmpty()) {
             return List.of();
@@ -142,8 +190,10 @@ public class ExpiryCutoverRepository {
                 rs.getObject("status", Integer.class), rs.getString("ref_type"), rs.getString("data"),
                 instant(rs, "trans_date"), instant(rs, "manufactured_at"), instant(rs, "expired_at")));
     }
-
+    */
     /** DB tổng hợp số history khớp, không tải toàn bộ lịch sử của từng Item về RAM. */
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public Map<Long, HistoryMatch> matchingPolicies(long companyId, String candidates) {
         return jdbc.query(sql("""
                 SELECT p.id, COUNT(h.id) AS matches, MIN(h.policy_version) AS policy_version
@@ -161,7 +211,9 @@ public class ExpiryCutoverRepository {
                         rs.getObject("policy_version", Long.class))))
                 .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
-
+    */
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public Collection<Long> historyCollisions(Collection<Long> itemIds) {
         if (itemIds.isEmpty()) {
             return List.of();
@@ -171,8 +223,10 @@ public class ExpiryCutoverRepository {
                 SELECT -h.id FROM {schema}.item_expiry_policy_history h WHERE h.id IN (:ids)
                 """), Map.of("ids", itemIds.stream().map(id -> -id).toList()), Long.class);
     }
-
+    */
     /** Ghi theo tập sau khi TOÀN BỘ plan đã hợp lệ; không save/query trong vòng xử lý từng dòng. */
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public int updateItems(long companyId, String plans) {
         return jdbc.update(sql("""
                 UPDATE {schema}.item i
@@ -183,7 +237,9 @@ public class ExpiryCutoverRepository {
                 WHERE i.company_id = :cid AND i.id = p.id
                 """), Map.of("cid", companyId, "plans", plans));
     }
-
+    */
+    /**
+     * Query cũ đọc danh mục Kho; thay bằng SDK MD ở use case.
     public int insertHistories(long companyId, String plans, String requester) {
         return jdbc.update(sql("""
                 INSERT INTO {schema}.item_expiry_policy_history
@@ -196,7 +252,7 @@ public class ExpiryCutoverRepository {
                     id BIGINT, managed BOOLEAN, method TEXT, days INTEGER, policy_version BIGINT)
                 """), Map.of("cid", companyId, "plans", plans, "requester", requester));
     }
-
+    */
     public int updateSnapshots(long companyId, String plans) {
         return jdbc.update(sql("""
                 UPDATE {schema}.inv_transaction t
@@ -217,11 +273,6 @@ public class ExpiryCutoverRepository {
 
     private String sql(String template) {
         return template.replace("{schema}", schema);
-    }
-
-    private static Policy policy(ResultSet rs, String versionColumn) throws SQLException {
-        return new Policy(rs.getObject("expiry_managed", Boolean.class), rs.getString("expiry_calculation_method"),
-                rs.getObject("expiry_days", Integer.class), rs.getObject(versionColumn, Long.class));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

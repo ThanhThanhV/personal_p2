@@ -1,10 +1,10 @@
 package com.xdp.inv.service.support;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class EntityReferenceResolverTest {
 
-    private final EntityReferenceResolver resolver = new EntityReferenceResolver(null, null, null, null);
+    private final EntityReferenceResolver resolver = new EntityReferenceResolver(null);
 
     @Test
     void resolvesByIdWhenCodeIsMissing() {

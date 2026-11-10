@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.transaction.gr;
 
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
@@ -9,8 +11,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -55,7 +55,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
         Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = locationCodes.isEmpty()
                 ? new HashMap<>()
-                : warehouseLocationService.getByCodes(context, locationCodes);
+                : mdCatalog.locationsByCodes(context, locationCodes);
         refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
 
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
@@ -82,7 +82,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
         // Lay du lieu Warehouse
         if (ObjectUtils.isNotEmpty(warehouseCodes)) {
-            refResponse.getWarehouseDTOMap().putAll(warehouseService.findMapByCodes(context, warehouseCodes));
+            refResponse.getWarehouseDTOMap().putAll(mdCatalog.warehousesByCodes(context, warehouseCodes));
         }
     }
 

@@ -1,17 +1,16 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.PoReceivingBalance;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.PoReceivingBalanceRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_po.sdk.dto.PoGrInvUsageDTO;
@@ -41,12 +40,10 @@ public class PoReceivingBalanceService {
     final PoReceivingBalanceRepo poReceivingBalanceRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
     final ItemWarehouseService itemWarehouseService;
-    final ItemExchangeService itemExchangeService;
+    final MdItemExchangeService mdItemExchangeService;
     final SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
-    final SiteClient siteClient;
-    final WarehouseClient warehouseClient;
-    final ItemClient itemClient;
+    final MdInventoryCatalog mdCatalog;
     final NamedParameterJdbcTemplate jdbcTemplate;
 
     @Value("${migrate.po-schema:scm_po_service}")
@@ -163,19 +160,19 @@ public class PoReceivingBalanceService {
 
         stageStartedAt = System.nanoTime();
         log.info("[PERF][PO_BALANCE] MD_API load sites START | companyId={} | idCount={}", cid, siteIds.size());
-        Map<Long, SiteDTO> siteDTOMap = siteClient.getMapByID(context, siteIds);
+        Map<Long, SiteDTO> siteDTOMap = mdCatalog.sitesByIds(context, siteIds);
         logPerformance("MD_API load sites", stageStartedAt,
                 "companyId=" + cid + ", idCount=" + siteIds.size() + ", resultCount=" + siteDTOMap.size());
 
         stageStartedAt = System.nanoTime();
         log.info("[PERF][PO_BALANCE] MD_API load warehouses START | companyId={} | idCount={}", cid, warehouseIds.size());
-        Map<Long, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByID(context, warehouseIds);
+        Map<Long, WarehouseDTO> warehouseDTOMap = mdCatalog.warehousesByIds(context, warehouseIds);
         logPerformance("MD_API load warehouses", stageStartedAt,
                 "companyId=" + cid + ", idCount=" + warehouseIds.size() + ", resultCount=" + warehouseDTOMap.size());
 
         stageStartedAt = System.nanoTime();
         log.info("[PERF][PO_BALANCE] MD_API load items START | companyId={} | idCount={}", cid, itemIds.size());
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
+        Map<Long, ItemDTO> itemDTOMap = mdCatalog.itemsWithExchangesByIds(context, itemIds);
         logPerformance("MD_API load items", stageStartedAt,
                 "companyId=" + cid + ", idCount=" + itemIds.size() + ", resultCount=" + itemDTOMap.size());
 
@@ -341,12 +338,13 @@ public class PoReceivingBalanceService {
             return quantity;
         }
 
-        BigDecimal converted = itemExchangeService.convertQuantity(
+        BigDecimal converted = mdItemExchangeService.convertQuantity(
                 context,
                 item.getCode(),
                 dto.getPoUnit(),
                 item.getUnit(),
-                quantity
+                quantity,
+                item
         );
 
         return MapUtils.safe(converted);

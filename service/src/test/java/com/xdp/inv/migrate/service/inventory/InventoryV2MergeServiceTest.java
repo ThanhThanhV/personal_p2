@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.controller.InventoryV2MigrationController;
@@ -7,6 +8,12 @@ import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -54,7 +61,7 @@ class InventoryV2MergeServiceTest {
                 : "import_qty đang=2, lượng replay=5";
         when(valuation.inspect(any(), any())).thenThrow(new InventoryWorkspaceValidationException(report, message));
         InventoryV2MigrationController controller = new InventoryV2MigrationController(
-                new InventoryV2MergeService(jdbc, pairResolver, valuation));
+                new InventoryV2MergeService(jdbc, pairResolver, valuation, StockCatalogTestFixture.emptyCatalog()));
 
         ResponseEntity<?> response = controller.merge(10L, "test", MigrationKeyPolicy.allowedKeys().iterator().next(),
                 InventoryV2MergeRequest.builder().check(check).build());
@@ -78,8 +85,11 @@ class InventoryV2MergeServiceTest {
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE"));
         when(jdbc.queryForList(contains("inventory_workspace_checks"), anyMap())).thenReturn(List.of(Map.of(
                 "check_index", 0, "detail", "{\"total_count\":1,\"row_id\":100,\"available\":-1}")));
+        MdInventoryCatalog catalog = new MdInventoryCatalog(mock(CategorySharedService.class),
+                mock(ItemSharedService.class), mock(SiteSharedService.class),
+                mock(WarehouseSharedService.class), mock(WarehouseLocationSharedService.class));
         InventoryV2MigrationController controller = new InventoryV2MigrationController(
-                new InventoryV2MergeService(jdbc, pairResolver));
+                new InventoryV2MergeService(jdbc, pairResolver, null, catalog));
 
         ResponseEntity<?> response = controller.merge(10L, "test", MigrationKeyPolicy.allowedKeys().iterator().next(),
                 InventoryV2MergeRequest.builder().check(check).build());
@@ -100,7 +110,7 @@ class InventoryV2MergeServiceTest {
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("LOT"));
         when(jdbc.queryForObject(contains("v.manufactured_at IS DISTINCT FROM l.manufactured_at"),
                 anyMap(), eq(Long.class))).thenReturn(1L);
-        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog());
         assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
                 InventoryV2MergeRequest.builder().pairs(List.of("LOT")).check(check).build()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Ngày NSX/HSD");
@@ -112,7 +122,7 @@ class InventoryV2MergeServiceTest {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(List.of("ITEM_SITE"))).thenReturn(Set.of("ITEM_SITE"));
-        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog());
 
         Map<String, Object> result = service.merge(RequestContext.of(10L, "system"),
                 InventoryV2MergeRequest.builder()
@@ -131,7 +141,7 @@ class InventoryV2MergeServiceTest {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE"));
-        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog());
 
         Map<String, Object> result = service.merge(RequestContext.of(10L, "system"),
                 InventoryV2MergeRequest.builder()
@@ -156,7 +166,7 @@ class InventoryV2MergeServiceTest {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(1L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE"));
-        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog());
 
         assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
                 InventoryV2MergeRequest.builder().check(check).build()))
@@ -174,7 +184,7 @@ class InventoryV2MergeServiceTest {
                 "to_insert", 0L, "to_update", 0L, "to_delete", 5L, "v2_rows", 0L));
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("LOT"));
-        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog());
 
         assertThatThrownBy(() -> service.merge(RequestContext.of(10L, "system"),
                 InventoryV2MergeRequest.builder().check(check).build()))
@@ -191,7 +201,7 @@ class InventoryV2MergeServiceTest {
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
 
-        new InventoryV2MergeService(jdbc, pairResolver).merge(RequestContext.of(10L, "system"),
+        new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog()).merge(RequestContext.of(10L, "system"),
                 InventoryV2MergeRequest.builder().check(false).build());
 
         verify(jdbc, times(1)).query(contains("inventory_merge_columns_batch"),
@@ -209,7 +219,7 @@ class InventoryV2MergeServiceTest {
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE"));
 
-        assertThatThrownBy(() -> new InventoryV2MergeService(jdbc, pairResolver).merge(
+        assertThatThrownBy(() -> new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog()).merge(
                 RequestContext.of(10L, "system"), InventoryV2MergeRequest.builder().check(false).build()))
                 .hasMessageContaining("Column mismatch");
         verify(jdbc, never()).update(anyString(), anyMap());
@@ -220,7 +230,7 @@ class InventoryV2MergeServiceTest {
         NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
         InventoryV2RebuildService pairResolver = mock(InventoryV2RebuildService.class);
         when(pairResolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE"));
-        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver);
+        InventoryV2MergeService service = new InventoryV2MergeService(jdbc, pairResolver, null, StockCatalogTestFixture.emptyCatalog());
         service.merge(RequestContext.of(10L, "system"), InventoryV2MergeRequest.builder().check(true).build());
 
         metadata(jdbc, "migrate_item_site");

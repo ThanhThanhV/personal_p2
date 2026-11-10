@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Set;
 
 // Persistence của lịch sử cấu hình HSD; writer nghiệp vụ chỉ thêm phiên bản mới.
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface ItemExpiryPolicyHistoryRepo extends BaseRepo<ItemExpiryPolicyHistory, Long> {
 
     // Xác minh snapshot GR-PO bằng lịch sử Inventory; caller chia chunk trước khi query.

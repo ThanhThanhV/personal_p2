@@ -6,6 +6,10 @@ import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.migrate.service.revalue.InventoryRevalueService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import jakarta.persistence.EntityManager;
@@ -17,6 +21,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.*;
@@ -27,15 +33,20 @@ class WarehouseMonthlySummaryMergeTest {
     private final WarehouseMonthlySummaryRepo repo = mock(WarehouseMonthlySummaryRepo.class);
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
     private final EntityManager entityManager = mock(EntityManager.class);
+    private final MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
     private final WarehouseMonthlySummaryService service = new WarehouseMonthlySummaryService(
             repo, jdbc, mock(RedissonClient.class), mock(PlatformTransactionManager.class),
-            mock(PartitionMaintenanceService.class), entityManager);
+            mock(PartitionMaintenanceService.class), entityManager, mock(InventoryRevalueService.class),
+            catalog, new ObjectMapper());
     private final LocalDate month = LocalDate.of(2026, 8, 1);
 
     @Test
     void rebuildKeepsValuationAndInvalidatesFutureCheckpoints() {
         when(repo.findClosedByCompanyIdAndMonthDate(100L, month.minusMonths(1))).thenReturn(Stream.empty());
         when(repo.findCurrentByCompanyIdAndMonthDate(100L, month)).thenReturn(Stream.empty());
+        when(repo.findMovementItemIds(eq(100L), any(), any())).thenReturn(List.of(3L));
+        when(catalog.itemsByIds(any(RequestContext.class), eq(Set.of(3L)))).thenReturn(Map.of(3L,
+                ItemDTO.builder().id(3L).unit("KG").pricingMethod("MOVING_AVERAGE").build()));
         WarehouseMonthlyQtyProjection qty = mock(WarehouseMonthlyQtyProjection.class);
         when(qty.getCompanyId()).thenReturn(100L);
         when(qty.getSiteId()).thenReturn(1L);
@@ -53,8 +64,8 @@ class WarehouseMonthlySummaryMergeTest {
         when(amount.getUnit()).thenReturn("KG");
         when(amount.getImportAmount()).thenReturn(new BigDecimal("100"));
         when(amount.getFixedExportAmount()).thenReturn(new BigDecimal("30"));
-        when(repo.sumQtyByMonth(eq(100L), any(), any())).thenReturn(Stream.of(qty));
-        when(repo.sumAmountByMonth(eq(100L), any(), any())).thenReturn(Stream.of(amount));
+        when(repo.sumQtyByMonth(eq(100L), any(), any(), anyString())).thenReturn(Stream.of(qty));
+        when(repo.sumAmountByMonth(eq(100L), any(), any(), anyString())).thenReturn(Stream.of(amount));
         doAnswer(invocation -> {
             List<WarehouseMonthlySummary> rows = invocation.getArgument(0);
             assertThat(rows).hasSize(1);

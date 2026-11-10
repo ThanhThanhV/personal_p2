@@ -1,13 +1,13 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import jakarta.persistence.EntityManager;
@@ -25,7 +25,9 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,12 +42,12 @@ class SerialPolicySnapshotSupportTest {
                 .writeTo(transaction);
         when(fixture.transactionSupport.loadTransactions(137L, 1L))
                 .thenReturn(List.of(transaction));
-        when(fixture.transactionSupport.loadItems(137L, List.of(transaction)))
-                .thenReturn(Map.of(21L, Item.builder().id(21L).serialRequired(true)
+        when(fixture.transactionSupport.loadItems(any(), eq(List.of(transaction))))
+                .thenReturn(Map.of(21L, ItemDTO.builder().id(21L).serialRequired(true)
                         .serialSupplierRequired(false).build()));
         when(fixture.transactionSupport.requireItem(
                 org.mockito.ArgumentMatchers.eq(transaction), anyMap()))
-                .thenAnswer(invocation -> ((Map<Long, Item>) invocation.getArgument(1)).get(21L));
+                .thenAnswer(invocation -> ((Map<Long, ItemDTO>) invocation.getArgument(1)).get(21L));
 
         assertThat(fixture.support.hasCurrentPolicyChanged(
                 RequestContext.of(137L, "test"), 1L)).isTrue();
@@ -55,11 +57,11 @@ class SerialPolicySnapshotSupportTest {
     void dongBangCauHinhMoiNhatBangMotLenhBatch() {
         Fixture fixture = fixture();
         InvTransaction transaction = InvTransaction.builder().id(11L).itemId(21L).build();
-        Item item = Item.builder().id(21L).serialRequired(true)
+        ItemDTO item = ItemDTO.builder().id(21L).serialRequired(true)
                 .serialSupplierRequired(true).build();
         when(fixture.transactionSupport.loadTransactions(137L, 1L))
                 .thenReturn(List.of(transaction));
-        when(fixture.transactionSupport.loadItems(137L, List.of(transaction)))
+        when(fixture.transactionSupport.loadItems(any(), eq(List.of(transaction))))
                 .thenReturn(Map.of(21L, item));
         when(fixture.transactionSupport.requireItem(transaction, Map.of(21L, item)))
                 .thenReturn(item);
@@ -84,10 +86,10 @@ class SerialPolicySnapshotSupportTest {
         InvTransaction first = InvTransaction.builder().id(11L).itemId(21L).build();
         InvTransaction second = InvTransaction.builder().id(12L).itemId(21L).build();
         List<InvTransaction> rows = List.of(first, second);
-        Item item = Item.builder().id(21L).serialRequired(true)
+        ItemDTO item = ItemDTO.builder().id(21L).serialRequired(true)
                 .serialSupplierRequired(false).build();
         when(fixture.transactionSupport.loadTransactions(137L, 1L)).thenReturn(rows);
-        when(fixture.transactionSupport.loadItems(137L, rows)).thenReturn(Map.of(21L, item));
+        when(fixture.transactionSupport.loadItems(any(), eq(rows))).thenReturn(Map.of(21L, item));
         when(fixture.transactionSupport.requireItem(first, Map.of(21L, item))).thenReturn(item);
         when(fixture.transactionSupport.requireItem(second, Map.of(21L, item))).thenReturn(item);
         when(fixture.customRepository.updateSerialPolicySnapshots(

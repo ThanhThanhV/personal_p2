@@ -1,7 +1,6 @@
 package com.xdp.inv.serial.handler.adjust;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
 import com.xdp.inv.model.SerialTransaction;
@@ -10,15 +9,16 @@ import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
+import com.xdp.inv.serial.domain.SerialAction;
+import com.xdp.inv.serial.domain.SerialOperation;
+import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
 import com.xdp.inv.serial.support.SerialInventorySelectionSupport;
 import com.xdp.inv.serial.support.SerialReservationSupport;
 import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SupplierSerialSupport;
-import com.xdp.inv.serial.orchestration.SerialCommand;
-import com.xdp.inv.serial.domain.SerialAction;
-import com.xdp.inv.serial.domain.SerialOperation;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import jakarta.persistence.EntityManager;
@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -51,11 +52,11 @@ class AdjustSerialHandlerLifecycleTest {
         SerialCodeGenerationSupport generationSupport = mock(SerialCodeGenerationSupport.class);
         SupplierSerialSupport supplierSupport = mock(SupplierSerialSupport.class);
         InvTransaction transaction = transaction();
-        Item item = item();
-        Map<Long, Item> itemById = Map.of(item.getId(), item);
+        ItemDTO item = item();
+        Map<Long, ItemDTO> itemById = Map.of(item.getId(), item);
         when(transactionSupport.loadTransactions(137L, HEADER_ID))
                 .thenReturn(List.of(transaction));
-        when(transactionSupport.loadItems(137L, List.of(transaction))).thenReturn(itemById);
+        when(transactionSupport.loadItems(any(), eq(List.of(transaction)))).thenReturn(itemById);
         when(transactionSupport.requireItem(transaction, itemById)).thenReturn(item);
         when(transactionSupport.requireQuantity(BigDecimal.valueOf(2))).thenReturn(2);
         when(generationSupport.generate(CONTEXT, 2))
@@ -88,12 +89,12 @@ class AdjustSerialHandlerLifecycleTest {
         SerialInventoryRepo inventoryRepository = mock(SerialInventoryRepo.class);
         SerialInventoryCustomRepo customRepository = mock(SerialInventoryCustomRepo.class);
         InvTransaction transaction = transaction();
-        Item item = item();
-        Map<Long, Item> itemById = Map.of(item.getId(), item);
+        ItemDTO item = item();
+        Map<Long, ItemDTO> itemById = Map.of(item.getId(), item);
         List<SerialInventory> inventories = List.of(inventory(501L), inventory(502L));
         when(transactionSupport.loadTransactions(137L, HEADER_ID))
                 .thenReturn(List.of(transaction));
-        when(transactionSupport.loadItems(137L, List.of(transaction))).thenReturn(itemById);
+        when(transactionSupport.loadItems(any(), eq(List.of(transaction)))).thenReturn(itemById);
         when(transactionSupport.requireItem(transaction, itemById)).thenReturn(item);
         when(selectionSupport.selectByTransactions(
                 CONTEXT, List.of(transaction), itemById))
@@ -137,15 +138,15 @@ class AdjustSerialHandlerLifecycleTest {
         SerialTransactionSupport transactionSupport = mock(SerialTransactionSupport.class);
         SerialReservationSupport reservationSupport = mock(SerialReservationSupport.class);
         InvTransaction transaction = transaction();
-        Item item = item();
-        Map<Long, Item> itemById = Map.of(item.getId(), item);
+        ItemDTO item = item();
+        Map<Long, ItemDTO> itemById = Map.of(item.getId(), item);
         List<SerialDTO> requested = List.of(
                 SerialDTO.builder().serialCode("SN-0001").build(),
                 SerialDTO.builder().serialCode("SN-0002").build());
         List<SerialInventory> selected = List.of(inventory(501L), inventory(502L));
         when(transactionSupport.loadTransactions(137L, HEADER_ID))
                 .thenReturn(List.of(transaction));
-        when(transactionSupport.loadItems(137L, List.of(transaction))).thenReturn(itemById);
+        when(transactionSupport.loadItems(any(), eq(List.of(transaction)))).thenReturn(itemById);
         when(transactionSupport.requireItem(transaction, itemById)).thenReturn(item);
         when(selectionSupport.selectRequestedByTransactions(
                 CONTEXT, List.of(transaction), itemById, requested))
@@ -173,8 +174,8 @@ class AdjustSerialHandlerLifecycleTest {
                 .quantity(BigDecimal.valueOf(2)).build();
     }
 
-    private Item item() {
-        return Item.builder().id(300L).companyId(137L).code("PHONE-01")
+    private ItemDTO item() {
+        return ItemDTO.builder().id(300L).companyId(137L).code("PHONE-01")
                 .serialRequired(true).serialSupplierRequired(false)
                 .build();
     }

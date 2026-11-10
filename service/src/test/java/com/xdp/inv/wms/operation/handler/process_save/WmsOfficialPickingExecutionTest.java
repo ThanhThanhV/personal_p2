@@ -1,5 +1,11 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
@@ -8,7 +14,6 @@ import com.xdp.inv.wms.operation.repository.*;
 import com.xdp.inv.wms.operation.service.outbound.*;
 import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
 import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.model.*;
@@ -61,13 +66,7 @@ class WmsOfficialPickingExecutionTest {
     @Mock
     PickingLotTransactionService lotTransactionService;
     @Mock
-    WarehouseLocationRepo locationRepo;
-    @Mock
-    WarehouseRepo warehouseRepo;
-    @Mock
-    SiteRepo siteRepo;
-    @Mock
-    ItemRepo itemRepo;
+    private MdInventoryCatalog mdCatalog;
     @Mock
     WmsTaskLineRepo taskLineRepo;
     PickingTaskProcessSaveHandler handler;
@@ -76,17 +75,16 @@ class WmsOfficialPickingExecutionTest {
     WmsTaskLine line;
     WmsTaskExecutionDTO execution;
     LotMaster lot;
-    WarehouseLocation source;
-    WarehouseLocation staging;
+    WarehouseLocationDTO source;
+    WarehouseLocationDTO staging;
 
     @BeforeEach
     void setUp() {
-        var stocks = new WmsPickingStockService(itemLocationRepo, lotRepo, locationRepo, itemRepo, taskLineRepo, executionRepo);
+        WmsPickingStockService stocks = new WmsPickingStockService(
+                itemLocationRepo, lotRepo, mdCatalog, taskLineRepo, executionRepo);
         handler = new PickingTaskProcessSaveHandler(invHeaderRepo, invTransactionRepo, fulfillmentRepo, requestHeaderRepo,
                 lotRepo, itemLocationRepo, executionRepo, executionCodeRepo, configService, movementService, lotTransactionService, stocks);
-        ReflectionTestUtils.setField(handler, "warehouseLocationRepo", locationRepo);
-        ReflectionTestUtils.setField(handler, "warehouseRepo", warehouseRepo);
-        ReflectionTestUtils.setField(handler, "siteRepo", siteRepo);
+        ReflectionTestUtils.setField(handler, "mdCatalog", mdCatalog);
         task = WmsTask.builder()
                 .id(200L)
                 .taskType("PICKING")
@@ -127,32 +125,32 @@ class WmsOfficialPickingExecutionTest {
                 .available(new BigDecimal("20"))
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
-        source = WarehouseLocation.builder()
+        source = WarehouseLocationDTO.builder()
                 .id(60L)
                 .warehouseId(20L)
                 .code("SOURCE")
                 .isLeaf(true)
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
-        staging = WarehouseLocation.builder()
+        staging = WarehouseLocationDTO.builder()
                 .id(50L)
                 .warehouseId(20L)
                 .code("STAGING")
                 .isLeaf(true)
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
-        lenient().when(locationRepo.findByCompanyIdAndCodeIn(eq(137L), anySet()))
+        lenient().when(mdCatalog.physicalLocationsByCodes(eq(context), anySet()))
                 .thenAnswer(invocation -> {
                     Set<String> codes = invocation.getArgument(1);
                     return Stream.of(source, staging)
-                            .filter(location -> codes.contains(location.getCode()));
+                            .filter(location -> codes.contains(location.getCode())).collect(Collectors.toMap(WarehouseLocationDTO::getCode, Function.identity(), (first, second) -> first));
                 });
-        lenient().when(locationRepo.findByCompanyIdAndIdIn(137L, Set.of(60L)))
-                .thenAnswer(ignored -> Stream.of(source));
-        lenient().when(warehouseRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(20L)))
-                .thenAnswer(ignored -> Stream.of(Warehouse.builder().id(20L).siteId(10L).build()));
-        lenient().when(siteRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(10L)))
-                .thenAnswer(ignored -> Stream.of(Site.builder().id(10L).isLocation(true).build()));
+        lenient().when(mdCatalog.locationsByIds(context, Set.of(60L)))
+                .thenAnswer(ignored -> Stream.of(source).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
+        lenient().when(mdCatalog.warehousesByIds(context, Set.of(20L)))
+                .thenAnswer(ignored -> Stream.of(WarehouseDTO.builder().id(20L).siteId(10L).build()).collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (first, second) -> first)));
+        lenient().when(mdCatalog.sitesByIds(context, Set.of(10L)))
+                .thenAnswer(ignored -> Stream.of(SiteDTO.builder().id(10L).isLocation(true).build()).collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (first, second) -> first)));
         lenient().when(lotRepo.findByCompanyIdAndCodeIn(eq(137L), anySet())).thenAnswer(i -> Stream.of(lot));
         lenient().when(lotRepo.streamPickingLots(137L, Set.of(10L), Set.of(20L), Set.of(30L))).thenAnswer(i -> Stream.of(lot));
         lenient().when(requestHeaderRepo.streamAllByCompanyIdAndIdIn(137L, Set.of(100L)))
@@ -257,7 +255,6 @@ class WmsOfficialPickingExecutionTest {
     void confirmOnlyExecutionAcceptsNoDestinationThroughCompleteExecutionPipeline(String destination) {
         WmsTaskRepo taskRepo = mock(WmsTaskRepo.class);
         WmsTaskQueryService queryService = mock(WmsTaskQueryService.class);
-        ItemService itemService = mock(ItemService.class);
         task.setStatus(ApplicationConstants.STATUS_APPROVED);
         task.setState(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
         execution.setToLocationCode(destination);
@@ -269,10 +266,10 @@ class WmsOfficialPickingExecutionTest {
         when(lotRepo.getLotMasterDTOsByIds(137L, Set.of(40L), ApplicationConstants.STATUS_ACTIVE))
                 .thenAnswer(ignored -> Stream.of(LotMasterDTO.builder()
                         .id(lot.getId()).code(lot.getCode()).expiredDate(lot.getExpiredDate()).build()));
-        LotExpiryValidationService expiryValidation = new LotExpiryValidationService(
-                lotRepo, mock(RedisLockService.class));
-        WmsTaskExecutionService executor = new WmsTaskExecutionService(taskRepo, taskLineRepo, locationRepo,
-                lotRepo, configService, queryService, List.of(handler), itemService, expiryValidation);
+        LotExpiryValidationService expiryValidation =
+                new LotExpiryValidationService(lotRepo, mock(RedisLockService.class));
+        WmsTaskExecutionService executor = new WmsTaskExecutionService(taskRepo, taskLineRepo,
+                lotRepo, configService, queryService, List.of(handler), mdCatalog, expiryValidation);
 
         assertDoesNotThrow(() -> executor.execute(context, 200L, List.of(execution)));
 

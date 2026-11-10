@@ -1,5 +1,6 @@
 package com.xdp.inv.model;
 
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.AttributeDTO;
 import com.xdp.lib.dto.RequestContext;
@@ -33,6 +34,8 @@ import java.util.List;
 @IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+// Danh mục đã chuyển quyền sở hữu sang MD; giữ mapping cho truy vấn cũ chờ giai đoạn 2/4.
+@Deprecated(forRemoval = true)
 public class ItemAttribute extends PersistableEntity<Long> {
 
     @Id

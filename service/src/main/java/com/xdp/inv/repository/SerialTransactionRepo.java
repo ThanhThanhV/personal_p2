@@ -38,6 +38,7 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
     boolean existsByCompanyIdAndSerialIdInAndTransformationIdIsNotNull(
             Long companyId, Set<Long> serialIds);
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
         SELECT NEW com.xdp.inv.dto.response.SerialTransactionResponse(
             serial.id,
@@ -109,6 +110,55 @@ public interface SerialTransactionRepo extends BaseRepo<SerialTransaction, Long>
             AND location.companyId = serial.companyId
         LEFT JOIN WarehouseLocation toLocation ON toLocation.id = transaction.toLocationId
             AND toLocation.companyId = serial.companyId
+        WHERE serial.companyId = :companyId
+          AND serial.id = :serialId
+        ORDER BY transaction.createDate DESC
+        """)
+    List<SerialTransactionResponse> getTransactionBySerialId(@Param("companyId") Long companyId, @Param("serialId") Long serialId);
+     */
+    @Query("""
+        SELECT NEW com.xdp.inv.dto.response.SerialTransactionResponse(
+            serial.id,
+            serial.serialCode,
+            ih.code,
+            ih.transaction,
+            COALESCE(ih.transDate, transaction.createDate),
+            serial.itemId,
+            lot.id,
+            lot.code,
+            transaction.siteId,
+            transaction.warehouseId,
+            transaction.locationId,
+            transaction.toSiteId,
+            transaction.toWarehouseId,
+            transaction.toLocationId,
+            transaction.toLotId,
+            toLot.code,
+            transaction.headerId,
+            ih.transType,
+            ih.refCode,
+            ih.refType,
+            transaction.state,
+            ih.status,
+            transaction.transformationId,
+            transaction.transformationType,
+            transaction.relationType,
+            transaction.relatedSerialId,
+            relatedSerial.serialCode,
+            relatedSerial.supplierSerialCode,
+            transaction.referenceCode,
+            transaction.reason
+        )
+        FROM Serial serial
+        JOIN SerialTransaction transaction ON transaction.serialId = serial.id
+        LEFT JOIN InvHeader ih ON transaction.headerId = ih.id
+            AND ih.companyId = serial.companyId
+        LEFT JOIN Serial relatedSerial ON relatedSerial.id = transaction.relatedSerialId
+            AND relatedSerial.companyId = serial.companyId
+        LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
+            AND lot.companyId = serial.companyId
+        LEFT JOIN LotMaster toLot ON toLot.id = transaction.toLotId
+            AND toLot.companyId = serial.companyId
         WHERE serial.companyId = :companyId
           AND serial.id = :serialId
         ORDER BY transaction.createDate DESC

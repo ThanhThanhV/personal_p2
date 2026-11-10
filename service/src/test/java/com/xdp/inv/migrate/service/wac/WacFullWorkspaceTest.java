@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.wac;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -146,8 +147,8 @@ class WacFullWorkspaceTest {
                 throw new AssertionError(failure);
             }
         }
-        InventoryV2RebuildService physical = new InventoryV2RebuildService(jdbc);
-        WacMigrationService wac = new WacMigrationService(jdbc);
+        InventoryV2RebuildService physical = new InventoryV2RebuildService(jdbc, StockCatalogTestFixture.emptyCatalog());
+        WacMigrationService wac = new WacMigrationService(jdbc, StockCatalogTestFixture.emptyCatalog());
         ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", physical);
         Set<String> created = new HashSet<>();
         when(jdbc.update(startsWith("CREATE TABLE IF NOT EXISTS"), anyMap())).thenAnswer(call -> {

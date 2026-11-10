@@ -35,4 +35,10 @@ public record InventoryAlertReportRow(
 
         @Schema(description = "Giá trị tồn cuối ngày báo cáo")
         BigDecimal amount
-) {}
+) {
+
+    public InventoryAlertReportRow(Integer no, Long itemId, String unit, BigDecimal quantity,
+            BigDecimal minimumQuantity, BigDecimal maximumQuantity, BigDecimal amount) {
+        this(no, itemId, null, null, unit, unit, quantity, minimumQuantity, maximumQuantity, amount);
+    }
+}

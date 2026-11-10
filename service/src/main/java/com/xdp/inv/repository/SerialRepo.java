@@ -18,6 +18,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
 
     Optional<Serial> findByCompanyIdAndId(Long companyId, Long id);
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
         SELECT serial.id AS serialId,
                serial.serialCode AS serialCode,
@@ -55,6 +56,34 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
             AND warehouse.companyId = serial.companyId
         LEFT JOIN WarehouseLocation location ON location.id = inventory.locationId
             AND location.companyId = serial.companyId
+        WHERE serial.companyId = :companyId
+          AND serial.id = :serialId
+        """)
+    Optional<SerialDetailsView> findDetailsView(
+            @Param("companyId") Long companyId,
+            @Param("serialId") Long serialId);
+     */
+    @Query("""
+        SELECT serial.id AS serialId,
+               serial.serialCode AS serialCode,
+               serial.supplierSerialCode AS supplierSerialCode,
+               serial.sourceType AS sourceType,
+               serial.state AS masterState,
+               serial.sourceTransactionId AS sourceTransactionId,
+               serial.itemId AS itemId,
+               inventory.id AS inventoryId,
+               inventory.lotId AS lotId,
+               lot.code AS lotCode,
+               inventory.siteId AS siteId,
+               inventory.warehouseId AS warehouseId,
+               inventory.locationId AS locationId,
+               inventory.state AS inventoryState,
+               inventory.quantity AS quantity
+        FROM Serial serial
+        LEFT JOIN SerialInventory inventory ON inventory.serialId = serial.id
+            AND inventory.companyId = serial.companyId
+        LEFT JOIN LotMaster lot ON lot.id = inventory.lotId
+            AND lot.companyId = serial.companyId
         WHERE serial.companyId = :companyId
           AND serial.id = :serialId
         """)
@@ -176,7 +205,7 @@ public interface SerialRepo extends BaseRepo<Serial, Long> {
     JOIN Serial s ON s.id = its.serialId
     WHERE its.companyId = :companyId
       AND its.headerId = :headerId
-""")
+    """)
     List<Serial> findSerialsByHeaderId(
             @Param("companyId") Long companyId,
             @Param("headerId") Long headerId

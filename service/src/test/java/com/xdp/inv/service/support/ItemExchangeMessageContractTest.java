@@ -1,8 +1,10 @@
 package com.xdp.inv.service.support;
 
+import java.util.ArrayList;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import org.junit.jupiter.api.Test;
 import java.io.InputStreamReader;
@@ -71,8 +73,8 @@ class ItemExchangeMessageContractTest {
         for (String file : files) {
             var keys = rawKeys(file);
             var duplicates = keys.stream()
-                    .collect(java.util.stream.Collectors.groupingBy(key -> key,
-                            java.util.LinkedHashMap::new, java.util.stream.Collectors.counting()))
+                    .collect(Collectors.groupingBy(key -> key,
+                            java.util.LinkedHashMap::new, Collectors.counting()))
                     .entrySet().stream()
                     .filter(entry -> entry.getValue() > 1)
                     .map(java.util.Map.Entry::getKey)
@@ -119,7 +121,7 @@ class ItemExchangeMessageContractTest {
         assertThat(formatted).doesNotContain("{0}", "{1}", "{2}");
     }
     private static List<String> rawKeys(String file) throws Exception {
-        var keys = new java.util.ArrayList<String>();
+        var keys = new ArrayList<String>();
         var pattern = java.util.regex.Pattern.compile("^\\s*([^#!:=\\s]+)\\s*[:=]");
         try (var stream = ItemExchangeMessageContractTest.class.getResourceAsStream("/language/" + file)) {
             assertThat(stream).isNotNull();

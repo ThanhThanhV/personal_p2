@@ -1,5 +1,12 @@
 package com.xdp.inv.report.closing_stock.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+
 import com.xdp.inv.dto.request.ItemInfo;
 import com.xdp.inv.model.*;
 import com.xdp.inv.report.closing_stock.dto.ClosingStockV2Request;
@@ -35,6 +42,8 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class ClosingStockV2Service {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final WarehouseMonthlySummaryRepo monthlySummaryRepo;
@@ -42,9 +51,8 @@ public class ClosingStockV2Service {
     private final InvTransactionRepo invTransactionRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final PricingPeriodBalanceRepo pricingPeriodBalanceRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
+
     private final InventoryReportService inventoryReportService;
 
     record Key(Long itemId,
@@ -76,12 +84,12 @@ public class ClosingStockV2Service {
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();
 
-        List<Site> allSites = siteRepo.findByCompanyId(companyId);
+        List<SiteDTO> allSites = mdCatalog.allSites(RequestContext.of(companyId, "system"));
 
         List<Long> siteIds = new ArrayList<>();
         if (request.getSiteIds() != null) siteIds.addAll(request.getSiteIds());
         if (request.getSiteCodes() != null && !request.getSiteCodes().isEmpty()) {
-            allSites.stream().filter(s -> request.getSiteCodes().contains(s.getCode())).map(Site::getId).forEach(siteIds::add);
+            allSites.stream().filter(s -> request.getSiteCodes().contains(s.getCode())).map(SiteDTO::getId).forEach(siteIds::add);
         }
         siteIds = siteIds.stream().distinct().collect(Collectors.toList());
 
@@ -89,7 +97,7 @@ public class ClosingStockV2Service {
         boolean hasWarehouseFilter = (request.getWarehouseIds() != null && !request.getWarehouseIds().isEmpty()) || (request.getWarehouseCodes() != null && !request.getWarehouseCodes().isEmpty());
 
         if (siteIds.isEmpty() && hasWarehouseFilter && !warehouseIds.isEmpty()) {
-            warehouseRepo.findAllById(warehouseIds).stream().map(Warehouse::getSiteId).filter(Objects::nonNull).distinct().forEach(siteIds::add);
+            mdCatalog.warehousesByIds(RequestContext.of(companyId, "system"), new HashSet<>(warehouseIds)).values().stream().map(WarehouseDTO::getSiteId).filter(Objects::nonNull).distinct().forEach(siteIds::add);
         }
 
         List<Long> itemIds = resolveItemIds(companyId, request);
@@ -167,9 +175,9 @@ public class ClosingStockV2Service {
         }
 
         Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
-        Map<Long, String> siteCodeMap = allSites.stream().collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
-        Map<Long, String> siteNameMap = allSites.stream().collect(Collectors.toMap(Site::getId, Site::getName, (a, b) -> a));
-        Map<Long, String> warehouseCodeMap = warehouseRepo.findByCompanyId(companyId).stream().collect(Collectors.toMap(Warehouse::getId, Warehouse::getCode, (a, b) -> a));
+        Map<Long, String> siteCodeMap = allSites.stream().collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getCode, (a, b) -> a));
+        Map<Long, String> siteNameMap = allSites.stream().collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getName, (a, b) -> a));
+        Map<Long, String> warehouseCodeMap = mdCatalog.allWarehouses(RequestContext.of(companyId, "system")).stream().collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getCode, (a, b) -> a));
         Map<Long, String> warehouseNameMap = inventoryReportService.fetchWarehouseNameMap(companyId);
 
         List<ClosingStockV2Response> result = new ArrayList<>(allKeys.size());
@@ -193,14 +201,14 @@ public class ClosingStockV2Service {
         List<Long> ids = new ArrayList<>();
         if (request.getWarehouseIds() != null) ids.addAll(request.getWarehouseIds());
         if (request.getWarehouseCodes() != null && !request.getWarehouseCodes().isEmpty()) {
-            try (Stream<Warehouse> stream = warehouseRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(request.getWarehouseCodes()))) {
-                stream.map(Warehouse::getId).forEach(ids::add);
+            try (Stream<WarehouseDTO> stream = mdCatalog.warehousesByCodes(RequestContext.of(companyId, "system"), new HashSet<>(request.getWarehouseCodes())).values().stream()) {
+                stream.map(WarehouseDTO::getId).forEach(ids::add);
             }
         }
         ids = ids.stream().distinct().collect(Collectors.toList());
         if (ids.isEmpty() && !siteIds.isEmpty()) {
-            try (Stream<Warehouse> stream = warehouseRepo.findByCompanyIdAndSiteIdInAndStatus(companyId, siteIds, 1)) {
-                stream.map(Warehouse::getId).forEach(ids::add);
+            try (Stream<WarehouseDTO> stream = mdCatalog.allWarehouses(RequestContext.of(companyId, "system")).stream().filter(warehouse -> siteIds.contains(warehouse.getSiteId()) && Integer.valueOf(1).equals(warehouse.getStatus()))) {
+                stream.map(WarehouseDTO::getId).forEach(ids::add);
             }
         }
         return ids;
@@ -210,7 +218,7 @@ public class ClosingStockV2Service {
         List<Long> ids = new ArrayList<>();
         if (request.getItemIds() != null) ids.addAll(request.getItemIds());
         if (request.getItemCodes() != null && !request.getItemCodes().isEmpty()) {
-            itemRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(request.getItemCodes())).stream().map(Item::getId).forEach(ids::add);
+            mdCatalog.itemsByCodes(RequestContext.of(companyId, "system"), new HashSet<>(request.getItemCodes())).values().stream().map(ItemDTO::getId).forEach(ids::add);
         }
         return ids.stream().distinct().collect(Collectors.toList());
     }

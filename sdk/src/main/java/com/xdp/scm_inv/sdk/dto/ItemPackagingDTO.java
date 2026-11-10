@@ -18,6 +18,7 @@ import java.time.Instant;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ItemPackagingDTO", description = "Thông tin quy cách đóng gói của vật tư")
+@Deprecated(forRemoval = true)
 public class ItemPackagingDTO extends XDPBaseDTO implements CacheId<Long> {
 
     @Schema(description = "ID quy cách")

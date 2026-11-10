@@ -21,6 +21,7 @@ import java.util.List;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class ItemSyncRequest {
 
     @Schema(description = "Mã định danh (ID)")

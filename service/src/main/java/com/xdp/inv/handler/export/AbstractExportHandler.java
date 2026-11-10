@@ -1,11 +1,14 @@
 package com.xdp.inv.handler.export;
 
+import com.xdp.md.sdk.dto.WarehouseDTO;
+
+import com.xdp.md.sdk.dto.SiteDTO;
+
+import com.xdp.md.sdk.dto.ItemDTO;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.response.WarehouseResponse;
-import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseLocationService;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.external.ExecuteMdService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -49,16 +52,7 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
     protected final ObjectMapper mapper = new ObjectMapper();
 
     @Autowired
-    protected ItemService itemService;
-
-    @Autowired
-    protected WarehouseService warehouseService;
-
-    @Autowired
-    protected WarehouseLocationService warehouseLocationService;
-
-    @Autowired
-    protected SiteService siteService;
+    protected MdInventoryCatalog mdCatalog;
 
     @Autowired
     protected UnitSharedService unitSharedService;
@@ -333,15 +327,15 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             response.setUnitInfoMap(unitInfoMap != null ? unitInfoMap : Collections.emptyMap());
 
             // Lay danh sach du lieu Item
-            response.setItemDTOMap(itemService.findMapByCodes(context, idCollector.getItemCodes()));
+            response.setItemDTOMap(mdCatalog.itemsByCodes(context, idCollector.getItemCodes()));
             log.debug("----> Load {} items for export", response.getItemDTOMap());
 
             // Lay du lieu Warehouse
-            response.setWarehouseDTOMap(warehouseService.findMapByCodes(context, idCollector.getWarehouseCodes()));
+            response.setWarehouseDTOMap(mdCatalog.warehousesByCodes(context, idCollector.getWarehouseCodes()));
             log.debug("----> Load {} warehouses for export", response.getWarehouseDTOMap());
 
             // Lay du lieu Site
-            response.setSiteDTOMap(siteService.findMapByCodes(context, idCollector.getSiteCodes()));
+            response.setSiteDTOMap(mdCatalog.sitesByCodes(context, idCollector.getSiteCodes()));
             log.debug("----> Load {} sites for export", response.getSiteDTOMap());
 
             // Additional
@@ -671,18 +665,8 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
         return safeFormatDate(date, DateUtils.PATTERN_DATE_FORMAT_DMY);
     }
 
-    protected Map<String, WarehouseResponse> getWarehousePathMap(RequestContext context, IdCollector idCollector) {
-        if (ObjectUtils.isEmpty(idCollector.getLocationCodes())) {
-            return Map.of();
-        }
-        try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(
-                context, idCollector.getLocationCodes())) {
-            return stream.collect(Collectors.toMap(
-                    res -> ObjectUtils.isNotEmpty(res.getLocationCode()) ? res.getLocationCode() : res.getCode(),
-                    Function.identity(),
-                    (a, b) -> a
-            ));
-        }
+    protected Map<String, WarehouseLocationDTO> getWarehousePathMap(RequestContext context, IdCollector idCollector) {
+        return mdCatalog.locationsByCodes(context, idCollector.getLocationCodes());
     }
 
     protected Map<Long, DoTransactionDTO> getDoTransactionMap(RequestContext context, IdCollector idCollector) {

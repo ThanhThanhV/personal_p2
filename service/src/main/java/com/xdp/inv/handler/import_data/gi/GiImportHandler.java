@@ -1,7 +1,9 @@
 package com.xdp.inv.handler.import_data.gi;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
-import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.lib.dto.RequestContext;
@@ -18,7 +20,6 @@ import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -140,15 +141,7 @@ public class GiImportHandler extends AbstractImportHandler {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseResponseByMap;
-        if (ObjectUtils.isNotEmpty(locationCodes)) {
-            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
-                warehouseResponseByMap = stream.collect(
-                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a));
-            }
-        } else {
-            warehouseResponseByMap = new HashMap<>();
-        }
+        Map<String, WarehouseLocationDTO> locations = mdCatalog.locationsByCodes(context, locationCodes);
 
         Set<String> warehouseCodes = new HashSet<>();
 
@@ -168,9 +161,9 @@ public class GiImportHandler extends AbstractImportHandler {
                     warehouseCodes.add(transaction.getWarehouseCode());
                 }
 
-                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationCode);
-                if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                    String warehouseCode = warehouseResponse.getCode();
+                WarehouseLocationDTO location = locations.get(locationCode);
+                if (location != null && ObjectUtils.isNotEmpty(location.getWarehouseCode())) {
+                    String warehouseCode = location.getWarehouseCode();
                     transaction.setWarehouseCode(warehouseCode);
                     warehouseCodes.add(warehouseCode);
                 }
@@ -181,8 +174,10 @@ public class GiImportHandler extends AbstractImportHandler {
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
-        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo
-                .getLotMasterDTOsBy(context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, 1)
+        Map<String, LotMasterDTO> lotMasterMap = mdCatalog.readCatalogRows(context, lotMasterRepo
+                .getLotMasterDTOsBy(context.getCompanyId(), lotCodes,
+                        mdCatalog.itemIdsByCodes(context, itemCodes), mdCatalog.siteIdsByCodes(context, siteCodes),
+                        mdCatalog.warehouseIdsByCodes(context, warehouseCodes), 1)).stream()
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
                         LotMasterDTO::getCode,
@@ -203,15 +198,13 @@ public class GiImportHandler extends AbstractImportHandler {
 
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findByCodes(context, warehouseCodes).stream()
-                    .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
+            Map<String, WarehouseDTO> warehouseDTOMap = mdCatalog.warehousesByCodes(context, warehouseCodes);
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.findMapByCodes(context, locationCodes);
-            response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
+            response.setWarehouseLocationDTOMap(new HashMap<>(locations));
         }
     }
 

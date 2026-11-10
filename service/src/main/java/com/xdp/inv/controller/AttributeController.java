@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Tag(name = "AttributeController", description = "Attribute Controller")
+@Deprecated(forRemoval = true)
 public class AttributeController {
 
     final AttributeService service;

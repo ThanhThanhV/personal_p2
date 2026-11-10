@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import com.xdp.inv.integration.MdPackagingCatalog;
 import com.xdp.inv.dto.request.ItemPackagingRequest;
 import com.xdp.inv.dto.request.PackagingBarcodeRequest;
 import com.xdp.inv.dto.search.ItemPackagingSearch;
@@ -10,22 +13,21 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.ItemPackagingClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemPackagingDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import java.util.Map;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.ItemPackagingDTO;
 import com.xdp.scm_inv.sdk.dto.response.PackagingBarcodeResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.inv.service.support.MdUnitConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -36,11 +38,12 @@ import java.util.Set;
  */
 @Service
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class ItemPackagingService {
 
     private final ItemPackagingRepo repo;
-    private final ItemClient itemClient;
-    private final ItemPackagingClient itemPackagingClient;
+    private final MdInventoryCatalog mdCatalog;
+    private final MdPackagingCatalog mdPackagingCatalog;
 
     /**
      * Tạo quy cách; INTERNAL không có barcode sẽ được sinh CODE128 nội bộ.
@@ -54,7 +57,7 @@ public class ItemPackagingService {
         ItemPackaging entity = ItemPackaging.create(context, request, item.getId());
         clearOtherDefaults(context, entity, null);
         ItemPackagingDTO saved = repo.save(entity).toDTO(item.getCode());
-        putActiveCache(context, saved);
+        ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
         return saved;
     }
 
@@ -64,15 +67,20 @@ public class ItemPackagingService {
     @Transactional
     public ItemPackagingDTO update(RequestContext context, Long id, ItemPackagingRequest request) {
         ItemPackaging entity = findEntity(context, id);
-        evictCache(context, entity);
         normalize(request);
         prepareInternalBarcode(context, request);
         ItemDTO item = loadItem(context, request.getItemCode());
         validate(context, request, item, id);
+        if (!Objects.equals(entity.getItemId(), item.getId())
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            // Khi chuyển quy cách sang Item khác, cả hai tập con đều cần reconcile sau commit.
+            ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
+            ItemService.queueCatalogSync(context, Set.of(item.getId()));
+        }
         entity.update(context, request, item.getId());
         clearOtherDefaults(context, entity, id);
         ItemPackagingDTO saved = repo.save(entity).toDTO(item.getCode());
-        putActiveCache(context, saved);
+        ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
         return saved;
     }
 
@@ -83,17 +91,16 @@ public class ItemPackagingService {
     public ItemPackagingDTO changeStatus(RequestContext context, Long id, Integer status) {
         if (!Set.of(Constants.ENTITY_ACTIVE, Constants.ENTITY_INACTIVE).contains(status)) invalid();
         ItemPackaging entity = findEntity(context, id);
-        evictCache(context, entity);
         entity.changeStatus(context, status);
-        ItemDTO item = itemClient.getMapByIds(context, Set.of(entity.getItemId())).get(entity.getItemId());
+        ItemDTO item = mdCatalog.itemsByIds(context, Set.of(entity.getItemId())).get(entity.getItemId());
         ItemPackagingDTO saved = repo.save(entity).toDTO(item == null ? null : item.getCode());
-        putActiveCache(context, saved);
+        ItemService.queueCatalogSync(context, Set.of(entity.getItemId()));
         return saved;
     }
 
     @Transactional(readOnly = true)
     public ItemPackagingDTO findById(RequestContext context, Long id) {
-        return itemPackagingClient.getById(context, id)
+        return getByIds(context, Set.of(id)).stream().findFirst()
                 .orElseThrow(() -> new EntityNotFoundException(ItemPackaging.class, id));
     }
 
@@ -106,10 +113,16 @@ public class ItemPackagingService {
 
     @Transactional(readOnly = true)
     public List<ItemPackagingDTO> findActiveByItem(RequestContext context, String itemCode) {
-        ItemDTO item = loadItem(context, itemCode);
-        return repo.findByCompanyIdAndItemIdAndStatusOrderByPackagingTypeAsc(
-                context.getCompanyId(), item.getId(), Constants.ENTITY_ACTIVE)
-                .stream().map(entity -> entity.toDTO(item.getCode())).toList();
+        ItemDTO item = mdCatalog.itemsByCodes(context, Set.of(itemCode)).get(itemCode);
+        if (item == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+        }
+        return mdPackagingCatalog.resolve(context, Set.of(item.getId()), Set.of(), Set.of()).values().stream()
+                .filter(packaging -> Objects.equals(Constants.ENTITY_ACTIVE, packaging.getStatus()))
+                .peek(packaging -> packaging.setItemCode(item.getCode()))
+                .sorted(Comparator.comparing(ItemPackagingDTO::getPackagingType,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
     }
 
     /**
@@ -117,14 +130,23 @@ public class ItemPackagingService {
      */
     @Transactional(readOnly = true)
     public PackagingBarcodeResponse resolveBarcode(RequestContext context, PackagingBarcodeRequest request) {
-        ItemPackagingDTO packaging =
-                itemPackagingClient.getActiveByBarcode(context, trim(request.getBarcode()));
+        String barcode = trim(request.getBarcode());
+        ItemPackagingDTO packaging = barcode == null ? null
+                : mdPackagingCatalog.resolve(context, Set.of(), Set.of(), Set.of(barcode)).values().stream()
+                .filter(row -> Objects.equals(Constants.ENTITY_ACTIVE, row.getStatus()))
+                .filter(row -> barcode.equals(row.getBarcode()))
+                .findFirst().orElse(null);
         if (packaging == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data);
         }
-        ItemDTO item = loadItem(context, packaging.getItemCode());
+        Long itemId = packaging.getItemId();
+        ItemDTO item = itemId == null ? null : mdCatalog.itemsWithExchangesByIds(context, Set.of(itemId)).get(itemId);
+        if (item == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+        }
+        packaging.setItemCode(item.getCode());
         BigDecimal quantity = request.getQuantity() == null ? BigDecimal.ONE : request.getQuantity();
-        BigDecimal baseQuantity = UnitConverter.convertAll(item, packaging.getUom(), quantity).get(item.getUnit());
+        BigDecimal baseQuantity = MdUnitConverter.convertAll(item, packaging.getUom(), quantity).get(item.getUnit());
         if (baseQuantity == null || baseQuantity.signum() <= 0) exchangeInvalid();
         return PackagingBarcodeResponse.builder().packaging(packaging).packagingQuantity(quantity)
                 .baseUom(item.getUnit()).baseQuantity(baseQuantity).build();
@@ -133,21 +155,12 @@ public class ItemPackagingService {
     /**
      * Ghi cache sau khi database đã lưu; bản ghi inactive không được cache theo barcode.
      */
-    private void putActiveCache(RequestContext context, ItemPackagingDTO packaging) {
-        if (Objects.equals(Constants.ENTITY_ACTIVE, packaging.getStatus())) {
-            afterCommit(() -> itemPackagingClient.putCache(context, packaging));
-        }
-    }
+
 
     /**
      * Xóa đồng thời cache ID và các index của dữ liệu cũ trước khi cập nhật.
      */
-    private void evictCache(RequestContext context, ItemPackaging packaging) {
-        itemPackagingClient.removeCache(context, Set.of(packaging.getId()));
-        if (packaging.getBarcode() != null) {
-            itemPackagingClient.removeCacheByIndex(context, "barcode", packaging.getBarcode());
-        }
-    }
+
 
     /**
      * Nguồn dữ liệu thô cho SDK cache client khi cache miss theo ID.
@@ -157,13 +170,7 @@ public class ItemPackagingService {
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
-        List<ItemPackaging> entities = repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
-        Set<Long> itemIds = entities.stream().map(ItemPackaging::getItemId).collect(java.util.stream.Collectors.toSet());
-        var itemMap = itemClient.getMapByIds(context, itemIds);
-        return entities.stream().map(entity -> {
-            ItemDTO item = itemMap.get(entity.getItemId());
-            return entity.toDTO(item == null ? null : item.getCode());
-        }).toList();
+        return packagingValuesWithItemCodes(context, mdPackagingCatalog.resolve(context, Set.of(), ids, Set.of()));
     }
 
     /**
@@ -177,17 +184,11 @@ public class ItemPackagingService {
         if (barcodes == null || barcodes.isEmpty()) {
             return List.of();
         }
-        List<ItemPackaging> entities = repo.findByCompanyIdAndBarcodeInAndStatus(
-                        context.getCompanyId(),
-                        barcodes,
-                        Constants.ENTITY_ACTIVE
-                );
-        Set<Long> itemIds = entities.stream().map(ItemPackaging::getItemId).collect(java.util.stream.Collectors.toSet());
-        var itemMap = itemClient.getMapByIds(context, itemIds);
-        return entities.stream().map(entity -> {
-            ItemDTO item = itemMap.get(entity.getItemId());
-            return entity.toDTO(item == null ? null : item.getCode());
-        }).toList();
+        return packagingValuesWithItemCodes(context, mdPackagingCatalog.resolve(
+                        context, Set.of(), Set.of(), barcodes)).stream()
+                .filter(packaging -> Objects.equals(Constants.ENTITY_ACTIVE, packaging.getStatus()))
+                .filter(packaging -> packaging.getBarcode() != null && barcodes.contains(packaging.getBarcode()))
+                .toList();
     }
 
     private ItemPackaging findEntity(RequestContext context, Long id) {
@@ -195,11 +196,28 @@ public class ItemPackagingService {
                 .orElseThrow(() -> new EntityNotFoundException(ItemPackaging.class, id));
     }
 
+    private List<ItemPackagingDTO> packagingValuesWithItemCodes(
+            RequestContext context, Map<Long, ItemPackagingDTO> rows) {
+        Set<Long> itemIds = rows.values().stream()
+                .filter(row -> row.getItemCode() == null)
+                .map(ItemPackagingDTO::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(context, itemIds);
+        return rows.values().stream().map(row -> {
+            ItemDTO item = items.get(row.getItemId());
+            if (item != null) {
+                row.setItemCode(item.getCode());
+            }
+            return row;
+        }).toList();
+    }
+
     private ItemDTO loadItem(RequestContext context, String itemCode) {
-        List<ItemDTO> items = itemClient.getByCode(context, Set.of(itemCode));
-        if (items.isEmpty())
+        ItemDTO item = mdCatalog.itemsWithExchangesByCodes(context, Set.of(itemCode)).get(itemCode);
+        if (item == null)
             throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
-        return items.getFirst();
+        return item;
     }
 
     private void validate(RequestContext context, ItemPackagingRequest r, ItemDTO item, Long currentId) {
@@ -222,7 +240,7 @@ public class ItemPackagingService {
 
     private void validateUom(ItemDTO item, String packagingUom) {
         if (item.getUnit() != null && item.getUnit().equalsIgnoreCase(packagingUom)) return;
-        if (item.getUnit() == null || !UnitConverter.convertAll(item, packagingUom, BigDecimal.ONE)
+        if (item.getUnit() == null || !MdUnitConverter.convertAll(item, packagingUom, BigDecimal.ONE)
                 .containsKey(item.getUnit())) exchangeInvalid();
     }
 
@@ -263,7 +281,6 @@ public class ItemPackagingService {
         List<ItemPackaging> siblings = repo.findByCompanyIdAndItemId(context.getCompanyId(), current.getItemId());
         for (ItemPackaging sibling : siblings) {
             if (Objects.equals(sibling.getId(), currentId)) continue;
-            evictCache(context, sibling);
             if (Boolean.TRUE.equals(current.getDefaultReceiving())) sibling.setDefaultReceiving(false);
             if (Boolean.TRUE.equals(current.getDefaultPicking())) sibling.setDefaultPicking(false);
             if (Boolean.TRUE.equals(current.getDefaultShipping())) sibling.setDefaultShipping(false);
@@ -304,16 +321,5 @@ public class ItemPackagingService {
     /**
      * Chỉ cập nhật cache sau khi transaction database commit thành công.
      */
-    private static void afterCommit(Runnable action) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            action.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                action.run();
-            }
-        });
-    }
+
 }

@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ItemPackagingRequest", description = "Payload quy cách đóng gói vật tư")
+@Deprecated(forRemoval = true)
 public class ItemPackagingRequest {
 
     @Schema(description = "ID tạm do FE cấp để đối chiếu đúng dòng khi import", example = "-1001")

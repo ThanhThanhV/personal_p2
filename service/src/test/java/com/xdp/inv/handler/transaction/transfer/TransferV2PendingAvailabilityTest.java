@@ -1,11 +1,12 @@
 package com.xdp.inv.handler.transaction.transfer;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.ItemWarehouseService;
@@ -77,12 +78,9 @@ class TransferV2PendingAvailabilityTest {
 
         Fixture(boolean managed) {
             this.managed = managed;
-            ItemRepo items = mock(ItemRepo.class);
             ItemWarehouseService stocks = mock(ItemWarehouseService.class);
-            business = new TransferV2TransactionBusiness(items, lots,
+            business = new TransferV2TransactionBusiness(lots,
                     mock(PackagingResolverService.class), mock(MasterDataService.class), stocks, pending);
-            when(items.findByCompanyIdAndId(1L, 100L)).thenReturn(Optional.of(Item.builder()
-                    .id(100L).lotManaged(managed).build()));
             when(lots.getById(1L, 101L)).thenReturn(Optional.of(lot));
             when(lots.findAvailableLotsForTransferV2(any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(List.of(lot));

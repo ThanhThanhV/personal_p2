@@ -34,7 +34,7 @@ class ExpiryCutoverMigrationControllerTest {
                     .thenReturn(ResponseEntity.badRequest().build());
             assertThat(controller.schema(137L, "test", "invalid", request).getStatusCode().value()).isEqualTo(400);
             verifyNoInteractions(schema);
-            request.setKey("zimji");
+            request.setKey("vip.hieuboy");
             controller.schema(137L, "test", "invalid", request);
             verify(schema).prepare(argThat(context -> context.getCompanyId().equals(137L)), same(request));
         }
@@ -54,6 +54,19 @@ class ExpiryCutoverMigrationControllerTest {
             controller.sync(137L, "test", "invalid", request);
             verify(service).sync(argThat(context -> context.getCompanyId().equals(137L)
                     && context.getRequester().equals("test")), same(request));
+        }
+    }
+
+    @Test
+    void queryKeyIsForwardedInThePayloadForTheMdSdkCall() {
+        ExpiryCutoverMigrationService service = mock(ExpiryCutoverMigrationService.class);
+        ExpiryCutoverMigrationController controller = new ExpiryCutoverMigrationController(
+                service, mock(ExpiryCutoverSchemaService.class));
+        ExpiryCutoverRequest request = new ExpiryCutoverRequest();
+        try (MockedStatic<ResponseUtils> responses = mockStatic(ResponseUtils.class)) {
+            controller.sync(137L, "test", "hieuboy", request);
+            verify(service).sync(any(), same(request));
+            assertThat(request.getKey()).isEqualTo("hieuboy");
         }
     }
 

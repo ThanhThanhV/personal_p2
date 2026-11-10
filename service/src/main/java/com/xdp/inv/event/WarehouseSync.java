@@ -2,13 +2,16 @@ package com.xdp.inv.event;
 
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Objects;
+
 @Component
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class WarehouseSync implements MDSync {
 
     private final WarehouseService warehouseService;
@@ -28,8 +31,8 @@ public class WarehouseSync implements MDSync {
         WarehouseDTO warehouseDTO = data.mapTo(WarehouseDTO.class);
         RequestContext context = RequestContext.of(
                 warehouseDTO.getCompanyId(),
-                warehouseDTO.getUpdateBy()
+                Objects.toString(warehouseDTO.getUpdateBy(), payload.getString("uid", "system"))
         );
-        warehouseService.syncFromMasterData(context, warehouseDTO);
+        warehouseService.syncFromMasterData(context, warehouseDTO, !Boolean.TRUE.equals(payload.getBoolean("catalogComplete")));
     }
 }

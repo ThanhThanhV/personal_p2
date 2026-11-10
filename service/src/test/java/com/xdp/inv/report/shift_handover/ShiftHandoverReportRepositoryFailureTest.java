@@ -10,10 +10,15 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 
@@ -44,7 +49,7 @@ class ShiftHandoverReportRepositoryFailureTest {
                 .thenThrow(cause);
 
         assertQueryFailure(catchThrowable(this::search), cause);
-        assertQueryFailure(catchThrowable(() -> repository.locations(100L, Set.of(1L))), cause);
+        assertQueryFailure(catchThrowable(() -> repository.findDimensions(100L, request())), cause);
     }
 
     @Test
@@ -69,9 +74,48 @@ class ShiftHandoverReportRepositoryFailureTest {
 
     private void search() {
         ReflectionTestUtils.setField(repository, "schema", "scm_inv_service_h2");
-        var request = new ShiftHandoverReportRequest();
+        repository.search(100L, request(), 0, 50, ShiftHandoverReportSort.QUANTITY, "DESC", "{}");
+    }
+
+    private ShiftHandoverReportRequest request() {
+        ShiftHandoverReportRequest request = new ShiftHandoverReportRequest();
         request.setFromDate(Instant.parse("2026-10-07T00:00:00Z"));
         request.setToDate(Instant.parse("2026-10-07T08:00:00Z"));
-        repository.search(100L, request, 0, 50, ShiftHandoverReportSort.QUANTITY, "DESC");
+        return request;
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void bindsMdSnapshotAndMapsOnlyRawMovementColumns() throws Exception {
+        ReflectionTestUtils.setField(repository, "schema", "scm_inv_service");
+        Set<String> removed = Set.of("item_code", "item_name", "site_code", "site_name", "warehouse_code", "warehouse",
+                "zone_code", "zone_name", "rack_code", "rack_name", "row_code", "row_name", "location_code", "location_name", "location_path");
+        ResultSet raw = mock(ResultSet.class, withSettings().defaultAnswer(call -> {
+            if (call.getArguments().length > 0 && call.getArgument(0) instanceof String column && removed.contains(column)) {
+                throw new AssertionError("Row mapper still reads removed MD column " + column);
+            }
+            return RETURNS_DEFAULTS.answer(call);
+        }));
+        when(raw.getLong(anyString())).thenReturn(1L);
+        when(raw.getTimestamp("trans_date")).thenReturn(Timestamp.from(request().getFromDate()));
+        when(raw.getBigDecimal("total_amount")).thenReturn(new BigDecimal("123.123456789012345"));
+        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
+                .thenAnswer(call -> List.of(((RowMapper) call.getArgument(2)).mapRow(raw, 0)));
+
+        assertThat(repository.search(100L, request(), 0, 50, ShiftHandoverReportSort.ITEM_CODE, "ASC", "{}")
+                .rows().getFirst().getTotalAmount()).isEqualByComparingTo("123.123456789012345");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<MapSqlParameterSource> values = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc).query(sql.capture(), values.capture(), any(RowMapper.class));
+        NamedParameterUtils.buildValueArray(NamedParameterUtils.parseSqlStatement(sql.getValue()), values.getValue(), null);
+        String runnable = sql.getValue().substring(sql.getValue().indexOf("*/") + 2);
+        assertThat(runnable).doesNotContain("scm_inv_service.item ", "scm_inv_service.site ", "scm_inv_service.warehouse ", "scm_inv_service.warehouse_location ")
+                .contains("jsonb_to_recordset", "md_locations", "UNION ALL", "PARTITION BY inv_transaction_id", "COALESCE(lh.create_date, lh.trans_date)",
+                        "lt.standard_cost, it.standard_cost, i.standard_cost", "totals LEFT JOIN paged ON TRUE");
+        String projection = runnable.substring(runnable.lastIndexOf("SELECT totals.*"));
+        for (String column : removed) {
+            assertThat(projection).doesNotContain("paged." + column + ",");
+        }
     }
 }

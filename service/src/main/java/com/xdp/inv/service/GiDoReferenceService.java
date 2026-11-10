@@ -1,5 +1,11 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.projection.GiDoDraftReference;
 import com.xdp.inv.dto.projection.GiDoHoldDetail;
 import com.xdp.inv.dto.projection.GiDoIssueLine;
@@ -18,11 +24,7 @@ import com.xdp.inv.service.external.DoInventoryReferenceClient;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationPolicy;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AllocationState;
@@ -59,8 +61,8 @@ import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.MapUtils.safe;
 import static com.xdp.scm_inv.sdk.utils.CommonUtils.hasWarehouseLocation;
-import static com.xdp.scm_inv.sdk.utils.CommonUtils.locationLabel;
-import static com.xdp.scm_inv.sdk.utils.CommonUtils.warehouseLabel;
+import static com.xdp.scm_inv.sdk.utils.CommonUtils.mdLocationLabel;
+import static com.xdp.scm_inv.sdk.utils.CommonUtils.mdWarehouseLabel;
 import static com.xdp.scm_inv.sdk.utils.StringUtils.displayOrPlaceholder;
 import static com.xdp.scm_inv.sdk.utils.StringUtils.isNotBlank;
 
@@ -81,11 +83,9 @@ public class GiDoReferenceService {
     private final DoInventoryReferenceClient sales;
     private final InvTransactionRepo transactions;
     private final ItemWarehouseAllocationRepo allocations;
-    private final ItemExchangeService exchanges;
+    private final MdItemExchangeService mdItemExchangeService;
     private final ItemWarehouseService stocks;
-    private final WarehouseService warehouses;
-    private final WarehouseLocationService locations;
-    private final SiteService sites;
+    private final MdInventoryCatalog mdCatalog;
     private final RefUsageRepo refUsageRepo;
     private final org.springframework.beans.factory.ObjectProvider<com.xdp.inv.wms.service.WmsConfigService> wmsConfigServiceProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.xdp.inv.wms.operation.repository.WmsTaskLineRepo> wmsTaskLineRepoProvider;
@@ -336,12 +336,12 @@ public class GiDoReferenceService {
         }
 
         // Master, bucket và người đang giữ được nạp trước vòng tính; báo lỗi không phát sinh N+1 để tìm tên phiếu.
-        Map<Long, ItemDTO> items = exchanges.getItemMapWithExchanges(context, itemIds);
+        Map<Long, ItemDTO> items = mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds);
         Map<String, ItemWarehouseDTO> inventory = stocks.getItemWarehouseDTOByIdsMap(
                 context, siteIds, warehouseIds, itemIds);
-        Map<Long, WarehouseDTO> warehouseNames = warehouses.findMapByIds(context, warehouseIds);
-        Map<Long, SiteDTO> siteNames = sites.findMapByIds(context, siteIds);
-        Map<Long, WarehouseLocationDTO> locationNames = locations.findMapByIds(context, locationIds);
+        Map<Long, WarehouseDTO> warehouseNames = mdCatalog.warehousesByIds(context, warehouseIds);
+        Map<Long, SiteDTO> siteNames = mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseLocationDTO> locationNames = mdCatalog.locationsByIds(context, locationIds);
         // Nạp người đang giữ của mọi bucket một batch để lỗi thiếu tồn nêu đúng mã SO/DO/GI/request.
         Map<Long, String> holdDetails = loadStockReservationDetails(context, inventory.values().stream()
                 .map(ItemWarehouseDTO::getId).collect(Collectors.toSet()));
@@ -403,14 +403,14 @@ public class GiDoReferenceService {
             validateDoStorage(item, site, issueWarehouse, line.locationId(), null, current);
 
             // DO và GI có thể khác đơn vị. So số lượng bằng đơn vị gốc, usage giữ đơn vị nhập để SO chuẩn hóa.
-            BigDecimal quantity = exchanges.convertQuantity(item.getId(), line.unit(), item.getUnit(),
+            BigDecimal quantity = mdItemExchangeService.convertQuantity(item.getId(), line.unit(), item.getUnit(),
                     line.quantity(), item);
             quantities.put(line.id(), quantity);
             usageRequests.add(RefUsageSoDTO.builder().sourceType(TransactionType.DO.getValue())
                     .sourceCode(source.getHeaderCode()).sourceTransId(source.getId())
                     .targetType(TransactionType.INV_GI.getValue()).targetCode(header.getCode()).targetTransId(line.id())
                     .targetItemCode(item.getCode()).quantity(line.quantity()).unit(line.unit()).build());
-            BigDecimal limit = exchanges.convertQuantity(item.getId(), current.getUnit(), item.getUnit(),
+            BigDecimal limit = mdItemExchangeService.convertQuantity(item.getId(), current.getUnit(), item.getUnit(),
                     current.getQuantity(), item);
             BigDecimal requested = requestedByDo.merge(source.getId(), quantity, BigDecimal::add);
             BigDecimal remaining = limit.subtract(used.getOrDefault(source.getId(), BigDecimal.ZERO));
@@ -422,8 +422,8 @@ public class GiDoReferenceService {
             String stockKey = stocks.buildItemWarehouseKey(item.getUnit(), item.getId(), line.siteId(),
                     line.warehouseId(), line.locationId());
             ItemWarehouseDTO stock = inventory.get(stockKey);
-            String warehouse = warehouseLabel(warehouseNames.get(line.warehouseId()));
-            String location = locationLabel(line.locationId(), locationNames);
+            String warehouse = mdWarehouseLabel(warehouseNames.get(line.warehouseId()));
+            String location = mdLocationLabel(line.locationId(), locationNames);
             if (stock == null) {
                 throw new BusinessException(ValidationCode.gi_so_stock_missing, item.getCode(), item.getName(),
                         source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()), warehouse, location);
@@ -444,6 +444,17 @@ public class GiDoReferenceService {
                         warehouse, location, own == null ? BigDecimal.ZERO : safe(own.getRemainingQuantity()),
                         quantity, item.getUnit());
             }
+            // Giữ guard cặp DO–SO khi ghép quy tắc isKeepStock mới từ beta.
+            boolean linkedSo = source.getRefId() != null || isNotBlank(source.getRefHeaderCode())
+                    || isNotBlank(source.getRefCode());
+            if (linkedSo) {
+                SoHeaderDTO order = orders.get(source.getRefHeaderCode());
+                if (order == null || source.getRefId() == null
+                        || !Objects.equals(order.getStatus(), ApplicationConstants.STATUS_APPROVED)) {
+                    throw new BusinessException(ValidationCode.gi_so_so_invalid, item.getCode(), item.getName(),
+                            source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()));
+                }
+            }
             DoHeaderDTO doHeader = doHeaders.get(source.getHeaderId());
             boolean isKeepStock = doHeader != null && Boolean.TRUE.equals(doHeader.getIsKeepStock());
 
@@ -459,7 +470,12 @@ public class GiDoReferenceService {
                             displayOrPlaceholder(source.getRefHeaderCode()), warehouse, quantity, item.getUnit());
                 }
 
-                boolean valid = Objects.equals(hold.getItemId(), item.getId())
+                SoHeaderDTO sourceOrder = orders.get(source.getRefHeaderCode());
+                boolean validParent = AllocationType.DO.getValue().equals(hold.getType())
+                        && Objects.equals(hold.getHeaderId(), source.getHeaderId())
+                        || AllocationType.SO.getValue().equals(hold.getType()) && sourceOrder != null
+                        && Objects.equals(hold.getHeaderId(), sourceOrder.getId());
+                boolean valid = validParent && Objects.equals(hold.getItemId(), item.getId())
                         && Objects.equals(hold.getSiteId(), line.siteId())
                         && Objects.equals(hold.getWarehouseId(), line.warehouseId())
                         && hold.getLocationId() == null
@@ -476,8 +492,8 @@ public class GiDoReferenceService {
                         || (posting && holdRequested.compareTo(safe(hold.getExecutedQuantity())) > 0)) {
                     throw new BusinessException(ValidationCode.gi_so_hold_invalid, item.getCode(), item.getName(),
                             source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()), warehouse, location,
-                            warehouseLabel(warehouseNames.get(hold.getWarehouseId())),
-                            locationLabel(hold.getLocationId(), locationNames),
+                            mdWarehouseLabel(warehouseNames.get(hold.getWarehouseId())),
+                            mdLocationLabel(hold.getLocationId(), locationNames),
                             heldRemaining,
                             holdRequested, item.getUnit());
                 }
@@ -587,7 +603,7 @@ public class GiDoReferenceService {
         if (!Objects.equals(warehouse.getSiteId(), site.getId())) {
             throw new BusinessException(ValidationCode.gi_so_warehouse_site_invalid,
                     item.getCode(), item.getName(), source.getHeaderCode(),
-                    displayOrPlaceholder(source.getRefHeaderCode()), site.getCode(), warehouseLabel(warehouse),
+                    displayOrPlaceholder(source.getRefHeaderCode()), site.getCode(), mdWarehouseLabel(warehouse),
                     displayOrPlaceholder(warehouse.getSiteCode()));
         }
 
@@ -604,12 +620,12 @@ public class GiDoReferenceService {
         if (!Objects.equals(site.getStatus(), ApplicationConstants.STATUS_ACTIVE)) {
             throw new BusinessException(ValidationCode.gi_so_site_inactive,
                     source.getHeaderCode(), displayOrPlaceholder(source.getRefHeaderCode()), item.getCode(),
-                    item.getName(), site.getCode(), site.getName(), warehouseLabel(warehouse));
+                    item.getName(), site.getCode(), site.getName(), mdWarehouseLabel(warehouse));
         }
 
         if (Boolean.TRUE.equals(site.getIsLocation()) || isNotBlank(warehouse.getMaxLocationType())) {
             throw new BusinessException(ValidationCode.gi_so_storage_configuration_invalid,
-                    item.getCode(), item.getName(), source.getHeaderCode(), site.getCode(), warehouseLabel(warehouse),
+                    item.getCode(), item.getName(), source.getHeaderCode(), site.getCode(), mdWarehouseLabel(warehouse),
                     Boolean.TRUE.equals(site.getIsLocation()), displayOrPlaceholder(warehouse.getMaxLocationType()));
         }
     }
@@ -641,7 +657,7 @@ public class GiDoReferenceService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<Long, ItemDTO> itemMap = !itemIds.isEmpty()
-                ? exchanges.getItemMapWithExchanges(context, itemIds)
+                ? mdItemExchangeService.loadMdItemsWithExchanges(context, itemIds)
                 : Map.of();
 
         Instant now = Instant.now();

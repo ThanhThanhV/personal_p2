@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.gi;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.ref_usage.RefUsageSoProcessor;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
@@ -246,7 +247,7 @@ public class GICalculationHandler
             Map<Long, String> pricingMethodItemByMap,
             Map<Long, InvTransactionDTO> invTransactionMap
     ) {
-        Map<Long, ItemDTO> items = itemService.findMapByIds(context, itemIds);
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, itemIds);
         for (LotTransactionDTO tranDTO : lotTransactions) {
             ItemDTO item = items.get(tranDTO.getItemId());
             ApplicationConstants.ValidationCode itemError = ValidateUtils.inventoryItemError(item);
@@ -275,7 +276,7 @@ public class GICalculationHandler
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
-                BigDecimal baseQty = itemExchangeService.convertQuantity(
+                BigDecimal baseQty = mdItemExchangeService.convertQuantity(
                         tranDTO.getItemId(),
                         tranDTO.getUnit(),
                         tranDTO.getUnitBase(),
@@ -285,8 +286,8 @@ public class GICalculationHandler
 
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQty);
-            } else if (tranDTO.getUnitBase() != null && itemExchangeService != null) {
-                itemExchangeService.convertQuantity(
+            } else if (tranDTO.getUnitBase() != null && mdItemExchangeService != null) {
+                mdItemExchangeService.convertQuantity(
                         tranDTO.getItemId(), tranDTO.getUnit(),
                         tranDTO.getUnitBase(), tranDTO.getQuantity(), item);
             }

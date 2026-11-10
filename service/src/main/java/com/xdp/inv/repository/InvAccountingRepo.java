@@ -36,6 +36,7 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
             @Param("invTransactionIds") Set<Long> invTransactionIds
     );
 
+    /** Giai đoạn 2: projection cũ đọc Item Kho, giữ để đối chiếu.
     @Query("""
                 SELECT
                     acc.id                AS id,
@@ -65,7 +66,31 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
             @Param("cid") Long cid,
             @Param("invHeaderId") Long invHeaderId
     );
+     */
+    @Query("""
+                SELECT NEW com.xdp.inv.dto.response.AccountResponse(
+                    acc.id,
+                    acc.invTransactionId,
+                    acc.accounting,
+                    acc.type,
+                    acc.amount,
+                    trans.itemId,
+                    trans.sobId
+                )
+                FROM InvAccounting acc
+                    JOIN InvTransaction trans
+                        ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
+                WHERE acc.companyId = :cid
+                  AND trans.invHeaderId = :invHeaderId
+                  AND acc.status = 1
+                """)
+    Stream<AccountResponse> getInvAccountByHeader(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId
+    );
 
+    /** Giai đoạn 2: projection cũ đọc Item Kho, giữ để đối chiếu.
     @Query("""
                 SELECT
                     acc.id                AS id,
@@ -93,7 +118,32 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
             @Param("cid") Long cid,
             @Param("transactionIds") Set<Long> transactionIds
     );
+     */
+    @Query("""
+                SELECT NEW com.xdp.inv.dto.response.AccountResponse(
+                    acc.id,
+                    acc.invTransactionId,
+                    acc.accounting,
+                    acc.type,
+                    acc.amount,
+                    trans.itemId,
+                    trans.sobId,
+                    acc.segmentId
+                )
+                FROM InvAccounting acc
+                    JOIN InvTransaction trans
+                        ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
+                WHERE acc.companyId = :cid
+                  AND (acc.invTransactionId IN :transactionIds)
+                  AND acc.status = 1
+                """)
+    Stream<AccountResponse> getInvAccountByTransactionIds(
+            @Param("cid") Long cid,
+            @Param("transactionIds") Set<Long> transactionIds
+    );
 
+    /** Giai đoạn 2: projection cũ đọc Item Kho, giữ để đối chiếu.
     @Query("""
                 SELECT
                     acc.id                AS id,
@@ -118,7 +168,30 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
             @Param("cid") Long cid,
             @Param("lotTransactionIds") Set<Long> lotTransactionIds
     );
+     */
+    @Query("""
+                SELECT NEW com.xdp.inv.dto.response.AccountResponse(
+                    acc.id,
+                    acc.lotTransactionId,
+                    acc.accounting,
+                    acc.type,
+                    acc.amount,
+                    lotTrans.itemId,
+                    acc.segmentId
+                )
+                FROM InvAccounting acc
+                    JOIN LotTransaction lotTrans
+                        ON acc.lotTransactionId = lotTrans.id AND lotTrans.companyId = acc.companyId
+                WHERE acc.companyId = :cid
+                  AND (acc.lotTransactionId IN :lotTransactionIds)
+                  AND acc.status = 1
+                """)
+    Stream<AccountResponse> getInvAccountByLotTransactionIds(
+            @Param("cid") Long cid,
+            @Param("lotTransactionIds") Set<Long> lotTransactionIds
+    );
 
+    /** Giai đoạn 2: projection cũ đọc Item Kho, giữ để đối chiếu.
     @Query("""
                 SELECT
                     acc.id                AS id,
@@ -151,6 +224,32 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
             @Param("invHeaderId") Long invHeaderId,
             @Param("refType") String refType
     );
+     */
+    @Query("""
+                SELECT NEW com.xdp.inv.dto.response.AccountResponse(
+                    acc.id,
+                    acc.invTransactionId,
+                    acc.accounting,
+                    acc.type,
+                    acc.refType,
+                    acc.amount,
+                    trans.itemId,
+                    trans.sobId
+                )
+                FROM InvAccounting acc
+                    JOIN InvTransaction trans
+                        ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
+                WHERE acc.companyId = :cid
+                  AND trans.invHeaderId = :invHeaderId
+                  AND ('#' = :refType OR acc.refType = :refType)
+                  AND acc.status = 1
+                """)
+    Stream<AccountResponse> getInvAccountBy(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("refType") String refType
+    );
 
 
     void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
@@ -164,7 +263,7 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId IN :invHeaderIds
                   AND acc.status = 1
-            """)
+                """)
     List<InvAccounting> getInvAccountByHeaders(
             @Param("cid") Long cid,
             @Param("invHeaderIds") Set<Long> invHeaderIds

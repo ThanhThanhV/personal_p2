@@ -1,22 +1,22 @@
 package com.xdp.inv.serial.handler;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
 import com.xdp.inv.model.SerialInventory;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.SerialRepo;
+import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
-import com.xdp.inv.serial.support.SerialReservationSupport;
-import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
-import com.xdp.inv.serial.support.SerialTransactionSupport;
-import com.xdp.inv.serial.support.SerialItemPolicy;
-import com.xdp.inv.serial.support.SupplierSerialSupport;
 import com.xdp.inv.serial.orchestration.SerialCommand;
+import com.xdp.inv.serial.support.SerialCodeGenerationSupport;
+import com.xdp.inv.serial.support.SerialItemPolicy;
+import com.xdp.inv.serial.support.SerialReservationSupport;
+import com.xdp.inv.serial.support.SerialTransactionSupport;
+import com.xdp.inv.serial.support.SupplierSerialSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import jakarta.persistence.EntityManager;
@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -162,8 +161,7 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         if (transactions.isEmpty()) {
             return;
         }
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         Set<Long> transactionIds = transactions.stream()
                 .map(InvTransaction::getId)
                 .collect(Collectors.toSet());
@@ -186,7 +184,7 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         List<SerialTransaction> historiesToActivate = new ArrayList<>();
         List<SerialInventory> inventoriesToCreate = new ArrayList<>();
         for (InvTransaction transaction : transactions) {
-            Item item = transactionSupport.requireItem(transaction, itemById);
+            ItemDTO item = transactionSupport.requireItem(transaction, itemById);
             List<Serial> draftSerials = serialsByTransaction
                     .getOrDefault(transaction.getId(), List.of());
             List<SerialTransaction> draftHistories = historiesByTransaction
@@ -324,8 +322,7 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
         if (transactions.isEmpty()) {
             return;
         }
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         List<Serial> serials = new ArrayList<>();
         List<SerialTransaction> histories = new ArrayList<>();
         int systemQuantity = transactions.stream()
@@ -339,7 +336,7 @@ public abstract class BaseInboundSerialHandler extends AbstractSerialLifecycleHa
                 : codeGenerationSupport.generate(context, systemQuantity).iterator();
         // Vong lap chi tao entity trong bo nho; hai lenh cuoi moi ghi DB theo batch.
         for (InvTransaction transaction : transactions) {
-            Item item = transactionSupport.requireItem(transaction, itemById);
+            ItemDTO item = transactionSupport.requireItem(transaction, itemById);
             if (!SerialItemPolicy.usesSystemSerial(item)) {
                 continue;
             }

@@ -1,10 +1,12 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.PackagingResolverService;
@@ -57,8 +59,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         return StaticContextAccessor.getBean(LotService.class);
     }
 
-    protected ItemExchangeService itemExchangeService() {
-        return StaticContextAccessor.getBean(ItemExchangeService.class);
+    protected MdItemExchangeService mdItemExchangeService() {
+        return StaticContextAccessor.getBean(MdItemExchangeService.class);
     }
 
     protected PackagingResolverService packagingResolverService() {
@@ -112,7 +114,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         record.setStandardCost(itemDTO.getStandardCost());
 
         ApplicationConstants.ValidationCode packagingError =
-                packagingResolverService().resolve(context, header.getTransaction(), record);
+                packagingResolverService().resolve(header.getTransaction(), record, refResponse.getPackagingSnapshot());
         if (packagingError != null) {
             handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
             return;
@@ -179,8 +181,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         BigDecimal baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(BigDecimal.ZERO);
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
-            baseQuantity = itemExchangeService()
-                    .convertQuantity(context, record.getItemCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+            baseQuantity = mdItemExchangeService()
+                    .convertQuantity(context, record.getItemCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity(), itemDTO);
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);

@@ -1,10 +1,12 @@
 package com.xdp.inv.wms.operation.service.transfer;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,14 +27,15 @@ import static org.mockito.Mockito.when;
 class WmsTransferReferenceValidatorTest {
 
     @Mock private LotMasterRepo lotMasterRepo;
-    @Mock private WarehouseLocationRepo warehouseLocationRepo;
+    @Mock
+    private MdInventoryCatalog mdCatalog;
 
     private WmsTransferReferenceValidator validator;
     private RequestContext context;
 
     @BeforeEach
     void setUp() {
-        validator = new WmsTransferReferenceValidator(lotMasterRepo, warehouseLocationRepo);
+        validator = new WmsTransferReferenceValidator(lotMasterRepo, mdCatalog);
         context = RequestContext.of(1L, "planner");
     }
 
@@ -49,8 +52,8 @@ class WmsTransferReferenceValidatorTest {
         LotTransaction target = transaction("PAIR-1", 11L, 102L, 202L, 302L, 402L);
         when(lotMasterRepo.streamAllByCompanyIdAndIdIn(1L, java.util.Set.of(401L, 402L)))
                 .thenReturn(Stream.of(lot(401L, source), lot(402L, target)));
-        when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(1L, java.util.Set.of(301L, 302L)))
-                .thenReturn(Stream.of(location(301L, 201L), location(302L, 202L)));
+        when(mdCatalog.locationsByIds(context, java.util.Set.of(301L, 302L)))
+                .thenReturn(Stream.of(location(301L, 201L), location(302L, 202L)).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
 
         assertDoesNotThrow(() -> validator.validate(context, List.of(source), Map.of("PAIR-1", target)));
     }
@@ -61,8 +64,8 @@ class WmsTransferReferenceValidatorTest {
         LotTransaction target = transaction("PAIR-1", 11L, 102L, 202L, 302L, 402L);
         when(lotMasterRepo.streamAllByCompanyIdAndIdIn(1L, java.util.Set.of(401L, 402L)))
                 .thenReturn(Stream.of(lot(401L, source), lot(402L, target)));
-        when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(1L, java.util.Set.of(301L, 302L)))
-                .thenReturn(Stream.of(location(301L, 201L, false), location(302L, 202L, true)));
+        when(mdCatalog.locationsByIds(context, java.util.Set.of(301L, 302L)))
+                .thenReturn(Stream.of(location(301L, 201L, false), location(302L, 202L, true)).collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (first, second) -> first)));
 
         assertThrows(BusinessException.class, () -> validator.validate(context, List.of(source), Map.of("PAIR-1", target)));
     }
@@ -77,11 +80,11 @@ class WmsTransferReferenceValidatorTest {
                 .warehouseId(transaction.getWarehouseId()).locationId(transaction.getLocationId()).build();
     }
 
-    private WarehouseLocation location(Long id, Long warehouseId) {
+    private WarehouseLocationDTO location(Long id, Long warehouseId) {
         return location(id, warehouseId, true);
     }
 
-    private WarehouseLocation location(Long id, Long warehouseId, boolean leaf) {
-        return WarehouseLocation.builder().id(id).warehouseId(warehouseId).isLeaf(leaf).build();
+    private WarehouseLocationDTO location(Long id, Long warehouseId, boolean leaf) {
+        return WarehouseLocationDTO.builder().id(id).warehouseId(warehouseId).isLeaf(leaf).build();
     }
 }

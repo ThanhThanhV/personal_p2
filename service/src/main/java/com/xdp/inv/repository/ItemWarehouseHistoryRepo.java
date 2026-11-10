@@ -2,7 +2,6 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -48,7 +47,7 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
 
     List<ItemWarehouseHistory> findByCompanyIdAndIdIn(Long companyId, List<Long> ids);
 
-    @Deprecated
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
                 iwh.id, iwh.itemWarehouseId, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId,
@@ -79,7 +78,10 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("itemCodes") Set<String> itemCodes,
             @Param("units") Set<String> units
     );
+     */
 
+
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
                 iwh.id, iwh.itemWarehouseId, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId,
@@ -110,6 +112,8 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("itemCodes") Set<String> itemCodes,
             @Param("units") Set<String> units
     );
+     */
+
 
     @Query(value = """
             SELECT

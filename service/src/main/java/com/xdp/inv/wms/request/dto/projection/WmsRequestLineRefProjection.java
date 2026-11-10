@@ -3,10 +3,8 @@ package com.xdp.inv.wms.request.dto.projection;
 import java.math.BigDecimal;
 
 /**
- * Projection đọc dòng yêu cầu WMS kèm mã master-data trong cùng một truy vấn.
- *
- * <p>API tham chiếu dùng projection này để không phải tải entity rồi gọi cache/client
- * cho từng nhóm item, site, kho, vị trí và lô.</p>
+ * Dòng yêu cầu WMS giữ nguyên ID, lượng và giá dạng BigDecimal.
+ * Repository chỉ đọc nghiệp vụ; WmsEnrichmentService bổ sung metadata từ MD theo batch.
  */
 public interface WmsRequestLineRefProjection {
 

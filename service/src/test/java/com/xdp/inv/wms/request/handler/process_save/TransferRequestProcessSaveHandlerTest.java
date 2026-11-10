@@ -1,16 +1,16 @@
 package com.xdp.inv.wms.request.handler.process_save;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.wms.request.dto.WmsReference;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 
@@ -112,9 +112,9 @@ class TransferRequestProcessSaveHandlerTest {
                 .id(30L).code("WH-A").siteId(20L).build();
         WarehouseDTO targetWarehouse = WarehouseDTO.builder()
                 .id(31L).code("WH-B").siteId(21L).build();
-        WarehouseLocation sourceLocation = WarehouseLocation.builder()
+        WarehouseLocationDTO sourceLocation = WarehouseLocationDTO.builder()
                 .id(40L).code("A-01").warehouseId(30L).build();
-        WarehouseLocation targetLocation = WarehouseLocation.builder()
+        WarehouseLocationDTO targetLocation = WarehouseLocationDTO.builder()
                 .id(41L).code("B-01").warehouseId(31L).build();
         LotMaster sourceLot = LotMaster.builder()
                 .id(50L)

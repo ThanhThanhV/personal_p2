@@ -5,21 +5,27 @@ import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
+import com.xdp.inv.dto.response.InvAuditDetailResponse;
+import java.util.ArrayList;
+import java.util.Comparator;
 import com.xdp.inv.dto.response.ItemAuditDetail;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdInventoryCatalog.CatalogReferences;
+import org.springframework.beans.BeanUtils;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import org.springframework.data.projection.ProjectionFactory;
+import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
+import org.springframework.data.domain.PageImpl;
+import java.time.Instant;
 import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvAuditDetail;
-import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.support.AuditStorageValidator;
 import com.xdp.inv.service.support.AuditStorageValidator.Storage;
 import com.xdp.inv.service.support.EntityReferenceResolver;
@@ -29,6 +35,9 @@ import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowHandler;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -52,6 +61,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
+@RegisterReflectionForBinding({InvAuditInvolveResponse.class, InvAuditDetailResponse.class})
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -62,18 +72,17 @@ public class InvAuditService {
     final InvAuditRepo invAuditRepo;
     final InvAuditDetailRepo invAuditDetailRepo;
     final LotMasterRepo lotMasterRepo;
-    final WarehouseRepo warehouseRepo;
+    final MdInventoryCatalog mdCatalog;
+    private final ProjectionFactory catalogProjectionFactory = new SpelAwareProxyProjectionFactory();
 
     final LotService lotService;
-    final SiteService siteService;
-    final InvolveService involveService;
+
 
     final SupportService supportService;
     final EntityReferenceResolver entityReferenceResolver;
     // final WorkflowConfigService workflowConfigService;
     final RedisLockService redisLockService;
     final AuditStorageValidator auditStorageValidator;
-    final WarehouseLocationRepo warehouseLocationRepo;
 
     /**
      * Tạo mới invAudit
@@ -93,7 +102,7 @@ public class InvAuditService {
         invAudit = invAuditRepo.save(invAudit);
         // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
 //        createAuditDetailsFromLotMasters(context, invAudit);
-        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
+
         return invAudit;
     }
 
@@ -110,11 +119,12 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
-            Long warehouseId = warehouseRepo.findByCompanyIdAndCode(
-                            context.getCompanyId(), request.getWarehouseCode())
-                    .orElseThrow(() -> new BusinessException(
-                            ApplicationConstants.ValidationCode.transaction_validate_not_found_warehouse))
-                    .getId();
+            WarehouseDTO warehouse = mdCatalog.warehousesByCodes(context, Set.of(request.getWarehouseCode()))
+                    .get(request.getWarehouseCode());
+            if (warehouse == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_found_warehouse);
+            }
+            Long warehouseId = warehouse.getId();
             if (!Objects.equals(warehouseId, invAudit.getWarehouseId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_audit_validate_storage);
             }
@@ -200,7 +210,7 @@ public class InvAuditService {
         validateScopeChange(context, existing, request.getSiteId(), request.getWarehouseId(), request.getLocationId());
         existing.update(context, request);
         existing = invAuditRepo.save(existing);
-        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
+
         return existing;
     }
 
@@ -212,17 +222,22 @@ public class InvAuditService {
         log.info("Tìm invAudit với id: {}", id);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
-        Site site = siteService.findById(context, invAudit.getSiteId());
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), invAudit.getWarehouseId())
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        Map<String, Map<String, Object>> involves = Map.of();
+        SiteDTO site = mdCatalog.sitesByIds(context, Set.of(invAudit.getSiteId())).get(invAudit.getSiteId());
+        WarehouseDTO warehouse = mdCatalog.warehousesByIds(context, Set.of(invAudit.getWarehouseId()))
+                .get(invAudit.getWarehouseId());
+        if (site == null || warehouse == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found);
+        }
         InvAuditInvolveResponse response = InvAuditInvolveResponse.of(
-                invAudit, warehouse.getCode(), site.getCode(), Involve.toMap(involves));
+                invAudit, warehouse.getCode(), site.getCode(), involves);
         if (invAudit.getLocationId() != null) {
-            response.setLocationCode(
-                    warehouseLocationRepo.findByCompanyIdAndId(context.getCompanyId(), invAudit.getLocationId())
-                            .orElseThrow(() -> new BusinessException(
-                                    ApplicationConstants.ValidationCode.inv_audit_validate_storage)).getCode());
+            WarehouseLocationDTO location = mdCatalog.locationsByIds(context, Set.of(invAudit.getLocationId()))
+                    .get(invAudit.getLocationId());
+            if (location == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_audit_validate_storage);
+            }
+            response.setLocationCode(location.getCode());
         }
         response.buildConfigWorkflow();
         return response;
@@ -238,6 +253,7 @@ public class InvAuditService {
      * Tìm kiếm invAudit với phân trang
      */
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: caller cũ lấy quyền/danh mục từ Kho, giữ để đối chiếu.
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
@@ -258,9 +274,34 @@ public class InvAuditService {
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );
     }
+     */
+    public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
+        entityReferenceResolver.resolve(context, search);
+        CatalogReferences references = catalogReferences(context, search.getSiteId(), search.getWarehouseId(),
+                search.getLocationId(), search.getStatus(), search.getFromDate(), search.getToDate());
+        Page<InvAuditResponse> page;
+        if (search.getStatusWork() == -1) {
+            page = invAuditRepo.search(context.getCompanyId(), context.getRequester(),
+                    readableSiteIds(context, references), search.getCode(), search.getSiteId(), search.getWarehouseId(),
+                    search.getLocationId(), search.getPeriod(), search.getFromDate(), search.getToDate(),
+                    search.getCreators(), search.getStatus(), pageable);
+        } else {
+            page = invAuditRepo.searchWithTask(context.getCompanyId(), context.getRequester(), search.getCode(),
+                    search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getPeriod(),
+                    search.getFromDate(), search.getToDate(), search.getCreators(), search.getStatus(), search.getStatusWork(), pageable);
+        }
+        return enrichCatalogPage(context, page, references, InvAuditResponse.class);
+    }
 
+    /** Giai đoạn 2: caller cũ lấy quyền/danh mục từ Kho, giữ để đối chiếu.
     public TaskCountResponse countTask(RequestContext context) {
         return invAuditRepo.countTaskSummary(context.getCompanyId(), context.getRequester());
+    }
+     */
+    public TaskCountResponse countTask(RequestContext context) {
+        Set<Long> siteIds = invAuditRepo.findSiteIdsByCompany(context.getCompanyId());
+        Set<Long> readable = mdCatalog.readAllSiteIds(context, mdCatalog.sitesByIds(context, siteIds));
+        return invAuditRepo.countTaskSummary(context.getCompanyId(), context.getRequester(), readable);
     }
 
     /**
@@ -363,6 +404,7 @@ public class InvAuditService {
      * Lấy danh sách InvAuditDetail theo auditId
      */
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: caller query danh mục cũ, giữ để đối chiếu.
     public Page<ItemAuditDetail> getBySearch(RequestContext context, Long auditId, InvAuditDetailSearch search,
                                              Pageable pageable) {
         if (search == null) {
@@ -374,8 +416,16 @@ public class InvAuditService {
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         return invAuditDetailRepo.getBySearch(context.getCompanyId(), auditId, search, pageable);
     }
+     */
+    public Page<ItemAuditDetail> getBySearch(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
+        invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        List<InvAuditDetailResponse> rows = loadCatalogDetails(context, auditId, "#", search);
+        return detailPage(projectDetails(rows, ItemAuditDetail.class), pageable);
+    }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: caller query danh mục cũ, giữ để đối chiếu.
     public Page<ItemAuditDetail> search(RequestContext context, String auditCode, InvAuditDetailSearch search,
                                         Pageable pageable) {
         if (search == null) {
@@ -384,8 +434,14 @@ public class InvAuditService {
         search.validateFilters();
         return invAuditDetailRepo.search(context.getCompanyId(), auditCode, search, pageable);
     }
+     */
+    public Page<ItemAuditDetail> search(RequestContext context, String auditCode, InvAuditDetailSearch search, Pageable pageable) {
+        List<InvAuditDetailResponse> rows = loadCatalogDetails(context, -1L, auditCode, search);
+        return detailPage(projectDetails(rows, ItemAuditDetail.class), pageable);
+    }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: caller query danh mục cũ, giữ để đối chiếu.
     public List<ItemAuditDetail> getByList(RequestContext context, Long auditId, InvAuditDetailSearch search) {
         if (search == null) {
             search = new InvAuditDetailSearch();
@@ -395,6 +451,12 @@ public class InvAuditService {
         invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         return invAuditDetailRepo.getByList(context.getCompanyId(), auditId, search).toList();
+    }
+     */
+    public List<ItemAuditDetail> getByList(RequestContext context, Long auditId, InvAuditDetailSearch search) {
+        invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        return projectDetails(loadCatalogDetails(context, auditId, "#", search), ItemAuditDetail.class);
     }
 
     public InvAudit startRequest(RequestContext context, Long id) {
@@ -487,4 +549,102 @@ public class InvAuditService {
         return rows;
     }
 
+
+    public CatalogReferences catalogReferences(RequestContext context, Long siteId, Long warehouseId,
+            Long locationId, Integer status, Instant fromDate, Instant toDate) {
+        return mdCatalog.references(context, invAuditRepo.findCatalogDimensions(context.getCompanyId(),
+                siteId, warehouseId, locationId, status, fromDate, toDate));
+    }
+
+    public Set<Long> readableSiteIds(RequestContext context, CatalogReferences references) {
+        return mdCatalog.readAllSiteIds(context, references.getSites());
+    }
+
+    public Set<Long> keywordSiteIds(CatalogReferences references, String keyword) {
+        Set<Long> result = new HashSet<>();
+        if (!mdCatalog.unfilteredText(keyword)) {
+            for (SiteDTO site : references.getSites().values()) {
+                if (mdCatalog.sqlContainsCaseSensitive(site.getCode(), keyword)) result.add(site.getId());
+            }
+        }
+        return result.isEmpty() ? Set.of(-2L) : result;
+    }
+
+    public Set<Long> keywordWarehouseIds(CatalogReferences references, String keyword) {
+        Set<Long> result = new HashSet<>();
+        if (!mdCatalog.unfilteredText(keyword)) {
+            for (WarehouseDTO warehouse : references.getWarehouses().values()) {
+                if (mdCatalog.sqlContainsCaseSensitive(warehouse.getCode(), keyword)) result.add(warehouse.getId());
+            }
+        }
+        return result.isEmpty() ? Set.of(-2L) : result;
+    }
+
+    /** Map trên DTO đang có rồi dựng đúng projection public; không thêm DTO riêng cho từng đầu mobile/web. */
+    public <T> Page<T> enrichCatalogPage(RequestContext context, Page<T> page, CatalogReferences references, Class<T> type) {
+        List<InvAuditInvolveResponse> rows = page.stream()
+                .map(raw -> {
+                    InvAuditInvolveResponse row = new InvAuditInvolveResponse();
+                    BeanUtils.copyProperties(raw, row);
+                    return row;
+                }).toList();
+        mdCatalog.enrichWithReferences(context, rows, references);
+        List<T> projected = rows.stream().map(row -> catalogProjectionFactory.createProjection(type, row)).toList();
+        return new PageImpl<>(projected, page.getPageable(), page.getTotalElements());
+    }
+
+    public List<InvAuditDetailResponse> loadCatalogDetails(RequestContext context, Long auditId,
+            String auditCode, InvAuditDetailSearch input) {
+        InvAuditDetailSearch search = input == null ? new InvAuditDetailSearch() : input;
+        search.validateFilters();
+        List<InvAuditDetailResponse> candidates;
+        try (Stream<InvAuditDetailResponse> stream = invAuditDetailRepo.streamCatalogCandidates(context.getCompanyId(),
+                auditId, auditCode, search.getState(), search.getStatus(), search.getLotId(), search.getLotCode())) {
+            candidates = stream.toList();
+        }
+        CatalogReferences references = mdCatalog.references(context, candidates.stream()
+                .map(row -> new Object[]{row.getItemId(), row.getSiteId(), row.getWarehouseId(), row.getLocationId()}).toList());
+        mdCatalog.enrichWithReferences(context, candidates, references);
+        List<InvAuditDetailResponse> rows = new ArrayList<>();
+        for (InvAuditDetailResponse row : candidates) {
+            SiteDTO site = row.getSiteId() == null ? null : references.getSites().get(row.getSiteId());
+            WarehouseDTO warehouse = row.getWarehouseId() == null ? null : references.getWarehouses().get(row.getWarehouseId());
+            WarehouseLocationDTO location = row.getLocationId() == null ? null : references.getLocations().get(row.getLocationId());
+            boolean validWarehouse = warehouse != null && Objects.equals(warehouse.getSiteId(), row.getSiteId());
+            boolean validLocation = location != null && Objects.equals(location.getWarehouseId(), row.getWarehouseId());
+            if (!validWarehouse) { row.setWarehouseCode(null); row.setWarehouseName(null); }
+            if (!validLocation) { row.setLocationCode(null); row.setLocationName(null); }
+            if ("WAREHOUSE".equals(search.getStorageScope()) && (row.getLotId() == null || row.getLocationId() != null)) continue;
+            if ("LOCATION".equals(search.getStorageScope())
+                    && (row.getLocationId() == null || site == null || !validWarehouse || !validLocation)) continue;
+            if (!dimensionMatches(search.getSiteId(), search.getSiteCode(), row.getSiteId(), row.getSiteCode())) continue;
+            if (!dimensionMatches(search.getWarehouseId(), search.getWarehouseCode(), row.getWarehouseId(), row.getWarehouseCode())) continue;
+            if (!dimensionMatches(search.getLocationId(), search.getLocationCode(), row.getLocationId(), row.getLocationCode())) continue;
+            if (search.getItemId() > 0 && !search.getItemId().equals(row.getItemId())) continue;
+            if (search.getItemId() <= 0 && !"#".equals(search.getItemCode())
+                    && !mdCatalog.sqlContainsCaseSensitive(row.getItemCode(), search.getItemCode())) continue;
+            if (!"#".equals(search.getKeyword()) && !mdCatalog.sqlContains(row.getItemCode(), search.getKeyword())
+                    && !mdCatalog.sqlContains(row.getItemName(), search.getKeyword())
+                    && !mdCatalog.sqlContains(row.getLotCode(), search.getKeyword())) continue;
+            rows.add(row);
+        }
+        rows.sort(Comparator.comparing(InvAuditDetailResponse::getItemCode, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(InvAuditDetailResponse::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+        return rows;
+    }
+
+    private boolean dimensionMatches(Long requestedId, String requestedCode, Long id, String code) {
+        return requestedId > 0 ? requestedId.equals(id) : "#".equals(requestedCode) || requestedCode.equals(code);
+    }
+
+    public <T> List<T> projectDetails(List<InvAuditDetailResponse> rows, Class<T> type) {
+        return rows.stream().map(row -> catalogProjectionFactory.createProjection(type, row)).toList();
+    }
+
+    public <T> Page<T> detailPage(List<T> rows, Pageable pageable) {
+        if (pageable.isUnpaged()) return new PageImpl<>(rows);
+        int start = (int) Math.min(pageable.getOffset(), rows.size());
+        int end = (int) Math.min((long) start + pageable.getPageSize(), rows.size());
+        return new PageImpl<>(rows.subList(start, end), pageable, rows.size());
+    }
 }

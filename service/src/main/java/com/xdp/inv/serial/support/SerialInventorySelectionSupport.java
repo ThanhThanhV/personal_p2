@@ -1,17 +1,18 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SerialInventoryRepo;
 import com.xdp.inv.repository.SerialRepo;
-import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.repository.custom.AvailabilityRequest;
+import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialInventoryState;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialInventoryState;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -60,7 +61,7 @@ public class SerialInventorySelectionSupport {
     public Map<Long, List<SerialInventory>> selectRequestedByTransactions(
             RequestContext context,
             List<InvTransaction> transactions,
-            Map<Long, Item> itemById,
+            Map<Long, ItemDTO> itemById,
             List<SerialDTO> requestedSerials
     ) {
         Map<Long, InvTransaction> transactionById = transactions.stream()
@@ -209,8 +210,7 @@ public class SerialInventorySelectionSupport {
         Long headerId = sourceLots.isEmpty() ? null : sourceLots.getFirst().getInvHeaderId();
         List<InvTransaction> transactions = headerId == null ? List.of()
                 : transactionSupport.loadTransactions(context.getCompanyId(), headerId);
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         Map<Long, Integer> remainingByLot = new LinkedHashMap<>();
         for (LotTransaction source : sourceLots) {
             remainingByLot.put(source.getId(),
@@ -231,7 +231,7 @@ public class SerialInventorySelectionSupport {
             }
             validateRequestedLotCode(requested, inventory, lotCodeById, code);
             String itemCode = CodeValidator.normalizeCode(requested.getItemCode());
-            Item inventoryItem = itemById.get(inventory.getItemId());
+            ItemDTO inventoryItem = itemById.get(inventory.getItemId());
             if (itemCode != null && !itemCode.isBlank()) {
                 if (inventoryItem == null || !itemCode.equals(
                         CodeValidator.normalizeCode(inventoryItem.getCode()))) {
@@ -348,13 +348,13 @@ public class SerialInventorySelectionSupport {
             Serial serial,
             SerialInventory inventory,
             Map<Long, InvTransaction> transactionById,
-            Map<Long, Item> itemById,
+            Map<Long, ItemDTO> itemById,
             Map<Long, Map<SerialPosition, Integer>> remainingByTransaction
     ) {
         String requestedCode = requestedCode(requested);
         String itemCode = CodeValidator.normalizeCode(requested.getItemCode());
         if (itemCode != null && !itemCode.isBlank()) {
-            Item inventoryItem = itemById.get(inventory.getItemId());
+            ItemDTO inventoryItem = itemById.get(inventory.getItemId());
             if (inventoryItem == null || !itemCode.equals(CodeValidator.normalizeCode(
                     inventoryItem.getCode()))) {
                 throw new BusinessException(
@@ -398,7 +398,7 @@ public class SerialInventorySelectionSupport {
     public Map<Long, List<SerialInventory>> selectByTransactions(
             RequestContext context,
             List<InvTransaction> transactions,
-            Map<Long, Item> itemById
+            Map<Long, ItemDTO> itemById
     ) {
         // Vi du mot GI co hai lot cung vi tri: gom quantity truoc khi query ton.
         Set<Long> trackedTransactionIds = transactions.stream()
@@ -444,7 +444,7 @@ public class SerialInventorySelectionSupport {
     public Map<Long, List<SerialInventory>> selectReservedByTransactions(
             RequestContext context,
             List<InvTransaction> transactions,
-            Map<Long, Item> itemById,
+            Map<Long, ItemDTO> itemById,
             List<SerialTransaction> reservations,
             List<SerialInventory> inventories
     ) {

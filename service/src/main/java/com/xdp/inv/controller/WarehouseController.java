@@ -6,8 +6,7 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.dto.search.WarehouseReferenceSearch;
@@ -39,13 +38,13 @@ import java.util.Set;
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Tag(name = "Kho", description = "Quản lý và tra cứu kho")
+@Deprecated(forRemoval = true)
 public class WarehouseController {
 
     final WarehouseService warehouseService;
-    final WarehouseClient warehouseClient;
 
     @PostMapping
-    @Operation(summary = "Create new warehouse")
+    @Operation(deprecated = true, summary = "Create new warehouse")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -60,7 +59,7 @@ public class WarehouseController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update existing warehouse")
+    @Operation(deprecated = true, summary = "Update existing warehouse")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -76,7 +75,7 @@ public class WarehouseController {
     }
 
     @PutMapping("/{id}/enable")
-    @Operation(summary = "Enable warehouse")
+    @Operation(deprecated = true, summary = "Enable warehouse")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -91,7 +90,7 @@ public class WarehouseController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Disable warehouse")
+    @Operation(deprecated = true, summary = "Disable warehouse")
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -106,7 +105,7 @@ public class WarehouseController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get warehouse by ID")
+    @Operation(deprecated = true, summary = "Get warehouse by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -121,7 +120,7 @@ public class WarehouseController {
     }
 
     @PostMapping("get-by-ids")
-    @Operation(summary = "Get item by IDs")
+    @Operation(deprecated = true, summary = "Get item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -136,7 +135,7 @@ public class WarehouseController {
     }
 
     @PostMapping("get-by-codes")
-    @Operation(summary = "Get item by Codes")
+    @Operation(deprecated = true, summary = "Get item by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -151,7 +150,7 @@ public class WarehouseController {
     }
 
     @PostMapping("find-by-codes")
-    @Operation(summary = "Find warehouse by Codes")
+    @Operation(deprecated = true, summary = "Find warehouse by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -165,8 +164,9 @@ public class WarehouseController {
         }
     }
 
+    @Deprecated(forRemoval = true)
     @PostMapping("find-map-by-codes")
-    @Operation(summary = "Find map warehouse by Codes")
+    @Operation(deprecated = true, summary = "Find map warehouse by Codes")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findMapByCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -174,14 +174,14 @@ public class WarehouseController {
             @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.findMapByCodes(RequestContext.of(cid, uid), codes));
+            return ResponseUtils.handlerSuccess(warehouseService.loadMdWarehousesByCodes(RequestContext.of(cid, uid), codes));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
     @PostMapping("find-by-ids")
-    @Operation(summary = "Find warehouse by IDs")
+    @Operation(deprecated = true, summary = "Find warehouse by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -195,8 +195,9 @@ public class WarehouseController {
         }
     }
 
+    @Deprecated(forRemoval = true)
     @PostMapping("find-map-by-ids")
-    @Operation(summary = "Find map warehouse by IDs")
+    @Operation(deprecated = true, summary = "Find map warehouse by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findMapByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -204,14 +205,14 @@ public class WarehouseController {
             @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.findMapByIds(RequestContext.of(cid, uid), ids));
+            return ResponseUtils.handlerSuccess(warehouseService.loadMdWarehousesByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
     @PostMapping("get-by-site-ids")
-    @Operation(summary = "Get item by SiteIds")
+    @Operation(deprecated = true, summary = "Get item by SiteIds")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getBySiteIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -226,7 +227,7 @@ public class WarehouseController {
     }
 
     @GetMapping("/site/{siteCode}")
-    @Operation(summary = "Get all warehouses by site ID")
+    @Operation(deprecated = true, summary = "Get all warehouses by site ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findBySiteCode(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -242,7 +243,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/site/list")
-    @Operation(summary = "Get all warehouses by site ID")
+    @Operation(deprecated = true, summary = "Get all warehouses by site ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findBySiteIdIn(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -258,7 +259,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/site/{siteCode}/search")
-    @Operation(summary = "Get all warehouses by site ID with paging and status filter")
+    @Operation(deprecated = true, summary = "Get all warehouses by site ID with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAllBySiteId(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -275,7 +276,7 @@ public class WarehouseController {
     }
 
     @PostMapping({"/search/by-codes-or-ids"})
-    @Operation(
+    @Operation(deprecated = true,
             summary = "Search warehouses by keyWord (codes) or ids with paging",
             description = "Tìm kiếm phân trang theo mảng mã kho (keyWord/codes) hoặc mảng IDs. Nhận thông qua payload RequestBody. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
     )
@@ -294,7 +295,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/list/search")
-    @Operation(summary = "Get all warehouses with paging and status filter")
+    @Operation(deprecated = true, summary = "Get all warehouses with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -324,7 +325,7 @@ public class WarehouseController {
     }
 
     @GetMapping("/all/warehouse")
-    @Operation(summary = "Get warehouses by type")
+    @Operation(deprecated = true, summary = "Get warehouses by type")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAllWarehouse(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -352,7 +353,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/search-by-role")
-    @Operation(summary = "Search warehouses by site codes or IDs with role-based permission filter (paging)")
+    @Operation(deprecated = true, summary = "Search warehouses by site codes or IDs with role-based permission filter (paging)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchBySiteCodesWithRole(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -368,7 +369,7 @@ public class WarehouseController {
     }
 
     @GetMapping("/by-user")
-    @Operation(summary = "Get warehouses belonging to sites where current user is admin or member")
+    @Operation(deprecated = true, summary = "Get warehouses belonging to sites where current user is admin or member")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseByUser(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -382,7 +383,7 @@ public class WarehouseController {
     }
 
     @PostMapping({"/by-site-codes-with-role", "/by-sites-with-role"})
-    @Operation(summary = "Get warehouses by site codes or IDs with permission filtering (admin/member + READ_GROUP/READ_ONLY)")
+    @Operation(deprecated = true, summary = "Get warehouses by site codes or IDs with permission filtering (admin/member + READ_GROUP/READ_ONLY)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseBySiteCodesWithRole(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -397,7 +398,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/list-by-sites-and-locations")
-    @Operation(summary = "Danh sách kho theo site và ID hoặc mã vị trí",
+    @Operation(deprecated = true, summary = "Danh sách kho theo site và ID hoặc mã vị trí",
             description = "Yêu cầu siteIds và ít nhất một trong locationIds hoặc locationCodes. Trả về danh sách gồm ID, mã, tên của site, kho và vị trí. isPermission mặc định false; khi true áp dụng quyền site của người dùng.")
     @ApiResponse(responseCode = "200", description = "Danh sách kho kèm ID, mã, tên site và vị trí trong trường data của phản hồi",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = WarehouseReferenceDTO.class))))
@@ -417,7 +418,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/list-by-locations")
-    @Operation(summary = "Danh sách kho theo ID hoặc mã vị trí",
+    @Operation(deprecated = true, summary = "Danh sách kho theo ID hoặc mã vị trí",
             description = "Yêu cầu ít nhất một trong locationIds hoặc locationCodes. Trả về danh sách gồm ID, mã, tên của site, kho và vị trí. isPermission mặc định false; khi true áp dụng quyền site của người dùng.")
     @ApiResponse(responseCode = "200", description = "Danh sách kho kèm ID, mã, tên site và vị trí trong trường data của phản hồi",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = WarehouseReferenceDTO.class))))
@@ -446,7 +447,7 @@ public class WarehouseController {
         try {
             JsonObject search = new JsonObject(payload);
             List<String> codes = (List<String>) search.getJsonArray("codes").getList();
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(codes));
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(codes));
             return ResponseUtils.handlerSuccess(warehouseDTOMap);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -454,7 +455,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/tree")
-    @Operation(summary = "Get full warehouse and location tree structure grouped by site")
+    @Operation(deprecated = true, summary = "Get full warehouse and location tree structure grouped by site")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseTree(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,

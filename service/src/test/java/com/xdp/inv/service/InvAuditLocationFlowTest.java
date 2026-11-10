@@ -1,12 +1,15 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.AuditDetailRequest;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.AuditStorageValidator;
 import com.xdp.inv.service.workflow.inv_audit.InvAuditWorkflowTestFixture;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -37,11 +41,9 @@ class InvAuditLocationFlowTest {
     @Mock
     LotMasterRepo lots;
     @Mock
-    ItemRepo items;
-    @Mock
     LotService lotService;
     @Mock
-    WarehouseRepo warehouses;
+    MdInventoryCatalog mdCatalog;
     @Mock
     RedisLockService locks;
     @Mock
@@ -84,8 +86,7 @@ class InvAuditLocationFlowTest {
         verify(details, never()).saveAll(any());
         when(details.findByCompanyIdAndAuditIdOrderById(137L, 10L))
                 .thenReturn(List.of(InvAuditDetail.builder().id(11L).lotId(20L).build()));
-        when(items.findByCompanyIdAndIds(137L, Set.of(1L)))
-                .thenReturn(Stream.of(Item.builder().id(1L).companyId(137L).build()));
+        when(mdCatalog.itemsByIds(context, Set.of(1L))).thenReturn(Map.of(1L, ItemDTO.builder().id(1L).companyId(137L).build()));
         service.createAuditDetailsFromLotMasters(context, audit(5), List.of(lot(4)));
         verify(details).saveAll(argThat(rows -> !rows.iterator().hasNext()));
     }
@@ -105,8 +106,8 @@ class InvAuditLocationFlowTest {
     @Test
     void webChonMaLoKhongDuyNhatPhaiBaoLoi() {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
-        when(warehouses.findByCompanyIdAndCode(137L, "WH"))
-                .thenReturn(Optional.of(Warehouse.builder().id(3L).build()));
+        when(mdCatalog.warehousesByCodes(context, Set.of("WH")))
+                .thenReturn(Map.of("WH", WarehouseDTO.builder().id(3L).build()));
         LotMaster first = lot(4);
         first.setCode("DUP");
         LotMaster second = lot(4);
@@ -122,8 +123,8 @@ class InvAuditLocationFlowTest {
     @Test
     void webChonLoDungMaNhungSaiViTriPhaiBaoLoiTheoLo() {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
-        when(warehouses.findByCompanyIdAndCode(137L, "WH"))
-                .thenReturn(Optional.of(Warehouse.builder().id(3L).build()));
+        when(mdCatalog.warehousesByCodes(context, Set.of("WH")))
+                .thenReturn(Map.of("WH", WarehouseDTO.builder().id(3L).build()));
         LotMaster wrong = lot(99);
         wrong.setCode("LOT-OUTSIDE");
         when(lotService.findByCodes(context, Set.of("LOT-OUTSIDE"))).thenReturn(Stream.of(wrong));
@@ -140,8 +141,7 @@ class InvAuditLocationFlowTest {
         when(details.findByCompanyIdAndAuditIdOrderById(137L, 10L)).thenReturn(List.of(
                 InvAuditDetail.builder().id(11L).companyId(137L).auditId(10L).itemId(99L).lotId(20L).build()));
         when(lots.findByCompanyIdAndIdIn(eq(137L), eq(Set.of(20L)))).thenReturn(Stream.of(lot(4)));
-        when(items.findByCompanyIdAndIds(137L, Set.of(1L)))
-                .thenReturn(Stream.of(Item.builder().id(1L).companyId(137L).build()));
+        when(mdCatalog.itemsByIds(context, Set.of(1L))).thenReturn(Map.of(1L, ItemDTO.builder().id(1L).companyId(137L).build()));
         assertThatThrownBy(() -> service.startRequest(context, 10L)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(workflow);
     }
@@ -149,7 +149,7 @@ class InvAuditLocationFlowTest {
     @Test
     void khongLuuLotTroDenHangKhongConTrongCompany() {
         when(audits.findByCompanyIdAndId(137L, 10L)).thenReturn(Optional.of(audit(5)));
-        when(items.findByCompanyIdAndIds(137L, Set.of(1L))).thenReturn(Stream.empty());
+        when(mdCatalog.itemsByIds(context, Set.of(1L))).thenReturn(Map.of());
         assertThatThrownBy(() -> service.createAuditDetailsFromLotMasters(context, audit(5), List.of(lot(4))))
                 .isInstanceOf(BusinessException.class);
         verify(details, never()).saveAll(any());

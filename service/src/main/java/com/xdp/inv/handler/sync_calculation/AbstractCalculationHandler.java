@@ -2,6 +2,8 @@ package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
@@ -17,7 +19,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
@@ -69,7 +71,7 @@ public abstract class AbstractCalculationHandler {
     protected InvTransactionRepo invTransactionRepo;
 
     @Autowired
-    protected ItemService itemService;
+    protected MdInventoryCatalog mdCatalog;
 
     @Autowired
     protected ItemSiteCustomRepo itemSiteCustomRepo;
@@ -117,7 +119,7 @@ public abstract class AbstractCalculationHandler {
     protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
-    protected ItemExchangeService itemExchangeService;
+    protected MdItemExchangeService mdItemExchangeService;
 
     @Autowired
     protected PoReceivingBalanceService poReceivingBalanceService;
@@ -203,7 +205,7 @@ public abstract class AbstractCalculationHandler {
         }
 
         String normalizedBaseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
-        BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+        BigDecimal baseQuantity = mdItemExchangeService.convertQuantity(
                 transaction.getItemId(),
                 transaction.getUnit(),
                 normalizedBaseUnit,
@@ -306,13 +308,11 @@ public abstract class AbstractCalculationHandler {
 
     protected List<InvTransactionDTO> loadPostingTransactions(RequestContext context, InvHeaderDTO header) {
         if (!header.isNew()) {
-            try (Stream<InvTransactionDTO> rows = invTransactionRepo.getInvTransactionDTOsBy(
-                    context.getCompanyId(), header.getId(), true)) {
+            try (Stream<InvTransactionDTO> rows = mdCatalog.readStockTransactions(context, invTransactionRepo.findStockCandidatesByHeaderId(context.getCompanyId(), header.getId()), true).stream()) {
                 return rows.toList();
             }
         }
-        try (Stream<InvTransactionDTO> rows = invTransactionRepo.findWithUnwrittenHeaders(
-                context.getCompanyId(), Set.of(header.getId()), true)) {
+        try (Stream<InvTransactionDTO> rows = mdCatalog.readStockTransactions(context, invTransactionRepo.findWithUnwrittenHeaders(context.getCompanyId(), Set.of(header.getId())), true).stream()) {
             return rows.peek(row -> InvTransactionService.applyHeaderSnapshot(row, header)).toList();
         }
     }

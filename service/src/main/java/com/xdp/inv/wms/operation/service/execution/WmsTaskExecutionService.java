@@ -1,10 +1,9 @@
 package com.xdp.inv.wms.operation.service.execution;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LotExpiryValidationService;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
@@ -41,12 +40,11 @@ public class WmsTaskExecutionService {
 
     private final WmsTaskRepo taskRepo;
     private final WmsTaskLineRepo taskLineRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
     private final LotMasterRepo lotMasterRepo;
     private final WmsConfigService wmsConfigService;
     private final WmsTaskQueryService taskQueryService;
     private final List<WmsTaskProcessSaveHandler> handlers;
-    private final ItemService itemService;
+    private final MdInventoryCatalog mdCatalog;
     private final LotExpiryValidationService expiryValidation;
 
     @Transactional
@@ -67,13 +65,13 @@ public class WmsTaskExecutionService {
             return taskQueryService.getTaskDetails(context, taskId);
         }
         validateState(task);
-        itemService.validateActiveItems(context, executions.stream()
+        mdCatalog.validateActiveItems(context, executions.stream()
                 .map(execution -> lineById.get(execution.getTaskLineId())).filter(Objects::nonNull)
                 .map(WmsTaskLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         handler.validate(context, task, lines, executions);
         handler.preProcess(context, task, lines, executions);
 
-        Map<String, WarehouseLocation> locations = loadLocations(context, executions);
+        Map<String, WarehouseLocationDTO> locations = loadLocations(context, executions);
         Map<String, LotMaster> lots = loadLots(context, executions);
         Instant now = Instant.now();
         String updater = context.getRequester() != null ? context.getRequester() : "system";
@@ -114,8 +112,7 @@ public class WmsTaskExecutionService {
     private void validateLogistics(RequestContext context, WmsTask task) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         boolean isLogisticsEnabled = config != null && config.isEnableWarehouseLogistics();
-        boolean isPicking = task != null && ApplicationConstants.WmsTaskType.PICKING.getCode().equalsIgnoreCase(task.getTaskType());
-        if (isPicking ? isLogisticsEnabled : !isLogisticsEnabled) {
+        if (!isLogisticsEnabled) {
             throw new BusinessException(ApplicationConstants.ValidationCode
                     .wms_config_validate_not_equals_enable_warehouse_logistics);
         }
@@ -129,17 +126,13 @@ public class WmsTaskExecutionService {
         }
     }
 
-    private Map<String, WarehouseLocation> loadLocations(
+    private Map<String, WarehouseLocationDTO> loadLocations(
             RequestContext context, List<WmsTaskExecutionDTO> executions) {
         Set<String> codes = executions.stream().flatMap(value -> Stream.of(
                         value.getActualLocationCode(), value.getToLocationCode()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         if (codes.isEmpty()) return Map.of();
-        try (Stream<WarehouseLocation> stream = warehouseLocationRepo
-                .findByCompanyIdAndCodeIn(context.getCompanyId(), codes)) {
-            return stream.collect(Collectors.toMap(WarehouseLocation::getCode,
-                    Function.identity(), (first, ignored) -> first));
-        }
+        return mdCatalog.physicalLocationsByCodes(context, codes);
     }
 
     private Map<String, LotMaster> loadLots(
@@ -156,7 +149,7 @@ public class WmsTaskExecutionService {
 
     private void applyReferences(WmsTask task, WmsTaskLine line,
                                  WmsTaskExecutionDTO execution,
-                                 Map<String, WarehouseLocation> locations,
+                                 Map<String, WarehouseLocationDTO> locations,
                                  Map<String, LotMaster> lots) {
         boolean putAway = ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
                 .equals(task.getTaskType());
@@ -167,7 +160,7 @@ public class WmsTaskExecutionService {
                     ? execution.getToLocationCode()
                     : execution.getActualLocationCode();
             if (targetCode != null) {
-                WarehouseLocation target = locations.get(targetCode);
+                WarehouseLocationDTO target = locations.get(targetCode);
                 if (target == null) {
                     throw new BusinessException(ApplicationConstants.ValidationCode
                             .warehouse_location_validate_not_found);
@@ -176,13 +169,13 @@ public class WmsTaskExecutionService {
             }
         } else {
             if (execution.getActualLocationCode() != null) {
-                WarehouseLocation source = locations.get(execution.getActualLocationCode());
+                WarehouseLocationDTO source = locations.get(execution.getActualLocationCode());
                 if (source != null) {
                     line.setFromLocationId(source.getId());
                 }
             }
             if (execution.getToLocationCode() != null) {
-                WarehouseLocation target = locations.get(execution.getToLocationCode());
+                WarehouseLocationDTO target = locations.get(execution.getToLocationCode());
                 if (target == null) {
                     throw new BusinessException(ApplicationConstants.ValidationCode
                             .warehouse_location_validate_not_found);

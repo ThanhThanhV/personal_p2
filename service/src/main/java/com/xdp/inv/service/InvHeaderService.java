@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.request.GoodsIssueTransactionSearch;
 import com.xdp.inv.dto.request.InvHeaderBatch;
@@ -40,6 +42,7 @@ import com.xdp.inv.service.workflow.inv_header.InvHeaderWorkflowHandler;
 import com.xdp.inv.utils.NumberToWordsUtil;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
@@ -120,6 +123,7 @@ public class InvHeaderService {
     final InvHeaderPostingService postingService;
     final InvHeaderWorkflowResources workflowResources;
     final InvHeaderRepo repo;
+    final MdInventoryCatalog mdCatalog;
     final InvHeaderWriter headerWriter;
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
@@ -169,10 +173,6 @@ public class InvHeaderService {
 
     private ItemWarehouseService getItemWarehouseService() {
         return StaticContextAccessor.getBean(ItemWarehouseService.class);
-    }
-
-    private ItemService getItemService() {
-        return StaticContextAccessor.getBean(ItemService.class);
     }
 
     Set<String> validateApprovalPostingAccounts(RequestContext context, InvHeaderDTO headerDTO, String source) {
@@ -672,7 +672,14 @@ public class InvHeaderService {
         String pricingMethod = Optional.ofNullable(lotMaster.getInvTransactionId())
                 .flatMap(id -> invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), id))
                 .map(InvTransaction::getPricingMethod)
-                .orElseGet(() -> getItemService().findById(context, lotMaster.getItemId()).getPricingMethod());
+                .orElseGet(() -> {
+                    ItemDTO item = mdCatalog.itemsByIds(context, Set.of(lotMaster.getItemId()))
+                            .get(lotMaster.getItemId());
+                    if (item == null) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+                    }
+                    return item.getPricingMethod();
+                });
         InvTransaction transaction = InvTransaction.cloneForLot(
                 context, header, lotMaster, pricingMethod);
 
@@ -793,8 +800,8 @@ public class InvHeaderService {
         InvResponseV2 response = new InvResponseV2();
         InvHeader header = repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
-        List<ItemTransactionResponse> items = invTransactionRepo
-                .getByInvHeader(context.getCompanyId(), header.getId()).toList();
+        List<ItemTransactionResponse> items = getItemTransactionService().findByInvHeader(context, header.getId())
+                .stream().map(row -> (ItemTransactionResponse) row).toList();
         response.setHeader(header);
         response.setItems(items);
         return response;
@@ -846,9 +853,9 @@ public class InvHeaderService {
         Set<Integer> statuses = ObjectUtils.isEmpty(search.getStatuses()) ? Set.of(-1) : search.getStatuses();
 
         Map<Long, List<InvTransactionDTO>> transactionsByHeader;
-        try (Stream<InvTransactionDTO> stream = invTransactionRepo.findGoodsIssueTransactions(
+        try (Stream<InvTransactionDTO> stream = mdCatalog.readCatalogRows(context, invTransactionRepo.findGoodsIssueTransactions(
                 context.getCompanyId(), TransactionType.GI.getValue(),
-                search.getFromDate(), search.getToDate(), itemIds, statuses)) {
+                search.getFromDate(), search.getToDate(), itemIds, statuses)).stream()) {
             transactionsByHeader = stream.collect(Collectors.groupingBy(
                     InvTransactionDTO::getInvHeaderId, LinkedHashMap::new, Collectors.toList()));
         }
@@ -898,13 +905,15 @@ public class InvHeaderService {
         Set<Long> warehouseIds = search.getDetailWarehouseIds();
         Set<Long> itemCodeIds = search.getDetailItemCodeIds();
         Set<String> itemCodes = search.getDetailItemCodes();
+        Set<Long> resolvedItemIds = itemCodes.contains("#") ? Set.of(-1L) : mdCatalog.itemIdsByCodes(context, itemCodes);
         if (CompareUtil.compare(search.getStatusWork(), -1)) {
             return repo.searchAll(
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.getCheckFromDate(), search.getCheckToDate(),
-                    search.getStatuses(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, itemCodes, pageable
+                    search.getStatuses(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds, resolvedItemIds,
+                    mdCatalog.readAllSiteIds(context, repo.findReadSiteIds(context.getCompanyId(), search.getTransactions())), pageable
             ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
         }
         return repo.searchWithTask(
@@ -913,7 +922,7 @@ public class InvHeaderService {
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.getCheckFromDate(), search.getCheckToDate(),
                 search.getStatuses(), search.getStatusWork(), hasDetailFilter, siteIds, warehouseIds, itemCodeIds,
-                itemCodes, pageable
+                resolvedItemIds, pageable
         ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
     }
 
@@ -926,7 +935,8 @@ public class InvHeaderService {
                         ? Set.of(TransactionType.ADJ_IN.getValue(), TransactionType.ADJ_OUT.getValue())
                         : Set.of(transaction);
 
-        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions);
+        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions,
+                mdCatalog.readAllSiteIds(context, repo.findReadSiteIds(context.getCompanyId(), transactions)));
     }
 
     /**
@@ -1081,7 +1091,8 @@ public class InvHeaderService {
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
                         search.getCheckFromDate(), search.getCheckToDate(),
-                        search.getStatuses()
+                        search.getStatuses(),
+                        mdCatalog.readAllSiteIds(context, repo.findReadSiteIds(context.getCompanyId(), search.getTransactions()))
                 ).stream().map(InvHeaderProjection::toDTO).toList();
             } else {
                 headerDTOs = repo.searchWithTask(
@@ -1259,11 +1270,8 @@ public class InvHeaderService {
         InvHeader header = repo.findByCompanyIdAndId(cid, rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
-        List<ItemTransactionResponseDTO> details = invTransactionRepo.findByCompanyIdAndInvHeader(cid, rootId, null, -1)
-                .map(ItemTransactionResponseDTO::of)
-                .toList();
-
-        getInvTransactionService().enrichItemTransactionResponseDTOs(RequestContext.of(cid, uid), details);
+        List<ItemTransactionResponseDTO> details = getInvTransactionService().getInvHeaderByList(
+                RequestContext.of(cid, uid), rootId, BasicSearch.builder().keyword("#").status(-1).build());
         getInvTransactionService().enrichPoQuantity(RequestContext.of(cid, uid), header.getCode(), details);
 
         ZoneId zoneId = ZoneId.of("Asia/Ho_Chi_Minh");

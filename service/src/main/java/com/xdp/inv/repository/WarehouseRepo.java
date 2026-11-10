@@ -4,7 +4,7 @@ import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseReferenceDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
+// Danh mục do MD sở hữu; giữ query legacy cho đến khi hoàn tất chuyển luồng và báo cáo.
+@Deprecated(forRemoval = true)
 public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     String WAREHOUSE_SITE_ROLE_PREDICATE = """
@@ -277,7 +279,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
@@ -293,7 +295,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
@@ -309,7 +311,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query(value = """
-            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+            SELECT DISTINCT NEW com.xdp.md.sdk.dto.WarehouseDTO(
                 wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                 wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                 wh.updateBy, wh.version, wh.status
@@ -345,7 +347,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
@@ -362,7 +364,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.status
                 )
                 FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
@@ -397,7 +399,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseDTO(
                     w.id, w.code, w.name, w.type, w.siteId, s.code, s.name, w.maxLocationType, w.description,
                     w.companyId, w.createDate, w.createBy, w.modifiedDate,
                     w.updateBy, w.version, w.status
@@ -431,7 +433,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                SELECT NEW com.xdp.md.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status

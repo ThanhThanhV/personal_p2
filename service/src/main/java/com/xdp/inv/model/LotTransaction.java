@@ -6,7 +6,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -159,7 +159,8 @@ public class LotTransaction extends PersistableEntity<Long> {
             InvHeader header,
             InvTransaction transaction,
             LotMaster lot,
-            WarehouseLocation location,
+            Long locationId,
+            String locationType,
             BigDecimal quantity
     ) {
         Instant now = context.getRequestTime() != null
@@ -175,8 +176,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .itemId(transaction.getItemId())
                 .siteId(transaction.getSiteId())
                 .warehouseId(transaction.getWarehouseId())
-                .locationId(location.getId())
-                .locationType(location.getType())
+                .locationId(locationId)
+                .locationType(locationType)
                 .refHeaderCode(transaction.getRefHeaderCode())
                 .refId(transaction.getRefId())
                 .refCode(transaction.getRefCode())

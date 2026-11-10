@@ -1,3 +1,4 @@
+/**
 package com.xdp.scm_inv.sdk.client;
 
 import com.xdp.lib.dto.RequestContext;
@@ -16,7 +17,7 @@ import java.util.Set;
  *
  * @deprecated Legacy cache client scheduled for phased removal. Use the corresponding
  * Inventory service for local reads or {@link SharedItemPackagingAPI} for remote calls.
- */
+ * /
 @Service
 @RequiredArgsConstructor
 @Deprecated(since = "2026-10", forRemoval = true)
@@ -68,3 +69,4 @@ public class ItemPackagingClient extends AnnotationCacheService<Long, ItemPackag
                 .orElse(null);
     }
 }
+*/

@@ -1,5 +1,8 @@
 package com.xdp.inv.service.workflow.inv_header;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotMaster;
@@ -8,11 +11,10 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemService;
+import com.xdp.inv.integration.MdItemExchangeService;
+
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,11 +45,11 @@ class InvHeaderWorkflowStreamTest {
     private final InvTransactionRepo rows = mock(InvTransactionRepo.class);
     private final ItemWarehouseAllocationRepo allocations = mock(ItemWarehouseAllocationRepo.class);
     private final LotMasterRepo masters = mock(LotMasterRepo.class);
-    private final ItemExchangeService exchanges = mock(ItemExchangeService.class);
-    private final ItemService items = mock(ItemService.class);
+    private final MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+    private final MdInventoryCatalog items = mock(MdInventoryCatalog.class);
     private final RequestContext context = RequestContext.of(137L, "tester");
     private final InvHeaderSubmissionValidator validator = new InvHeaderSubmissionValidator(
-            lots, rows, allocations, null, null, provider(masters), provider(exchanges),
+            lots, rows, allocations, null, null, provider(masters), provider(mdItemExchangeService),
             null, null, provider(items), null);
 
     @ParameterizedTest
@@ -90,8 +92,8 @@ class InvHeaderWorkflowStreamTest {
             return Stream.<Object[]>of(new Object[]{10L, BigDecimal.ONE}).onClose(() -> events.add("hold-closed"));
         });
         ItemDTO item = ItemDTO.builder().id(20L).unit("EA").build();
-        when(exchanges.getItemMapWithExchanges(context, Set.of(20L))).thenReturn(Map.of(20L, item));
-        when(exchanges.convertQuantity(20L, "EA", "EA", BigDecimal.ONE, item)).thenReturn(BigDecimal.ONE);
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(20L))).thenReturn(Map.of(20L, item));
+        when(mdItemExchangeService.convertQuantity(20L, "EA", "EA", BigDecimal.ONE, item)).thenReturn(BigDecimal.ONE);
         validator.validatePendingLotAvailableForTransfer(context, InvHeader.builder().id(100L).build());
         assertThat(events).containsExactly("master-closed", "pending-closed", "hold-closed");
         verify(lots, never()).sumPendingQuantities(anyLong(), anySet(), anyLong());

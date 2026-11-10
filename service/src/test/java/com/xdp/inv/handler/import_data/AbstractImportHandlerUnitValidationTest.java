@@ -1,15 +1,15 @@
 package com.xdp.inv.handler.import_data;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.serial.orchestration.SerialFacade;
-import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 
@@ -68,13 +68,13 @@ class AbstractImportHandlerUnitValidationTest {
     @Test
     void shouldConvertPayloadQuantityToItemBaseUnitBeforeBatchValidation() {
         ExposedImportHandler handler = new ExposedImportHandler();
-        ItemExchangeService exchangeService = mock(ItemExchangeService.class);
-        handler.itemExchangeService = exchangeService;
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        handler.mdItemExchangeService = mdItemExchangeService;
         InvTransactionDTO row = validRow("BOX");
         row.setQuantity(new BigDecimal("2"));
         RefTransactionResponse references = references("EA");
         ItemDTO item = references.getItemDTOMap().get("ITEM01");
-        when(exchangeService.convertQuantity(
+        when(mdItemExchangeService.convertQuantity(
                 100L, "BOX", "EA", new BigDecimal("2"), item))
                 .thenReturn(new BigDecimal("24"));
         ImportErrors errors = new ImportErrors();
