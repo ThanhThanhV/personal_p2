@@ -93,18 +93,19 @@ public class GiImportHandler extends AbstractImportHandler {
             ItemWarehouseDTO stock = response.getItemWarehouseDTOMap().get(
                     itemWarehouseService.buildItemWarehouseKey(transaction));
             String location = ObjectUtils.defaultIfNull(transaction.getLocationCode(), "-");
+            int hasLocation = transaction.getLocationCode() != null && !transaction.getLocationCode().isBlank() ? 1 : 0;
             if (stock == null) {
                 errors.addTransaction(checkId, "available",
                         ApplicationConstants.ValidationCode.gi_import_stock_not_found,
                         transaction.getItemCode(), transaction.getSiteCode(), transaction.getWarehouseCode(),
-                        location, baseQuantity.stripTrailingZeros().toPlainString(), baseUnit);
+                        location, baseQuantity.stripTrailingZeros().toPlainString(), baseUnit, "", hasLocation);
             } else {
                 BigDecimal available = Optional.ofNullable(stock.getAvailable()).orElse(BigDecimal.ZERO);
                 errors.addTransaction(checkId, "available",
                         ApplicationConstants.ValidationCode.gi_import_stock_insufficient,
                         transaction.getItemCode(), transaction.getSiteCode(), transaction.getWarehouseCode(),
                         location, baseQuantity.stripTrailingZeros().toPlainString(), baseUnit,
-                        available.stripTrailingZeros().toPlainString());
+                        available.stripTrailingZeros().toPlainString(), hasLocation);
             }
         }
 
