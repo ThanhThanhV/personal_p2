@@ -1,5 +1,8 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
@@ -35,7 +38,9 @@ class GIDOStorageReferenceTest {
     private final DoInventoryReferenceClient sales = mock(DoInventoryReferenceClient.class);
     private final MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
     private final GiDoReferenceService references = new GiDoReferenceService(
-            sales, null, null, null, null, null, null);
+            sales, null, null, null, null, null, null,
+                new StaticListableBeanFactory().getBeanProvider(WmsConfigService.class),
+                new StaticListableBeanFactory().getBeanProvider(WmsTaskLineRepo.class));
     private final GIDOTransactionHandler handler = new GIDOTransactionHandler(
             sales, references, mock(RedisLockService.class));
     private final RefTransactionResponse snapshot = new RefTransactionResponse();

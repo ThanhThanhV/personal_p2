@@ -3,6 +3,9 @@ package com.xdp.inv.wms.request.service;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
@@ -130,6 +133,7 @@ class WmsRequestServiceOutboundSourceTest {
             Set<Long> lineIds = invocation.getArgument(1);
             return tasks.stream().filter(task -> lineIds.contains(task.getId() + 1))
                     .map(task -> WmsTaskLine.builder().id(task.getId() + 1).taskId(task.getId())
+                            .itemId(10L).siteId(20L).warehouseId(30L)
                             .refType("REQ-GI").refId(101L).requestHeaderId(100L)
                             .requestAllocationId(400L).inventoryStockId(500L).locationLotCode("PL-ACTUAL").build())
                     .toList();
@@ -212,6 +216,9 @@ class WmsRequestServiceOutboundSourceTest {
         assertEquals("ITEM-10", row.getItemCode());
         assertEquals("SITE-20", row.getSiteCode());
         assertEquals("WH-30", row.getWarehouseCode());
+        verify(mdCatalog, never()).itemsByIds(any(), anySet());
+        verify(mdCatalog, never()).sitesByIds(any(), anySet());
+        verify(mdCatalog, never()).warehousesByIds(any(), anySet());
     }
 
     @Test
@@ -230,6 +237,53 @@ class WmsRequestServiceOutboundSourceTest {
         assertEquals(1, result.getTotalElements());
         verify(pickingExecutionRepo, times(2)).streamAllByCompanyIdAndTaskIdInAndStateIn(eq(137L), any(), any());
         verify(requestLineRepo, atMost(2)).findReferenceLinesByHeaderIds(eq(137L), any());
+    }
+
+    @Test
+    void doPickingDetailsResolveMdLabelsOnceForMultipleExecutionsAndKeepRemainingQuantity() {
+        executions.clear();
+        WmsPickingExecution first = execution(300L, 200L);
+        first.setRequestHeaderId(null);
+        first.setRequestLineId(null);
+        first.setRequestAllocationId(null);
+        WmsPickingExecution second = execution(301L, 200L);
+        second.setRequestHeaderId(null);
+        second.setRequestLineId(null);
+        second.setRequestAllocationId(null);
+        executions.addAll(List.of(first, second));
+        links.add(link(new BigDecimal("3.25"), ApplicationConstants.STATUS_ACTIVE));
+        when(taskLineRepo.findAllByCompanyIdAndIdIn(137L, Set.of(201L))).thenReturn(List.of(
+                WmsTaskLine.builder().id(201L).taskId(200L).refType("DO").refId(900L)
+                        .refHeaderCode("DO-900").itemId(10L).siteId(20L).warehouseId(30L)
+                        .quantity(BigDecimal.TEN).executedQuantity(BigDecimal.TEN).build()));
+        when(mdCatalog.itemsByIds(context, Set.of(10L))).thenReturn(Map.of(10L,
+                ItemDTO.builder().id(10L).code("MD-ITEM").name("Hàng MD").build()));
+        when(mdCatalog.sitesByIds(context, Set.of(20L))).thenReturn(Map.of(20L,
+                SiteDTO.builder().id(20L).code("MD-SITE").build()));
+        when(mdCatalog.warehousesByIds(context, Set.of(30L))).thenReturn(Map.of(30L,
+                WarehouseDTO.builder().id(30L).code("MD-WH").build()));
+
+        List<WmsRequestLineRefDTO> result = service.getAvailableOutboundLines(context, 200L);
+
+        assertEquals(2, result.size());
+        WmsRequestLineRefDTO row = result.getFirst();
+        assertEquals("MD-ITEM", row.getItemCode());
+        assertEquals("Hàng MD", row.getItemName());
+        assertEquals("MD-SITE", row.getSiteCode());
+        assertEquals("MD-WH", row.getWarehouseCode());
+        assertEquals("SOURCE", row.getLocationCode());
+        assertEquals("LOT-ACTUAL", row.getLotCode());
+        assertEquals("DO", row.getSourceRefType());
+        assertEquals(900L, row.getSourceRefId());
+        assertEquals("DO-900", row.getSourceRefHeaderCode());
+        assertEquals(6.75, row.getAvailableQuantity());
+        assertEquals(3.25, row.getClaimedQuantity());
+        assertEquals(10.0, result.get(1).getAvailableQuantity());
+        verify(mdCatalog).itemsByIds(context, Set.of(10L));
+        verify(mdCatalog).sitesByIds(context, Set.of(20L));
+        verify(mdCatalog).warehousesByIds(context, Set.of(30L));
+        verify(mdCatalog).locationsByIds(context, Set.of(60L, 61L));
+        verifyNoMoreInteractions(mdCatalog);
     }
 
     private WmsTask task(Long id) {

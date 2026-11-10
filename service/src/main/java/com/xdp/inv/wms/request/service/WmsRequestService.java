@@ -1116,19 +1116,27 @@ public class WmsRequestService {
         Map<Long, WmsRequestHeader> requestByTask = new HashMap<>();
         Instant at = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
 
-        // Moi task phai thuoc mot REQ-GI hoac mot nhiem vu Picking co nguon tu DO.
-        // Toan bo I/O da nap theo batch, vong lap chi doi chieu lien ket va map response.
-        Set<Long> itemIds = taskLines.values().stream().map(WmsTaskLine::getItemId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
-
-        Set<Long> siteIds = taskLines.values().stream().map(WmsTaskLine::getSiteId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
-
-        Set<Long> warehouseIds = taskLines.values().stream().map(WmsTaskLine::getWarehouseId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty() ? Map.of() : warehouseService.findMapByIds(context, warehouseIds);
+        // REQ-GI đã được enrich ở requestLines; chỉ nạp thêm metadata cho nguồn DO theo batch.
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        for (WmsTaskLine line : taskLines.values()) {
+            if (ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(line.getRefType())) {
+                if (line.getItemId() != null) {
+                    itemIds.add(line.getItemId());
+                }
+                if (line.getSiteId() != null) {
+                    siteIds.add(line.getSiteId());
+                }
+                if (line.getWarehouseId() != null) {
+                    warehouseIds.add(line.getWarehouseId());
+                }
+            }
+        }
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : mdCatalog.itemsByIds(context, itemIds);
+        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty() ? Map.of()
+                : mdCatalog.warehousesByIds(context, warehouseIds);
 
         for (WmsTask task : tasks) {
             List<WmsPickingExecution> taskExecutions = byTask.getOrDefault(task.getId(), List.of());

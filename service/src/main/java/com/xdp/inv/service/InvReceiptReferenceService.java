@@ -155,6 +155,8 @@ public class InvReceiptReferenceService {
             result.add(dto);
         }
 
+        mdCatalog.enrichCatalogRows(context, result.stream()
+                .flatMap(header -> header.getTransactions().stream()).toList());
         return result;
     }
 

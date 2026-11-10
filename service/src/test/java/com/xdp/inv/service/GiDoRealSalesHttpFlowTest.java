@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.xdp.inv.integration.MdInventoryCatalog;
 
 import com.xdp.inv.integration.MdItemExchangeService;
@@ -57,7 +60,9 @@ class GiDoRealSalesHttpFlowTest {
         ItemWarehouseService stocks = mock(ItemWarehouseService.class);
         MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
         GiDoReferenceService service = new GiDoReferenceService(
-                client, transactions, allocations, mdItemExchangeService, stocks, catalog, mock(RefUsageRepo.class));
+                client, transactions, allocations, mdItemExchangeService, stocks, catalog, mock(RefUsageRepo.class),
+                new StaticListableBeanFactory().getBeanProvider(WmsConfigService.class),
+                new StaticListableBeanFactory().getBeanProvider(WmsTaskLineRepo.class));
         InvHeader header = InvHeader.builder().id(100L).code("GI-HTTP-001").transType("GI-SO").build();
         ItemDTO item = ItemDTO.builder().id(10L).companyId(137L).code("HH-001").name("Thép tấm").unit("PCS").build();
         ItemWarehouseDTO stock = ItemWarehouseDTO.builder().id(500L).itemId(10L).siteId(20L).warehouseId(30L)

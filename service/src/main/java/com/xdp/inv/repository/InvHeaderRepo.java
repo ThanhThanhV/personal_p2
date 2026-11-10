@@ -5574,7 +5574,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("keyword") String keyword
     );
 
-    /**
     @Query("""
             SELECT ih
             FROM InvHeader ih
@@ -5610,6 +5609,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("keyword") String keyword
     );
 
+    /**
     @Query("""
         SELECT NEW com.xdp.scm_inv.sdk.dto.PrdProdReceiptLineDTO(
             it.id,

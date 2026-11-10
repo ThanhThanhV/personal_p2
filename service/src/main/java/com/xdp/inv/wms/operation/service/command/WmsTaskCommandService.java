@@ -43,8 +43,7 @@ public class WmsTaskCommandService {
 
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         boolean isLogisticsEnabled = config != null && config.isEnableWarehouseLogistics();
-        boolean isPicking = ApplicationConstants.WmsTaskType.PICKING.getCode().equalsIgnoreCase(task.getTaskType());
-        if (isPicking ? isLogisticsEnabled : !isLogisticsEnabled) {
+        if (!isLogisticsEnabled) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
         }

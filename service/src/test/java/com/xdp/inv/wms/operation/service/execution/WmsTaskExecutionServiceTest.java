@@ -22,6 +22,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -37,6 +38,30 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class WmsTaskExecutionServiceTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PICKING", "PUT_AWAY", "TRANSFER"})
+    void disabledLogisticsRejectsEveryTaskBeforeReadingLinesOrChangingStock(String type) {
+        RequestContext context = RequestContext.of(137L, "tester");
+        WmsTaskRepo taskRepo = mock(WmsTaskRepo.class);
+        WmsTaskLineRepo lineRepo = mock(WmsTaskLineRepo.class);
+        WmsConfigService configService = mock(WmsConfigService.class);
+        WmsTaskProcessSaveHandler handler = mock(WmsTaskProcessSaveHandler.class);
+        when(configService.getWmsConfig(context)).thenReturn(new TenantWmsConfig());
+        when(taskRepo.findFirstByCompanyIdAndId(137L, 20L))
+                .thenReturn(Optional.of(WmsTask.builder().id(20L).taskType(type).build()));
+        WmsTaskExecutionService executionService = new WmsTaskExecutionService(taskRepo, lineRepo, null,
+                configService, null, List.of(handler), mock(MdInventoryCatalog.class),
+                mock(LotExpiryValidationService.class));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> executionService.execute(context, 20L, List.of()));
+
+        assertEquals(ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics
+                .getCode(), error.getCode());
+        verifyNoInteractions(lineRepo, handler);
+        verify(taskRepo, never()).save(any());
+    }
 
     private final WmsTaskExecutionService service = new WmsTaskExecutionService(
             null,

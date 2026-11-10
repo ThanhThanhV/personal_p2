@@ -15,12 +15,14 @@ import com.xdp.inv.wms.operation.service.outbound.*;
 import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
 import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
 import com.xdp.inv.service.LotExpiryValidationService;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.model.*;
 import com.xdp.inv.wms.request.repository.*;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -67,8 +69,6 @@ class WmsOfficialPickingExecutionTest {
     private MdInventoryCatalog mdCatalog;
     @Mock
     WmsTaskLineRepo taskLineRepo;
-    @Mock
-    LotExpiryValidationService expiryValidation;
     PickingTaskProcessSaveHandler handler;
     final RequestContext context = RequestContext.of(137L, "tester");
     WmsTask task;
@@ -263,6 +263,11 @@ class WmsOfficialPickingExecutionTest {
         when(taskRepo.findFirstByCompanyIdAndId(137L, 200L)).thenReturn(Optional.of(task));
         when(taskRepo.save(task)).thenReturn(task);
         when(taskLineRepo.findByCompanyIdAndTaskId(137L, 200L)).thenReturn(List.of(line));
+        when(lotRepo.getLotMasterDTOsByIds(137L, Set.of(40L), ApplicationConstants.STATUS_ACTIVE))
+                .thenAnswer(ignored -> Stream.of(LotMasterDTO.builder()
+                        .id(lot.getId()).code(lot.getCode()).expiredDate(lot.getExpiredDate()).build()));
+        LotExpiryValidationService expiryValidation =
+                new LotExpiryValidationService(lotRepo, mock(RedisLockService.class));
         WmsTaskExecutionService executor = new WmsTaskExecutionService(taskRepo, taskLineRepo,
                 lotRepo, configService, queryService, List.of(handler), mdCatalog, expiryValidation);
 
@@ -271,7 +276,6 @@ class WmsOfficialPickingExecutionTest {
         assertEquals(0, BigDecimal.ONE.compareTo(line.getExecutedQuantity()));
         assertEquals(ApplicationConstants.WmsTaskState.COMPLETED.getCode(), task.getState());
         verify(executionRepo).saveAll(anyList());
-        verify(expiryValidation).requireUsable(context, Set.of(40L));
         verifyNoInteractions(movementService);
     }
 

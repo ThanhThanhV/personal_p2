@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.xdp.scm_so.sdk.dto.DoHeaderDTO;
 import com.xdp.inv.model.RefUsage;
 import com.xdp.inv.integration.MdInventoryCatalog;
@@ -77,7 +80,9 @@ class GiDoReferenceServiceTest {
     private final ItemWarehouseService stocks = mock(ItemWarehouseService.class);
     private final RefUsageRepo refUsages = mock(RefUsageRepo.class);
     private final GiDoReferenceService service = new GiDoReferenceService(
-            sales, transactions, allocations, mdItemExchangeService, stocks, catalog, refUsages);
+            sales, transactions, allocations, mdItemExchangeService, stocks, catalog, refUsages,
+                new StaticListableBeanFactory().getBeanProvider(WmsConfigService.class),
+                new StaticListableBeanFactory().getBeanProvider(WmsTaskLineRepo.class));
     private DoTransactionDTO source;
     private ItemWarehouseDTO stock;
     private ItemWarehouseAllocation so;
