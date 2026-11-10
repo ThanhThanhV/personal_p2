@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.repository.PrdInvRefRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 public class PrdMatIssueQueryService {
 
     private final PrdInvRefRepo prdInvRefRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(readOnly = true)
     public List<PrdMatIssueLineDTO> search(RequestContext context, PrdMatIssueSearch search) {
@@ -31,6 +33,7 @@ public class PrdMatIssueQueryService {
             return lines;
         }
 
+        mdCatalog.enrichCatalogRows(context, lines);
         Set<Long> transactionIds = lines.stream()
                 .map(PrdMatIssueLineDTO::getTransactionId)
                 .collect(Collectors.toSet());

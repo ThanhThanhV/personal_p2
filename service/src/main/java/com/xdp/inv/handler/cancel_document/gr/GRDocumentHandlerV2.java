@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Hủy GR theo đúng lượng của phiếu nguồn. Với LotMaster MANUAL dùng chung, một
@@ -134,7 +135,7 @@ public class GRDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
     }
 
     private List<RefUsagePoDTO> cancellationUsages(RequestContext context, Set<String> receiptCodes) {
-        try (var stream = transactionRepo.getInfoCancelDocumentByRefUsageGRPO(context.getCompanyId(), receiptCodes)) {
+        try (Stream<RefUsageProjection> stream = transactionRepo.getInfoCancelDocumentByRefUsageGRPO(context.getCompanyId(), receiptCodes)) {
             return stream.map(this::toPoUsage).toList();
         }
     }

@@ -174,8 +174,10 @@ public class GiImportHandler extends AbstractImportHandler {
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
-        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo
-                .getLotMasterDTOsBy(context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, 1)
+        Map<String, LotMasterDTO> lotMasterMap = mdCatalog.readCatalogRows(context, lotMasterRepo
+                .getLotMasterDTOsBy(context.getCompanyId(), lotCodes,
+                        mdCatalog.itemIdsByCodes(context, itemCodes), mdCatalog.siteIdsByCodes(context, siteCodes),
+                        mdCatalog.warehouseIdsByCodes(context, warehouseCodes), 1)).stream()
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
                         LotMasterDTO::getCode,

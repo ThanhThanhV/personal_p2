@@ -36,6 +36,7 @@ public class ItemMutationPolicy {
 
     private final ItemUnitUsageRepository itemUnitUsageRepository;
     private final PoItemUsageClient poItemUsageClient;
+    private final ItemUsageService itemUsageService;
 
     @Deprecated(forRemoval = true)
     public record Change(Item item, String unit, String pricingMethod, Integer status) {
@@ -96,7 +97,7 @@ public class ItemMutationPolicy {
         Map<Long, StockBalance> balances = knownBalances;
         if (balances == null) {
             balances = inactiveIds.isEmpty() ? Map.of()
-                    : itemUnitUsageRepository.findBlockingStock(context.getCompanyId(), inactiveIds);
+                    : itemUsageService.findBlockingStock(context, inactiveIds);
         }
         Map<Long, Usage> usages = itemUnitUsageRepository.findUsage(context.getCompanyId(), itemIds, unitItemIds);
         Set<String> poItemCodes = new LinkedHashSet<>();
@@ -219,8 +220,7 @@ public class ItemMutationPolicy {
         if (!Objects.equals(status, ApplicationConstants.ENTITY_INACTIVE)) {
             return;
         }
-        StockBalance balance = itemUnitUsageRepository.findBlockingStock(
-                context.getCompanyId(), Set.of(item.getId())).get(item.getId());
+        StockBalance balance = itemUsageService.findBlockingStock(context, Set.of(item.getId())).get(item.getId());
         if (balance != null) {
             throw new BusinessException(ValidationCode.item_validate_inactive_stock.getCode(),
                     MessageContext.getMessage(ValidationCode.item_validate_inactive_stock.getMsg(),

@@ -156,8 +156,102 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "Inv đầu phiếu dto")
     InvHeaderDTO invHeaderDTO;
 
-    public void updateAvailable(LotMasterDTO update) {
-        this.available = update.getAvailable();
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public LotMasterDTO(
+            Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+            Long index, Long itemId, Long siteId, Long warehouseId, Long locationId, String locationType,
+            Instant receiverDate, Instant expiredDate, BigDecimal quantity, BigDecimal available, String unit,
+            BigDecimal unitCost, BigDecimal totalAmount, String description, Long companyId, Instant createDate,
+            String createBy, Instant modifiedDate, String updateBy, Long version, Integer status,
+            Instant manufacturedAt) {
+        this.id = id;
+        this.code = code;
+        this.transCode = transCode;
+        this.type = type;
+        this.invHeaderId = invHeaderId;
+        this.invTransactionId = invTransactionId;
+        this.index = index;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.locationType = locationType;
+        this.receiverDate = receiverDate;
+        this.expiredDate = expiredDate;
+        this.quantity = quantity;
+        this.available = available;
+        this.unit = unit;
+        this.unitCost = unitCost;
+        this.totalAmount = totalAmount;
+        this.description = description;
+        this.manufacturedAt = manufacturedAt;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public LotMasterDTO(
+            Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+            Long invTransactionRefId, Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+            String locationType, Instant receiverDate, Instant expiredDate, BigDecimal quantity,
+            BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
+            Long companyId, Instant createDate, String createBy, Instant modifiedDate, String updateBy,
+            Long version, Integer status, Instant manufacturedAt) {
+        this.id = id;
+        this.code = code;
+        this.transCode = transCode;
+        this.type = type;
+        this.invHeaderId = invHeaderId;
+        this.invTransactionId = invTransactionId;
+        this.invTransactionRefId = invTransactionRefId;
+        this.index = index;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.locationType = locationType;
+        this.receiverDate = receiverDate;
+        this.expiredDate = expiredDate;
+        this.quantity = quantity;
+        this.available = available;
+        this.unit = unit;
+        this.unitCost = unitCost;
+        this.totalAmount = totalAmount;
+        this.description = description;
+        this.manufacturedAt = manufacturedAt;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public LotMasterDTO(
+            Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode,
+            Long invTransactionId, Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+            String locationType, Instant receiverDate, Instant expiredDate, BigDecimal quantity,
+            BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
+            Long companyId, Instant createDate, String createBy, Instant modifiedDate, String updateBy,
+            Long version, Integer status, Instant manufacturedAt) {
+        this.id = id;
+        this.code = code;
+        this.transCode = transCode;
+        this.type = type;
+        this.invHeaderId = invHeaderId;
+        this.invHeaderCode = invHeaderCode;
+        this.invTransactionId = invTransactionId;
+        this.index = index;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.locationType = locationType;
+        this.receiverDate = receiverDate;
+        this.expiredDate = expiredDate;
+        this.quantity = quantity;
+        this.available = available;
+        this.unit = unit;
+        this.unitCost = unitCost;
+        this.totalAmount = totalAmount;
+        this.description = description;
+        this.manufacturedAt = manufacturedAt;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
     // Co thong invTransactionRefId
@@ -273,6 +367,59 @@ public class LotMasterDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+                        Long invTransactionRefId, Long index,
+                        Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Instant receiverDate, Instant expiredDate, BigDecimal quantity,
+                        BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status,
+                        Instant manufacturedAt) {
+        this(id, code, transCode, type, invHeaderId, invTransactionId, invTransactionRefId, index, itemId, siteId,
+                warehouseId, locationId, siteCode, warehouseCode, locationCode, locationType, itemCode, receiverDate,
+                expiredDate, quantity, available, unit, unitCost, totalAmount, description, companyId, createDate,
+                createBy, modifiedDate, updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+    }
+
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Instant receiverDate, Instant expiredDate, BigDecimal quantity, BigDecimal available,
+                        String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status,
+                        Instant manufacturedAt) {
+        this(id, code, transCode, type, invHeaderId, invTransactionId, index, itemId, siteId, warehouseId, locationId,
+                siteCode, warehouseCode, locationCode, locationType, itemCode, receiverDate, expiredDate, quantity,
+                available, unit, unitCost, totalAmount, description, companyId, createDate, createBy, modifiedDate,
+                updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+    }
+
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode,
+                        Long invTransactionId,
+                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        String itemName, String itemAccountId, Instant receiverDate, Instant expiredDate,
+                        BigDecimal quantity, BigDecimal available, String unit,
+                        BigDecimal unitCost, BigDecimal totalAmount, String description,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                        String updateBy, Long version, Integer status,
+                        Instant manufacturedAt) {
+        this(id, code,
+                transCode, type, invHeaderId, invHeaderCode, invTransactionId, index, itemId, siteId, warehouseId,
+                locationId, siteCode, warehouseCode, locationCode, locationType, itemCode, itemName, itemAccountId,
+                receiverDate, expiredDate, quantity, available, unit, unitCost, totalAmount, description, companyId,
+                createDate, createBy, modifiedDate, updateBy, version, status);
+        this.manufacturedAt = manufacturedAt;
+    }
+
+    public void updateAvailable(LotMasterDTO update) {
+        this.available = update.getAvailable();
+    }
+
     public static LotMasterDTO copy(LotMasterDTO source) {
         return LotMasterDTO.builder()
                 .id(source.getId())
@@ -371,54 +518,5 @@ public class LotMasterDTO extends XDPBaseDTO {
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
-    }
-
-    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long invTransactionRefId, Long index,
-                        Long itemId, Long siteId, Long warehouseId, Long locationId,
-                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
-                        Instant receiverDate, Instant expiredDate, BigDecimal quantity,
-                        BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
-                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status,
-                        Instant manufacturedAt) {
-        this(id, code, transCode, type, invHeaderId, invTransactionId, invTransactionRefId, index, itemId, siteId,
-                warehouseId, locationId, siteCode, warehouseCode, locationCode, locationType, itemCode, receiverDate,
-                expiredDate, quantity, available, unit, unitCost, totalAmount, description, companyId, createDate,
-                createBy, modifiedDate, updateBy, version, status);
-        this.manufacturedAt = manufacturedAt;
-    }
-
-    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
-                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
-                        Instant receiverDate, Instant expiredDate, BigDecimal quantity, BigDecimal available,
-                        String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
-                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status,
-                        Instant manufacturedAt) {
-        this(id, code, transCode, type, invHeaderId, invTransactionId, index, itemId, siteId, warehouseId, locationId,
-                siteCode, warehouseCode, locationCode, locationType, itemCode, receiverDate, expiredDate, quantity,
-                available, unit, unitCost, totalAmount, description, companyId, createDate, createBy, modifiedDate,
-                updateBy, version, status);
-        this.manufacturedAt = manufacturedAt;
-    }
-
-    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode,
-                        Long invTransactionId,
-                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
-                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
-                        String itemName, String itemAccountId, Instant receiverDate, Instant expiredDate,
-                        BigDecimal quantity, BigDecimal available, String unit,
-                        BigDecimal unitCost, BigDecimal totalAmount, String description,
-                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status,
-                        Instant manufacturedAt) {
-        this(id, code,
-                transCode, type, invHeaderId, invHeaderCode, invTransactionId, index, itemId, siteId, warehouseId,
-                locationId, siteCode, warehouseCode, locationCode, locationType, itemCode, itemName, itemAccountId,
-                receiverDate, expiredDate, quantity, available, unit, unitCost, totalAmount, description, companyId,
-                createDate, createBy, modifiedDate, updateBy, version, status);
-        this.manufacturedAt = manufacturedAt;
     }
 }

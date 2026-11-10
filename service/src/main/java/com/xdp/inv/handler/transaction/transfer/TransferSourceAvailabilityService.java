@@ -33,6 +33,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -107,6 +108,7 @@ public class TransferSourceAvailabilityService {
         return limit;
     }
 
+    /** Giai đoạn 2: bản cũ đọc quyền/danh mục Kho, giữ để đối chiếu.
     private List<TransferSourceAvailabilityRequest> findSourceRequests(
             RequestContext context, TransferSourceOptionsRequest request, BulkReferences references) {
         int limit = validateSourceOptions(context, request);
@@ -162,6 +164,76 @@ public class TransferSourceAvailabilityService {
                         .unit(request.getUnit())
                         .build())
                 .toList();
+    }
+     */
+    private List<TransferSourceAvailabilityRequest> findSourceRequests(
+            RequestContext context, TransferSourceOptionsRequest request, BulkReferences references) {
+        int limit = validateSourceOptions(context, request);
+        Long companyId = context.getCompanyId();
+        ItemDTO selectedItem = resolveItem(
+                references, request.getItemCode(), request.getItemId(), false);
+        SiteDTO selectedSite = resolveSite(
+                references, request.getSiteCode(), request.getSiteId(), false);
+        WarehouseLocationDTO selectedLocation = resolveLocationReference(
+                references, request.getLocationCode(), request.getLocationId(), false);
+        WarehouseDTO selectedWarehouse = resolveWarehouse(
+                references, request.getWarehouseCode(), request.getWarehouseId(), false);
+        if (selectedLocation != null) {
+            WarehouseDTO locationWarehouse = resolveWarehouse(
+                    references, null, selectedLocation.getWarehouseId(), true);
+            if (selectedWarehouse != null
+                    && !Objects.equals(selectedWarehouse.getId(), locationWarehouse.getId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+            }
+            selectedWarehouse = locationWarehouse;
+        }
+        if (selectedWarehouse != null) {
+            SiteDTO warehouseSite = resolveSite(
+                    references, null, selectedWarehouse.getSiteId(), true);
+            if (selectedSite != null && !Objects.equals(selectedSite.getId(), warehouseSite.getId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
+            }
+            selectedSite = warehouseSite;
+        }
+
+        // EXISTS lô khả dụng trong query cũ khiến tập nguồn cuối cùng chính là các bucket lô này.
+        // Đọc ứng viên chưa LIMIT; áp quyền MD và quan hệ Site/Kho/vị trí trước distinct/limit.
+        List<LotMaster> candidates = itemWarehouseRepo.findTransferSourceCandidates(companyId,context.getRequester(),
+                selectedItem==null ? null:selectedItem.getId(), selectedSite==null ? null:selectedSite.getId(),
+                selectedWarehouse==null ? null:selectedWarehouse.getId(), selectedLocation==null ? null:selectedLocation.getId(),
+                ApplicationConstants.STATUS_ACTIVE, Pageable.unpaged());
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        BulkReferences masters=loadBulkReferences(context,candidates.stream().map(lot -> TransferSourceAvailabilityRequest.builder()
+                .itemId(lot.getItemId()).siteId(lot.getSiteId()).warehouseId(lot.getWarehouseId())
+                .locationId(normalizeLocation(lot.getLocationId())).build()).toList());
+        Map<StorageKey,TransferSourceAvailabilityRequest> visible=new LinkedHashMap<>();
+        for (LotMaster lot:candidates) {
+            ItemDTO item=masters.itemsById().get(lot.getItemId());
+            SiteDTO site=masters.sitesById().get(lot.getSiteId());
+            WarehouseDTO warehouse=masters.warehousesById().get(lot.getWarehouseId());
+            Long locationId=normalizeLocation(lot.getLocationId());
+            WarehouseLocationDTO location=masters.locationsById().get(locationId);
+            if (item==null || !Objects.equals(item.getStatus(),1) || !Boolean.TRUE.equals(item.getStock())
+                    || site==null || !Objects.equals(site.getStatus(),1)
+                    || warehouse==null || !Objects.equals(warehouse.getStatus(),1)
+                    || !Objects.equals(warehouse.getSiteId(),site.getId())
+                    || !mdCatalog.canReadSite(context,site,masters.siteRoles().get(site.getId()),lot.getCreateBy())) {
+                continue;
+            }
+            boolean physical=Boolean.TRUE.equals(site.getIsLocation());
+            if (physical != (locationId!=null) || physical && (location==null || !Objects.equals(location.getStatus(),1)
+                    || !Boolean.TRUE.equals(location.getIsLeaf()) || !Objects.equals(location.getWarehouseId(),warehouse.getId()))) {
+                continue;
+            }
+            StorageKey key=new StorageKey(item.getId(),site.getId(),warehouse.getId(),locationId);
+            visible.putIfAbsent(key,TransferSourceAvailabilityRequest.builder().checkId(request.getCheckId())
+                    .invHeaderId(request.getInvHeaderId()).itemId(item.getId()).warehouseId(warehouse.getId())
+                    .locationId(locationId).unit(request.getUnit()).build());
+        }
+        return visible.values().stream().limit(limit).toList();
     }
 
     @Transactional(readOnly = true)
@@ -364,10 +436,9 @@ public class TransferSourceAvailabilityService {
         // Filter before totals/pending and response mapping: hidden lots must not
         // leak through either the list or its aggregated availability.
         if (filterReadPermission && !lots.isEmpty()) {
-            Set<Long> readableIds = lotMasterRepo.findReadableTransferLotIds(
-                    companyId, context.getRequester(),
-                    lots.stream().map(LotMaster::getId).collect(Collectors.toSet()));
-            lots = lots.stream().filter(lot -> readableIds.contains(lot.getId())).toList();
+            SiteDTO readSite = site;
+            String role = references.siteRoles().get(site.getId());
+            lots = lots.stream().filter(lot -> mdCatalog.canReadSite(context,readSite,role,lot.getCreateBy())).toList();
         }
 
         Map<Long, BigDecimal> pendingByLot = sourceLotIds.isEmpty()
@@ -575,7 +646,8 @@ public class TransferSourceAvailabilityService {
                 uniqueById(sites, SiteDTO::getId), uniqueByCode(sites, SiteDTO::getCode),
                 uniqueById(warehouses, WarehouseDTO::getId), uniqueByCode(warehouses, WarehouseDTO::getCode),
                 uniqueById(locations, WarehouseLocationDTO::getId),
-                uniqueByCode(locations, WarehouseLocationDTO::getCode));
+                uniqueByCode(locations, WarehouseLocationDTO::getCode),
+                sitesById.isEmpty() ? Map.of() : mdCatalog.siteRoles(context, sitesById.keySet()));
     }
 
     private ResolvedBulkRow resolveBulkRow(
@@ -1316,7 +1388,8 @@ public class TransferSourceAvailabilityService {
             Map<Long, WarehouseDTO> warehousesById,
             Map<String, WarehouseDTO> warehousesByCode,
             Map<Long, WarehouseLocationDTO> locationsById,
-            Map<String, WarehouseLocationDTO> locationsByCode
+            Map<String, WarehouseLocationDTO> locationsByCode,
+            Map<Long, String> siteRoles
     ) {}
 
     private record ResolvedBulkRow(

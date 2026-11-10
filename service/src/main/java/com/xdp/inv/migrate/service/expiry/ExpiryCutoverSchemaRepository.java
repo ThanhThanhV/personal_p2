@@ -20,8 +20,8 @@ public class ExpiryCutoverSchemaRepository {
     static final String HISTORY = "item_expiry_policy_history";
     static final String HISTORY_INDEX = "item_expiry_policy_history_uq_version";
     static final String CURSOR_INDEX = "inv_transaction_idx_company_id_id";
-    private static final List<String> TABLES = List.of("item", "inv_header", "inv_transaction", "lot_master",
-            "lot_catalog", "migrate_lot_master", HISTORY, HISTORY_INDEX, CURSOR_INDEX);
+    private static final List<String> TABLES = List.of("inv_header", "inv_transaction", "lot_master",
+            "lot_catalog", "migrate_lot_master", CURSOR_INDEX);
 
     private final NamedParameterJdbcTemplate jdbc;
     private final String schema;
@@ -90,7 +90,7 @@ public class ExpiryCutoverSchemaRepository {
                 JOIN pg_catalog.pg_am am ON am.oid = c.relam
                 WHERE n.nspname = :schema
                   AND (t.relname IN (:tables) OR c.relname IN (:indexes))
-                """, Map.of("schema", schema, "tables", TABLES, "indexes", List.of(HISTORY_INDEX, CURSOR_INDEX)),
+                """, Map.of("schema", schema, "tables", TABLES, "indexes", List.of(CURSOR_INDEX)),
                 (rs, row) -> new Index(rs.getString("table_name"), rs.getString("relname"),
                         rs.getBoolean("indisprimary"), rs.getBoolean("indisunique"),
                         rs.getBoolean("usable"), rs.getString("keys")));

@@ -2,6 +2,8 @@ package com.xdp.inv.mobile.service;
 
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
+import com.xdp.inv.dto.response.InvAuditDetailResponse;
+import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.mobile.dto.filter.InvAuditDetailMobileFilter;
 import com.xdp.inv.mobile.dto.filter.InvAuditMobileFilter;
 import com.xdp.inv.mobile.dto.request.AuditDetailMobileRequest;
@@ -14,6 +16,7 @@ import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.InvAuditService;
+import com.xdp.inv.integration.MdInventoryCatalog.CatalogReferences;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
@@ -24,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,6 +104,7 @@ public class InvAuditMobileService {
     }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: caller cũ lấy quyền/danh mục từ Kho, giữ để đối chiếu.
     public Page<InvAuditMobileResponse> search(RequestContext context, InvAuditMobileFilter search, Pageable pageable) {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         if (search.getStatusWork() == -1) {
@@ -119,6 +124,25 @@ public class InvAuditMobileService {
                 search.getStatus(), search.getStatusWork(), search.getKeyword(), pageable
         );
     }
+     */
+    public Page<InvAuditMobileResponse> search(RequestContext context, InvAuditMobileFilter search, Pageable pageable) {
+        CatalogReferences references = invAuditService.catalogReferences(context, search.getSiteId(), search.getWarehouseId(),
+                search.getLocationId(), search.getStatus(), search.getFromDate(), search.getToDate());
+        Set<Long> keywordSites = invAuditService.keywordSiteIds(references, search.getKeyword());
+        Set<Long> keywordWarehouses = invAuditService.keywordWarehouseIds(references, search.getKeyword());
+        Page<InvAuditMobileResponse> page;
+        if (search.getStatusWork() == -1) {
+            page = invAuditRepo.searchMobile(context.getCompanyId(), context.getRequester(),
+                    invAuditService.readableSiteIds(context, references), search.getSiteId(), search.getWarehouseId(),
+                    search.getLocationId(), search.getFromDate(), search.getToDate(), search.getStatus(),
+                    search.getKeyword(), keywordSites, keywordWarehouses, pageable);
+        } else {
+            page = invAuditRepo.searchWithTaskMobile(context.getCompanyId(), context.getRequester(),
+                    search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getFromDate(), search.getToDate(),
+                    search.getStatus(), search.getStatusWork(), search.getKeyword(), keywordSites, keywordWarehouses, pageable);
+        }
+        return invAuditService.enrichCatalogPage(context, page, references, InvAuditMobileResponse.class);
+    }
 
     @Transactional(readOnly = true)
     public List<ItemAuditDetailMobileResponse> getByList(RequestContext context,
@@ -127,10 +151,9 @@ public class InvAuditMobileService {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        return invAuditDetailRepo.getByListMobile(
-                context.getCompanyId(),
-                auditId,
-                search.getLotCode()).toList();
+        InvAuditDetailSearch filter = InvAuditDetailSearch.builder().lotCode(search.getLotCode()).build();
+        return invAuditService.projectDetails(invAuditService.loadCatalogDetails(context, auditId, "#", filter),
+                ItemAuditDetailMobileResponse.class);
     }
 
     @Transactional
@@ -149,7 +172,20 @@ public class InvAuditMobileService {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        return invAuditDetailRepo.getBySearchMobile(context.getCompanyId(), auditId, search.getLotCode(), pageable);
+        InvAuditDetailSearch filter = InvAuditDetailSearch.builder().lotCode(search.getLotCode()).build();
+        Page<InvAuditDetailResponse> page = invAuditService.detailPage(
+                invAuditService.loadCatalogDetails(context, auditId, "#", filter), pageable);
+        page.forEach(row -> {
+            // Giữ projection mobile search cũ: các trường này chỉ có trên đầu list.
+            row.setAuditId(null);
+            row.setAuditQuantity(null);
+            row.setDiscrepancy(null);
+            row.setItemCode(null);
+            row.setState(null);
+        });
+        return new PageImpl<>(
+                invAuditService.projectDetails(page.getContent(), ItemAuditDetailMobileResponse.class),
+                pageable, page.getTotalElements());
     }
 
     @Transactional

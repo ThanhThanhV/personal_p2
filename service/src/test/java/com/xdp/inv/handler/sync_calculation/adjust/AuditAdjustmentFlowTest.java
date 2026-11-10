@@ -208,7 +208,7 @@ class AuditAdjustmentFlowTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void thieuTaiKhoanPhaiBaoLoiKhongTaoHachToan(boolean showError) {
-        InvAccountingService accounting = new InvAccountingService(null, null, mock(AccountUsageValidator.class));
+        InvAccountingService accounting = new InvAccountingService(null, null, null, mock(AccountUsageValidator.class));
         com.xdp.inv.dto.response.RefTransactionResponse refs = new com.xdp.inv.dto.response.RefTransactionResponse();
         Map<Long, List<InfoMessageDTO>> errors = new HashMap<>();
         InvTransactionDTO row = InvTransactionDTO.builder().id(1L).checkId(1L).build();

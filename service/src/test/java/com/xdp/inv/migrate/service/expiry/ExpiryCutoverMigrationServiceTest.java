@@ -3,9 +3,16 @@ package com.xdp.inv.migrate.service.expiry;
 import com.xdp.inv.migrate.dto.expiry.ExpiryCutoverRequest;
 import com.xdp.inv.migrate.dto.expiry.ExpiryCutoverResponse;
 import com.xdp.inv.migrate.dto.expiry.ExpiryCutoverSchemaIssue;
-import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.ItemRow;
-import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.Policy;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.ReceiptRow;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.record.ItemRecords;
+import com.xdp.md.sdk.dto.request.ItemRequests;
+import com.xdp.md.sdk.shared.ItemExpiryMigrationSharedService;
+import java.util.Map;
+import java.util.Set;
+import org.mockito.ArgumentCaptor;
 import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,7 +44,7 @@ class ExpiryCutoverMigrationServiceTest {
         ExpiryCutoverSchemaService schema = mock(ExpiryCutoverSchemaService.class);
         when(schema.inspect()).thenReturn(List.of(new ExpiryCutoverSchemaIssue("item", "expiry_days",
                 "MISSING_COLUMN", true, "Thiếu cột")));
-        ExpiryCutoverResponse result = new ExpiryCutoverMigrationService(repository, schema)
+        ExpiryCutoverResponse result = new ExpiryCutoverMigrationService(repository, schema, mock(MdInventoryCatalog.class), mock(ItemExpiryMigrationSharedService.class))
                 .sync(RequestContext.of(137L, "test"), new ExpiryCutoverRequest());
         assertThat(result.isSchemaReady()).isFalse();
         assertThat(result.isBlocked()).isTrue();
@@ -54,7 +61,7 @@ class ExpiryCutoverMigrationServiceTest {
         ExpiryCutoverRepository repository = mock(ExpiryCutoverRepository.class);
         ExpiryCutoverRequest request = new ExpiryCutoverRequest();
         invalid.accept(request);
-        assertThatThrownBy(() -> new ExpiryCutoverMigrationService(repository, mock(ExpiryCutoverSchemaService.class)).sync(RequestContext.of(137L, "test"), request))
+        assertThatThrownBy(() -> new ExpiryCutoverMigrationService(repository, mock(ExpiryCutoverSchemaService.class), mock(MdInventoryCatalog.class), mock(ItemExpiryMigrationSharedService.class)).sync(RequestContext.of(137L, "test"), request))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(repository);
     }
@@ -73,7 +80,7 @@ class ExpiryCutoverMigrationServiceTest {
     @Test
     void nullRequestAndInvalidCompanyFailBeforeIo() {
         ExpiryCutoverRepository repository = mock(ExpiryCutoverRepository.class);
-        ExpiryCutoverMigrationService service = new ExpiryCutoverMigrationService(repository, mock(ExpiryCutoverSchemaService.class));
+        ExpiryCutoverMigrationService service = new ExpiryCutoverMigrationService(repository, mock(ExpiryCutoverSchemaService.class), mock(MdInventoryCatalog.class), mock(ItemExpiryMigrationSharedService.class));
         assertThatThrownBy(() -> service.sync(null, new ExpiryCutoverRequest())).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.sync(RequestContext.of(0L, "test"), new ExpiryCutoverRequest()))
                 .isInstanceOf(BusinessException.class);
@@ -86,25 +93,88 @@ class ExpiryCutoverMigrationServiceTest {
     void databaseReadAndWriteCallCountsStayConstantAsTheBatchGrows(int size) {
         ExpiryCutoverRepository repository = mock(ExpiryCutoverRepository.class);
         when(repository.acquire(137L)).thenReturn(true);
-        List<ItemRow> items = LongStream.rangeClosed(1, size)
-                .mapToObj(id -> new ItemRow(id, new Policy(null, null, null, null))).toList();
-        when(repository.items(any(), eq(true))).thenReturn(items);
-        when(repository.updateItems(eq(137L), anyString())).thenReturn(size);
-        when(repository.insertHistories(eq(137L), anyString(), eq("test"))).thenReturn(size);
+        ItemExpiryMigrationSharedService metadata = mock(ItemExpiryMigrationSharedService.class);
+        List<ItemRecords.ExpiryItemRecord> items = LongStream.rangeClosed(1, size)
+                .mapToObj(id -> new ItemRecords.ExpiryItemRecord(id, 0L,
+                        new ItemRecords.ExpiryPolicyRecord(null, null, null, null))).toList();
+        when(metadata.page(eq(137L), eq("test"), any())).thenReturn(
+                new ItemRecords.ExpiryPageRecord(size, items, Map.of(), Set.of()));
+        when(metadata.apply(eq(137L), eq("test"), any())).thenReturn(
+                new ItemRecords.ExpiryApplyRecord(size, size, size, size));
         ExpiryCutoverRequest request = new ExpiryCutoverRequest();
         request.setCheck(false);
         request.setWritesPausedConfirmed(true);
         request.setItemThroughId((long) size);
         request.setTransactionThroughId(0L);
-        ExpiryCutoverResponse result = new ExpiryCutoverMigrationService(repository, mock(ExpiryCutoverSchemaService.class))
+        ExpiryCutoverResponse result = new ExpiryCutoverMigrationService(repository, mock(ExpiryCutoverSchemaService.class), mock(MdInventoryCatalog.class), metadata)
                 .sync(RequestContext.of(137L, "test"), request);
         assertThat(result.getUpdatedItems()).isEqualTo(size);
         assertThat(result.getInsertedHistories()).isEqualTo(size);
-        verify(repository, times(1)).items(any(), eq(true));
-        verify(repository, times(1)).latestPolicies(eq(137L), any());
-        verify(repository, times(1)).historyCollisions(any());
-        verify(repository, times(1)).updateItems(eq(137L), anyString());
-        verify(repository, times(1)).insertHistories(eq(137L), anyString(), eq("test"));
-        verify(repository, never()).highWater(137L);
+        verify(metadata, times(1)).page(eq(137L), eq("test"), any());
+        ArgumentCaptor<ItemRequests.ExpiryApplyRequest> changes = ArgumentCaptor.forClass(ItemRequests.ExpiryApplyRequest.class);
+        verify(metadata, times(1)).apply(eq(137L), eq("test"), changes.capture());
+        assertThat(changes.getValue().rows()).hasSize(size);
+        assertThat(changes.getValue().rows()).allMatch(row -> row.before().revision().equals(0L));
+        verify(repository, never()).transactionHighWater(137L);
     }
+    @Test
+    void failedInventoryWriteRetriesSameCheckpointAfterMdHasCommittedWithoutDuplicateApply() {
+        ExpiryCutoverRepository repository = mock(ExpiryCutoverRepository.class);
+        ItemExpiryMigrationSharedService metadata = mock(ItemExpiryMigrationSharedService.class);
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        when(repository.acquire(137L)).thenReturn(true);
+        ItemRecords.ExpiryPolicyRecord before = new ItemRecords.ExpiryPolicyRecord(null, null, null, null);
+        ItemRecords.ExpiryPolicyRecord target = new ItemRecords.ExpiryPolicyRecord(false, null, null, 1L);
+        when(metadata.page(eq(137L), eq("test"), any())).thenReturn(
+                new ItemRecords.ExpiryPageRecord(10L, List.of(new ItemRecords.ExpiryItemRecord(10L, 0L, before)), Map.of(), Set.of()),
+                new ItemRecords.ExpiryPageRecord(10L, List.of(new ItemRecords.ExpiryItemRecord(10L, 1L, target)), Map.of(10L, target), Set.of(10L)));
+        when(repository.transactionIds(any())).thenReturn(List.of(100L));
+        when(repository.receipts(137L, List.of(100L))).thenReturn(List.of(
+                new ReceiptRow(100L, 10L, 20L, false, "GR", 2, null, null, null, null, null)));
+        when(catalog.itemsByIds(any(), eq(Set.of(10L)))).thenReturn(Map.of(10L, ItemDTO.builder().id(10L).build()));
+        when(metadata.apply(eq(137L), eq("test"), any())).thenReturn(new ItemRecords.ExpiryApplyRecord(1, 1, 1, 1));
+        when(repository.updateSnapshots(eq(137L), anyString())).thenReturn(0, 1);
+        ExpiryCutoverMigrationService service = new ExpiryCutoverMigrationService(repository,
+                mock(ExpiryCutoverSchemaService.class), catalog, metadata);
+        ExpiryCutoverRequest request = new ExpiryCutoverRequest();
+        request.setKey("hieuboy");
+        request.setCheck(false);
+        request.setWritesPausedConfirmed(true);
+        request.setItemThroughId(10L);
+        request.setTransactionThroughId(100L);
+        assertThatThrownBy(() -> service.sync(RequestContext.of(137L, "test"), request)).isInstanceOf(BusinessException.class);
+        assertThat(request.getItemAfterId()).isZero();
+        assertThat(request.getTransactionAfterId()).isZero();
+        ExpiryCutoverResponse retry = service.sync(RequestContext.of(137L, "test"), request);
+        assertThat(retry.isCompleted()).isTrue();
+        assertThat(retry.getUpdatedItems()).isZero();
+        assertThat(retry.getInsertedHistories()).isZero();
+        assertThat(retry.getUpdatedSnapshots()).isEqualTo(1);
+        assertThat(retry.getNextItemAfterId()).isEqualTo(10L);
+        assertThat(retry.getNextTransactionAfterId()).isEqualTo(100L);
+        verify(metadata, times(1)).apply(eq(137L), eq("test"), any());
+        verify(catalog, times(2)).itemsByIds(any(), eq(Set.of(10L)));
+    }
+
+    @Test
+    void missingMdItemBlocksPendingReceiptButDoesNotLookUpApprovedItems() {
+        ExpiryCutoverRepository repository = mock(ExpiryCutoverRepository.class);
+        ItemExpiryMigrationSharedService metadata = mock(ItemExpiryMigrationSharedService.class);
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        when(metadata.page(any(), anyString(), any())).thenReturn(new ItemRecords.ExpiryPageRecord(0L, List.of(), Map.of(), Set.of()));
+        when(repository.transactionHighWater(137L)).thenReturn(102L);
+        when(repository.transactionIds(any())).thenReturn(List.of(100L, 101L, 102L));
+        when(repository.receipts(137L, List.of(100L, 101L, 102L))).thenReturn(List.of(
+                new ReceiptRow(100L, 10L, 20L, false, "GR", 2, null, null, null, null, null),
+                new ReceiptRow(101L, 11L, 21L, false, "GR", 1, null, null, null, null, null),
+                new ReceiptRow(102L, null, 22L, false, "GR", 2, null, null, null, null, null)));
+        ExpiryCutoverResponse result = new ExpiryCutoverMigrationService(repository,
+                mock(ExpiryCutoverSchemaService.class), catalog, metadata)
+                .sync(RequestContext.of(137L, "test"), new ExpiryCutoverRequest());
+        assertThat(result.getActions()).containsEntry("GR:BLOCK_MISSING_ITEM", 2).containsEntry("GR:SKIP_OUT_OF_SCOPE", 1);
+        verify(catalog).itemsByIds(any(), eq(Set.of(10L)));
+        verify(metadata, never()).apply(any(), anyString(), any());
+        verify(repository, never()).updateSnapshots(any(Long.class), anyString());
+    }
+
 }

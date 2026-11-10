@@ -92,6 +92,31 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     @Schema(description = "Trạng thái xử lý")
     String state;
 
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public ItemWarehouseAllocationDTO(
+            Long id, Long refId, Long itemWarehouseId, Long siteId, Long warehouseId, Long locationId, Long itemId,
+            String locationType, String type, Long headerId, Long transactionId, BigDecimal reservedQuantity,
+            BigDecimal executedQuantity, BigDecimal remainingQuantity, String state, Long companyId,
+            Instant createDate, String createBy, Instant modifiedDate, String updateBy, Long version,
+            Integer status) {
+        this.id = id;
+        this.refId = refId;
+        this.itemWarehouseId = itemWarehouseId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.itemId = itemId;
+        this.locationType = locationType;
+        this.type = type;
+        this.headerId = headerId;
+        this.transactionId = transactionId;
+        this.reservedQuantity = reservedQuantity;
+        this.executedQuantity = executedQuantity;
+        this.remainingQuantity = remainingQuantity;
+        this.state = state;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
     public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId,
                                       Long siteId, Long warehouseId, Long locationId, Long itemId,
                                       String siteCode, String warehouseCode,

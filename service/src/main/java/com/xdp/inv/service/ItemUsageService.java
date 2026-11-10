@@ -5,6 +5,7 @@ import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.service.support.ItemBaseUnitChangePlanner;
 import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.inv.repository.ItemUnitUsageRepository;
 import com.xdp.lib.dto.RequestContext;
@@ -18,6 +19,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
@@ -88,8 +91,7 @@ public class ItemUsageService {
             String unitChangeMessage = null;
             String inactiveMessage = null;
             if (checkInactive) {
-                ItemUnitUsageRepository.StockBalance balance = usageRepository.findBlockingStock(
-                        context.getCompanyId(), Set.of(item.getId())).get(item.getId());
+                ItemUnitUsageRepository.StockBalance balance = findBlockingStock(context, Set.of(item.getId())).get(item.getId());
                 if (balance != null) {
                     inactiveMessage = MessageContext.getMessage(ValidationCode.item_validate_inactive_stock.getMsg(),
                             new Object[]{item.getCode(), Objects.toString(balance.warehouseCode(), "-"),
@@ -145,4 +147,31 @@ public class ItemUsageService {
             throw failure;
         }
     }
+
+    /** Một batch MD cho mã kho; số dư và lô luôn lấy từ Inventory. */
+    @Transactional(readOnly = true)
+    public Map<Long, ItemUnitUsageRepository.StockBalance> findBlockingStock(RequestContext context, Set<Long> itemIds) {
+        Map<Long, ItemUnitUsageRepository.StockBalance> balances = usageRepository.findBlockingStock(
+                context.getCompanyId(), itemIds);
+        Set<Long> warehouseIds = new LinkedHashSet<>();
+        for (ItemUnitUsageRepository.StockBalance balance : balances.values()) {
+            if (balance.warehouseId() != null) {
+                warehouseIds.add(balance.warehouseId());
+            }
+        }
+        if (warehouseIds.isEmpty()) {
+            return balances;
+        }
+        Map<Long, WarehouseDTO> warehouses = mdCatalog.warehousesByIds(context, warehouseIds);
+        Map<Long, ItemUnitUsageRepository.StockBalance> result = new LinkedHashMap<>();
+        for (Map.Entry<Long, ItemUnitUsageRepository.StockBalance> entry : balances.entrySet()) {
+            ItemUnitUsageRepository.StockBalance balance = entry.getValue();
+            WarehouseDTO warehouse = balance.warehouseId() == null ? null : warehouses.get(balance.warehouseId());
+            result.put(entry.getKey(), new ItemUnitUsageRepository.StockBalance(
+                    warehouse == null ? null : warehouse.getCode(), balance.onHand(), balance.allocated(),
+                    balance.lotCode(), balance.available(), balance.warehouseId()));
+        }
+        return result;
+    }
+
 }

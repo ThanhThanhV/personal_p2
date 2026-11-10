@@ -1,33 +1,35 @@
 package com.xdp.inv.report.warehouse_monthly.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
 import com.xdp.inv.integration.MdInventoryCatalog;
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.SiteDTO;
-import com.xdp.md.sdk.dto.WarehouseDTO;
-import com.xdp.md.sdk.dto.WarehouseLocationDTO;
-import com.xdp.md.sdk.dto.CategoryDetailsDTO;
-
+import com.xdp.inv.model.WarehouseMonthlySummary;
+import com.xdp.inv.report.common.ReportNumbers;
+import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportRow;
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
 import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
-import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
-import com.xdp.inv.model.WarehouseMonthlySummary;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
-import com.xdp.inv.report.common.ReportScalePolicy;
-import com.xdp.inv.report.common.ReportNumbers;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
-import com.xdp.md.sdk.dto.UnitInfo;
-import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,6 +58,7 @@ public class WarehouseMonthlyReportService {
 
     private final UnitSharedService unitSharedService;
     private final ReportScalePolicy scalePolicy;
+    private final ObjectMapper objectMapper;
 
     // Chuẩn hóa tháng và groupBy, mặc định tháng closed gần nhất; SQL gom checkpoint và paging. Total lấy từ
     // window count của SQL; Java ánh xạ và bổ sung tên đơn vị theo scale công ty.
@@ -95,6 +98,17 @@ public class WarehouseMonthlyReportService {
         List<Long> locationIds = normalizeIds(request.getLocationIds());
         List<Long> itemIds = normalizeIds(request.getItemIds());
 
+        Set<Long> candidateItemIds = new HashSet<>(reportRepository.findItemIds(
+                cid, fromMonth, toMonth, valuesOrSentinel(siteIds), valuesOrSentinel(warehouseIds),
+                textValuesOrSentinel(locationTypes), valuesOrSentinel(locationIds), valuesOrSentinel(itemIds)));
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(context, candidateItemIds);
+        String catalog;
+        try {
+            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MD report units", exception);
+        }
+
         List<WarehouseMonthlyReportRepository.Row> result =
                 reportRepository.search(
                         cid,
@@ -107,16 +121,35 @@ public class WarehouseMonthlyReportService {
                         valuesOrSentinel(locationIds),
                         valuesOrSentinel(itemIds),
                         pageable.isPaged() ? pageable.getPageSize() : Integer.MAX_VALUE,
-                        pageable.isPaged() ? pageable.getOffset() : 0L);
+                        pageable.isPaged() ? pageable.getOffset() : 0L,
+                        catalog);
 
         long total =
                 result.isEmpty() || result.get(0).totalRows() == null
                         ? 0L
                         : result.get(0).totalRows();
+        List<Object[]> pageDimensions = new ArrayList<>(result.size());
+        Set<Long> categoryIds = new HashSet<>();
+        for (WarehouseMonthlyReportRepository.Row row : result) {
+            pageDimensions.add(new Object[]{null, row.siteId(), row.warehouseId(), row.locationId()});
+            ItemDTO item = row.itemId() == null ? null : items.get(row.itemId());
+            if (item != null) {
+                if (item.getGoodsTypeId() != null) {
+                    categoryIds.add(item.getGoodsTypeId());
+                }
+                if (item.getGoodsGroupId() != null) {
+                    categoryIds.add(item.getGoodsGroupId());
+                }
+            }
+        }
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(context, pageDimensions);
+        Map<String, CategoryDetailsDTO> categories = mdCatalog.categoriesByIds(context, categoryIds).values().stream()
+                .collect(Collectors.toMap(category -> categoryKey(category.getId(), category.getType()),
+                        Function.identity(), (first, ignored) -> first));
         Map<String, String> unitNames = unitNames(cid);
         ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
         List<WarehouseMonthlyReportRow> rows =
-                result.stream().map(value -> toRow(value, unitNames, scale)).toList();
+                result.stream().map(value -> toRow(value, references, items, categories, unitNames, scale)).toList();
         return new PageImpl<>(rows, pageable, total);
     }
 
@@ -311,6 +344,7 @@ public class WarehouseMonthlyReportService {
         return id + "|" + type;
     }
 
+    /** Giai đoạn 2: mapper cũ dùng nhãn SQL.
     private WarehouseMonthlyReportRow toRow(
             WarehouseMonthlyReportRepository.Row value,
             Map<String, String> unitNames,
@@ -337,6 +371,57 @@ public class WarehouseMonthlyReportService {
                 value.goodsGroupId(),
                 value.goodsGroupCode(),
                 value.goodsGroupName(),
+                value.unit(),
+                unitNames.get(value.unit()),
+                scale.quantity(ReportNumbers.decimal(value.openingQty())),
+                scale.amount(ReportNumbers.decimal(value.openingAmount())),
+                scale.quantity(ReportNumbers.decimal(value.importQty())),
+                scale.amount(ReportNumbers.decimal(value.importAmount())),
+                scale.quantity(ReportNumbers.decimal(value.exportQty())),
+                scale.amount(ReportNumbers.decimal(value.exportAmount())),
+                scale.quantity(ReportNumbers.decimal(value.closingQty())),
+                scale.amount(ReportNumbers.decimal(value.closingAmount())),
+                scale.amount(ReportNumbers.decimal(value.averageCost()))
+        );
+    }
+
+    */
+
+    private WarehouseMonthlyReportRow toRow(
+            WarehouseMonthlyReportRepository.Row value,
+            MdInventoryCatalog.CatalogReferences references,
+            Map<Long, ItemDTO> items,
+            Map<String, CategoryDetailsDTO> categories,
+            Map<String, String> unitNames,
+            ReportScalePolicy.Scale scale) {
+        ItemDTO item = value.itemId() == null ? null : items.get(value.itemId());
+        SiteDTO site = value.siteId() == null ? null : references.getSites().get(value.siteId());
+        WarehouseDTO warehouse = value.warehouseId() == null ? null : references.getWarehouses().get(value.warehouseId());
+        WarehouseLocationDTO location = value.locationId() == null ? null : references.getLocations().get(value.locationId());
+        CategoryDetailsDTO goodsType = item == null ? null : categoryOf(categories, item.getGoodsTypeId(), "goods-type");
+        CategoryDetailsDTO goodsGroup = item == null ? null : categoryOf(categories, item.getGoodsGroupId(), "goods-group");
+        return new WarehouseMonthlyReportRow(
+                value.monthDate(),
+                value.siteId(),
+                site == null ? null : site.getCode(),
+                site == null ? null : site.getName(),
+                value.warehouseId(),
+                warehouse == null ? null : warehouse.getCode(),
+                warehouse == null ? null : warehouse.getName(),
+                warehouse == null ? null : warehouse.getType(),
+                value.locationType(),
+                value.locationId(),
+                location == null ? null : location.getCode(),
+                location == null ? null : location.getName(),
+                value.itemId(),
+                item == null ? null : item.getCode(),
+                item == null ? null : item.getName(),
+                item == null ? null : item.getGoodsTypeId(),
+                goodsType == null ? null : goodsType.getCode(),
+                goodsType == null ? null : goodsType.getName(),
+                item == null ? null : item.getGoodsGroupId(),
+                goodsGroup == null ? null : goodsGroup.getCode(),
+                goodsGroup == null ? null : goodsGroup.getName(),
                 value.unit(),
                 unitNames.get(value.unit()),
                 scale.quantity(ReportNumbers.decimal(value.openingQty())),

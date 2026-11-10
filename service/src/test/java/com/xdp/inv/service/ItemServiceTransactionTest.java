@@ -324,7 +324,7 @@ class ItemServiceTransactionTest {
         PoItemUsageClient po = mock(PoItemUsageClient.class);
         when(usage.findUsage(10L, Set.of(100L), Set.of())).thenReturn(Map.of(100L,
                 new ItemUnitUsageRepository.Usage(null, null, List.of())));
-        ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po));
+        ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po, mock(ItemUsageService.class)));
 
         service.syncMdItem(context, request, Set.of("pricingMethod"));
 
@@ -348,7 +348,7 @@ class ItemServiceTransactionTest {
         PoItemUsageClient po = mock(PoItemUsageClient.class);
         when(usage.findUsage(10L, Set.of(100L), Set.of())).thenReturn(Map.of(100L,
                 new ItemUnitUsageRepository.Usage("GR-001", status, List.of())));
-        ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po));
+        ReflectionTestUtils.setField(service, "itemMutationPolicy", new ItemMutationPolicy(usage, po, mock(ItemUsageService.class)));
 
         assertThatThrownBy(() -> service.syncMdItem(context, request, Set.of("pricingMethod")))
                 .isInstanceOfSatisfying(BusinessException.class, error ->

@@ -29,6 +29,12 @@ public interface InventoryDocumentViolation {
     @Schema(description = "Tồn khả dụng tại đúng cấp giá")
     BigDecimal getAvailable();
 
+    Long getSiteId();
+
+    Long getWarehouseId();
+
+    Long getLocationId();
+
     @Schema(description = "Mã nhà máy; có thể trống với tồn giá cấp công ty")
     String getSiteCode();
 

@@ -1,6 +1,9 @@
 package com.xdp.inv.handler.cancel_document.process;
 
 import com.xdp.inv.repository.CancellationDependencyRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -17,6 +20,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CancellationDownstreamGuard {
     private final CancellationDependencyRepo dependencyRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     /**
      * GR/GI thông thường phía sau vẫn được planner replay. TRANSFER V2 và ADJ
@@ -36,7 +40,13 @@ public class CancellationDownstreamGuard {
         CancellationBlockingMovement blocking = dependencyRepo
                 .findUnsafeGiDownstreamMovements(context.getCompanyId(), sourceCodes)
                 .stream().filter(Objects::nonNull).findFirst().orElse(null);
-        if (blocking == null) return;
+        if (blocking == null) {
+            return;
+        }
+        ItemDTO item = blocking.getItemId() == null ? null
+                : mdCatalog.itemsByIds(context, Set.of(blocking.getItemId())).get(blocking.getItemId());
+        SiteDTO site = blocking.getSiteId() == null ? null
+                : mdCatalog.sitesByIds(context, Set.of(blocking.getSiteId())).get(blocking.getSiteId());
         throw new BusinessException(
                 ApplicationConstants.ValidationCode
                         .inv_header_validate_cancel_document_downstream_inventory_movement,
@@ -45,7 +55,7 @@ public class CancellationDownstreamGuard {
                 Objects.toString(blocking.getTransactionType(), "-"),
                 Objects.toString(blocking.getTransType(), "-"),
                 Objects.toString(blocking.getTransDate(), "-"),
-                Objects.toString(blocking.getItemCode(), "-"),
-                Objects.toString(blocking.getSiteCode(), "-"));
+                Objects.toString(item == null ? null : item.getCode(), "-"),
+                Objects.toString(site == null ? null : site.getCode(), "-"));
     }
 }

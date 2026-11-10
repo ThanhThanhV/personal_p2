@@ -11,6 +11,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 @Service
+@Deprecated(forRemoval = true)
 public class ItemChangeListener {
 
     // @Autowired

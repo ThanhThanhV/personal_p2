@@ -10,6 +10,13 @@ import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -20,6 +27,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,18 +47,19 @@ class GrPoResyncRecoveryTest {
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
     private final GrPoMigrationReferenceSupport references = mock(GrPoMigrationReferenceSupport.class);
     private final InventoryResyncReplayService replay = mock(InventoryResyncReplayService.class);
+    private final ItemSharedService items = mock(ItemSharedService.class);
+    private final MdInventoryCatalog catalog = new MdInventoryCatalog(mock(CategorySharedService.class), items,
+            mock(SiteSharedService.class), mock(WarehouseSharedService.class),
+            mock(WarehouseLocationSharedService.class));
     private final GrPoMigrationService service = new GrPoMigrationService(jdbc, mock(ExecuteErpMdService.class),
             mock(PoReceivingBalanceService.class), mock(RedisLockService.class), mock(AccountUsageValidator.class),
-            mock(LogSyncDataService.class), references, replay, mock(InventoryResyncLockService.class), null);
+            mock(LogSyncDataService.class), references, replay, mock(InventoryResyncLockService.class), null, catalog);
 
     @BeforeEach
     void metadata() {
-        when(jdbc.queryForList(anyString(), anyMap())).thenAnswer(call -> {
-            String sql = call.getArgument(0);
-            return sql.contains("FROM scm_inv_service.item i")
-                    ? List.of(Map.of("id", 20L, "code", "TPS-TEST", "name", "Vật tư kiểm thử", "unit", "EA",
-                    "pricing_method", "MOVING_AVERAGE")) : List.of();
-        });
+        when(items.findMapByIds(137L, "tester", Set.of(20L))).thenReturn(Map.of(20L,
+                ItemDTO.builder().id(20L).code("TPS-TEST").name("Vật tư kiểm thử").unit("EA")
+                        .pricingMethod("MOVING_AVERAGE").build()));
     }
 
     @Test

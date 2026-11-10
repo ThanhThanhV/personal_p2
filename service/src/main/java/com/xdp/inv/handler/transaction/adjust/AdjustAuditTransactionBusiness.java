@@ -4,6 +4,7 @@ import com.xdp.inv.dto.request.AuditAdjustmentOptionsRequest;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.AuditAdjustmentHeaderOption;
 import com.xdp.inv.dto.response.AuditAdjustmentTransactionOption;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
@@ -15,10 +16,14 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -59,6 +64,7 @@ public class AdjustAuditTransactionBusiness {
     private final AccountUsageValidator accounts;
     private final RedisLockService redisLockService;
     private final AuditAdjustmentOptionsCustomRepo optionsRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     public static boolean isAudit(String type, String transaction) {
         return ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(type)
@@ -187,7 +193,19 @@ public class AdjustAuditTransactionBusiness {
             RequestContext context, AuditAdjustmentOptionsRequest request, Pageable pageable) {
         if (pageable == null) throw new BusinessException(inv_audit_validate_options);
         validateOptions(request, pageable);
-        return optionsRepo.findHeaders(context, request, pageable, resolveOptionQuantities(context, request));
+        MdInventoryCatalog.CatalogReferences references = optionReferences(context, request);
+        AuditAdjustmentOptionsRequest resolved = resolveCatalogFilters(request, references);
+        return optionsRepo.findHeaders(context, resolved, pageable, resolveOptionQuantities(context, resolved))
+                .map(row -> {
+                    WarehouseLocationDTO location = row.locationId() == null ? null
+                            : references.getLocations().get(row.locationId());
+                    if (location != null && !Objects.equals(location.getWarehouseId(), row.warehouseId())) {
+                        location = null;
+                    }
+                    return new AuditAdjustmentHeaderOption(row.auditId(), row.auditCode(), row.name(), row.period(),
+                            row.siteId(), row.warehouseId(), row.locationId(), location == null ? null : location.getCode(),
+                            location == null ? null : location.getName(), row.eligibleDetailCount());
+                });
     }
 
     /** Chon mot/nhieu phieu, tra toan bo chi tiet con kha dung theo thu tu refId. */
@@ -198,7 +216,113 @@ public class AdjustAuditTransactionBusiness {
         if (request.getAuditCodes() == null || request.getAuditCodes().isEmpty()) {
             throw new BusinessException(inv_audit_validate_options);
         }
-        return optionsRepo.findDetails(context, request, resolveOptionQuantities(context, request));
+        MdInventoryCatalog.CatalogReferences references = optionReferences(context, request);
+        AuditAdjustmentOptionsRequest resolved = resolveCatalogFilters(request, references);
+        List<AuditAdjustmentTransactionOption> rows = optionsRepo.findDetails(
+                context, resolved, resolveOptionQuantities(context, resolved));
+        List<AuditAdjustmentTransactionOption> result = new ArrayList<>(rows.size());
+        for (AuditAdjustmentTransactionOption row : rows) {
+            ItemDTO item = references.getItems().get(row.itemId());
+            SiteDTO site = references.getSites().get(row.siteId());
+            WarehouseDTO warehouse = references.getWarehouses().get(row.warehouseId());
+            WarehouseLocationDTO location = row.locationId() == null ? null
+                    : references.getLocations().get(row.locationId());
+            if (warehouse != null && !Objects.equals(warehouse.getSiteId(), row.siteId())) {
+                warehouse = null;
+            }
+            if (location != null && !Objects.equals(location.getWarehouseId(), row.warehouseId())) {
+                location = null;
+            }
+            result.add(new AuditAdjustmentTransactionOption(row.refType(), row.refHeaderCode(), row.refCode(),
+                    row.refId(), row.auditId(), row.itemId(),
+                    item == null ? null : item.getCode(), item == null ? null : item.getName(),
+                    row.lotId(), row.lotCode(), row.siteId(),
+                    site == null ? null : site.getCode(), site == null ? null : site.getName(),
+                    row.warehouseId(),
+                    warehouse == null ? null : warehouse.getCode(), warehouse == null ? null : warehouse.getName(),
+                    row.locationId(),
+                    location == null ? null : location.getCode(), location == null ? null : location.getName(),
+                    row.unit(), row.unitCost(), row.discrepancy(), row.approvedQuantity(), row.pendingQuantity(),
+                    row.draftQuantity(), row.remainingQuantity(), row.usedDocumentCodes()));
+        }
+        return result;
+    }
+
+    private MdInventoryCatalog.CatalogReferences optionReferences(
+            RequestContext context, AuditAdjustmentOptionsRequest request) {
+        List<Object[]> source = optionsRepo.findDimensions(context, request);
+        List<Object[]> dimensions = new ArrayList<>(source.size() * 2);
+        for (Object[] row : source) {
+            dimensions.add(new Object[]{row[0], row[1], row[2], row[3]});
+            if (row[4] != null && !Objects.equals(row[4], row[3])) {
+                dimensions.add(new Object[]{null, null, null, row[4]});
+            }
+        }
+        return mdCatalog.references(context, dimensions);
+    }
+
+    /** Giữ thứ tự ưu tiên ID > danh sách mã > mã đơn; resolve trước cả usage, COUNT và trang kết quả. */
+    private AuditAdjustmentOptionsRequest resolveCatalogFilters(
+            AuditAdjustmentOptionsRequest request, MdInventoryCatalog.CatalogReferences references) {
+        AuditAdjustmentOptionsRequest resolved = new AuditAdjustmentOptionsRequest();
+        BeanUtils.copyProperties(request, resolved);
+        resolved.setItemIds(resolveIds(request.getItemId(), request.getItemIds(),
+                request.getItemCode(), request.getItemCodes(),
+                references.getItems().values(), ItemDTO::getId, ItemDTO::getCode, true));
+        resolved.setSiteIds(resolveIds(request.getSiteId(), request.getSiteIds(),
+                request.getSiteCode(), request.getSiteCodes(),
+                references.getSites().values(), SiteDTO::getId, SiteDTO::getCode, false));
+        resolved.setWarehouseIds(resolveIds(request.getWarehouseId(), request.getWarehouseIds(),
+                request.getWarehouseCode(), request.getWarehouseCodes(), references.getWarehouses().values(),
+                WarehouseDTO::getId, WarehouseDTO::getCode, false));
+        resolved.setLocationIds(resolveIds(request.getLocationId(), request.getLocationIds(),
+                request.getLocationCode(), request.getLocationCodes(), references.getLocations().values(), WarehouseLocationDTO::getId,
+                WarehouseLocationDTO::getCode, false));
+        resolved.setItemId(null);
+        resolved.setSiteId(null);
+        resolved.setWarehouseId(null);
+        resolved.setLocationId(null);
+        resolved.setItemCode(null);
+        resolved.setSiteCode(null);
+        resolved.setWarehouseCode(null);
+        resolved.setLocationCode(null);
+        resolved.setItemCodes(Set.of());
+        resolved.setSiteCodes(Set.of());
+        resolved.setWarehouseCodes(Set.of());
+        resolved.setLocationCodes(Set.of());
+        return resolved;
+    }
+
+    private <T> Set<Long> resolveIds(Long id, Set<Long> ids, String code, Set<String> codes,
+            Collection<T> values, Function<T, Long> idValue, Function<T, String> codeValue, boolean partialCode) {
+        Set<Long> selected = ids == null ? new LinkedHashSet<>() : new LinkedHashSet<>(ids);
+        if (id != null) {
+            selected.add(id);
+        }
+        if (!selected.isEmpty()) {
+            return selected;
+        }
+        Set<String> exact = new HashSet<>();
+        if (codes != null && !codes.isEmpty()) {
+            for (String value : codes) {
+                exact.add(value.trim().toUpperCase(Locale.ROOT));
+            }
+            if (exact.contains("#")) {
+                return Set.of();
+            }
+        } else if (!present(code) || "#".equals(code.trim())) {
+            return Set.of();
+        } else if (!partialCode) {
+            exact.add(code.trim().toUpperCase(Locale.ROOT));
+        }
+        for (T value : values) {
+            String candidate = codeValue.apply(value);
+            if (candidate != null && (!exact.isEmpty() ? exact.contains(candidate) : candidate.contains(code))) {
+                selected.add(idValue.apply(value));
+            }
+        }
+        // Không tìm thấy mã phải trả trang rỗng, không được bỏ filter và lấy toàn bộ nguồn.
+        return selected.isEmpty() ? Set.of(-1L) : selected;
     }
 
     private Map<Long, BigDecimal> resolveOptionQuantities(RequestContext context, AuditAdjustmentOptionsRequest request) {

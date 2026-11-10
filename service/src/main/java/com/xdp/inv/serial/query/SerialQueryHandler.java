@@ -11,6 +11,8 @@ import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.LatestActiveSerialTransaction;
 import com.xdp.inv.repository.SerialDetailsView;
 import com.xdp.inv.repository.custom.SerialQueryCustomRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.scm_inv.sdk.dto.InventoryDimensionDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.inv.serial.domain.SerialLifecycleStatus;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -38,6 +41,7 @@ public class SerialQueryHandler {
     private final SerialRepo serialRepository;
     private final SerialTransactionRepo serialTransactionRepository;
     private final SerialQueryCustomRepo serialQueryRepository;
+    private final MdInventoryCatalog mdInventoryCatalog;
 
     /** Tim serial theo ma, item, lot, vi tri va trang thai trong mot company. */
     @Transactional(readOnly = true)
@@ -50,6 +54,7 @@ public class SerialQueryHandler {
         Page<SerialSummaryResponse> result = serialQueryRepository.search(
                 context.getCompanyId(), effectiveFilter, pageable);
         enrichLifecycle(context, result.getContent());
+        mdInventoryCatalog.enrichDimensions(context, result.getContent());
         return result;
     }
 
@@ -61,8 +66,10 @@ public class SerialQueryHandler {
             Pageable pageable
     ) {
         SerialFilter effectiveFilter = filter != null ? filter : new SerialFilter();
-        return serialQueryRepository.searchByHeader(
+        Page<SerialByHeaderResponse> result = serialQueryRepository.searchByHeader(
                 context.getCompanyId(), effectiveFilter, pageable);
+        mdInventoryCatalog.enrichDimensions(context, result.getContent());
+        return result;
     }
 
     /** Xuat danh sach serial theo dung filter cua man hinh, khong chay count query. */
@@ -72,6 +79,7 @@ public class SerialQueryHandler {
         List<SerialSummaryResponse> result = serialQueryRepository.export(
                 context.getCompanyId(), effectiveFilter);
         enrichLifecycle(context, result);
+        mdInventoryCatalog.enrichDimensions(context, result);
         return result;
     }
 
@@ -82,7 +90,9 @@ public class SerialQueryHandler {
             SerialFilter filter
     ) {
         SerialFilter effectiveFilter = filter != null ? filter : new SerialFilter();
-        return serialQueryRepository.exportByHeader(context.getCompanyId(), effectiveFilter);
+        List<SerialByHeaderResponse> result = serialQueryRepository.exportByHeader(context.getCompanyId(), effectiveFilter);
+        mdInventoryCatalog.enrichDimensions(context, result);
+        return result;
     }
 
     /** Tra master, ton hien tai va toan bo history cua mot serial. */
@@ -96,6 +106,14 @@ public class SerialQueryHandler {
         SerialInventoryResponse inventory = toInventory(context, details);
         List<SerialTransactionResponse> transactionSerials = serialTransactionRepository
                 .getTransactionBySerialId(context.getCompanyId(), serialId);
+        // Một lần gom ID cho master, tồn hiện tại và toàn bộ lịch sử hai chiều.
+        InventoryDimensionDTO master = InventoryDimensionDTO.builder().itemId(details.getItemId()).build();
+        List<InventoryDimensionDTO> dimensions = new ArrayList<>(transactionSerials);
+        dimensions.add(master);
+        if (inventory != null) {
+            dimensions.add(inventory);
+        }
+        mdInventoryCatalog.enrichDimensions(context, dimensions);
         boolean reserved = transactionSerials.stream().anyMatch(this::isOutboundDraft);
         String latestActiveTransaction = transactionSerials.stream()
                 .filter(history -> ApplicationConstants.SerialState.ACTIVE.getValue()
@@ -112,8 +130,8 @@ public class SerialQueryHandler {
                 .serialCode(details.getSerialCode())
                 .supplierSerialCode(details.getSupplierSerialCode())
                 .itemId(details.getItemId())
-                .itemCode(details.getItemCode())
-                .itemName(details.getItemName())
+                .itemCode(master.getItemCode())
+                .itemName(master.getItemName())
                 .sourceType(details.getSourceType())
                 .masterState(details.getMasterState())
                 .lifecycleStatus(lifecycleStatus.name())

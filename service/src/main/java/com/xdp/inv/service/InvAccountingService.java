@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
@@ -33,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -41,11 +43,13 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
+@RegisterReflectionForBinding(AccountResponse.class)
 @RequiredArgsConstructor
 @Slf4j
 public class InvAccountingService {
 
     final InvAccountingRepo invAccountingRepo;
+    private final MdInventoryCatalog mdCatalog;
     final InvTransactionRepo invTransactionRepo;
 
     // final InvHeaderService invHeaderService;
@@ -894,12 +898,12 @@ public class InvAccountingService {
 
     @Transactional(readOnly = true)
     public Stream<AccountResponse> getInvAccountByHeader(RequestContext context, InvHeader invHeader) {
-        return invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), invHeader.getId());
+        return mdCatalog.readCatalogRows(context, invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), invHeader.getId())).stream();
     }
 
     @Transactional(readOnly = true)
     public List<AccountResponse> getInvAccountByHeader(RequestContext context, Long headerId) {
-        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), headerId)) {
+        try (Stream<AccountResponse> stream = mdCatalog.readCatalogRows(context, invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), headerId)).stream()) {
             return stream.toList();
         }
     }
@@ -907,14 +911,14 @@ public class InvAccountingService {
     @Transactional(readOnly = true)
     public List<AccountResponse> getInvAccountBy(RequestContext context, Long headerId, String refType) {
         refType = Optional.ofNullable(refType).orElse("#");
-        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountBy(context.getCompanyId(), headerId, refType)) {
+        try (Stream<AccountResponse> stream = mdCatalog.readCatalogRows(context, invAccountingRepo.getInvAccountBy(context.getCompanyId(), headerId, refType)).stream()) {
             return stream.toList();
         }
     }
 
     @Transactional(readOnly = true)
     public Stream<AccountResponse> getAccountByTransactionIds(RequestContext context, Set<Long> transactionIds) {
-        return invAccountingRepo.getInvAccountByTransactionIds(context.getCompanyId(), transactionIds);
+        return mdCatalog.readCatalogRows(context, invAccountingRepo.getInvAccountByTransactionIds(context.getCompanyId(), transactionIds)).stream();
     }
 
     /**

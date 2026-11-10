@@ -5,6 +5,7 @@ import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -36,6 +37,7 @@ public class CancellationSourceLoader {
     private final InvHeaderRepo headerRepo;
     private final InvAccountingService accountingService;
     private final LotMasterRepo lotMasterRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final ItemWarehouseService warehouseService;
     private final ItemSiteService siteService;
     private final ConfigService configService;
@@ -82,7 +84,7 @@ public class CancellationSourceLoader {
                 .flatMap(Collection::stream).map(LotTransactionDTO::getLotId)
                 .filter(Objects::nonNull).forEach(lotIds::add);
         Map<Long, LotMasterDTO> lots = lotIds.isEmpty() ? Map.of()
-                : lotMasterRepo.getLotMasterDTOsByIds(context.getCompanyId(), lotIds, -1)
+                : mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsByIds(context.getCompanyId(), lotIds, -1)).stream()
                 .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity()));
 
         Set<Long> itemIds = transactions.stream().map(InvTransactionDTO::getItemId)

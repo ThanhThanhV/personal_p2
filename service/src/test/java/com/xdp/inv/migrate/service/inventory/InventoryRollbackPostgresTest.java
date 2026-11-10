@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
@@ -204,14 +205,14 @@ class InventoryRollbackPostgresTest {
 
     private static InventoryRollbackService service(NamedParameterJdbcTemplate jdbc, InventoryResyncReplayService replay) {
         return new InventoryRollbackService(jdbc, mock(RedisLockService.class),
-                mock(InventoryResyncLockService.class), replay);
+                mock(InventoryResyncLockService.class), replay, StockCatalogTestFixture.migrationCatalog(jdbc));
     }
 
     private static InventoryResyncReplayService replay(NamedParameterJdbcTemplate jdbc, InventoryV2RebuildService rebuild) {
-        WacMigrationService wac = new WacMigrationService(jdbc);
+        WacMigrationService wac = new WacMigrationService(jdbc, StockCatalogTestFixture.migrationCatalog(jdbc));
         ReflectionTestUtils.setField(wac, "inventoryV2RebuildService", rebuild);
         return new InventoryResyncReplayService(jdbc, jdbc.getJdbcTemplate().getDataSource(), rebuild, wac,
-                new InventoryV2MergeService(jdbc, rebuild));
+                new InventoryV2MergeService(jdbc, rebuild, null, StockCatalogTestFixture.migrationCatalog(jdbc)), StockCatalogTestFixture.migrationCatalog(jdbc));
     }
 
     private static TransactionTemplate transaction(NamedParameterJdbcTemplate jdbc) {

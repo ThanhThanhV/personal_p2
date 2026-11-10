@@ -119,7 +119,8 @@ class InventoryDocumentBetaReadOnlyTest {
         context = RequestContext.of(companyId, "inventory-document-beta-readonly");
         configs = new ConfigService(new JpaRepositoryFactory(entityManager).getRepository(ConfigRepo.class));
         validator = new InventoryDocumentValidator(configs,
-                new JpaRepositoryFactory(entityManager).getRepository(InvTransactionRepo.class), new ObjectMapper());
+                new JpaRepositoryFactory(entityManager).getRepository(InvTransactionRepo.class), new ObjectMapper(),
+                StockCatalogTestFixture.catalog(jdbc, "scm_inv_service"));
     }
 
     @Test

@@ -528,7 +528,7 @@ class InvHeaderServiceApprovalFailureTest {
         when(repo.getById(137L, header.getId())).thenReturn(Optional.of(InvHeaderDTO.builder()
                 .id(header.getId()).transaction("GR").transType("GR-PO").build()));
         when(headerWriter.update(context, header)).thenReturn(header);
-        when(invTransactionRepo.getInvTransactionDTOsBy(137L, header.getId(), true))
+        when(invTransactionRepo.findStockCandidatesByHeaderId(137L, header.getId()))
                 .thenAnswer(call -> Stream.of());
         InvTransactionService transactionService = mock(InvTransactionService.class);
         when(transactionService.findByHeaderId(context, header.getId())).thenReturn(List.of(

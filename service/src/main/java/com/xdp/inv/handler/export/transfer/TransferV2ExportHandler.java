@@ -81,11 +81,11 @@ public class TransferV2ExportHandler extends AbstractExportHandler<InvHeaderDTO,
     @Override
     protected List<InvHeaderDTO> getHeaders(RequestContext context, Set<Long> ids) {
         Map<Long, List<InvTransactionDTO>> transactionByHeaderId;
-        try (var stream = invTransactionRepo.findTransferByHeaderIds(
+        try (var stream = mdCatalog.readCatalogRows(context, invTransactionRepo.findTransferByHeaderIds(
                 context.getCompanyId(),
                 ids,
                 ApplicationConstants.TransactionType.TRANSFER.getValue()
-        )) {
+        )).stream()) {
             transactionByHeaderId = stream.collect(
                     Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
         }

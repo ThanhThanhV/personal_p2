@@ -59,6 +59,8 @@ class IntegrationServiceTransferV2Test {
         transactionRepo = mock(InvTransactionRepo.class);
         accountingRepo = mock(InvAccountingRepo.class);
         mdCatalog = mock(MdInventoryCatalog.class);
+        org.mockito.Mockito.doCallRealMethod().when(mdCatalog).readCatalogRows(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         eventPublish = mock(EventPublish.class);
         service.invTransactionRepo = transactionRepo;
         service.invAccountingRepo = accountingRepo;

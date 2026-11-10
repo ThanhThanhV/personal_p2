@@ -1,11 +1,14 @@
 package com.xdp.inv.service.report;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
-import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.md.sdk.dto.CategoryDetailsDTO;
 
 import com.xdp.inv.dto.filter.InvHeaderFilter;
@@ -44,6 +47,8 @@ import java.util.stream.Collectors;
 public class InventoryReportService {
 
     private final MdInventoryCatalog mdCatalog;
+
+    private final ObjectMapper objectMapper;
 
     private final InvHeaderRepo invHeaderRepo;
 
@@ -379,6 +384,7 @@ public class InventoryReportService {
     }
      */
 
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
 
         List<TransactionRequest> list = new ArrayList<>();
@@ -392,6 +398,53 @@ public class InventoryReportService {
         var transfer = invHeaderRepo.loadTransferByFilter(filter);
         var lotSplit = invHeaderRepo.loadLotSplitByFilter(filter);
         var transferMerge = invHeaderRepo.loadTransferMergeByFilter(filter);
+
+        inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        otherOutbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        adjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        stockTakeAdjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+
+        return new ArrayList<>(list.stream()
+                .collect(Collectors.toMap(
+                        t -> Arrays.asList(t.getTransactionCode(), t.getLotId(), t.getItemId(), t.getSiteId(), t.getWarehouseId()),
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ))
+                .values());
+    }
+    */
+
+    public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
+
+        List<TransactionRequest> list = new ArrayList<>();
+
+        // MD chỉ cấp cấu hình giá và tên hàng để lọc; query giữ dimensions/số liệu nghiệp vụ.
+        Set<Long> itemIds = invHeaderRepo.findReportItemIds(filter);
+        if (itemIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(RequestContext.of(filter.getCompanyId(), "system"), itemIds);
+        if (!items.keySet().containsAll(itemIds)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        String catalog;
+        try {
+            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MD legacy inventory configuration", exception);
+        }
+        List<Object[]> inbound = invHeaderRepo.loadInboundKByFilter(filter, catalog);
+        List<Object[]> outboundAlert = invHeaderRepo.loadOutboundAlertKByFilter(filter, catalog);
+        List<Object[]> otherOutbound = invHeaderRepo.loadOtherOutboundKByFilter(filter, catalog);
+        List<InvHeaderResponse> adjustment = invHeaderRepo.loadAdjustmentByFilter(filter, catalog);
+        List<InvHeaderResponse> stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustmentByFilter(filter, catalog);
+        List<InvHeaderResponse> transfer = invHeaderRepo.loadTransferByFilter(filter, catalog);
+        List<InvHeaderResponse> lotSplit = invHeaderRepo.loadLotSplitByFilter(filter, catalog);
+        List<InvHeaderResponse> transferMerge = invHeaderRepo.loadTransferMergeByFilter(filter, catalog);
 
         inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
         outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);

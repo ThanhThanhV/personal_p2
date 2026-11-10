@@ -49,8 +49,23 @@ public final class ProductionCostData {
             BigDecimal appliedTotalAmount,
             String itemCode,
             String itemName,
-            String unit
+            String unit,
+            Long itemId
     ) {
+        public Line(
+                Long id, Long headerId, Long version, Long refId, String refType, Long prdOrdId,
+                String prdOrdCode, BigDecimal quantity, BigDecimal unitCost, BigDecimal totalAmount,
+                boolean snapshotExists, BigDecimal appliedUnitCost, BigDecimal appliedTotalAmount,
+                String unit, Long itemId) {
+            this(id, headerId, version, refId, refType, prdOrdId, prdOrdCode, quantity, unitCost, totalAmount,
+                    snapshotExists, appliedUnitCost, appliedTotalAmount, null, null, unit, itemId);
+        }
+
+        public Line withItem(String code, String name) {
+            return new Line(id, headerId, version, refId, refType, prdOrdId, prdOrdCode,
+                    quantity, unitCost, totalAmount, snapshotExists, appliedUnitCost, appliedTotalAmount,
+                    code, name, unit, itemId);
+        }
     }
 
     public record Selector(

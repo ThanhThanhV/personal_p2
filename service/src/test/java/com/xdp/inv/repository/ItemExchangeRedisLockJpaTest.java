@@ -238,6 +238,7 @@ class ItemExchangeRedisLockJpaTest {
         assertThat(jdbc.queryForObject("SELECT rate FROM scm_inv_service_h2.item_exchange WHERE company_id=7 AND item_id=60 AND from_unit='PACK' AND to_unit='EA'", BigDecimal.class))
                 .isEqualByComparingTo("6");
     }
+    /** Legacy H2 projection; thay bằng kiểm tra LotServiceMdReadTest không DB.
     @Test void lotStatisticsProjectionReturnsStringCodeAndRealIdsWithTenantScope() {
         em.persist(com.xdp.inv.model.Item.builder().id(70L).companyId(137L).code("ITEM-ALPHA")
                 .unit("EA").status(1).build());
@@ -261,6 +262,7 @@ class ItemExchangeRedisLockJpaTest {
         }
         try (var rows = lotMasterRepo.getAllLotActiveByCode(138L, "SITE137", "WH137")) { assertThat(rows.count()).isZero(); }
     }
+    */
     private long historyCount(long itemId) {
         return jdbc.queryForObject("SELECT count(*) FROM scm_inv_service_h2.item_exchange_history WHERE company_id=7 AND item_id=?", Long.class, itemId);
     }

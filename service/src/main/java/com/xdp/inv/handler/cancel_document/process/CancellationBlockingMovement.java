@@ -12,6 +12,6 @@ public interface CancellationBlockingMovement {
     String getTransactionType();
     String getTransType();
     Instant getTransDate();
-    String getItemCode();
-    String getSiteCode();
+    Long getItemId();
+    Long getSiteId();
 }

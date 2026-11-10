@@ -1,5 +1,6 @@
 package com.xdp.inv.report.support.purchase_transaction.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -91,8 +92,51 @@ public record PurchaseTransactionMovement(
         String relatedWarehouseCode,
 
         @Schema(description = "Tên kho đối ứng của điều chuyển")
-        String relatedWarehouseName
+        String relatedWarehouseName,
+
+        @JsonIgnore
+        @Schema(description = "ID Item MD dùng nội bộ để map danh mục", hidden = true)
+        Long itemId,
+
+        @JsonIgnore
+        @Schema(description = "ID kho MD dùng nội bộ để map danh mục", hidden = true)
+        Long warehouseId,
+
+        @JsonIgnore
+        @Schema(description = "ID kho đối ứng MD dùng nội bộ để map danh mục", hidden = true)
+        Long relatedWarehouseId
 ) {
+
+    /** Giữ constructor response cũ; các ID chỉ phục vụ mapping nội bộ. */
+    public PurchaseTransactionMovement(
+            Long transactionId, Long movementId, Instant documentDate, String documentCode,
+            String referenceDocument, String transaction, boolean reversal, String sourceGrCode,
+            Long sourceGrTransactionId, int sourceCount, String itemCode, String itemName, String lotCode,
+            String serialNumbers, String unit, BigDecimal quantity, BigDecimal unitCost,
+            BigDecimal transactionAmount, String currency, String glDocumentCode, String movementDirection,
+            String warehouseCode, String warehouseName, String relatedWarehouseCode, String relatedWarehouseName) {
+        this(
+                transactionId, movementId, documentDate, documentCode, referenceDocument, transaction, reversal,
+                sourceGrCode, sourceGrTransactionId, sourceCount, itemCode, itemName, lotCode, serialNumbers, unit,
+                quantity, unitCost, transactionAmount, currency, glDocumentCode, movementDirection, warehouseCode,
+                warehouseName, relatedWarehouseCode, relatedWarehouseName, null, null, null);
+    }
+
+    /** Chỉ nhận cột movement thật; mã/tên được service bổ sung theo batch MD. */
+    public PurchaseTransactionMovement(
+            Long transactionId, Long movementId, Instant documentDate, String documentCode,
+            String referenceDocument, String transaction, boolean reversal, String sourceGrCode,
+            Long sourceGrTransactionId, int sourceCount, String lotCode, String serialNumbers, String unit,
+            BigDecimal quantity, BigDecimal unitCost, BigDecimal transactionAmount, String currency,
+            String glDocumentCode, String movementDirection, Long itemId, Long warehouseId,
+            Long relatedWarehouseId) {
+        this(
+                transactionId, movementId, documentDate, documentCode, referenceDocument, transaction, reversal,
+                sourceGrCode, sourceGrTransactionId, sourceCount, null, null, lotCode, serialNumbers, unit,
+                quantity, unitCost, transactionAmount, currency, glDocumentCode, movementDirection, null, null,
+                null, null, itemId, warehouseId, relatedWarehouseId);
+    }
+
 
     /**
      * Khởi tạo dòng nhập/điều chỉnh khi chưa có thông tin GL và kho đối ứng.

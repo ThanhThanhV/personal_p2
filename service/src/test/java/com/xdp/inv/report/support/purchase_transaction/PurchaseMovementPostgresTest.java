@@ -1,8 +1,18 @@
 package com.xdp.inv.report.support.purchase_transaction;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.report.support.purchase_transaction.dto.PurchaseMovementRequest;
 import com.xdp.inv.report.support.purchase_transaction.dto.PurchaseTransactionMovement;
 import com.xdp.inv.report.support.purchase_transaction.repository.PurchaseMovementRepository;
+import com.xdp.inv.report.support.purchase_transaction.service.PurchaseMovementService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,9 +23,17 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.sql.DriverManager;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Chỉ chạy với PostgreSQL local dành riêng cho fixture; không dùng application YAML hoặc DB runtime. */
 @EnabledIfEnvironmentVariable(named = "SCM_INV_PURCHASE_REPORT_TEST", matches = "true")
@@ -94,10 +112,13 @@ class PurchaseMovementPostgresTest {
                     CREATE TABLE lot_history(id bigint,company_id bigint,status int,command text,action text,
                         lot_id bigint,parent_id bigint,parent_type text,item_id bigint,trans_date timestamptz,source_his_ids bigint[],create_date timestamptz);
                     """);
-                PurchaseMovementRepository repository = new PurchaseMovementRepository(new NamedParameterJdbcTemplate(dataSource));
+                NamedParameterJdbcTemplate fixtureJdbc = new NamedParameterJdbcTemplate(dataSource);
+                PurchaseMovementRepository repository = new PurchaseMovementRepository(fixtureJdbc);
                 ReflectionTestUtils.setField(repository, "schema", schema);
+                PurchaseMovementService movementService = new PurchaseMovementService(repository,
+                        PurchaseMovementPostgresTest.mdFixture(fixtureJdbc, schema));
                 PurchaseMovementRequest request = request();
-                List<PurchaseTransactionMovement> rows = repository.find(137L, request, 50_001);
+                List<PurchaseTransactionMovement> rows = movementService.find(RequestContext.of(137L, "test"), request);
                 assertThat(rows).hasSize(10);
                 assertThat(rows).noneMatch(row -> "FOREIGN".equals(row.itemCode()) || "USD".equals(row.currency()));
                 List<PurchaseTransactionMovement> receipts = rows.stream().filter(row -> row.transactionId() == 200L).toList();
@@ -127,16 +148,16 @@ class PurchaseMovementPostgresTest {
                 reportedFilter.setTransactions(List.of("GR"));
                 reportedFilter.setItemCodes(List.of());
                 reportedFilter.setItemKeyword("");
-                assertThat(repository.find(137L, reportedFilter, 50_001))
+                assertThat(movementService.find(RequestContext.of(137L, "test"), reportedFilter))
                         .hasSize(6)
                         .allMatch(row -> "GR".equals(row.transaction()));
 
                 request.setTransactions(List.of("ADJ-OUT"));
-                assertThat(repository.find(137L, request, 50_001)).hasSize(1);
+                assertThat(movementService.find(RequestContext.of(137L, "test"), request)).hasSize(1);
                 request.setItemKeyword("hẠt nhỰa");
-                assertThat(repository.find(137L, request, 50_001)).hasSize(1);
+                assertThat(movementService.find(RequestContext.of(137L, "test"), request)).hasSize(1);
                 request.setItemCodes(List.of("OTHER"));
-                assertThat(repository.find(137L, request, 50_001)).isEmpty();
+                assertThat(movementService.find(RequestContext.of(137L, "test"), request)).isEmpty();
 
                 fixture.execute("""
                     INSERT INTO inv_header(id,company_id,document_date,code,document_no,transaction,trans_type,currency,ref_type,status,trans_date)
@@ -147,7 +168,7 @@ class PurchaseMovementPostgresTest {
                     INSERT INTO lot_transaction(id,company_id,inv_transaction_id,status,lot_id,quantity,unit,unit_cost)
                         VALUES (351,137,350,1,1000,2,'KG',0),(352,137,350,1,9999,3,'KG',0);
                     """);
-                assertThat(repository.find(137L, request(), 50_001).stream().filter(row -> row.transactionId() == 350L).toList())
+                assertThat(movementService.find(RequestContext.of(137L, "test"), request()).stream().filter(row -> row.transactionId() == 350L).toList())
                         .hasSize(2).extracting(PurchaseTransactionMovement::sourceCount).containsExactly(1, 0);
 
                 fixture.execute("""
@@ -156,7 +177,7 @@ class PurchaseMovementPostgresTest {
                     INSERT INTO inv_transaction(id,company_id,inv_header_id,status,item_id,lot_id,ref_header_code,ref_id,unit,base_unit,quantity,base_quantity,unit_cost,total_amount)
                         VALUES (110,137,11,1,1,1000,'GR-OTHER',599,'KG','KG',1,1,1,1);
                     """);
-                assertThat(repository.find(137L, request(), 50_001))
+                assertThat(movementService.find(RequestContext.of(137L, "test"), request()))
                         .anyMatch(row -> row.transactionId() == 400L && row.sourceCount() == 2);
             } finally {
                 fixture.execute("DROP SCHEMA " + schema + " CASCADE");
@@ -171,4 +192,37 @@ class PurchaseMovementPostgresTest {
         request.setTransactions(List.of("GR", "ADJ-IN", "ADJ-OUT"));
         return request;
     }
+    /** Isolated fixture đóng vai response MD; production không đọc các bảng danh mục này. */
+    static MdInventoryCatalog mdFixture(NamedParameterJdbcTemplate jdbc, String schema) {
+        if (!schema.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
+            throw new IllegalArgumentException("Invalid fixture schema");
+        }
+        ItemSharedService items = mock(ItemSharedService.class);
+        WarehouseSharedService warehouses = mock(WarehouseSharedService.class);
+        when(items.findMapByIds(anyLong(), anyString(), anySet())).thenAnswer(call -> {
+            Map<Long, ItemDTO> result = new LinkedHashMap<>();
+            for (ItemDTO item : jdbc.query("SELECT id, code, name FROM " + schema
+                            + ".item WHERE company_id = :companyId AND id IN (:ids)",
+                    Map.of("companyId", call.getArgument(0), "ids", call.getArgument(2)),
+                    (row, index) -> ItemDTO.builder().id(row.getLong("id")).code(row.getString("code"))
+                            .name(row.getString("name")).build())) {
+                result.put(item.getId(), item);
+            }
+            return result;
+        });
+        when(warehouses.findMapByIds(anyLong(), anyString(), anySet())).thenAnswer(call -> {
+            Map<Long, WarehouseDTO> result = new LinkedHashMap<>();
+            for (WarehouseDTO warehouse : jdbc.query("SELECT id, code, name FROM " + schema
+                            + ".warehouse WHERE company_id = :companyId AND id IN (:ids)",
+                    Map.of("companyId", call.getArgument(0), "ids", call.getArgument(2)),
+                    (row, index) -> WarehouseDTO.builder().id(row.getLong("id")).code(row.getString("code"))
+                            .name(row.getString("name")).build())) {
+                result.put(warehouse.getId(), warehouse);
+            }
+            return result;
+        });
+        return new MdInventoryCatalog(mock(CategorySharedService.class), items, mock(SiteSharedService.class),
+                warehouses, mock(WarehouseLocationSharedService.class));
+    }
+
 }

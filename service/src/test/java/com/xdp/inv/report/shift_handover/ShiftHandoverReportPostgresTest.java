@@ -1,5 +1,23 @@
 package com.xdp.inv.report.shift_handover;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.shift_handover.service.ShiftHandoverReportService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
+import com.xdp.user.share.UserService;
 import com.xdp.inv.report.shift_handover.dto.*;
 import com.xdp.inv.warehouse_location.dto.*;
 import com.xdp.inv.warehouse_location.repository.WarehouseLocationOptionsRepository;
@@ -20,8 +38,14 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 // Opt-in PostgreSQL: chỉ đọc kiểu bảng hiện có, dữ liệu fixture nằm trong CTE của từng SELECT.
 // Không INSERT/DDL, không H2, không thay dữ liệu beta; mọi kết nối readOnly và rollback cuối test.
@@ -47,27 +71,31 @@ class ShiftHandoverReportPostgresTest {
                         Map.of(), Long.class)).isEqualTo(3);
                 var repository = new ShiftHandoverReportRepository(jdbc);
                 ReflectionTestUtils.setField(repository, "schema", "scm_inv_service");
+                ReportScalePolicy scale = mock(ReportScalePolicy.class);
+                when(scale.resolve(any())).thenReturn(new ReportScalePolicy.Scale(2, 3));
+                ShiftHandoverReportService service = new ShiftHandoverReportService(repository, scale,
+                        mock(UnitSharedService.class), mock(UserService.class), jdbc.mdCatalog(), new ObjectMapper());
                 var request = new ShiftHandoverReportRequest();
                 request.setFromDate(Instant.parse("2026-10-07T00:00:00Z"));
                 request.setToDate(Instant.parse("2026-10-08T00:00:00Z"));
-                var all = repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC");
+                var all = service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC");
                 assertThat(all.totalElements()).isEqualTo(3);
                 assertThat(all.totals().quantity()).isEqualByComparingTo("3");
                 assertThat(all.totals().amount()).isEqualByComparingTo("26");
                 // Query thật PostgreSQL phải parse đủ alias và sort, kể cả kỳ không có phát sinh.
-                var byDate = repository.search(100L, request, 0, 50,
+                var byDate = service.search(RequestContext.of(100L, "tester"), request, 0, 50,
                         ShiftHandoverReportSort.TRANSACTION_DATE, "DESC");
                 assertThat(byDate.totalElements()).isEqualTo(3);
-                assertThat(byDate.rows()).extracting(r -> r.getTransDate()).isSortedAccordingTo(java.util.Comparator.reverseOrder());
+                assertThat(byDate.content()).extracting(r -> r.getTransDate()).isSortedAccordingTo(java.util.Comparator.reverseOrder());
                 var emptyPeriod = new ShiftHandoverReportRequest();
                 emptyPeriod.setFromDate(Instant.parse("2026-10-07T17:00:00.000Z"));
                 emptyPeriod.setToDate(Instant.parse("2026-10-08T16:59:59.999Z"));
-                var empty = repository.search(100L, emptyPeriod, 0, 50,
+                var empty = service.search(RequestContext.of(100L, "tester"), emptyPeriod, 0, 50,
                         ShiftHandoverReportSort.TRANSACTION_DATE, "DESC");
-                assertThat(empty.rows()).isEmpty();
+                assertThat(empty.content()).isEmpty();
                 assertThat(empty.totalElements()).isZero();
                 assertThat(empty.totals().amount()).isEqualByComparingTo("0");
-                var row = all.rows().stream().filter(r -> Long.valueOf(102).equals(r.getLocationId())).findFirst().orElseThrow();
+                var row = all.content().stream().filter(r -> Long.valueOf(102).equals(r.getLocationId())).findFirst().orElseThrow();
                 assertThat(row.getInvTransactionCode()).isEqualTo("T1");
                 assertThat(row.getSiteCode()).isEqualTo("S1");
                 assertThat(row.getSiteName()).isEqualTo("Nhà máy 1");
@@ -88,27 +116,27 @@ class ShiftHandoverReportPostgresTest {
 
                 request.setZoneIds(List.of(100L, 200L));
                 request.setRackIds(List.of(101L, 201L));
-                var filtered = repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC");
+                var filtered = service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC");
                 assertThat(filtered.totalElements()).isEqualTo(2);
                 assertThat(filtered.totals().amount()).isEqualByComparingTo("-14");
                 request.setRowCodes(List.of("r1"));
-                assertThat(repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isEqualTo(1);
+                assertThat(service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isEqualTo(1);
                 request.setCellIds(List.of(102L, 202L));
                 request.setCellCodes(List.of("r1"));
                 request.setRefHeaderCodes(List.of("AUD-1"));
-                assertThat(repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isEqualTo(1);
+                assertThat(service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isEqualTo(1);
                 request.setCellCodes(List.of("r2"));
-                assertThat(repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isZero();
+                assertThat(service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isZero();
                 request.setCellCodes(List.of("r1"));
                 request.setCreatorIds(List.of("other"));
-                assertThat(repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isZero();
+                assertThat(service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isZero();
                 request.setCreatorIds(List.of("u1"));
                 request.setTransactions(List.of("ADJ-IN"));
                 request.setItemIds(List.of(1L));
                 request.setStatuses(List.of(1));
-                assertThat(repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isEqualTo(1);
+                assertThat(service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isEqualTo(1);
                 request.setStatuses(List.of(0));
-                assertThat(repository.search(100L, request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isZero();
+                assertThat(service.search(RequestContext.of(100L, "tester"), request, 0, 50, ShiftHandoverReportSort.AMOUNT, "DESC").totalElements()).isZero();
 
                 var optionsRepository = new WarehouseLocationOptionsRepository(jdbc);
                 ReflectionTestUtils.setField(optionsRepository, "schema", "scm_inv_service");
@@ -181,6 +209,10 @@ class ShiftHandoverReportPostgresTest {
         }
 
         private String fixtureSql(String sql) {
+            // Runtime resource giữ SQL cũ trong comment; chỉ inject fixture vào câu SQL đang chạy.
+            if (sql.contains("*/")) {
+                sql = sql.substring(sql.indexOf("*/") + 2).stripLeading();
+            }
             var prefix = new StringBuilder("WITH RECURSIVE ");
             fixtures.forEach((table, json) -> prefix.append("fixture_").append(table)
                     .append(" AS (SELECT * FROM json_populate_recordset(NULL::scm_inv_service.").append(table)
@@ -188,7 +220,34 @@ class ShiftHandoverReportPostgresTest {
             for (var table : fixtures.keySet()) {
                 sql = sql.replace("scm_inv_service." + table + " ", "fixture_" + table + " ");
             }
-            return prefix + sql.substring(sql.indexOf("WITH RECURSIVE ") + "WITH RECURSIVE ".length());
+            if (sql.startsWith("WITH RECURSIVE ")) {
+                return prefix + sql.substring("WITH RECURSIVE ".length());
+            }
+            if (sql.startsWith("WITH ")) {
+                return prefix + sql.substring("WITH ".length());
+            }
+            return prefix.substring(0, prefix.length() - 2) + " " + sql;
+        }
+
+        private MdInventoryCatalog mdCatalog() throws JsonProcessingException {
+            ObjectMapper mapper = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+            List<ItemDTO> itemRows = mapper.readerForListOf(ItemDTO.class).readValue(fixtures.get("item"));
+            List<SiteDTO> siteRows = mapper.readerForListOf(SiteDTO.class).readValue(fixtures.get("site"));
+            List<WarehouseDTO> warehouseRows = mapper.readerForListOf(WarehouseDTO.class).readValue(fixtures.get("warehouse"));
+            List<WarehouseLocationDTO> locationRows = mapper.readerForListOf(WarehouseLocationDTO.class).readValue(fixtures.get("warehouse_location"));
+            ItemSharedService items = mock(ItemSharedService.class);
+            SiteSharedService sites = mock(SiteSharedService.class);
+            WarehouseSharedService warehouses = mock(WarehouseSharedService.class);
+            WarehouseLocationSharedService locations = mock(WarehouseLocationSharedService.class);
+            when(items.findMapByIds(anyLong(), anyString(), any())).thenReturn(itemRows.stream()
+                    .filter(row -> Long.valueOf(100).equals(row.getCompanyId())).collect(Collectors.toMap(ItemDTO::getId, row -> row)));
+            when(sites.findMapByIds(anyLong(), anyString(), any())).thenReturn(siteRows.stream()
+                    .filter(row -> Long.valueOf(100).equals(row.getCompanyId())).collect(Collectors.toMap(SiteDTO::getId, row -> row)));
+            when(warehouses.findMapByIds(anyLong(), anyString(), any())).thenReturn(warehouseRows.stream()
+                    .filter(row -> Long.valueOf(100).equals(row.getCompanyId())).collect(Collectors.toMap(WarehouseDTO::getId, row -> row)));
+            when(locations.resolveHierarchy(anyLong(), anyString(), any())).thenReturn(locationRows.stream()
+                    .filter(row -> Long.valueOf(100).equals(row.getCompanyId())).toList());
+            return new MdInventoryCatalog(mock(CategorySharedService.class), items, sites, warehouses, locations);
         }
 
         @Override

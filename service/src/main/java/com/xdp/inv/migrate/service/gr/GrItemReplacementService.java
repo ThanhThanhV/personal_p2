@@ -25,6 +25,8 @@ import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,7 @@ public class GrItemReplacementService {
     private final GrPoMigrationReferenceSupport po;
     private final AccountUsageValidator accounts;
     private final HistoricalStockValidator historicalStock;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> replace(RequestContext context, GrReplaceItemsRequest request) {
@@ -86,6 +89,7 @@ public class GrItemReplacementService {
         }
     }
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private Map<String, Object> execute(RequestContext context, GrReplaceItemsRequest request) {
         boolean check = !Boolean.FALSE.equals(request.getCheck());
         String code = request.getCode().trim();
@@ -176,6 +180,269 @@ public class GrItemReplacementService {
                     .toUnit(text(exchange.get("to_unit"))).rate(decimal(exchange.get("rate")))
                     .wholeQuantityOnly(Boolean.TRUE.equals(exchange.get("whole_quantity_only"))).status(1).build();
             exchanges.computeIfAbsent(dto.getItemId(), ignored -> new ArrayList<>()).add(dto);
+        }
+        validateAccounting(context, params);
+        boolean fromPo = MigrationConstants.TransactionType.GR_PO.equals(header.get("trans_type"))
+                || MigrationConstants.Application.PO_SERVICE.equals(header.get("application"));
+        Map<Long, Map<String, Object>> poLines = fromPo ? poLines(context, code) : Map.of();
+        List<MapSqlParameterSource> changes = new ArrayList<>();
+        List<Map<String, Object>> details = new ArrayList<>();
+        Set<String> accountCodes = new LinkedHashSet<>();
+        Instant transactionDate = instant(header.get("trans_date"));
+        Instant now = context.getRequestTime() == null ? Instant.now() : context.getRequestTime();
+        for (GrReplaceItemsRequest.Row requested : request.getItems()) {
+            Map<String, Object> old = rowsById.get(requested.transactionId());
+            Map<String, Object> target = itemsByCode.get(normalize(requested.newItemCode()));
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("header_code", code);
+            detail.put("transactionId", requested.transactionId());
+            detail.put("trans_date", header.get("trans_date"));
+            detail.put("item_code", old == null ? requested.expectedItemCode() : old.get("item_code"));
+            detail.put("item_name", old == null ? null : old.get("item_name"));
+            detail.put("newItemCode", requested.newItemCode());
+            if (old == null || target == null) {
+                detail.put("requestedItemCode", requested.newItemCode());
+                throw GrItemReplacementErrors.failure(context, "item / inv_transaction", "item_invalid", detail);
+            }
+            detail.put("item_code", old.get("item_code"));
+            detail.put("item_name", old.get("item_name"));
+            detail.put("newItemCode", target.get("code"));
+            detail.put("newItemName", target.get("name"));
+            detail.put("expectedVersion", old.get("version"));
+            detail.put("oldLotId", old.get("lot_id"));
+            detail.put("lot_code", old.get("lot_code"));
+            if (!Objects.equals(normalize(text(old.get("item_code"))), normalize(requested.expectedItemCode()))
+                    || Objects.equals(old.get("item_id"), target.get("id"))
+                    || requested.expectedVersion() != null && !Objects.equals(requested.expectedVersion(), id(old.get("version")))
+                    || !check && requested.expectedVersion() == null) {
+                throw GrItemReplacementErrors.failure(context, "inv_transaction", "stale", detail);
+            }
+            if (id(old.get("lot_id")) == null || id(old.get("lot_id")) <= 0
+                    || ((Number) old.get("lot_count")).intValue() > 1
+                    || !Boolean.TRUE.equals(old.get("lot_matches")) || !Objects.equals(1L, id(old.get("status")))) {
+                throw GrItemReplacementErrors.failure(context, "inv_transaction / lot_transaction", "lot_source", detail);
+            }
+            if (Boolean.TRUE.equals(old.get("use_manual_lot")) || old.get("selected_lot_catalog_id") != null
+                    || old.get("master_lot_catalog_id") != null || "MANUAL".equals(old.get("master_lot_type"))
+                    || Boolean.TRUE.equals(target.get("use_manual_lot"))
+                    || Boolean.TRUE.equals(old.get("serial_required")) || Boolean.TRUE.equals(target.get("serial_required"))
+                    || Boolean.TRUE.equals(target.get("serial_supplier_required"))) {
+                throw GrItemReplacementErrors.failure(context, "item / inv_transaction", "manual_serial", detail);
+            }
+            if (!Objects.equals(1L, id(target.get("status"))) || !Boolean.TRUE.equals(target.get("stock"))
+                    || !ApplicationConstants.PricingMethod.isSupported(text(target.get("pricing_method")))
+                    || text(target.get("replacement_debit")) == null || text(target.get("replacement_debit")).isBlank()) {
+                throw GrItemReplacementErrors.failure(context, "item / category", "item_invalid", detail);
+            }
+            if (fromPo) {
+                Map<String, Object> poLine = poLines.get(requested.transactionId());
+                if (poLine == null || !Objects.equals(id(poLine.get("source_item_id")), id(target.get("id")))
+                        || !equal(poLine.get("source_quantity"), old.get("quantity"))
+                        || !equal(poLine.get("source_total_amount"), old.get("total_amount"))
+                        || !equal(poLine.get("source_unit_cost"), old.get("unit_cost"))
+                            && !equal(poLine.get("source_final_unit_cost"), old.get("unit_cost"))
+                        || !Objects.equals(instant(poLine.get("source_receipt_date")), transactionDate)
+                        || !Objects.equals(id(poLine.get("source_site_id")), id(old.get("site_id")))
+                        || !Objects.equals(id(poLine.get("source_warehouse_id")), id(old.get("warehouse_id")))
+                        || !Objects.equals(normalize(text(poLine.get("source_unit"))), normalize(text(old.get("unit"))))) {
+                    throw GrItemReplacementErrors.failure(context, "PO gr_transaction / inv_transaction", "po_source", detail);
+                }
+            } else if (old.get("ref_id") != null || text(old.get("ref_header_code")) != null
+                    || old.get("prd_ord_id") != null) {
+                throw GrItemReplacementErrors.failure(context, "inv_transaction", "external_source", detail);
+            }
+            BigDecimal quantity = decimal(old.get("quantity"));
+            BigDecimal total = decimal(old.get("total_amount"));
+            BigDecimal unitCost = decimal(old.get("unit_cost"));
+            if (quantity == null || quantity.signum() <= 0 || unitCost == null || unitCost.signum() < 0
+                    || total == null || total.signum() < 0
+                    || quantity.multiply(unitCost).setScale(6, RoundingMode.HALF_UP).compareTo(total) != 0) {
+                throw GrItemReplacementErrors.failure(context, "inv_transaction", "amount", detail);
+            }
+            ItemDTO item = item(target, exchanges.getOrDefault(id(target.get("id")), List.of()));
+            InvTransactionDTO line = InvTransactionDTO.builder().id(requested.transactionId()).itemId(item.getId())
+                    .itemCode(item.getCode()).itemName(item.getName())
+                    .quantity(quantity).unit(text(old.get("unit")))
+                    .manufacturedAt(requested.manufacturedAt() == null ? instant(old.get("manufactured_at")) : requested.manufacturedAt())
+                    .expiredAt(requested.expiredAt()).build();
+            Map<String, Object> data = data(context, old, detail);
+            if (data.get(SerialPolicySnapshot.DATA_KEY) instanceof Map<?, ?> serial
+                    && Boolean.TRUE.equals(serial.get("required"))) {
+                throw GrItemReplacementErrors.failure(context, "inv_transaction.data", "manual_serial", detail);
+            }
+            BigDecimal baseQuantity;
+            BigDecimal standardCost;
+            try {
+                baseQuantity = ItemExchangeConversionEngine.convert(item.getCode(), line.getUnit(), item.getUnit(), quantity, item);
+                ReceiptExpiryPolicy.capture(line, null, item, transactionDate);
+                ReceiptExpiryPolicy.validateDates(line, transactionDate, now);
+                ReceiptExpiryPolicy.freeze(line);
+                standardCost = MigrationPricingSupport.valuationUnitCost(item.getPricingMethod(),
+                        item.getStandardCost(), unitCost, item.getId());
+            } catch (BusinessException exception) {
+                detail.put("message", MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
+                throw GrItemReplacementErrors.details(context, "item_exchange / inv_transaction", "policy", List.of(detail));
+            }
+            if (baseQuantity.stripTrailingZeros().scale() > 12) {
+                throw GrItemReplacementErrors.failure(context, "item_exchange", "conversion_precision", detail);
+            }
+            data.remove(ReceiptExpiryPolicy.KEY);
+            data.putAll(line.getData());
+            data.put(SerialPolicySnapshot.DATA_KEY, Map.of("version", SerialPolicySnapshot.CURRENT_VERSION,
+                    "required", false, "sourceType", ApplicationConstants.SerialSourceType.SYSTEM.getValue(), "frozen", true));
+            Map<String, Object> audit = new LinkedHashMap<>(detail);
+            audit.put("reason", request.getReason().trim());
+            audit.put("requester", context.getRequester());
+            audit.put("at", now.toString());
+            List<Object> history = new ArrayList<>();
+            if (data.get(AUDIT_KEY) instanceof List<?> previous) {
+                history.addAll(previous);
+            }
+            history.add(audit);
+            data.put(AUDIT_KEY, history);
+            Long lotId = SnowflakeId.getInstance().nextId();
+            String debit = text(target.get("replacement_debit")).trim();
+            accountCodes.add(debit);
+            accountCodes.add(text(old.get("credit")));
+            changes.add(new MapSqlParameterSource().addValues(params)
+                    .addValue("id", requested.transactionId()).addValue("oldItemId", old.get("item_id"))
+                    .addValue("expectedVersion", old.get("version")).addValue("itemId", item.getId())
+                    .addValue("lotId", lotId).addValue("lotTransactionId", SnowflakeId.getInstance().nextId())
+                    .addValue("quantity", quantity).addValue("baseQuantity", baseQuantity).addValue("unit", item.getUnit())
+                    .addValue("unitCost", total.divide(baseQuantity, MigrationConstants.DECIMAL_CONTEXT))
+                    .addValue("standardCost", ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
+                            ? standardCost : null)
+                    .addValue("pricingMethod", item.getPricingMethod()).addValue("debit", debit)
+                    .addValue("manufacturedAt", timestamp(line.getManufacturedAt())).addValue("expiredAt", timestamp(line.getExpiredAt()))
+                    .addValue("data", json(context, data, detail)));
+            detail.put("newLotId", lotId);
+            detail.put("baseQuantity", baseQuantity);
+            detail.put("baseUnit", item.getUnit());
+            detail.put("newDebit", debit);
+            details.add(detail);
+        }
+        try {
+            accounts.validateCodes(context, accountCodes, "GR_ITEM_REPLACEMENT");
+        } catch (BusinessException exception) {
+            Map<String, Object> detail = new LinkedHashMap<>(details.getFirst());
+            detail.put("message", MessageContext.getMessage(exception.getMessage(), exception.getArgs()));
+            throw GrItemReplacementErrors.details(context, "category / inv_accounting", "accounting", List.of(detail));
+        }
+        List<Long> affectedItems = new ArrayList<>(itemCodes.keySet());
+        params.put("affectedItemIds", InventoryResyncScope.bindIds(affectedItems));
+        params.put("fromDate", timestamp(transactionDate));
+        Runnable stageChanges = () -> {
+            stage(context, params, changes);
+            validateHistoricalStock(context, params, affectedItems);
+        };
+        Map<String, Object> calculation = replay.replayRollback(context, affectedItems, true, stageChanges);
+        if (!check) {
+            calculation = replay.replayRollback(context, affectedItems, false, stageChanges);
+            if (fromPo) {
+                try {
+                    po.refreshUsage(context, Set.of(headerId));
+                    po.reportAfterCommit(context, List.of(code), true);
+                } catch (RuntimeException exception) {
+                    throw poFailure(context, code, exception);
+                }
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("code", code);
+        result.put("checkOnly", check);
+        result.put("expectedVersion", header.get("version"));
+        result.put("changedTransactions", details);
+        result.put("replayAllPeriods", true);
+        result.put("inventoryReplay", calculation);
+        result.put("message", MessageContext.getMessage(GrItemReplacementErrors.PREFIX + (check ? ".checked" : ".completed")));
+        return result;
+    }
+    */
+    private Map<String, Object> execute(RequestContext context, GrReplaceItemsRequest request) {
+        boolean check = !Boolean.FALSE.equals(request.getCheck());
+        String code = request.getCode().trim();
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("companyId", context.getCompanyId());
+        params.put("code", code);
+        params.put("requester", context.getRequester());
+        // Cùng thứ tự migration/ref lock với GR-PO resync/rollback, trước header/item/stock.
+        locks.acquireItemLocksUntilTransactionCompletion(List.of(
+                RedisLockService.LockKeyBuilder.grPoMigration(context.getCompanyId())));
+        po.lock(context);
+        Map<String, Object> header = header(context, params);
+        Long headerId = id(header.get("id"));
+        params.put("headerId", headerId);
+        locks.acquireItemLocksUntilTransactionCompletion(List.of(
+                RedisLockService.LockKeyBuilder.invHeader(context.getCompanyId(), headerId)));
+        header = header(context, params);
+        validateHeader(context, header, request, check);
+        List<Long> transactionIds = request.getItems().stream().map(GrReplaceItemsRequest.Row::transactionId).toList();
+        params.put("transactionIds", transactionIds);
+        List<Map<String, Object>> source = source(context, params);
+        if (source.size() != transactionIds.size()) {
+            throw GrItemReplacementErrors.failure(context, "inv_transaction", "line_missing",
+                    Map.of("header_code", code));
+        }
+        Set<String> newCodes = new LinkedHashSet<>();
+        request.getItems().forEach(row -> newCodes.add(normalize(row.newItemCode())));
+        Map<String, ItemDTO> targetCatalog = mdCatalog.itemsByCodes(context, newCodes, true);
+        List<Map<String, Object>> newItems = mdCatalog.itemConfigurations(targetCatalog.values());
+        Map<Long, String> itemCodes = new LinkedHashMap<>();
+        for (Map<String, Object> row : source) {
+            itemCodes.put(id(row.get("item_id")), text(row.get("item_code")));
+        }
+        for (Map<String, Object> row : newItems) {
+            itemCodes.put(id(row.get("id")), text(row.get("code")));
+        }
+        stockLocks.acquire(context, itemCodes);
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:companyId)", params);
+        // Giữ khóa nguồn tới commit; nạp lại cấu hình MD theo batch sau khóa tồn trước khi lập kế hoạch.
+        jdbc.queryForList("SELECT id FROM scm_inv_service.inv_header WHERE company_id=:companyId"
+                + " AND id=:headerId FOR UPDATE", params);
+        header = header(context, params);
+        validateHeader(context, header, request, check);
+        jdbc.queryForList("SELECT id FROM scm_inv_service.inv_transaction WHERE company_id=:companyId"
+                + " AND id IN (:transactionIds) ORDER BY id FOR UPDATE", params);
+        source = source(context, params);
+        if (source.size() != transactionIds.size()) {
+            throw GrItemReplacementErrors.failure(context, "inv_transaction", "line_missing", Map.of("header_code", code));
+        }
+        targetCatalog = mdCatalog.itemsByCodes(context, newCodes, true);
+        mdCatalog.loadExchanges(context, targetCatalog.values());
+        newItems = mdCatalog.itemConfigurations(targetCatalog.values());
+        Set<Long> groupIds = new LinkedHashSet<>();
+        for (ItemDTO target : targetCatalog.values()) {
+            if (target.getGoodsGroupId() != null) {
+                groupIds.add(target.getGoodsGroupId());
+            }
+        }
+        Map<Long, CategoryDetailsDTO> groups = mdCatalog.categoriesByIds(context, groupIds);
+        for (Map<String, Object> target : newItems) {
+            CategoryDetailsDTO group = groups.get(id(target.get("goods_group_id")));
+            String debit = group != null && "goods-group".equals(group.getType())
+                    && Integer.valueOf(1).equals(group.getStatus()) && group.getInfo() != null
+                    ? group.getInfo().getAccountId() : null;
+            target.put("replacement_debit", debit);
+        }
+        Map<String, Map<String, Object>> itemsByCode = new LinkedHashMap<>();
+        for (Map<String, Object> item : newItems) {
+            if (itemsByCode.putIfAbsent(normalize(text(item.get("code"))), item) != null) {
+                throw GrItemReplacementErrors.failure(context, "item", "item_invalid", item);
+            }
+        }
+        Map<Long, Map<String, Object>> rowsById = new HashMap<>();
+        Set<Long> oldLots = new LinkedHashSet<>();
+        for (Map<String, Object> row : source) {
+            rowsById.put(id(row.get("id")), row);
+            if (id(row.get("lot_id")) != null && id(row.get("lot_id")) > 0) {
+                oldLots.add(id(row.get("lot_id")));
+            }
+        }
+        params.put("oldLotIds", InventoryResyncScope.bindIds(oldLots));
+        guard.validate(context, params);
+        Map<Long, List<ItemExchangeDTO>> exchanges = new HashMap<>();
+        for (ItemDTO target : targetCatalog.values()) {
+            exchanges.put(target.getId(), target.getExchanges());
         }
         validateAccounting(context, params);
         boolean fromPo = MigrationConstants.TransactionType.GR_PO.equals(header.get("trans_type"))
@@ -462,6 +729,7 @@ public class GrItemReplacementService {
         return rows.getFirst();
     }
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private List<Map<String, Object>> source(Map<String, Object> params) {
         return jdbc.queryForList("""
                 SELECT t.*,i.code item_code,i.name item_name,i.serial_required,lm.code lot_code,
@@ -479,6 +747,44 @@ public class GrItemReplacementService {
                 WHERE t.company_id=:companyId AND t.inv_header_id=:headerId AND t.id IN (:transactionIds)
                   AND t.status<>0 ORDER BY t.id
                 """, params);
+    }
+    */
+    private List<Map<String, Object>> source(RequestContext context, Map<String, Object> params) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT t.*,lm.code lot_code,
+                  lm.type master_lot_type,lm.lot_catalog_id master_lot_catalog_id,
+                  (SELECT COUNT(*) FROM scm_inv_service.lot_transaction l WHERE l.company_id=t.company_id
+                    AND l.inv_transaction_id=t.id AND l.status<>0) lot_count,
+                  NOT EXISTS(SELECT 1 FROM scm_inv_service.lot_transaction l WHERE l.company_id=t.company_id
+                    AND l.inv_transaction_id=t.id AND l.status<>0 AND (l.lot_id IS DISTINCT FROM t.lot_id
+                      OR l.item_id IS DISTINCT FROM t.item_id OR l.inv_header_id IS DISTINCT FROM t.inv_header_id
+                      OR l.site_id IS DISTINCT FROM t.site_id OR l.warehouse_id IS DISTINCT FROM t.warehouse_id
+                      OR l.location_id IS DISTINCT FROM t.location_id)) lot_matches
+                FROM scm_inv_service.inv_transaction t
+                LEFT JOIN scm_inv_service.lot_master lm ON lm.company_id=t.company_id AND lm.id=t.lot_id
+                WHERE t.company_id=:companyId AND t.inv_header_id=:headerId AND t.id IN (:transactionIds)
+                  AND t.status<>0 ORDER BY t.id
+                """, params);
+        Set<Long> ids = new LinkedHashSet<>();
+        for (Map<String, Object> row : rows) {
+            if (id(row.get("item_id")) != null) {
+                ids.add(id(row.get("item_id")));
+            }
+        }
+        Map<Long, ItemDTO> catalog = mdCatalog.itemsByIds(context, ids);
+        List<Map<String, Object>> result = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            ItemDTO item = catalog.get(id(row.get("item_id")));
+            if (item == null) {
+                throw GrItemReplacementErrors.failure(context, "item", "item_invalid", row);
+            }
+            Map<String, Object> value = new LinkedHashMap<>(row);
+            value.put("item_code", item.getCode());
+            value.put("item_name", item.getName());
+            value.put("serial_required", item.getSerialRequired());
+            result.add(value);
+        }
+        return result;
     }
 
     private void validateHeader(RequestContext context, Map<String, Object> header, GrReplaceItemsRequest request, boolean check) {

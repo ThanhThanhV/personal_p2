@@ -54,7 +54,7 @@ class ReceiptExpiryServiceTest {
                 .thenReturn(LotAssignmentPolicyService.ReceiptCatalogs.empty());
         when(context.getCompanyId()).thenReturn(137L);
         when(context.getRequestTime()).thenReturn(now);
-        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null)).thenAnswer(call -> Stream.of(line));
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L))).thenAnswer(call -> Stream.of(line));
         when(items.validationItemsByIds(context, Set.of(10L))).thenAnswer(call -> (Stream.of(item)).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
     }
 
@@ -181,7 +181,7 @@ class ReceiptExpiryServiceTest {
         InvTransactionDTO invalidLine = InvTransactionDTO.builder().id(12L).itemId(20L).build();
         stub(validLine, item());
         ItemDTO invalidItem = ItemDTO.builder().id(20L).code("VT-OLD").expiryManaged(true).build();
-        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L)))
                 .thenAnswer(call -> Stream.of(validLine, invalidLine));
         when(items.validationItemsByIds(context, Set.of(10L, 20L)))
                 .thenAnswer(call -> (Stream.of(item(), invalidItem)).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
@@ -328,7 +328,7 @@ class ReceiptExpiryServiceTest {
         ReceiptExpiryPolicy.capture(second, null, secondItem, header.getTransDate());
         when(context.getCompanyId()).thenReturn(137L);
         when(context.getRequestTime()).thenReturn(now);
-        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L)))
                 .thenAnswer(call -> Stream.of(first, second));
         Set<Long> itemIds = first.getItemId().equals(second.getItemId())
                 ? Set.of(first.getItemId()) : Set.of(first.getItemId(), second.getItemId());
@@ -360,7 +360,7 @@ class ReceiptExpiryServiceTest {
         ReceiptExpiryPolicy.capture(first, null, policy, header.getTransDate());
         ReceiptExpiryPolicy.capture(second, null, policy, header.getTransDate());
         stub(first, policy);
-        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L)))
                 .thenAnswer(call -> Stream.of(first, second));
         ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
         ReceiptExpiryService warehouseService = warehouseService(catalogRepo, true);
@@ -404,7 +404,7 @@ class ReceiptExpiryServiceTest {
         ReceiptExpiryPolicy.capture(first, null, policy, header.getTransDate());
         ReceiptExpiryPolicy.capture(second, null, policy, header.getTransDate());
         stub(first, policy);
-        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L)))
                 .thenAnswer(call -> Stream.of(first, second));
         ManualLotReceiptCustomRepo catalogRepo = mock(ManualLotReceiptCustomRepo.class);
         ReceiptExpiryService warehouseService = warehouseService(catalogRepo, true);

@@ -1085,8 +1085,8 @@ public class WmsRequestService {
         Map<Long, WmsRequestHeader> requestById = requestIds.isEmpty() ? Map.of() : requestHeaderRepo
                 .findAllByCompanyIdAndIdIn(context.getCompanyId(), requestIds).stream()
                 .collect(Collectors.toMap(WmsRequestHeader::getId, Function.identity()));
-        Map<Long, WmsRequestLineRefProjection> requestLines = requestIds.isEmpty() ? Map.of() : requestLineRepo
-                .findReferenceLinesByHeaderIds(context.getCompanyId(), requestIds).stream()
+        Map<Long, WmsRequestLineRefProjection> requestLines = requestIds.isEmpty() ? Map.of() : wmsEnrichmentService.enrichReferenceProjections(context, requestLineRepo
+                .findReferenceLinesByHeaderIds(context.getCompanyId(), requestIds)).stream()
                 .collect(Collectors.toMap(WmsRequestLineRefProjection::getId, Function.identity()));
         Set<Long> executionIds = executions.stream().map(WmsPickingExecution::getId).collect(Collectors.toSet());
         Map<Long, BigDecimal> claimedByExecution = loadIssuedByPickingExecution(context, executionIds);
@@ -1419,10 +1419,10 @@ public class WmsRequestService {
                         requestHeaderId
                 ));
 
-        return requestLineRepo.findReferenceLines(
+        return wmsEnrichmentService.enrichReferenceProjections(context, requestLineRepo.findReferenceLines(
                         context.getCompanyId(),
                         header.getId()
-                ).stream()
+                )).stream()
                 .filter(line -> !Boolean.TRUE.equals(pendingOnly)
                         || getAvailableQuantity(line)
                         .compareTo(ApplicationConstants.EPSILON) > 0)

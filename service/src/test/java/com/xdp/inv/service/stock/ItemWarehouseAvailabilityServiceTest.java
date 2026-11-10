@@ -1,6 +1,7 @@
 package com.xdp.inv.service.stock;
 
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
@@ -29,7 +30,9 @@ class ItemWarehouseAvailabilityServiceTest {
 
     private final ItemWarehouseAvailabilityRepo repository = mock(ItemWarehouseAvailabilityRepo.class);
 
-    private final ItemWarehouseAvailabilityService service = new ItemWarehouseAvailabilityService(repository);
+    private final MdInventoryCatalog mdInventoryCatalog = mock(MdInventoryCatalog.class);
+
+    private final ItemWarehouseAvailabilityService service = new ItemWarehouseAvailabilityService(repository, mdInventoryCatalog);
 
     private final RequestContext context = RequestContext.of(137L, "availability-test");
 

@@ -88,4 +88,21 @@ public record ItemHistoryReportRow(
 
         @Schema(description = "Loại điều chỉnh trên phiếu: DIRECT, AUDIT, INVOICE")
         String adjustmentType
-) {}
+) {
+
+    /** Chỉ nhận cột nghiệp vụ; danh mục và quy đổi MD được map sau phân trang. */
+    public ItemHistoryReportRow(Long itemId, Long siteId, Long warehouseId,
+            String transactionType, Long lotId, String batchNumber,
+            String transactionCode, String documentNumber, Instant transactionDate,
+            BigDecimal quantity, BigDecimal unitCost, BigDecimal amount,
+            Boolean canceled, String refCode, String refType,
+            String exchangeUnit, String refHeaderCode, Long refId,
+            String adjustmentType) {
+        this(itemId, null, null, siteId, null,
+                null, warehouseId, null, null, transactionType,
+                lotId, batchNumber, transactionCode, documentNumber, transactionDate,
+                quantity, unitCost, amount, canceled, refCode,
+                refType, null, exchangeUnit, List.of(), refHeaderCode,
+                refId, adjustmentType);
+    }
+}

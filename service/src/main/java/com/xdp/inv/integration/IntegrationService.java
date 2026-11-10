@@ -405,9 +405,9 @@ public class IntegrationService {
         if (ObjectUtils.isEmpty(validTransactionIds)) {
             return Collections.emptyList();
         }
-        try (Stream<AccountResponse> stream = invAccountingRepo
+        try (Stream<AccountResponse> stream = mdCatalog.readCatalogRows(context, invAccountingRepo
                 .getInvAccountByTransactionIds(
-                        context.getCompanyId(), validTransactionIds)) {
+                        context.getCompanyId(), validTransactionIds)).stream()) {
             return stream.toList();
         }
     }
@@ -446,7 +446,7 @@ public class IntegrationService {
 
         if (ObjectUtils.isEmpty(validLotTransIds)) return Collections.emptyList();
 
-        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByLotTransactionIds(context.getCompanyId(), validLotTransIds)) {
+        try (Stream<AccountResponse> stream = mdCatalog.readCatalogRows(context, invAccountingRepo.getInvAccountByLotTransactionIds(context.getCompanyId(), validLotTransIds)).stream()) {
             return stream.toList();
         }
     }
@@ -466,7 +466,7 @@ public class IntegrationService {
 
         if (ObjectUtils.isEmpty(validInvTransIds)) return Collections.emptyList();
 
-        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByTransactionIds(context.getCompanyId(), validInvTransIds)) {
+        try (Stream<AccountResponse> stream = mdCatalog.readCatalogRows(context, invAccountingRepo.getInvAccountByTransactionIds(context.getCompanyId(), validInvTransIds)).stream()) {
             return stream.toList();
         }
     }

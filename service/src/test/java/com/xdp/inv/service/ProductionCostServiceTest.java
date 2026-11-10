@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.ProductionCostData.Accounting;
 import com.xdp.inv.dto.ProductionCostData.AccountingChange;
 import com.xdp.inv.dto.ProductionCostData.AccountingPlan;
@@ -52,7 +53,7 @@ public class ProductionCostServiceTest {
     private final ProductionCostRepository repository = mock(ProductionCostRepository.class);
     private final RedisLockService locks = mock(RedisLockService.class);
     private final ProductionCostService service = new ProductionCostService(
-            repository, locks, VALIDATORS.getValidator());
+            repository, locks, VALIDATORS.getValidator(), mock(MdInventoryCatalog.class));
     private final RequestContext context = RequestContext.builder().companyId(137L).requester("costing")
             .requestTime(Instant.parse("2026-10-30T03:00:00Z")).build();
 
@@ -173,7 +174,7 @@ public class ProductionCostServiceTest {
     void explicitTypeFindsLegacyRowsWithMissingStoredTypeAndFallsBackToTheHeaderOrder(String storedType) {
         Line legacy = new Line(11L, 1L, 0L, 99L, storedType, null, null,
                 new BigDecimal("100"),
-                null, BigDecimal.ZERO, false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
+                null, BigDecimal.ZERO, false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX", null);
         fixture(header("GR", "GR-PROD", 1, false, false), List.of(legacy));
         ProductionCostUpdateRequest request = request("3119.6742");
 
@@ -347,7 +348,7 @@ public class ProductionCostServiceTest {
         Line alreadyApplied = new Line(11L, 1L, 1L, 99L, "MRP-INV-REQ", 88L,
                 "PRO-88", new BigDecimal("2"),
                 new BigDecimal("1997"), new BigDecimal("3994"), true, new BigDecimal("1997"), new BigDecimal("3994"),
-                "FG-01", "Thành phẩm thử nghiệm", "BOX");
+                "FG-01", "Thành phẩm thử nghiệm", "BOX", null);
         fixture(header("GR", "GR-PROD", 1, false, false), List.of(alreadyApplied));
 
         List<ProductionCostUpdateResult> result = service.updateCosts(context, List.of(request("1997.0")));
@@ -477,12 +478,12 @@ public class ProductionCostServiceTest {
     private Line line(Long id, Long refId, String quantity, String unitCost, String amount) {
         return new Line(id, 1L, 0L, refId, "MRP-INV-REQ", null, null, new BigDecimal(quantity),
                 unitCost == null ? null : new BigDecimal(unitCost), amount == null ? null : new BigDecimal(amount),
-                false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
+                false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX", null);
     }
 
     private Line sourceLine(Long id, String refType, Long orderId) {
         return new Line(id, 1L, 0L, 99L, refType, orderId, "PRO-" + orderId, new BigDecimal("2"),
-                null, null, false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX");
+                null, null, false, null, null, "FG-01", "Thành phẩm thử nghiệm", "BOX", null);
     }
 
     private Accounting accounting(Long id, Long transactionId, String type, BigDecimal amount,

@@ -124,7 +124,7 @@ class ItemWarehouseAvailabilityListContractTest {
     void emptyFiltersReturnEmptyListsThroughTheRealService() throws Exception {
         MockMvc realMvc = MockMvcBuilders.standaloneSetup(new ItemWarehouseController(
                 mock(ItemWarehouseService.class), mock(SoTransactionService.class),
-                new ItemWarehouseAvailabilityService(null), mock(ItemWarehouseSuggestionService.class))).build();
+                new ItemWarehouseAvailabilityService(null, null), mock(ItemWarehouseSuggestionService.class))).build();
         realMvc.perform(post("/item-warehouse/availability/list").header("cid", 137)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isOk())

@@ -2476,12 +2476,12 @@ public class ItemWarehouseAllocationService {
         }
 
         try (Stream<ItemWarehouseAllocationDTO> s =
-                     itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
+                     mdCatalog.readCatalogRows(context, itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
                              context.getCompanyId(),
                              transactionIds,
                              type,
                              Set.of(AllocationState.CANCELLED.name())
-                     )) {
+                     )).stream()) {
 
             return s.collect(Collectors.toMap(
                     ItemWarehouseAllocationDTO::getTransactionId,
@@ -2500,12 +2500,12 @@ public class ItemWarehouseAllocationService {
         }
 
         try (Stream<ItemWarehouseAllocationDTO> stream =
-                     itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
+                     mdCatalog.readCatalogRows(context, itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
                              context.getCompanyId(),
                              transactionIds,
                              type,
                              Set.of(AllocationState.CANCELLED.name())
-                     )) {
+                     )).stream()) {
             return stream.collect(Collectors.groupingBy(
                     ItemWarehouseAllocationDTO::getTransactionId
             ));
@@ -2521,12 +2521,12 @@ public class ItemWarehouseAllocationService {
         }
 
         try (Stream<ItemWarehouseAllocationDTO> s =
-                     itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsByIDs(
+                     mdCatalog.readCatalogRows(context, itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsByIDs(
                              context.getCompanyId(),
                              ids,
                              ApplicationConstants.Symbol.HASHTAG.getValue(),
                              Set.of(AllocationState.CANCELLED.name())
-                     )) {
+                     )).stream()) {
 
             return s.collect(Collectors.toMap(
                     ItemWarehouseAllocationDTO::getId,

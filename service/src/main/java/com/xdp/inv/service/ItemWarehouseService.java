@@ -1,48 +1,76 @@
 package com.xdp.inv.service;
 
-import com.xdp.md.sdk.dto.ItemDTO;
-import com.xdp.md.sdk.dto.ItemExchangeDTO;
+import com.xdp.inv.integration.MdInventoryCatalog.CatalogReferences;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.service.support.MdUnitConverter;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.dto.InfoExchangeDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import com.xdp.inv.service.support.MdUnitConverter;
+import io.vertx.core.json.JsonArray;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.projection.ProjectionFactory;
+import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.beans.PropertyDescriptor;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
+@RegisterReflectionForBinding(ItemWarehouseDTO.class)
 @Slf4j
 @RequiredArgsConstructor
-@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouseService {
 
     final ItemWarehouseRepo itemWarehouseRepo;
+    private final ProjectionFactory stockProjectionFactory = new SpelAwareProxyProjectionFactory();
     // final LotTransactionRepo lotTransactionRepo;
     private final MdInventoryCatalog mdCatalog;
 
@@ -74,6 +102,7 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public Page<ItemWarehouseResponse> search(RequestContext context, ItemWarehouseSearch search, Pageable pageable) {
         return itemWarehouseRepo.search(
                 context.getCompanyId(),
@@ -87,8 +116,17 @@ public class ItemWarehouseService {
                 pageable
         );
     }
+     */
+    public Page<ItemWarehouseResponse> search(RequestContext context, ItemWarehouseSearch search, Pageable pageable) {
+        List<ItemWarehouseResponse> rows = matchingRows(context, search, false);
+        sortCatalogRows(rows, pageable);
+        int from = (int) Math.min(pageable.isPaged() ? pageable.getOffset() : 0, rows.size());
+        int to = pageable.isPaged() ? (int) Math.min((long) from + pageable.getPageSize(), rows.size()) : rows.size();
+        return new PageImpl<>(rows.subList(from, to), pageable, rows.size());
+    }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public List<ItemWarehouseResponse> export(RequestContext context, ItemWarehouseSearch search) {
         List<ItemWarehouseResponse> itemWarehouseResponses;
         Set<Long> ids = search.getIds();
@@ -113,18 +151,35 @@ public class ItemWarehouseService {
 
         return itemWarehouseResponses;
     }
+     */
+    public List<ItemWarehouseResponse> export(RequestContext context, ItemWarehouseSearch search) {
+        return matchingRows(context, search, true);
+    }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public List<ItemWarehouseDTO> findByItemCode(RequestContext context, String itemCode, Integer status) {
         try (Stream<ItemWarehouseDTO> stream = itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemCode, status)) {
             return stream.toList();
         }
     }
+     */
+    public List<ItemWarehouseDTO> findByItemCode(RequestContext context, String itemCode, Integer status) {
+        return readCatalogStocks(context, Set.of(-1L), Set.of("#"), Set.of("#"),
+                Set.of(itemCode), Set.of("#"), Set.of("#"), status == null ? -1 : status, null);
+    }
 
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     public Stream<ItemWarehouse> findBy(RequestContext context, Set<String> siteCodes, Set<String> warehouseCodes, Set<String> itemCodes) {
         return itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), siteCodes, warehouseCodes, itemCodes);
     }
+     */
+    public Stream<ItemWarehouse> findBy(RequestContext context, Set<String> siteCodes,
+            Set<String> warehouseCodes, Set<String> itemCodes) {
+        return stockEntities(context, siteCodes, warehouseCodes, itemCodes, 1).stream();
+    }
 
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     public Map<String, ItemWarehouse> getItemWarehouseByMap(
             Long cid,
             Set<String> itemCodes,
@@ -141,6 +196,12 @@ public class ItemWarehouseService {
                     (a, b) -> a
             ));
         }
+    }
+     */
+    public Map<String, ItemWarehouse> getItemWarehouseByMap(Long cid, Set<String> itemCodes,
+            Set<String> warehouseCodes, Set<String> siteCodes) {
+        return stockEntities(RequestContext.of(cid, "system"), siteCodes, warehouseCodes, itemCodes, -1).stream()
+                .collect(Collectors.toMap(this::buildItemWarehouseKey, Function.identity(), (first, replacement) -> first));
     }
 
     public Map<String, ItemWarehouse> getItemWarehouseByIdsMap(
@@ -160,6 +221,7 @@ public class ItemWarehouseService {
         }
     }
 
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     public Map<String, ItemWarehouse> getItemWarehouseByCodesMap(
             Long cid,
             Set<String> itemCodes,
@@ -176,6 +238,12 @@ public class ItemWarehouseService {
                     (a, b) -> a
             ));
         }
+    }
+     */
+    public Map<String, ItemWarehouse> getItemWarehouseByCodesMap(Long cid, Set<String> itemCodes,
+            Set<String> warehouseCodes, Set<String> siteCodes) {
+        return stockEntities(RequestContext.of(cid, "system"), siteCodes, warehouseCodes, itemCodes, -1).stream()
+                .collect(Collectors.toMap(this::buildItemWarehouseKey, Function.identity(), (first, replacement) -> first));
     }
 
     @Transactional(readOnly = true)
@@ -227,8 +295,8 @@ public class ItemWarehouseService {
 
         if (allItemIds.isEmpty()) return List.of();
 
-        List<ItemWarehouseDTO> itemWarehouseDTOs =
-                itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), allItemIds).toList();
+        List<ItemWarehouseDTO> itemWarehouseDTOs = readCatalogStocks(context, Set.of(-1L),
+                Set.of("#"), Set.of("#"), Set.of("#"), Set.of("#"), Set.of("#"), 1, allItemIds);
 
         Map<String, InfoExchangeDTO> grouped = new HashMap<>();
 
@@ -577,6 +645,7 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public List<ItemWarehouseDTO> getListBy(
             RequestContext context,
             ItemWarehouseSearch search
@@ -587,8 +656,14 @@ public class ItemWarehouseService {
             return stream.toList();
         }
     }
+     */
+    public List<ItemWarehouseDTO> getListBy(RequestContext context, ItemWarehouseSearch search) {
+        return readCatalogStocks(context, Set.of(-1L), search.getSiteCodes(), search.getWarehouseCodes(),
+                search.getItemCodes(), Set.of("#"), Set.of("#"), 1, null);
+    }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public List<ItemWarehouseDTO> getWarehouseAndStockUnits(
             RequestContext context,
             ItemWarehouseSearch search
@@ -599,7 +674,70 @@ public class ItemWarehouseService {
             return stream.map(ItemWarehouseDTO::toDTO).toList();
         }
     }
+     */
+    public List<ItemWarehouseDTO> getWarehouseAndStockUnits(RequestContext context, ItemWarehouseSearch search) {
+        return readCatalogStocks(context, Set.of(-1L), search.getSiteCodes(), search.getWarehouseCodes(),
+                search.getItemCodes(), Set.of("#"), Set.of("#"), 1, null, true);
+    }
 
+    private List<ItemWarehouseDTO> warehouseTotals(List<ItemWarehouseDTO> rows) {
+        Map<String, ItemWarehouseDTO> grouped = new LinkedHashMap<>();
+        for (ItemWarehouseDTO row : rows) {
+            String key = StringUtils.buildMultiKey(row.getItemId(), row.getSiteId(), row.getWarehouseId());
+            ItemWarehouseDTO sum = grouped.get(key);
+            if (sum == null) {
+                sum = MapperUtils.copy(row, new ItemWarehouseDTO());
+                sum.setLocationId(null);
+                sum.setLocationCode(null);
+                sum.setLocationName(null);
+                grouped.put(key, sum);
+            } else {
+                sum.setAvailable(MapUtils.safe(sum.getAvailable()).add(MapUtils.safe(row.getAvailable())));
+                sum.setOnHand(MapUtils.safe(sum.getOnHand()).add(MapUtils.safe(row.getOnHand())));
+                sum.setAllocated(MapUtils.safe(sum.getAllocated()).add(MapUtils.safe(row.getAllocated())));
+                sum.setAllocatedSo(MapUtils.safe(sum.getAllocatedSo()).add(MapUtils.safe(row.getAllocatedSo())));
+                sum.setAllocatedGi(MapUtils.safe(sum.getAllocatedGi()).add(MapUtils.safe(row.getAllocatedGi())));
+                sum.setAllocatedTransfer(MapUtils.safe(sum.getAllocatedTransfer())
+                        .add(MapUtils.safe(row.getAllocatedTransfer())));
+                sum.setQuantityPo(MapUtils.safe(sum.getQuantityPo()).add(MapUtils.safe(row.getQuantityPo())));
+                sum.setQuantityPp(MapUtils.safe(sum.getQuantityPp()).add(MapUtils.safe(row.getQuantityPp())));
+            }
+        }
+        return new ArrayList<>(grouped.values());
+    }
+
+    private void applyStockUnits(List<ItemWarehouseDTO> rows, Map<Long, ItemDTO> items) {
+        for (ItemWarehouseDTO row : rows) {
+            ItemDTO item = items.get(row.getItemId());
+            if (item == null) {
+                continue;
+            }
+            List<Map<String, Object>> stockUnits = new ArrayList<>();
+            Map<String, BigDecimal> converted = MdUnitConverter.convertAll(
+                    item, item.getUnit(), MapUtils.safe(row.getAvailable()));
+            converted.forEach((unit, quantity) -> {
+                Map<String, Object> value = new LinkedHashMap<>();
+                value.put("unit", unit);
+                value.put("available", quantity);
+                value.put("rate", unit.equals(item.getUnit()) ? BigDecimal.ONE : item.getExchanges().stream()
+                        .filter(exchange -> unit.equals(exchange.getFromUnit())).map(ItemExchangeDTO::getRate)
+                        .findFirst().orElse(null));
+                stockUnits.add(value);
+            });
+            row.setStockUnits(stockUnits);
+        }
+    }
+
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
+    public Map<Long, ItemWarehouse> getItemWarehouseByMap(RequestContext context, Set<Long> ids) {
+        try (Stream<ItemWarehouse> s = itemWarehouseRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids)) {
+            return s.collect(Collectors.toMap(
+                    ItemWarehouse::getId,
+                    Function.identity()
+            ));
+        }
+    }
+     */
     public Map<Long, ItemWarehouse> getItemWarehouseByMap(RequestContext context, Set<Long> ids) {
         try (Stream<ItemWarehouse> s = itemWarehouseRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids)) {
             return s.collect(Collectors.toMap(
@@ -610,6 +748,7 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
             ItemWarehouseSearch search
@@ -624,6 +763,10 @@ public class ItemWarehouseService {
                     (oldVal, newVal) -> oldVal
             ));
         }
+    }
+     */
+    public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(RequestContext context, ItemWarehouseSearch search) {
+        return getItemWarehouseDTOByMap(context, search.getSiteCodes(), search.getWarehouseCodes(), search.getItemCodes());
     }
 
     @Transactional(readOnly = true)
@@ -666,6 +809,7 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
             Set<String> siteCodes,
@@ -689,7 +833,15 @@ public class ItemWarehouseService {
             ));
         }
     }
+     */
+    public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
+            RequestContext context, Set<String> siteCodes, Set<String> warehouseCodes, Set<String> itemCodes) {
+        return readCatalogStocks(context, Set.of(-1L), siteCodes, warehouseCodes, itemCodes,
+                Set.of("#"), Set.of("#"), 1, null).stream().collect(Collectors.toMap(
+                        this::buildItemWarehouseKey, Function.identity(), (first, replacement) -> first));
+    }
 
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     public Map<String, ItemWarehouse> getItemWarehouseByMap(
             RequestContext context,
             Set<String> siteCodes,
@@ -713,6 +865,12 @@ public class ItemWarehouseService {
                         Function.identity(),
                         (oldVal, newVal) -> oldVal
                 ));
+    }
+     */
+    public Map<String, ItemWarehouse> getItemWarehouseByMap(RequestContext context, Set<String> siteCodes,
+            Set<String> warehouseCodes, Set<String> itemCodes) {
+        return stockEntities(context, siteCodes, warehouseCodes, itemCodes, 1).stream()
+                .collect(Collectors.toMap(this::buildItemWarehouseKey, Function.identity(), (first, replacement) -> first));
     }
 
     public String buildItemWarehouseKey(
@@ -797,6 +955,7 @@ public class ItemWarehouseService {
     private static final Set<String> WILDCARD_STRING = Set.of("#");
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public List<ItemWarehouseDTO> getItemWarehouseByContext(RequestContext context, Map<String, Object> data) {
         Map<String, Set<String>> stringFilters = data != null ? extractStringFilters(data) : Collections.emptyMap();
         Map<String, Set<Long>> longFilters = data != null ? extractLongFilters(data) : Collections.emptyMap();
@@ -825,8 +984,22 @@ public class ItemWarehouseService {
                     .toList();
         }
     }
+     */
+    public List<ItemWarehouseDTO> getItemWarehouseByContext(RequestContext context, Map<String, Object> data) {
+        Map<String, Set<String>> text = data == null ? Map.of() : extractStringFilters(data);
+        Map<String, Set<Long>> ids = data == null ? Map.of() : extractLongFilters(data);
+        List<ItemWarehouseDTO> rows = readCatalogStocks(context, Set.of(-1L),
+                wildcardStringIfEmpty(text.get("siteCodes")), wildcardStringIfEmpty(text.get("warehouseCodes")),
+                wildcardStringIfEmpty(text.get("itemCodes")), wildcardStringIfEmpty(text.get("locationCodes")),
+                Set.of("#"), 1, null);
+        Set<Long> groups = wildcardIfEmpty(ids.get("goodsGroupIds"));
+        Set<Long> types = wildcardIfEmpty(ids.get("goodsTypeIds"));
+        return rows.stream().filter(row -> (groups.contains(-1L) || groups.contains(row.getGoodsGroupId()))
+                && (types.contains(-1L) || types.contains(row.getGoodsTypeId()))).toList();
+    }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: hàm cũ JOIN danh mục, giữ để đối chiếu.
     public List<ItemWarehouseDTO> listAll(RequestContext context) {
         Set<String> wildcardString = Set.of("#");
         Set<Long> wildcardLong = Set.of(-1L);
@@ -837,6 +1010,11 @@ public class ItemWarehouseService {
                     .map(ItemWarehouseDTO::toDTO)
                     .collect(Collectors.toList());
         }
+    }
+     */
+    public List<ItemWarehouseDTO> listAll(RequestContext context) {
+        return readCatalogStocks(context, Set.of(-1L), Set.of("#"), Set.of("#"), Set.of("#"),
+                Set.of("#"), Set.of("#"), 1, null);
     }
 
     @Transactional(readOnly = true)
@@ -903,4 +1081,151 @@ public class ItemWarehouseService {
         return codes == null || codes.isEmpty() ? WILDCARD_STRING : codes;
     }
 
+
+    /** Resolve exact code trước SQL; null là không lọc, tập rỗng là không có dữ liệu phù hợp. */
+    private List<ItemWarehouseDTO> readCatalogStocks(RequestContext context, Set<Long> ids,
+            Set<String> siteCodes, Set<String> warehouseCodes, Set<String> itemCodes,
+            Set<String> locationCodes, Set<String> units, int status, Set<Long> requestedItems) {
+        return readCatalogStocks(context, ids, siteCodes, warehouseCodes, itemCodes,
+                locationCodes, units, status, requestedItems, false);
+    }
+
+    private List<ItemWarehouseDTO> readCatalogStocks(RequestContext context, Set<Long> ids,
+            Set<String> siteCodes, Set<String> warehouseCodes, Set<String> itemCodes,
+            Set<String> locationCodes, Set<String> units, int status, Set<Long> requestedItems,
+            boolean warehouseStockUnits) {
+        Map<Long, SiteDTO> resolvedSites = wildcardCodes(siteCodes) ? Map.of()
+                : mdCatalog.sitesByCodes(context, siteCodes).values().stream()
+                        .collect(Collectors.toMap(SiteDTO::getId, Function.identity()));
+        Map<Long, WarehouseDTO> resolvedWarehouses = wildcardCodes(warehouseCodes) ? Map.of()
+                : mdCatalog.warehousesByCodes(context, warehouseCodes).values().stream()
+                        .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity()));
+        Map<Long, ItemDTO> resolvedItems = wildcardCodes(itemCodes) ? Map.of()
+                : mdCatalog.itemsByCodes(context, itemCodes).values().stream()
+                        .collect(Collectors.toMap(ItemDTO::getId, Function.identity()));
+        Map<Long, WarehouseLocationDTO> resolvedLocations = wildcardCodes(locationCodes) ? Map.of()
+                : mdCatalog.physicalLocationsByCodes(context, locationCodes).values().stream()
+                        .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity()));
+        Set<Long> sites = wildcardCodes(siteCodes) ? Set.of(-1L) : resolvedSites.keySet();
+        Set<Long> warehouses = wildcardCodes(warehouseCodes) ? Set.of(-1L) : resolvedWarehouses.keySet();
+        Set<Long> items = wildcardCodes(itemCodes) ? Set.of(-1L) : resolvedItems.keySet();
+        Set<Long> locations = wildcardCodes(locationCodes) ? Set.of(-1L) : resolvedLocations.keySet();
+        if (requestedItems != null && !requestedItems.contains(-1L)) {
+            Set<Long> intersection = new HashSet<>(requestedItems);
+            if (!items.contains(-1L)) {
+                intersection.retainAll(items);
+            }
+            items = intersection;
+        }
+        if (sites.isEmpty() || warehouses.isEmpty() || items.isEmpty() || locations.isEmpty() || ids.isEmpty()) {
+            return List.of();
+        }
+        List<ItemWarehouseDTO> rows;
+        try (Stream<ItemWarehouseRepo.RawStockView> stream = itemWarehouseRepo.streamRawStock(context.getCompanyId(),
+                ids, items, sites, warehouses, locations, wildcardStringIfEmpty(units), status)) {
+            rows = stream.map(raw -> {
+                ItemWarehouseDTO dto = new ItemWarehouseDTO();
+                BeanUtils.copyProperties(raw, dto, "stockUnits");
+                return dto;
+            }).toList();
+        }
+        if (warehouseStockUnits) {
+            // Cộng bucket trước khi nạp nhãn: không cần metadata vị trí cho kết quả cấp kho.
+            rows = warehouseTotals(rows);
+        }
+        Map<Long, ItemDTO> itemsById = mdCatalog.enrichWithReferences(context, rows,
+                new CatalogReferences(resolvedItems, resolvedSites, resolvedWarehouses, resolvedLocations));
+        if (warehouseStockUnits) {
+            mdCatalog.loadExchanges(context, itemsById.values());
+            applyStockUnits(rows, itemsById);
+        }
+        for (ItemWarehouseDTO row : rows) {
+            row.setCode(row.getItemCode());
+            row.setName(row.getItemName());
+        }
+        return rows;
+    }
+
+    private boolean wildcardCodes(Set<String> codes) {
+        return codes == null || codes.isEmpty() || codes.contains("#");
+    }
+
+    private ItemWarehouseResponse stockResponse(ItemWarehouseDTO row) {
+        BeanWrapper bean = new BeanWrapperImpl(row);
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (PropertyDescriptor property : BeanUtils.getPropertyDescriptors(ItemWarehouseResponse.class)) {
+            String name = property.getName();
+            if ("stockUnits".equals(name)) {
+                values.put(name, row.getStockUnits() == null || row.getStockUnits().isEmpty()
+                        ? null : new JsonArray(row.getStockUnits()).encode());
+            } else {
+                values.put(name, bean.getPropertyValue(name));
+            }
+        }
+        return stockProjectionFactory.createProjection(ItemWarehouseResponse.class, values);
+    }
+
+    private List<ItemWarehouseResponse> matchingRows(RequestContext context, ItemWarehouseSearch search, boolean export) {
+        Set<Long> ids = export && search.getIds() != null && !search.getIds().isEmpty()
+                ? search.getIds() : Set.of(-1L);
+        boolean selectedIds = export && !ids.contains(-1L);
+        List<ItemWarehouseDTO> rows = readCatalogStocks(context, ids,
+                selectedIds ? Set.of("#") : search.getSiteCodes(), selectedIds ? Set.of("#") : search.getWarehouseCodes(),
+                selectedIds ? Set.of("#") : search.getItemCodes(), selectedIds ? Set.of("#") : search.getLocationCodes(),
+                selectedIds ? Set.of("#") : search.getUnits(), -1, null);
+        return rows.stream().filter(row -> selectedIds || (
+                (mdCatalog.unfilteredText(search.getKeyword()) || mdCatalog.sqlContains(
+                        Objects.toString(row.getWarehouseCode(), "") + Objects.toString(row.getWarehouseName(), "")
+                                + Objects.toString(row.getSiteCode(), "") + Objects.toString(row.getSiteName(), "")
+                                + Objects.toString(row.getItemCode(), "") + Objects.toString(row.getItemName(), ""), search.getKeyword()))
+                && (mdCatalog.unfilteredText(search.getItemCode()) || mdCatalog.sqlContains(
+                        Objects.toString(row.getItemCode(), "") + Objects.toString(row.getItemName(), ""), search.getItemCode()))))
+                .map(this::stockResponse).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private void sortCatalogRows(List<ItemWarehouseResponse> rows, Pageable pageable) {
+        Comparator<ItemWarehouseResponse> order = (left, right) -> 0;
+        for (Sort.Order sort : pageable.getSort()) {
+            String property = sort.getProperty();
+            Comparator<ItemWarehouseResponse> next = (left, right) -> {
+                BeanWrapper l = new BeanWrapperImpl(left);
+                BeanWrapper r = new BeanWrapperImpl(right);
+                if (!l.isReadableProperty(property)) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+                }
+                Object a = l.getPropertyValue(property);
+                Object b = r.getPropertyValue(property);
+                if (a == null || b == null) {
+                    return a == b ? 0 : a == null ? 1 : -1;
+                }
+                if (a instanceof Number leftNumber && b instanceof Number rightNumber) {
+                    return new BigDecimal(leftNumber.toString()).compareTo(new BigDecimal(rightNumber.toString()));
+                }
+                if (a instanceof Instant leftTime && b instanceof Instant rightTime) {
+                    return leftTime.compareTo(rightTime);
+                }
+                return sort.isIgnoreCase() ? a.toString().compareToIgnoreCase(b.toString())
+                        : a.toString().compareTo(b.toString());
+            };
+            order = sort.isDescending() ? order.thenComparing(next.reversed()) : order.thenComparing(next);
+        }
+        rows.sort(order.thenComparing(ItemWarehouseResponse::getId));
+    }
+
+    private List<ItemWarehouse> stockEntities(RequestContext context, Set<String> siteCodes,
+            Set<String> warehouseCodes, Set<String> itemCodes, int status) {
+        Set<Long> sites=wildcardCodes(siteCodes) ? Set.of(-1L) : mdCatalog.sitesByCodes(context,siteCodes).values()
+                .stream().map(SiteDTO::getId).collect(Collectors.toSet());
+        Set<Long> warehouses=wildcardCodes(warehouseCodes) ? Set.of(-1L) : mdCatalog.warehousesByCodes(context,warehouseCodes)
+                .values().stream().map(WarehouseDTO::getId).collect(Collectors.toSet());
+        Set<Long> items=wildcardCodes(itemCodes) ? Set.of(-1L) : mdCatalog.itemsByCodes(context,itemCodes).values()
+                .stream().map(ItemDTO::getId).collect(Collectors.toSet());
+        if (sites.isEmpty() || warehouses.isEmpty() || items.isEmpty()) {
+            return List.of();
+        }
+        try (Stream<ItemWarehouse> stream=itemWarehouseRepo.streamEntitiesByCatalogIds(context.getCompanyId(),
+                sites,warehouses,items,status)) {
+            return stream.toList();
+        }
+    }
 }

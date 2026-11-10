@@ -1,16 +1,25 @@
 package com.xdp.inv.report.closing_inventory.service;
 
-import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportResponse;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportRequest;
+import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportResponse;
 import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportRow;
 import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportTotal;
-import com.xdp.inv.report.closing_inventory.repository.ClosingInventoryReportRepository;
 import com.xdp.inv.report.closing_inventory.repository.ClosingInventoryReportRepository.Row;
-import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.closing_inventory.repository.ClosingInventoryReportRepository;
 import com.xdp.inv.report.common.ReportPaging;
+import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,10 +29,14 @@ import java.math.MathContext;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -44,6 +57,8 @@ public class ClosingInventoryReportService {
 
     private final ClosingInventoryReportRepository repository;
     private final ReportScalePolicy scalePolicy;
+    private final MdInventoryCatalog mdCatalog;
+    private final ObjectMapper objectMapper;
 
     // Xác định mốc snapshot, nạp đủ kho cùng site rồi phân bổ giá trị theo site+hàng+unit. Sau phân bổ mới
     // làm tròn/lọc/sort/tính total và cắt trang, giữ giá không phụ thuộc filter kho.
@@ -64,12 +79,49 @@ public class ClosingInventoryReportService {
         ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
         // Luôn lấy toàn bộ kho trước. Không đẩy bộ lọc kho xuống SQL vì giá vốn của một kho phải được tính từ
         // số liệu của tất cả kho cùng nhà máy, mặt hàng và đơn vị tính.
-        List<Row> source =
-                repository
-                        .findClosing(context.getCompanyId(), periodEnd.toExclusive(), request)
-                        .stream()
-                        .filter(row -> !Boolean.TRUE.equals(request.getStockOnly()) || row.stock())
-                        .toList();
+        List<Object[]> dimensions = repository.findDimensions(context.getCompanyId(), periodEnd.toExclusive(), request);
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(context, dimensions);
+        Set<Long> requiredItems = new HashSet<>();
+        for (Object[] dimension : dimensions) {
+            if (dimension[0] != null) {
+                requiredItems.add(((Number) dimension[0]).longValue());
+            }
+        }
+        // Giá/đơn vị fallback phải có MD; không bỏ movement do thiếu master rồi trả tồn sai.
+        if (!references.getItems().keySet().containsAll(requiredItems)) {
+            throw new BusinessException(ValidationCode.request_invalid);
+        }
+        String catalog;
+        try {
+            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(references.getItems().values()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MD closing valuation configuration", exception);
+        }
+        boolean allWarehouses = noFilter(request.getWarehouseIds()) && noFilter(request.getWarehouseCodes())
+                && noFilter(request.getWarehouseTypes());
+        List<Long> warehouseSites = selectedWarehouseSites(context, request, references, allWarehouses);
+        List<Row> raw = repository.findClosing(context.getCompanyId(), periodEnd.toExclusive(), request,
+                catalog, allWarehouses, warehouseSites);
+        Set<Long> categoryIds = new HashSet<>();
+        for (Row row : raw) {
+            ItemDTO item = row.itemId() == null ? null : references.getItems().get(row.itemId());
+            if (item != null) {
+                if (item.getGoodsTypeId() != null) {
+                    categoryIds.add(item.getGoodsTypeId());
+                }
+                if (item.getGoodsGroupId() != null) {
+                    categoryIds.add(item.getGoodsGroupId());
+                }
+            }
+        }
+        Map<Long, CategoryDetailsDTO> categories = mdCatalog.categoriesByIds(context, categoryIds);
+        List<Row> source = new ArrayList<>(raw.size());
+        for (Row row : raw) {
+            Row enriched = enrichRow(row, references, categories);
+            if (!Boolean.TRUE.equals(request.getStockOnly()) || enriched.stock()) {
+                source.add(enriched);
+            }
+        }
         List<ClosingInventoryReportRow> allocated = allocate(source, scale);
 
         // Chỉ lọc theo nhà máy/kho/hàng hóa sau khi đã hoàn tất phân bổ giá trị toàn nhà máy. Nhờ vậy tìm
@@ -91,6 +143,77 @@ public class ClosingInventoryReportService {
                 normalizedSize,
                 totalElements,
                 totalPages
+        );
+    }
+
+    private boolean noFilter(Collection<?> values) {
+        return values == null || values.isEmpty();
+    }
+
+    private List<Long> selectedWarehouseSites(RequestContext context, ClosingInventoryReportRequest request,
+            MdInventoryCatalog.CatalogReferences references, boolean allWarehouses) {
+        if (allWarehouses) {
+            return List.of(-1L);
+        }
+        Map<Long, WarehouseDTO> warehouses = new HashMap<>(references.getWarehouses());
+        if (!noFilter(request.getWarehouseIds())) {
+            Set<Long> missing = request.getWarehouseIds().stream().filter(Objects::nonNull)
+                    .filter(id -> id > 0).collect(Collectors.toSet());
+            missing.removeAll(warehouses.keySet());
+            warehouses.putAll(mdCatalog.warehousesByIds(context, missing));
+        }
+        if (!noFilter(request.getWarehouseCodes())) {
+            Set<String> codes = request.getWarehouseCodes().stream().filter(Objects::nonNull)
+                    .map(String::trim).map(code -> code.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());
+            warehouses.values().forEach(warehouse -> codes.remove(warehouse.getCode()));
+            mdCatalog.warehousesByCodes(context, codes).values()
+                    .forEach(warehouse -> warehouses.put(warehouse.getId(), warehouse));
+        }
+        List<Long> sites = warehouses.values().stream()
+                .filter(warehouse -> contains(request.getWarehouseIds(), warehouse.getId())
+                        && containsText(request.getWarehouseCodes(), warehouse.getCode())
+                        && containsText(request.getWarehouseTypes(), warehouse.getType()))
+                .map(WarehouseDTO::getSiteId).filter(Objects::nonNull).distinct().toList();
+        return sites.isEmpty() ? List.of(-1L) : sites;
+    }
+
+    private Row enrichRow(Row row, MdInventoryCatalog.CatalogReferences references,
+            Map<Long, CategoryDetailsDTO> categories) {
+        ItemDTO item = row.itemId() == null ? null : references.getItems().get(row.itemId());
+        SiteDTO site = row.siteId() == null ? null : references.getSites().get(row.siteId());
+        WarehouseDTO warehouse = row.warehouseId() == null ? null : references.getWarehouses().get(row.warehouseId());
+        CategoryDetailsDTO type = item == null || item.getGoodsTypeId() == null ? null : categories.get(item.getGoodsTypeId());
+        CategoryDetailsDTO group = item == null || item.getGoodsGroupId() == null ? null : categories.get(item.getGoodsGroupId());
+        if (type != null && !"goods-type".equals(type.getType())) {
+            type = null;
+        }
+        if (group != null && !"goods-group".equals(group.getType())) {
+            group = null;
+        }
+        return new Row(
+                row.siteId(),
+                site == null ? null : site.getCode(),
+                site == null ? null : site.getName(),
+                row.warehouseId(),
+                warehouse == null ? null : warehouse.getCode(),
+                warehouse == null ? null : warehouse.getName(),
+                warehouse == null ? null : warehouse.getType(),
+                row.itemId(),
+                item == null ? null : item.getCode(),
+                item == null ? null : item.getName(),
+                item == null ? null : item.getGoodsTypeId(),
+                type == null ? null : type.getCode(),
+                type == null ? null : type.getName(),
+                item == null ? null : item.getGoodsGroupId(),
+                group == null ? null : group.getCode(),
+                group == null ? null : group.getName(),
+                item == null ? null : item.getPricingMethod(),
+                item != null && Boolean.TRUE.equals(item.getStock()),
+                row.unit(),
+                row.rawClosingQty(),
+                row.rawClosingAmount(),
+                row.siteClosingQty(),
+                row.siteClosingAmount()
         );
     }
 

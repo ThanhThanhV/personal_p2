@@ -9,6 +9,7 @@ import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.lib.dto.RequestContext;
@@ -41,7 +42,7 @@ class CancellationSourceLoaderSnapshotTest {
     private final SharedInvoiceAPI invoiceApi = mock(SharedInvoiceAPI.class);
     private final MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
     private final CancellationSourceLoader loader = new CancellationSourceLoader(
-            transactionService, headerRepo, accountingService, lotMasterRepo,
+            transactionService, headerRepo, accountingService, lotMasterRepo, mock(MdInventoryCatalog.class),
             warehouseService, siteService, configService, invoiceApi, mdItemExchangeService);
 
     @Test

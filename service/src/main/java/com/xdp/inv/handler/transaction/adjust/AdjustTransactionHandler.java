@@ -83,8 +83,8 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
-        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotCodes, 1)
+        Map<String, LotMasterDTO> lotMasterMap = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotCodes, 1)).stream()
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
                         LotMasterDTO::getCode,

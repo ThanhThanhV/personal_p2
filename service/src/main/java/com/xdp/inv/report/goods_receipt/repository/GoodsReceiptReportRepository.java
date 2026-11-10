@@ -48,6 +48,7 @@ public class GoodsReceiptReportRepository {
 
     // Bind tenant/bộ lọc vào SQL, chọn và phân trang header trước khi dựng toàn bộ dòng con. JSON
     // detail/accounting đã gom riêng trong SQL để tránh nhân số liệu.
+    /** Giai đoạn 2: phiên bản đọc nhãn danh mục Kho.
     public HeaderDataset searchHeaders(
             Long cid, GoodsReceiptReportRequest request, int page, int size) {
         List<ReportRow> rows =
@@ -77,6 +78,61 @@ public class GoodsReceiptReportRepository {
                                                 details.getOrDefault(header.headerId(), List.of())))
                         .toList();
         return new HeaderDataset(result, rows.getFirst().totalElements());
+    }
+    */
+
+    public HeaderDataset searchHeaders(
+            Long cid, GoodsReceiptReportRequest request, int page, int size, String catalog) {
+        List<ReportRow> rows =
+                jdbcTemplate.query(
+                        REPORT_SQL.replace("{schema}", dbSchema),
+                        parameters(cid, request)
+                                .addValue("catalog", catalog)
+                                .addValue("limit", size)
+                                .addValue("offset", (long) page * size),
+                        this::mapRow);
+        if (rows.isEmpty()) return new HeaderDataset(List.of(), 0);
+
+        Map<Long, GoodsReceiptReportHeader> headers = new LinkedHashMap<>();
+        Map<Long, List<GoodsReceiptReportDetail>> details = new LinkedHashMap<>();
+        rows.forEach(
+                row -> {
+                    if (row.header() == null) return;
+                    headers.putIfAbsent(row.header().headerId(), row.header());
+                    details.computeIfAbsent(row.header().headerId(), ignored -> new ArrayList<>())
+                            .add(row.detail());
+                });
+        List<GoodsReceiptReportHeader> result =
+                headers.values().stream()
+                        .map(
+                                header ->
+                                        withDetails(
+                                                header,
+                                                details.getOrDefault(header.headerId(), List.of())))
+                        .toList();
+        return new HeaderDataset(result, rows.getFirst().totalElements());
+    }
+
+    /** Chỉ nạp phạm vi MD trước paging khi request cần lọc tên/mã danh mục. */
+    public List<Object[]> findDimensions(Long cid, GoodsReceiptReportRequest request) {
+        if (!dbSchema.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new IllegalArgumentException("Invalid inventory schema");
+        }
+        // Tái dùng đúng CTE nguồn của báo cáo để không lệch điều kiện ngày/tenant/TRANSFER.
+        int start = REPORT_SQL.lastIndexOf("WITH candidate_headers AS");
+        int end = REPORT_SQL.lastIndexOf("matching_headers AS");
+        String source = REPORT_SQL.substring(start, end);
+        source = source.substring(0, source.lastIndexOf("),") + 1);
+        String sql = source + "\n" + """
+                SELECT DISTINCT item_id, site_id, warehouse_id, location_id FROM filter_lines
+                UNION
+                SELECT DISTINCT NULL, NULL, transfer_warehouse_id, NULL
+                FROM filter_lines WHERE transfer_warehouse_id IS NOT NULL
+                """;
+        return jdbcTemplate.query(sql.replace("{schema}", dbSchema),
+                parameters(cid, request).addValue("catalog", "{}"),
+                (rs, rowNum) -> new Object[]{nullableLong(rs, "item_id"), nullableLong(rs, "site_id"),
+                        nullableLong(rs, "warehouse_id"), nullableLong(rs, "location_id")});
     }
 
     private MapSqlParameterSource parameters(Long cid, GoodsReceiptReportRequest request) {
@@ -119,6 +175,7 @@ public class GoodsReceiptReportRepository {
 
     // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
     // thêm tại bước mapping.
+    /** Giai đoạn 2: phiên bản đọc nhãn danh mục Kho.
     private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
         long totalElements = rs.getLong("total_elements");
         Long headerId = nullableLong(rs, "header_id");
@@ -174,6 +231,61 @@ public class GoodsReceiptReportRepository {
                         nullableLong(rs, "transfer_warehouse_id"),
                         rs.getString("transfer_warehouse_code"),
                         rs.getString("transfer_warehouse_name"),
+                        rs.getString("detail_description"),
+                        accounts(rs.getString("material_accounts")),
+                        accounts(rs.getString("counterpart_accounts")),
+                        GoodsReceiptAccountingStatus.valueOf(rs.getString("accounting_status")),
+                        rs.getBoolean("accounting_balanced"),
+                        nullableLong(rs, "prd_ord_id"),
+                        rs.getString("prd_ord_code"),
+                        rs.getString("line_ref_type"),
+                        rs.getString("line_ref_code"),
+                        rs.getString("ref_header_code"),
+                        nullableLong(rs, "ref_id")
+                );
+        return new ReportRow(header, detail, totalElements);
+    }
+    */
+
+    private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
+        long totalElements = rs.getLong("total_elements");
+        Long headerId = nullableLong(rs, "header_id");
+        if (headerId == null) return new ReportRow(null, null, totalElements);
+        Timestamp date = rs.getTimestamp("document_date");
+        GoodsReceiptReportHeader header =
+                new GoodsReceiptReportHeader(
+                        headerId,
+                        rs.getString("transaction"),
+                        rs.getString("document_code"),
+                        rs.getString("document_number"),
+                        rs.getString("gl_document_number"),
+                        date == null ? null : date.toInstant(),
+                        rs.getString("header_description"),
+                        rs.getObject("cancellation_document", Boolean.class),
+                        rs.getString("canceled_document_code"),
+                        rs.getObject("canceled", Boolean.class),
+                        rs.getLong("detail_count"),
+                        rs.getBigDecimal("total_quantity"),
+                        rs.getBoolean("mixed_units"),
+                        rs.getBigDecimal("total_amount"),
+                        List.of(),
+                        rs.getString("adjustment_type")
+                );
+        GoodsReceiptReportDetail detail =
+                new GoodsReceiptReportDetail(
+                        nullableLong(rs, "movement_id"),
+                        nullableLong(rs, "inv_transaction_id"),
+                        nullableLong(rs, "item_id"),
+                        nullableLong(rs, "site_id"),
+                        nullableLong(rs, "lot_id"),
+                        rs.getString("lot_code"),
+                        rs.getString("unit"),
+                        rs.getBigDecimal("quantity"),
+                        rs.getBigDecimal("unit_cost"),
+                        rs.getBigDecimal("amount"),
+                        nullableLong(rs, "warehouse_id"),
+                        nullableLong(rs, "location_id"),
+                        nullableLong(rs, "transfer_warehouse_id"),
                         rs.getString("detail_description"),
                         accounts(rs.getString("material_accounts")),
                         accounts(rs.getString("counterpart_accounts")),

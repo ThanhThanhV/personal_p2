@@ -111,13 +111,15 @@ public class LotTransactionService {
     }
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
-        Page<LotTransactionDTO> page = customRepo.search(context, search, pageable);
+        Set<Long> itemIds = mdCatalog.itemIdsForSqlLike(context, search.getKeyword(), search.getItemCode());
+        Page<LotTransactionDTO> page = customRepo.searchByItemIds(context, search, itemIds, pageable);
         if (page != null && ObjectUtils.isNotEmpty(page.getContent())) {
             enrichLotTransactionDTOs(context, page.getContent());
         }
         return page;
     }
 
+    /** Giai đoạn 2: query cũ đọc danh mục Kho, giữ để đối chiếu.
     private void enrichLotTransactionDTOs(RequestContext context, List<LotTransactionDTO> list) {
         if (ObjectUtils.isEmpty(list)) {
             return;
@@ -196,6 +198,10 @@ public class LotTransactionService {
                 }
             }
         });
+    }
+     */
+    private void enrichLotTransactionDTOs(RequestContext context, List<LotTransactionDTO> list) {
+        mdCatalog.enrichCatalogRows(context, list);
     }
 
     /*@Transactional
@@ -713,6 +719,7 @@ public class LotTransactionService {
 
         Set<Long> headerIds = ObjectUtils.isNotEmpty(invHeader.getId()) ? Set.of(invHeader.getId()) : Set.of(-1L);
         List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, headerIds, refType, request.getIds());
+        mdCatalog.enrichCatalogRows(context, existDTOs);
 
         if (ObjectUtils.isEmpty(existDTOs)) {
             throw new BusinessException(ValidationCode.not_found_data_delete);

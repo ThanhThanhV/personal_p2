@@ -91,8 +91,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
-        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, ApplicationConstants.STATUS_ACTIVE)
+        Map<String, LotMasterDTO> lotMasterMap = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotCodes, mdCatalog.itemIdsByCodes(context, itemCodes), mdCatalog.siteIdsByCodes(context, siteCodes), mdCatalog.warehouseIdsByCodes(context, warehouseCodes), ApplicationConstants.STATUS_ACTIVE)).stream()
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
                         LotMasterDTO::getCode,

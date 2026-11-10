@@ -33,6 +33,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.utils.ApplicationConstants.StorageRole;
+import com.xdp.md.sdk.utils.ApplicationConstants.StoragePermission;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -51,6 +56,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Service
+@RegisterReflectionForBinding({LotMasterResponse.class, LotMasterRequest.class})
 @RequiredArgsConstructor
 @Slf4j
 public class LotService {
@@ -75,8 +81,10 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public LotMasterDTO findById(RequestContext context, Long id) {
-        return lotMasterRepo.findById(context.getCompanyId(), id)
+        LotMasterDTO row = lotMasterRepo.findById(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
+        mdCatalog.enrichCatalogRows(context, List.of(row));
+        return row;
     }
 
     /**
@@ -134,7 +142,9 @@ public class LotService {
             }
         }
         removeAllLot(context, invHeader.getId());
-        List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
+        List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsForLot(context.getCompanyId(), invHeader.getId());
+        mdCatalog.enrichCatalogRows(context, itemTransactions);
+        itemTransactions = itemTransactions.stream().filter(row -> Integer.valueOf(1).equals(row.getCatalogItemStatus())).toList();
         List<LotHistory> histories = new ArrayList<>();
         if (itemTransactions.isEmpty()) {
             throw new BusinessException(ValidationCode.lot_item_not_found);
@@ -192,6 +202,7 @@ public class LotService {
      * Tìm kiếm lots theo warehouse theo paging với các bộ lọc tùy chọn
      */
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: giữ hàm cũ để đối chiếu.
     public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
         search.normalize();
         if (ObjectUtils.isNotEmpty(search.getSiteCode()) && !"#".equals(search.getSiteCode())) {
@@ -221,6 +232,52 @@ public class LotService {
                 search.getWarehouseIds(),
                 pageable
         );
+    }
+     */
+    public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
+        search.normalize();
+        Set<String> siteCodes = mdCatalog.unfilteredText(search.getSiteCode())
+                ? search.getSiteCodes() : Set.of(search.getSiteCode());
+        Set<String> warehouseCodes = mdCatalog.unfilteredText(search.getWarehouseCode())
+                ? search.getWarehouseCodes() : Set.of(search.getWarehouseCode());
+        Set<Long> siteIds = intersectCatalogIds(search.getSiteIds(), catalogFilter(context, "site", siteCodes));
+        Set<Long> warehouseIds = intersectCatalogIds(search.getWarehouseIds(), catalogFilter(context, "warehouse", warehouseCodes));
+        Set<Long> itemIds = catalogFilter(context, "item", search.getItemCodes());
+        Set<Long> locationIds = mdCatalog.unfilteredText(search.getLocationCode()) ? Set.of(-1L)
+                : mdCatalog.locationIdsByCodes(context, Set.of(search.getLocationCode()));
+        List<SiteDTO> sites = siteIds.contains(-1L) ? mdCatalog.allSites(context)
+                : new ArrayList<>(mdCatalog.sitesByIds(context, siteIds).values());
+        Map<Long, String> roles = mdCatalog.siteRoles(context, sites.stream().map(SiteDTO::getId).collect(Collectors.toSet()));
+        Set<Long> readAllSites = new HashSet<>();
+        Set<Long> readOwnSites = new HashSet<>();
+        for (SiteDTO site : sites) {
+            String role = roles.get(site.getId());
+            if (StorageRole.admin.name().equals(role) || StorageRole.member.name().equals(role)
+                    && StoragePermission.READ_GROUP.name().equals(site.getPermission())) readAllSites.add(site.getId());
+            else if (StorageRole.member.name().equals(role)
+                    && StoragePermission.READ_ONLY.name().equals(site.getPermission())) readOwnSites.add(site.getId());
+        }
+        if (readAllSites.isEmpty() && readOwnSites.isEmpty()) return Page.empty(pageable);
+        List<LotMasterResponse> rows;
+        try (Stream<LotMaster> stream = lotMasterRepo.streamSearchCandidates(context.getCompanyId(), context.getRequester(),
+                itemIds, siteIds, warehouseIds, locationIds, Set.of("#"), search.getLotCode(), search.getFromExpired(),
+                search.getToExpired(), search.getFromUnitCost(), search.getToUnitCost(), search.getStatus(),
+                idsOrNoMatch(readAllSites), idsOrNoMatch(readOwnSites))) {
+            rows = stream.map(lot -> MapperUtils.copy(lot, new LotMasterResponse())).toList();
+        }
+        mdCatalog.enrichCatalogRows(context, rows);
+        List<LotMasterResponse> matches = rows.stream().filter(row ->
+                (mdCatalog.unfilteredText(search.getKeyword()) || mdCatalog.sqlContains(joinCatalog(row.getCode(), row.getItemCode(),
+                        row.getItemName(), row.getSiteCode(), row.getSiteName(), row.getWarehouseCode(), row.getWarehouseName(),
+                        row.getLocationCode(), row.getLocationName()), search.getKeyword()))
+                && (mdCatalog.unfilteredText(search.getItemCode())
+                        || mdCatalog.sqlContains(joinCatalog(row.getItemCode(), row.getItemName()), search.getItemCode()))).toList();
+        // Search cũ hiển thị path, nhưng keyword chỉ tìm tên vị trí; map path sau lọc để không đổi kết quả.
+        Page<LotMasterResponse> page = catalogPage(matches, pageable);
+        page.forEach(row -> {
+            if (row.getLocationPathName() != null) row.setLocationName(row.getLocationPathName().replace("||", " > "));
+        });
+        return page;
     }
 
 
@@ -348,12 +405,16 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public List<LotMaster> getLotByIds(RequestContext context, String warehouseCode, Set<Long> ids) throws BusinessException {
-        return lotMasterRepo.getByIds(context.getCompanyId(), warehouseCode, ids);
+        try (Stream<LotMaster> rows = lotMasterRepo.streamByIdsAndWarehouses(context.getCompanyId(),
+                mdCatalog.warehouseIdsByCodes(context, Set.of(warehouseCode)), ids)) {
+            return rows.toList();
+        }
     }
 
     @Transactional(readOnly = true)
     public Stream<LotMaster> findByIds(RequestContext context, String warehouseCode, Set<Long> ids) throws BusinessException {
-        return lotMasterRepo.findByIds(context.getCompanyId(), warehouseCode, ids);
+        return lotMasterRepo.streamByIdsAndWarehouses(context.getCompanyId(),
+                "#".equals(warehouseCode) ? Set.of(-1L) : mdCatalog.warehouseIdsByCodes(context, Set.of(warehouseCode)), ids);
     }
 
     /**
@@ -474,10 +535,21 @@ public class LotService {
     /**
      * Tìm kiếm tất cả lot theo invHeader
      */
+    /** Giai đoạn 2: giữ hàm cũ để đối chiếu.
     public Page<LotMasterResponse> findLotsByInvHeader(RequestContext context, Long invHeaderId, LotSearch search, Pageable pageable) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
         return lotMasterRepo.findAllByInvHeader(context.getCompanyId(), invHeader.getId(), search.getCode(),
                 search.getItemCode(), search.getFromExpired(), search.getToExpired(), search.getStatus(), pageable);
+    }
+     */
+    public Page<LotMasterResponse> findLotsByInvHeader(RequestContext context, Long invHeaderId, LotSearch search, Pageable pageable) {
+        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        Set<Long> itemIds = mdCatalog.itemIdsForSqlLike(context, null, search.getItemCode());
+        if (itemIds.isEmpty()) return Page.empty(pageable);
+        Page<LotMasterResponse> rows = lotMasterRepo.findPageByHeaderAndItemIds(context.getCompanyId(),
+                invHeader.getId(), search.getCode(), itemIds, search.getFromExpired(), search.getToExpired(), search.getStatus(), pageable);
+        mdCatalog.enrichCatalogRows(context, rows.getContent());
+        return rows;
     }
 
     /**
@@ -737,8 +809,12 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
-        return lotMasterRepo.findByCompanyIdAndItemCodeAndWarehouseCode(context.getCompanyId(), search.getItemCode(), search.getUnit(), search.getWarehouseCode(),
-                ApplicationConstants.ENTITY_ACTIVE);
+        try (Stream<LotBasicResponse> rows = lotMasterRepo.streamBasicByCatalogIds(context.getCompanyId(),
+                mdCatalog.itemIdsByCodes(context, Set.of(search.getItemCode())),
+                mdCatalog.warehouseIdsByCodes(context, Set.of(search.getWarehouseCode())), Set.of(-1L),
+                search.getUnit(), ApplicationConstants.ENTITY_ACTIVE)) {
+            return rows.toList();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -747,14 +823,12 @@ public class LotService {
             LotTransactionSearch search
     ) {
         try (Stream<LotBasicResponse> stream =
-                     lotMasterRepo.getLotsByTransaction(
-                             context.getCompanyId(),
-                             search.getItemCode(),
-                             search.getUnit(),
-                             search.getWarehouseCode(),
-                             search.getLocationCode(),
-                             ApplicationConstants.ENTITY_ACTIVE
-                     )) {
+                     lotMasterRepo.streamBasicByCatalogIds(context.getCompanyId(),
+                             mdCatalog.itemIdsByCodes(context, Set.of(search.getItemCode())),
+                             "#".equals(search.getWarehouseCode()) ? Set.of(-1L)
+                                     : mdCatalog.warehouseIdsByCodes(context, Set.of(search.getWarehouseCode())),
+                             mdCatalog.locationIdsByCodes(context, Set.of(search.getLocationCode())),
+                             search.getUnit(), ApplicationConstants.ENTITY_ACTIVE)) {
             return stream.toList();
         }
     }
@@ -763,6 +837,7 @@ public class LotService {
      * Update ItemWarehouse allocated quantity
      * Ensures the quantity is converted to the appropriate unit for the ItemWarehouse
      */
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     private void updateItemWarehouseAllocated(RequestContext context, LotPickRequest request, BigDecimal quantity, boolean isAdd) {
         if (quantity == null || quantity.abs().compareTo(ApplicationConstants.EPSILON) < 0) {
             return;
@@ -841,6 +916,8 @@ public class LotService {
             log.error("Error updating ItemWarehouse allocated quantity: {}", e.getMessage(), e);
         }
     }
+     */
+
 
     /**
      * Phê duyệt PICK - trừ thực tế số lượng lot
@@ -850,6 +927,7 @@ public class LotService {
      * @return Kết quả phê duyệt
      */
     @Transactional
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     public Map<String, Object> approveLotPick(RequestContext context, Long invHeaderId) {
         // Lấy tất cả LotAction đã reserve cho invHeader này
         List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
@@ -919,6 +997,52 @@ public class LotService {
 
         return result;
     }
+     */
+    public Map<String, Object> approveLotPick(RequestContext context, Long invHeaderId) {
+        // Lấy tất cả LotAction đã reserve cho invHeader này
+        List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
+                context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
+
+        if (reservedActions.isEmpty()) {
+            throw new BusinessException(ValidationCode.lot_not_found);
+        }
+
+        List<LotHistory> lotHistories = new ArrayList<>();
+        List<LotTransaction> updatedActions = new ArrayList<>();
+
+        // Group by item/warehouse/site/unit for ItemWarehouse updates
+
+        for (LotTransaction action : reservedActions) {
+            // Phê duyệt action
+            action.approve();
+            updatedActions.add(action);
+
+            // Trừ thực tế số lượng lot
+            LotMaster lot = getLotById(context, action.getLotId());
+            LotActionInfo lotActionInfo = LotActionInfo.createPick(ApplicationConstants.Command.DECREASE);
+
+            LotHistory history = lot.split(context, action.getQuantity(), lotActionInfo, lot);
+            lotHistories.add(history);
+
+            // Track allocated quantity reduction for ItemWarehouse update
+        }
+
+        // Lưu tất cả thay đổi
+        lotTransactionRepo.saveAll(updatedActions);
+        if (ObjectUtils.isNotEmpty(lotHistories)) {
+            lotHistoryRepo.saveAll(lotHistories);
+        }
+
+        releasePickAllocations(context, reservedActions);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("approvedCount", updatedActions.size());
+        result.put("totalQuantity", updatedActions.stream()
+                .map(tx -> Optional.ofNullable(tx.getQuantity()).orElse(BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+
+        return result;
+    }
 
     /**
      * Hủy PICK - giải phóng lot đã reserve
@@ -929,6 +1053,7 @@ public class LotService {
      * @return Kết quả hủy
      */
     @Transactional
+    /** Giai đoạn 2: hàm cũ dùng danh mục Kho, giữ để đối chiếu.
     public Map<String, Object> cancelLotPick(RequestContext context, Long invHeaderId, String reason) {
         // Lấy tất cả LotAction đã reserve cho invHeader này
         List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
@@ -974,6 +1099,37 @@ public class LotService {
             // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
         }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("cancelledCount", reservedActions.size());
+        result.put("totalQuantity", reservedActions.stream()
+                .map(tx -> Optional.ofNullable(tx.getQuantity()).orElse(BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+
+        return result;
+    }
+     */
+    public Map<String, Object> cancelLotPick(RequestContext context, Long invHeaderId, String reason) {
+        // Lấy tất cả LotAction đã reserve cho invHeader này
+        List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
+                context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
+
+        if (reservedActions.isEmpty()) {
+            throw new BusinessException(ValidationCode.lot_not_found);
+        }
+
+        // Group by item/warehouse/site/unit for ItemWarehouse updates
+
+        // Cập nhật trạng thái thành CANCELLED
+        for (LotTransaction action : reservedActions) {
+            action.updateStatus(ApplicationConstants.STATUS_CANCELLED, reason);
+
+            // Track allocated quantity reduction for ItemWarehouse update
+        }
+
+        lotTransactionRepo.saveAll(reservedActions);
+
+        releasePickAllocations(context, reservedActions);
 
         Map<String, Object> result = new HashMap<>();
         result.put("cancelledCount", reservedActions.size());
@@ -1836,8 +1992,8 @@ public class LotService {
         if (ObjectUtils.isEmpty(lotIds)) {
             return Collections.emptyMap();
         }
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsByIds(
-                context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE)) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsByIds(
+                context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE)).stream()) {
             return stream.collect(Collectors.toMap(
                     LotMasterDTO::getId,
                     Function.identity(),
@@ -1909,8 +2065,8 @@ public class LotService {
         if (ObjectUtils.isEmpty(lotIds)) {
             return Collections.emptyMap();
         }
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsByIds(
-                context.getCompanyId(), lotIds, -1)) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsByIds(
+                context.getCompanyId(), lotIds, -1)).stream()) {
             return stream.collect(Collectors.toMap(
                     LotMasterDTO::getId,
                     Function.identity(),
@@ -1949,11 +2105,11 @@ public class LotService {
             return Collections.emptyMap();
         }
         try (Stream<LotMasterDTO> stream =
-                     lotMasterRepo.getLotMasterDTOsBy(
+                     mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
                              lotCodes,
                              ApplicationConstants.ENTITY_ACTIVE
-                     )) {
+                     )).stream()) {
 
             return stream.collect(Collectors.toMap(
                     LotMasterDTO::getCode,
@@ -1972,14 +2128,14 @@ public class LotService {
             Set<String> warehouseCodes
     ) {
         try (Stream<LotMasterDTO> stream =
-                     lotMasterRepo.getLotMasterDTOsBy(
+                     mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
                              lotCodes,
-                             itemCodes,
-                             siteCodes,
-                             warehouseCodes,
+                             mdCatalog.itemIdsByCodes(context, itemCodes),
+                             mdCatalog.siteIdsByCodes(context, siteCodes),
+                             mdCatalog.warehouseIdsByCodes(context, warehouseCodes),
                              ApplicationConstants.ENTITY_ACTIVE
-                     )) {
+                     )).stream()) {
 
             return stream.collect(Collectors.toMap(
                     this::buildLotGroupKeyV2,
@@ -1998,14 +2154,14 @@ public class LotService {
             Set<String> warehouseCodes
     ) {
         try (Stream<LotMasterDTO> stream =
-                     lotMasterRepo.getLotMasterDTOsBy(
+                     mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
                              lotCodes,
-                             itemCodes,
-                             siteCodes,
-                             warehouseCodes,
+                             mdCatalog.itemIdsByCodes(context, itemCodes),
+                             mdCatalog.siteIdsByCodes(context, siteCodes),
+                             mdCatalog.warehouseIdsByCodes(context, warehouseCodes),
                              ApplicationConstants.ENTITY_ACTIVE
-                     )) {
+                     )).stream()) {
 
             return stream.collect(Collectors.groupingBy(this::buildLotGroupKey));
         }
@@ -2017,11 +2173,11 @@ public class LotService {
             Set<String> lotCodes
     ) {
         try (Stream<LotMasterDTO> stream =
-                     lotMasterRepo.getLotMasterDTOsBy(
+                     mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
                              lotCodes,
                              ApplicationConstants.ENTITY_ACTIVE
-                     )) {
+                     )).stream()) {
 
             return stream.collect(Collectors.groupingBy(this::buildLotGroupKey));
         }
@@ -2039,9 +2195,9 @@ public class LotService {
                      lotMasterRepo.findDataBy(
                              context.getCompanyId(),
                              lotCodes,
-                             itemCodes,
-                             siteCodes,
-                             warehouseCodes
+                             mdCatalog.itemIdsByCodes(context, itemCodes),
+                             mdCatalog.siteIdsByCodes(context, siteCodes),
+                             mdCatalog.warehouseIdsByCodes(context, warehouseCodes)
                      )) {
 
             return stream.collect(Collectors.groupingBy(this::buildLotGroupKey));
@@ -2056,9 +2212,9 @@ public class LotService {
             Set<String> siteCodes,
             Set<String> warehouseCodes
     ) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, ApplicationConstants.STATUS_ACTIVE
-        )) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
+                context.getCompanyId(), lotCodes, mdCatalog.itemIdsByCodes(context, itemCodes), mdCatalog.siteIdsByCodes(context, siteCodes), mdCatalog.warehouseIdsByCodes(context, warehouseCodes), ApplicationConstants.STATUS_ACTIVE
+        )).stream()) {
             return stream.toList();
         } catch (Exception e) {
             log.error("---> Error fetching LotMasterDTO list for lotCodes={}, itemCodes={}, siteCodes={}, warehouseCodes={}", lotCodes, itemCodes, siteCodes, warehouseCodes, e);
@@ -2068,7 +2224,7 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public List<LotMasterDTO> getLotMasterDTOs(RequestContext context, Set<Long> invTransactionIds) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), invTransactionIds)) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), invTransactionIds)).stream()) {
             return stream.toList();
         } catch (Exception e) {
             log.error("---> Error fetching LotMasterDTO list for invTransactionIds={}", invTransactionIds, e);
@@ -2078,7 +2234,7 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public List<LotMasterDTO> getLotMasterDTOsByCodes(RequestContext context, Set<String> lotCodes) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotCodes, -1)) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotCodes, -1)).stream()) {
             return stream.toList();
         } catch (Exception e) {
             log.error("---> Error fetching LotMasterDTO list for lotCodes={}", lotCodes, e);
@@ -2091,8 +2247,8 @@ public class LotService {
             RequestContext context,
             Set<String> lotCodes
     ) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotCodes, -1)
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterDTOsBy(
+                context.getCompanyId(), lotCodes, -1)).stream()
         ) {
             return stream.collect(Collectors.toMap(
                     LotMasterDTO::getCode,
@@ -2107,7 +2263,7 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public List<LotMasterDTO> getLotMasterListByRefIds(RequestContext context, Set<Long> refIds) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)).stream()) {
             return stream.toList();
         } catch (Exception e) {
             log.error("---> Error fetching LotMasterDTO list for refIds={}", refIds, e);
@@ -2117,7 +2273,7 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public List<LotMasterDTO> getLotMasterListByRefHeaderCodes(RequestContext context, Set<String> refHeaderCodes) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterByRefHeaderCodes(context.getCompanyId(), refHeaderCodes)) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterByRefHeaderCodes(context.getCompanyId(), refHeaderCodes)).stream()) {
             return stream.toList();
         } catch (Exception e) {
             log.error("---> Error fetching LotMasterDTO list for refHeaderCodes={}", refHeaderCodes, e);
@@ -2127,7 +2283,7 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public Map<Long, LotMasterDTO> getLotMasterMapByRefIds(RequestContext context, Set<Long> refIds) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)) {
+        try (Stream<LotMasterDTO> stream = mdCatalog.readCatalogRows(context, lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)).stream()) {
             return stream.collect(Collectors.toMap(
                     LotMasterDTO::getInvTransactionRefId,
                     Function.identity(),
@@ -2140,6 +2296,7 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: giữ hàm cũ để đối chiếu.
     public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
         return lotMasterRepo.searchExtra(
                 context.getCompanyId(), search.getKeyword(),
@@ -2147,6 +2304,35 @@ public class LotService {
                 search.getLocationCodes(), search.getItemCodes(),
                 search.getStatus(), pageable
         );
+    }
+     */
+    public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
+        List<LotMasterDTO> rows;
+        try (Stream<LotMaster> stream = lotMasterRepo.streamSearchCandidates(context.getCompanyId(), context.getRequester(),
+                catalogFilter(context, "item", search.getItemCodes()), catalogFilter(context, "site", search.getSiteCodes()),
+                catalogFilter(context, "warehouse", search.getWarehouseCodes()), catalogFilter(context, "location", search.getLocationCodes()),
+                search.getLotCodes(), "#", null, null, null, null, search.getStatus(), Set.of(-1L), Set.of(-2L))) {
+            rows = stream.map(lot -> MapperUtils.copy(lot, new LotMasterDTO())).toList();
+        }
+        mdCatalog.enrichCatalogRows(context, rows);
+        List<LotMasterDTO> matches = rows.stream().filter(row -> mdCatalog.unfilteredText(search.getKeyword())
+                || mdCatalog.sqlContains(joinCatalog(row.getCode(), row.getItemCode()), search.getKeyword())).toList();
+        List<LotMasterDTO> ordered = new ArrayList<>(matches);
+        ordered.sort(Comparator.comparing(LotMasterDTO::getExpiredDate, Comparator.nullsLast(Comparator.naturalOrder())));
+        Page<LotMasterDTO> page = catalogPage(ordered, pageable);
+        Set<Long> headerIds = page.getContent().stream().map(LotMasterDTO::getInvHeaderId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!headerIds.isEmpty()) {
+            Map<Long, InvHeader> headers;
+            try (Stream<InvHeader> stream = invHeaderRepo.findByCompanyIdAndIdIn(context.getCompanyId(), headerIds)) {
+                headers = stream.collect(Collectors.toMap(InvHeader::getId, Function.identity()));
+            }
+            page.forEach(row -> {
+                InvHeader header = headers.get(row.getInvHeaderId());
+                row.setInvHeaderCode(header == null ? null : header.getCode());
+            });
+        }
+        return page;
     }
 
     @Transactional(readOnly = true)
@@ -2157,7 +2343,9 @@ public class LotService {
         try (Stream<LotInventoryResponse> stream =
                      lotMasterRepo.getLotInventory(
                              context.getCompanyId(), search.getRefHeaderCodes())) {
-            return stream.map(LotInventoryDTO::toDTO).toList();
+            List<LotInventoryDTO> rows = stream.map(LotInventoryDTO::toDTO).toList();
+            mdCatalog.enrichCatalogRows(context, rows);
+            return rows;
         }
     }
 
@@ -2202,4 +2390,74 @@ public class LotService {
         );
     }
 
+
+    /** PICK mang ID thật; đọc Item/quy đổi và số dư theo tập trước khi tính, ghi tồn theo batch cuối. */
+    private void releasePickAllocations(RequestContext context, List<LotTransaction> actions) {
+        Set<Long> itemIds=actions.stream().map(LotTransaction::getItemId).collect(Collectors.toSet());
+        Set<Long> warehouseIds=actions.stream().map(LotTransaction::getWarehouseId).collect(Collectors.toSet());
+        Set<Long> siteIds=actions.stream().map(LotTransaction::getSiteId).collect(Collectors.toSet());
+        Map<Long,ItemDTO> items=mdCatalog.itemsWithExchangesByIds(context,itemIds);
+        Map<String,ItemWarehouse> stocks;
+        try (Stream<ItemWarehouse> stream=itemWarehouseRepo.findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
+                context.getCompanyId(),itemIds,warehouseIds,siteIds)) {
+            stocks=stream.collect(Collectors.toMap(stock -> StringUtils.buildMultiKey(stock.getItemId(),stock.getWarehouseId(),
+                    stock.getSiteId(),stock.getUnit()),Function.identity(),(first,replacement) -> first));
+        }
+        Map<Long,ItemWarehouse> changed=new LinkedHashMap<>();
+        for (LotTransaction action:actions) {
+            ItemDTO item=items.get(action.getItemId());
+            if (item==null || action.getQuantity()==null) {
+                continue;
+            }
+            ItemWarehouse stock=stocks.get(StringUtils.buildMultiKey(action.getItemId(),action.getWarehouseId(),
+                    action.getSiteId(),item.getUnit()));
+            if (stock==null) {
+                continue;
+            }
+            BigDecimal quantity=mdItemExchangeService.convertQuantity(context,item.getCode(),action.getUnit(),
+                    item.getUnit(),action.getQuantity(),item);
+            BigDecimal allocated=Optional.ofNullable(stock.getAllocated()).orElse(BigDecimal.ZERO)
+                    .subtract(quantity).max(BigDecimal.ZERO);
+            stock.setAllocated(allocated);
+            stock.setAvailable(Optional.ofNullable(stock.getOnHand()).orElse(BigDecimal.ZERO).subtract(allocated));
+            stock.setUpdateBy(context.getRequester());
+            stock.setModifiedDate(context.getRequestTime());
+            changed.put(stock.getId(),stock);
+        }
+        if (!changed.isEmpty()) {
+            itemWarehouseRepo.saveAll(changed.values());
+        }
+    }
+
+    private Set<Long> catalogFilter(RequestContext context, String kind, Set<String> codes) {
+        if (codes.contains("#")) return Set.of(-1L);
+        return switch (kind) {
+            case "item" -> mdCatalog.itemIdsByCodes(context, codes);
+            case "site" -> mdCatalog.siteIdsByCodes(context, codes);
+            case "warehouse" -> mdCatalog.warehouseIdsByCodes(context, codes);
+            case "location" -> mdCatalog.locationIdsByCodes(context, codes);
+            default -> throw new IllegalArgumentException("Unsupported catalog: " + kind);
+        };
+    }
+
+    private Set<Long> intersectCatalogIds(Set<Long> first, Set<Long> second) {
+        if (first.contains(-1L)) return second;
+        if (second.contains(-1L)) return first;
+        Set<Long> ids = new HashSet<>(first);
+        ids.retainAll(second);
+        return idsOrNoMatch(ids);
+    }
+
+    private Set<Long> idsOrNoMatch(Set<Long> ids) { return ids.isEmpty() ? Set.of(-2L) : ids; }
+
+    private String joinCatalog(String... values) {
+        return Arrays.stream(values).map(value -> value == null ? "" : value).collect(Collectors.joining());
+    }
+
+    private <T> Page<T> catalogPage(List<T> rows, Pageable pageable) {
+        if (pageable.isUnpaged()) return new PageImpl<>(rows);
+        int start = (int) Math.min(pageable.getOffset(), rows.size());
+        int end = (int) Math.min((long) start + pageable.getPageSize(), rows.size());
+        return new PageImpl<>(rows.subList(start, end), pageable, rows.size());
+    }
 }

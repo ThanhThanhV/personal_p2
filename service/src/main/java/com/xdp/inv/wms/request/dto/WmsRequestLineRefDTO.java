@@ -20,7 +20,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
-    /** Tạo DTO trực tiếp từ projection đã join đầy đủ mã master-data. */
+    /** Tạo DTO từ projection nghiệp vụ; mã/tên được bổ sung theo batch MD trước khi trả API. */
     public static WmsRequestLineRefDTO fromProjection(
             WmsRequestLineRefProjection source,
             double availableQuantity

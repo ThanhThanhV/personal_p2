@@ -9,6 +9,15 @@ import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import com.xdp.inv.migrate.service.inventory.InventoryRollbackTrialService;
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -18,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 
@@ -32,19 +42,66 @@ import static org.mockito.Mockito.*;
 
 class TransferMigrationServiceTest {
 
+    @Test
+    void stockLocksResolveMdCodesInBatchesFromRawInventoryIdsAndFailClosedOnMissingMaster() throws Exception {
+        RequestContext context = RequestContext.of(137L, "tester");
+        ItemSharedService items = mock(ItemSharedService.class);
+        SiteSharedService sites = mock(SiteSharedService.class);
+        WarehouseSharedService warehouses = mock(WarehouseSharedService.class);
+        MdInventoryCatalog catalog = new MdInventoryCatalog(mock(CategorySharedService.class), items, sites,
+                warehouses, mock(WarehouseLocationSharedService.class));
+        service = new TransferMigrationService(jdbcTemplate, redisLockService, accountUsageValidator,
+                rollbackTrial(), catalog);
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of(
+                Map.of("item_id", 10L, "site_id", 20L, "warehouse_id", 30L, "lot_code", "LOT-1"),
+                Map.of("item_id", 10L, "site_id", 20L, "warehouse_id", 30L, "lot_code", "LOT-2")));
+        when(items.findMapByIds(137L, "tester", Set.of(10L))).thenReturn(Map.of(10L,
+                ItemDTO.builder().id(10L).code("MD-ITEM").build()));
+        when(sites.findMapByIds(137L, "tester", Set.of(20L))).thenReturn(Map.of(20L,
+                SiteDTO.builder().id(20L).code("MD-SITE").build()));
+        when(warehouses.findMapByIds(137L, "tester", Set.of(30L))).thenReturn(Map.of(30L,
+                WarehouseDTO.builder().id(30L).code("MD-WH").build()));
+
+        ReflectionTestUtils.invokeMethod(service, "acquireSharedStockLocks", context,
+                Map.of("companyId", 137L, "headerIds", List.of(1L)));
+
+        List<String> expected = new ArrayList<>(List.of(
+                RedisLockService.LockKeyBuilder.itemSite(137L, "MD-ITEM", "MD-SITE"),
+                RedisLockService.LockKeyBuilder.itemWarehouse(137L, "MD-ITEM", "MD-SITE", "MD-WH"),
+                RedisLockService.LockKeyBuilder.lot(137L, "LOT-1"),
+                RedisLockService.LockKeyBuilder.lot(137L, "LOT-2")));
+        Collections.sort(expected);
+        verify(redisLockService).acquireItemLocksUntilTransactionCompletion(expected);
+        verify(items).findMapByIds(137L, "tester", Set.of(10L));
+        verify(sites).findMapByIds(137L, "tester", Set.of(20L));
+        verify(warehouses).findMapByIds(137L, "tester", Set.of(30L));
+        verify(jdbcTemplate).queryForList(argThat(sql -> !sql.contains("scm_inv_service.item ")
+                && !sql.contains("scm_inv_service.site ") && !sql.contains("scm_inv_service.warehouse ")), anyMap());
+
+        clearInvocations(redisLockService);
+        when(warehouses.findMapByIds(137L, "tester", Set.of(30L))).thenReturn(Map.of());
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "acquireSharedStockLocks", context,
+                Map.of("companyId", 137L, "headerIds", List.of(1L))))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Thiếu danh mục MD");
+        verifyNoInteractions(redisLockService);
+    }
+
     private NamedParameterJdbcTemplate jdbcTemplate;
     private Connection rollbackConnection;
     private RedisLockService redisLockService;
     private AccountUsageValidator accountUsageValidator;
     private TransferMigrationService service;
+    private MdInventoryCatalog mdCatalog;
 
     @BeforeEach
     void setUp() throws Exception {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         redisLockService = mock(RedisLockService.class);
         accountUsageValidator = mock(AccountUsageValidator.class);
+        mdCatalog = mock(MdInventoryCatalog.class);
+        when(mdCatalog.enrichCatalogMaps(any(), anyList())).thenAnswer(call -> call.getArgument(1));
         service = new TransferMigrationService(
-                jdbcTemplate, redisLockService, accountUsageValidator, rollbackTrial());
+                jdbcTemplate, redisLockService, accountUsageValidator, rollbackTrial(), mdCatalog);
     }
 
     @Test
@@ -434,7 +491,7 @@ class TransferMigrationServiceTest {
 
         reset(jdbcTemplate);
         service = new TransferMigrationService(
-                jdbcTemplate, redisLockService, accountUsageValidator, rollbackTrial());
+                jdbcTemplate, redisLockService, accountUsageValidator, rollbackTrial(), mdCatalog);
         when(jdbcTemplate.queryForList(contains("WHERE company_id=:companyId AND code IN"), anyMap()))
                 .thenReturn(List.of(header("TRANSFER", 5)));
         assertThatThrownBy(() -> service.rollback(
@@ -547,7 +604,7 @@ class TransferMigrationServiceTest {
                         "pair_count", 1L,
                         "invalid_count", 0L)));
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
-                        && sql.contains("SELECT item.code AS item_code")), anyMap()))
+                        && sql.contains("SELECT tx.item_id,tx.site_id,tx.warehouse_id")), anyMap()))
                 .thenReturn(List.of(Map.of(
                         "item_code", "ITEM-1", "site_code", "SITE-A",
                         "warehouse_code", "WH-A", "lot_code", "LOT-A")));
@@ -719,7 +776,7 @@ class TransferMigrationServiceTest {
                 anyMap(), eq(Integer.class))).thenReturn(0);
         when(jdbcTemplate.queryForList(contains("UNION"), anyMap(), eq(String.class)))
                 .thenReturn(List.of());
-        when(jdbcTemplate.queryForList(contains("SELECT item.code AS item_code"), anyMap()))
+        when(jdbcTemplate.queryForList(contains("SELECT tx.item_id,tx.site_id,tx.warehouse_id"), anyMap()))
                 .thenReturn(List.of(Map.of(
                         "item_code", "ITEM-1",
                         "site_code", "SITE-1",

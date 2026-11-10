@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.grpo;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
@@ -152,7 +153,7 @@ class GrPoHistoricalExpiryTest {
     @ValueSource(booleans = {false, true})
     void preflightUsedByCheckAndSyncHonorsModeWithoutWriting(boolean historical) throws Exception {
         GrPoMigrationReferenceSupport references = mock(GrPoMigrationReferenceSupport.class);
-        GrPoMigrationService service = new GrPoMigrationService(null, null, null, null, null, null, references, null, null, null);
+        GrPoMigrationService service = new GrPoMigrationService(null, null, null, null, null, null, references, null, null, null, StockCatalogTestFixture.emptyCatalog());
         List<String> errors = new ArrayList<>();
         Map<Long, InvTransactionDTO> lines = ReflectionTestUtils.invokeMethod(service, "prepareSyncExpiryLines",
                 RequestContext.builder().companyId(137L).requestTime(NOW).build(),
@@ -173,7 +174,7 @@ class GrPoHistoricalExpiryTest {
     @Test
     void historicalModeCannotBypassChecksForAnUnapprovedSource() throws Exception {
         GrPoMigrationService service = new GrPoMigrationService(null, null, null, null, null, null,
-                mock(GrPoMigrationReferenceSupport.class), null, null, null);
+                mock(GrPoMigrationReferenceSupport.class), null, null, null, StockCatalogTestFixture.emptyCatalog());
         List<String> errors = new ArrayList<>();
         ReflectionTestUtils.invokeMethod(service, "prepareSyncExpiryLines",
                 RequestContext.builder().companyId(137L).requestTime(NOW).build(),

@@ -10,6 +10,13 @@ import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
+import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import java.math.BigDecimal;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.md.sdk.dto.CategoryDetailsDTO;
 import com.xdp.md.sdk.dto.ItemDTO;
@@ -42,9 +49,52 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 class WmsEnrichmentServiceTest {
+
+    @Test
+    void referenceMetadataKeepsOriginalBigDecimalPrecisionAndBothSidesWithoutRowLookups() {
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        WmsEnrichmentService mapper = new WmsEnrichmentService(null, catalog, null, null);
+        RequestContext context = RequestContext.of(137L, "tester");
+        BigDecimal quantity = new BigDecimal("1000000000000000.123456789012");
+        WmsRequestLineRefProjection raw = new SpelAwareProxyProjectionFactory().createProjection(
+                WmsRequestLineRefProjection.class, Map.ofEntries(
+                        Map.entry("id", 1L), Map.entry("itemId", 10L), Map.entry("siteId", 20L),
+                        Map.entry("warehouseId", 30L), Map.entry("locationId", 40L), Map.entry("toSiteId", 21L),
+                        Map.entry("toWarehouseId", 31L), Map.entry("toLocationId", 41L),
+                        Map.entry("reqQuantity", quantity), Map.entry("unitPrice", new BigDecimal("9.123456789012"))));
+        org.mockito.Mockito.doCallRealMethod().when(catalog).enrichCatalogRows(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyCollection());
+        org.mockito.Mockito.doCallRealMethod().when(catalog).enrichCatalogRows(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.isNull());
+        when(catalog.itemsByIds(context, Set.of(10L))).thenReturn(Map.of(10L, ItemDTO.builder().id(10L).code("MD-ITEM").build()));
+        when(catalog.sitesByIds(context, Set.of(20L, 21L))).thenReturn(Map.of(
+                20L, SiteDTO.builder().id(20L).code("SRC-SITE").build(), 21L, SiteDTO.builder().id(21L).code("DST-SITE").build()));
+        when(catalog.warehousesByIds(context, Set.of(30L, 31L))).thenReturn(Map.of(
+                30L, WarehouseDTO.builder().id(30L).code("SRC-WH").build(), 31L, WarehouseDTO.builder().id(31L).code("DST-WH").build()));
+        when(catalog.locationsByIds(context, Set.of(40L, 41L))).thenReturn(Map.of(
+                40L, WarehouseLocationDTO.builder().id(40L).code("SRC-LOC").build(),
+                41L, WarehouseLocationDTO.builder().id(41L).code("DST-LOC").build()));
+
+        List<WmsRequestLineRefProjection> rows = mapper.enrichReferenceProjections(context, List.of(raw, raw));
+
+        assertEquals(quantity, rows.getFirst().getReqQuantity());
+        assertEquals(raw.getUnitPrice(), rows.getFirst().getUnitPrice());
+        assertEquals("MD-ITEM", rows.getFirst().getItemCode());
+        assertEquals("SRC-SITE", rows.getFirst().getSiteCode());
+        assertEquals("DST-SITE", rows.getFirst().getToSiteCode());
+        assertEquals("SRC-WH", rows.getFirst().getWarehouseCode());
+        assertEquals("DST-WH", rows.getFirst().getToWarehouseCode());
+        assertEquals("SRC-LOC", rows.getFirst().getLocationCode());
+        assertEquals("DST-LOC", rows.getFirst().getToLocationCode());
+        verify(catalog).itemsByIds(context, Set.of(10L));
+        verify(catalog).sitesByIds(context, Set.of(20L, 21L));
+        verify(catalog).warehousesByIds(context, Set.of(30L, 31L));
+        verify(catalog).locationsByIds(context, Set.of(40L, 41L));
+    }
 
     @Test
     void requestWithoutCategoryIdResolvesCodeEntirelyAtMd() {

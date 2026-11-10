@@ -7,6 +7,8 @@ import com.xdp.inv.handler.export.ExportRequest;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.handler.export.ExportResult;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
@@ -194,7 +196,12 @@ class TransferV2ExportHandlerTest {
             InvHeaderRepo headerRepo,
             InvTransactionRepo transactionRepo
     ) {
-        return new TransferV2ExportHandler(
+        TransferV2ExportHandler handler = new TransferV2ExportHandler(
                 headerRepo, transactionRepo, mock(ExecuteErpMdService.class));
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        org.mockito.Mockito.doCallRealMethod().when(catalog).readCatalogRows(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        ReflectionTestUtils.setField(handler, "mdCatalog", catalog);
+        return handler;
     }
 }

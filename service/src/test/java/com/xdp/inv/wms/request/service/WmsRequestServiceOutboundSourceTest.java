@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.request.service;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
@@ -72,6 +73,8 @@ class WmsRequestServiceOutboundSourceTest {
     ItemWarehouseAllocationRepo allocationRepo;
     @Mock
     private MdInventoryCatalog mdCatalog;
+    @Mock
+    private WmsEnrichmentService wmsEnrichmentService;
     @InjectMocks
     WmsRequestService service;
 
@@ -86,6 +89,9 @@ class WmsRequestServiceOutboundSourceTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(wmsEnrichmentService.enrichReferenceProjections(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(call -> call.getArgument(1));
         request = WmsRequestHeader.builder().id(100L).companyId(137L).code("REQ-GI-100")
                 .type("REQ-GI").status(ApplicationConstants.STATUS_APPROVED).state("IN_PROGRESS").build();
         lot = LotMaster.builder().id(40L).companyId(137L).code("LOT-ACTUAL")

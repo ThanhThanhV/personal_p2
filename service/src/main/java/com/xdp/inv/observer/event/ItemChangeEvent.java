@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEvent;
 
 @Getter
 @Setter
+@Deprecated(forRemoval = true)
 public class ItemChangeEvent extends ApplicationEvent {
 
     private Item item;

@@ -50,6 +50,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 class TransferSourceAvailabilityServiceTest {
@@ -67,6 +68,11 @@ class TransferSourceAvailabilityServiceTest {
     void setUp() {
         service = new TransferSourceAvailabilityService(
                 itemWarehouseRepo, mdCatalog, lotMasterRepo, lotTransactionRepo);
+        lenient().when(mdCatalog.siteRoles(eq(CONTEXT), any())).thenAnswer(call -> {
+            Set<Long> ids=call.getArgument(1);
+            return ids.stream().collect(Collectors.toMap(Function.identity(), ignored -> "admin"));
+        });
+        lenient().when(mdCatalog.canReadSite(eq(CONTEXT), any(), any(), nullable(String.class))).thenCallRealMethod();
     }
 
     @Test
@@ -166,18 +172,16 @@ class TransferSourceAvailabilityServiceTest {
         when(mdCatalog.warehousesByIds(CONTEXT, Set.of(20L))).thenReturn(Map.of(warehouse.getId(), warehouse));
         when(mdCatalog.sitesByIds(CONTEXT, Set.of(30L))).thenReturn(Map.of(site.getId(), site));
         item.setExchanges(List.of());
-        var candidate = mock(com.xdp.inv.dto.response.TransferSourceCandidateResponse.class);
-        when(candidate.getItemId()).thenReturn(10L);
-        when(candidate.getWarehouseId()).thenReturn(20L);
+        LotMaster candidate=LotMaster.builder().itemId(10L).siteId(30L).warehouseId(20L).createBy("tester").build();
+        site.setPermission("READ_ONLY");
+        when(mdCatalog.siteRoles(CONTEXT,Set.of(30L))).thenReturn(Map.of(30L,"member"));
         when(itemWarehouseRepo.findTransferSourceCandidates(eq(1L), eq("tester"), eq(10L),
                 nullable(Long.class), nullable(Long.class), nullable(Long.class), eq(1), any()))
                 .thenReturn(List.of(candidate));
         when(lotMasterRepo.findAvailableLotsForTransferV2(1L, 10L, "EA", 30L, 20L, null, 1))
                 .thenReturn(List.of(
-                        LotMaster.builder().id(101L).code("VISIBLE").available(BigDecimal.TEN).build(),
-                        LotMaster.builder().id(102L).code("HIDDEN").available(BigDecimal.ONE).build()));
-        when(lotMasterRepo.findReadableTransferLotIds(1L, "tester", Set.of(101L, 102L)))
-                .thenReturn(Set.of(101L));
+                        LotMaster.builder().id(101L).code("VISIBLE").createBy("tester").available(BigDecimal.TEN).build(),
+                        LotMaster.builder().id(102L).code("HIDDEN").createBy("someone_else").available(BigDecimal.ONE).build()));
         when(lotTransactionRepo.sumPendingQuantities(1L, Set.of(101L, 102L), 0L))
                 .thenReturn(Collections.singletonList(new Object[]{102L, BigDecimal.ONE}));
         var balance = mock(TransferWarehouseBalanceResponse.class);
@@ -600,6 +604,7 @@ class TransferSourceAvailabilityServiceTest {
 
         verify(mdCatalog).itemsWithExchangesByCodes(CONTEXT, Set.of("ITEM-1"));
         verify(mdCatalog).sitesByCodes(CONTEXT, Set.of("SITE-1"));
+        verify(mdCatalog).siteRoles(CONTEXT,Set.of(30L));
         verifyNoMoreInteractions(mdCatalog);
     }
 }

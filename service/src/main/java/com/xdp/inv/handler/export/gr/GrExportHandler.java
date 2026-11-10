@@ -77,8 +77,8 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     @Override
     protected List<InvHeaderDTO> getHeaders(RequestContext context, Set<Long> ids) {
         // Lay du lieu Giao dich
-        Map<Long, List<InvTransactionDTO>> transactionByHeaderId = invTransactionRepo
-                .findByHeaderIds(context.getCompanyId(), ids)
+        Map<Long, List<InvTransactionDTO>> transactionByHeaderId = mdCatalog.readCatalogRows(context, invTransactionRepo
+                .findByHeaderIds(context.getCompanyId(), ids)).stream()
                 .collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
 
         return invHeaderRepo.getByIds(context.getCompanyId(), ids)

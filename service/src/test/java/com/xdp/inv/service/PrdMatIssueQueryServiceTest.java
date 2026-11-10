@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.repository.PrdInvRefRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.PrdMatIssueLineDTO;
@@ -29,7 +30,7 @@ class PrdMatIssueQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PrdMatIssueQueryService(prdInvRefRepo);
+        service = new PrdMatIssueQueryService(prdInvRefRepo, org.mockito.Mockito.mock(MdInventoryCatalog.class));
     }
 
     @Test

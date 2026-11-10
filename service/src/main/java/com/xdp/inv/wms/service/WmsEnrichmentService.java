@@ -1,5 +1,14 @@
 package com.xdp.inv.wms.service;
 
+import java.beans.Introspector;
+import java.lang.reflect.Method;
+import com.xdp.inv.wms.request.dto.WmsRequestLineRefDTO;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.BeanWrapperImpl;
+import org.springframework.data.projection.ProjectionFactory;
+import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
@@ -32,10 +41,15 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
+@RegisterReflectionForBinding({WmsRequestLineRefDTO.class, WmsRequestLineRefProjection.class})
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
 public class WmsEnrichmentService {
+
+    private static final Set<String> REFERENCE_METADATA = Set.of("itemCode", "itemName", "siteCode", "warehouseCode",
+            "locationCode", "locationName", "toSiteCode", "toWarehouseCode", "toLocationCode", "toLocationName");
+    private final ProjectionFactory referenceProjectionFactory = new SpelAwareProxyProjectionFactory();
 
 
     private final LotService lotService;
@@ -181,7 +195,7 @@ public class WmsEnrichmentService {
 
     public void enrichRequestHeader(RequestContext context, WmsRequestHeader header, WmsRequestHeaderDTO dto) {
         if (header == null || dto == null) return;
-        
+
         if (header.getCateRequestId() == null && dto.getCateRequestCode() != null) {
             // Mã legacy không có type phải tra trực tiếp MD; không dùng ID từ bảng Category cũ của Kho.
             List<CategoryDetailsDTO> cats = categorySharedService.findByCodes(
@@ -198,7 +212,7 @@ public class WmsEnrichmentService {
                 }
             }
         }
-        
+
         if (header.getCateRequestId() != null) {
             dto.setCateRequestId(header.getCateRequestId());
             if (dto.getCateRequestCode() == null) {
@@ -479,5 +493,28 @@ public class WmsEnrichmentService {
             LotMaster lot = line.getLotId() != null ? lots.get(line.getLotId()) : null;
             line.setLotCode(lot != null ? lot.getCode() : null);
         });
+    }
+
+    /** Chỉ thay metadata; giữ nguyên BigDecimal/ID từ projection gốc cho guard và phép tính tồn. */
+    public List<WmsRequestLineRefProjection> enrichReferenceProjections(RequestContext context,
+            List<WmsRequestLineRefProjection> sources) {
+        if (sources.isEmpty()) return List.of();
+        List<WmsRequestLineRefDTO> metadataRows = sources.stream()
+                .map(source -> WmsRequestLineRefDTO.fromProjection(source, 0)).toList();
+        mdCatalog.enrichCatalogRows(context, metadataRows);
+        Method[] getters = WmsRequestLineRefProjection.class.getMethods();
+        List<WmsRequestLineRefProjection> result = new ArrayList<>(sources.size());
+        for (int index = 0; index < sources.size(); index++) {
+            BeanWrapper source = new BeanWrapperImpl(sources.get(index));
+            BeanWrapper metadata = new BeanWrapperImpl(metadataRows.get(index));
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (Method getter : getters) {
+                String property = Introspector.decapitalize(getter.getName().substring(3));
+                values.put(property, REFERENCE_METADATA.contains(property)
+                        ? metadata.getPropertyValue(property) : source.getPropertyValue(property));
+            }
+            result.add(referenceProjectionFactory.createProjection(WmsRequestLineRefProjection.class, values));
+        }
+        return result;
     }
 }

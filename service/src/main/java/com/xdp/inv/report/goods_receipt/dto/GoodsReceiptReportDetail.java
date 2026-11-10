@@ -130,4 +130,24 @@ public record GoodsReceiptReportDetail(
 
         @Schema(description = "ID dòng nguồn; ID chi tiết kiểm kê đối với AUDIT")
         Long refId
-) {}
+) {
+
+    /** Chỉ nhận cột nghiệp vụ; tên/mã danh mục được map theo lô từ MD. */
+    public GoodsReceiptReportDetail(Long movementId, Long invTransactionId, Long itemId,
+            Long siteId, Long lotId, String lotCode,
+            String unit, BigDecimal quantity, BigDecimal unitCost,
+            BigDecimal amount, Long warehouseId, Long locationId,
+            Long transferWarehouseId, String description, List<GoodsReceiptAccountEntry> materialAccounts,
+            List<GoodsReceiptAccountEntry> counterpartAccounts, GoodsReceiptAccountingStatus accountingStatus, boolean accountingBalanced,
+            Long prdOrdId, String prdOrdCode, String refType,
+            String refCode, String refHeaderCode, Long refId) {
+        this(movementId, invTransactionId, itemId, null, null,
+                siteId, null, null, null, null,
+                null, null, null, null, lotId,
+                lotCode, unit, quantity, unitCost, amount,
+                warehouseId, null, null, locationId, null,
+                null, transferWarehouseId, null, null, description,
+                materialAccounts, counterpartAccounts, accountingStatus, accountingBalanced, prdOrdId,
+                prdOrdCode, refType, refCode, refHeaderCode, refId);
+    }
+}

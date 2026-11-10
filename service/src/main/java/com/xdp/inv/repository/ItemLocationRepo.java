@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.projection.ItemLocationViewProjection;
+import com.xdp.inv.dto.response.ItemLocationViewDTO;
 import com.xdp.inv.dto.projection.PickingLocationStock;
 import com.xdp.inv.model.ItemLocation;
 import org.springframework.data.domain.Page;
@@ -19,6 +19,7 @@ import java.util.Set;
 @Repository
 public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
 
+    /** Giai đoạn 2: projection cũ JOIN danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT il.id AS id,
                    il.siteId AS siteId, s.code AS siteCode, s.name AS siteName,
@@ -91,6 +92,77 @@ public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
             @Param("includeZero") Boolean includeZero,
             Pageable pageable
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.response.ItemLocationViewDTO(
+                il.id,
+                il.siteId,
+                il.warehouseId,
+                il.locationId,
+                il.locationType,
+                il.itemId,
+                il.lotId,
+                lot.code,
+                lot.receiverDate,
+                lot.expiredDate,
+                il.unit,
+                il.onHand,
+                il.allocated,
+                il.available,
+                il.allocatedSo,
+                il.allocatedGi,
+                il.status,
+                il.createDate,
+                il.modifiedDate
+            )
+            FROM ItemLocation il
+            LEFT JOIN LotMaster lot ON lot.id = il.lotId AND lot.companyId = il.companyId
+            WHERE il.companyId = :cid
+              AND (:keyword = ''
+                   OR il.itemId IN :keywordItemIds
+                   OR il.siteId IN :keywordSiteIds
+                   OR il.warehouseId IN :keywordWarehouseIds
+                   OR il.locationId IN :keywordLocationIds
+                   OR LOWER(COALESCE(lot.code, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (-1L IN :ids OR il.id IN :ids)
+              AND (-1L IN :siteIds OR il.siteId IN :siteIds)
+              AND (-1L IN :warehouseIds OR il.warehouseId IN :warehouseIds)
+              AND (-1L IN :locationIds OR il.locationId IN :locationIds)
+              AND (-1L IN :itemIds OR il.itemId IN :itemIds)
+              AND ('#' IN :locationTypes OR il.locationType IN :locationTypes
+                   OR (il.locationType IS NULL AND il.locationId IN :locationTypeIds))
+              AND ('#' IN :units OR il.unit IN :units)
+              AND (-1 IN :statuses OR il.status IN :statuses)
+              AND (
+                    ((-1L IN :lotIds) AND ('#' IN :lotCodes) AND (:includeWithoutLot = TRUE OR il.lotId IS NOT NULL))
+                    OR (il.lotId IS NOT NULL AND (-1L IN :lotIds OR il.lotId IN :lotIds) AND ('#' IN :lotCodes OR lot.code IN :lotCodes))
+                    OR (:includeWithoutLot = TRUE AND il.lotId IS NULL)
+                  )
+              AND (:includeZero = TRUE OR COALESCE(il.onHand, 0) <> 0 OR COALESCE(il.allocated, 0) <> 0 OR COALESCE(il.available, 0) <> 0)
+            ORDER BY il.modifiedDate DESC, il.id DESC
+            """)
+    Page<ItemLocationViewDTO> searchView(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("keywordItemIds") Set<Long> keywordItemIds,
+            @Param("keywordSiteIds") Set<Long> keywordSiteIds,
+            @Param("keywordWarehouseIds") Set<Long> keywordWarehouseIds,
+            @Param("keywordLocationIds") Set<Long> keywordLocationIds,
+            @Param("ids") Set<Long> ids,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("locationTypes") Set<String> locationTypes,
+            @Param("locationTypeIds") Set<Long> locationTypeIds,
+            @Param("units") Set<String> units,
+            @Param("statuses") Set<Integer> statuses,
+            @Param("includeWithoutLot") Boolean includeWithoutLot,
+            @Param("includeZero") Boolean includeZero,
+            Pageable pageable
+    );
 
     Optional<ItemLocation> findByCompanyIdAndSiteIdAndWarehouseIdAndLocationIdAndItemIdAndLotId(
             Long companyId, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId
@@ -115,7 +187,7 @@ public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
     );
 
     List<ItemLocation> findByCompanyIdAndLocationId(Long companyId, Long locationId);
-    
+
     List<ItemLocation> findByCompanyIdAndWarehouseIdAndLocationIdIn(Long companyId, Long warehouseId, List<Long> locationIds);
 
     List<ItemLocation> findAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
@@ -137,4 +209,20 @@ public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
             Long companyId, Collection<Long> siteIds, Collection<Long> warehouseIds,
             Collection<Long> itemIds
     );
+
+    @Query("""
+            SELECT DISTINCT row.itemId, row.siteId, row.warehouseId, row.locationId
+            FROM ItemLocation row
+            WHERE row.companyId = :cid
+              AND (-1L IN :ids OR row.id IN :ids)
+              AND (-1L IN :siteIds OR row.siteId IN :siteIds)
+              AND (-1L IN :warehouseIds OR row.warehouseId IN :warehouseIds)
+              AND (-1L IN :locationIds OR row.locationId IN :locationIds)
+              AND (-1L IN :itemIds OR row.itemId IN :itemIds)
+              AND (-1 IN :statuses OR row.status IN :statuses)
+            """)
+    List<Object[]> findCatalogDimensions(@Param("cid") Long cid, @Param("ids") Set<Long> ids,
+            @Param("siteIds") Set<Long> siteIds, @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds, @Param("itemIds") Set<Long> itemIds,
+            @Param("statuses") Set<Integer> statuses);
 }

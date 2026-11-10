@@ -118,7 +118,7 @@ public class WarehouseLocationService {
         if (dto.getParentId() != null) {
             WarehouseLocation parent = repo.findByCompanyIdAndId(context.getCompanyId(), dto.getParentId()).orElse(null);
             if (parent != null && Boolean.TRUE.equals(parent.getIsLeaf())) {
-                boolean hasStock = itemWarehouseRepo.existsActiveInventoryByLocation(context.getCompanyId(), parent.getCode());
+                boolean hasStock = itemWarehouseRepo.existsActiveInventoryByLocationId(context.getCompanyId(), parent.getId());
                 if (hasStock) {
                     throw new BusinessException(
                             ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_parent_has_stock

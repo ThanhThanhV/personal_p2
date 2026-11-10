@@ -309,13 +309,11 @@ public abstract class AbstractCalculationHandler {
 
     protected List<InvTransactionDTO> loadPostingTransactions(RequestContext context, InvHeaderDTO header) {
         if (!header.isNew()) {
-            try (Stream<InvTransactionDTO> rows = invTransactionRepo.getInvTransactionDTOsBy(
-                    context.getCompanyId(), header.getId(), true)) {
+            try (Stream<InvTransactionDTO> rows = mdCatalog.readStockTransactions(context, invTransactionRepo.findStockCandidatesByHeaderId(context.getCompanyId(), header.getId()), true).stream()) {
                 return rows.toList();
             }
         }
-        try (Stream<InvTransactionDTO> rows = invTransactionRepo.findWithUnwrittenHeaders(
-                context.getCompanyId(), Set.of(header.getId()), true)) {
+        try (Stream<InvTransactionDTO> rows = mdCatalog.readStockTransactions(context, invTransactionRepo.findWithUnwrittenHeaders(context.getCompanyId(), Set.of(header.getId())), true).stream()) {
             return rows.peek(row -> InvTransactionService.applyHeaderSnapshot(row, header)).toList();
         }
     }

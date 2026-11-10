@@ -59,7 +59,7 @@ class InvHeaderSubmissionManualLotTest {
         InvHeaderDocumentReader documents = mock(InvHeaderDocumentReader.class);
         when(documents.findById(context, 100L)).thenReturn(header);
         InvTransactionRepo transactions = mock(InvTransactionRepo.class);
-        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L), null))
+        when(transactions.findWithUnwrittenHeaders(137L, Set.of(100L)))
                 .thenAnswer(call -> Stream.of(line(11L, 10L), line(12L, 20L)));
         MdInventoryCatalog items = mock(MdInventoryCatalog.class);
         when(items.validationItemsByIds(context, Set.of(10L, 20L))).thenAnswer(call -> (Stream.of(

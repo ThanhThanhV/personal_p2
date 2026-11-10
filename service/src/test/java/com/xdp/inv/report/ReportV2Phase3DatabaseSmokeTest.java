@@ -1,6 +1,25 @@
 package com.xdp.inv.report;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
+import java.io.IOException;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.xdp.inv.report.goods_issue.dto.GoodsIssueReportRequest;
 import com.xdp.inv.report.goods_issue.dto.GoodsIssueAccountingStatus;
 import com.xdp.inv.report.goods_issue.repository.GoodsIssueReportRepository;
@@ -31,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Read-only SQL/mapping smoke test shared by dev and beta for the Phase 3 report-v2 changes. */
 @EnabledIfEnvironmentVariable(named = "REPORT_V2_PHASE3_DB_TEST", matches = "true")
-class ReportV2Phase3DatabaseSmokeTest {
+public class ReportV2Phase3DatabaseSmokeTest {
 
     @Test
     void allChangedReportQueriesExecuteForTheRequestedCompany() throws Exception {
@@ -53,7 +72,7 @@ class ReportV2Phase3DatabaseSmokeTest {
             GoodsIssueReportRequest issueRequest = new GoodsIssueReportRequest();
             issueRequest.setFromDocumentDate(fromDate);
             issueRequest.setToDocumentDate(asOf);
-            var issues = issueRepository.searchHeaders(companyId, issueRequest, 0, 5);
+            var issues = issueRepository.searchHeaders(companyId, issueRequest, 0, 5, "{}");
             assertThat(issues.totalElements()).isNotNegative();
             assertThat(issues.rows()).hasSizeLessThanOrEqualTo(5);
 
@@ -62,7 +81,7 @@ class ReportV2Phase3DatabaseSmokeTest {
             GoodsReceiptReportRequest receiptRequest = new GoodsReceiptReportRequest();
             receiptRequest.setFromDocumentDate(fromDate);
             receiptRequest.setToDocumentDate(asOf);
-            var receipts = receiptRepository.searchHeaders(companyId, receiptRequest, 0, 5);
+            var receipts = receiptRepository.searchHeaders(companyId, receiptRequest, 0, 5, "{}");
             assertThat(receipts.totalElements()).isNotNegative();
             assertThat(receipts.rows()).hasSizeLessThanOrEqualTo(5);
 
@@ -70,13 +89,13 @@ class ReportV2Phase3DatabaseSmokeTest {
                     jdbc, companyId, issueRepository, receiptRepository);
 
             ItemHistoryReportCustomRepository historyRepository =
-                    new ItemHistoryReportCustomRepository(jdbc, objectMapper);
+                    new ItemHistoryReportCustomRepository(jdbc);
             ReflectionTestUtils.setField(historyRepository, "dbSchema", "scm_inv_service");
             ItemHistoryReportRequest historyRequest = new ItemHistoryReportRequest();
             historyRequest.setFromDate(fromDate);
             historyRequest.setToDate(asOf);
             var history = historyRepository.search(companyId, historyRequest, 0, 5,
-                    ItemHistoryReportSort.TRANSACTION_DATE, "DESC");
+                    ItemHistoryReportSort.TRANSACTION_DATE, "DESC", System.getenv("ITEM_HISTORY_MD_CATALOG_JSON"));
             assertThat(history.totalElements()).isNotNegative();
             assertThat(history.rows()).hasSizeLessThanOrEqualTo(5);
 
@@ -87,7 +106,8 @@ class ReportV2Phase3DatabaseSmokeTest {
             inventoryRequest.setSize(5);
             LocalDate reportMonth = asOf.atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
             var inventory = inventoryRepository.searchReportDataset(
-                    companyId, reportMonth, reportMonth, asOf, inventoryRequest);
+                    companyId, reportMonth, reportMonth, asOf, inventoryRequest,
+                    System.getenv("INVENTORY_MD_CATALOG_JSON"));
             // Repository returns the complete month-by-bucket dataset; pagination is applied by the service
             // after sequential WAC valuation, so only assert successful mapping at this layer.
             assertThat(inventory.rows()).isNotNull();
@@ -112,7 +132,7 @@ class ReportV2Phase3DatabaseSmokeTest {
         GoodsIssueReportRequest issueRequest = new GoodsIssueReportRequest();
         issueRequest.setTransactions(List.of("TRANSFER"));
         issueRequest.setDocumentCodes(transferCodes);
-        var issues = issueRepository.searchHeaders(companyId, issueRequest, 0, transferCodes.size());
+        var issues = issueRepository.searchHeaders(companyId, issueRequest, 0, transferCodes.size(), "{}");
         assertThat(issues.rows()).isNotEmpty().allSatisfy(header ->
                 assertThat(header.transactions()).allSatisfy(transaction -> {
                     List<Long> sourceIds = jdbc.queryForList("""
@@ -142,7 +162,7 @@ class ReportV2Phase3DatabaseSmokeTest {
         GoodsReceiptReportRequest receiptRequest = new GoodsReceiptReportRequest();
         receiptRequest.setTransactions(List.of("TRANSFER"));
         receiptRequest.setDocumentCodes(transferCodes);
-        var receipts = receiptRepository.searchHeaders(companyId, receiptRequest, 0, transferCodes.size());
+        var receipts = receiptRepository.searchHeaders(companyId, receiptRequest, 0, transferCodes.size(), "{}");
         assertThat(receipts.rows()).isNotEmpty().allSatisfy(header ->
                 assertThat(header.details()).allSatisfy(detail -> {
                     String refType = jdbc.queryForObject("""
@@ -166,5 +186,35 @@ class ReportV2Phase3DatabaseSmokeTest {
                                 .isNotEqualTo(GoodsReceiptAccountingStatus.NOT_APPLICABLE);
                     }
                 }));
+    }
+    // Opt-in smoke nhận snapshot DTO MD, không dùng catalog Kho để giả kết quả MD.
+    // INVENTORY_MD_REFERENCES_JSON: {"items":{"id":ItemDTO},"sites":{},"warehouses":{},"locations":{},"categories":{}}.
+    public static MdInventoryCatalog mdCatalog() {
+        try {
+            String snapshot = System.getenv("INVENTORY_MD_REFERENCES_JSON");
+            if (snapshot == null || snapshot.isBlank()) {
+                throw new IllegalStateException("INVENTORY_MD_REFERENCES_JSON is required for MD report smoke");
+            }
+            ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+            JsonNode data = mapper.readTree(snapshot);
+            Map<Long, ItemDTO> itemRows = mapper.convertValue(data.path("items"), new TypeReference<Map<Long, ItemDTO>>() {});
+            Map<Long, SiteDTO> siteRows = mapper.convertValue(data.path("sites"), new TypeReference<Map<Long, SiteDTO>>() {});
+            Map<Long, WarehouseDTO> warehouseRows = mapper.convertValue(data.path("warehouses"), new TypeReference<Map<Long, WarehouseDTO>>() {});
+            Map<Long, WarehouseLocationDTO> locationRows = mapper.convertValue(data.path("locations"), new TypeReference<Map<Long, WarehouseLocationDTO>>() {});
+            Map<Long, CategoryDetailsDTO> categoryRows = mapper.convertValue(data.path("categories"), new TypeReference<Map<Long, CategoryDetailsDTO>>() {});
+            ItemSharedService items = mock(ItemSharedService.class);
+            SiteSharedService sites = mock(SiteSharedService.class);
+            WarehouseSharedService warehouses = mock(WarehouseSharedService.class);
+            WarehouseLocationSharedService locations = mock(WarehouseLocationSharedService.class);
+            CategorySharedService categories = mock(CategorySharedService.class);
+            when(items.findMapByIds(anyLong(), anyString(), any())).thenReturn(itemRows);
+            when(sites.findMapByIds(anyLong(), anyString(), any())).thenReturn(siteRows);
+            when(warehouses.findMapByIds(anyLong(), anyString(), any())).thenReturn(warehouseRows);
+            when(locations.findMapByIds(anyLong(), anyString(), any())).thenReturn(locationRows);
+            when(categories.findMapByIds(anyLong(), anyString(), any())).thenReturn(categoryRows);
+            return new MdInventoryCatalog(categories, items, sites, warehouses, locations);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Invalid MD report smoke snapshot", exception);
+        }
     }
 }

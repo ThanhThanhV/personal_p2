@@ -1222,9 +1222,9 @@ public class WmsTaskService {
 
         Set<Long> itemIds = new HashSet<>();
         List<InvTransactionDTO> grTransactions;
-        try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), grHeader.getId(), true)) {
+        try (Stream<InvTransactionDTO> stream = mdCatalog.readStockTransactions(context, invTransactionRepo.findStockCandidatesByHeaderId(context.getCompanyId(), grHeader.getId()), true).stream()) {
             grTransactions = stream.peek(tx -> { if (tx.getItemId() != null) itemIds.add(tx.getItemId()); })
-                    .collect(Collectors.toList());
+                    .toList();
         }
         if (CollectionUtils.isEmpty(grTransactions)) {
             throw new BusinessException(
@@ -1240,13 +1240,12 @@ public class WmsTaskService {
                         .collect(Collectors.toSet())
         );
         List<InvTransactionDTO> remainingTransactions = grTransactions.stream()
-                .map(transaction -> {
+                .peek(transaction -> {
                     BigDecimal received = ObjectUtils.defaultIfNull(
                             transaction.getQuantity(), BigDecimal.ZERO);
                     BigDecimal allocated = allocatedByTransaction.getOrDefault(
                             transaction.getId(), BigDecimal.ZERO);
                     transaction.setQuantity(received.subtract(allocated).max(BigDecimal.ZERO));
-                    return transaction;
                 })
                 .filter(transaction -> transaction.getQuantity()
                         .compareTo(ApplicationConstants.EPSILON) > 0)
@@ -1316,7 +1315,7 @@ public class WmsTaskService {
         }
 
         List<InvTransactionDTO> giTransactions;
-        try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), giHeader.getId(), true)) {
+        try (Stream<InvTransactionDTO> stream = mdCatalog.readStockTransactions(context, invTransactionRepo.findStockCandidatesByHeaderId(context.getCompanyId(), giHeader.getId()), true).stream()) {
             giTransactions = stream.collect(Collectors.toList());
         }
         if (CollectionUtils.isEmpty(giTransactions)) {

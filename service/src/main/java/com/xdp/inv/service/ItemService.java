@@ -2,6 +2,9 @@ package com.xdp.inv.service;
 
 
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.md.ItemSyncRequest;
@@ -1255,9 +1258,20 @@ public class ItemService {
             RequestContext context, String locationCode,
             CostItemSearch search, Pageable pageable
     ) {
-        ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(
-                context.getCompanyId(), "#", locationCode, search.getItemCode()
-        ).orElse(null);
+        ItemDTO item = mdCatalog.itemsByCodes(context, Set.of(search.getItemCode())).get(search.getItemCode());
+        WarehouseLocationDTO location = mdCatalog.physicalLocationsByCodes(context, Set.of(locationCode)).get(locationCode);
+        ItemWarehouseDTO itemWarehouse = null;
+        if (item != null && location != null) {
+            ItemWarehouseResponse raw = itemWarehouseRepo.findAggregateByItemAndLocationId(
+                    context.getCompanyId(), item.getId(), location.getId()).orElse(null);
+            if (raw != null) {
+                itemWarehouse = MapperUtils.copy(raw, new ItemWarehouseDTO());
+                mdCatalog.enrichCatalogRows(context, List.of(itemWarehouse));
+                itemWarehouse.setCode(item.getCode());
+                itemWarehouse.setName(item.getName());
+                itemWarehouse.setUnit(item.getUnit());
+            }
+        }
 
         if (ObjectUtils.isEmpty(itemWarehouse)) {
             return new PageImpl<>(Collections.emptyList(), pageable, 0L);
@@ -2607,7 +2621,16 @@ public class ItemService {
     }
 
     public List<Item> findByWarehouseCodeIn(RequestContext context, List<String> warehouseCodes) {
-        List<ItemWarehouse> itemWarehouses = itemWarehouseRepo.getItemWareHouse(context.getCompanyId(), new HashSet<>(warehouseCodes));
+        Set<Long> warehouseIds = mdCatalog.warehousesByCodes(context, new HashSet<>(warehouseCodes)).values().stream()
+                .map(WarehouseDTO::getId).collect(Collectors.toSet());
+        if (warehouseIds.isEmpty()) {
+            return List.of();
+        }
+        List<ItemWarehouse> itemWarehouses;
+        try (Stream<ItemWarehouse> stream = itemWarehouseRepo.streamEntitiesByCatalogIds(context.getCompanyId(),
+                Set.of(-1L), warehouseIds, Set.of(-1L), 1)) {
+            itemWarehouses = stream.toList();
+        }
         if (itemWarehouses.isEmpty()) {
             return Collections.emptyList();
         }

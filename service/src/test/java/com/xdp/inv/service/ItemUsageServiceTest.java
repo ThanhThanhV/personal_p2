@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
@@ -129,7 +130,7 @@ class ItemUsageServiceTest {
     void deactivationPreflightReturnsStockDetailsAndDoesNotLoadHistoricalStorageOrConversions() {
         when(usages.findBlockingStock(137L, Set.of(1L))).thenReturn(Map.of(1L,
                 new ItemUnitUsageRepository.StockBalance("WH", java.math.BigDecimal.ZERO,
-                        java.math.BigDecimal.ONE, null, null)));
+                        java.math.BigDecimal.ONE, null, null, null)));
         try (MockedStatic<MessageContext> messages = mockStatic(MessageContext.class)) {
             messages.when(() -> com.xdp.lib.utils.MessageContext.getMessage(
                     eq(com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode.item_validate_inactive_stock.getMsg()),
@@ -141,6 +142,28 @@ class ItemUsageServiceTest {
             verify(usages).findBlockingStock(137L, Set.of(1L));
             verifyNoInteractions(exchanges);
         }
+    }
+
+    @Test
+    void stockBatchResolvesWarehouseCodesOnceAndMissingMetadataStillBlocksDeactivation() {
+        when(usages.findBlockingStock(137L, Set.of(1L, 2L, 3L))).thenReturn(Map.of(
+                1L, new ItemUnitUsageRepository.StockBalance(null, new BigDecimal("-2.125"), BigDecimal.ONE, null, null, 20L),
+                2L, new ItemUnitUsageRepository.StockBalance(null, BigDecimal.ZERO, BigDecimal.TEN, "LOT", BigDecimal.ONE, 20L),
+                3L, new ItemUnitUsageRepository.StockBalance(null, BigDecimal.ONE, null, null, null, 21L)));
+        when(items.warehousesByIds(context, Set.of(20L, 21L))).thenReturn(Map.of(
+                20L, WarehouseDTO.builder().id(20L).code("WH-MD").build()));
+
+        Map<Long, ItemUnitUsageRepository.StockBalance> result = service.findBlockingStock(context, Set.of(1L, 2L, 3L));
+
+        assertThat(result).containsOnlyKeys(1L, 2L, 3L);
+        assertThat(result.get(1L).warehouseCode()).isEqualTo("WH-MD");
+        assertThat(result.get(2L).warehouseCode()).isEqualTo("WH-MD");
+        assertThat(result.get(1L).onHand()).isEqualByComparingTo("-2.125");
+        assertThat(result.get(2L).allocated()).isEqualByComparingTo("10");
+        assertThat(result.get(3L).warehouseCode()).isNull();
+        assertThat(result.get(3L).onHand()).isEqualByComparingTo("1");
+        verify(items).warehousesByIds(context, Set.of(20L, 21L));
+        verify(usages).findBlockingStock(137L, Set.of(1L, 2L, 3L));
     }
 
     @ParameterizedTest

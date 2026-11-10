@@ -476,6 +476,9 @@ class WmsTaskServicePickingTest {
                 new WmsPickingStockService(itemLocationRepo, lotMasterRepo, mdCatalog, taskLineRepo, pickingExecutionRepo)
         );
         context = RequestContext.of(1L, "tester");
+        lenient().when(mdCatalog.readStockTransactions(any(), any(), eq(true))).thenAnswer(call -> {
+            try (Stream<InvTransactionDTO> source = call.getArgument(1)) { return source.toList(); }
+        });
         lenient().when(wmsConfigService.getWmsConfig(any()))
                 .thenReturn(enabledLogistics());
         lenient().when(giExecutionPolicyService.requiresLocalPicking(
@@ -683,7 +686,7 @@ class WmsTaskServicePickingTest {
                 .thenReturn(Optional.of(directGi));
         when(taskRepo.findByCompanyIdAndCode(1L, "TSK-PICK-GI-001"))
                 .thenReturn(Optional.empty());
-        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+        when(invTransactionRepo.findStockCandidatesByHeaderId(1L, 10L))
                 .thenReturn(Stream.of(transaction));
         mockPhysicalStock(200L, new BigDecimal("5"));
         when(taskRepo.save(any(WmsTask.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -748,7 +751,7 @@ class WmsTaskServicePickingTest {
                 ApplicationConstants.WmsTaskType.PICKING.getCode(),
                 "GI-001"
         )).thenReturn(Stream.of(cancelledTask));
-        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+        when(invTransactionRepo.findStockCandidatesByHeaderId(1L, 10L))
                 .thenReturn(Stream.of(transaction));
         mockPhysicalStock(200L, new BigDecimal("5"));
         when(taskRepo.save(any(WmsTask.class)))
@@ -775,7 +778,7 @@ class WmsTaskServicePickingTest {
 
         when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
                 .thenReturn(Optional.of(directGi));
-        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+        when(invTransactionRepo.findStockCandidatesByHeaderId(1L, 10L))
                 .thenReturn(Stream.of(transaction));
         when(itemLocationRepo.streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
                 1L, Set.of(2L), Set.of(3L), Set.of(6L)
@@ -1095,7 +1098,7 @@ class WmsTaskServicePickingTest {
                 ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
                 "GR-001"
         )).thenReturn(Stream.of(cancelled));
-        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+        when(invTransactionRepo.findStockCandidatesByHeaderId(1L, 10L))
                 .thenReturn(Stream.of(transaction));
         when(taskLineRepo.sumAllocatedQuantityByReferenceIds(
                 eq(1L),
@@ -2079,7 +2082,7 @@ class WmsTaskServicePickingTest {
                         ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
                 ApplicationConstants.STATUS_APPROVED
                 )));
-        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+        when(invTransactionRepo.findStockCandidatesByHeaderId(1L, 10L))
                 .thenReturn(Stream.of(pickingTransaction(101L, new BigDecimal("5"), 100L)));
         when(itemLocationRepo.streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
                 1L, Set.of(2L), Set.of(3L), Set.of(6L)

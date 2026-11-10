@@ -4,6 +4,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
@@ -79,6 +80,8 @@ class WmsPickingSourceQueryServiceTest {
     @Mock
     private MdInventoryCatalog mdCatalog;
     @Mock
+    private WmsEnrichmentService wmsEnrichmentService;
+    @Mock
     private LotMasterRepo lotMasterRepo;
     @Mock
     private WmsTaskLineRepo taskLineRepo;
@@ -94,8 +97,11 @@ class WmsPickingSourceQueryServiceTest {
         availabilityService = new WmsPickingAvailabilityService(new WmsPickingStockService(
                 itemLocationRepo, lotMasterRepo, mdCatalog, taskLineRepo, pickingExecutionRepo));
         queryService = new WmsPickingSourceQueryService(
-                requestHeaderRepo, requestLineRepo, allocationRepo, fulfillmentRepo,
+                requestHeaderRepo, wmsEnrichmentService, requestLineRepo, allocationRepo, fulfillmentRepo,
                 availabilityService, new WmsPickingReferenceMapper());
+        when(wmsEnrichmentService.enrichReferenceProjections(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(call -> call.getArgument(1));
         context = RequestContext.of(1L, "test-user");
     }
 

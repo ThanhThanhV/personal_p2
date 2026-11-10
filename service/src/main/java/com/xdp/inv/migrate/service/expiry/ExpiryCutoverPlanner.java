@@ -149,7 +149,7 @@ final class ExpiryCutoverPlanner {
                 || ReferenceType.DOCUMENT_CANCEL.equals(row.refType())) {
             return receipt(row, Action.SKIP_OUT_OF_SCOPE);
         }
-        if (!row.existingItem()) {
+        if (!Boolean.TRUE.equals(row.existingItem())) {
             return receipt(row, Action.BLOCK_MISSING_ITEM);
         }
         if (Objects.equals(row.status(), STATUS_NEW)) {

@@ -477,8 +477,7 @@ public class InvHeaderSubmissionValidator {
         }
         InvHeaderDTO headerDTO = documents.getById(context, invHeader.getId());
         List<InvTransactionDTO> transactions;
-        try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(
-                context.getCompanyId(), invHeader.getId(), true)) {
+        try (Stream<InvTransactionDTO> stream = mdCatalog.getObject().readStockTransactions(context, invTransactionRepo.findStockCandidatesByHeaderId(context.getCompanyId(), invHeader.getId()), true).stream()) {
             transactions = stream.toList();
         }
         inboundRequestExecutionService.validateReference(context, headerDTO, transactions);
