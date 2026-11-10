@@ -10,6 +10,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.serial.orchestration.SerialFacade;
 import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.inv.service.header.InventoryTransactionTime;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -237,7 +238,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         ImportErrors errors = new ImportErrors();
         int successCount = 0;
 
-        prepareImportCorrelations(headers);
+        prepareImportHeaders(headers, context.getRequestTime());
         preprocessImportRecords(context, headers, errors);
 
         // Khoi tao va lay du lieu
@@ -427,13 +428,17 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // No-op.
     }
 
-    private void prepareImportCorrelations(List<InvHeaderDTO> headers) {
-        headers.forEach(header -> getImportRecords(header).forEach(record -> {
-            if (record.getCheckId() == null) {
-                record.setCheckId(record.getId() != null
-                        ? record.getId() : SnowflakeId.getInstance().nextId());
-            }
-        }));
+    private void prepareImportHeaders(List<InvHeaderDTO> headers, Instant requestTime) {
+        headers.forEach(header -> {
+            // Dùng chung giờ nhận batch trước khi kiểm kỳ, tồn và ghi header.
+            header.setTransDate(InventoryTransactionTime.fillMidnight(header.getNullableTransDate(), requestTime));
+            getImportRecords(header).forEach(record -> {
+                if (record.getCheckId() == null) {
+                    record.setCheckId(record.getId() != null
+                            ? record.getId() : SnowflakeId.getInstance().nextId());
+                }
+            });
+        });
     }
 
     /**
