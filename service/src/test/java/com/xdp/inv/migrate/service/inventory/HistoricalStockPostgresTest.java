@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -26,11 +27,50 @@ import static com.xdp.inv.migrate.service.inventory.InventoryDocumentPostgresTes
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /** SQL thật trong schema fixture có guard database/data_directory; không dùng database công ty hoặc H2. */
 @EnabledIfEnvironmentVariable(named = "WAC_POSTGRES_TEST", matches = "true")
 class HistoricalStockPostgresTest {
     private static final RequestContext CONTEXT = RequestContext.of(137L, "historical-stock-test");
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void explainsEarlierAndLaterReceiptsOfTheSameBucketWithOptionalLocation(boolean hasLocation) throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            labels(sql);
+            document(sql, 1, "GR", "2026-10-26T01:00:00Z", 1);
+            line(sql, 11, 1, 500, "1.2");
+            document(sql, 2, "GI", "2026-10-27T01:00:00Z", 5);
+            line(sql, 21, 2, 500, "2.2");
+            allocation(sql, 21, 2, 500, "2.2", null);
+            document(sql, 3, "GR", "2026-10-30T01:00:00Z", 1);
+            line(sql, 31, 3, 500, "1");
+            document(sql, 4, "GR", "2026-11-01T01:00:00Z", 5);
+            line(sql, 41, 4, 500, "99");
+            document(sql, 5, "GR", "2026-11-01T01:00:00Z", 1);
+            line(sql, 51, 5, 500, "99");
+            sql.execute("UPDATE fixture.inv_transaction SET warehouse_id=41 WHERE id=51");
+            sql.execute("INSERT INTO fixture.warehouse_location(id,company_id,code) VALUES(501,137,'LOC-A')");
+            if (hasLocation) {
+                sql.execute("UPDATE fixture.inv_transaction SET location_id=501 WHERE id IN (11,21,31)");
+                sql.execute("UPDATE fixture.lot_transaction SET location_id=501 WHERE inv_transaction_id=21");
+            }
+            BusinessException failure = catchThrowableOfType(BusinessException.class,
+                    () -> validator(jdbc).validate(CONTEXT, request(2, "GI", "2026-10-27T01:00:00Z")));
+            assertThat(failure).isNotNull();
+            Object[] args = failure.getArgs();
+            assertThat(args[11]).isEqualTo("1.2");
+            assertThat(args[14]).isEqualTo("2.2");
+            assertThat(args[16]).isEqualTo(hasLocation ? 1 : 0);
+            assertThat(args[17].toString()).contains("DOC-1", "26/10/2026 08:00:00", "+1.2 EA");
+            assertThat(args[18]).isEqualTo(1L);
+            assertThat(args[20].toString()).contains("DOC-3", "30/10/2026 08:00:00", "+1 EA")
+                    .doesNotContain("DOC-4", "DOC-5");
+            assertThat(args[21]).isEqualTo(1L);
+            assertThat(args[22]).isEqualTo("1");
+        });
+    }
 
     @ParameterizedTest
     @CsvSource({"GI,GI-OTHER", "ADJ-OUT,ADJ-OUT", "ADJ,ADJ-OUT", "TRANSFER,TRANSFER"})
@@ -48,7 +88,11 @@ class HistoricalStockPostgresTest {
             assertThatThrownBy(() -> validator(jdbc).validate(CONTEXT, request))
                     .isInstanceOfSatisfying(BusinessException.class, failure -> {
                         assertThat(failure.getCode()).isEqualTo(ValidationCode.inv_header_historical_stock_insufficient.getCode());
-                        assertThat(failure.getArgs()).contains("ITEM", "Vật tư kiểm thử", "SITE", "WH", "LOT-500", "-4");
+                        assertThat(failure.getArgs()).contains("ITEM", "Vật tư kiểm thử", "SITE", "WH", "-4");
+                        // Kho và lô cùng thiếu ở một mốc: ưu tiên tổng kho để người dùng thấy đủ lượng xuất.
+                        assertThat(failure.getArgs()[0].toString()).contains("item_warehouse_history");
+                        assertThat(failure.getArgs()[14]).isEqualTo("4");
+                        assertThat(failure.getArgs()[15]).isEqualTo("");
                     });
             assertThat(jdbc.queryForObject("SELECT available FROM scm_inv_service.lot_master WHERE id=500",
                     Map.of(), Integer.class)).isEqualTo(999);
