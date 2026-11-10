@@ -5,14 +5,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InvHeaderTransferReportQueryTest {
 
     @Test
-    void unfilteredLegacyReportQueryIsNoLongerExposed() {
-        assertThatThrownBy(() -> InvHeaderRepo.class.getMethod("loadTransfer", Long.class))
-                .isInstanceOf(NoSuchMethodException.class);
+    void unfilteredLegacyReportQueryRemainsAvailableAndTenantScopedUntilReportMigration() throws Exception {
+        String sql = InvHeaderRepo.class.getMethod("loadTransfer", Long.class)
+                .getAnnotation(Query.class).value();
+        assertThat(sql).contains("ih.company_id = :companyId", "ih.status = 1",
+                "ih.transaction = 'TRANSFER'");
     }
 
     @Test
