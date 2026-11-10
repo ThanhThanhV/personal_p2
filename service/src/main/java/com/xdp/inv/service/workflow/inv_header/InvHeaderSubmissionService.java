@@ -101,10 +101,10 @@ public class InvHeaderSubmissionService {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
 
-        // Phiếu nháp cũ còn giờ 00:00 dùng cùng thời điểm để kiểm tồn và ghi header cuối transaction.
-        if (TransactionType.GI.getValue().equalsIgnoreCase(invHeader.getTransaction())
-                && !RefType.DOCUMENT_CANCEL.getValue().equalsIgnoreCase(invHeader.getRefType())) {
-            invHeader.setTransDate(InventoryTransactionTime.fillMidnight(invHeader.getTransDate(), Instant.now()));
+        // Nháp GI/ADJ/TRANSFER cũ còn 00:00 dùng chung giờ khi kiểm tồn và ghi cuối; GR giữ nguyên giờ nguồn.
+        if (!RefType.DOCUMENT_CANCEL.getValue().equalsIgnoreCase(invHeader.getRefType())) {
+            invHeader.setTransDate(InventoryTransactionTime.fillMidnight(
+                    invHeader.getTransDate(), Instant.now(), invHeader.getTransaction()));
         }
 
         // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và HSD phải hợp lệ trước workflow,
