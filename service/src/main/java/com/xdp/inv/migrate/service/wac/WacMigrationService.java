@@ -1756,7 +1756,7 @@ public class WacMigrationService {
                     result.put("workspaceChangesCommitted", false);
                     result.put("message", "Đã dựng thử từ chứng từ, replay và kiểm đủ sáu bảng/giá toàn chuỗi như chạy thật. "
                             + "Toàn bộ dữ liệu thử đã rollback; chưa chốt workspace hoặc tiền chứng từ. "
-                            + "Merge vẫn cần check riêng về kỳ, kế toán, schema và nguồn.");
+                            + "Merge chỉ kiểm tính nguyên vẹn kế hoạch WAC, nguồn và khả năng ghi DB trước khi chuyển kết quả.");
                     return result;
                 });
             } finally {

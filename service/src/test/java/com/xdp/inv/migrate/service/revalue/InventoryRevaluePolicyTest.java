@@ -126,6 +126,85 @@ class InventoryRevaluePolicyTest {
         assertThat(rows.all("warehouse_monthly_summary")).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void onlyRecoveryRebuildsExistingMonthlyQuantitiesFromTheLedger(boolean recovery) {
+        RevalueRows rows = RevalueFixture.company();
+        ObjectNode checkpoint = RevalueFixture.row("id", 900, "item_id", 20, "site_id", 1,
+                "warehouse_id", 10, "month_date", "2026-06-01", "unit", "EA",
+                "opening_qty", 999, "import_qty", 999, "export_qty", 999, "closing_qty", 999,
+                "opening_amount", 999, "import_amount", 999, "export_amount", 999, "closing_amount", 999);
+        rows.add("warehouse_monthly_summary", checkpoint);
+        InventoryRevalueCalculator calculator = new InventoryRevalueCalculator(rows, Set.of(20L));
+        if (!recovery) {
+            assertThatThrownBy(() -> calculator.calculate(request("GR-1", 101, "120")))
+                    .hasMessageContaining("opening_qty");
+            assertThat(decimal(checkpoint, "opening_qty")).isEqualByComparingTo("999");
+            return;
+        }
+
+        calculator.calculateWacPlan(request("GR-1", 101, "120"));
+
+        assertThat(decimal(checkpoint, "opening_qty")).isEqualByComparingTo("0");
+        assertThat(decimal(checkpoint, "import_qty")).isEqualByComparingTo("100");
+        assertThat(decimal(checkpoint, "export_qty")).isEqualByComparingTo("40");
+        assertThat(decimal(checkpoint, "closing_qty")).isEqualByComparingTo("60");
+        assertThat(decimal(checkpoint, "closing_amount")).isEqualByComparingTo("7200");
+        assertThat(rows.changes()).anySatisfy(change -> {
+            assertThat(change.table()).isEqualTo("warehouse_monthly_summary");
+            assertThat(change.id()).isEqualTo(900);
+            assertThat(change.before().path("closing_qty").decimalValue()).isEqualByComparingTo("999");
+            assertThat(change.fields().path("closing_qty").decimalValue()).isEqualByComparingTo("60");
+        });
+    }
+
+    @Test
+    void warehouseCheckpointUsesItsOwnMonthlyAverageWhileSiteIssueRetainsItsValue() {
+        RevalueRows rows = RevalueFixture.company();
+        BigDecimal five = new BigDecimal("5");
+        BigDecimal two = new BigDecimal("2");
+        BigDecimal issueValue = new BigDecimal("9272.727272");
+        BigDecimal zero = BigDecimal.ZERO;
+        rows.get("inv_transaction", 102).put("total_amount", issueValue);
+        WacCalculator.State site = WacCalculator.opening(BigDecimal.TEN, new BigDecimal("46363.63636"));
+        Event receipt = new Event(1, 101, 1001, 501, 200, "INCREASE", five, zero, zero, zero, zero, zero, five,
+                site, site, zero, zero);
+        Event issue = new Event(2, 102, 1002, 501, 200, "DECREASE", two, zero, zero, five, zero, zero,
+                new BigDecimal("3"), site, site, zero, zero);
+        RevalueMonthlyProjection projection = new RevalueMonthlyProjection(rows,
+                Map.of(1L, rows.get("inv_header", 1), 2L, rows.get("inv_header", 2)), List.of(receipt, issue),
+                Map.of(101L, new Valuation(five, zero, zero), 102L, new Valuation(two, issueValue, issueValue)));
+
+        projection.refresh(true);
+
+        ObjectNode checkpoint = rows.all("warehouse_monthly_summary").getFirst();
+        assertThat(decimal(checkpoint, "closing_qty")).isEqualByComparingTo("3");
+        assertThat(decimal(checkpoint, "export_amount")).isEqualByComparingTo("0");
+        assertThat(decimal(checkpoint, "closing_amount")).isEqualByComparingTo("0");
+        assertThat(decimal(rows.get("inv_transaction", 102), "total_amount")).isEqualByComparingTo(issueValue);
+    }
+
+    @Test
+    void exactDepletionDoesNotFailForDecimal128ResidualBelowTheStoredMoneyScale() {
+        RevalueRows rows = RevalueFixture.company();
+        BigDecimal three = new BigDecimal("3");
+        BigDecimal two = new BigDecimal("2");
+        BigDecimal zero = BigDecimal.ZERO;
+        WacCalculator.State site = WacCalculator.opening(three, two);
+        Event receipt = new Event(1, 101, 1001, 501, 200, "INCREASE", three, zero, two, zero, zero, zero, three,
+                site, site, zero, zero);
+        Event issue = new Event(2, 102, 1002, 501, 200, "DECREASE", three, zero, two, three, zero, two, zero,
+                site, site, zero, zero);
+        new RevalueMonthlyProjection(rows, Map.of(1L, rows.get("inv_header", 1), 2L, rows.get("inv_header", 2)),
+                List.of(receipt, issue), Map.of(101L, new Valuation(three, two, two), 102L, new Valuation(three, two, two)))
+                .refresh(true);
+
+        ObjectNode checkpoint = rows.all("warehouse_monthly_summary").getFirst();
+        assertThat(decimal(checkpoint, "closing_qty")).isZero();
+        assertThat(decimal(checkpoint, "export_amount")).isEqualByComparingTo("2");
+        assertThat(decimal(checkpoint, "closing_amount")).isZero();
+    }
+
     @Test
     void adjustmentIncreaseCanBeTheRootAndResetsTheExistingLayerAtItsNewPrice() {
         RevalueRows rows = RevalueFixture.company();

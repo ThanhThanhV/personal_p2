@@ -93,6 +93,7 @@ final class InventoryRevalueCalculator {
     private final List<Event> events = new ArrayList<>();
     private final boolean companyPricing;
     private boolean preservePeriodSnapshots;
+    private boolean buildWacPublication;
 
     InventoryRevalueCalculator(RevalueRows rows, Set<Long> itemIds) {
         this.rows = rows;
@@ -119,21 +120,28 @@ final class InventoryRevalueCalculator {
     }
 
     Calculation calculate(InventoryRevalueRequest request) {
-        return calculate(request, true, false);
+        return calculate(request, true, false, false);
     }
 
     /** Cùng thuật toán tiền cho workspace phục hồi; checkpoint tháng chỉ publish qua use case chính thức. */
     Calculation calculateRecovery(InventoryRevalueRequest request) {
-        return calculate(request, false, true);
+        return calculate(request, false, true, true);
     }
 
-    /** Merge phục hồi giữ giá AVERAGE_PERIOD đã chốt/tạm; không thay bằng giá layer hoặc WAC liên hoàn. */
+    /** Job trên bảng chuẩn giữ snapshot PERIOD và đối soát history strict; không phục hồi lượng. */
     Calculation calculateRecoveredDocuments(InventoryRevalueRequest request) {
-        return calculate(request, true, true);
+        return calculate(request, true, true, false);
     }
 
-    private Calculation calculate(InventoryRevalueRequest request, boolean publishProjection, boolean preservePeriod) {
-        preservePeriodSnapshots = preservePeriod;
+    /** Chỉ WAC được phục hồi lượng/history/checkpoint và chốt toàn bộ kế hoạch trước merge. */
+    Calculation calculateWacPlan(InventoryRevalueRequest request) {
+        return calculate(request, true, true, true);
+    }
+
+    private Calculation calculate(InventoryRevalueRequest request, boolean publishProjection, boolean recovery,
+                                  boolean rebuildWorkspaceTimeline) {
+        preservePeriodSnapshots = recovery;
+        buildWacPublication = publishProjection && rebuildWorkspaceTimeline;
         List<Map<String, Object>> roots = roots(request);
         List<ObjectNode> ordered = orderedHeaders();
         Set<String> currencies = ordered.stream().map(h -> text(h, "currency")).filter(c -> !c.isBlank())
@@ -155,11 +163,11 @@ final class InventoryRevalueCalculator {
             throw error("NO_POSTED_MOVEMENTS", "inv_header", null, "Không có movement đã ghi sổ trong phạm vi.");
         }
         // Dựng patch lịch sử/master trước; chỉ merge/revalue chính thức mới lập thêm patch kế toán và checkpoint.
-        new RevalueHistoryProjection(rows, headers, events, this::posted, !publishProjection).refresh();
+        new RevalueHistoryProjection(rows, headers, events, this::posted, rebuildWorkspaceTimeline).refresh();
         masters();
         if (publishProjection) {
             accountingAndHeaders();
-            new RevalueMonthlyProjection(rows, headers, events, valuations).refresh();
+            new RevalueMonthlyProjection(rows, headers, events, valuations).refresh(rebuildWorkspaceTimeline);
         }
         Set<Instant> affectedDates = ordered.stream().map(h -> time(h, "trans_date")).collect(Collectors.toSet());
         // Checkpoint tháng trống cũng là dữ liệu bị ghi, phải kiểm kỳ chứ không chỉ ngày có movement.
@@ -791,6 +799,9 @@ final class InventoryRevalueCalculator {
             data.put("inventoryRevaluationEngine", ENGINE);
         }
         data.put("inventoryRevaluationPricingMethod", method(line));
+        if (buildWacPublication) {
+            data.put("inventoryWacMonthlyWarehouseAverage", true);
+        }
         rows.json("inv_transaction", line, "data", data);
     }
 
