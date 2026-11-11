@@ -134,11 +134,29 @@ final class HistoricalStockSql {
             SELECT f.*,s.code site_code,w.code warehouse_code,p.code location_code,l.code lot_code,
                    prior.receipts::text receipts_before,prior.receipt_count,prior.increase_total,
                    prior.decrease_total,prior.decrease_count,
-                   later.receipts::text receipts_after,later.receipt_count later_receipt_count
+                   later.receipts::text receipts_after,later.receipt_count later_receipt_count,
+                   current_stock.on_hand current_on_hand
             FROM first_failure f LEFT JOIN scm_inv_service.site s ON s.company_id=:companyId AND s.id=f.site_id
             LEFT JOIN scm_inv_service.warehouse w ON w.company_id=:companyId AND w.id=f.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location p ON p.company_id=:companyId AND p.id=f.location_id
             LEFT JOIN scm_inv_service.lot_master l ON l.company_id=:companyId AND l.id=f.stock_lot_id
+            LEFT JOIN LATERAL (
+              -- Tổng vật lý tại địa chỉ hiển thị (có vị trí thì lọc đúng vị trí); không quyết định tồn lịch sử.
+              SELECT CASE WHEN COUNT(*)=COUNT(q.quantity) THEN COALESCE(SUM(q.quantity),0) END on_hand
+              FROM (
+                SELECT CASE WHEN LOWER(m.unit)=LOWER(f.stock_unit) THEN m.on_hand
+                            WHEN direct.rate>0 THEN m.on_hand*direct.rate
+                            WHEN reverse.rate>0 THEN m.on_hand/reverse.rate END quantity
+                FROM scm_inv_service.item_warehouse m
+                LEFT JOIN exchanges direct ON direct.item_id=m.item_id
+                  AND direct.from_unit=LOWER(m.unit) AND direct.to_unit=LOWER(f.stock_unit)
+                LEFT JOIN exchanges reverse ON reverse.item_id=m.item_id
+                  AND reverse.from_unit=LOWER(f.stock_unit) AND reverse.to_unit=LOWER(m.unit)
+                WHERE m.company_id=:companyId AND m.item_id=f.item_id AND m.site_id=f.site_id
+                  AND m.warehouse_id=f.warehouse_id AND m.status=1
+                  AND (NULLIF(BTRIM(p.code),'') IS NULL OR m.location_id=f.location_id)
+              ) q
+            ) current_stock ON TRUE
             LEFT JOIN LATERAL (
               SELECT jsonb_agg(jsonb_build_object('code',r.code,'trans_date',r.trans_date,'quantity',r.delta)
                        ORDER BY r.movement_time DESC,r.priority DESC,r.id DESC)
