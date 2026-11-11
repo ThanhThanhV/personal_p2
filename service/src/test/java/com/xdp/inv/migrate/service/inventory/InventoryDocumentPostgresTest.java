@@ -9,10 +9,8 @@ import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
-import com.xdp.inv.migrate.service.revalue.RevaluePeriodGuard;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
 import com.xdp.inv.service.RedisLockService;
-import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
@@ -44,6 +42,8 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -447,7 +447,7 @@ class InventoryDocumentPostgresTest {
     }
 
     @Test
-    void missingMonthlyPartitionFailsMergeCheckAndRollsBackTrialMoneyAndAudit() throws Exception {
+    void missingMonthlyPartitionReturnsSameMergeErrorAndRollsBackCheckAndApply() throws Exception {
         runFixture((sql, jdbc, service) -> {
             InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
             sql.execute("DROP TABLE fixture.warehouse_monthly_summary");
@@ -460,7 +460,12 @@ class InventoryDocumentPostgresTest {
                     () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
                             InventoryV2MergeRequest.builder().check(true).build())));
             assertThat(preview.getReport().toString())
-                    .contains("MERGE_CHECK_DATABASE", "warehouse_monthly_summary", "rollback");
+                    .contains("MERGE_DATABASE_WRITE", "warehouse_monthly_summary", "SQLSTATE=23514", "rollback");
+            InventoryWorkspaceValidationException apply = assertThrows(InventoryWorkspaceValidationException.class,
+                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
+                            InventoryV2MergeRequest.builder().check(false).build())));
+            assertThat(apply.getReport()).isEqualTo(preview.getReport());
+            assertThat(apply.getMessage()).isEqualTo(preview.getMessage());
             assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("200");
             assertThat(jdbc.queryForObject("SELECT amount FROM scm_inv_service.inv_accounting WHERE id=301",
@@ -473,31 +478,31 @@ class InventoryDocumentPostgresTest {
     }
 
     @Test
-    void unconfirmedAccountingPeriodBlocksMoneyMergeBeforeAnyCommittedWrite() throws Exception {
+    void recoveryMergeChecksAndCommitsWithoutMasterDataPeriodDependency() throws Exception {
         runFixture((sql, jdbc, service) -> {
             InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
-            ReflectionTestUtils.setField(ReflectionTestUtils.getField(merge, "valuation"), "periods",
-                    new RevaluePeriodGuard(mock(ExecuteErpMdService.class)));
             TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
                     jdbc.getJdbcTemplate().getDataSource()));
-            InventoryWorkspaceValidationException preview = assertThrows(InventoryWorkspaceValidationException.class,
-                    () -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
-                            InventoryV2MergeRequest.builder().check(true).build())));
-            assertThat(preview.getReport().toString()).contains("PERIOD_CLOSED", "ALL", "INV");
-            assertThatThrownBy(() -> transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
-                    InventoryV2MergeRequest.builder().check(false).build())))
-                    .isInstanceOf(InventoryWorkspaceValidationException.class).hasMessageContaining("ALL")
-                    .hasMessageContaining("INV");
+            Map<String, Object> preview = transaction.execute(status -> merge.merge(RequestContext.of(137L, "system"),
+                    InventoryV2MergeRequest.builder().check(true).build()));
+            assertThat(preview).isNotNull();
             assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("200");
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master", Map.of(), Long.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.inventory_revaluation_run",
                     Map.of(), Long.class)).isZero();
+            transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "system"),
+                    InventoryV2MergeRequest.builder().check(false).build()));
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_header WHERE id=1",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("300");
+            assertThat(jdbc.queryForObject("SELECT amount FROM scm_inv_service.inv_accounting WHERE id=301",
+                    Map.of(), BigDecimal.class)).isEqualByComparingTo("300");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.inventory_revaluation_run",
+                    Map.of(), Long.class)).isPositive();
         });
     }
 
     @Test
-    void monthChangedSincePeriodCheckRequiresFreshMergeCheck() throws Exception {
+    void monthChangedSinceWorkspaceCheckRequiresFreshMergeCheck() throws Exception {
         runFixture((sql, jdbc, service) -> {
             InventoryV2MergeService merge = editedReceiptWorkspace(sql, jdbc, service, false, false, 30);
             InventoryWorkspaceValuation valuation = (InventoryWorkspaceValuation) ReflectionTestUtils.getField(merge, "valuation");
@@ -552,7 +557,7 @@ class InventoryDocumentPostgresTest {
                     mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
             ReflectionTestUtils.setField(writer, "schema", schema);
             InventoryV2MergeService merge = new InventoryV2MergeService(jdbc, service,
-                    new InventoryWorkspaceValuation(jdbc, writer, mock(RevaluePeriodGuard.class), mock(RedisLockService.class)), StockCatalogTestFixture.migrationCatalog(jdbc));
+                    new InventoryWorkspaceValuation(jdbc, writer, mock(RedisLockService.class)), StockCatalogTestFixture.migrationCatalog(jdbc));
             transaction.executeWithoutResult(status -> merge.merge(RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(false).build()));
             assertThat(jdbc.queryForList("SELECT total_amount FROM scm_inv_service.inv_header ORDER BY id", Map.of(),
@@ -604,7 +609,7 @@ class InventoryDocumentPostgresTest {
                 mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
         ReflectionTestUtils.setField(writer, "schema", schema);
         return new InventoryV2MergeService(jdbc, service, new InventoryWorkspaceValuation(jdbc, writer,
-                mock(RevaluePeriodGuard.class), mock(RedisLockService.class)), StockCatalogTestFixture.migrationCatalog(jdbc));
+                mock(RedisLockService.class)), StockCatalogTestFixture.migrationCatalog(jdbc));
     }
 
     private static String workspaceSnapshot(NamedParameterJdbcTemplate jdbc) {
@@ -645,7 +650,7 @@ class InventoryDocumentPostgresTest {
             service.prepareWorkspace();
             sql.execute("INSERT INTO fixture.item(id,company_id,code,unit) VALUES(21,137,'OTHER','EA')");
             sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,code,quantity,available,unit_cost,total_amount)"
-                    + " VALUES(700,137,21,'lot_item_00000001',77,77,1,77)");
+                    + " VALUES(700,137,21,'lot_item_20261001_00000001',77,77,1,77)");
             sql.execute("INSERT INTO fixture.item_site(id,company_id,item_id,site_id,available) VALUES(701,137,21,0,77)");
             sql.execute("INSERT INTO fixture.item_warehouse(id,company_id,item_id,on_hand,available)"
                     + " VALUES(702,137,21,77,77)");
@@ -654,9 +659,9 @@ class InventoryDocumentPostgresTest {
             resync(jdbc, service, false, () -> { });
 
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500", Map.of(),
-                    String.class)).isEqualTo("LOT_ITEM_00000002");
+                    String.class)).isEqualTo("LOT_ITEM_20261001_00000002");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=501", Map.of(),
-                    String.class)).isEqualTo("LOT_ITEM_00000003");
+                    String.class)).isEqualTo("LOT_ITEM_20261002_00000001");
             assertThat(jdbc.queryForObject("SELECT total_amount FROM scm_inv_service.inv_transaction WHERE id=103",
                     Map.of(), BigDecimal.class)).isEqualByComparingTo("120");
             assertThat(jdbc.queryForList("SELECT amount FROM scm_inv_service.inv_accounting ORDER BY id", Map.of()))
@@ -689,7 +694,7 @@ class InventoryDocumentPostgresTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master"
                     + " WHERE company_id=137 AND item_id=20", Map.of(), Integer.class)).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500", Map.of(),
-                    String.class)).isEqualTo("LOT_ITEM_00000002");
+                    String.class)).isEqualTo("LOT_ITEM_20261001_00000002");
             assertResyncWorkspace(jdbc);
         });
     }
@@ -875,7 +880,7 @@ class InventoryDocumentPostgresTest {
                     + "item_id,site_id,warehouse_id,lot_id,unit,quantity,unit_cost,unit_cost_at_time)"
                     + " VALUES(202,137,2,102,20,30,40,500,'EA',4,999,20)");
             rebuild(service);
-            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("LOT_ITEM_00000001");
+            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("LOT_ITEM_20261001_00000001");
             assertDecimal(jdbc, "migrate_lot_master", "available", "6");
             assertDecimal(jdbc, "migrate_lot_master", "unit_cost", "20");
             assertDecimal(jdbc, "migrate_lot_master", "total_amount", "120");
@@ -892,7 +897,7 @@ class InventoryDocumentPostgresTest {
             receipt(sql, 2, 501, 5, 30);
             sql.execute("UPDATE fixture.inv_transaction SET lot_id=NULL WHERE id=101");
             sql.execute("UPDATE fixture.inv_transaction SET selected_lot_catalog_id=800 WHERE id=102");
-            sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code) VALUES(800,137,'lot_item_00000001')");
+            sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code) VALUES(800,137,'lot_item_20261001_00000001')");
             sql.execute("INSERT INTO fixture.lot_binding(id,company_id,lot_catalog_id,item_id,site_id,warehouse_id)"
                     + " VALUES(801,137,800,20,30,40)");
 
@@ -900,12 +905,76 @@ class InventoryDocumentPostgresTest {
 
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 AND type='AUTO'", Map.of(), String.class))
-                    .isEqualTo("LOT_ITEM_00000002");
+                    .isEqualTo("LOT_ITEM_20261001_00000002");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 AND type='MANUAL'", Map.of(), String.class))
-                    .isEqualTo("lot_item_00000001");
+                    .isEqualTo("lot_item_20261001_00000001");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.lot_master",
                     Map.of(), Integer.class)).isZero();
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-09-30T16:59:59Z,20260930", "2026-09-30T17:00:00Z,20261001",
+            "2026-09-30T23:30:00Z,20261001"})
+    void newLotUsesVietnamTransactionDateForCodeAndExactInstantForReceiptDate(
+            String transactionDate, String codeDate) throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            receipt(sql, 1, 500, 10, 20);
+            sql.execute("UPDATE fixture.inv_header SET trans_date='" + transactionDate + "'");
+            sql.execute("UPDATE fixture.inv_transaction SET lot_id=NULL");
+
+            rebuild(service);
+
+            assertThat(value(jdbc, "migrate_lot_master", "code"))
+                    .isEqualTo("LOT_ITEM_" + codeDate + "_00000001");
+            assertThat(((Timestamp) value(jdbc, "migrate_lot_master", "receiver_date")).toInstant())
+                    .isEqualTo(Instant.parse(transactionDate));
+            assertThat(((Timestamp) value(jdbc, "migrate_lot_master", "create_date")).toInstant())
+                    .isEqualTo(Instant.parse(transactionDate));
+            assertThat(jdbc.queryForObject("SELECT lot_id FROM scm_inv_service.inv_transaction WHERE id=101",
+                    Map.of(), Long.class)).isNull();
+        });
+    }
+
+    @Test
+    void newLotSequenceIsScopedToTransactionDayAndExistingMetadataRemainsUnchanged() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            receipt(sql, 1, 500, 10, 20);
+            receipt(sql, 2, 501, 5, 30);
+            receipt(sql, 3, 502, 2, 40);
+            sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,site_id,warehouse_id,unit,code,"
+                    + "receiver_date) VALUES(500,137,20,30,40,'EA','LOT_ITEM_00000019','2026-09-28T17:00:00Z')");
+            sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code)"
+                    + " VALUES(800,137,'LOT_ITEM_20261001_99999999'),(801,137,'lot_item_20261002_00000007')");
+
+            rebuild(service);
+
+            assertThat(jdbc.queryForList("SELECT code FROM scm_inv_service.migrate_lot_master"
+                    + " WHERE company_id=137 ORDER BY id",
+                    Map.of(), String.class)).containsExactly("LOT_ITEM_00000019",
+                    "LOT_ITEM_20261002_00000008", "LOT_ITEM_20261003_00000001");
+            assertThat(jdbc.queryForObject("SELECT receiver_date FROM scm_inv_service.migrate_lot_master WHERE id=500",
+                    Map.of(), Timestamp.class).toInstant()).isEqualTo(Instant.parse("2026-09-28T17:00:00Z"));
+        });
+    }
+
+    @Test
+    void reservingConflictingNewLotCodeKeepsTheTransactionDatePrefix() throws Exception {
+        runFixture((sql, jdbc, service) -> {
+            receipt(sql, 1, 500, 10, 20);
+            rebuild(service);
+            // Mô phỏng mã bị writer khác chiếm sau khi dựng workspace, trước khi khóa/chốt merge.
+            sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code)"
+                    + " VALUES(800,137,'LOT_ITEM_20261001_00000001')");
+            InventoryResyncReplayService replay = new InventoryResyncReplayService(jdbc,
+                    jdbc.getJdbcTemplate().getDataSource(), service, null, null,
+                    StockCatalogTestFixture.migrationCatalog(jdbc));
+            TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(
+                    jdbc.getJdbcTemplate().getDataSource()));
+            transaction.executeWithoutResult(status -> ReflectionTestUtils.invokeMethod(replay,
+                    "reserveNewLotCodes", RequestContext.of(137L, "test"), Map.of("companyId", 137L)));
+            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("LOT_ITEM_20261001_00000002");
         });
     }
 
@@ -914,13 +983,13 @@ class InventoryDocumentPostgresTest {
         runFixture((sql, jdbc, service) -> {
             receipt(sql, 1, 500, 10, 20);
             sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,code,status) VALUES"
-                    + "(700,137,99,'lot_item_00000007',0),(701,138,20,'LOT_ITEM_99999999',1)");
+                    + "(700,137,99,'lot_item_20261001_00000007',0),(701,138,20,'LOT_ITEM_20261001_99999999',1)");
 
             rebuild(service);
 
-            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("LOT_ITEM_00000008");
+            assertThat(value(jdbc, "migrate_lot_master", "code")).isEqualTo("LOT_ITEM_20261001_00000008");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=700",
-                    Map.of(), String.class)).isEqualTo("lot_item_00000007");
+                    Map.of(), String.class)).isEqualTo("lot_item_20261001_00000007");
         });
     }
 
@@ -939,7 +1008,7 @@ class InventoryDocumentPostgresTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT UPPER(code)) FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137", Map.of(), Integer.class)).isEqualTo(201);
             assertThat(jdbc.queryForObject("SELECT MAX(code) FROM scm_inv_service.migrate_lot_master"
-                    + " WHERE company_id=137", Map.of(), String.class)).isEqualTo("LOT_ITEM_00000201");
+                    + " WHERE company_id=137", Map.of(), String.class)).isEqualTo("LOT_ITEM_20261001_00000201");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scm_inv_service.inv_transaction"
                     + " WHERE company_id=137 AND lot_id IS NOT NULL", Map.of(), Integer.class)).isZero();
         });
@@ -951,27 +1020,28 @@ class InventoryDocumentPostgresTest {
             receipt(sql, 1, 500, 10, 20);
             receipt(sql, 2, 501, 5, 30);
             receipt(sql, 3, 502, 2, 40);
+            sql.execute("UPDATE fixture.inv_header SET trans_date='2026-10-01' WHERE id IN (2,3)");
             sql.execute("UPDATE fixture.item SET code='ITEMZIMJI' WHERE id=20");
             sql.execute("INSERT INTO fixture.item(id,company_id,code,unit) VALUES"
                     + "(21,137,'itemzimji','EA'),(22,137,'ITEMZIMJI_1','EA')");
             sql.execute("UPDATE fixture.inv_transaction SET item_id=21,lot_id=NULL WHERE id=102");
             sql.execute("UPDATE fixture.inv_transaction SET item_id=22 WHERE id=103");
             sql.execute("INSERT INTO fixture.lot_master(id,company_id,item_id,code,status) VALUES"
-                    + "(700,137,99,'lot_itemzimji_00000007',0)");
+                    + "(700,137,99,'lot_itemzimji_20261001_00000007',0)");
             sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code) VALUES"
-                    + "(800,137,'LOT_ITEMZIMJI_1_00000003')");
+                    + "(800,137,'LOT_ITEMZIMJI_1_20261001_00000003')");
 
             rebuild(service);
 
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 AND item_id=20", Map.of(), String.class))
-                    .isEqualTo("LOT_ITEMZIMJI_00000008");
+                    .isEqualTo("LOT_ITEMZIMJI_20261001_00000008");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 AND item_id=21", Map.of(), String.class))
-                    .isEqualTo("LOT_itemzimji_00000009");
+                    .isEqualTo("LOT_itemzimji_20261001_00000009");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master"
                     + " WHERE company_id=137 AND item_id=22", Map.of(), String.class))
-                    .isEqualTo("LOT_ITEMZIMJI_1_00000004");
+                    .isEqualTo("LOT_ITEMZIMJI_1_20261001_00000004");
             assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT UPPER(code))"
                     + " FROM scm_inv_service.migrate_lot_master WHERE company_id=137", Map.of(), Integer.class))
                     .isEqualTo(3);
@@ -991,7 +1061,7 @@ class InventoryDocumentPostgresTest {
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master WHERE id=500",
                     Map.of(), String.class)).isEqualTo("LOTITEM00000019");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.migrate_lot_master WHERE id=501",
-                    Map.of(), String.class)).isEqualTo("LOT_ITEM_00000001");
+                    Map.of(), String.class)).isEqualTo("LOT_ITEM_20261002_00000001");
             assertThat(jdbc.queryForObject("SELECT code FROM scm_inv_service.lot_master WHERE id=500",
                     Map.of(), String.class)).isEqualTo("LOTITEM00000019");
         });
@@ -1002,7 +1072,7 @@ class InventoryDocumentPostgresTest {
         runFixture((sql, jdbc, service) -> {
             receipt(sql, 1, 500, 10, 20);
             sql.execute("INSERT INTO fixture.lot_catalog(id,company_id,code)"
-                    + " VALUES(800,137,'LOT_ITEM_99999999')");
+                    + " VALUES(800,137,'LOT_ITEM_20261001_99999999')");
 
             assertThatThrownBy(() -> rebuild(service)).isInstanceOfSatisfying(
                     InventoryWorkspaceValidationException.class,
@@ -1492,7 +1562,7 @@ class InventoryDocumentPostgresTest {
                     mock(HistoricalStockValidator.class), mock(InventoryDocumentValidator.class));
             ReflectionTestUtils.setField(writer, "schema", schema);
             InventoryWorkspaceValuation valuation = new InventoryWorkspaceValuation(jdbc, writer,
-                    mock(RevaluePeriodGuard.class), mock(RedisLockService.class));
+                    mock(RedisLockService.class));
             Map<String, Object> merge = transaction.execute(status -> new InventoryV2MergeService(jdbc, service, valuation, StockCatalogTestFixture.migrationCatalog(jdbc)).merge(
                     RequestContext.of(137L, "test"),
                     InventoryV2MergeRequest.builder().check(true).build()));

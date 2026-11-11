@@ -53,12 +53,12 @@ class InventoryDocumentRebuilderTest {
     @Test
     void restoresLostLotIdAndGeneratesPaddedEightDigitCodeAfterExistingMaximum() {
         Fixture fixture = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        fixture.codes = List.of(Map.of("prefix", "LOT_ITEM_", "max_sequence", 17L));
+        fixture.codes = List.of(Map.of("prefix", "LOT_ITEM_20261002_", "max_sequence", 17L));
 
         assertThat(fixture.restore(false)).containsEntry("restoredMasters", 1L).containsEntry("restoredHistories", 1L);
 
         Map<String, Object> lot = fixture.only("migrate_lot_master");
-        assertThat(lot).containsEntry("id", 500L).containsEntry("code", "LOT_ITEM_00000018")
+        assertThat(lot).containsEntry("id", 500L).containsEntry("code", "LOT_ITEM_20261002_00000018")
                 .containsEntry("type", "AUTO").containsEntry("unit", "EA");
         assertNumber(lot, "available", "10");
         assertNumber(lot, "total_amount", "200");
@@ -163,7 +163,7 @@ class InventoryDocumentRebuilderTest {
         Fixture fixture = new Fixture(List.of(missing));
         assertThatThrownBy(() -> fixture.restore(false)).hasMessageContaining("thiếu lotId");
         Fixture overflow = new Fixture(List.of(movement(1, "GR", "10", "20")));
-        overflow.codes = List.of(Map.of("prefix", "LOT_ITEM_", "max_sequence", 99_999_999L));
+        overflow.codes = List.of(Map.of("prefix", "LOT_ITEM_20261002_", "max_sequence", 99_999_999L));
         assertThatThrownBy(() -> overflow.restore(false)).hasMessageContaining("vượt 8 chữ số");
     }
 
@@ -230,6 +230,10 @@ class InventoryDocumentRebuilderTest {
                     return rows.stream().map(row -> (Map<String, Object>) new LinkedHashMap<>(row)).toList();
                 }
                 if (sql.contains("max_sequence")) {
+                    assertThat(sql).contains("FROM md_items", "SELECT DISTINCT UPPER('LOT_'||code||'_')",
+                            "^(.*_[0-9]{8}_)([0-9]{1,8})$", "SELECT s.prefix,s.max_sequence",
+                            "SUBSTRING(s.prefix FROM LENGTH(p.prefix)+1) ~ '^[0-9]{8}_$'")
+                            .doesNotContain("FROM scm_inv_service.item ");
                     return codes;
                 }
                 if (sql.startsWith("SELECT m.*,(s.id IS NULL) restored_from_documents")) {

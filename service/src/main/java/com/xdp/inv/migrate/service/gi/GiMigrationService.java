@@ -385,7 +385,7 @@ public class GiMigrationService {
                         LEFT JOIN scm_inv_service.inv_header ih
                           ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                         WHERE h.company_id = :companyId AND h.item_site_id IN (:siteIds) AND h.status = 1
-                        ORDER BY h.item_site_id, COALESCE(ih.trans_date,h.trans_date,h.create_date), h.create_date, h.id
+                        ORDER BY h.item_site_id, COALESCE(ih.trans_date,h.create_date), h.create_date, h.id
                         """;
                 List<Map<String, Object>> histories = jdbcTemplate.queryForList(querySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
 
@@ -2032,7 +2032,7 @@ String updateLotTxSql = """
                               ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                             WHERE h.company_id=:companyId AND h.item_site_id IN (:siteIds)
                               AND h.status=1 AND ih.status=1
-                            ORDER BY h.item_site_id,COALESCE(ih.trans_date,h.trans_date,h.create_date),h.id
+                            ORDER BY h.item_site_id,COALESCE(ih.trans_date,h.create_date),h.id
                             """;
                     List<Map<String, Object>> histories = jdbcTemplate.queryForList(querySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
 

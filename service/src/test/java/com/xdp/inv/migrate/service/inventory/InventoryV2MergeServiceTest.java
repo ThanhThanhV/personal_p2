@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.ResultSet;
 import java.util.List;
@@ -45,6 +46,29 @@ import static org.mockito.Mockito.when;
 
 class InventoryV2MergeServiceTest {
 
+    @Test
+    void replayReservesNewAutoLotCodesWithTheRecoveredTransactionDatePrefix() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        MdInventoryCatalog catalog = StockCatalogTestFixture.emptyCatalog();
+        when(jdbc.queryForObject(contains("SELECT COUNT(*)"), anyMap(), eq(Long.class))).thenReturn(1L);
+        when(jdbc.queryForObject("SELECT current_setting('lock_timeout')", Map.of("companyId", 137L,
+                "mdItems", "[]"), String.class)).thenReturn("0");
+        InventoryResyncReplayService replay = new InventoryResyncReplayService(jdbc, null, null, null, null, catalog);
+
+        ReflectionTestUtils.invokeMethod(replay, "reserveNewLotCodes", RequestContext.of(137L, "test"),
+                Map.of("companyId", 137L));
+
+        verify(jdbc).update(contains("candidates AS"), argThat((Map<String, ?> parameters) ->
+                Long.valueOf(137L).equals(parameters.get("companyId"))));
+        verify(jdbc).update(argThat((String sql) -> sql.contains("candidates AS")
+                && sql.contains("REGEXP_REPLACE(m.code,'[0-9]{8}$','') prefix")
+                && sql.contains("PARTITION BY UPPER(c.prefix) ORDER BY c.id")
+                && sql.contains("r.next_number<=99999999")
+                && !sql.contains("JOIN md_items")
+                && !sql.contains("JOIN scm_inv_service.item ")), anyMap());
+        verify(jdbc).update(contains("IN SHARE ROW EXCLUSIVE MODE"), anyMap());
+    }
+
     @ParameterizedTest
     @CsvSource({"true,ACCOUNTING_STRUCTURE", "false,ACCOUNTING_STRUCTURE",
             "true,QUANTITY_INVARIANT", "false,QUANTITY_INVARIANT"})
@@ -60,6 +84,7 @@ class InventoryV2MergeServiceTest {
         String message = rule.equals("ACCOUNTING_STRUCTURE") ? "GR-1: Nợ=25000, Có=0"
                 : "import_qty đang=2, lượng replay=5";
         when(valuation.inspect(any(), any())).thenThrow(new InventoryWorkspaceValidationException(report, message));
+        when(valuation.prepareApply(any(), any())).thenThrow(new InventoryWorkspaceValidationException(report, message));
         InventoryV2MigrationController controller = new InventoryV2MigrationController(
                 new InventoryV2MergeService(jdbc, pairResolver, valuation, StockCatalogTestFixture.emptyCatalog()));
 
@@ -72,7 +97,8 @@ class InventoryV2MergeServiceTest {
         assertThat(body.path("code").asText()).isEqualTo(InventoryWorkspaceValidationException.CODE);
         assertThat(body.path("message").asText()).isEqualTo(message);
         assertThat(body.path("data")).isEqualTo(new ObjectMapper().valueToTree(report));
-        verify(valuation).inspect(any(), eq(List.of()));
+        verify(valuation, times(check ? 1 : 0)).inspect(any(), eq(List.of()));
+        verify(valuation, times(check ? 0 : 1)).prepareApply(any(), eq(List.of()));
         verify(valuation, never()).apply(any(), any(), any());
         verify(jdbc, never()).update(anyString(), anyMap());
     }

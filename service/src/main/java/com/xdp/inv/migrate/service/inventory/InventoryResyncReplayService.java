@@ -195,8 +195,9 @@ public class InventoryResyncReplayService {
                 String.class);
         jdbc.update("""
                 WITH candidates AS (
-                  SELECT m.id,m.item_id,m.code,'LOT_'||i.code||'_' prefix FROM scm_inv_service.migrate_lot_master m
-                  JOIN scm_inv_service.item i ON i.company_id=m.company_id AND i.id=m.item_id
+                  -- Giữ nguyên tiền tố ngày transDate của mã vừa dựng, kể cả khi cấp lại số do cạnh tranh.
+                  SELECT m.id,m.item_id,m.code,REGEXP_REPLACE(m.code,'[0-9]{8}$','') prefix
+                  FROM scm_inv_service.migrate_lot_master m
                   WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
                     SELECT 1 FROM scm_inv_service.lot_master old WHERE old.id=m.id)
                 ), conflicts AS (
@@ -267,8 +268,9 @@ public class InventoryResyncReplayService {
                 String.class);
         jdbc.update(InventoryUnitConversionSql.withCatalog("""
                 WITH candidates AS (
-                  SELECT m.id,m.item_id,m.code,'LOT_'||i.code||'_' prefix FROM scm_inv_service.migrate_lot_master m
-                  JOIN md_items i ON i.company_id=m.company_id AND i.id=m.item_id
+                  -- Giữ nguyên tiền tố ngày transDate của mã vừa dựng khi cấp lại số do cạnh tranh.
+                  SELECT m.id,m.item_id,m.code,REGEXP_REPLACE(m.code,'[0-9]{8}$','') prefix
+                  FROM scm_inv_service.migrate_lot_master m
                   WHERE m.company_id=:companyId AND m.type='AUTO' AND NOT EXISTS (
                     SELECT 1 FROM scm_inv_service.lot_master old WHERE old.id=m.id)
                 ), conflicts AS (
