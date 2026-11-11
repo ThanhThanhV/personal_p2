@@ -121,7 +121,7 @@ public final class HistoricalStockSql {
               SELECT kind,item_id,site_id,warehouse_id,location_id,stock_lot_id,movement_time,priority,id,code,
                      MIN(trans_date) trans_date,MIN(from_time) from_time,MIN(requested_codes) requested_codes,
                      MIN(item_code) item_code,MIN(item_name) item_name,MIN(stock_unit) stock_unit,
-                     SUM(base_amount*direction) delta
+                     SUM(base_amount*direction) delta,BOOL_OR(proposed) proposed
               FROM relevant GROUP BY kind,item_id,site_id,warehouse_id,location_id,stock_lot_id,
                                      movement_time,priority,id,code
             ), balances AS (
@@ -130,25 +130,79 @@ public final class HistoricalStockSql {
             ), failures AS (
               SELECT 'QUANTITY' reason,b.kind,b.item_id,b.site_id,b.warehouse_id,b.location_id,b.stock_lot_id,
                      b.code,b.trans_date,b.item_code,b.item_name,b.stock_unit,b.requested_codes,
-                     b.delta,b.balance_after-b.delta balance_before,b.balance_after
+                     b.delta,b.balance_after-b.delta balance_before,b.balance_after,b.id header_id,b.priority event_priority
               FROM balances b WHERE b.movement_time>=b.from_time AND b.balance_after<0
               UNION ALL
               SELECT 'SOURCE',r.kind,r.item_id,r.site_id,r.warehouse_id,r.location_id,r.stock_lot_id,
                      r.code,r.trans_date,r.item_code,r.item_name,r.stock_unit,r.requested_codes,
-                     NULL::numeric,NULL::numeric,NULL::numeric
+                     NULL::numeric,NULL::numeric,NULL::numeric,r.id,r.priority
               FROM relevant r WHERE r.base_amount IS NULL OR r.base_amount<0 OR r.trans_date IS NULL
               UNION ALL
               SELECT 'LOT','LOT',m.item_id,m.site_id,m.warehouse_id,m.location_id,m.lot_id,
-                     m.code,m.trans_date,m.item_code,m.item_name,m.stock_unit,m.code,NULL::numeric,NULL::numeric,NULL::numeric
+                     m.code,m.trans_date,m.item_code,m.item_name,m.stock_unit,m.code,
+                     NULL::numeric,NULL::numeric,NULL::numeric,m.id,
+                     CASE WHEN m.transaction='TRANSFER' THEN 1 WHEN m.direction>0 THEN 0 ELSE 2 END
               FROM movements m WHERE m.proposed AND m.direction<0 AND COALESCE(m.lot_id,0)<=0
+            ), first_failure AS (
+              SELECT * FROM failures
+              ORDER BY CASE reason WHEN 'SOURCE' THEN 0 WHEN 'LOT' THEN 1 ELSE 2 END,
+                       trans_date,CASE kind WHEN 'WAREHOUSE' THEN 0 ELSE 1 END,code,item_code,stock_lot_id LIMIT 1
             )
-            SELECT f.*,s.code site_code,w.code warehouse_code,p.code location_code,l.code lot_code
-            FROM failures f LEFT JOIN scm_inv_service.site s ON s.company_id=:companyId AND s.id=f.site_id
+            SELECT f.*,s.code site_code,w.code warehouse_code,p.code location_code,l.code lot_code,
+                   prior.receipts::text receipts_before,prior.receipt_count,prior.increase_total,
+                   prior.decrease_total,prior.decrease_count,
+                   later.receipts::text receipts_after,later.receipt_count later_receipt_count,
+                   current_stock.on_hand current_on_hand
+            FROM first_failure f LEFT JOIN scm_inv_service.site s ON s.company_id=:companyId AND s.id=f.site_id
             LEFT JOIN scm_inv_service.warehouse w ON w.company_id=:companyId AND w.id=f.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location p ON p.company_id=:companyId AND p.id=f.location_id
             LEFT JOIN scm_inv_service.lot_master l ON l.company_id=:companyId AND l.id=f.stock_lot_id
-            ORDER BY CASE f.reason WHEN 'SOURCE' THEN 0 WHEN 'LOT' THEN 1 ELSE 2 END,
-                     f.trans_date,CASE f.kind WHEN 'LOT' THEN 0 ELSE 1 END,f.code,f.item_code,f.stock_lot_id LIMIT 1
+            LEFT JOIN LATERAL (
+              -- Tổng vật lý tại địa chỉ hiển thị (có vị trí thì lọc đúng vị trí); không quyết định tồn lịch sử.
+              SELECT CASE WHEN COUNT(*)=COUNT(q.quantity) THEN COALESCE(SUM(q.quantity),0) END on_hand
+              FROM (
+                SELECT CASE WHEN LOWER(m.unit)=LOWER(f.stock_unit) THEN m.on_hand
+                            WHEN direct.rate>0 THEN m.on_hand*direct.rate
+                            WHEN reverse.rate>0 THEN m.on_hand/reverse.rate END quantity
+                FROM scm_inv_service.item_warehouse m
+                LEFT JOIN exchanges direct ON direct.item_id=m.item_id
+                  AND direct.from_unit=LOWER(m.unit) AND direct.to_unit=LOWER(f.stock_unit)
+                LEFT JOIN exchanges reverse ON reverse.item_id=m.item_id
+                  AND reverse.from_unit=LOWER(f.stock_unit) AND reverse.to_unit=LOWER(m.unit)
+                WHERE m.company_id=:companyId AND m.item_id=f.item_id AND m.site_id=f.site_id
+                  AND m.warehouse_id=f.warehouse_id AND m.status=1
+                  AND (NULLIF(BTRIM(p.code),'') IS NULL OR m.location_id=f.location_id)
+              ) q
+            ) current_stock ON TRUE
+            LEFT JOIN LATERAL (
+              SELECT jsonb_agg(jsonb_build_object('code',r.code,'trans_date',r.trans_date,'quantity',r.delta)
+                       ORDER BY r.movement_time DESC,r.priority DESC,r.id DESC)
+                       FILTER (WHERE r.delta>0 AND r.ordinal<=3) receipts,
+                     COUNT(*) FILTER (WHERE r.delta>0) receipt_count,
+                     COALESCE(SUM(r.delta) FILTER (WHERE r.delta>0),0) increase_total,
+                     -COALESCE(SUM(r.delta) FILTER (WHERE r.delta<0),0) decrease_total,
+                     COUNT(*) FILTER (WHERE r.delta<0) decrease_count
+              FROM (
+                SELECT e.*,ROW_NUMBER() OVER (PARTITION BY e.delta>0
+                  ORDER BY e.movement_time DESC,e.priority DESC,e.id DESC) ordinal
+                FROM events e WHERE f.reason='QUANTITY' AND e.kind=f.kind AND e.item_id=f.item_id
+                  AND e.site_id=f.site_id AND e.warehouse_id=f.warehouse_id
+                  AND e.location_id IS NOT DISTINCT FROM f.location_id AND e.stock_lot_id=f.stock_lot_id
+                  AND (e.movement_time,e.priority,e.id)<(f.trans_date,f.event_priority,f.header_id)
+              ) r
+            ) prior ON TRUE
+            LEFT JOIN LATERAL (
+              SELECT jsonb_agg(jsonb_build_object('code',r.code,'trans_date',r.trans_date,'quantity',r.delta)
+                       ORDER BY r.movement_time,r.priority,r.id) FILTER (WHERE r.ordinal<=3) receipts,
+                     COUNT(*) receipt_count
+              FROM (
+                SELECT e.*,ROW_NUMBER() OVER (ORDER BY e.movement_time,e.priority,e.id) ordinal
+                FROM events e WHERE f.reason='QUANTITY' AND e.kind=f.kind AND e.item_id=f.item_id
+                  AND e.site_id=f.site_id AND e.warehouse_id=f.warehouse_id
+                  AND e.location_id IS NOT DISTINCT FROM f.location_id AND e.stock_lot_id=f.stock_lot_id
+                  AND NOT e.proposed AND e.delta>0 AND e.movement_time>f.trans_date
+              ) r
+            ) later ON TRUE
             """;
     */
 
@@ -267,7 +321,7 @@ public final class HistoricalStockSql {
               SELECT kind,item_id,site_id,warehouse_id,location_id,stock_lot_id,movement_time,priority,id,code,
                      MIN(trans_date) trans_date,MIN(from_time) from_time,MIN(requested_codes) requested_codes,
                      MIN(item_code) item_code,MIN(item_name) item_name,MIN(stock_unit) stock_unit,
-                     SUM(base_amount*direction) delta
+                     SUM(base_amount*direction) delta,BOOL_OR(proposed) proposed
               FROM relevant GROUP BY kind,item_id,site_id,warehouse_id,location_id,stock_lot_id,
                                      movement_time,priority,id,code
             ), balances AS (
@@ -276,22 +330,76 @@ public final class HistoricalStockSql {
             ), failures AS (
               SELECT 'QUANTITY' reason,b.kind,b.item_id,b.site_id,b.warehouse_id,b.location_id,b.stock_lot_id,
                      b.code,b.trans_date,b.item_code,b.item_name,b.stock_unit,b.requested_codes,
-                     b.delta,b.balance_after-b.delta balance_before,b.balance_after
+                     b.delta,b.balance_after-b.delta balance_before,b.balance_after,b.id header_id,b.priority event_priority
               FROM balances b WHERE b.movement_time>=b.from_time AND b.balance_after<0
               UNION ALL
               SELECT 'SOURCE',r.kind,r.item_id,r.site_id,r.warehouse_id,r.location_id,r.stock_lot_id,
                      r.code,r.trans_date,r.item_code,r.item_name,r.stock_unit,r.requested_codes,
-                     NULL::numeric,NULL::numeric,NULL::numeric
+                     NULL::numeric,NULL::numeric,NULL::numeric,r.id,r.priority
               FROM relevant r WHERE r.base_amount IS NULL OR r.base_amount<0 OR r.trans_date IS NULL
               UNION ALL
               SELECT 'LOT','LOT',m.item_id,m.site_id,m.warehouse_id,m.location_id,m.lot_id,
-                     m.code,m.trans_date,m.item_code,m.item_name,m.stock_unit,m.code,NULL::numeric,NULL::numeric,NULL::numeric
+                     m.code,m.trans_date,m.item_code,m.item_name,m.stock_unit,m.code,
+                     NULL::numeric,NULL::numeric,NULL::numeric,m.id,
+                     CASE WHEN m.transaction='TRANSFER' THEN 1 WHEN m.direction>0 THEN 0 ELSE 2 END
               FROM movements m WHERE m.proposed AND m.direction<0 AND COALESCE(m.lot_id,0)<=0
+            ), first_failure AS (
+              SELECT * FROM failures
+              ORDER BY CASE reason WHEN 'SOURCE' THEN 0 WHEN 'LOT' THEN 1 ELSE 2 END,
+                       trans_date,CASE kind WHEN 'WAREHOUSE' THEN 0 ELSE 1 END,code,item_code,stock_lot_id LIMIT 1
             )
-            SELECT f.*,l.code lot_code
-            FROM failures f
+            SELECT f.*,l.code lot_code,
+                   prior.receipts::text receipts_before,prior.receipt_count,prior.increase_total,
+                   prior.decrease_total,prior.decrease_count,
+                   later.receipts::text receipts_after,later.receipt_count later_receipt_count,
+                   current_stock.on_hand current_on_hand
+            FROM first_failure f
             LEFT JOIN scm_inv_service.lot_master l ON l.company_id=:companyId AND l.id=f.stock_lot_id
-            ORDER BY CASE f.reason WHEN 'SOURCE' THEN 0 WHEN 'LOT' THEN 1 ELSE 2 END,
-                     f.trans_date,CASE f.kind WHEN 'LOT' THEN 0 ELSE 1 END,f.code,f.item_code,f.stock_lot_id LIMIT 1
+            LEFT JOIN LATERAL (
+              -- Tổng vật lý tại địa chỉ hiển thị (có vị trí thì lọc đúng vị trí); không quyết định tồn lịch sử.
+              SELECT CASE WHEN COUNT(*)=COUNT(q.quantity) THEN COALESCE(SUM(q.quantity),0) END on_hand
+              FROM (
+                SELECT CASE WHEN LOWER(m.unit)=LOWER(f.stock_unit) THEN m.on_hand
+                            WHEN direct.rate>0 THEN m.on_hand*direct.rate
+                            WHEN reverse.rate>0 THEN m.on_hand/reverse.rate END quantity
+                FROM scm_inv_service.item_warehouse m
+                LEFT JOIN exchanges direct ON direct.item_id=m.item_id
+                  AND direct.from_unit=LOWER(m.unit) AND direct.to_unit=LOWER(f.stock_unit)
+                LEFT JOIN exchanges reverse ON reverse.item_id=m.item_id
+                  AND reverse.from_unit=LOWER(f.stock_unit) AND reverse.to_unit=LOWER(m.unit)
+                WHERE m.company_id=:companyId AND m.item_id=f.item_id AND m.site_id=f.site_id
+                  AND m.warehouse_id=f.warehouse_id AND m.status=1
+                  AND (COALESCE(f.location_id,0)<=0 OR m.location_id=f.location_id)
+              ) q
+            ) current_stock ON TRUE
+            LEFT JOIN LATERAL (
+              SELECT jsonb_agg(jsonb_build_object('code',r.code,'trans_date',r.trans_date,'quantity',r.delta)
+                       ORDER BY r.movement_time DESC,r.priority DESC,r.id DESC)
+                       FILTER (WHERE r.delta>0 AND r.ordinal<=3) receipts,
+                     COUNT(*) FILTER (WHERE r.delta>0) receipt_count,
+                     COALESCE(SUM(r.delta) FILTER (WHERE r.delta>0),0) increase_total,
+                     -COALESCE(SUM(r.delta) FILTER (WHERE r.delta<0),0) decrease_total,
+                     COUNT(*) FILTER (WHERE r.delta<0) decrease_count
+              FROM (
+                SELECT e.*,ROW_NUMBER() OVER (PARTITION BY e.delta>0
+                  ORDER BY e.movement_time DESC,e.priority DESC,e.id DESC) ordinal
+                FROM events e WHERE f.reason='QUANTITY' AND e.kind=f.kind AND e.item_id=f.item_id
+                  AND e.site_id=f.site_id AND e.warehouse_id=f.warehouse_id
+                  AND e.location_id IS NOT DISTINCT FROM f.location_id AND e.stock_lot_id=f.stock_lot_id
+                  AND (e.movement_time,e.priority,e.id)<(f.trans_date,f.event_priority,f.header_id)
+              ) r
+            ) prior ON TRUE
+            LEFT JOIN LATERAL (
+              SELECT jsonb_agg(jsonb_build_object('code',r.code,'trans_date',r.trans_date,'quantity',r.delta)
+                       ORDER BY r.movement_time,r.priority,r.id) FILTER (WHERE r.ordinal<=3) receipts,
+                     COUNT(*) receipt_count
+              FROM (
+                SELECT e.*,ROW_NUMBER() OVER (ORDER BY e.movement_time,e.priority,e.id) ordinal
+                FROM events e WHERE f.reason='QUANTITY' AND e.kind=f.kind AND e.item_id=f.item_id
+                  AND e.site_id=f.site_id AND e.warehouse_id=f.warehouse_id
+                  AND e.location_id IS NOT DISTINCT FROM f.location_id AND e.stock_lot_id=f.stock_lot_id
+                  AND NOT e.proposed AND e.delta>0 AND e.movement_time>f.trans_date
+              ) r
+            ) later ON TRUE
             """;
 }

@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit;
  * calculator/history giữ cùng ordinal, không lấy WAC cuối kỳ để gán ngược mọi giao dịch.</p>
  *
  * <p>Check đầy đủ dùng chính pipeline apply trong savepoint rồi rollback. Apply WAC chỉ chốt workspace;
- * API merge mới kiểm kỳ, nguồn và kế toán để publish sáu bảng chính cùng tổng phiếu/Nợ-Có.
+ * API merge mới kiểm nguồn và kế toán để publish sáu bảng chính cùng tổng phiếu/Nợ-Có.
  * Các API history/GR/GI legacy vẫn được giữ theo contract riêng.</p>
  *
  * <p>Khóa company dùng chung với merge/revalue/job tháng. Vòng movement chỉ tính trên map đã nạp;

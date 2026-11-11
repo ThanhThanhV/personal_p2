@@ -5,6 +5,7 @@ import com.xdp.inv.migrate.dto.inventory.InventoryRevalueRequest;
 import com.xdp.inv.migrate.dto.inventory.InventoryRevalueRequest.Document;
 import com.xdp.inv.migrate.dto.inventory.InventoryRevalueRequest.Line;
 import com.xdp.inv.migrate.service.inventory.InventoryResyncScope;
+import com.xdp.inv.migrate.service.inventory.InventoryWorkspaceValidationException;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
@@ -50,7 +52,6 @@ public class InventoryWorkspaceValuation {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final InvHeaderWriter headerWriter;
-    private final RevaluePeriodGuard periods;
     private final RedisLockService locks;
 
     private record Plan(RevalueRows rows, InventoryRevalueCalculator.Calculation calculation,
@@ -63,7 +64,7 @@ public class InventoryWorkspaceValuation {
 
     /** WAC đã giữ khóa company/workspace; factory chỉ dùng để tính/ghi workspace, không có quyền ghi header. */
     public static Map<String, Object> stage(NamedParameterJdbcTemplate jdbc, RequestContext context) {
-        InventoryWorkspaceValuation valuation = new InventoryWorkspaceValuation(jdbc, null, null, null);
+        InventoryWorkspaceValuation valuation = new InventoryWorkspaceValuation(jdbc, null, null);
         Set<Long> items = valuation.workspaceItems(context);
         if (items.isEmpty()) {
             // Khởi tạo schema/no-op company chưa có nguồn: không giả vờ đã có kế hoạch giá để merge.
@@ -85,7 +86,7 @@ public class InventoryWorkspaceValuation {
         return Map.of("engine", InventoryRevalueCalculator.ENGINE, "movements", plan.calculation().movements(),
                 "sourceWritesEnabled", false, "documentMoneyAppliedAtMerge", true,
                 "periodicPricing", periodicPricing(plan),
-                "message", "Đã phục hồi tồn/WAC toàn chuỗi trong migrate; merge kiểm kỳ và chốt tiền các phương pháp hỗ trợ. "
+                "message", "Đã phục hồi tồn/WAC toàn chuỗi trong migrate; merge chốt tiền các phương pháp hỗ trợ. "
                         + "AVERAGE_PERIOD giữ giá phiếu hiện có; merge đồng bộ Nợ/Có theo tiền phiếu, "
                         + "chốt giá kỳ bằng pipeline riêng.");
     }
@@ -98,18 +99,11 @@ public class InventoryWorkspaceValuation {
         InventoryRevalueRepository.recovery(jdbc, headerWriter).lockCompany(context.getCompanyId());
     }
 
-    /** Kiểm kỳ rồi ghi thử tiền/audit trong savepoint và rollback; không commit thay đổi bảng chuẩn. */
+    /** Ghi thử tiền/audit trong savepoint và rollback; không commit thay đổi bảng chuẩn. */
     public Map<String, Object> inspect(RequestContext context, List<Long> itemIds) {
         String horizon = monthHorizon();
-        Plan plan = plan(context, itemIds, true);
-        requireCurrentWorkspace(plan);
         InventoryRevalueRepository repository = InventoryRevalueRepository.recovery(jdbc, headerWriter);
-        if (!repository.auditReady()) {
-            throw error("AUDIT_SCHEMA_MISSING", "inventory_revaluation_run", null,
-                    "Cần triển khai Flyway V20261030_04 trước khi merge kế hoạch giá; chưa ghi bảng chuẩn.");
-        }
-        // MD nhận cả tập ngày trước publication fence; vòng validate kỳ bên trong chỉ đọc kết quả batch.
-        periods.validate(context, plan.calculation().dates());
+        Plan plan = validateMergePlan(context, itemIds, repository);
 
         long trialId = SnowflakeId.getInstance().nextId();
         List<RevalueRows.Change> changes = plan.sourceChanges();
@@ -124,14 +118,29 @@ public class InventoryWorkspaceValuation {
                     plan.watermark(), plan.watermark(), JSON.createObjectNode().put("operation", "CHECK_MERGE"),
                     JSON.createObjectNode().put("status", "CHECKED"), changes));
         } catch (DataAccessException failure) {
-            throw error("MERGE_CHECK_DATABASE", "inventory", null,
-                    "Ghi thử khi check merge bị DB từ chối: kiểm tra schema audit/nguồn, partition tháng và ràng buộc dữ liệu. "
-                            + "Các bảng cần ghi=" + changes.stream().map(RevalueRows.Change::table).distinct().toList() + ". "
-                            + "Toàn bộ ghi thử đã rollback, chưa commit bảng chuẩn; đối soát schema rồi check lại.", failure);
+            throw mergeWriteFailure(changes, failure);
         }
         return Map.of("readyToMerge", true, "movements", plan.calculation().movements(),
                 "documentChanges", changes.size(), "monthHorizon", horizon, "glStatus", "DEFERRED",
                 "periodicPricing", periodicPricing(plan));
+    }
+
+    public String prepareApply(RequestContext context, List<Long> itemIds) {
+        String horizon = monthHorizon();
+        validateMergePlan(context, itemIds, InventoryRevalueRepository.recovery(jdbc, headerWriter));
+        // Apply dùng writer thật trong outer transaction. Ràng buộc DB lỗi sẽ rollback cả lần merge.
+        requireHorizon(horizon);
+        return horizon;
+    }
+
+    private Plan validateMergePlan(RequestContext context, List<Long> itemIds, InventoryRevalueRepository repository) {
+        Plan plan = plan(context, itemIds, true);
+        requireCurrentWorkspace(plan);
+        if (!repository.auditReady()) {
+            throw error("AUDIT_SCHEMA_MISSING", "inventory_revaluation_run", null,
+                    "Cần triển khai Flyway V20261030_04 trước khi merge kế hoạch giá; chưa ghi bảng chuẩn.");
+        }
+        return plan;
     }
 
     public void publicationFence() {
@@ -159,14 +168,30 @@ public class InventoryWorkspaceValuation {
             request.set("itemIds", JSON.valueToTree(plan.items()));
             String digest = digest(JSON.valueToTree(changes.stream().map(change -> Map.of("table", change.table(),
                     "id", change.id(), "before", change.before(), "fields", change.fields())).toList()).toString());
-            repository.audit(context, runId, "workspace-merge:" + runId, digest,
-                    plan.watermark(), request,
-                    JSON.createObjectNode().put("status", "APPLIED").put("glStatus", "DEFERRED"), changes);
-            repository.write(context, changes);
+            try {
+                repository.audit(context, runId, "workspace-merge:" + runId, digest,
+                        plan.watermark(), request,
+                        JSON.createObjectNode().put("status", "APPLIED").put("glStatus", "DEFERRED"), changes);
+                repository.write(context, changes);
+            } catch (DataAccessException failure) {
+                throw mergeWriteFailure(changes, failure);
+            }
         }
         refreshSourceProof(context, plan.items());
         return Map.of("applied", true, "changedRows", changes.size(), "glStatus", "DEFERRED",
                 "periodicPricing", periodicPricing(plan));
+    }
+
+    private static InventoryWorkspaceValidationException mergeWriteFailure(
+            List<RevalueRows.Change> changes, DataAccessException failure) {
+        Throwable cause = failure.getMostSpecificCause();
+        String sqlState = cause instanceof SQLException sql && sql.getSQLState() != null
+                ? " SQLSTATE=" + sql.getSQLState() + "." : "";
+        List<String> tables = changes.stream().map(RevalueRows.Change::table).distinct().sorted().toList();
+        return error("MERGE_DATABASE_WRITE", "inventory", null,
+                "DB từ chối ghi tiền hoặc audit khi merge." + sqlState
+                        + " Các bảng dữ liệu trong kế hoạch=" + tables
+                        + ". Kiểm tra schema audit, partition tháng và ràng buộc dữ liệu. Thay đổi được rollback.", failure);
     }
 
     private void requireCurrentWorkspace(Plan plan) {
@@ -255,10 +280,10 @@ public class InventoryWorkspaceValuation {
     }
 
     private void requireHorizon(String checkedHorizon) {
-        // Không tự mở rộng checkpoint sang tháng mới chưa được MD kiểm kỳ khi request băng qua đầu tháng.
+        // Không mở rộng phạm vi checkpoint khi request băng qua đầu tháng; cần dựng/check lại kế hoạch.
         if (!monthHorizon().equals(checkedHorizon)) {
             throw error("MERGE_MONTH_CHANGED", "warehouse_monthly_summary", null,
-                    "Tháng báo cáo đã đổi trong lúc merge. Toàn bộ thao tác rollback; chạy check lại để kiểm kỳ tháng mới.");
+                    "Tháng báo cáo đã đổi trong lúc merge. Toàn bộ thao tác rollback; chạy check lại phạm vi tháng mới.");
         }
     }
 

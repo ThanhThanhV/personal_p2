@@ -13,6 +13,7 @@ import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.service.ReceiptExpiryService;
 import com.xdp.inv.service.header.InvHeaderDocumentReader;
 import com.xdp.inv.service.header.InvHeaderWriter;
+import com.xdp.inv.service.header.InventoryTransactionTime;
 import com.xdp.inv.service.stock.HistoricalStockValidator;
 import com.xdp.inv.service.stock.InventoryDocumentValidator;
 import com.xdp.inv.service.support.SupportService;
@@ -98,6 +99,12 @@ public class InvHeaderSubmissionService {
 
         if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ValidationCode.inv_header_not_init);
+        }
+
+        // Nháp GI/ADJ/TRANSFER cũ còn 00:00 dùng chung giờ khi kiểm tồn và ghi cuối; GR giữ nguyên giờ nguồn.
+        if (!RefType.DOCUMENT_CANCEL.getValue().equalsIgnoreCase(invHeader.getRefType())) {
+            invHeader.setTransDate(InventoryTransactionTime.fillMidnight(
+                    invHeader.getTransDate(), Instant.now(), invHeader.getTransaction()));
         }
 
         // Kiểm lại toàn phiếu GR: catalog/binding/phạm vi lô thủ công và chốt HSD trước snapshot WMS,

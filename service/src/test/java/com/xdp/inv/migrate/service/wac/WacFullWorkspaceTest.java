@@ -20,6 +20,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,7 +94,7 @@ class WacFullWorkspaceTest {
 
     @Test
     void reportedRecalculateAllFlowRestoresPhysicalPairsFromApprovedDocumentsWithoutOriginalMasters() {
-        Timestamp date = Timestamp.valueOf("2026-10-01 00:00:00");
+        Timestamp date = Timestamp.from(Instant.parse("2026-09-30T17:00:00Z"));
         when(jdbc.queryForList(contains("inventory_document_rebuild_headers"), anyMap())).thenAnswer(call -> {
             Map<String, Object> params = call.getArgument(1);
             return ((Timestamp) params.get("afterDate")).before(date)
@@ -127,7 +128,7 @@ class WacFullWorkspaceTest {
             }
             JsonNode rows = new ObjectMapper().readTree(payload.toString());
             return rows.size() == 1 && rows.get(0).path("id").asLong() == 500L
-                    && "LOT_ITEM_00000001".equals(rows.get(0).path("code").asText());
+                    && "LOT_ITEM_20261001_00000001".equals(rows.get(0).path("code").asText());
         } catch (JsonProcessingException failure) {
             throw new AssertionError(failure);
         }
