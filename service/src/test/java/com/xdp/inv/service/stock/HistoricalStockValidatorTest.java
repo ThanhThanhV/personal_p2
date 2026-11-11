@@ -127,6 +127,7 @@ class HistoricalStockValidatorTest {
         error.put("balance_before", new BigDecimal(increase ? "-1.00000002" : "1.00000000"));
         error.put("balance_after", new BigDecimal("-0.00000001"));
         error.put("stock_unit", "PCS");
+        error.put("current_on_hand", new BigDecimal("12.34000000"));
         boolean quantityFailure = "QUANTITY".equals(reason);
         error.put("receipts_before", quantityFailure
                 ? "[{\"code\":\"GR-PREV\",\"trans_date\":\"2026-10-28T00:00:00+07:00\",\"quantity\":1.5}]" : null);
@@ -162,7 +163,7 @@ class HistoricalStockValidatorTest {
                     .doesNotContainPattern("\\{\\d+}");
             if ("QUANTITY".equals(reason)) {
                 assertThat(message).contains("29/10/2026 09:00:00 GMT+7",
-                        "1.00000001 PCS", "-0.00000001 PCS", increase ? "-1.00000002 PCS" : "1 PCS")
+                        "1.00000001 PCS", "-0.00000001 PCS", "12.34 PCS", increase ? "-1.00000002 PCS" : "1 PCS")
                         .doesNotContain("GR-PREV", "28/10/2026 00:00:00", "+1.5 PCS");
             }
             assertThat(message.contains("GR-NEXT")).isEqualTo(hasLaterReceipts);
@@ -171,7 +172,8 @@ class HistoricalStockValidatorTest {
                 assertThat(message).isEqualTo("Phiếu GI-LATER: vào lúc 29/10/2026 09:00:00 GMT+7, "
                         + "hàng hóa HH001 (Hàng kiểm thử) ở nhà máy SITE-A, kho WH-A" + storage
                         + " còn 1 PCS. Xuất 1.00000001 PCS nên tồn âm -0.00000001 PCS. "
-                        + "Vui lòng kiểm tra ngày xuất, số lượng và lô. "
+                        + "Vui lòng kiểm tra ngày xuất, số lượng và lô. Tổng tồn hiện tại tại HH001/WH-A/SITE-A"
+                        + (hasLocation ? "/LOC-A" : "") + ": 12.34 PCS. "
                         + "(Các phiếu nhập/tăng liên quan sau thời điểm trên (1 phiếu), lần lượt là: "
                         + "GR-NEXT (30/10/2026 00:00:00, +1 PCS).)");
             }
@@ -197,6 +199,39 @@ class HistoricalStockValidatorTest {
                 .contains("phiếu ID=9007199254740991", "hàng ID=1753518093597210",
                         "nhà máy ID=663087947882240", "kho ID=663089525026560")
                 .containsOnlyOnce("Kiểm tra tồn lịch sử thất bại:");
+    }
+
+    @Test
+    void unknownCurrentStockIsExplicitAndDoesNotHideTheHistoricalError() throws Exception {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("reason", "QUANTITY");
+        error.put("kind", "WAREHOUSE");
+        error.put("code", "GI-1");
+        error.put("delta", new BigDecimal("-2"));
+        error.put("balance_before", BigDecimal.ONE);
+        error.put("balance_after", new BigDecimal("-1"));
+        error.put("stock_unit", "KG");
+        error.put("current_on_hand", null);
+        HistoricalStockValidator validator = new HistoricalStockValidator(mock(DataSource.class),
+                new ObjectMapper().findAndRegisterModules());
+        BusinessException failure = catchThrowableOfType(BusinessException.class,
+                () -> validator.validate(connectionReturning(error), RequestContext.of(137L, "test"),
+                        List.of(new Document(1L, "GI-1", "GI", "GI-OTHER", null, Instant.EPOCH))));
+        assertThat(failure).isNotNull();
+        assertThat(failure.getArgs()[26]).isEqualTo(0);
+        for (String bundle : List.of("message.properties", "message_vi.properties", "message_lo.properties")) {
+            Properties messages = new Properties();
+            try (InputStream stream = getClass().getResourceAsStream("/language/" + bundle)) {
+                messages.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            }
+            String message = new MessageFormat(messages.getProperty(
+                    ValidationCode.inv_header_historical_stock_insufficient.getMsg()), Locale.ROOT)
+                    .format(failure.getArgs());
+            assertThat(message).contains("-1 KG").doesNotContain("- KG").doesNotContainPattern("\\{\\d+}");
+            if ("message_vi.properties".equals(bundle)) {
+                assertThat(message).contains("Tổng tồn hiện tại tại -/-/-: chưa xác định.");
+            }
+        }
     }
 
     private static Connection connectionReturning(Map<String, Object> error) throws SQLException {

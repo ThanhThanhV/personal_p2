@@ -136,6 +136,10 @@ public class HistoricalStockValidator {
             return;
         }
         Map<String, Object> error = errors.getFirst();
+        String locationCode = error.get("location_code") == null ? null : error.get("location_code").toString();
+        boolean hasLocation = locationCode != null && !locationCode.isBlank();
+        String stockAddress = text(error.get("item_code")) + "/" + text(error.get("warehouse_code")) + "/"
+                + text(error.get("site_code")) + (hasLocation ? "/" + locationCode : "");
         String source = "LOT".equals(error.get("kind"))
                 ? "inv_transaction / lot_transaction → lot_history / lot_master"
                 : "inv_transaction / lot_transaction → item_warehouse_history / item_warehouse";
@@ -163,7 +167,7 @@ public class HistoricalStockValidator {
                         + "nguồn={}, phiếu đang xử lý={}, phiếu phát sinh lỗi={}, mã hàng={}, tên hàng={}, nhà máy={}, "
                         + "kho={}, vị trí={}, lô={}, thời điểm={}, biến động={}, tồn trước={}, tồn sau={}, đơn vị={}, "
                         + "phiếu ID={}, hàng ID={}, nhà máy ID={}, kho ID={}, vị trí ID={}, lô ID={}, "
-                        + "nguồn nhập trước={}, nguồn nhập sau={}",
+                        + "nguồn nhập trước={}, nguồn nhập sau={}, tổng tồn kho hiện tại={}",
                 code.getMsg(), code.getCode(), context.getCompanyId(), detail, error.get("reason"), error.get("kind"),
                 source, text(error.get("requested_codes")), text(error.get("code")), text(error.get("item_code")),
                 text(error.get("item_name")), text(error.get("site_code")), text(error.get("warehouse_code")),
@@ -171,7 +175,8 @@ public class HistoricalStockValidator {
                 text(error.get("delta")), text(error.get("balance_before")), text(error.get("balance_after")),
                 text(error.get("stock_unit")), text(error.get("header_id")), text(error.get("item_id")),
                 text(error.get("site_id")), text(error.get("warehouse_id")), text(error.get("location_id")),
-                optionalId(error.get("stock_lot_id")), error.get("receipts_before"), error.get("receipts_after"));
+                optionalId(error.get("stock_lot_id")), error.get("receipts_before"), error.get("receipts_after"),
+                text(error.get("current_on_hand")));
         throw new BusinessException(code, source, text(error.get("requested_codes")),
                 text(error.get("item_code")), text(error.get("item_name")), text(error.get("site_code")),
                 text(error.get("warehouse_code")), text(error.get("location_code")), text(error.get("lot_code")),
@@ -180,13 +185,14 @@ public class HistoricalStockValidator {
                 text(delta == null ? null : delta.abs()),
                 "LOT".equals(error.get("kind")) && error.get("lot_code") != null
                         ? " / " + text(error.get("lot_code")) : "",
-                error.get("location_code") != null && !error.get("location_code").toString().isBlank() ? 1 : 0,
+                hasLocation ? 1 : 0,
                 receiptSummary(error.get("receipts_before"), text(error.get("stock_unit"))),
                 count(error.get("receipt_count")), text(error.get("decrease_total")),
                 receiptSummary(error.get("receipts_after"), text(error.get("stock_unit"))),
                 count(error.get("later_receipt_count")),
                 text(error.get("balance_after") instanceof BigDecimal balance ? balance.abs() : null),
-                text(error.get("increase_total")), count(error.get("decrease_count")));
+                text(error.get("increase_total")), count(error.get("decrease_count")),
+                text(error.get("current_on_hand")), error.get("current_on_hand") == null ? 0 : 1, stockAddress);
     }
 
     private String receiptSummary(Object payload, String unit) {

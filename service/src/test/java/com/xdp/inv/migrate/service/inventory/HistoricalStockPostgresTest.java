@@ -52,6 +52,18 @@ class HistoricalStockPostgresTest {
             line(sql, 51, 5, 500, "99");
             sql.execute("UPDATE fixture.inv_transaction SET warehouse_id=41 WHERE id=51");
             sql.execute("INSERT INTO fixture.warehouse_location(id,company_id,code) VALUES(501,137,'LOC-A')");
+            sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate)"
+                    + " VALUES(900,137,20,'BOX','EA',2)");
+            sql.execute("INSERT INTO fixture.item_warehouse(id,company_id,item_id,site_id,warehouse_id,location_id,"
+                    + "unit,on_hand,allocated,available,status) VALUES"
+                    + "(1000,137,20,30,40,NULL,'EA',0.67,0.17,0.5,1),"
+                    + "(1001,137,20,30,40,501,'EA',0.2,0.2,0,1),"
+                    + "(1002,137,20,30,40,502,'BOX',0.5,0,0.5,1),"
+                    + "(1003,137,20,30,41,NULL,'EA',99,0,99,1),"
+                    + "(1004,137,20,31,40,NULL,'EA',99,0,99,1),"
+                    + "(1005,138,20,30,40,NULL,'EA',99,0,99,1),"
+                    + "(1006,137,21,30,40,NULL,'EA',99,0,99,1),"
+                    + "(1007,137,20,30,40,NULL,'EA',99,0,99,0)");
             if (hasLocation) {
                 sql.execute("UPDATE fixture.inv_transaction SET location_id=501 WHERE id IN (11,21,31)");
                 sql.execute("UPDATE fixture.lot_transaction SET location_id=501 WHERE inv_transaction_id=21");
@@ -69,6 +81,34 @@ class HistoricalStockPostgresTest {
                     .doesNotContain("DOC-4", "DOC-5");
             assertThat(args[21]).isEqualTo(1L);
             assertThat(args[22]).isEqualTo("1");
+            // Có vị trí thì tồn đúng vị trí; không có thì tổng kho, luôn cùng địa chỉ với thông báo.
+            assertThat(args[25]).isEqualTo(hasLocation ? "0.2" : "1.87");
+            assertThat(args[26]).isEqualTo(1);
+            assertThat(args[27]).isEqualTo("ITEM/WH/SITE" + (hasLocation ? "/LOC-A" : ""));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"EA,3,3,1", "BOX,3,6,1", "CRATE,3,1.5,1", "UNKNOWN,3,-,0"})
+    void currentStockConversionNeverMasksAHistoricalShortage(
+            String unit, String onHand, String total, int known) throws Exception {
+        runFixture((sql, jdbc, ignored) -> {
+            labels(sql);
+            document(sql, 1, "GR", "2026-10-30T01:00:00Z", 1);
+            line(sql, 11, 1, 500, "10");
+            document(sql, 2, "GI", "2026-10-27T01:00:00Z", 5);
+            line(sql, 21, 2, 500, "1");
+            allocation(sql, 21, 2, 500, "1", null);
+            sql.execute("INSERT INTO fixture.item_exchange(id,company_id,item_id,from_unit,to_unit,rate) VALUES"
+                    + "(900,137,20,'BOX','EA',2),(901,137,20,'EA','CRATE',2)");
+            sql.execute("INSERT INTO fixture.item_warehouse(id,company_id,item_id,site_id,warehouse_id,unit,on_hand)"
+                    + " VALUES(1000,137,20,30,40,'" + unit + "'," + onHand + ")");
+            BusinessException failure = catchThrowableOfType(BusinessException.class,
+                    () -> validator(jdbc).validate(CONTEXT, request(2, "GI", "2026-10-27T01:00:00Z")));
+            assertThat(failure).isNotNull();
+            assertThat(failure.getArgs()[11]).isEqualTo("0");
+            assertThat(failure.getArgs()[25]).isEqualTo(total);
+            assertThat(failure.getArgs()[26]).isEqualTo(known);
         });
     }
 

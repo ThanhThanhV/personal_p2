@@ -12,6 +12,8 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,6 +35,8 @@ final class InventoryDocumentRebuilder {
     private static final MathContext MONEY = MigrationConstants.DECIMAL_CONTEXT;
     private static final String INCREASE = MigrationConstants.Command.INCREASE;
     private static final String DECREASE = MigrationConstants.Command.DECREASE;
+    private static final DateTimeFormatter LOT_DATE = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT)
+            .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
     private final NamedParameterJdbcTemplate jdbc;
     private final BiConsumer<String, List<Map<String, Object>>> writer;
     private final boolean clean;
@@ -410,7 +414,8 @@ final class InventoryDocumentRebuilder {
                 if (itemCode.isBlank()) {
                     throw invalid(row, "lot_master: thiếu mã hàng hóa để sinh mã lô AUTO");
                 }
-                String prefix = "LOT_" + itemCode + "_";
+                String prefix = "LOT_" + itemCode + "_" + LOT_DATE.format(timestamp(row.get("trans_date")).toInstant())
+                        + "_";
                 // Dùng chung bộ đếm theo tiền tố, không theo itemId: mã hàng chỉ khác hoa/thường vẫn không trùng.
                 // MAX đã nạp từ cả ba nguồn; tăng tiếp trong RAM cho mọi lô/trang của request, không query từng lô.
                 long sequence = codeSequences.merge(prefix.toUpperCase(Locale.ROOT), 1L, Long::sum);
@@ -500,7 +505,7 @@ final class InventoryDocumentRebuilder {
         // Nạp theo tập trước vòng movement để tránh trùng mã với hàng khác trong cùng company.
         List<Map<String, Object>> codes = jdbc.queryForList("""
                 WITH prefixes AS (
-                  SELECT 'LOT_'||code||'_' prefix FROM scm_inv_service.item
+                  SELECT DISTINCT UPPER('LOT_'||code||'_') prefix FROM scm_inv_service.item
                   WHERE company_id=:companyId AND id IN (:itemIds)
                 ), existing_codes AS (
                   SELECT code FROM scm_inv_service.lot_master WHERE company_id=:companyId
@@ -509,11 +514,12 @@ final class InventoryDocumentRebuilder {
                 ), sequences AS (
                   SELECT UPPER(parts[1]) prefix,MAX(parts[2]::bigint) max_sequence
                   FROM existing_codes
-                  CROSS JOIN LATERAL regexp_match(code,'^(.*_)([0-9]{1,8})$') parts
+                  CROSS JOIN LATERAL regexp_match(code,'^(.*_[0-9]{8}_)([0-9]{1,8})$') parts
                   GROUP BY UPPER(parts[1])
                 )
-                SELECT p.prefix,COALESCE(s.max_sequence,0) max_sequence
-                FROM prefixes p LEFT JOIN sequences s ON s.prefix=UPPER(p.prefix)
+                SELECT s.prefix,s.max_sequence
+                FROM prefixes p JOIN sequences s ON LEFT(s.prefix,LENGTH(p.prefix))=p.prefix
+                  AND SUBSTRING(s.prefix FROM LENGTH(p.prefix)+1) ~ '^[0-9]{8}_$'
                 """, Map.of("companyId", companyId, "itemIds", missing));
         for (Map<String, Object> row : codes) {
             String prefix = row.get("prefix").toString().toUpperCase(Locale.ROOT);
