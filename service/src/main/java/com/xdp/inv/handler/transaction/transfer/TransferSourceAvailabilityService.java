@@ -170,7 +170,7 @@ public class TransferSourceAvailabilityService {
             RequestContext context, TransferSourceOptionsRequest request, BulkReferences references) {
         int limit = validateSourceOptions(context, request);
         Long companyId = context.getCompanyId();
-        ItemDTO selectedItem = resolveItem(
+        ItemDTO selectedItem = resolveItemReference(
                 references, request.getItemCode(), request.getItemId(), false);
         SiteDTO selectedSite = resolveSite(
                 references, request.getSiteCode(), request.getSiteId(), false);
@@ -195,6 +195,12 @@ public class TransferSourceAvailabilityService {
                         ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
             }
             selectedSite = warehouseSite;
+        }
+
+        // Tra cứu chỉ trả nguồn cho hàng lưu kho; hàng dịch vụ hợp lệ tại MD không có nguồn điều chuyển.
+        // Giữ kiểm tra tham chiếu phía trên; luồng xem tồn chính xác/lưu/duyệt vẫn bắt buộc hàng lưu kho.
+        if (selectedItem != null && !Boolean.TRUE.equals(selectedItem.getStock())) {
+            return List.of();
         }
 
         // EXISTS lô khả dụng trong query cũ khiến tập nguồn cuối cùng chính là các bucket lô này.
@@ -1190,6 +1196,19 @@ public class TransferSourceAvailabilityService {
             Long itemId,
             boolean required
     ) {
+        ItemDTO item = resolveItemReference(references, itemCode, itemId, required);
+        if (item != null && !Boolean.TRUE.equals(item.getStock())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+        }
+        return item;
+    }
+
+    private ItemDTO resolveItemReference(
+            BulkReferences references,
+            String itemCode,
+            Long itemId,
+            boolean required
+    ) {
         ItemDTO byCode = ObjectUtils.isEmpty(itemCode) ? null
                 : references.itemsByCode().get(normalizeCode(itemCode));
         ItemDTO byId = itemId == null ? null
@@ -1206,7 +1225,7 @@ public class TransferSourceAvailabilityService {
             }
             return null;
         }
-        if (!isActiveStockItem(item)) {
+        if (!isActive(item)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
         }
         return item;
