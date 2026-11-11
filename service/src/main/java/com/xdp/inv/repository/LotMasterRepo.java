@@ -956,7 +956,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId
             LEFT JOIN WarehouseLocation location ON location.id = lot.locationId
             WHERE lot.companyId = :cid
-                AND (-1 IN :refIds OR ivt.refId IN :refIds)
+                AND (-1 IN :refIds OR ivt.refId IN :refIds OR ivt.id IN :refIds)
             ORDER BY lot.expiredDate ASC
             """)
     Stream<LotMasterDTO> getLotMasterByRefIds(
@@ -1064,27 +1064,33 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     );
 
     @Query(value = """
-            WITH filtered_transaction AS (
-                SELECT
-                    id,
-                    ref_id,
-                    inv_header_id,
-                    site_id,
-                    warehouse_id,
-                    location_id,
-                    item_id,
-                    ref_header_code,
-                    lot_id
-                FROM scm_inv_service.inv_transaction
+            WITH matched_header AS (
+                SELECT id, code, company_id
+                FROM scm_inv_service.inv_header
                 WHERE company_id = :cid
-                  AND ref_header_code IN (:refHeaderCodes)
+                  AND code IN (:refHeaderCodes)
+            ),
+            filtered_transaction AS (
+                SELECT
+                    it.id,
+                    it.ref_id,
+                    it.inv_header_id,
+                    it.site_id,
+                    it.warehouse_id,
+                    it.location_id,
+                    it.item_id,
+                    COALESCE(it.ref_header_code, mh.code) AS ref_header_code,
+                    it.lot_id
+                FROM scm_inv_service.inv_transaction it
+                LEFT JOIN matched_header mh ON mh.id = it.inv_header_id
+                WHERE it.company_id = :cid
+                  AND (it.ref_header_code IN (:refHeaderCodes) OR mh.id IS NOT NULL)
             ),
 
             gr_header AS (
                 SELECT id, code, company_id
                 FROM scm_inv_service.inv_header
                 WHERE company_id = :cid
-                  AND application = 'scm-po-service'
             ),
 
             lot_ids AS (
@@ -1121,7 +1127,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             )
 
             SELECT
-                it.ref_id           AS transactionId,
+                COALESCE(it.ref_id, it.id) AS transactionId,
                 it.site_id          AS siteId,
                 site.code           AS siteCode,
                 it.warehouse_id     AS warehouseId,

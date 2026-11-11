@@ -629,4 +629,29 @@ public class InvReceiptReferenceService {
         }
         return result;
     }
+
+    @Transactional(readOnly = true)
+    public List<InvReceiptTransactionDTO> getReceiptTransactionsByIds(RequestContext context, Collection<Long> ids) {
+        if (CollectionUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        List<InvReceiptDetailProjection> lineProjections = invTransactionRepo.findReceiptDetailsByIds(context.getCompanyId(), ids);
+        return lineProjections.stream().map(p -> InvReceiptTransactionDTO.builder()
+                .id(p.getId())
+                .headerId(p.getHeaderId())
+                .headerCode(p.getHeaderCode())
+                .itemId(p.getItemId())
+                .itemCode(p.getItemCode())
+                .itemName(p.getItemName())
+                .unit(p.getUnit())
+                .quantity(p.getQuantity())
+                .unitCost(p.getUnitCost())
+                .totalAmount(p.getTotalAmount())
+                .warehouseId(p.getWarehouseId())
+                .siteId(p.getSiteId())
+                .poHeaderCode(p.getRefHeaderCode())
+                .description(p.getDescription())
+                .build()
+        ).toList();
+    }
 }
