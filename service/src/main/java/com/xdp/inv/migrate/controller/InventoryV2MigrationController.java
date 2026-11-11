@@ -36,8 +36,9 @@ public class InventoryV2MigrationController {
     @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho migrate_* sang bảng gốc",
             description = "Upsert toàn bộ bản ghi migrate_* theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
                     + "không còn trong nguồn migrate. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
-                    + "workspace từ WAC rebuildFromHeader=true có kế hoạch giá: kiểm schema audit, "
-                    + "version/lượng/đơn vị/giá nguồn. check=true ghi thử tiền/audit trong savepoint rồi rollback "
+                    + "WAC rebuildFromHeader=true tính và lưu kế hoạch tồn/giá/kế toán/checkpoint. Merge chỉ đọc, "
+                    + "kiểm digest nguồn/workspace và ghi kế hoạch đã chốt; không replay hoặc tính giá/tháng lần hai. "
+                    + "Bản WAC cũ thiếu kế hoạch phải dựng lại. check=true ghi thử tiền/audit trong savepoint rồi rollback "
                     + "để bắt lỗi partition/constraint. check=false ghi một lần và rollback toàn bộ nếu lỗi. "
                     + "Cả check=true và check=false trả HTTP 400 inventory_migrate_validation_failed khi lỗi đối soát, "
                     + "giữ cùng rule cho lỗi nghiệp vụ; check chỉ thành công sau khi qua đủ điều kiện. "

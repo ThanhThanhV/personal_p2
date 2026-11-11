@@ -15,7 +15,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +39,46 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class InventoryV2MergeServiceTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void uncoveredSourcesReturnVietnameseCountsAndAnAccurateReportInBothModes(boolean check) {
+        NamedParameterJdbcTemplate jdbc = preparedJdbc(0L);
+        InventoryV2RebuildService resolver = mock(InventoryV2RebuildService.class);
+        when(resolver.resolvePairs(any())).thenReturn(Set.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
+        when(jdbc.queryForObject(contains("SELECT EXISTS"), anyMap(), eq(Boolean.class))).thenReturn(true);
+        Map<String, Object> uncovered = new LinkedHashMap<>();
+        uncovered.put("total_count", 8L);
+        uncovered.put("source_line_count", 4L);
+        uncovered.put("lot_allocation_count", 4L);
+        uncovered.put("source_table", "INV_TRANSACTION");
+        uncovered.put("header_code", "GI-OTHER_20260930_00007");
+        uncovered.put("item_code", "TPS200432");
+        uncovered.put("site_code", "NM01");
+        uncovered.put("warehouse_code", "KHO01");
+        uncovered.put("quantity", new BigDecimal("15"));
+        uncovered.put("unit", "BUONG");
+        when(jdbc.queryForList(contains("source_line_count"), anyMap())).thenReturn(List.of(uncovered));
+        InventoryV2MigrationController controller = new InventoryV2MigrationController(
+                new InventoryV2MergeService(jdbc, resolver));
+
+        ResponseEntity<?> response = controller.merge(10L, "system", MigrationKeyPolicy.allowedKeys().iterator().next(),
+                InventoryV2MergeRequest.builder().check(check).allowEmptySource(true).build());
+
+        JsonNode body = new ObjectMapper().valueToTree(response.getBody());
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(body.path("title").asText()).isEqualTo("Dữ liệu tồn kho cần đối soát");
+        assertThat(body.path("message").asText()).contains("8 bản ghi giao dịch đã duyệt",
+                "4 dòng hàng, 4 phân bổ lô", "Chưa thể merge").doesNotContain("Source transactions");
+        assertThat(body.path("data").path("message").asText()).contains("Chưa thể merge")
+                .doesNotContain("đã qua kiểm tra");
+        JsonNode group = body.path("data").path("issues").get(0);
+        assertThat(group.path("rule").asText()).isEqualTo("inventory_migrate_lot_source_changed");
+        assertThat(group.path("truncated").asBoolean()).isTrue();
+        assertThat(group.path("details").get(0).path("reasonMessage").asText())
+                .contains("GI-OTHER_20260930_00007", "TPS200432", "NM01/KHO01", "chạy lại WAC toàn bộ");
+        verify(jdbc, never()).update(anyString(), anyMap());
+    }
 
     @ParameterizedTest
     @CsvSource({"true,ACCOUNTING_STRUCTURE", "false,ACCOUNTING_STRUCTURE",

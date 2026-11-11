@@ -1,13 +1,13 @@
 package com.xdp.inv.migrate.service.inventory;
 
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import com.xdp.lib.utils.MessageContext;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 
 /** Áp tham chiếu đã đối soát sau upsert master, trước khi dọn master thừa, trong transaction merge. */
 final class InventoryLotReferenceMerge {
@@ -35,12 +35,14 @@ final class InventoryLotReferenceMerge {
               HAVING COUNT(DISTINCT lot_id)=1 AND MIN(original_lot_id) IS DISTINCT FROM MIN(lot_id)
             ), sources AS (
               SELECT 'INV_TRANSACTION' source_table,id,inv_header_id,item_id,site_id,warehouse_id,location_id,
-                     quantity,unit,version,lot_id,status,unit_cost,total_amount,NULL::numeric inventory_cost
+                     quantity,unit,version,lot_id,status,unit_cost,total_amount,NULL::numeric inventory_cost,
+                     create_date,modified_date
               FROM scm_inv_service.inv_transaction
               WHERE company_id=:companyId
               UNION ALL
               SELECT 'LOT_TRANSACTION',id,inv_header_id,item_id,site_id,warehouse_id,location_id,
-                     quantity,unit,version,lot_id,status,unit_cost,NULL::numeric,unit_cost_at_time
+                     quantity,unit,version,lot_id,status,unit_cost,NULL::numeric,unit_cost_at_time,
+                     create_date,modified_date
               FROM scm_inv_service.lot_transaction
               WHERE company_id=:companyId
             )
@@ -64,10 +66,33 @@ final class InventoryLotReferenceMerge {
         List<Map<String, Object>> changed = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,l.*,i.code item_code,h.code header_code,
                        s.lot_id current_lot_id,s.quantity current_quantity,s.unit current_unit,
-                       s.unit_cost current_unit_cost,s.total_amount current_total_amount,s.inventory_cost current_inventory_cost
+                       s.unit_cost current_unit_cost,s.total_amount current_total_amount,s.inventory_cost current_inventory_cost,
+                       s.id IS NOT NULL current_source_present,s.status current_source_status,s.version current_version,
+                       h.status current_header_status,COALESCE(h.trans_date,h.create_date) current_header_date,
+                       h.version current_header_version,s.inv_header_id current_inv_header_id,
+                       s.item_id current_item_id,s.site_id current_site_id,s.warehouse_id current_warehouse_id,
+                       s.location_id current_location_id,i.name item_name,
+                       site.code site_code,w.code warehouse_code,p.code location_code,
+                       current_item.code current_item_code,current_site.code current_site_code,
+                       current_header.code current_header_code,
+                       current_w.code current_warehouse_code,current_p.code current_location_code,
+                       original_lot.code original_lot_code,current_lot.code current_lot_code,
+                       COALESCE((s.lot_id IS NOT DISTINCT FROM l.original_lot_id AND s.version IS NOT DISTINCT FROM l.version)
+                         OR (s.lot_id=l.lot_id AND s.version=COALESCE(l.version,0)+1),false) source_identity_accepted
                 FROM links l LEFT JOIN sources s ON s.source_table=l.source_table AND s.id=l.source_id
                 LEFT JOIN scm_inv_service.item i ON i.company_id=:companyId AND i.id=l.item_id
                 LEFT JOIN scm_inv_service.inv_header h ON h.company_id=:companyId AND h.id=l.inv_header_id
+                LEFT JOIN scm_inv_service.inv_header current_header ON current_header.company_id=:companyId
+                  AND current_header.id=s.inv_header_id
+                LEFT JOIN scm_inv_service.site site ON site.company_id=:companyId AND site.id=l.site_id
+                LEFT JOIN scm_inv_service.warehouse w ON w.company_id=:companyId AND w.id=l.warehouse_id
+                LEFT JOIN scm_inv_service.warehouse_location p ON p.company_id=:companyId AND p.id=l.location_id
+                LEFT JOIN scm_inv_service.item current_item ON current_item.company_id=:companyId AND current_item.id=s.item_id
+                LEFT JOIN scm_inv_service.site current_site ON current_site.company_id=:companyId AND current_site.id=s.site_id
+                LEFT JOIN scm_inv_service.warehouse current_w ON current_w.company_id=:companyId AND current_w.id=s.warehouse_id
+                LEFT JOIN scm_inv_service.warehouse_location current_p ON current_p.company_id=:companyId AND current_p.id=s.location_id
+                LEFT JOIN scm_inv_service.lot_master original_lot ON original_lot.company_id=:companyId AND original_lot.id=l.original_lot_id
+                LEFT JOIN scm_inv_service.lot_master current_lot ON current_lot.company_id=:companyId AND current_lot.id=s.lot_id
                 WHERE s.id IS NULL OR s.status=0 OR h.status IS DISTINCT FROM 1
                   OR COALESCE(h.trans_date,h.create_date) IS DISTINCT FROM l.header_date
                   OR h.version IS DISTINCT FROM l.header_version
@@ -81,12 +106,21 @@ final class InventoryLotReferenceMerge {
                     OR s.total_amount IS DISTINCT FROM l.total_amount OR s.inventory_cost IS DISTINCT FROM l.inventory_cost)
                 ORDER BY l.source_table,l.source_id LIMIT :detailLimit
                 """, params);
+        changed.forEach(InventoryMergeSourceDiagnostics::changed);
         addIssue(issues, "inventory_migrate_lot_source_changed", changed);
         List<Map<String, Object>> uncovered = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,s.source_table,s.id source_id,s.inv_header_id,h.code header_code,
-                       s.item_id,i.code item_code,s.quantity,s.unit
+                       COUNT(*) FILTER (WHERE s.source_table='INV_TRANSACTION') OVER() source_line_count,
+                       COUNT(*) FILTER (WHERE s.source_table='LOT_TRANSACTION') OVER() lot_allocation_count,
+                       s.item_id,i.code item_code,i.name item_name,s.quantity,s.unit,
+                       s.site_id,s.warehouse_id,s.location_id,site.code site_code,w.code warehouse_code,
+                       p.code location_code,COALESCE(h.trans_date,h.create_date) header_date,
+                       s.create_date source_create_date,s.modified_date source_modified_date
                 FROM sources s JOIN scm_inv_service.inv_header h ON h.company_id=:companyId AND h.id=s.inv_header_id
                 JOIN scm_inv_service.item i ON i.company_id=:companyId AND i.id=s.item_id
+                LEFT JOIN scm_inv_service.site site ON site.company_id=:companyId AND site.id=s.site_id
+                LEFT JOIN scm_inv_service.warehouse w ON w.company_id=:companyId AND w.id=s.warehouse_id
+                LEFT JOIN scm_inv_service.warehouse_location p ON p.company_id=:companyId AND p.id=s.location_id
                 WHERE s.status<>0 AND h.status=1 AND COALESCE(i.stock,TRUE)
                   AND (h.transaction LIKE 'GR%' OR h.transaction LIKE 'GI%' OR h.transaction LIKE 'ADJ%'
                     OR h.transaction LIKE 'TRANSFER%' OR h.transaction IN ('INV-GR','INV-GI','SR','SI')
@@ -94,7 +128,8 @@ final class InventoryLotReferenceMerge {
                   AND NOT EXISTS (SELECT 1 FROM links l WHERE l.source_table=s.source_table AND l.source_id=s.id)
                 ORDER BY s.source_table,s.id LIMIT :detailLimit
                 """, params);
-        addIssue(issues, "inventory_migrate_lot_source_changed", uncovered);
+        uncovered.forEach(InventoryMergeSourceDiagnostics::uncovered);
+        addIssue(issues, "inventory_migrate_lot_source_changed", uncovered, "inventory_migrate.source.uncovered");
         List<Map<String, Object>> ambiguous = jdbc.queryForList(links() + """
                 SELECT COUNT(*) OVER() total_count,source_table,source_id,ARRAY_AGG(DISTINCT lot_id)::text lot_ids
                 FROM links GROUP BY source_table,source_id
@@ -195,9 +230,17 @@ final class InventoryLotReferenceMerge {
     }
 
     private void addIssue(List<Map<String, Object>> issues, String rule, List<Map<String, Object>> rows) {
+        addIssue(issues, rule, rows, rule);
+    }
+
+    private void addIssue(List<Map<String, Object>> issues, String rule, List<Map<String, Object>> rows, String messageKey) {
         if (!rows.isEmpty()) {
             long total = ((Number) rows.getFirst().get("total_count")).longValue();
-            issues.add(Map.of("rule", rule, "message", MessageContext.getMessage(rule),
+            Object[] arguments = "inventory_migrate.source.uncovered".equals(messageKey)
+                    ? new Object[]{total, rows.getFirst().get("source_line_count"), rows.getFirst().get("lot_allocation_count")}
+                    : new Object[]{total};
+            issues.add(Map.of("rule", rule, "message", MessageContext.getMessage(messageKey,
+                            arguments, Locale.forLanguageTag("vi")),
                     "totalRows", total, "truncated", total > rows.size(), "details", rows));
         }
     }
