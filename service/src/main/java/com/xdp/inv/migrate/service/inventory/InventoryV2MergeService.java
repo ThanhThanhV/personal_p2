@@ -1,9 +1,10 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.lib.utils.MessageContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -120,12 +122,7 @@ public class InventoryV2MergeService {
             totalDeleted += number(pairResult.get("deleted"));
         }
 
-        // Kiểm dữ liệu trước mọi ghi: ledger, số dư cuối, liên kết lot và kế hoạch tiền dùng chung check/apply.
         InventoryWorkspaceValidator validator = new InventoryWorkspaceValidator(jdbcTemplate);
-        Map<String, Object> validation = validator.inspect(companyId, requestedPairs,
-                request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(), null,
-                rows -> mdCatalog.enrichCatalogMaps(context, rows));
-
         boolean hasLinks = requestedPairs.contains(InventoryV2RebuildService.LOT)
                 && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_history
@@ -134,10 +131,23 @@ public class InventoryV2MergeService {
         String catalog = hasLinks ? InventoryUnitConversionSql.loadCatalog(jdbcTemplate, mdCatalog, context, false)
                 : "[]";
         InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbcTemplate, itemIds, catalog);
+        boolean hasMoneyPlan = hasLinks && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_history
+                  WHERE company_id=:companyId AND old_data LIKE '%"valuationEngine"%')
+                """, params, Boolean.class));
+        // Bản WAC đã chốt không replay/kiểm công thức lần hai. Digest kiểm nguyên vẹn bản dựng trước ghi.
+        // Workspace structural legacy chưa có kế hoạch vẫn giữ gate cũ để tương thích.
+        Map<String, Object> validation = hasMoneyPlan ? new LinkedHashMap<>(Map.of(
+                "companyId", companyId, "targetTable", "migrate", "readyToMerge", true,
+                "totalErrors", 0L, "issues", List.of(), "message", "Dùng kết quả và kế hoạch đã chốt tại bước WAC."))
+                : validator.inspect(companyId, requestedPairs,
+                        request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(), null,
+                        rows -> mdCatalog.enrichCatalogMaps(context, rows));
         Map<String, Object> referencePlan = Map.of("referencesToUpdate", 0L);
         if (hasLinks) {
             referencePlan = references.inspect(companyId,
-                    request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails());
+                    request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(),
+                    rows -> mdCatalog.enrichCatalogMaps(context, rows));
             List<Object> issues = new ArrayList<>((List<?>) validation.get("issues"));
             issues.addAll((List<?>) referencePlan.get("issues"));
             long total = number(validation.get("totalErrors")) + number(referencePlan.get("totalErrors"));
@@ -157,6 +167,10 @@ public class InventoryV2MergeService {
             validation.put("readyToMerge", false);
             validation.put("blockedPairPlans", pairResults);
         }
+        if (!Boolean.TRUE.equals(validation.get("readyToMerge"))) {
+            validation.put("message", MessageContext.getMessage("inventory_migrate.source.merge_blocked",
+                    Locale.forLanguageTag("vi")));
+        }
         // Cùng điều kiện chặn cho check/apply trước khi báo ready hoặc ghi bất kỳ bảng gốc nào.
         if (number(validation.get("totalErrors")) > 0) {
             validator.requireValid(validation);
@@ -173,30 +187,27 @@ public class InventoryV2MergeService {
             }
         }
         validator.requireValid(validation);
-        boolean hasMoneyPlan = hasLinks && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_history
-                  WHERE company_id=:companyId AND old_data LIKE '%"valuationEngine"%')
-                """, params, Boolean.class));
         Map<String, Object> documentValuation = Map.of("applied", false, "legacyWorkspace", true);
-        String checkedHorizon = null;
+        String checkedPlan = null;
         if (hasMoneyPlan) {
             if (valuation == null) {
                 throw new IllegalStateException("Workspace có kế hoạch giá; cần cấu hình InventoryWorkspaceValuation để merge nguyên tử.");
             }
             if (checkOnly) {
                 documentValuation = valuation.inspect(context, itemIds);
-            } else {
-                checkedHorizon = valuation.prepareApply(context, itemIds);
             }
         }
         if (!checkOnly) {
             if (hasMoneyPlan) {
                 valuation.publicationFence();
                 Map<String, Object> latestReferences = references.inspect(companyId,
-                        request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails());
+                        request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(),
+                        rows -> mdCatalog.enrichCatalogMaps(context, rows));
                 if (number(latestReferences.get("totalErrors")) > 0) {
                     throw new InventoryWorkspaceValidationException(latestReferences);
                 }
+                // Source/config/workspace phải còn đúng bản WAC dưới fence trước mọi upsert.
+                checkedPlan = valuation.prepareApply(context, itemIds);
             }
             // Chỉ ghi theo bảng cố định; không SELECT/save trong vòng các row master/history.
             for (String pairName : requestedPairs) {
@@ -208,7 +219,7 @@ public class InventoryV2MergeService {
                 referencePlan.put("updated", references.apply(companyId, context.getRequester()));
             }
             if (hasMoneyPlan) {
-                documentValuation = valuation.apply(context, itemIds, checkedHorizon);
+                documentValuation = valuation.apply(context, itemIds, checkedPlan);
             }
 
             // Chốt tiền/nối lot thành công mới xóa history cũ trước master; lỗi bất kỳ bước nào rollback cả request.

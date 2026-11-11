@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +37,8 @@ import static com.xdp.inv.migrate.service.revalue.RevalueRows.error;
 class InventoryRevalueRepository {
 
     private static final int SNAPSHOT_LIMIT = 200_000;
+    private static final Set<String> WORKSPACE_TABLES = Set.of("item_site", "item_site_history", "item_warehouse",
+            "item_warehouse_history", "lot_master", "lot_history");
 
     private static final List<String> ITEM_TABLES = List.of("item", "item_exchange", "lot_transaction",
             "item_site", "item_site_history", "item_warehouse", "item_warehouse_history", "lot_master",
@@ -82,7 +85,8 @@ class InventoryRevalueRepository {
             "lot_history", List.of("unit_cost", "total_amount", "old_data"),
             "item_warehouse_history", List.of("old_data"),
             "inv_accounting", List.of("amount"),
-            "warehouse_monthly_summary", List.of("opening_amount", "import_amount", "export_amount",
+            "warehouse_monthly_summary", List.of("opening_qty", "import_qty", "export_qty", "closing_qty",
+                    "opening_amount", "import_amount", "export_amount",
                     "closing_amount", "average_cost"));
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -115,14 +119,19 @@ class InventoryRevalueRepository {
     }
 
     RevalueRows snapshot(long companyId, Collection<Long> itemIds) {
-        return snapshot(companyId, itemIds, false, true);
+        return snapshot(companyId, itemIds, false, true, false);
     }
 
     RevalueRows workspaceSnapshot(long companyId, Collection<Long> itemIds, boolean includeSummaries) {
-        return snapshot(companyId, itemIds, true, includeSummaries);
+        return snapshot(companyId, itemIds, true, includeSummaries, false);
     }
 
-    private RevalueRows snapshot(long companyId, Collection<Long> itemIds, boolean workspace, boolean includeSummaries) {
+    RevalueRows publishedWorkspaceProof(long companyId, Collection<Long> itemIds) {
+        return snapshot(companyId, itemIds, true, true, true);
+    }
+
+    private RevalueRows snapshot(long companyId, Collection<Long> itemIds, boolean workspace, boolean includeSummaries,
+                                 boolean proofOnly) {
         boolean recoveryOnly = workspace && !includeSummaries;
         /* Một statement tạo snapshot nhất quán cho cả nguồn, master/history, kế toán và checkpoint.
          * Lấy toàn kỳ của tập hàng, mọi site/kho; các dòng khác hàng cùng header vẫn có để tổng phiếu đúng.
@@ -143,13 +152,14 @@ class InventoryRevalueRepository {
                 UNION ALL SELECT 'inv_transaction',%s FROM transactions t
                 UNION ALL SELECT 'config',%s FROM {{s}}.config c
                   WHERE c.company_id=:companyId AND c.type='item_site' AND c.status=1
-                """.formatted(projection("inv_header", "h", recoveryOnly),
-                        projection("inv_transaction", "t", recoveryOnly), projection("config", "c", recoveryOnly)));
+                """.formatted(proofOnly ? publicationProof("inv_header", "h") : projection("inv_header", "h", recoveryOnly),
+                proofOnly ? publicationProof("inv_transaction", "t") : projection("inv_transaction", "t", recoveryOnly),
+                proofOnly ? publicationProof("config", "c") : projection("config", "c", recoveryOnly)));
         if (!recoveryOnly) {
             union.append("""
-                     UNION ALL SELECT 'inv_accounting',to_jsonb(a) FROM {{s}}.inv_accounting a
+                     UNION ALL SELECT 'inv_accounting',%s FROM {{s}}.inv_accounting a
                       WHERE a.company_id=:companyId AND a.inv_transaction_id IN (SELECT id FROM transactions)
-                    """);
+                    """.formatted(proofOnly ? publicationProof("inv_accounting", "a") : "to_jsonb(a)"));
         }
         // Chỉ dựng SQL từ danh sách bảng cố định do server sở hữu; không truy vấn trong vòng dữ liệu nghiệp vụ.
         for (String table : ITEM_TABLES) {
@@ -163,7 +173,10 @@ class InventoryRevalueRepository {
                     || table.startsWith("lot_master") || table.startsWith("lot_history")) ? "migrate_" + table : table;
             String predicate = "item".equals(table) ? "id" : "item_id";
             union.append(" UNION ALL SELECT '").append(table).append("',")
-                    .append(projection(table, "t", recoveryOnly)).append(" FROM {{s}}.")
+                    .append(proofOnly ? publicationProof(table, "t")
+                            : workspace && WORKSPACE_TABLES.contains(table) ? workspaceProjection(table, "t")
+                            : workspace && "item".equals(table) ? referenceItemProjection("t")
+                            : projection(table, "t", recoveryOnly)).append(" FROM {{s}}.")
                     .append(source).append(" t WHERE t.company_id=:companyId AND t.").append(predicate)
                     .append("=ANY(CAST(:itemIds AS bigint[]))");
         }
@@ -207,6 +220,47 @@ class InventoryRevalueRepository {
         return "jsonb_build_object(" + fields.stream().map(field -> "'" + field + "',"
                         + ("currency".equals(field) ? "to_jsonb(" + alias + ")->'currency'" : alias + "." + field))
                 .collect(Collectors.joining(",")) + ")";
+    }
+
+    private String workspaceProjection(String table, String alias) {
+        Set<String> fields = new LinkedHashSet<>(RECOVERY_COLUMNS.get(table));
+        fields.add("unit");
+        if ("lot_master".equals(table)) {
+            fields.add("location_type");
+        }
+        String oldData = "(COALESCE(NULLIF(" + alias + ".old_data,''),'{}')::jsonb-'inventoryWacPublicationPlan')::text";
+        String full = "to_jsonb(" + alias + ")";
+        if ("lot_history".equals(table)) {
+            full += "||jsonb_build_object('old_data'," + oldData + ")";
+        }
+        // Master/history là kết quả dựng, không cần mang mọi cột metadata vào RAM. Digest vẫn bảo vệ toàn row.
+        // Full before-image của chứng từ/kế toán/checkpoint nguồn và revalue bảng chuẩn được giữ nguyên.
+        return "jsonb_build_object(" + fields.stream().map(field -> "'" + field + "',"
+                        + ("lot_history".equals(table) && "old_data".equals(field) ? oldData : alias + "." + field))
+                .collect(Collectors.joining(",")) + ",'_row_digest'," + rowDigest(full, alias) + ")";
+    }
+
+    private String publicationProof(String table, String alias) {
+        // Sau ghi chỉ cần dấu kiểm toàn dòng. Plan nằm ngoài digest để trạng thái APPLIED không tự làm stale.
+        String full = "to_jsonb(" + alias + ")";
+        if ("lot_history".equals(table)) {
+            full += "||jsonb_build_object('old_data',"
+                    + "(COALESCE(NULLIF(" + alias + ".old_data,''),'{}')::jsonb-'inventoryWacPublicationPlan')::text)";
+        }
+        return "jsonb_build_object('id'," + alias + ".id,'_row_digest',md5((" + full + ")::text))";
+    }
+
+    private String referenceItemProjection(String alias) {
+        return "jsonb_build_object(" + RECOVERY_COLUMNS.get("item").stream()
+                .map(field -> "'" + field + "'," + alias + "." + field).collect(Collectors.joining(","))
+                + ",'_row_digest'," + rowDigest("to_jsonb(" + alias + ")", alias) + ")";
+    }
+
+    private String rowDigest(String full, String alias) {
+        // Epoch tránh digest đổi chỉ vì hai connection serialize timestamp theo offset khác nhau.
+        return "md5((((" + full + ")-'create_date'-'modified_date')||jsonb_build_object("
+                + "'create_date',EXTRACT(EPOCH FROM " + alias + ".create_date),"
+                + "'modified_date',EXTRACT(EPOCH FROM " + alias + ".modified_date)))::text)";
     }
 
     void lockCompany(long companyId) {

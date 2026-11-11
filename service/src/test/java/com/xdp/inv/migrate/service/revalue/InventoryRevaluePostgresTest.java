@@ -117,7 +117,7 @@ class InventoryRevaluePostgresTest {
     }
 
     @Test
-    void recoverySnapshotOmitsUnusedPayloadWhileMergeSnapshotKeepsFullAuditImages() {
+    void workspaceSnapshotsOmitLargeItemPayloadAndKeepFullDocumentAuditImages() {
         for (String table : List.of("item_site", "item_site_history", "item_warehouse", "item_warehouse_history",
                 "lot_master", "lot_history")) {
             jdbc.execute("CREATE TABLE " + schema + ".migrate_" + table + " (LIKE " + schema + "." + table
@@ -125,13 +125,16 @@ class InventoryRevaluePostgresTest {
             jdbc.execute("INSERT INTO " + schema + ".migrate_" + table + " SELECT * FROM " + schema + "." + table);
         }
         jdbc.update("UPDATE " + schema + ".item SET description=repeat('x',200000)");
+        jdbc.update("UPDATE " + schema + ".inv_transaction SET description='audit before image' WHERE id=101");
         List<Long> items = jdbc.queryForList("SELECT id FROM " + schema + ".item WHERE company_id=137", Long.class);
 
         RevalueRows recovery = transactions.execute(status -> repository.workspaceSnapshot(137L, items, false));
         RevalueRows merge = transactions.execute(status -> repository.workspaceSnapshot(137L, items, true));
 
         assertThat(recovery.all("item")).isNotEmpty().allMatch(row -> !row.has("description"));
-        assertThat(merge.all("item")).allMatch(row -> row.path("description").asText().length() == 200_000);
+        assertThat(merge.all("item")).isNotEmpty().allMatch(row -> !row.has("description") && row.has("_row_digest"));
+        assertThat(merge.get("inv_transaction", 101).path("description").asText()).isEqualTo("audit before image");
+        assertThat(recovery.get("inv_transaction", 101).has("description")).isFalse();
         assertThat(recovery.all("inv_accounting")).isEmpty();
         assertThat(merge.all("inv_accounting")).isNotEmpty();
         for (String table : List.of("item", "inv_header", "inv_transaction", "lot_transaction", "item_site",
@@ -143,6 +146,14 @@ class InventoryRevaluePostgresTest {
                         .as(table + "." + field.getKey()).isEqualTo(full.get(field.getKey())));
             }
         }
+
+        RevalueRows beforeProof = transactions.execute(status -> repository.publishedWorkspaceProof(137L, items));
+        jdbc.update("UPDATE " + schema + ".inv_transaction SET description=repeat('y',33000000) WHERE id=101");
+        RevalueRows afterProof = transactions.execute(status -> repository.publishedWorkspaceProof(137L, items));
+        ObjectNode rowProof = afterProof.get("inv_transaction", 101);
+        assertThat(rowProof.properties()).hasSize(2);
+        assertThat(rowProof.path("_row_digest").asText())
+                .isNotEqualTo(beforeProof.get("inv_transaction", 101).path("_row_digest").asText());
     }
 
     @Test

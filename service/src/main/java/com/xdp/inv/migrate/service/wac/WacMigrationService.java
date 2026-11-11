@@ -3275,7 +3275,7 @@ public class WacMigrationService {
                     result.put("workspaceChangesCommitted", false);
                     result.put("message", "Đã dựng thử từ chứng từ, replay và kiểm đủ sáu bảng/giá toàn chuỗi như chạy thật. "
                             + "Toàn bộ dữ liệu thử đã rollback; chưa chốt workspace hoặc tiền chứng từ. "
-                            + "Merge vẫn cần check riêng về kỳ, kế toán, schema và nguồn.");
+                            + "Merge chỉ kiểm tính nguyên vẹn kế hoạch WAC, nguồn và khả năng ghi DB trước khi chuyển kết quả.");
                     return result;
                 });
             } finally {
@@ -4356,7 +4356,7 @@ public class WacMigrationService {
                         List<Map<String, Object>> historyCandidates = new ArrayList<>(
                                 jdbcTemplate.queryForList(
                                         InventoryUnitConversionSql.withCatalogEvidence(historyCandidateSql),
-                                        Map.of("companyId", companyId)));
+                                        seedParams));
 
                         // Rebuild TRANSFER từ lot_transaction thay vì inv_transaction:
                         // inv_transaction chỉ lưu nguồn, còn mỗi lot allocation mang
@@ -4366,7 +4366,7 @@ public class WacMigrationService {
                         String transferHistoryPricingSiteSql = companyPricing ? "CAST(0 AS bigint)" : "lt.site_id";
                         String transferHistorySiteJoin = companyPricing
                                 ? "s.site_id = 0" : "s.site_id = lt.site_id";
-                        List<Map<String, Object>> transferHistoryCandidates = jdbcTemplate.queryForList("""
+                        List<Map<String, Object>> transferHistoryCandidates = jdbcTemplate.queryForList(InventoryUnitConversionSql.withCatalog("""
                             SELECT
                                 CASE WHEN source_history.source_count = 1
                                      THEN source_history.source_id END AS source_id,
@@ -4437,8 +4437,8 @@ public class WacMigrationService {
                                      source_history.source_id, source_history.source_count
                             """.formatted(
                                 transferHistoryPricingSiteSql, transferHistorySiteJoin,
-                                transferHistoryPricingSiteSql),
-                                Map.of("companyId", companyId));
+                                transferHistoryPricingSiteSql)),
+                                seedParams);
                         for (Map<String, Object> transferCandidate : transferHistoryCandidates) {
                             Long missingConversionCount = getLong(
                                     transferCandidate, "missing_conversion_count");
