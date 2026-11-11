@@ -1,18 +1,18 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialSourceType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.SerialState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
-import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
@@ -44,10 +44,9 @@ public class SerialPolicySnapshotSupport {
     public boolean hasCurrentPolicyChanged(RequestContext context, Long headerId) {
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 context.getCompanyId(), headerId);
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         for (InvTransaction transaction : transactions) {
-            Item item = transactionSupport.requireItem(transaction, itemById);
+            ItemDTO item = transactionSupport.requireItem(transaction, itemById);
             SerialPolicySnapshot current = SerialPolicySnapshot.fromItem(item, false);
             SerialPolicySnapshot stored = SerialPolicySnapshot.fromTransaction(transaction)
                     .orElse(null);
@@ -67,10 +66,9 @@ public class SerialPolicySnapshotSupport {
         if (transactions.isEmpty()) {
             return;
         }
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         for (InvTransaction transaction : transactions) {
-            Item item = transactionSupport.requireItem(transaction, itemById);
+            ItemDTO item = transactionSupport.requireItem(transaction, itemById);
             // Tach entity truoc khi JDBC tang version de JPA khong flush lai
             // snapshot bang version cu tai thoi diem commit.
             entityManager.detach(transaction);

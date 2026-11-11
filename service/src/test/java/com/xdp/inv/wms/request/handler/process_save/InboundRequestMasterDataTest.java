@@ -1,19 +1,14 @@
 package com.xdp.inv.wms.request.handler.process_save;
 
-import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Locale;
@@ -32,19 +27,14 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class InboundRequestMasterDataTest {
     private static final RequestContext CONTEXT = RequestContext.of(137L, "tester");
-    @Mock ItemService itemService;
-    @Mock SiteService siteService;
-    @Mock WarehouseService warehouseService;
-    @Mock ItemClient itemClient;
-    @Mock SiteClient siteClient;
-    @Mock WarehouseClient warehouseClient;
+    @Mock
+    private MdInventoryCatalog mdCatalog;
     @InjectMocks InboundRequestProcessSaveHandler handler;
 
     @Test
     void acceptsLocalItemWithColdCacheAndNoRemoteLookup() {
         stubIds(item());
         assertTrue(handler.validate(CONTEXT, header(), List.of(line()), false).isEmpty());
-        verifyNoInteractions(itemClient, siteClient, warehouseClient);
     }
 
     @Test
@@ -56,18 +46,17 @@ class InboundRequestMasterDataTest {
         line.setWarehouseCode("MLBEP0101");
         line.setSiteId(null);
         line.setSiteCode("06QTGINZA");
-        when(itemService.findMapByCodes(CONTEXT, Set.of("IP_ZIMJI_001")))
+        when(mdCatalog.itemsWithExchangesByCodes(CONTEXT, Set.of("IP_ZIMJI_001")))
                 .thenReturn(Map.of("IP_ZIMJI_001", item()));
-        when(warehouseService.findMapByCodes(CONTEXT, Set.of("MLBEP0101")))
+        when(mdCatalog.warehousesByCodes(CONTEXT, Set.of("MLBEP0101")))
                 .thenReturn(Map.of("MLBEP0101", warehouse()));
-        when(siteService.findMapByIds(CONTEXT, Set.of(20L)))
+        when(mdCatalog.sitesByIds(CONTEXT, Set.of(20L)))
                 .thenReturn(Map.of(20L, site()));
-        when(siteService.findMapByCodes(CONTEXT, Set.of("06QTGINZA")))
+        when(mdCatalog.sitesByCodes(CONTEXT, Set.of("06QTGINZA")))
                 .thenReturn(Map.of("06QTGINZA", site()));
 
         assertTrue(handler.validate(CONTEXT, header(), List.of(line), false).isEmpty());
         assertEquals(10L, line.getItemId());
-        verifyNoInteractions(itemClient, siteClient, warehouseClient);
     }
 
     @Test
@@ -76,7 +65,7 @@ class InboundRequestMasterDataTest {
         WmsRequestLineDTO line = line();
         line.setItemCode("CURRENT");
         ItemDTO current = ItemDTO.builder().id(11L).code("CURRENT").unit("BAO").build();
-        when(itemService.findMapByCodes(CONTEXT, Set.of("CURRENT")))
+        when(mdCatalog.itemsWithExchangesByCodes(CONTEXT, Set.of("CURRENT")))
                 .thenReturn(Map.of("CURRENT", current));
 
         assertTrue(handler.validate(CONTEXT, header(), List.of(line), false).isEmpty());
@@ -124,24 +113,22 @@ class InboundRequestMasterDataTest {
                 () -> handler.validate(CONTEXT, header(), List.of(line()), true));
         assertEquals(code, error.getCode());
         assertArrayEquals(new Object[]{inactive.getCode()}, error.getArgs());
-        verify(itemService, times(2)).findMapByIds(CONTEXT, Set.of(10L));
-        verifyNoInteractions(itemClient, siteClient, warehouseClient);
+        verify(mdCatalog, times(2)).itemsWithExchangesByIds(CONTEXT, Set.of(10L));
     }
 
     @Test
     void rejectsItemAbsentFromCurrentCompanyWithoutConsultingCache() {
-        when(warehouseService.findMapByIds(CONTEXT, Set.of(30L))).thenReturn(Map.of(30L, warehouse()));
-        when(siteService.findMapByIds(CONTEXT, Set.of(20L))).thenReturn(Map.of(20L, site()));
+        when(mdCatalog.warehousesByIds(CONTEXT, Set.of(30L))).thenReturn(Map.of(30L, warehouse()));
+        when(mdCatalog.sitesByIds(CONTEXT, Set.of(20L))).thenReturn(Map.of(20L, site()));
         assertTrue(handler.validate(CONTEXT, header(), List.of(line()), false).get(1L)
                 .stream().anyMatch(message -> "itemCode".equals(message.getField())));
-        verify(itemService).findMapByIds(CONTEXT, Set.of(10L));
-        verifyNoInteractions(itemClient, siteClient, warehouseClient);
+        verify(mdCatalog).itemsWithExchangesByIds(CONTEXT, Set.of(10L));
     }
 
     @Test
     void databaseFailureIsNotDisguisedAsMissingItem() {
         IllegalStateException failure = new IllegalStateException("Database unavailable");
-        when(itemService.findMapByIds(CONTEXT, Set.of(10L))).thenThrow(failure);
+        when(mdCatalog.itemsWithExchangesByIds(CONTEXT, Set.of(10L))).thenThrow(failure);
         assertSame(failure, assertThrows(IllegalStateException.class,
                 () -> handler.validate(CONTEXT, header(), List.of(line()), false)));
     }
@@ -160,9 +147,9 @@ class InboundRequestMasterDataTest {
     }
 
     private void stubIds(ItemDTO item) {
-        when(itemService.findMapByIds(CONTEXT, Set.of(10L))).thenReturn(Map.of(10L, item));
-        when(warehouseService.findMapByIds(CONTEXT, Set.of(30L))).thenReturn(Map.of(30L, warehouse()));
-        when(siteService.findMapByIds(CONTEXT, Set.of(20L))).thenReturn(Map.of(20L, site()));
+        when(mdCatalog.itemsWithExchangesByIds(CONTEXT, Set.of(10L))).thenReturn(Map.of(10L, item));
+        when(mdCatalog.warehousesByIds(CONTEXT, Set.of(30L))).thenReturn(Map.of(30L, warehouse()));
+        when(mdCatalog.sitesByIds(CONTEXT, Set.of(20L))).thenReturn(Map.of(20L, site()));
     }
 
     private ItemDTO item() {

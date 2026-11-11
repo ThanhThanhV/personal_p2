@@ -1,6 +1,6 @@
 package com.xdp.inv.serial.support;
 
-import com.xdp.inv.model.Item;
+import com.xdp.md.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,7 +9,7 @@ class SerialItemPolicyTest {
 
     @Test
     void itemKhongBatSerialThiKhongDiVaoBatKyNguonNao() {
-        Item item = Item.builder()
+        ItemDTO item = ItemDTO.builder()
                 .serialRequired(false)
                 .serialSupplierRequired(true)
                 .build();
@@ -21,7 +21,7 @@ class SerialItemPolicyTest {
 
     @Test
     void itemSupplierChiDungPoolDaImport() {
-        Item item = Item.builder()
+        ItemDTO item = ItemDTO.builder()
                 .serialRequired(true)
                 .serialSupplierRequired(true)
                 .build();
@@ -32,7 +32,7 @@ class SerialItemPolicyTest {
 
     @Test
     void itemSystemDungMdGenCode() {
-        Item item = Item.builder()
+        ItemDTO item = ItemDTO.builder()
                 .serialRequired(true)
                 .serialSupplierRequired(false)
                 .build();

@@ -1,6 +1,7 @@
 package com.xdp.inv.mobile.service;
 
 import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.handler.cancel_document.DocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
 import com.xdp.inv.model.InvHeader;
@@ -54,6 +55,7 @@ public class InvHeaderMobileService {
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
     final InvHeaderRepo repo;
+    final MdInventoryCatalog mdCatalog;
     final InvHeaderWriter headerWriter;
     final UnitSharedService unitSharedService;
     final SupportService supportService;
@@ -158,7 +160,8 @@ public class InvHeaderMobileService {
                         ApplicationConstants.TransactionType.ADJ_OUT.getValue())
                         : Set.of(transaction);
 
-        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions);
+        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions,
+                mdCatalog.readAllSiteIds(context, repo.findReadSiteIds(context.getCompanyId(), transactions)));
     }
 
     @Transactional(readOnly = true)

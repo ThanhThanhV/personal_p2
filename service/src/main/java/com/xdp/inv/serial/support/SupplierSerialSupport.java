@@ -1,12 +1,12 @@
 package com.xdp.inv.serial.support;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.SerialTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Serial;
+import com.xdp.inv.model.SerialTransaction;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -34,7 +34,7 @@ public class SupplierSerialSupport {
     public void claimAvailable(
             RequestContext context,
             List<InvTransaction> transactions,
-            Map<Long, Item> itemById
+            Map<Long, ItemDTO> itemById
     ) {
         List<InvTransaction> supplierTransactions = transactions.stream()
                 .filter(transaction -> SerialItemPolicy.usesSupplierSerial(itemById.get(transaction.getItemId())))
@@ -57,7 +57,7 @@ public class SupplierSerialSupport {
         List<Serial> claimed = new ArrayList<>();
         List<SerialTransaction> histories = new ArrayList<>();
         for (InvTransaction transaction : supplierTransactions) {
-            Item item = itemById.get(transaction.getItemId());
+            ItemDTO item = itemById.get(transaction.getItemId());
             int required = SerialTransactionSupport.requireWholeQuantity(transaction.getQuantity());
             Queue<Serial> pool = availableByItem.getOrDefault(transaction.getItemId(), new ArrayDeque<>());
             if (pool.size() < required) {

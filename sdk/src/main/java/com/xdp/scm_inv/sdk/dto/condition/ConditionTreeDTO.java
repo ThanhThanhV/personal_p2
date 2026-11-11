@@ -14,6 +14,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PROTECTED)
+// Contract/SQL danh mục cũ; caller mới dùng DTO điều kiện và API tìm kiếm tại MD.
+@Deprecated(forRemoval = true)
 public class ConditionTreeDTO {
 
     String logic; // AND | OR

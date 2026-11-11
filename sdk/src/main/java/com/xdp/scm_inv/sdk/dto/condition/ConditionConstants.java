@@ -7,6 +7,8 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 
+// Contract/SQL danh mục cũ; caller mới dùng DTO điều kiện và API tìm kiếm tại MD.
+@Deprecated(forRemoval = true)
 public class ConditionConstants {
 
     public static final Map<DataType, Set<Operator>> OPERATOR_ALLOWED =

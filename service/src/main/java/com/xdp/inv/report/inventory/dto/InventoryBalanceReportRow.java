@@ -106,4 +106,14 @@ public record InventoryBalanceReportRow(
 
         @Schema(description = "Giá bình quân cuối kỳ = closingAmount/closingQty")
         BigDecimal closingAverageCost
-) {}
+) {
+
+    /** Dimensions thực tế của checkpoint/history; nhãn danh mục được bổ sung theo lô từ MD. */
+    public InventoryBalanceReportRow(Long siteId, Long warehouseId, String locationType,
+            Long locationId, Long itemId, String unit) {
+        this(siteId, null, null, warehouseId, null, null, null, locationType, locationId,
+                null, null, itemId, null, null, null, null, null, null, null, null, null, unit, null,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+    }
+}

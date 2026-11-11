@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
@@ -8,11 +9,14 @@ import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,9 +39,7 @@ public class ItemLocationCalculationProcessor {
 
     private final ItemLocationRepo itemLocationRepo;
     private final ItemLocationHistoryRepo itemLocationHistoryRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final InvTransactionRepo invTransactionRepo;
     private final LotTransactionRepo lotTransactionRepo;
 
@@ -189,38 +191,12 @@ public class ItemLocationCalculationProcessor {
         Set<Long> itemIds = details.stream().map(WmsTaskLine::getItemId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Warehouse> warehouseMap;
-        try (Stream<Warehouse> stream = warehouseIds.isEmpty()
-                ? Stream.empty()
-                : warehouseRepo.streamAllByCompanyIdAndIdIn(companyId, warehouseIds)) {
-            warehouseMap = stream.collect(Collectors.toMap(
-                    Warehouse::getId,
-                    Function.identity()
-            ));
-        }
-
-        warehouseMap.values().stream().map(Warehouse::getSiteId)
+        // Nạp danh mục MD theo lô trước khi cập nhật số dư vị trí của Kho.
+        Map<Long, WarehouseDTO> warehouseMap = mdCatalog.warehousesByIds(context, warehouseIds);
+        warehouseMap.values().stream().map(WarehouseDTO::getSiteId)
                 .filter(Objects::nonNull).forEach(siteIds::add);
-
-        Map<Long, Site> siteMap;
-        try (Stream<Site> stream = siteIds.isEmpty()
-                ? Stream.empty()
-                : siteRepo.streamAllByCompanyIdAndIdIn(companyId, siteIds)) {
-            siteMap = stream.collect(Collectors.toMap(
-                    Site::getId,
-                    Function.identity()
-            ));
-        }
-
-        Map<Long, WarehouseLocation> locationMap;
-        try (Stream<WarehouseLocation> stream = locationIds.isEmpty()
-                ? Stream.empty()
-                : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(companyId, locationIds)) {
-            locationMap = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getId,
-                    Function.identity()
-            ));
-        }
+        Map<Long, SiteDTO> siteMap = mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseLocationDTO> locationMap = mdCatalog.locationsByIds(context, locationIds);
 
         Map<String, ItemLocation> stockByKey;
         try (Stream<ItemLocation> stream =
@@ -254,8 +230,8 @@ public class ItemLocationCalculationProcessor {
             Long targetLocId = dtl.getToLocationId();
             Long warehouseId = dtl.getWarehouseId();
             Long siteId = dtl.getSiteId();
-            Warehouse taskWarehouse = warehouseId != null ? warehouseMap.get(warehouseId) : null;
-            Site taskSite = siteId != null ? siteMap.get(siteId) : null;
+            WarehouseDTO taskWarehouse = warehouseId != null ? warehouseMap.get(warehouseId) : null;
+            SiteDTO taskSite = siteId != null ? siteMap.get(siteId) : null;
             if (taskSite != null && !Boolean.TRUE.equals(taskSite.getIsLocation())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
             }
@@ -263,7 +239,7 @@ public class ItemLocationCalculationProcessor {
                 continue;
             }
 
-            WarehouseLocation targetLoc = validateTaskLocation(locationMap.get(targetLocId), warehouseId, taskWarehouse);
+            WarehouseLocationDTO targetLoc = validateTaskLocation(locationMap.get(targetLocId), warehouseId, taskWarehouse);
             Long stockWarehouseId = warehouseId != null ? warehouseId : 0L;
             Long itemId = dtl.getItemId();
             Long lotId = dtl.getLotId();
@@ -643,7 +619,7 @@ public class ItemLocationCalculationProcessor {
         return sameLot.size() == 1 ? sameLot.get(0).getId() : null;
     }
 
-    private WarehouseLocation validateTaskLocation(WarehouseLocation location, Long warehouseId, Warehouse taskWarehouse) {
+    private WarehouseLocationDTO validateTaskLocation(WarehouseLocationDTO location, Long warehouseId, WarehouseDTO taskWarehouse) {
         if (location == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
         }

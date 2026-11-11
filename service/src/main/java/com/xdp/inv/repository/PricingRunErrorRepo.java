@@ -18,6 +18,7 @@ public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
     void deleteByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId);
 
     /** Ma NVL (phan biet) co loi tinh gia trong 1 lan chay - dung cho MaterialCostingGateway (gate B3.1). */
+    /** Giai đoạn 2: query cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT DISTINCT item.code
             FROM PricingRunError pre
@@ -28,7 +29,18 @@ public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
             @Param("pricingRunId") Long pricingRunId,
             @Param("companyId") Long companyId
     );
+     */
+    @Query("""
+            SELECT DISTINCT pre.itemId
+            FROM PricingRunError pre
+            WHERE pre.companyId = :companyId AND pre.pricingRunId = :pricingRunId
+            """)
+    List<Long> findDistinctItemIdsByPricingRunIdAndCompanyId(
+            @Param("pricingRunId") Long pricingRunId,
+            @Param("companyId") Long companyId
+    );
 
+    /** Giai đoạn 2: query cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingRunErrorResponse(
         pre.id,
@@ -47,5 +59,24 @@ public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
     LEFT JOIN InvHeader ih ON ih.id = it.invHeaderId
     WHERE pre.companyId = :companyId AND pre.pricingRunId = :pricingRunId
     """)
+    Page<PricingRunErrorResponse> findByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId, Pageable pageable);
+     */
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.response.PricingRunErrorResponse(
+                pre.id,
+                pre.pricingRunId,
+                pre.transactionId,
+                pre.description,
+                pre.errorMessage,
+                ih.code,
+                ih.transaction,
+                ih.transDate,
+                pre.itemId
+            )
+            FROM PricingRunError pre
+            LEFT JOIN InvTransaction it ON pre.transactionId = it.id
+            LEFT JOIN InvHeader ih ON ih.id = it.invHeaderId
+            WHERE pre.companyId = :companyId AND pre.pricingRunId = :pricingRunId
+            """)
     Page<PricingRunErrorResponse> findByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId, Pageable pageable);
 }

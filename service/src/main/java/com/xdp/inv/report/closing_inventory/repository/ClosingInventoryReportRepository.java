@@ -14,10 +14,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDate;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 // Tồn cuối: snapshot on_hand mới nhất tại asOf, không cộng các snapshot lịch sử.
@@ -51,6 +51,21 @@ public class ClosingInventoryReportRepository {
 
     // Đọc snapshot gần nhất tại asOf và giá nguồn trong phạm vi tenant; giữ đủ kho của site để service phân
     // bổ giá trước filter kho.
+    public List<Object[]> findDimensions(Long cid, Instant toExclusive, ClosingInventoryReportRequest request) {
+        return jdbcTemplate.query("""
+                SELECT DISTINCT h.item_id, h.site_id, h.warehouse_id
+                FROM {schema}.item_warehouse_history h
+                WHERE h.company_id = :companyId AND h.status = 1 AND h.trans_date < :toExclusive
+                  AND (-1 IN (:siteIds) OR h.site_id IN (:siteIds))
+                  AND (-1 IN (:itemIds) OR h.item_id IN (:itemIds))
+                """.replace("{schema}", dbSchema), new MapSqlParameterSource("companyId", cid)
+                .addValue("toExclusive", Timestamp.from(toExclusive))
+                .addValue("siteIds", ids(request.getSiteIds())).addValue("itemIds", ids(request.getItemIds())),
+                (rs, index) -> new Object[]{rs.getObject("item_id", Long.class), rs.getObject("site_id", Long.class),
+                        rs.getObject("warehouse_id", Long.class), null});
+    }
+
+    /** Giai đoạn 2: query cũ lấy nhãn và scope từ danh mục Inventory.
     public List<Row> findClosing(
             Long cid, Instant toExclusive, ClosingInventoryReportRequest request) {
         // toExclusive là cận phải không bao gồm. Ví dụ báo cáo hết ngày 15/07 thì giá trị được truyền vào đây
@@ -71,6 +86,26 @@ public class ClosingInventoryReportRepository {
                 REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
     }
 
+    */
+
+    public List<Row> findClosing(
+            Long cid, Instant toExclusive, ClosingInventoryReportRequest request,
+            String catalog, boolean allWarehouses, List<Long> warehouseSiteIds) {
+        // toExclusive là cận phải không bao gồm. Ví dụ báo cáo hết ngày 15/07 thì giá trị được truyền vào đây
+        // là đúng đầu ngày 16/07 theo múi giờ nghiệp vụ.
+        MapSqlParameterSource parameters =
+                new MapSqlParameterSource()
+                        .addValue("companyId", cid)
+                        .addValue("toExclusive", Timestamp.from(toExclusive))
+                        .addValue("siteIds", ids(request.getSiteIds()))
+                        .addValue("itemIds", ids(request.getItemIds()))
+                        .addValue("catalog", catalog)
+                        .addValue("allWarehouses", allWarehouses)
+                        .addValue("warehouseSiteIds", warehouseSiteIds);
+        return jdbcTemplate.query(
+                REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
+    }
+
     // Sentinel biểu diễn "không lọc", giúp SQL giữ nguyên một cấu trúc cho mọi request.
     private List<Long> ids(List<Long> values) {
         if (values == null) return List.of(-1L);
@@ -78,6 +113,7 @@ public class ClosingInventoryReportRepository {
         return result.isEmpty() ? List.of(-1L) : result;
     }
 
+    /** Giai đoạn 2: mã/tên được lọc sau batch MD, giữ helper cũ để đối chiếu.
     // Mã/tên được chuẩn hóa chữ hoa để so sánh không phân biệt hoa thường.
     private List<String> texts(List<String> values) {
         if (values == null) return List.of("#");
@@ -92,8 +128,11 @@ public class ClosingInventoryReportRepository {
         return result.isEmpty() ? List.of("#") : result;
     }
 
+    */
+
     // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
     // thêm tại bước mapping.
+    /** Giai đoạn 2: mapper cũ đọc metadata trong ResultSet.
     private Row mapRow(ResultSet rs, int rowNum) throws SQLException {
         return new Row(
                 nullableLong(rs, "site_id"),
@@ -114,6 +153,21 @@ public class ClosingInventoryReportRepository {
                 rs.getString("goods_group_name"),
                 rs.getString("pricing_method"),
                 rs.getBoolean("stock"),
+                rs.getString("unit"),
+                ReportNumbers.decimal(rs, "raw_closing_qty"),
+                ReportNumbers.decimal(rs, "raw_closing_amount"),
+                ReportNumbers.decimal(rs, "site_closing_qty"),
+                ReportNumbers.decimal(rs, "site_closing_amount")
+        );
+    }
+
+    */
+
+    private Row mapRow(ResultSet rs, int rowNum) throws SQLException {
+        return new Row(
+                nullableLong(rs, "site_id"),
+                nullableLong(rs, "warehouse_id"),
+                nullableLong(rs, "item_id"),
                 rs.getString("unit"),
                 ReportNumbers.decimal(rs, "raw_closing_qty"),
                 ReportNumbers.decimal(rs, "raw_closing_amount"),
@@ -182,5 +236,12 @@ public class ClosingInventoryReportRepository {
             BigDecimal siteClosingQty,
 
             BigDecimal siteClosingAmount
-    ) {}
+    ) {
+
+        public Row(Long siteId, Long warehouseId, Long itemId, String unit, BigDecimal rawClosingQty,
+                BigDecimal rawClosingAmount, BigDecimal siteClosingQty, BigDecimal siteClosingAmount) {
+            this(siteId, null, null, warehouseId, null, null, null, itemId, null, null, null, null, null, null,
+                    null, null, null, false, unit, rawClosingQty, rawClosingAmount, siteClosingQty, siteClosingAmount);
+        }
+    }
 }

@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemWarehouse;
@@ -10,9 +12,7 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,7 +39,7 @@ class GiDoReservationLifecycleTest {
     @Mock private ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     @Mock private ItemWarehouseRepo itemWarehouseRepo;
     @Mock private LotTransactionRepo lotTransactionRepo;
-    @Mock private ItemClient itemClient;
+    @Mock private MdInventoryCatalog mdCatalog;
     @Mock private ItemSiteService itemSiteService;
     @Mock private ItemWarehouseService itemWarehouseService;
     @Mock private LotService lotService;
@@ -56,7 +56,7 @@ class GiDoReservationLifecycleTest {
         ItemWarehouse stock = stock("100", "100", "0");
         ItemWarehouseAllocation parent = allocation(700L, "SO", "100");
         when(invTransactionRepo.findByCompanyIdAndInvHeaderId(137L, 100L)).thenReturn(Stream.of(line));
-        when(itemClient.getMapByIds(context, Set.of(10L))).thenReturn(Map.of(
+        when(mdCatalog.itemsByIds(context, Set.of(10L))).thenReturn(Map.of(
                 10L, ItemDTO.builder().id(10L).code("HH-001").unit("PCS").build()));
         when(itemWarehouseService.getItemWarehouseByIdsMap(137L, Set.of(10L), Set.of(30L), Set.of(20L)))
                 .thenReturn(Map.of("stock", stock));
@@ -111,9 +111,6 @@ class GiDoReservationLifecycleTest {
         parent.setExecutedQuantity(BigDecimal.TEN);
         when(itemWarehouseAllocationRepo.findData(eq(137L), anySet(), eq(Set.of(200L)), eq("DO"), anySet()))
                 .thenReturn(Stream.of(parent));
-        when(itemWarehouseAllocationRepo.findByCompanyIdAndIdIn(137L, Set.of(700L)))
-                .thenReturn(Stream.of(allocation(700L, "SO", "0")));
-
         assertThatThrownBy(() -> service.processCancelDO(context, List.of(
                 BaseTransactionDTO.builder().id(200L).build())))
                 .isInstanceOf(BusinessException.class);

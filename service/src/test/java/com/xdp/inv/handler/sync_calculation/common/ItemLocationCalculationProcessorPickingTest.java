@@ -1,32 +1,30 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationHistoryRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -49,20 +47,17 @@ class ItemLocationCalculationProcessorPickingTest {
     @Mock
     private ItemLocationHistoryRepo historyRepo;
 
-    @Mock
-    private WarehouseLocationRepo locationRepo;
 
-    @Mock
-    private WarehouseRepo warehouseRepo;
 
-    @Mock
-    private SiteRepo siteRepo;
 
     @Mock
     private InvTransactionRepo invTransactionRepo;
 
     @Mock
     private LotTransactionRepo lotTransactionRepo;
+
+    @Mock
+    private MdInventoryCatalog mdCatalog;
 
     private ItemLocationCalculationProcessor processor;
 
@@ -71,9 +66,7 @@ class ItemLocationCalculationProcessorPickingTest {
         processor = new ItemLocationCalculationProcessor(
                 itemLocationRepo,
                 historyRepo,
-                locationRepo,
-                warehouseRepo,
-                siteRepo,
+                mdCatalog,
                 invTransactionRepo,
                 lotTransactionRepo
         );
@@ -82,23 +75,23 @@ class ItemLocationCalculationProcessorPickingTest {
     @Test
     void stagingMovementKeepsWarehouseLocationTotalUnchanged() {
         RequestContext context = RequestContext.of(1L, "picker");
-        Warehouse warehouse = Warehouse.builder()
+        WarehouseDTO warehouse = WarehouseDTO.builder()
                 .id(3L)
                 .companyId(1L)
                 .siteId(2L)
                 .build();
-        Site site = Site.builder()
+        SiteDTO site = SiteDTO.builder()
                 .id(2L)
                 .companyId(1L)
                 .isLocation(true)
                 .build();
-        WarehouseLocation sourceLocation = WarehouseLocation.builder()
+        WarehouseLocationDTO sourceLocation = WarehouseLocationDTO.builder()
                 .id(4L)
                 .companyId(1L)
                 .warehouseId(3L)
                 .isLeaf(true)
                 .build();
-        WarehouseLocation stagingLocation = WarehouseLocation.builder()
+        WarehouseLocationDTO stagingLocation = WarehouseLocationDTO.builder()
                 .id(5L)
                 .companyId(1L)
                 .warehouseId(3L)
@@ -130,12 +123,12 @@ class ItemLocationCalculationProcessorPickingTest {
                 .refId(101L)
                 .build();
 
-        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
-                .thenReturn(Stream.of(warehouse));
-        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
-                .thenReturn(Stream.of(site));
-        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L, 5L)))
-                .thenReturn(Stream.of(sourceLocation, stagingLocation));
+        when(mdCatalog.warehousesByIds(context, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse).collect(Collectors.toMap(WarehouseDTO::getId, value -> value)));
+        when(mdCatalog.sitesByIds(context, Set.of(2L)))
+                .thenReturn(Stream.of(site).collect(Collectors.toMap(SiteDTO::getId, value -> value)));
+        when(mdCatalog.locationsByIds(context, Set.of(4L, 5L)))
+                .thenReturn(Stream.of(sourceLocation, stagingLocation).collect(Collectors.toMap(WarehouseLocationDTO::getId, value -> value)));
         when(itemLocationRepo
                 .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
                         1L,
@@ -239,17 +232,17 @@ class ItemLocationCalculationProcessorPickingTest {
     @Test
     void inPlacePutAwayCreatesAndAccumulatesMissingPhysicalStock() {
         RequestContext context = RequestContext.of(1L, "put-away-user");
-        Warehouse warehouse = Warehouse.builder()
+        WarehouseDTO warehouse = WarehouseDTO.builder()
                 .id(3L)
                 .companyId(1L)
                 .siteId(2L)
                 .build();
-        Site site = Site.builder()
+        SiteDTO site = SiteDTO.builder()
                 .id(2L)
                 .companyId(1L)
                 .isLocation(true)
                 .build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocationDTO location = WarehouseLocationDTO.builder()
                 .id(4L)
                 .companyId(1L)
                 .warehouseId(3L)
@@ -264,12 +257,12 @@ class ItemLocationCalculationProcessorPickingTest {
         WmsTaskLine firstAllocation = inPlacePutAwayLine(30L, "20", 101L);
         WmsTaskLine secondAllocation = inPlacePutAwayLine(31L, "30", 102L);
 
-        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
-                .thenReturn(Stream.of(warehouse));
-        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
-                .thenReturn(Stream.of(site));
-        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L)))
-                .thenReturn(Stream.of(location));
+        when(mdCatalog.warehousesByIds(context, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse).collect(Collectors.toMap(WarehouseDTO::getId, value -> value)));
+        when(mdCatalog.sitesByIds(context, Set.of(2L)))
+                .thenReturn(Stream.of(site).collect(Collectors.toMap(SiteDTO::getId, value -> value)));
+        when(mdCatalog.locationsByIds(context, Set.of(4L)))
+                .thenReturn(Stream.of(location).collect(Collectors.toMap(WarehouseLocationDTO::getId, value -> value)));
         when(itemLocationRepo
                 .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
                         1L,
@@ -312,17 +305,17 @@ class ItemLocationCalculationProcessorPickingTest {
     @Test
     void inPlacePutAwayAddsReceiptQuantityToExistingPhysicalStock() {
         RequestContext context = RequestContext.of(1L, "put-away-user");
-        Warehouse warehouse = Warehouse.builder()
+        WarehouseDTO warehouse = WarehouseDTO.builder()
                 .id(3L)
                 .companyId(1L)
                 .siteId(2L)
                 .build();
-        Site site = Site.builder()
+        SiteDTO site = SiteDTO.builder()
                 .id(2L)
                 .companyId(1L)
                 .isLocation(true)
                 .build();
-        WarehouseLocation location = WarehouseLocation.builder()
+        WarehouseLocationDTO location = WarehouseLocationDTO.builder()
                 .id(4L)
                 .companyId(1L)
                 .warehouseId(3L)
@@ -336,12 +329,12 @@ class ItemLocationCalculationProcessorPickingTest {
                 .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
                 .build();
 
-        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
-                .thenReturn(Stream.of(warehouse));
-        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
-                .thenReturn(Stream.of(site));
-        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L)))
-                .thenReturn(Stream.of(location));
+        when(mdCatalog.warehousesByIds(context, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse).collect(Collectors.toMap(WarehouseDTO::getId, value -> value)));
+        when(mdCatalog.sitesByIds(context, Set.of(2L)))
+                .thenReturn(Stream.of(site).collect(Collectors.toMap(SiteDTO::getId, value -> value)));
+        when(mdCatalog.locationsByIds(context, Set.of(4L)))
+                .thenReturn(Stream.of(location).collect(Collectors.toMap(WarehouseLocationDTO::getId, value -> value)));
         when(itemLocationRepo
                 .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
                         1L,
@@ -367,11 +360,11 @@ class ItemLocationCalculationProcessorPickingTest {
     @Test
     void putAwayWithAndWithoutSourceAddsStockToTargetLocation() {
         RequestContext context = RequestContext.of(1L, "put-away-user");
-        Warehouse warehouse = Warehouse.builder()
+        WarehouseDTO warehouse = WarehouseDTO.builder()
                 .id(3L).companyId(1L).siteId(2L).build();
-        Site site = Site.builder()
+        SiteDTO site = SiteDTO.builder()
                 .id(2L).companyId(1L).isLocation(true).build();
-        WarehouseLocation target = WarehouseLocation.builder()
+        WarehouseLocationDTO target = WarehouseLocationDTO.builder()
                 .id(4L).companyId(1L).warehouseId(3L).isLeaf(true).build();
         ItemLocation existingStock = stock(10L, 4L, "100", "0");
         WmsTask task = WmsTask.builder()
@@ -385,12 +378,12 @@ class ItemLocationCalculationProcessorPickingTest {
         WmsTaskLine lineWithDifferentSource = inPlacePutAwayLine(31L, "30", 102L);
         lineWithDifferentSource.setFromLocationId(5L);
 
-        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
-                .thenReturn(Stream.of(warehouse));
-        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
-                .thenReturn(Stream.of(site));
-        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L, 5L)))
-                .thenReturn(Stream.of(target));
+        when(mdCatalog.warehousesByIds(context, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse).collect(Collectors.toMap(WarehouseDTO::getId, value -> value)));
+        when(mdCatalog.sitesByIds(context, Set.of(2L)))
+                .thenReturn(Stream.of(site).collect(Collectors.toMap(SiteDTO::getId, value -> value)));
+        when(mdCatalog.locationsByIds(context, Set.of(4L, 5L)))
+                .thenReturn(Stream.of(target).collect(Collectors.toMap(WarehouseLocationDTO::getId, value -> value)));
         when(itemLocationRepo
                 .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
                         1L, Set.of(2L), Set.of(3L), Set.of(4L, 5L), Set.of(6L)))
@@ -439,12 +432,12 @@ class ItemLocationCalculationProcessorPickingTest {
         WmsTaskLine movement = WmsTaskLine.builder().id(30L).siteId(2L).warehouseId(3L).itemId(6L).lotId(7L)
                 .stockSource(PickingStockSource.OFFICIAL_STOCK)
                 .toLocationId(5L).executedQuantity(new BigDecimal("4")).unit("EA").refType("REQ-GI").refId(101L).build();
-        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
-                .thenReturn(Stream.of(Warehouse.builder().id(3L).siteId(2L).build()));
-        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
-                .thenReturn(Stream.of(Site.builder().id(2L).isLocation(true).build()));
-        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(5L)))
-                .thenReturn(Stream.of(WarehouseLocation.builder().id(5L).warehouseId(3L).isLeaf(true).build()));
+        when(mdCatalog.warehousesByIds(context, Set.of(3L)))
+                .thenReturn(Stream.of(WarehouseDTO.builder().id(3L).siteId(2L).build()).collect(Collectors.toMap(WarehouseDTO::getId, value -> value)));
+        when(mdCatalog.sitesByIds(context, Set.of(2L)))
+                .thenReturn(Stream.of(SiteDTO.builder().id(2L).isLocation(true).build()).collect(Collectors.toMap(SiteDTO::getId, value -> value)));
+        when(mdCatalog.locationsByIds(context, Set.of(5L)))
+                .thenReturn(Stream.of(WarehouseLocationDTO.builder().id(5L).warehouseId(3L).isLeaf(true).build()).collect(Collectors.toMap(WarehouseLocationDTO::getId, value -> value)));
 
         processor.processTaskLocationStock(context, task, List.of(movement));
 

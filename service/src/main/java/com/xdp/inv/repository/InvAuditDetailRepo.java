@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemAuditDetail;
+import com.xdp.inv.dto.response.InvAuditDetailResponse;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.mobile.dto.response.ItemAuditDetailMobileResponse;
 import com.xdp.inv.model.InvAuditDetail;
@@ -60,6 +61,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
     List<InvAuditDetail> findByCompanyIdAndAuditIdInOrderById(Long companyId, Collection<Long> auditIds);
 
     // Dung chung bo loc cho page/list/by-code; pham vi theo lo thuc te, khong theo header cu.
+    /** Giai đoạn 2: fragment cũ chỉ để đối chiếu.
     String DETAIL_SELECT = """
             SELECT detail.id AS id, detail.auditId AS auditId, ia.code AS auditCode,
                    detail.itemId AS itemId, item.code AS itemCode, item.name AS itemName,
@@ -81,7 +83,10 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             LEFT JOIN WarehouseLocation location ON location.id = lot.locationId AND location.companyId = detail.companyId AND location.warehouseId = lot.warehouseId
             WHERE detail.companyId = :companyId
             """;
+     */
 
+
+    /** Giai đoạn 2: fragment cũ chỉ để đối chiếu.
     String DETAIL_FILTERS = """
             AND (:#{#search.storageScope} = '#' OR (:#{#search.storageScope} = 'WAREHOUSE' AND lot.id IS NOT NULL AND lot.locationId IS NULL)
                  OR (:#{#search.storageScope} = 'LOCATION' AND lot.locationId IS NOT NULL
@@ -102,20 +107,34 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             AND (:#{#search.state} = '#' OR detail.state = :#{#search.state})
             AND (:#{#search.status} = -1 OR detail.status = :#{#search.status})
             """;
+     */
 
+
+    /** Giai đoạn 2: fragment cũ chỉ để đối chiếu.
     String DETAIL_ORDER = " ORDER BY item.code, detail.id";
+     */
 
+
+    /** Giai đoạn 2: query chi tiết cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query(DETAIL_SELECT + " AND detail.auditId = :auditId " + DETAIL_FILTERS + DETAIL_ORDER)
     Page<ItemAuditDetail> getBySearch(@Param("companyId") Long companyId, @Param("auditId") Long auditId,
                                     @Param("search") InvAuditDetailSearch search, Pageable pageable);
+     */
 
+
+    /** Giai đoạn 2: query chi tiết cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query(DETAIL_SELECT + " AND ia.code = :auditCode " + DETAIL_FILTERS + DETAIL_ORDER)
     Page<ItemAuditDetail> search(@Param("companyId") Long companyId, @Param("auditCode") String auditCode,
                                @Param("search") InvAuditDetailSearch search, Pageable pageable);
+     */
 
+
+    /** Giai đoạn 2: query chi tiết cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query(DETAIL_SELECT + " AND detail.auditId = :auditId " + DETAIL_FILTERS + DETAIL_ORDER)
     Stream<ItemAuditDetail> getByList(@Param("companyId") Long companyId, @Param("auditId") Long auditId,
                                     @Param("search") InvAuditDetailSearch search);
+     */
+
 
     @Modifying
     @Query("delete InvAuditDetail detail where detail.companyId= :companyId and detail.state= :state and detail.id in :ids")
@@ -136,6 +155,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
                                    @Param("auditId") Long auditId,
                                    @Param("lots") Set<Long> lots);
 
+    /** Giai đoạn 2: query chi tiết cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
         SELECT
                detail.auditId       AS auditId,
@@ -169,7 +189,10 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             @Param("auditId") Long auditId,
             @Param("lotCode") String lotCode
     );
+     */
 
+
+    /** Giai đoạn 2: query chi tiết cũ đọc danh mục Kho, giữ để đối chiếu.
     @Query("""
         SELECT detail.id              AS id,
                detail.status          AS status,
@@ -198,5 +221,54 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             @Param("lotCode") String lotCode,
             Pageable pageable
     );
+     */
 
+
+
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.response.InvAuditDetailResponse(
+                detail.id,
+                detail.auditId,
+                detail.itemId,
+                detail.lotId,
+                lot.code,
+                detail.auditQuantity,
+                detail.available,
+                detail.reason,
+                detail.state,
+                detail.unit,
+                detail.unitCost,
+                detail.createBy,
+                detail.createDate,
+                detail.updateBy,
+                detail.modifiedDate,
+                detail.status,
+                audit.code,
+                lot.siteId,
+                lot.warehouseId,
+                lot.locationId,
+                detail.discrepancy,
+                detail.totalAmount
+            )
+            FROM InvAuditDetail detail
+            JOIN InvAudit audit ON audit.id = detail.auditId AND audit.companyId = detail.companyId
+            LEFT JOIN LotMaster lot ON lot.id = detail.lotId AND lot.companyId = detail.companyId
+            WHERE detail.companyId = :companyId
+              AND (:auditId = -1 OR detail.auditId = :auditId)
+              AND (:auditCode = '#' OR audit.code = :auditCode)
+              AND (:state = '#' OR detail.state = :state)
+              AND (:status = -1 OR detail.status = :status)
+              AND (:lotId <= 0 OR detail.lotId = :lotId)
+              AND (:lotId > 0 OR :lotCode = '#' OR lot.code LIKE CONCAT('%', :lotCode, '%'))
+            ORDER BY detail.id
+            """)
+    Stream<InvAuditDetailResponse> streamCatalogCandidates(
+            @Param("companyId") Long companyId,
+            @Param("auditId") Long auditId,
+            @Param("auditCode") String auditCode,
+            @Param("state") String state,
+            @Param("status") Integer status,
+            @Param("lotId") Long lotId,
+            @Param("lotCode") String lotCode
+    );
 }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
+import com.xdp.inv.service.stock.ItemWarehouseSuggestionService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
@@ -42,7 +43,7 @@ class ItemWarehouseAvailabilityContractTest {
     private final ItemWarehouseAvailabilityService service = mock(ItemWarehouseAvailabilityService.class);
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ItemWarehouseController(
-            mock(ItemWarehouseService.class), mock(SoTransactionService.class), service)).build();
+            mock(ItemWarehouseService.class), mock(SoTransactionService.class), service, mock(ItemWarehouseSuggestionService.class))).build();
 
     @Test
     void httpContractBindsOffsetInstantsAndReturnsTheStandardEnvelope() throws Exception {

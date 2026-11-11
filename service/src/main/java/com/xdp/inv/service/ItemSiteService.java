@@ -1,19 +1,30 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.model.ItemSite;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -21,11 +32,12 @@ import java.util.stream.Stream;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemSiteService {
 
     final ConfigService configService;
     final ItemSiteRepo itemSiteRepo;
+    final MdInventoryCatalog mdInventoryCatalog;
 
     @Transactional(readOnly = true)
     public Map<String, ItemSiteDTO> getItemSiteDTOByMap(
@@ -36,6 +48,7 @@ public class ItemSiteService {
         return getBaseItemSiteDTOByMap(context, siteCodes, itemCodes);
     }
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     private Map<String, ItemSiteDTO> getBaseItemSiteDTOByMap(
             RequestContext context,
             Set<String> siteCodes,
@@ -71,7 +84,19 @@ public class ItemSiteService {
                     ));
         }
     }
+     */
+    private Map<String, ItemSiteDTO> getBaseItemSiteDTOByMap(
+            RequestContext context, Set<String> siteCodes, Set<String> itemCodes) {
+        boolean company = configService.isCompany(context);
+        List<ItemSiteDTO> rows = findCatalogRows(context,
+                company || ObjectUtils.isEmpty(siteCodes) ? WILDCARD_STRING : siteCodes,
+                ObjectUtils.isEmpty(itemCodes) ? WILDCARD_STRING : itemCodes,
+                Set.of(-1L), Set.of(-1L), Set.of(-1L), Set.of(-1L));
+        return rows.stream().collect(Collectors.toMap(dto -> buildKey(company, dto), Function.identity(),
+                (existing, replacement) -> replacement));
+    }
 
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     public Map<String, ItemSite> loadItemSiteMap(
             Long cid,
             Set<String> itemCodes,
@@ -88,6 +113,26 @@ public class ItemSiteService {
                     Function.identity(),
                     (a, b) -> a
             ));
+        }
+    }
+     */
+    public Map<String, ItemSite> loadItemSiteMap(
+            Long cid, Set<String> itemCodes, Set<String> siteCodes, boolean isCompany) {
+        RequestContext context = RequestContext.of(cid, "system");
+        if (ObjectUtils.isEmpty(itemCodes)) {
+            return Map.of();
+        }
+        Set<Long> itemIds = mdInventoryCatalog.itemsByCodes(context, itemCodes).values().stream()
+                .map(ItemDTO::getId).collect(Collectors.toSet());
+        boolean filterSites = !isCompany && !ObjectUtils.isEmpty(siteCodes) && !siteCodes.contains("#");
+        Set<Long> siteIds = filterSites ? mdInventoryCatalog.sitesByCodes(context, siteCodes).values().stream()
+                .map(SiteDTO::getId).collect(Collectors.toSet()) : Set.of(-1L);
+        if (itemIds.isEmpty() || filterSites && siteIds.isEmpty()) {
+            return Map.of();
+        }
+        try (Stream<ItemSite> rows = itemSiteRepo.streamByCatalogIds(cid, filterSites, siteIds, true, itemIds)) {
+            return rows.collect(Collectors.toMap(stock -> buildKey(isCompany, stock.getItemId(), stock.getSiteId()),
+                    Function.identity(), (first, replacement) -> first));
         }
     }
 
@@ -147,6 +192,7 @@ public class ItemSiteService {
      * companyId (tu header) + itemIds (+ siteIds neu config_type = SITE).
      */
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     public List<ItemSiteDTO> getItemSiteByContext(RequestContext context, Map<String, Object> data) {
         Set<Long> itemIds = wildcardIfEmpty(extractLongFilter(data, "itemIds"));
         Set<Long> siteIds = wildcardIfEmpty(extractLongFilter(data, "siteIds"));
@@ -169,12 +215,22 @@ public class ItemSiteService {
             return stream.filter(Objects::nonNull).toList();
         }
     }
+     */
+    public List<ItemSiteDTO> getItemSiteByContext(RequestContext context, Map<String, Object> data) {
+        Set<Long> sites = configService.isCompany(context) ? Set.of(-1L)
+                : wildcardIfEmpty(extractLongFilter(data, "siteIds"));
+        return findCatalogRows(context, WILDCARD_STRING, WILDCARD_STRING, sites,
+                wildcardIfEmpty(extractLongFilter(data, "itemIds")),
+                wildcardIfEmpty(extractLongFilter(data, "goodsGroupIds")),
+                wildcardIfEmpty(extractLongFilter(data, "goodsTypeIds")));
+    }
 
     /**
      * Tra ve toan bo item_site cua company (khong filter theo item), ap dung
      * cung logic COMPANY/SITE config như getItemSiteByContext.
      */
     @Transactional(readOnly = true)
+    /** Giai đoạn 2: bản cũ JOIN danh mục, lưu để đối chiếu khi chuyển sang MD.
     public List<ItemSiteDTO> listAll(RequestContext context) {
         boolean isCompany = configService.isCompany(context);
         Set<Long> wildcardLong = Set.of(-1L);
@@ -184,6 +240,12 @@ public class ItemSiteService {
                 context.getCompanyId(), WILDCARD_STRING, WILDCARD_STRING, siteIds, wildcardLong, wildcardLong, wildcardLong)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
+    }
+     */
+    public List<ItemSiteDTO> listAll(RequestContext context) {
+        Set<Long> sites = configService.isCompany(context) ? Set.of(0L) : Set.of(-1L);
+        return findCatalogRows(context, WILDCARD_STRING, WILDCARD_STRING, sites,
+                Set.of(-1L), Set.of(-1L), Set.of(-1L));
     }
 
     /**
@@ -233,4 +295,67 @@ public class ItemSiteService {
         return toLongSet(data.get(key));
     }
 
+
+    /** Query không phân trang: lọc nhóm/loại sau khi nạp metadata batch, trước khi trả dữ liệu. */
+    private List<ItemSiteDTO> findCatalogRows(
+            RequestContext context, Set<String> siteCodes, Set<String> itemCodes,
+            Set<Long> siteIds, Set<Long> itemIds, Set<Long> goodsGroupIds, Set<Long> goodsTypeIds) {
+        Map<Long, SiteDTO> resolvedSites = siteCodes.contains("#") ? null
+                : mdInventoryCatalog.sitesByCodes(context, siteCodes).values().stream()
+                        .collect(Collectors.toMap(SiteDTO::getId, Function.identity()));
+        Map<Long, ItemDTO> resolvedItems = itemCodes.contains("#") ? null
+                : mdInventoryCatalog.itemsByCodes(context, itemCodes).values().stream()
+                        .collect(Collectors.toMap(ItemDTO::getId, Function.identity()));
+        Set<Long> selectedSites = resolvedSites == null ? null : resolvedSites.keySet();
+        Set<Long> selectedItems = resolvedItems == null ? null : resolvedItems.keySet();
+        selectedSites = intersectIds(selectedSites, siteIds);
+        selectedItems = intersectIds(selectedItems, itemIds);
+        // Lookup không có kết quả khác với không gửi filter; không bỏ lọc khi map MD rỗng.
+        if (selectedSites != null && selectedSites.isEmpty() || selectedItems != null && selectedItems.isEmpty()) {
+            return List.of();
+        }
+        List<ItemSite> stocks;
+        try (Stream<ItemSite> stream = itemSiteRepo.streamByCatalogIds(context.getCompanyId(),
+                selectedSites != null, selectedSites == null ? Set.of(-1L) : selectedSites,
+                selectedItems != null, selectedItems == null ? Set.of(-1L) : selectedItems)) {
+            stocks = stream.toList();
+        }
+        Set<Long> resultItems = stocks.stream().map(ItemSite::getItemId).collect(Collectors.toSet());
+        Set<Long> resultSites = stocks.stream().map(ItemSite::getSiteId)
+                .filter(id -> id != null && id > 0).collect(Collectors.toSet());
+        // Nếu đã resolve theo mã thì tái sử dụng chính snapshot MD đó, không gọi lại cùng tập ID.
+        Map<Long, ItemDTO> items = resolvedItems == null
+                ? mdInventoryCatalog.itemsByIds(context, resultItems) : resolvedItems;
+        Map<Long, SiteDTO> sites = resolvedSites == null
+                ? mdInventoryCatalog.sitesByIds(context, resultSites) : resolvedSites;
+        List<ItemSiteDTO> result = new ArrayList<>();
+        for (ItemSite stock : stocks) {
+            ItemDTO item = items.get(stock.getItemId());
+            if (!goodsGroupIds.contains(-1L) && (item == null || !goodsGroupIds.contains(item.getGoodsGroupId()))
+                    || !goodsTypeIds.contains(-1L) && (item == null || !goodsTypeIds.contains(item.getGoodsTypeId()))) {
+                continue;
+            }
+            ItemSiteDTO dto = MapperUtils.copy(stock, new ItemSiteDTO());
+            SiteDTO site = sites.get(stock.getSiteId());
+            dto.setSiteCode(site == null ? null : site.getCode());
+            dto.setItemCode(item == null ? null : item.getCode());
+            dto.setItemName(item == null ? null : item.getName());
+            dto.setGoodsGroupId(item == null ? null : item.getGoodsGroupId());
+            dto.setGoodsTypeId(item == null ? null : item.getGoodsTypeId());
+            result.add(dto);
+        }
+        return result;
+    }
+
+    /** Null biểu diễn không lọc; tập rỗng biểu diễn không có ứng viên phù hợp. */
+    private Set<Long> intersectIds(Set<Long> resolved, Set<Long> requested) {
+        if (requested.contains(-1L)) {
+            return resolved;
+        }
+        Set<Long> result = new HashSet<>(requested);
+        if (resolved != null) {
+            result.retainAll(resolved);
+        }
+        return result;
+    }
 }

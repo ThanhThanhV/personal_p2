@@ -16,10 +16,13 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 // Nhập-xuất-tồn: checkpoint closed đúng tháng trước + phát sinh từng tháng theo bucket.
 // SQL trả lượng history và nhóm tiền; Java tính WAC rồi lọc/tổng/phân trang toàn tập.
@@ -43,31 +46,114 @@ public class InventoryBalanceReportCustomRepo {
 
     // Bind companyId, kỳ tháng, asOf và scope vào SQL. Trả toàn bộ bucket/tháng theo thứ tự để Java định giá
     // trước lọc và cắt trang.
+    /** Giai đoạn 2: phiên bản đọc danh mục Kho.
     public ReportDataset searchReportDataset(
             Long cid,
             LocalDate fromMonth,
             LocalDate toMonth,
-            java.time.Instant asOf,
+            Instant asOf,
             InventoryBalanceReportRequest request) {
         String sql = reportSql();
         MapSqlParameterSource values =
                 parameters(cid, fromMonth, toMonth, request)
                         .addValue("checkpointMonth", fromMonth.minusMonths(1))
-                        .addValue("asOf", java.sql.Timestamp.from(asOf));
+                        .addValue("asOf", Timestamp.from(asOf));
         List<ReportDataRow> rows = jdbcTemplate.query(sql, values, this::mapReportRow);
-        java.time.Instant dataClosedAt =
+        Instant dataClosedAt =
                 rows.stream()
                         .map(ReportDataRow::dataClosedAt)
                         .filter(Objects::nonNull)
-                        .max(java.time.Instant::compareTo)
+                        .max(Instant::compareTo)
                         .orElse(null);
-        java.time.Instant sourceModifiedAt =
+        Instant sourceModifiedAt =
                 rows.stream()
                         .map(ReportDataRow::sourceLastModifiedAt)
                         .filter(Objects::nonNull)
-                        .max(java.time.Instant::compareTo)
+                        .max(Instant::compareTo)
                         .orElse(null);
         return new ReportDataset(rows, dataClosedAt, sourceModifiedAt);
+    }
+    */
+
+    public ReportDataset searchReportDataset(
+            Long cid,
+            LocalDate fromMonth,
+            LocalDate toMonth,
+            Instant asOf,
+            InventoryBalanceReportRequest request, String catalog) {
+        String sql = reportSql();
+        MapSqlParameterSource values =
+                parameters(cid, fromMonth, toMonth, request)
+                        .addValue("checkpointMonth", fromMonth.minusMonths(1))
+                        .addValue("asOf", Timestamp.from(asOf))
+                        .addValue("catalog", catalog);
+        List<ReportDataRow> rows = jdbcTemplate.query(sql, values, this::mapReportRow);
+        Instant dataClosedAt =
+                rows.stream()
+                        .map(ReportDataRow::dataClosedAt)
+                        .filter(Objects::nonNull)
+                        .max(Instant::compareTo)
+                        .orElse(null);
+        Instant sourceModifiedAt =
+                rows.stream()
+                        .map(ReportDataRow::sourceLastModifiedAt)
+                        .filter(Objects::nonNull)
+                        .max(Instant::compareTo)
+                        .orElse(null);
+        return new ReportDataset(
+                rows,
+                dataClosedAt,
+                sourceModifiedAt
+        );
+    }
+
+    /** ID cấu hình giá/đơn vị cho checkpoint và các nguồn phát sinh trong kỳ. */
+    public Set<Long> findItemIds(Long cid, LocalDate fromMonth, LocalDate toMonth, Instant asOf,
+            InventoryBalanceReportRequest request) {
+        if (!dbSchema.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new IllegalArgumentException("Invalid inventory schema");
+        }
+        String sql = """
+                SELECT item_id FROM (
+                    SELECT s.item_id
+                    FROM {schema}.warehouse_monthly_summary s
+                    WHERE s.company_id = :companyId AND s.closed = TRUE AND s.month_date = :checkpointMonth
+                        AND (:scope <> 'LOCATION' OR s.location_id IS NOT NULL)
+                    UNION
+                    SELECT h.item_id
+                    FROM {schema}.item_warehouse_history h
+                    WHERE h.company_id = :companyId AND h.status = 1
+                        AND h.trans_date >= :fromMonth
+                        AND h.trans_date < LEAST(CAST(:toMonth AS date) + interval '1 month', :asOf)
+                        AND (:scope <> 'LOCATION' OR h.location_id IS NOT NULL)
+                    UNION
+                    SELECT t.item_id
+                    FROM {schema}.inv_transaction t
+                    JOIN {schema}.inv_header h ON h.company_id = t.company_id AND h.id = t.inv_header_id
+                    WHERE h.company_id = :companyId AND h.status = 1 AND t.status <> 0
+                        AND h.transaction IN ('GR', 'GI', 'ADJ-IN', 'ADJ-OUT', 'SPLIT', 'MERGE')
+                        AND h.trans_date >= :fromMonth
+                        AND h.trans_date < LEAST(CAST(:toMonth AS date) + interval '1 month', :asOf)
+                    UNION
+                    SELECT t.item_id
+                    FROM {schema}.lot_transaction t
+                    JOIN {schema}.inv_header h ON h.company_id = t.company_id AND h.id = t.inv_header_id
+                    WHERE h.company_id = :companyId AND h.status = 1 AND t.status <> 0
+                        AND h.transaction = 'TRANSFER' AND h.trans_date >= :fromMonth
+                        AND h.trans_date < LEAST(CAST(:toMonth AS date) + interval '1 month', :asOf)
+                    UNION
+                    SELECT t.item_id
+                    FROM {schema}.lot_history t
+                    JOIN {schema}.inv_header h ON h.company_id = t.company_id AND h.id = t.inv_header_id
+                    WHERE h.company_id = :companyId AND h.status = 1 AND t.status <> 0
+                        AND t.action IN ('SPLIT', 'MERGE') AND h.trans_date >= :fromMonth
+                        AND h.trans_date < LEAST(CAST(:toMonth AS date) + interval '1 month', :asOf)
+                ) source
+                WHERE item_id IS NOT NULL AND (-1 IN (:itemIds) OR item_id IN (:itemIds))
+                """.replace("{schema}", dbSchema);
+        MapSqlParameterSource values = parameters(cid, fromMonth, toMonth, request)
+                .addValue("checkpointMonth", fromMonth.minusMonths(1)).addValue("asOf", Timestamp.from(asOf));
+        return new HashSet<>(jdbcTemplate.queryForList(sql, values, Long.class));
     }
 
     // Thay schema cấu hình vào file SQL hoàn chỉnh; không ghép thêm bất kỳ query thành phần nào.
@@ -87,6 +173,7 @@ public class InventoryBalanceReportCustomRepo {
 
     // Chuẩn hóa toàn bộ bộ lọc thành named parameters. Danh sách rỗng được đổi thành sentinel để biểu diễn
     // "không lọc", tránh sinh câu SQL khác nhau theo từng tổ hợp request.
+    /** Giai đoạn 2: phiên bản đọc danh mục Kho.
     private MapSqlParameterSource parameters(
             Long cid,
             LocalDate fromMonth,
@@ -134,9 +221,27 @@ public class InventoryBalanceReportCustomRepo {
                 .addValue("limit", request.getSize())
                 .addValue("offset", (long) request.getPage() * request.getSize());
     }
+    */
+
+    private MapSqlParameterSource parameters(
+            Long cid, LocalDate fromMonth, LocalDate toMonth, InventoryBalanceReportRequest request) {
+        return new MapSqlParameterSource()
+                .addValue("companyId", cid)
+                .addValue("fromMonth", fromMonth)
+                .addValue("toMonth", toMonth)
+                .addValue("scope", request.getScope().name())
+                .addValue("siteIds", ReportFilterUtils.ids(request.getSiteIds()))
+                .addValue("warehouseIds", ReportFilterUtils.ids(request.getWarehouseIds()))
+                .addValue("locationIds", ReportFilterUtils.ids(request.getLocationIds()))
+                .addValue("locationTypes", ReportFilterUtils.text(request.getLocationTypes()).stream()
+                        .map(String::toLowerCase).toList())
+                .addValue("itemIds", ReportFilterUtils.ids(request.getItemIds()))
+                .addValue("units", ReportFilterUtils.upperText(request.getUnits()));
+    }
 
     // Ánh xạ bucket/tháng, checkpoint và nhóm nhập/xuất định giá từ SQL; giữ BigDecimal để Java tính WAC
     // không mất độ chính xác.
+    /** Giai đoạn 2: phiên bản đọc danh mục Kho.
     private ReportDataRow mapReportRow(ResultSet rs, int rowNum) throws SQLException {
         InventoryBalanceReportRow dimensions =
                 new InventoryBalanceReportRow(
@@ -189,12 +294,40 @@ public class InventoryBalanceReportCustomRepo {
                 rs.getBoolean("checkpoint_present")
         );
     }
+    */
+
+    private ReportDataRow mapReportRow(ResultSet rs, int rowNum) throws SQLException {
+        InventoryBalanceReportRow dimensions = new InventoryBalanceReportRow(
+                number(rs, "site_id"),
+                number(rs, "warehouse_id"),
+                rs.getString("location_type"),
+                number(rs, "location_id"),
+                number(rs, "item_id"),
+                rs.getString("unit")
+        );
+        return new ReportDataRow(
+                rs.getObject("month_date", LocalDate.class),
+                dimensions,
+                ReportNumbers.decimal(rs, "opening_qty"),
+                ReportNumbers.decimal(rs, "opening_amount"),
+                ReportNumbers.decimal(rs, "import_qty"),
+                ReportNumbers.decimal(rs, "wac_export_qty"),
+                ReportNumbers.decimal(rs, "fixed_export_qty"),
+                ReportNumbers.decimal(rs, "import_amount"),
+                ReportNumbers.decimal(rs, "fixed_export_amount"),
+                instant(rs, "data_closed_at"),
+                instant(rs, "source_last_modified_at"),
+                rs.getBoolean("checkpoint_present")
+        );
+    }
 
     // Chuẩn hóa danh sách ID; {@code [-1]} có nghĩa là không giới hạn ID trong SQL. Keyword rỗng được đổi
     // thành sentinel {@code #}; SQL sẽ bỏ qua điều kiện LIKE tương ứng.
+    /** Giai đoạn 2: phiên bản đọc danh mục Kho.
     private String normalizeKeyword(String value) {
         return value == null || value.isBlank() ? "#" : value.trim();
     }
+    */
 
     // Đọc Long nhưng vẫn phân biệt giá trị SQL NULL với số 0.
     private Long number(ResultSet rs, String column) throws SQLException {
@@ -204,8 +337,8 @@ public class InventoryBalanceReportCustomRepo {
 
     // Đọc số tiền/số lượng với độ chính xác BigDecimal và quy null về 0. Chuyển timestamp PostgreSQL sang
     // Instant dùng chung trong response.
-    private java.time.Instant instant(ResultSet rs, String column) throws SQLException {
-        java.sql.Timestamp value = rs.getTimestamp(column);
+    private Instant instant(ResultSet rs, String column) throws SQLException {
+        Timestamp value = rs.getTimestamp(column);
         return value == null ? null : value.toInstant();
     }
 
@@ -229,9 +362,9 @@ public class InventoryBalanceReportCustomRepo {
 
             BigDecimal fixedExportAmount,
 
-            java.time.Instant dataClosedAt,
+            Instant dataClosedAt,
 
-            java.time.Instant sourceLastModifiedAt,
+            Instant sourceLastModifiedAt,
 
             boolean checkpointPresent
     ) {}
@@ -240,8 +373,8 @@ public class InventoryBalanceReportCustomRepo {
     public record ReportDataset(
             List<ReportDataRow> rows,
 
-            java.time.Instant dataClosedAt,
+            Instant dataClosedAt,
 
-            java.time.Instant sourceLastModifiedAt
+            Instant sourceLastModifiedAt
     ) {}
 }

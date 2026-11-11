@@ -1,5 +1,10 @@
 package com.xdp.inv.wms.operation.service.query;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.InvHeader;
@@ -7,12 +12,7 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseLocationService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.operation.dto.*;
-import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import com.xdp.inv.wms.operation.dto.projection.WmsTaskProjection;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -54,10 +54,7 @@ public class WmsTaskQueryService {
     private final InvHeaderRepo invHeaderRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final ItemService itemService;
-    private final SiteService siteService;
-    private final WarehouseService warehouseService;
-    private final WarehouseLocationService warehouseLocationService;
+    private final MdInventoryCatalog mdCatalog;
     private final WmsConfigService wmsConfigService;
 
     public Page<WmsTaskDTO> searchTasks(RequestContext context, WmsTaskSearch search, Pageable pageable) {
@@ -94,6 +91,16 @@ public class WmsTaskQueryService {
                 ApplicationConstants.STATUS_CANCELLED
         );
 
+        Set<Long> candidateItemIds = invHeaderRepo.findPutAwaySourceItemIds(
+                context.getCompanyId(), criteria.getSafeKeyword(), ApplicationConstants.TransactionType.GR.getValue(),
+                ApplicationConstants.STATUS_APPROVED, excludedStatuses);
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(context, candidateItemIds);
+        Set<Long> stockItemIds = items.values().stream().filter(item -> Boolean.TRUE.equals(item.getStock()))
+                .map(ItemDTO::getId).collect(Collectors.toSet());
+        if (stockItemIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
         Page<InvHeader> page = invHeaderRepo.searchAvailablePutAwaySources(
                 context.getCompanyId(),
                 criteria.getSafeKeyword(),
@@ -104,6 +111,7 @@ public class WmsTaskQueryService {
                 excludedStatuses,
                 ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
                 ApplicationConstants.EPSILON,
+                stockItemIds,
                 pageable
         );
 
@@ -111,9 +119,10 @@ public class WmsTaskQueryService {
                 .map(InvHeader::getId)
                 .collect(Collectors.toSet());
 
-        List<PutAwaySourceLineProjection> sourceLines = loadPutAwaySourceLines(
+        List<WmsPutAwaySourceLineDTO> sourceLines = loadPutAwaySourceLines(
                 context,
-                headerIds
+                headerIds,
+                items
         );
         Map<Long, BigDecimal> allocatedByTransaction = loadAllocatedPutAwayQuantity(
                 context,
@@ -122,7 +131,7 @@ public class WmsTaskQueryService {
 
         Map<Long, PutAwayHeaderQuantity> quantityByHeader = sourceLines.stream()
                 .collect(Collectors.groupingBy(
-                        PutAwaySourceLineProjection::getHeaderId,
+                        WmsPutAwaySourceLineDTO::getHeaderId,
                         Collectors.collectingAndThen(
                                 Collectors.toList(),
                                 lines -> summarizePutAwayHeader(lines, allocatedByTransaction)
@@ -179,7 +188,7 @@ public class WmsTaskQueryService {
             return List.of();
         }
 
-        List<PutAwaySourceLineProjection> sourceLines = loadPutAwaySourceLines(
+        List<WmsPutAwaySourceLineDTO> sourceLines = loadPutAwaySourceLines(
                 context,
                 Set.of(headerId)
         );
@@ -221,11 +230,11 @@ public class WmsTaskQueryService {
                 .filter(header -> !header.isWmsRequestSource())
                 .toList();
         Set<Long> headerIds = headers.stream().map(InvHeader::getId).collect(Collectors.toSet());
-        List<PutAwaySourceLineProjection> sourceLines = loadPutAwaySourceLines(context, headerIds);
+        List<WmsPutAwaySourceLineDTO> sourceLines = loadPutAwaySourceLines(context, headerIds);
         Map<Long, BigDecimal> planned = loadAllocatedPickingQuantity(context, sourceLines);
         Map<Long, BigDecimal> picked = loadPickedQuantity(context, sourceLines);
-        Map<Long, List<PutAwaySourceLineProjection>> linesByHeader = sourceLines.stream()
-                .collect(Collectors.groupingBy(PutAwaySourceLineProjection::getHeaderId));
+        Map<Long, List<WmsPutAwaySourceLineDTO>> linesByHeader = sourceLines.stream()
+                .collect(Collectors.groupingBy(WmsPutAwaySourceLineDTO::getHeaderId));
 
         List<WmsPickingSourceHeaderDTO> content = headers.stream()
                 .map(header -> summarizePickingHeader(
@@ -253,7 +262,7 @@ public class WmsTaskQueryService {
                     ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
                     header.getCode(), header.getStatus());
         }
-        List<PutAwaySourceLineProjection> sourceLines = loadPutAwaySourceLines(
+        List<WmsPutAwaySourceLineDTO> sourceLines = loadPutAwaySourceLines(
                 context, Set.of(headerId));
         Map<Long, BigDecimal> planned = loadAllocatedPickingQuantity(context, sourceLines);
         Map<Long, BigDecimal> picked = loadPickedQuantity(context, sourceLines);
@@ -420,14 +429,14 @@ public class WmsTaskQueryService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
-        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : mdCatalog.itemsByIds(context, itemIds);
+        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : mdCatalog.sitesByIds(context, siteIds);
         Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty()
                 ? Map.of()
-                : warehouseService.findMapByIds(context, warehouseIds);
+                : mdCatalog.warehousesByIds(context, warehouseIds);
         Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
                 ? Map.of()
-                : warehouseLocationService.findMapByIds(context, locationIds);
+                : mdCatalog.locationsByIds(context, locationIds);
         Map<Long, LotMaster> lots;
         try (Stream<LotMaster> stream = lotIds.isEmpty()
                 ? Stream.empty()
@@ -501,29 +510,45 @@ public class WmsTaskQueryService {
     }
 
 
-    private List<PutAwaySourceLineProjection> loadPutAwaySourceLines(
-            RequestContext context,
-            Set<Long> headerIds
-    ) {
+    private List<WmsPutAwaySourceLineDTO> loadPutAwaySourceLines(RequestContext context, Set<Long> headerIds) {
+        return loadPutAwaySourceLines(context, headerIds, null);
+    }
+
+    private List<WmsPutAwaySourceLineDTO> loadPutAwaySourceLines(
+            RequestContext context, Set<Long> headerIds, Map<Long, ItemDTO> resolvedItems) {
         if (headerIds.isEmpty()) {
             return List.of();
         }
-
-        try (Stream<PutAwaySourceLineProjection> stream =
-                     invTransactionRepo.findPutAwaySourceLinesByHeaderIds(
-                             context.getCompanyId(),
-                             headerIds
-                     )) {
-            return stream.toList();
+        List<WmsPutAwaySourceLineDTO> rows;
+        try (Stream<WmsPutAwaySourceLineDTO> stream = invTransactionRepo.findPutAwaySourceLinesByHeaderIds(
+                context.getCompanyId(), headerIds)) {
+            rows = stream.toList();
         }
+        Set<Long> itemIds = rows.stream().map(WmsPutAwaySourceLineDTO::getItemId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, ItemDTO> items = resolvedItems != null ? resolvedItems : mdCatalog.itemsByIds(context, itemIds);
+        List<Object[]> dimensions = new ArrayList<>(rows.size());
+        for (WmsPutAwaySourceLineDTO row : rows) {
+            dimensions.add(new Object[]{null, row.getSiteId(), row.getWarehouseId(), row.getLocationId()});
+        }
+        MdInventoryCatalog.CatalogReferences storage = mdCatalog.references(context, dimensions);
+        MdInventoryCatalog.CatalogReferences references = new MdInventoryCatalog.CatalogReferences(
+                items, storage.getSites(), storage.getWarehouses(), storage.getLocations(), true);
+        mdCatalog.enrichWithReferences(context, rows, references);
+        return rows.stream().filter(row -> {
+            ItemDTO item = row.getItemId() == null ? null : items.get(row.getItemId());
+            return item != null && Boolean.TRUE.equals(item.getStock())
+                    && row.getSiteId() != null && references.getSites().containsKey(row.getSiteId())
+                    && row.getWarehouseId() != null && references.getWarehouses().containsKey(row.getWarehouseId());
+        }).toList();
     }
 
     private Map<Long, BigDecimal> loadAllocatedPutAwayQuantity(
             RequestContext context,
-            List<PutAwaySourceLineProjection> sourceLines
+            List<WmsPutAwaySourceLineDTO> sourceLines
     ) {
         Set<Long> transactionIds = sourceLines.stream()
-                .map(PutAwaySourceLineProjection::getId)
+                .map(WmsPutAwaySourceLineDTO::getId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
@@ -565,7 +590,7 @@ public class WmsTaskQueryService {
     }
 
     private PutAwayHeaderQuantity summarizePutAwayHeader(
-            List<PutAwaySourceLineProjection> lines,
+            List<WmsPutAwaySourceLineDTO> lines,
             Map<Long, BigDecimal> allocatedByTransaction
     ) {
         BigDecimal received = BigDecimal.ZERO;
@@ -573,7 +598,7 @@ public class WmsTaskQueryService {
         BigDecimal available = BigDecimal.ZERO;
         int availableLineCount = 0;
 
-        for (PutAwaySourceLineProjection line : lines) {
+        for (WmsPutAwaySourceLineDTO line : lines) {
             BigDecimal lineReceived = ObjectUtils.defaultIfNull(
                     line.getQuantity(),
                     BigDecimal.ZERO
@@ -602,7 +627,7 @@ public class WmsTaskQueryService {
     }
 
     private WmsPutAwaySourceLineDTO toPutAwaySourceLineDTO(
-            PutAwaySourceLineProjection line,
+            WmsPutAwaySourceLineDTO line,
             Map<Long, BigDecimal> allocatedByTransaction
     ) {
         BigDecimal allocated = allocatedByTransaction.getOrDefault(
@@ -633,10 +658,10 @@ public class WmsTaskQueryService {
 
     private Map<Long, BigDecimal> loadAllocatedPickingQuantity(
             RequestContext context,
-            List<PutAwaySourceLineProjection> sourceLines
+            List<WmsPutAwaySourceLineDTO> sourceLines
     ) {
         Set<Long> transactionIds = sourceLines.stream()
-                .map(PutAwaySourceLineProjection::getId)
+                .map(WmsPutAwaySourceLineDTO::getId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (transactionIds.isEmpty()) {
@@ -661,10 +686,10 @@ public class WmsTaskQueryService {
 
     private Map<Long, BigDecimal> loadPickedQuantity(
             RequestContext context,
-            List<PutAwaySourceLineProjection> sourceLines
+            List<WmsPutAwaySourceLineDTO> sourceLines
     ) {
         Set<Long> transactionIds = sourceLines.stream()
-                .map(PutAwaySourceLineProjection::getId)
+                .map(WmsPutAwaySourceLineDTO::getId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (transactionIds.isEmpty()) {
@@ -692,7 +717,7 @@ public class WmsTaskQueryService {
 
     private WmsPickingSourceHeaderDTO summarizePickingHeader(
             InvHeader header,
-            List<PutAwaySourceLineProjection> lines,
+            List<WmsPutAwaySourceLineDTO> lines,
             Map<Long, BigDecimal> plannedByTransaction,
             Map<Long, BigDecimal> pickedByTransaction
     ) {
@@ -700,7 +725,7 @@ public class WmsTaskQueryService {
         BigDecimal planned = BigDecimal.ZERO;
         BigDecimal picked = BigDecimal.ZERO;
         int availableLineCount = 0;
-        for (PutAwaySourceLineProjection line : lines) {
+        for (WmsPutAwaySourceLineDTO line : lines) {
             BigDecimal lineIssue = ObjectUtils.defaultIfNull(line.getQuantity(), BigDecimal.ZERO);
             BigDecimal linePlanned = plannedByTransaction.getOrDefault(line.getId(), BigDecimal.ZERO);
             BigDecimal linePicked = pickedByTransaction.getOrDefault(line.getId(), BigDecimal.ZERO);

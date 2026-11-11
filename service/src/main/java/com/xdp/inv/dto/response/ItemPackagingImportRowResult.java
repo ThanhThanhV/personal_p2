@@ -18,6 +18,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(name = "ItemPackagingImportRowResult", description = "Kết quả từng dòng import Packaging")
+@Deprecated(forRemoval = true)
 public class ItemPackagingImportRowResult {
 
     @Schema(description = "ID correlation do FE truyền vào")

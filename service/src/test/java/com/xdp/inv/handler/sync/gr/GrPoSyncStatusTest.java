@@ -2,16 +2,19 @@ package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.config.JsonObjectConfig;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.CoElement;
-import com.xdp.inv.model.ItemExpiryPolicyHistory;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.ItemExpiryPolicyHistoryRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExpiryPolicyHistoryDTO;
+import com.xdp.md.sdk.dto.request.ItemRequests.ChildrenRequest;
+import com.xdp.md.sdk.shared.ItemSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
@@ -293,8 +296,8 @@ class GrPoSyncStatusTest {
         handler.item.setExpiryManaged(true);
         handler.item.setExpiryCalculationMethod("MANUFACTURE_DATE");
         handler.item.setExpiryDays(30);
-        when(handler.history.findPolicies(137L, Set.of(20L), Set.of(1L))).thenReturn(List.of(
-                ItemExpiryPolicyHistory.builder().itemId(20L).companyId(137L)
+        when(handler.history.expiryHistoryV2(137L, context.getRequester(), new ChildrenRequest(Set.of(20L), Set.of(), null))).thenReturn(List.of(
+                ItemExpiryPolicyHistoryDTO.builder().itemId(20L).companyId(137L)
                         .policyVersion(1L).expiryManaged(false).build()));
         InvHeaderDTO header = expiryHeader(true, context.getRequestTime());
         handler.processSync(context, header, new JsonArray().add(expiryRow().put("data", source.getData())));
@@ -303,7 +306,7 @@ class GrPoSyncStatusTest {
             assertThat(ReceiptExpiryPolicy.snapshot(line).get("expiryPolicyVersion")).isEqualTo(1L);
             assertThat(line.getData()).containsEntry("custom", "keep");
         });
-        verify(handler.history).findPolicies(137L, Set.of(20L), Set.of(1L));
+        verify(handler.history).expiryHistoryV2(137L, context.getRequester(), new ChildrenRequest(Set.of(20L), Set.of(), null));
         verify(handler.factory).calculateSync(eq(context), eq("GR"), any(), eq(false));
     }
 
@@ -411,8 +414,8 @@ class GrPoSyncStatusTest {
     private static class TestHandler extends GrSyncHandler {
         final GrPoRefService refs;
         final InvHeaderRepo headers = mock(InvHeaderRepo.class);
-        final ItemService itemLookup = mock(ItemService.class);
-        final ItemExpiryPolicyHistoryRepo history = mock(ItemExpiryPolicyHistoryRepo.class);
+        final MdInventoryCatalog itemLookup = mock(MdInventoryCatalog.class);
+        final ItemSharedService history = mock(ItemSharedService.class);
         final CalculationHandlerFactory factory = mock(CalculationHandlerFactory.class);
         final InvAccountingService accounting = mock(InvAccountingService.class);
         final ItemDTO item = ItemDTO.builder().id(20L).code("ITEM").unit("KG").status(1)
@@ -429,12 +432,12 @@ class GrPoSyncStatusTest {
             this.refs = refs;
             invHeaderRepo = headers;
             supportService = mock(SupportService.class);
-            itemService = itemLookup;
+            mdCatalog = itemLookup;
             executeErpMdService = mock(ExecuteErpMdService.class);
             accountUsageValidator = mock(AccountUsageValidator.class);
             invAccountingService = accounting;
             coElementService = mock(CoElementService.class);
-            when(itemService.findMapByIds(any(), any())).thenReturn(Map.of(20L, item));
+            when(mdCatalog.itemsWithExchangesByIds(any(), any())).thenReturn(Map.of(20L, item));
             when(factory.calculateSync(any(), eq("GR"), any(), eq(false)))
                     .thenReturn(Map.of("status", "success"));
         }
@@ -458,7 +461,7 @@ class GrPoSyncStatusTest {
 
         @Override protected Map<Long, ItemDTO> validateTransactionIds(
                 RequestContext context, List<InvTransactionDTO> rows, String headerCode
-        ) { return itemService.findMapByIds(context, Set.of(20L)); }
+        ) { return mdCatalog.itemsWithExchangesByIds(context, Set.of(20L)); }
         @Override protected CalculationHandlerFactory getCalculationHandlerFactory() { return factory; }
         @Override protected void saveBatchAll(RequestContext context, HeaderRequest request) { saved = request; }
         @Override protected void syncErpGL(RequestContext context, InvHeaderDTO header,

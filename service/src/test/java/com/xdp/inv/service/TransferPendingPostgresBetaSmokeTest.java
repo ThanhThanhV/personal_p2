@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.service.workflow.inv_header.InvHeaderSubmissionValidator;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
@@ -7,7 +10,6 @@ import com.xdp.inv.handler.transaction.transfer.TransferV2TransactionBusiness;
 import com.xdp.inv.handler.transaction.transfer.TransferAvailabilityDiagnostics;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -147,11 +149,9 @@ class TransferPendingPostgresBetaSmokeTest {
         refs.getItemWarehouseDTOMap().put("SOURCE", ItemWarehouseDTO.builder().itemId(tx.getItemId())
                 .siteId(tx.getSiteId()).warehouseId(tx.getWarehouseId()).locationId(tx.getLocationId())
                 .unit(tx.getUnit()).available(available).build());
-        ItemRepo items = mock(ItemRepo.class);
-        when(items.findByCompanyIdAndId(CID, item.getId())).thenReturn(Optional.of(item));
         ItemWarehouseService stocks = mock(ItemWarehouseService.class);
         when(stocks.buildItemWarehouseKey(any(), any(), any(), any(), any())).thenReturn("SOURCE");
-        TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(items, lots,
+        TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(lots,
                 mock(PackagingResolverService.class), mock(MasterDataService.class), stocks, pending);
         InvTransactionDTO row = new InvTransactionDTO();
         BeanUtils.copyProperties(tx, row);

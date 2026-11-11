@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 
 @Data
 @Schema(description = "Một bucket item/site/warehouse/location/locationType; "
-        + "tên danh mục là tên hiện tại tại Inventory")
+        + "mã và tên danh mục hiện tại được lấy từ MD")
 public class ItemWarehouseAvailabilityRow {
 
     @Schema(description = "ID hàng trong Inventory")

@@ -1,5 +1,13 @@
 package com.xdp.inv.migrate.service.wac;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import com.xdp.inv.migrate.service.inventory.InventoryV2RebuildService;
 import com.xdp.inv.migrate.service.wac.WacMigrationService;
 
@@ -27,11 +35,17 @@ class WacMigrationServiceTest {
 
     private NamedParameterJdbcTemplate jdbcTemplate;
     private WacMigrationService wacMigrationService;
+    private ItemSharedService itemSharedService;
+    private SiteSharedService siteSharedService;
 
     @BeforeEach
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
-        wacMigrationService = new WacMigrationService(jdbcTemplate);
+        itemSharedService = mock(ItemSharedService.class);
+        siteSharedService = mock(SiteSharedService.class);
+        MdInventoryCatalog catalog = new MdInventoryCatalog(mock(CategorySharedService.class), itemSharedService,
+                siteSharedService, mock(WarehouseSharedService.class), mock(WarehouseLocationSharedService.class));
+        wacMigrationService = new WacMigrationService(jdbcTemplate, catalog);
         when(jdbcTemplate.queryForObject(
                 eq("SELECT to_regclass(:tableName) IS NOT NULL"), anyMap(), eq(Boolean.class)))
                 .thenReturn(true);
@@ -190,6 +204,10 @@ class WacMigrationServiceTest {
                 .check(false)
                 .differenceTolerance(new BigDecimal("0.000001"))
                 .build();
+        when(itemSharedService.findMapByIds(10L, "test-user", Set.of(30L))).thenReturn(Map.of(30L,
+                ItemDTO.builder().id(30L).code("ITEM-30").name("Item test").build()));
+        when(siteSharedService.findMapByIds(10L, "test-user", Set.of(40L))).thenReturn(Map.of(40L,
+                SiteDTO.builder().id(40L).code("SITE-40").name("Site test").build()));
 
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
                         && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
@@ -212,11 +230,7 @@ class WacMigrationServiceTest {
         history.put("id", 5001L);
         history.put("item_site_id", 20L);
         history.put("item_id", 30L);
-        history.put("item_code", "ITEM-30");
-        history.put("item_name", "Item test");
         history.put("site_id", 40L);
-        history.put("site_code", "SITE-40");
-        history.put("site_name", "Site test");
         history.put("inv_header_id", 100L);
         history.put("quantity", new BigDecimal("10"));
         history.put("recorded_available", new BigDecimal("10"));

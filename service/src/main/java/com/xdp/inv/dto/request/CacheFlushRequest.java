@@ -11,6 +11,7 @@ import java.util.Set;
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class CacheFlushRequest implements Serializable {
 
     Set<String> types; // array of cache types to flush (e.g. ["item", "warehouse", "site", "category"])

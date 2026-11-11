@@ -19,6 +19,7 @@ import java.util.Map;
 @Data
 // Danh muc chung
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Deprecated(forRemoval = true)
 public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
 
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")

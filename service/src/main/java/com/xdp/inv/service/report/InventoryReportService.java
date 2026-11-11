@@ -1,5 +1,16 @@
 package com.xdp.inv.service.report;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+
 import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.request.OpeningBalanceRequest;
 import com.xdp.inv.dto.report.request.PeriodTransactionRequest;
@@ -7,10 +18,6 @@ import com.xdp.inv.dto.report.request.TransactionRequest;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.report.response.InventoryReportResponse;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
@@ -19,7 +26,6 @@ import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -40,12 +46,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InventoryReportService {
 
+    private final MdInventoryCatalog mdCatalog;
+
+    private final ObjectMapper objectMapper;
+
     private final InvHeaderRepo invHeaderRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
+
     private final UnitSharedService unitSharedService;
-    private final CategoryRepo categoryRepo;
+
     private final ConfigService configService;
     private final ItemSiteHistoryRepo itemSiteHistoryRepo;
     private final ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
@@ -198,8 +207,8 @@ public class InventoryReportService {
     @Deprecated(forRemoval = true)
     public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
         List<InventoryReportResponse> flat = report(companyId, search);
-        Set<String> stockItemCodes = itemRepo.findByCompanyIdAndStockTrue(companyId).stream()
-                .map(Item::getCode)
+        Set<String> stockItemCodes = mdCatalog.allItems(RequestContext.of(companyId, "system")).stream().filter(item -> Boolean.TRUE.equals(item.getStock())).toList().stream()
+                .map(ItemDTO::getCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         flat.removeIf(row -> !stockItemCodes.contains(row.getItemCode()));
@@ -373,6 +382,7 @@ public class InventoryReportService {
     }
      */
 
+    /** Giai đoạn 2: luồng cũ đọc danh mục Kho.
     public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
 
         List<TransactionRequest> list = new ArrayList<>();
@@ -404,25 +414,66 @@ public class InventoryReportService {
                 ))
                 .values());
     }
+    */
 
-    @Cacheable(value = "siteNames", key = "#companyId")
+    public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
+
+        List<TransactionRequest> list = new ArrayList<>();
+
+        // MD chỉ cấp cấu hình giá và tên hàng để lọc; query giữ dimensions/số liệu nghiệp vụ.
+        Set<Long> itemIds = invHeaderRepo.findReportItemIds(filter);
+        if (itemIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(RequestContext.of(filter.getCompanyId(), "system"), itemIds);
+        if (!items.keySet().containsAll(itemIds)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+        String catalog;
+        try {
+            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MD legacy inventory configuration", exception);
+        }
+        List<Object[]> inbound = invHeaderRepo.loadInboundKByFilter(filter, catalog);
+        List<Object[]> outboundAlert = invHeaderRepo.loadOutboundAlertKByFilter(filter, catalog);
+        List<Object[]> otherOutbound = invHeaderRepo.loadOtherOutboundKByFilter(filter, catalog);
+        List<InvHeaderResponse> adjustment = invHeaderRepo.loadAdjustmentByFilter(filter, catalog);
+        List<InvHeaderResponse> stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustmentByFilter(filter, catalog);
+        List<InvHeaderResponse> transfer = invHeaderRepo.loadTransferByFilter(filter, catalog);
+        List<InvHeaderResponse> lotSplit = invHeaderRepo.loadLotSplitByFilter(filter, catalog);
+        List<InvHeaderResponse> transferMerge = invHeaderRepo.loadTransferMergeByFilter(filter, catalog);
+
+        inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        otherOutbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        adjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        stockTakeAdjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+
+        return new ArrayList<>(list.stream()
+                .collect(Collectors.toMap(
+                        t -> Arrays.asList(t.getTransactionCode(), t.getLotId(), t.getItemId(), t.getSiteId(), t.getWarehouseId()),
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ))
+                .values());
+    }
     public Map<Long, String> fetchSiteNameMap(Long companyId) {
-        return siteRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Site::getId, Site::getName));
+        return mdCatalog.allSites(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(SiteDTO::getId, SiteDTO::getName));
     }
-
-    @Cacheable(value = "warehouseNames", key = "#companyId")
     public Map<Long, String> fetchWarehouseNameMap(Long companyId) {
-        return warehouseRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getName));
+        return mdCatalog.allWarehouses(RequestContext.of(companyId, "system")).stream()
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName));
     }
-
-    @Cacheable(value = "itemInfo", key = "#companyId")
     public Map<Long, ItemInfo> fetchItemInfoMap(Long companyId) {
-        Map<String, String> categoryNameMap = categoryRepo.findByCompanyId(companyId).stream()
+        Map<String, String> categoryNameMap = mdCatalog.allCategories(RequestContext.of(companyId, "system")).stream()
                 .collect(Collectors.toMap(
                         c -> c.getId() + "_" + c.getType(),
-                        Category::getName
+                        CategoryDetailsDTO::getName
                 ));
 
         Map<String, UnitInfo> unitMap;
@@ -440,10 +491,10 @@ public class InventoryReportService {
             unitMap = Collections.emptyMap();
         }
 
-        List<Item> items = itemRepo.findByCompanyId(companyId);
+        List<ItemDTO> items = mdCatalog.allItems(RequestContext.of(companyId, "system"));
         Map<Long, ItemInfo> map = new HashMap<>(items.size());
 
-        for (Item item : items) {
+        for (ItemDTO item : items) {
             String unitName = Optional.ofNullable(item.getUnit())
                     .map(unitMap::get)
                     .map(UnitInfo::getName)

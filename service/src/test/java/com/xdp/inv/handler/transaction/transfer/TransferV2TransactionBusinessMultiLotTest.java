@@ -1,22 +1,22 @@
 package com.xdp.inv.handler.transaction.transfer;
 
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
@@ -43,19 +43,16 @@ class TransferV2TransactionBusinessMultiLotTest {
     @CsvSource({"LOT,ID", "MANUAL_SPECIFIC_COST,CODE", "FIFO,ID", "FEFO,CODE", "LIFO,ID",
             "FIFO,NONE", "FEFO,NONE", "LIFO,NONE", "LOT,NONE", "MANUAL_SPECIFIC_COST,NONE"})
     void managedItemRequiresSelectedLotRegardlessOfPricingMethod(String pricingMethod, String selection) {
-        ItemRepo itemRepo = mock(ItemRepo.class);
         LotMasterRepo lotRepo = mock(LotMasterRepo.class);
         PackagingResolverService packaging = mock(PackagingResolverService.class);
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
+                lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")
                 .stock(true).lotManaged(true).pricingMethod(pricingMethod).build();
-        Item localItem = Item.builder()
-                .id(100L).code("ITEM-1").unit("EA").stock(true)
-                .lotManaged(true).pricingMethod(pricingMethod).companyId(1L).status(1).build();
+        item.setLotManaged(true);
         LotMaster selectedLot = lot(
                 101L, "LOT-1", "30", "125", "2026-01-01T00:00:00Z");
         SiteDTO site = SiteDTO.builder().id(10L).code("SITE-1").isLocation(false).build();
@@ -72,7 +69,6 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .itemId(100L).siteId(10L).warehouseId(110L).unit("EA")
                 .available(new BigDecimal("30")).onHand(new BigDecimal("30")).build());
 
-        when(itemRepo.findByCompanyIdAndId(1L, 100L)).thenReturn(Optional.of(localItem));
         when(lotRepo.getById(1L, 101L)).thenReturn(Optional.of(selectedLot));
         when(lotRepo.findByCompanyIdAndCode(1L, "LOT-1")).thenReturn(Optional.of(selectedLot));
         when(packaging.resolve(any(), any(), any())).thenReturn(null);
@@ -138,19 +134,16 @@ class TransferV2TransactionBusinessMultiLotTest {
     @ParameterizedTest
     @CsvSource({"FIFO,false", "FIFO,true", "LOT,false", "MANUAL_SPECIFIC_COST,false"})
     void autoAllocationOfFiftyCreatesThreeAtomicSourceTargetPairs(String pricingMethod, boolean update) {
-        ItemRepo itemRepo = mock(ItemRepo.class);
         LotMasterRepo lotRepo = mock(LotMasterRepo.class);
         PackagingResolverService packaging = mock(PackagingResolverService.class);
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
+                lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")
                 .stock(true).lotManaged(false).pricingMethod(pricingMethod).build();
-        Item localItem = Item.builder()
-                .id(100L).code("ITEM-1").unit("EA").stock(true)
-                .lotManaged(false).pricingMethod(pricingMethod).companyId(1L).status(1).build();
+        item.setLotManaged(false);
         List<LotMaster> lots = List.of(
                 lot(101L, "LOT-1", "10", "100", "2026-01-01T00:00:00Z"),
                 lot(102L, "LOT-2", "15", "200", "2026-02-01T00:00:00Z"),
@@ -170,7 +163,6 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .itemId(100L).siteId(10L).warehouseId(110L).unit("EA")
                 .available(new BigDecimal("50")).onHand(new BigDecimal("50")).build());
 
-        when(itemRepo.findByCompanyIdAndId(1L, 100L)).thenReturn(Optional.of(localItem));
         when(lotRepo.findAvailableLotsForTransferV2(
                 1L, 100L, "EA", 10L, 110L, null, 1)).thenReturn(lots);
         when(packaging.resolve(any(), any(), any())).thenReturn(null);
@@ -218,7 +210,7 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .allSatisfy(row -> assertThat(row.getLotId()).isZero());
 
         Map<String, List<LotTransactionDTO>> pairs = lotRows.stream()
-                .collect(java.util.stream.Collectors.groupingBy(LotTransactionDTO::getRefCode));
+                .collect(Collectors.groupingBy(LotTransactionDTO::getRefCode));
         assertThat(pairs.values()).allSatisfy(pair -> {
             assertThat(pair).hasSize(2);
             assertThat(pair).extracting(LotTransactionDTO::getRefType)
@@ -230,19 +222,16 @@ class TransferV2TransactionBusinessMultiLotTest {
 
     @Test
     void autoAllocationAcrossOneHundredLotsCreatesOneHundredCompletePairs() {
-        ItemRepo itemRepo = mock(ItemRepo.class);
         LotMasterRepo lotRepo = mock(LotMasterRepo.class);
         PackagingResolverService packaging = mock(PackagingResolverService.class);
         ItemWarehouseService warehouseService = mock(ItemWarehouseService.class);
         TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
-                itemRepo, lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
+                lotRepo, packaging, mock(MasterDataService.class), warehouseService, mock(com.xdp.inv.repository.LotTransactionRepo.class));
 
         ItemDTO item = ItemDTO.builder()
                 .id(100L).code("ITEM-1").name("Item 1").unit("EA")
                 .stock(true).lotManaged(false).pricingMethod("FIFO").build();
-        Item localItem = Item.builder()
-                .id(100L).code("ITEM-1").unit("EA").stock(true)
-                .lotManaged(false).pricingMethod("FIFO").companyId(1L).status(1).build();
+        item.setLotManaged(false);
         List<LotMaster> lots = IntStream.rangeClosed(1, 100)
                 .mapToObj(index -> lot(
                         1_000L + index, "LOT-" + index, "1", "10",
@@ -262,7 +251,6 @@ class TransferV2TransactionBusinessMultiLotTest {
                 .itemId(100L).siteId(10L).warehouseId(110L).unit("EA")
                 .available(new BigDecimal("100")).onHand(new BigDecimal("100")).build());
 
-        when(itemRepo.findByCompanyIdAndId(1L, 100L)).thenReturn(Optional.of(localItem));
         when(lotRepo.findAvailableLotsForTransferV2(
                 1L, 100L, "EA", 10L, 110L, null, 1)).thenReturn(lots);
         when(packaging.resolve(any(), any(), any())).thenReturn(null);
@@ -283,7 +271,7 @@ class TransferV2TransactionBusinessMultiLotTest {
         List<LotTransactionDTO> rows = refs.getLotTransactionDTOMap().values().stream().toList();
         assertThat(rows).hasSize(200);
         Map<String, List<LotTransactionDTO>> pairs = rows.stream()
-                .collect(java.util.stream.Collectors.groupingBy(LotTransactionDTO::getRefCode));
+                .collect(Collectors.groupingBy(LotTransactionDTO::getRefCode));
         assertThat(pairs).hasSize(100);
         assertThat(pairs.values()).allSatisfy(pair -> {
             assertThat(pair).hasSize(2);

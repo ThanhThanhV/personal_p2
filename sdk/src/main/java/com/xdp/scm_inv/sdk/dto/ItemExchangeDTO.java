@@ -15,6 +15,7 @@ import java.time.Instant;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ItemExchangeDTO", description = "Thông tin cấu hình quy đổi đơn vị của một Item")
+@Deprecated(forRemoval = true)
 public class ItemExchangeDTO extends XDPBaseDTO {
 
     @Schema(description = "ID cấu hình quy đổi", example = "9001")

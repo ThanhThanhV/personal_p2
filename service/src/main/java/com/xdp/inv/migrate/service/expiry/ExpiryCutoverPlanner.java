@@ -11,7 +11,6 @@ import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.HistoryMatch;
 import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.ItemRow;
 import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.Policy;
 import com.xdp.inv.migrate.service.expiry.ExpiryCutoverRepository.ReceiptRow;
-import com.xdp.inv.service.ItemExpiryPolicyService;
 import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -150,7 +149,7 @@ final class ExpiryCutoverPlanner {
                 || ReferenceType.DOCUMENT_CANCEL.equals(row.refType())) {
             return receipt(row, Action.SKIP_OUT_OF_SCOPE);
         }
-        if (!row.existingItem()) {
+        if (!Boolean.TRUE.equals(row.existingItem())) {
             return receipt(row, Action.BLOCK_MISSING_ITEM);
         }
         if (Objects.equals(row.status(), STATUS_NEW)) {
@@ -213,7 +212,7 @@ final class ExpiryCutoverPlanner {
 
     private boolean valid(Policy policy) {
         try {
-            ItemExpiryPolicyService.validateEffective(policy.managed(), policy.method(), policy.days(), policy.version(), "");
+            ReceiptExpiryRules.validateEffective(policy.managed(), policy.method(), policy.days(), policy.version(), "");
             return true;
         } catch (BusinessException exception) {
             return false;

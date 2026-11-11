@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class AttributeService {
 
     final AttributeRepo repo;
@@ -66,6 +67,7 @@ public class AttributeService {
         if (!request.getDeleteIds().isEmpty()) {
             repo.deleteByCompanyIdAndCategoryIdAndIdIn(context.getCompanyId(), categoryId, request.getDeleteIds());
         }
+        categoryService.sendMd(context, categoryService.findById(context, categoryId), "update");
     }
 
 }

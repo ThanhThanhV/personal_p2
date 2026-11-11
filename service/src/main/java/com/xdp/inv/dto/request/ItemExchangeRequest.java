@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ItemExchangeRequest",
         description = "Cấu hình một cạnh quy đổi có hướng fromUnit → toUnit. Mã đơn vị chỉ gồm A-Z và 0-9.")
+@Deprecated(forRemoval = true)
 public class ItemExchangeRequest {
 
     @Schema(description = "Mã hàng hóa; dùng khi không truyền itemId", example = "PHONE-A")

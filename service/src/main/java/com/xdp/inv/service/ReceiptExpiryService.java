@@ -1,13 +1,13 @@
 package com.xdp.inv.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,7 +42,7 @@ public class ReceiptExpiryService {
             "schemaVersion", "itemId", "policyVersion", "days", "expiryPolicyVersion", "expiryDays");
 
     private final InvTransactionRepo transactions;
-    private final ItemRepo items;
+    private final MdInventoryCatalog items;
     private final RedisLockService locks;
     private final LotAssignmentPolicyService lotPolicy;
     private final InvTransactionCustomRepo writer;
@@ -61,9 +61,8 @@ public class ReceiptExpiryService {
         }
 
         List<InvTransactionDTO> lines;
-        // createV2 đã lưu dòng nhưng chưa INSERT Header; không INNER JOIN đầu phiếu làm mất lượt kiểm HSD.
-        try (Stream<InvTransactionDTO> stream = transactions.findWithUnwrittenHeaders(
-                context.getCompanyId(), Set.of(header.getId()), null)) {
+        // createV2 chưa INSERT Header; projection phải đọc được dòng vừa ghi trước lần kiểm HSD cuối.
+        try (Stream<InvTransactionDTO> stream = transactions.findWithUnwrittenHeaders(context.getCompanyId(), Set.of(header.getId()))) {
             lines = stream.toList();
         }
         Set<Long> itemIds = lines.stream().map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
@@ -75,10 +74,7 @@ public class ReceiptExpiryService {
                 .map(id -> RedisLockService.LockKeyBuilder.itemId(context.getCompanyId(), id))
                 .sorted()
                 .toList());
-        Map<Long, ItemDTO> policies;
-        try (Stream<ItemDTO> stream = items.findItemDTOByIds(context.getCompanyId(), itemIds)) {
-            policies = stream.collect(Collectors.toMap(ItemDTO::getId, Function.identity()));
-        }
+        Map<Long, ItemDTO> policies = items.validationItemsByIds(context, itemIds);
 
         LotAssignmentPolicyService.ReceiptCatalogs catalogs = lotPolicy.prepareReceiptCatalogs(context, lines,
                 header.getTransDate());

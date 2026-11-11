@@ -1,12 +1,13 @@
 package com.xdp.inv.model;
 
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
@@ -29,6 +30,8 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(name = "ItemExchange", description = "Entity cấu hình một cạnh quy đổi đơn vị có hướng của Item")
+// Danh mục đã chuyển quyền sở hữu sang MD; giữ mapping cho truy vấn cũ chờ giai đoạn 2/4.
+@Deprecated(forRemoval = true)
 public class ItemExchange extends PersistableEntity<Long> {
 
     @Id

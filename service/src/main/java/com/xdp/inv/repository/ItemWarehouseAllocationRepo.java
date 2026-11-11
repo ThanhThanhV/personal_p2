@@ -50,7 +50,7 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
                   AND (r.transactionId IN :transactionIds)
                   AND (r.type = :type)
                   AND ('#' IN :ignoreStates OR r.state NOT IN :ignoreStates)
-            """)
+                """)
     Stream<ItemWarehouseAllocation> findData(
             @Param("cid") Long cid,
             @Param("headerIds") Set<Long> headerIds,
@@ -94,6 +94,7 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
             @Param("states") Set<String> states
     );
 
+    /** Giai đoạn 2: query cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
                 iwhr.id, iwhr.refId, iwhr.itemWarehouseId,
@@ -121,7 +122,47 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
             @Param("type") String type,
             @Param("ignoreStates") Set<String> ignoreStates
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
+                iwhr.id,
+                iwhr.refId,
+                iwhr.itemWarehouseId,
+                iwhr.siteId,
+                iwhr.warehouseId,
+                iwhr.locationId,
+                iwhr.itemId,
+                iwhr.locationType,
+                iwhr.type,
+                iwhr.headerId,
+                iwhr.transactionId,
+                iwhr.reservedQuantity,
+                iwhr.executedQuantity,
+                iwhr.remainingQuantity,
+                iwhr.state,
+                iwhr.companyId,
+                iwhr.createDate,
+                iwhr.createBy,
+                iwhr.modifiedDate,
+                iwhr.updateBy,
+                iwhr.version,
+                iwhr.status
+            )
+            FROM ItemWarehouseAllocation iwhr
+            WHERE iwhr.companyId = :cid
+              AND (iwhr.transactionId IN :transactionIds)
+              AND ('#' = :type OR iwhr.type = :type)
+              AND ('#' IN :ignoreStates OR iwhr.state NOT IN :ignoreStates)
+              AND (iwhr.status = 1)
+            """)
+    Stream<ItemWarehouseAllocationDTO> getItemWarehouseAllocationDTOsBy(
+            @Param("cid") Long cid,
+            @Param("transactionIds") Set<Long> transactionIds,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
+    );
 
+    /** Giai đoạn 2: query cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
                 iwhr.id, iwhr.refId, iwhr.itemWarehouseId,
@@ -149,7 +190,47 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
             @Param("type") String type,
             @Param("ignoreStates") Set<String> ignoreStates
     );
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
+                iwhr.id,
+                iwhr.refId,
+                iwhr.itemWarehouseId,
+                iwhr.siteId,
+                iwhr.warehouseId,
+                iwhr.locationId,
+                iwhr.itemId,
+                iwhr.locationType,
+                iwhr.type,
+                iwhr.headerId,
+                iwhr.transactionId,
+                iwhr.reservedQuantity,
+                iwhr.executedQuantity,
+                iwhr.remainingQuantity,
+                iwhr.state,
+                iwhr.companyId,
+                iwhr.createDate,
+                iwhr.createBy,
+                iwhr.modifiedDate,
+                iwhr.updateBy,
+                iwhr.version,
+                iwhr.status
+            )
+            FROM ItemWarehouseAllocation iwhr
+            WHERE iwhr.companyId = :cid
+              AND (iwhr.id IN :ids)
+              AND ('#' = :type OR iwhr.type = :type)
+              AND ('#' IN :ignoreStates OR iwhr.state NOT IN :ignoreStates)
+              AND (iwhr.status = 1)
+            """)
+    Stream<ItemWarehouseAllocationDTO> getItemWarehouseAllocationDTOsByIDs(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
+    );
 
+    /** Giai đoạn 2: query cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
                 iwhr.id, iwhr.refId, iwhr.itemWarehouseId,
@@ -179,5 +260,7 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
             @Param("itemCodes") Set<String> itemCodes,
             @Param("states") Set<String> states
     );
+     */
+
 
 }

@@ -76,6 +76,46 @@ public class SerialTransactionResponse extends InventoryMovementDTO {
     @Schema(description = "Lý do đổi, tách hoặc gộp")
     String transformationReason;
 
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public SerialTransactionResponse(
+            Long id, String serialCode, String invHeaderCode, String transaction, Instant transDate, Long itemId,
+            Long lotId, String lotCode, Long siteId, Long warehouseId, Long locationId, Long toSiteId,
+            Long toWarehouseId, Long toLocationId, Long toLotId, String toLotCode, Long headerId, String transType,
+            String refCode, String refType, String historyState, Integer headerStatus, Long transformationId,
+            String transformationType, String relationType, Long relatedSerialId, String relatedSerialCode,
+            String relatedSupplierSerialCode, String transformationReferenceCode, String transformationReason) {
+        this.id = id;
+        this.serialCode = serialCode;
+        this.invHeaderCode = invHeaderCode;
+        this.transaction = transaction;
+        this.transDate = transDate;
+        this.itemId = itemId;
+        this.lotId = lotId;
+        this.lotCode = lotCode;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.toSiteId = toSiteId;
+        this.toWarehouseId = toWarehouseId;
+        this.toLocationId = toLocationId;
+        this.toLotId = toLotId;
+        this.toLotCode = toLotCode;
+        this.headerId = headerId;
+        this.transType = transType;
+        this.refCode = refCode;
+        this.refType = refType;
+        this.historyState = historyState;
+        this.headerStatus = headerStatus;
+        this.transformationId = transformationId;
+        this.transformationType = transformationType;
+        this.relationType = relationType;
+        this.relatedSerialId = relatedSerialId;
+        this.relatedSerialCode = relatedSerialCode;
+        this.relatedSupplierSerialCode = relatedSupplierSerialCode;
+        this.transformationReferenceCode = transformationReferenceCode;
+        this.transformationReason = transformationReason;
+    }
+
     /**
      * Constructor danh rieng cho JPQL projection cua lich su serial.
      * Them field response moi se khong lam thay doi ngam thu tu tham so cua query cu.

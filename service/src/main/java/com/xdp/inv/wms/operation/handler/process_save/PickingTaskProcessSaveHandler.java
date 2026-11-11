@@ -1,10 +1,10 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
@@ -92,7 +92,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             WmsTask task,
             WmsTaskLine detail,
             WmsTaskExecutionDTO execution,
-            Map<String, WarehouseLocation> locationMap
+            Map<String, WarehouseLocationDTO> locationMap
     ) {
         boolean supportedSource = ApplicationConstants.WmsRefType.GI.getCode()
                 .equals(detail.getRefType())
@@ -429,17 +429,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        Map<String, WarehouseLocation> locationMap;
-        try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                context.getCompanyId(),
-                locationCodes
-        )) {
-            locationMap = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode,
-                    Function.identity(),
-                    (first, ignored) -> first
-            ));
-        }
+        Map<String, WarehouseLocationDTO> locationMap = mdCatalog.physicalLocationsByCodes(context, locationCodes);
 
         Set<Long> transactionIds = executionLines.stream()
                 .filter(line -> ApplicationConstants.WmsRefType.GI.getCode()
@@ -466,8 +456,8 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineMap.get(execution.getTaskLineId());
             LotMaster lot = lotMap.get(execution.getActualLotCode());
-            WarehouseLocation source = locationMap.get(execution.getActualLocationCode());
-            WarehouseLocation target = execution.getToLocationCode() != null
+            WarehouseLocationDTO source = locationMap.get(execution.getActualLocationCode());
+            WarehouseLocationDTO target = execution.getToLocationCode() != null
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
             boolean requestBased = ApplicationConstants.WmsRefType.REQ_GI.getCode()
@@ -794,17 +784,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        Map<String, WarehouseLocation> locationMap;
-
-        try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                context.getCompanyId(),
-                locationCodes
-        )) {
-            locationMap = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode,
-                    Function.identity()
-            ));
-        }
+        Map<String, WarehouseLocationDTO> locationMap = mdCatalog.physicalLocationsByCodes(context, locationCodes);
 
         ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(
                 context,
@@ -816,8 +796,8 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineMap.get(execution.getTaskLineId());
             LotMaster lot = lotMap.get(execution.getActualLotCode());
-            WarehouseLocation location = locationMap.get(execution.getActualLocationCode());
-            WarehouseLocation target = execution.getToLocationCode() != null
+            WarehouseLocationDTO location = locationMap.get(execution.getActualLocationCode());
+            WarehouseLocationDTO target = execution.getToLocationCode() != null
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
 
@@ -928,7 +908,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             List<WmsTaskExecutionDTO> executions,
             Map<Long, WmsTaskLine> lineMap,
             Map<String, LotMaster> lots,
-            Map<String, WarehouseLocation> locations
+            Map<String, WarehouseLocationDTO> locations
     ) {
         if (executions.stream().noneMatch(execution -> PickingStockSource.isOfficial(
                 lineMap.get(execution.getTaskLineId()).getStockSource()))) {
@@ -945,7 +925,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineMap.get(execution.getTaskLineId());
             LotMaster lot = lots.get(execution.getActualLotCode());
-            WarehouseLocation location = locations.get(execution.getActualLocationCode());
+            WarehouseLocationDTO location = locations.get(execution.getActualLocationCode());
             WmsPickingStockService.Candidate candidate = snapshot.candidates().stream()
                     .filter(c -> Objects.equals(c.lot().getId(), lot.getId())
                             && Objects.equals(c.key().locationId(), location == null ? null : location.getId())

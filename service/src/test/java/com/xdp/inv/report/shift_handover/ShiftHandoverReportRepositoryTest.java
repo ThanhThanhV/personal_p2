@@ -251,7 +251,7 @@ class ShiftHandoverReportRepositoryTest {
     }
 
     private ShiftHandoverReportDataset search(int page, int size) {
-        var result = repo.search(100L, request, page, size, ShiftHandoverReportSort.QUANTITY, "DESC");
+        var result = repo.search(100L, request, page, size, ShiftHandoverReportSort.QUANTITY, "DESC", "{}");
         assertThat(result.rows()).allSatisfy(row -> {
             assertThat(row.getHeaderCode()).isEqualTo("H-" + row.getHeaderId());
             assertThat(row.getTransactionCode()).isEqualTo(row.getHeaderCode());

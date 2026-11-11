@@ -1,11 +1,12 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -22,6 +23,7 @@ import java.util.*;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Hang hoa trong kho
+@Schema(description = "Tồn hàng hóa theo nhà máy, kho và vị trí")
 public class ItemWarehouseDTO extends XDPBaseDTO {
 
     @Schema(description = "ID kho hàng")
@@ -114,11 +116,44 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     @Schema(description = "Danh sách đơn vị tồn kho")
     List<Map<String, Object>> stockUnits = new ArrayList<>();
 
+    @Schema(description = "Tên hàng hóa trong kết quả tra tồn")
+    String name;
+
+    @Schema(description = "Phương pháp tính giá lấy từ MD")
+    String pricingMethod;
+
+    @Schema(description = "Giá nhập gần nhất theo cấp giá")
+    BigDecimal lastCost;
+
+    @Schema(description = "Đơn giá vốn tại cấp giá của tồn kho")
+    BigDecimal unitCost;
+
+    @Schema(description = "Giá vốn bình quân tại cấp giá của tồn kho")
+    BigDecimal averageCost;
+
+    @Schema(description = "Giá trị tồn khả dụng theo giá bình quân tại cấp giá")
+    BigDecimal totalAmount;
+
+    @Schema(description = "ID nhóm hàng trong MD dùng để lọc nội bộ", hidden = true)
+    @JsonIgnore
+    Long goodsGroupId;
+
+    @Schema(description = "ID loại hàng trong MD dùng để lọc nội bộ", hidden = true)
+    @JsonIgnore
+    Long goodsTypeId;
+
     public static ItemWarehouseDTO toDTO(ItemWarehouseResponse response) {
         List<Map<String, Object>> stockUnits = StringUtils.parseToList(response.getStockUnits());
 
         return ItemWarehouseDTO.builder()
                 .id(response.getId())
+                .code(response.getCode())
+                .name(response.getName())
+                .pricingMethod(response.getPricingMethod())
+                .lastCost(response.getLastCost())
+                .unitCost(response.getUnitCost())
+                .averageCost(response.getAverageCost())
+                .totalAmount(response.getTotalAmount())
                 .itemId(response.getItemId())
                 .siteId(response.getSiteId())
                 .warehouseId(response.getWarehouseId())

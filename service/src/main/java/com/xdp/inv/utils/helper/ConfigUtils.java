@@ -3,10 +3,19 @@ package com.xdp.inv.utils.helper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Map;
+import java.util.List;
+import java.util.Objects;
 
 public final class ConfigUtils {
 
     private ConfigUtils() {
+    }
+
+    public static boolean hasManageType(Map<String, Object> config, String type) {
+        if (config == null || type == null || type.isEmpty() || !(config.get("manage") instanceof List<?> values)) {
+            return false;
+        }
+        return values.stream().filter(Objects::nonNull).map(Object::toString).anyMatch(type::equals);
     }
 
     public static BigDecimal scale(BigDecimal value, int scale) {

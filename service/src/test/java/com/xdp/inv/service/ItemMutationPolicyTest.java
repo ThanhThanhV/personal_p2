@@ -1,6 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.model.Item;
+import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.inv.repository.ItemUnitUsageRepository;
 import com.xdp.inv.repository.ItemUnitUsageRepository.Source;
 import com.xdp.inv.repository.ItemUnitUsageRepository.Usage;
@@ -32,7 +35,8 @@ class ItemMutationPolicyTest {
 
     private final ItemUnitUsageRepository repository = mock(ItemUnitUsageRepository.class);
     private final PoItemUsageClient po = mock(PoItemUsageClient.class);
-    private final ItemMutationPolicy policy = new ItemMutationPolicy(repository, po);
+    private final ItemMutationPolicy policy = new ItemMutationPolicy(repository, po, new ItemUsageService(
+            mock(MdInventoryCatalog.class), repository, new ScmProperties(), mock(UnitSharedService.class)));
     private final RequestContext context = RequestContext.of(10L, "user");
     private final Item item = Item.builder().id(100L).companyId(10L).code("ITEM-01")
             .unit("EA").pricingMethod("FIFO").build();
@@ -55,7 +59,7 @@ class ItemMutationPolicyTest {
     @ValueSource(strings = {"3.250000", "-1.000000"})
     void nonzeroWarehouseStockBlocksDeactivationWithNumericCode(String quantity) {
         when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of(100L,
-                new StockBalance("WH-01", new BigDecimal(quantity), null, null, null)));
+                new StockBalance("WH-01", new BigDecimal(quantity), null, null, null, null)));
 
         assertThatThrownBy(() -> policy.validateStatus(context, item, 0))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -67,7 +71,7 @@ class ItemMutationPolicyTest {
     @Test
     void lotStockAloneBlocksDeactivationAndBatchReturnsStatusField() {
         when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of(100L,
-                new StockBalance(null, null, null, "LOT-01", new BigDecimal("2"))));
+                new StockBalance(null, null, null, "LOT-01", new BigDecimal("2"), null)));
         assertThat(policy.checkChangesBatch(context,
                 List.of(new ItemMutationPolicy.Change(item, "EA", "FIFO", 0))).get(100L))
                 .containsOnlyKeys("status");
@@ -98,7 +102,7 @@ class ItemMutationPolicyTest {
     void warehouseHeldQuantityAndLotDetailsAreIncludedForSingleAndBatchValidation(String allocated) {
         StockBalance balance = new StockBalance("WH-01", new BigDecimal("3.250000"),
                 allocated == null ? null : new BigDecimal(allocated),
-                "LOT-01", new BigDecimal("2.000000"));
+                "LOT-01", new BigDecimal("2.000000"), null);
         when(repository.findBlockingStock(10L, Set.of(100L))).thenReturn(Map.of(100L, balance));
         try (MockedStatic<MessageContext> messages = mockStatic(MessageContext.class)) {
             messages.when(() -> MessageContext.getMessage(eq(ValidationCode.item_validate_inactive_stock.getMsg()),

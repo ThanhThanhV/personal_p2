@@ -1,5 +1,8 @@
 package com.xdp.inv.report.shift_handover.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportRequest;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportResponse;
@@ -7,10 +10,15 @@ import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportRow;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportSort;
 import com.xdp.inv.report.shift_handover.dto.ShiftHandoverReportTotal;
 import com.xdp.inv.report.shift_handover.record.ShiftHandoverReportLocationNode;
+import com.xdp.inv.report.shift_handover.record.ShiftHandoverReportDataset;
 import com.xdp.inv.report.shift_handover.repository.ShiftHandoverReportRepository;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
 import com.xdp.user.share.UserService;
@@ -43,6 +51,10 @@ public class ShiftHandoverReportService {
     private final ReportScalePolicy scalePolicy;
     private final UnitSharedService unitService;
     private final UserService userService;
+
+    private final MdInventoryCatalog mdCatalog;
+
+    private final ObjectMapper objectMapper;
 
     public ShiftHandoverReportResponse search(
             RequestContext context,
@@ -81,9 +93,20 @@ public class ShiftHandoverReportService {
         }
 
         ShiftHandoverReportSort reportSort = sort == null ? ShiftHandoverReportSort.QUANTITY : sort;
-        var data = repository.search(context.getCompanyId(), request, page, size, reportSort, order);
-        var scale = scalePolicy.resolve(context);
-        List<ShiftHandoverReportRow> content = enrichRows(context, data.rows(), scale);
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(context,
+                repository.findDimensions(context.getCompanyId(), request), true);
+        String catalog;
+        try {
+            catalog = objectMapper.writeValueAsString(Map.of(
+                    "items", mdCatalog.itemConfigurations(references.getItems().values()),
+                    "sites", references.getSites().values(), "warehouses", references.getWarehouses().values(),
+                    "locations", references.getLocations().values()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MD shift handover configuration", exception);
+        }
+        ShiftHandoverReportDataset data = repository.search(context.getCompanyId(), request, page, size, reportSort, order, catalog);
+        ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
+        List<ShiftHandoverReportRow> content = enrichRows(context, data.rows(), scale, references);
         ShiftHandoverReportTotal totals = roundTotals(data.totals(), scale);
         long totalPages = data.totalElements() / size + (data.totalElements() % size == 0 ? 0 : 1);
 
@@ -103,7 +126,8 @@ public class ShiftHandoverReportService {
     private List<ShiftHandoverReportRow> enrichRows(
             RequestContext context,
             List<ShiftHandoverReportRow> rows,
-            ReportScalePolicy.Scale scale
+            ReportScalePolicy.Scale scale,
+            MdInventoryCatalog.CatalogReferences references
     ) {
         if (rows.isEmpty()) {
             return List.of();
@@ -111,17 +135,19 @@ public class ShiftHandoverReportService {
 
         Map<String, String> userNames = users(context, rows);
         Map<String, String> unitNames = units(context, rows);
-        Set<Long> warehouseIds = rows.stream()
-                .map(ShiftHandoverReportRow::getWarehouseId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<Long, ShiftHandoverReportLocationNode> locations = repository
-                .locations(context.getCompanyId(), warehouseIds)
-                .stream()
+        Map<Long, ShiftHandoverReportLocationNode> locations = references.getLocations().values().stream()
+                .map(node -> new ShiftHandoverReportLocationNode(
+                        node.getId(),
+                        node.getWarehouseId(),
+                        node.getParentId(),
+                        node.getCode(),
+                        node.getName(),
+                        node.getType()
+                ))
                 .collect(Collectors.toMap(ShiftHandoverReportLocationNode::id, node -> node));
 
         return rows.stream()
-                .map(source -> enrichRow(source, userNames, unitNames, locations, scale))
+                .map(source -> enrichRow(source, userNames, unitNames, locations, scale, references))
                 .toList();
     }
 
@@ -130,9 +156,49 @@ public class ShiftHandoverReportService {
             Map<String, String> userNames,
             Map<String, String> unitNames,
             Map<Long, ShiftHandoverReportLocationNode> locations,
-            ReportScalePolicy.Scale scale
+            ReportScalePolicy.Scale scale,
+            MdInventoryCatalog.CatalogReferences references
     ) {
-        var row = source.toBuilder().build();
+        ShiftHandoverReportRow row = source.toBuilder().build();
+        ItemDTO item = row.getItemId() == null ? null : references.getItems().get(row.getItemId());
+        SiteDTO site = row.getSiteId() == null ? null : references.getSites().get(row.getSiteId());
+        WarehouseDTO warehouse = row.getWarehouseId() == null ? null : references.getWarehouses().get(row.getWarehouseId());
+        WarehouseLocationDTO location = row.getLocationId() == null ? null : references.getLocations().get(row.getLocationId());
+        if (location != null && !Objects.equals(location.getWarehouseId(), row.getWarehouseId())) {
+            location = null;
+        }
+        row.setItemCode(item == null ? null : item.getCode());
+        row.setItemName(item == null ? null : item.getName());
+        row.setSiteCode(site == null ? null : site.getCode());
+        row.setSiteName(site == null ? null : site.getName());
+        row.setWarehouseCode(warehouse == null ? null : warehouse.getCode());
+        row.setWarehouseName(warehouse == null ? null : warehouse.getName());
+        row.setWarehouse(row.getWarehouseName());
+        row.setLocationCode(location == null ? null : location.getCode());
+        row.setLocationName(location == null ? null : location.getName());
+        row.setLocationPath(location == null ? null : location.getPathName());
+        // Giữ ID cấp vị trí mà SQL dùng để lọc (MIN ID cùng cấp trong cây), map nhãn từ cùng snapshot MD.
+        ShiftHandoverReportLocationNode zone = row.getZoneId() == null ? null : locations.get(row.getZoneId());
+        ShiftHandoverReportLocationNode rack = row.getRackId() == null ? null : locations.get(row.getRackId());
+        ShiftHandoverReportLocationNode cell = row.getRowId() == null ? null : locations.get(row.getRowId());
+        if (zone != null && Objects.equals(zone.warehouseId(), row.getWarehouseId())) {
+            row.setZone(zone.name());
+            row.setZoneCode(zone.code());
+            row.setZoneName(zone.name());
+        }
+        if (rack != null && Objects.equals(rack.warehouseId(), row.getWarehouseId())) {
+            row.setRack(rack.name());
+            row.setRackCode(rack.code());
+            row.setRackName(rack.name());
+        }
+        if (cell != null && Objects.equals(cell.warehouseId(), row.getWarehouseId())) {
+            row.setCell(cell.name());
+            row.setCellId(cell.id());
+            row.setCellCode(cell.code());
+            row.setCellName(cell.name());
+            row.setRowCode(cell.code());
+            row.setRowName(cell.name());
+        }
         row.setCreatorName(userNames.getOrDefault(row.getCreateBy(), row.getCreateBy()));
         String unitCode = row.getUnit() == null ? null : row.getUnit().toUpperCase(Locale.ROOT);
         row.setUnitName(unitNames.getOrDefault(unitCode, row.getUnit()));

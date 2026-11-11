@@ -1,7 +1,7 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.client.RestClient;
 import org.springframework.core.ParameterizedTypeReference;
@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 
 @Service
+@Deprecated(forRemoval = true)
 public class SharedCategoryAPI extends XDPAbstractApiClient {
 
     @Value("${nspace.service.scm-inv.URL:}")
@@ -30,7 +31,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
-    public List<CategoryDTO> getByIds(RequestContext context, Set<Long> ids) {
+    public List<CategoryDetailsDTO> getByIds(RequestContext context, Set<Long> ids) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-ids")
@@ -40,7 +41,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
         );
     }
 
-    public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
+    public List<CategoryDetailsDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-codes")
@@ -50,7 +51,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
         );
     }
 
-    public List<CategoryDTO> getByCompositeKeys(RequestContext context, Set<String> compositeKeys) {
+    public List<CategoryDetailsDTO> getByCompositeKeys(RequestContext context, Set<String> compositeKeys) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-composite-keys")

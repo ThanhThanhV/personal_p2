@@ -67,9 +67,6 @@ class InvHeaderTaskSearchPostgresTest {
                 ON COMMIT DROP
                 """);
         jdbc.getJdbcTemplate().execute("""
-                CREATE TEMP TABLE item (id BIGINT, company_id BIGINT, code TEXT) ON COMMIT DROP
-                """);
-        jdbc.getJdbcTemplate().execute("""
                 CREATE TEMP TABLE workflow_task (id BIGINT, root_id BIGINT, status INTEGER) ON COMMIT DROP
                 """);
         jdbc.getJdbcTemplate().execute("""
@@ -78,13 +75,6 @@ class InvHeaderTaskSearchPostgresTest {
                 """);
         jdbc.getJdbcTemplate().execute("""
                 CREATE TEMP TABLE workflow_group (company_id BIGINT, code TEXT, involve_ids TEXT[]) ON COMMIT DROP
-                """);
-        jdbc.getJdbcTemplate().execute("""
-                CREATE TEMP TABLE involve (company_id BIGINT, entity_id BIGINT, entity TEXT, involve_id TEXT, role TEXT)
-                ON COMMIT DROP
-                """);
-        jdbc.getJdbcTemplate().execute("""
-                CREATE TEMP TABLE site (id BIGINT, company_id BIGINT, permission TEXT) ON COMMIT DROP
                 """);
     }
 
@@ -204,7 +194,7 @@ class InvHeaderTaskSearchPostgresTest {
     private Counts counts(String uid) {
         Method method;
         try {
-            method = InvHeaderRepo.class.getMethod("countTaskSummary", Long.class, String.class, Set.class);
+            method = InvHeaderRepo.class.getMethod("countTaskSummary", Long.class, String.class, Set.class, Set.class);
         } catch (NoSuchMethodException exception) {
             throw new AssertionError(exception);
         }
@@ -224,7 +214,8 @@ class InvHeaderTaskSearchPostgresTest {
                 .addValue("checkFromDate", false).addValue("checkToDate", false)
                 .addValue("statuses", Set.of(-1)).addValue("hasDetailFilter", false)
                 .addValue("siteIds", Set.of(-1L)).addValue("warehouseIds", Set.of(-1L))
-                .addValue("itemCodeIds", Set.of(-1L)).addValue("itemCodes", Set.of("#"));
+                .addValue("itemCodeIds", Set.of(-1L)).addValue("resolvedItemIds", Set.of(-1L))
+                .addValue("readAllSiteIds", Set.of(-2L));
     }
 
     private String required(String name) {

@@ -91,13 +91,14 @@ class WarehouseMonthlySummarySqlSmokeTest {
         Map<String, Object> parameters = Map.of(
                 "companyId", Long.parseLong(System.getenv("AUDIT_CID")),
                 "fromDate", Timestamp.from(Instant.parse("2025-01-01T00:00:00Z")),
-                "toDate", Timestamp.from(Instant.parse("2027-01-01T00:00:00Z")));
+                "toDate", Timestamp.from(Instant.parse("2027-01-01T00:00:00Z")),
+                "catalog", System.getenv("WAREHOUSE_MONTHLY_MD_CATALOG_JSON"));
 
         String quantitySql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumQtyByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumQtyByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class).value();
         String amountSql = WarehouseMonthlySummaryRepo.class
-                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class, String.class)
                 .getAnnotation(Query.class).value();
 
         assertThatCode(() -> jdbc.queryForList(quantitySql, parameters)).doesNotThrowAnyException();
@@ -111,7 +112,8 @@ class WarehouseMonthlySummarySqlSmokeTest {
             Map<String, Object> monthParameters = Map.of(
                     "companyId", Long.parseLong(System.getenv("AUDIT_CID")),
                     "fromDate", Timestamp.from(month.atDay(1).atStartOfDay(zone).toInstant()),
-                    "toDate", Timestamp.from(month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant()));
+                    "toDate", Timestamp.from(month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant()),
+                    "catalog", System.getenv("WAREHOUSE_MONTHLY_MD_CATALOG_JSON"));
             Map<BucketKey, Map<String, Object>> quantities = index(jdbc.queryForList(quantitySql, monthParameters));
             Map<BucketKey, Map<String, Object>> amounts = index(jdbc.queryForList(amountSql, monthParameters));
             Set<BucketKey> keys = new HashSet<>(previous.keySet());

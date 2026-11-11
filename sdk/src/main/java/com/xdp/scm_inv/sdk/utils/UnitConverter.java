@@ -1,13 +1,14 @@
 package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.scm_inv.sdk.dto.ItemBaseDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.util.*;
 
+@Deprecated(forRemoval = true)
 public class UnitConverter {
 
     public static Map<String, BigDecimal> convertToBaseQuantity(

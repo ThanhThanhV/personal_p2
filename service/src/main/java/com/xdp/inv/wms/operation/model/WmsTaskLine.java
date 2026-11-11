@@ -1,21 +1,20 @@
 package com.xdp.inv.wms.operation.model;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
@@ -152,7 +151,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         markNotNew();
     }
 
-    public static WmsTaskLine of(RequestContext context, Long taskId, WmsTaskLineDTO dto, ItemDTO item, LotMaster lot, WarehouseLocation fromLoc, WarehouseLocation toLoc) {
+    public static WmsTaskLine of(RequestContext context, Long taskId, WmsTaskLineDTO dto, ItemDTO item, LotMaster lot, WarehouseLocationDTO fromLoc, WarehouseLocationDTO toLoc) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsTaskLine.builder()

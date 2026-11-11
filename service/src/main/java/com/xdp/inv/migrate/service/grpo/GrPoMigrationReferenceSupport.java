@@ -108,6 +108,20 @@ public class GrPoMigrationReferenceSupport {
                 .thenComparing(GrTransactionDTO::getId)).map(this::sourceRow).toList();
     }
 
+    /** Batch nguồn gốc cho báo cáo usage; vòng tính không gọi PO theo từng refId. */
+    public Map<Long, Map<String, Object>> sourceLinesByIds(RequestContext context, Set<Long> ids) {
+        List<Long> selected = new ArrayList<>(ids);
+        Map<Long, Map<String, Object>> result = new LinkedHashMap<>();
+        for (int start = 0; start < selected.size(); start += 200) {
+            Set<Long> batch = new HashSet<>(selected.subList(start, Math.min(start + 200, selected.size())));
+            List<GrTransactionDTO> rows = transactions.getByIds(context, batch);
+            for (GrTransactionDTO row : rows) {
+                result.put(row.getId(), sourceRow(row));
+            }
+        }
+        return result;
+    }
+
     public Map<String, Object> sourceLine(Long companyId, Long id) {
         return transactions.getByIds(RequestContext.of(companyId, "system"), Set.of(id)).stream()
                 .findFirst().map(this::sourceRow).orElse(Map.of());

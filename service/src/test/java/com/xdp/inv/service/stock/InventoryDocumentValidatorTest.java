@@ -2,6 +2,7 @@ package com.xdp.inv.service.stock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.lib.dto.RequestContext;
@@ -48,7 +49,7 @@ class InventoryDocumentValidatorTest {
         RequestContext context = RequestContext.of(137L, "test");
         BusinessException failure = new BusinessException(ValidationCode.item_site_config_required);
         when(config.isCompany(context)).thenThrow(failure);
-        InventoryDocumentValidator validator = new InventoryDocumentValidator(config, repo, new ObjectMapper());
+        InventoryDocumentValidator validator = new InventoryDocumentValidator(config, repo, new ObjectMapper(), mock(MdInventoryCatalog.class));
         assertThatThrownBy(() -> validator.validate(context,
                 List.of(new InventoryDocumentValidator.Document(1L, "GR-1", "GR", false)))).isSameAs(failure);
         verifyNoInteractions(repo);
@@ -61,8 +62,8 @@ class InventoryDocumentValidatorTest {
         RequestContext context = RequestContext.of(137L, "test");
         when(config.isCompany(context)).thenReturn(true);
         InvalidDataAccessResourceUsageException cause = new InvalidDataAccessResourceUsageException("SQL fixture");
-        when(repo.findInventoryDocumentViolation(anyLong(), anyBoolean(), anyString())).thenThrow(cause);
-        InventoryDocumentValidator validator = new InventoryDocumentValidator(config, repo, new ObjectMapper());
+        when(repo.findInventoryDocumentViolation(anyLong(), anyBoolean(), anyString(), anyString())).thenThrow(cause);
+        InventoryDocumentValidator validator = new InventoryDocumentValidator(config, repo, new ObjectMapper(), mock(MdInventoryCatalog.class));
 
         // Lỗi truy cập DB phải chặn lưu, không bị hiểu thành danh sách vi phạm rỗng.
         assertThatThrownBy(() -> validator.validate(context,

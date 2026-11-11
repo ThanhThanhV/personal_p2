@@ -5,6 +5,15 @@ import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest;
 import com.xdp.inv.dto.request.ItemWarehouseAvailabilityListRequest.ModeSum;
 import com.xdp.inv.dto.response.ItemWarehouseAvailabilityListResponse;
 import com.xdp.inv.repository.custom.ItemWarehouseAvailabilityRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.service.stock.ItemWarehouseAvailabilityService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import org.springframework.beans.BeanUtils;
+import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import com.xdp.scm_inv.sdk.dto.request.ItemWarehouseAvailabilityRequest;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseAvailabilityRow;
@@ -18,12 +27,19 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static com.xdp.inv.migrate.service.inventory.AvailabilityPostgresFixture.runFixture;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
 
 /** Tái dùng cluster loopback/database/data_directory guard và schema UUID; không đọc DB công ty, không H2. */
 @EnabledIfEnvironmentVariable(named = "WAC_POSTGRES_TEST", matches = "true")
@@ -34,7 +50,7 @@ class ItemWarehouseAvailabilityPostgresTest {
     private static final Instant TO = Instant.parse("2026-10-03T00:00:00Z");
 
     @Test
-    void currentStockReturnsNamesAndRemainingHoldTotalsWithoutCountingParentAndChildTwice() throws Exception {
+    void rawStockKeepsIdsAndRemainingHoldTotalsWithoutCatalogJoinsOrCountingParentAndChildTwice() throws Exception {
         runFixture((sql, jdbc, ignored) -> {
             seed(sql);
 
@@ -42,12 +58,12 @@ class ItemWarehouseAvailabilityPostgresTest {
             assertThat(response.getTotalElements()).isEqualTo(1);
 
             ItemWarehouseAvailabilityRow row = response.getContent().getFirst();
-            assertThat(row.getItemCode()).isEqualTo("ITEM");
-            assertThat(row.getItemName()).isEqualTo("Hàng kiểm thử");
-            assertThat(row.getSiteCode()).isEqualTo("SITE");
-            assertThat(row.getSiteName()).isEqualTo("Chi nhánh");
-            assertThat(row.getWarehouseCode()).isEqualTo("WH");
-            assertThat(row.getWarehouseName()).isEqualTo("Kho");
+            assertThat(row.getItemCode()).isNull();
+            assertThat(row.getItemName()).isNull();
+            assertThat(row.getSiteCode()).isNull();
+            assertThat(row.getSiteName()).isNull();
+            assertThat(row.getWarehouseCode()).isNull();
+            assertThat(row.getWarehouseName()).isNull();
             assertThat(row.getLocationId()).isNull();
             assertThat(row.getOnHand()).isEqualByComparingTo("100");
             assertThat(row.getAllocated()).isEqualByComparingTo("30");
@@ -146,8 +162,8 @@ class ItemWarehouseAvailabilityPostgresTest {
             ItemWarehouseAvailabilityRow row = repository(jdbc).search(137L, request, TO, true)
                     .getContent().getFirst();
 
-            assertThat(row.getLocationCode()).isEqualTo("LOC");
-            assertThat(row.getLocationName()).isEqualTo("Vị trí");
+            assertThat(row.getLocationCode()).isNull();
+            assertThat(row.getLocationName()).isNull();
             assertThat(row.getOnHand()).isEqualByComparingTo("7");
             assertThat(row.getAllocated()).isZero();
             assertThat(row.getAvailable()).isEqualByComparingTo("7");
@@ -365,7 +381,7 @@ class ItemWarehouseAvailabilityPostgresTest {
             request.setSiteCodes(Set.of("SITE", "SITE2", "UNKNOWN"));
             request.setItemCodes(Set.of("ITEM", "SECOND", "WEIGHT", "UNKNOWN"));
             ItemWarehouseAvailabilityRepo repository = repository(jdbc);
-            ItemWarehouseAvailabilityListResponse response = repository.list(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse response = list(repository, jdbc, 137L, request, null, false);
 
             assertThat(response.getTotalElements()).isEqualTo(6);
             assertThat(response.getContent()).hasSize(6).allSatisfy(row -> {
@@ -405,7 +421,7 @@ class ItemWarehouseAvailabilityPostgresTest {
                     });
 
             request.setModeSum(ModeSum.SITE_ITEM);
-            ItemWarehouseAvailabilityListResponse bySiteItem = repository.list(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse bySiteItem = list(repository, jdbc, 137L, request, null, false);
             assertThat(bySiteItem.getContent()).isEqualTo(response.getContent());
             assertThat(bySiteItem.getSummary()).filteredOn(row -> row.getSiteId() == 30 && row.getItemId() == 20)
                     .singleElement().satisfies(row -> {
@@ -415,20 +431,20 @@ class ItemWarehouseAvailabilityPostgresTest {
                     });
 
             request.setModeSum(ModeSum.SITE_WAREHOUSE_ITEM);
-            ItemWarehouseAvailabilityListResponse byWarehouseItem = repository.list(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse byWarehouseItem = list(repository, jdbc, 137L, request, null, false);
             assertThat(byWarehouseItem.getContent()).isEqualTo(response.getContent());
             assertThat(byWarehouseItem.getSummary()).filteredOn(row -> row.getSiteId() == 30 && row.getItemId() == 20)
                     .extracting(row -> row.getWarehouseId()).containsExactly(31L, 32L);
 
             request.setModeSum(ModeSum.ITEM);
-            assertThat(repository.list(137L, request, null, false).getSummary())
+            assertThat(list(repository, jdbc, 137L, request, null, false).getSummary())
                     .filteredOn(row -> row.getItemId() == 20).singleElement().satisfies(row -> {
                         assertThat(row.getSiteId()).isNull();
                         assertThat(row.getOnHand()).isEqualByComparingTo("230");
                     });
 
             request.setModeSum(ModeSum.WAREHOUSE);
-            assertThat(repository.list(137L, request, null, false).getSummary())
+            assertThat(list(repository, jdbc, 137L, request, null, false).getSummary())
                     .filteredOn(row -> Long.valueOf(31L).equals(row.getWarehouseId()) && "EA".equals(row.getUnit()))
                     .singleElement().satisfies(row -> {
                         assertThat(row.getSiteId()).isEqualTo(30L);
@@ -443,14 +459,14 @@ class ItemWarehouseAvailabilityPostgresTest {
             request.setWarehouseCodes(Set.of("WH2"));
             request.setLocationIds(Set.of(41L));
             request.setLocationCodes(Set.of("LOC"));
-            ItemWarehouseAvailabilityListResponse filtered = repository.list(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse filtered = list(repository, jdbc, 137L, request, null, false);
             assertThat(filtered.getSummary()).isEmpty();
             assertThat(filtered.getContent()).singleElement().satisfies(row -> {
                 assertThat(row.getWarehouseCode()).isEqualTo("WH2");
                 assertThat(row.getLocationCode()).isEqualTo("LOC");
             });
             request.setWarehouseIds(Set.of(31L));
-            assertThat(repository.list(137L, request, null, false).getContent()).isEmpty();
+            assertThat(list(repository, jdbc, 137L, request, null, false).getContent()).isEmpty();
             request.setSiteIds(null);
             request.setItemIds(null);
             request.setWarehouseIds(null);
@@ -459,17 +475,17 @@ class ItemWarehouseAvailabilityPostgresTest {
             request.setLocationCodes(null);
             request.setModeSum(ModeSum.SITE);
 
-            ItemWarehouseAvailabilityListResponse foreign = repository.list(138L, request, null, false);
+            ItemWarehouseAvailabilityListResponse foreign = list(repository, jdbc, 138L, request, null, false);
             assertThat(foreign.getContent()).singleElement().satisfies(row -> {
                 assertThat(row.getItemId()).isEqualTo(201L);
                 assertThat(row.getSiteId()).isEqualTo(300L);
                 assertThat(row.getItemName()).isEqualTo("Hàng công ty khác");
             });
             request.setSiteCodes(Set.of("NO-MATCH"));
-            assertThat(repository.list(137L, request, null, false).getContent()).isEmpty();
+            assertThat(list(repository, jdbc, 137L, request, null, false).getContent()).isEmpty();
             request.setSiteCodes(Set.of("SITE"));
             request.setItemCodes(Set.of("NO-MATCH", "' OR 1=1 --"));
-            ItemWarehouseAvailabilityListResponse empty = repository.list(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse empty = list(repository, jdbc, 137L, request, null, false);
             assertThat(empty.getTotalElements()).isZero();
             assertThat(empty.getContent()).isEmpty();
             assertThat(empty.getSummary()).isEmpty();
@@ -497,7 +513,7 @@ class ItemWarehouseAvailabilityPostgresTest {
             ItemWarehouseAvailabilityListRequest request = listRequest();
             request.setFromDate(FROM);
             ItemWarehouseAvailabilityRepo repository = repository(jdbc);
-            ItemWarehouseAvailabilityListResponse response = repository.list(137L, request, TO, true);
+            ItemWarehouseAvailabilityListResponse response = list(repository, jdbc, 137L, request, TO, true);
 
             assertThat(response.getContent()).hasSize(2)
                     .filteredOn(row -> row.getLocationId() == null).singleElement().satisfies(row -> {
@@ -511,8 +527,8 @@ class ItemWarehouseAvailabilityPostgresTest {
                 assertThat(total.getAvailable()).isEqualByComparingTo("59.123456");
             });
             request.setFromDate(null);
-            assertThat(repository.list(137L, request, TO, true)).isEqualTo(response);
-            assertThat(repository.list(137L, request, FROM.minusSeconds(1), true).getSummary())
+            assertThat(list(repository, jdbc, 137L, request, TO, true)).isEqualTo(response);
+            assertThat(list(repository, jdbc, 137L, request, FROM.minusSeconds(1), true).getSummary())
                     .singleElement().satisfies(row -> {
                         assertThat(row.getOnHand()).isZero();
                         assertThat(row.getAvailable()).isEqualByComparingTo("-36");
@@ -551,7 +567,7 @@ class ItemWarehouseAvailabilityPostgresTest {
             ItemWarehouseAvailabilityListRequest request = listRequest();
             request.setItemCodes(Set.copyOf(IntStream.rangeClosed(1, 300).mapToObj(n -> "ITEM-" + n).toList()));
             request.setSiteCodes(Set.of("SITE", "SITE2"));
-            ItemWarehouseAvailabilityListResponse response = repository.list(137L, request, null, false);
+            ItemWarehouseAvailabilityListResponse response = list(repository, jdbc, 137L, request, null, false);
 
             assertThat(selects).hasValue(1);
             assertThat(response.getTotalElements()).isEqualTo(600);
@@ -562,6 +578,49 @@ class ItemWarehouseAvailabilityPostgresTest {
                 assertThat(total.getAvailable()).isEqualByComparingTo("2100");
             });
         });
+    }
+
+
+    /** Chạy SQL số dư thật và service thật; MD được mô phỏng từ fixture tenant tách biệt, không gọi mạng. */
+    private ItemWarehouseAvailabilityListResponse list(ItemWarehouseAvailabilityRepo repository,
+            NamedParameterJdbcTemplate jdbc, Long cid, ItemWarehouseAvailabilityListRequest input,
+            Instant toDate, boolean historical) {
+        MdInventoryCatalog md = mock(MdInventoryCatalog.class);
+        when(md.itemsByCodes(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "item", cid, "code",
+                call.getArgument(1), ItemDTO.class, ItemDTO::getCode));
+        when(md.itemsByIds(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "item", cid, "id",
+                call.getArgument(1), ItemDTO.class, ItemDTO::getId));
+        when(md.sitesByCodes(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "site", cid, "code",
+                call.getArgument(1), SiteDTO.class, SiteDTO::getCode));
+        when(md.sitesByIds(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "site", cid, "id",
+                call.getArgument(1), SiteDTO.class, SiteDTO::getId));
+        when(md.warehousesByCodes(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "warehouse", cid, "code",
+                call.getArgument(1), WarehouseDTO.class, WarehouseDTO::getCode));
+        when(md.warehousesByIds(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "warehouse", cid, "id",
+                call.getArgument(1), WarehouseDTO.class, WarehouseDTO::getId));
+        when(md.physicalLocationsByCodes(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "warehouse_location", cid, "code",
+                call.getArgument(1), WarehouseLocationDTO.class, WarehouseLocationDTO::getCode));
+        when(md.locationsByIds(any(), anySet())).thenAnswer(call -> mdRows(jdbc, "warehouse_location", cid, "id",
+                call.getArgument(1), WarehouseLocationDTO.class, WarehouseLocationDTO::getId));
+        ItemWarehouseAvailabilityListRequest request = new ItemWarehouseAvailabilityListRequest();
+        BeanUtils.copyProperties(input, request);
+        request.setToDate(historical ? toDate : null);
+        if (!historical) {
+            request.setFromDate(null);
+        }
+        return new ItemWarehouseAvailabilityService(repository, md).list(RequestContext.of(cid, "postgres-fixture"), request);
+    }
+
+    /** Table/column chỉ từ các lời gọi cố định; selectors và tenant luôn bind. Đây là stub nguồn MD trong test. */
+    private <K, T> Map<K, T> mdRows(NamedParameterJdbcTemplate jdbc, String table, Long cid,
+            String column, Set<?> keys, Class<T> type, Function<T, K> key) {
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        List<T> rows = jdbc.query("SELECT * FROM scm_inv_service." + table
+                        + " WHERE company_id=:cid AND " + column + " IN (:keys)",
+                Map.of("cid", cid, "keys", keys), BeanPropertyRowMapper.newInstance(type));
+        return rows.stream().collect(Collectors.toMap(key, Function.identity()));
     }
 
     private ItemWarehouseAvailabilityListRequest listRequest() {

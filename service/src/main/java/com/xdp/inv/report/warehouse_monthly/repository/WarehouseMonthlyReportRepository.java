@@ -36,6 +36,27 @@ public class WarehouseMonthlyReportRepository {
 
     // Thực thi SQL và ánh xạ kết quả. Nguồn dữ liệu, công thức và thứ tự gom/lọc được mô tả ở đầu class và
     // file SQL tương ứng.
+    public List<Long> findItemIds(Long cid, LocalDate fromMonth, LocalDate toMonth,
+            List<Long> siteIds, List<Long> warehouseIds, List<String> locationTypes,
+            List<Long> locationIds, List<Long> itemIds) {
+        return jdbcTemplate.queryForList("""
+                SELECT DISTINCT s.item_id
+                FROM {schema}.warehouse_monthly_summary s
+                WHERE s.company_id = :companyId AND s.month_date >= :fromMonth AND s.month_date <= :toMonth
+                  AND s.closed = TRUE AND s.item_id IS NOT NULL
+                  AND (-1 IN (:siteIds) OR s.site_id IN (:siteIds))
+                  AND (-1 IN (:warehouseIds) OR s.warehouse_id IN (:warehouseIds))
+                  AND ('#' IN (:locationTypes) OR LOWER(s.location_type) IN (:locationTypes))
+                  AND (-1 IN (:locationIds) OR s.location_id IN (:locationIds))
+                  AND (-1 IN (:itemIds) OR s.item_id IN (:itemIds))
+                """.replace("{schema}", dbSchema), new MapSqlParameterSource("companyId", cid)
+                .addValue("fromMonth", fromMonth).addValue("toMonth", toMonth)
+                .addValue("siteIds", siteIds).addValue("warehouseIds", warehouseIds)
+                .addValue("locationTypes", locationTypes).addValue("locationIds", locationIds)
+                .addValue("itemIds", itemIds), Long.class);
+    }
+
+    /** Giai đoạn 2: hàm cũ đọc metadata trong SQL.
     public List<Row> search(
             Long cid,
             LocalDate fromMonth,
@@ -65,8 +86,42 @@ public class WarehouseMonthlyReportRepository {
                 REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
     }
 
+    */
+
+    public List<Row> search(
+            Long cid,
+            LocalDate fromMonth,
+            LocalDate toMonth,
+            List<String> groupBy,
+            List<Long> siteIds,
+            List<Long> warehouseIds,
+            List<String> locationTypes,
+            List<Long> locationIds,
+            List<Long> itemIds,
+            int limit,
+            long offset,
+            String catalog) {
+        MapSqlParameterSource parameters =
+                new MapSqlParameterSource()
+                        .addValue("companyId", cid)
+                        .addValue("fromMonth", fromMonth)
+                        .addValue("toMonth", toMonth)
+                        .addValue("groupBy", groupBy)
+                        .addValue("siteIds", siteIds)
+                        .addValue("warehouseIds", warehouseIds)
+                        .addValue("locationTypes", locationTypes)
+                        .addValue("locationIds", locationIds)
+                        .addValue("itemIds", itemIds)
+                        .addValue("limit", limit)
+                        .addValue("offset", offset)
+                        .addValue("catalog", catalog);
+        return jdbcTemplate.query(
+                REPORT_SQL.replace("{schema}", dbSchema), parameters, this::mapRow);
+    }
+
     // Ánh xạ cột/JSON đã tổng hợp trong SQL sang dữ liệu báo cáo; không tính lại nghiệp vụ hay gom snapshot
     // thêm tại bước mapping.
+    /** Giai đoạn 2: mapper cũ đọc nhãn danh mục trong ResultSet.
     private Row mapRow(ResultSet rs, int rowNum) throws SQLException {
         java.sql.Date monthDate = rs.getDate("month_date");
         return new Row(
@@ -91,6 +146,31 @@ public class WarehouseMonthlyReportRepository {
                 nullableLong(rs, "goods_group_id"),
                 rs.getString("goods_group_code"),
                 rs.getString("goods_group_name"),
+                rs.getString("unit"),
+                ReportNumbers.decimal(rs, "opening_qty"),
+                ReportNumbers.decimal(rs, "opening_amount"),
+                ReportNumbers.decimal(rs, "import_qty"),
+                ReportNumbers.decimal(rs, "import_amount"),
+                ReportNumbers.decimal(rs, "export_qty"),
+                ReportNumbers.decimal(rs, "export_amount"),
+                ReportNumbers.decimal(rs, "closing_qty"),
+                ReportNumbers.decimal(rs, "closing_amount"),
+                ReportNumbers.decimal(rs, "average_cost"),
+                rs.getLong("total_rows")
+        );
+    }
+
+    */
+
+    private Row mapRow(ResultSet rs, int rowNum) throws SQLException {
+        java.sql.Date monthDate = rs.getDate("month_date");
+        return new Row(
+                monthDate == null ? null : monthDate.toLocalDate(),
+                nullableLong(rs, "site_id"),
+                nullableLong(rs, "warehouse_id"),
+                rs.getString("location_type"),
+                nullableLong(rs, "location_id"),
+                nullableLong(rs, "item_id"),
                 rs.getString("unit"),
                 ReportNumbers.decimal(rs, "opening_qty"),
                 ReportNumbers.decimal(rs, "opening_amount"),
@@ -182,5 +262,15 @@ public class WarehouseMonthlyReportRepository {
             BigDecimal averageCost,
 
             Long totalRows
-    ) {}
+    ) {
+
+        public Row(LocalDate monthDate, Long siteId, Long warehouseId, String locationType, Long locationId,
+                Long itemId, String unit, BigDecimal openingQty, BigDecimal openingAmount, BigDecimal importQty,
+                BigDecimal importAmount, BigDecimal exportQty, BigDecimal exportAmount, BigDecimal closingQty,
+                BigDecimal closingAmount, BigDecimal averageCost, Long totalRows) {
+            this(monthDate, siteId, null, null, warehouseId, null, null, null, locationType, locationId, null, null,
+                    itemId, null, null, null, null, null, null, null, null, unit, openingQty, openingAmount,
+                    importQty, importAmount, exportQty, exportAmount, closingQty, closingAmount, averageCost, totalRows);
+        }
+    }
 }

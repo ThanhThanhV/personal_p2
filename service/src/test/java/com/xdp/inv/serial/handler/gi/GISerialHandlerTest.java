@@ -1,5 +1,9 @@
 package com.xdp.inv.serial.handler.gi;
 
+import static org.mockito.ArgumentMatchers.eq;
+
+import static org.mockito.ArgumentMatchers.any;
+
 import com.xdp.inv.serial.orchestration.SerialCommand;
 import com.xdp.inv.serial.domain.SerialAction;
 import com.xdp.inv.serial.domain.SerialOperation;
@@ -35,7 +39,7 @@ class GISerialHandlerTest {
         InvHeaderDTO header = new InvHeaderDTO();
         header.setId(100L);
         when(transactionSupport.loadTransactions(137L, 100L)).thenReturn(List.of());
-        when(transactionSupport.loadItems(137L, List.of())).thenReturn(Map.of());
+        when(transactionSupport.loadItems(any(), eq(List.of()))).thenReturn(Map.of());
         when(selectionSupport.selectByTransactions(context, List.of(), Map.of()))
                 .thenReturn(Map.of());
         when(reservationSupport.loadDrafts(137L, 100L)).thenReturn(List.of());

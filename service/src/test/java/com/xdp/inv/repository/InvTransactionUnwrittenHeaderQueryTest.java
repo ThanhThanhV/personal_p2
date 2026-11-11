@@ -20,7 +20,7 @@ class InvTransactionUnwrittenHeaderQueryTest {
     @Test
     void projectionSnapshotDuocHibernateParseVoiMappingThatKhongCanDatabase() throws Exception {
         String hql =
-                InvTransactionRepo.class.getMethod("findWithUnwrittenHeaders", Long.class, Set.class, Boolean.class)
+                InvTransactionRepo.class.getMethod("findWithUnwrittenHeaders", Long.class, Set.class)
                         .getAnnotation(Query.class).value();
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
                 .applySetting("hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect")
@@ -28,17 +28,15 @@ class InvTransactionUnwrittenHeaderQueryTest {
                 .applySetting("hibernate.hbm2ddl.auto", "none").build();
         try {
             MetadataSources metadata = new MetadataSources(registry);
-            List.of(InvHeader.class, InvTransaction.class, Item.class, Site.class, Warehouse.class,
-                    WarehouseLocation.class, LotMaster.class).forEach(metadata::addAnnotatedClass);
+            List.of(InvHeader.class, InvTransaction.class, LotMaster.class).forEach(metadata::addAnnotatedClass);
             try (SessionFactory factory = metadata.buildMetadata().buildSessionFactory();
                  Session session = factory.openSession()) {
                 TypedQuery<InvTransactionDTO> query = session.createQuery(hql, InvTransactionDTO.class)
-                        .setParameter("cid", 137L).setParameter("headerIds", Set.of(10L)).setParameter("stock", true);
+                        .setParameter("cid", 137L).setParameter("headerIds", Set.of(10L));
                 // Projection phục vụ kiểm HSD cả khi Header chưa INSERT, phải giữ nguyên ngày và policy đã lưu.
                 assertThat(hql).contains("LEFT JOIN InvHeader", "trans.companyId = :cid",
                                 "trans.manufacturedAt", "trans.expiredAt", "trans.data")
-                        .doesNotContain("INNER JOIN InvHeader");
-                assertThatCode(() -> query.setParameter("stock", null)).doesNotThrowAnyException();
+                        .doesNotContain("INNER JOIN InvHeader", "JOIN Item ", "JOIN Site ", "JOIN Warehouse ");
             }
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);

@@ -1,17 +1,18 @@
 package com.xdp.inv.serial.handler.import_data;
 
-import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SerialRepo;
 import com.xdp.inv.repository.SerialTransactionRepo;
 import com.xdp.inv.repository.custom.SerialInventoryCustomRepo;
 import com.xdp.inv.serial.support.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.BusinessType;
@@ -41,7 +42,7 @@ public class SerialImportHandler {
 
     private final SerialTransactionSupport transactionSupport;
     private final InvHeaderRepo headerRepository;
-    private final ItemRepo itemRepository;
+    private final MdInventoryCatalog mdCatalog;
     private final SerialTransactionRepo serialTransactionRepository;
     private final SerialRepo serialRepository;
     private final SerialInventoryCustomRepo serialInventoryCustomRepository;
@@ -74,10 +75,7 @@ public class SerialImportHandler {
                 .filter(row -> !hasRowError(errors, row))
                 .map(row -> row.data().getItemCode())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<String, Item> itemByCode = (itemCodes.isEmpty()
-                ? List.<Item>of()
-                : itemRepository.findByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)).stream()
-                .collect(Collectors.toMap(Item::getCode, Function.identity()));
+        Map<String, ItemDTO> itemByCode = itemCodes.isEmpty() ? Map.of() : mdCatalog.itemsByCodes(context, itemCodes);
         // Validate the complete Item policy before checking namespaces or reserving
         // internal codes. An invalid import must not consume an MD code range.
         validateRowItems(rows, itemByCode, null, errors);
@@ -112,7 +110,7 @@ public class SerialImportHandler {
         List<Serial> masters = new ArrayList<>(imports.size());
         for (ImportRow row : rows) {
             SerialDTO dto = row.data();
-            Item item = itemByCode.get(dto.getItemCode());
+            ItemDTO item = itemByCode.get(dto.getItemCode());
             masters.add(Serial.supplier(
                     context, item, internalCodes.next(), dto.getSupplierSerialCode()));
         }
@@ -140,9 +138,9 @@ public class SerialImportHandler {
 
         List<InvTransaction> transactions = transactionSupport.loadTransactions(
                 companyId, headerId);
-        Map<Long, Item> itemById = transactionSupport.loadItems(companyId, transactions);
-        Map<String, Item> itemByCode = itemById.values().stream()
-                .collect(Collectors.toMap(Item::getCode, Function.identity()));
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
+        Map<String, ItemDTO> itemByCode = itemById.values().stream()
+                .collect(Collectors.toMap(ItemDTO::getCode, Function.identity()));
         List<SerialTransaction> allDrafts = reservationSupport.loadDrafts(companyId, headerId);
         Map<Long, Serial> serialById = serialRepository.findSerialsByHeaderId(companyId, headerId)
                 .stream()
@@ -173,7 +171,7 @@ public class SerialImportHandler {
             RequestContext context,
             Long headerId,
             List<InvTransaction> transactions,
-            Map<String, Item> itemByCode,
+            Map<String, ItemDTO> itemByCode,
             List<ImportRow> rows,
             List<SerialTransaction> allDrafts,
             Map<Long, Serial> currentById
@@ -198,11 +196,11 @@ public class SerialImportHandler {
 
         Map<Long, java.util.Queue<Serial>> requestedByItem = new LinkedHashMap<>();
         Map<Long, java.util.Queue<Serial>> requestedByTransaction = new LinkedHashMap<>();
-        Map<Long, Item> itemById = itemByCode.values().stream()
-                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        Map<Long, ItemDTO> itemById = itemByCode.values().stream()
+                .collect(Collectors.toMap(ItemDTO::getId, Function.identity()));
         for (ImportRow row : rows) {
             SerialDTO dto = row.data();
-            Item item = itemByCode.get(dto.getItemCode());
+            ItemDTO item = itemByCode.get(dto.getItemCode());
             Serial serial = requestedByCode.get(dto.getSupplierSerialCode());
             if (serial != null && (!Objects.equals(serial.getItemId(), item.getId())
                     || !ApplicationConstants.SerialSourceType.SUPPLIER
@@ -225,7 +223,7 @@ public class SerialImportHandler {
         createMissingSupplierSerials(context, newImports, itemByCode, requestedByCode);
 
         for (SerialDTO dto : imports) {
-            Item item = itemByCode.get(dto.getItemCode());
+            ItemDTO item = itemByCode.get(dto.getItemCode());
             Serial serial = requestedByCode.get(dto.getSupplierSerialCode());
             if (dto.getTransactionCheckId() != null) {
                 requestedByTransaction.computeIfAbsent(
@@ -257,7 +255,7 @@ public class SerialImportHandler {
         List<SerialTransaction> histories = new ArrayList<>();
         for (InvTransaction transaction : transactions.stream()
                 .sorted(Comparator.comparing(InvTransaction::getId)).toList()) {
-            Item item = itemById.get(transaction.getItemId());
+            ItemDTO item = itemById.get(transaction.getItemId());
             if (!SerialItemPolicy.usesSupplierSerial(item)) {
                 continue;
             }
@@ -339,7 +337,7 @@ public class SerialImportHandler {
     private void createMissingSupplierSerials(
             RequestContext context,
             List<SerialDTO> newImports,
-            Map<String, Item> itemByCode,
+            Map<String, ItemDTO> itemByCode,
             Map<String, Serial> requestedByCode
     ) {
         if (newImports.isEmpty()) {
@@ -423,7 +421,7 @@ public class SerialImportHandler {
 
     private void validateRowItems(
             List<ImportRow> rows,
-            Map<String, Item> itemByCode,
+            Map<String, ItemDTO> itemByCode,
             Set<Long> transactionItemIds,
             ImportErrors errors
     ) {
@@ -432,7 +430,7 @@ public class SerialImportHandler {
                 continue;
             }
             String itemCode = row.data().getItemCode();
-            Item item = itemByCode.get(itemCode);
+            ItemDTO item = itemByCode.get(itemCode);
             if (item == null) {
                 errors.addRow(row.checkId(), "itemCode",
                         ValidationCode.serial_validate_import_not_found_item,
@@ -493,8 +491,8 @@ public class SerialImportHandler {
 
     private void validateQuantity(
             List<SerialDTO> imports,
-            Map<String, Item> itemByCode,
-            Map<Long, Item> itemById,
+            Map<String, ItemDTO> itemByCode,
+            Map<Long, ItemDTO> itemById,
             List<InvTransaction> transactions
     ) {
         Map<Long, Long> importedByItem = imports.stream()
@@ -503,7 +501,7 @@ public class SerialImportHandler {
                         Collectors.counting()));
         Map<Long, Long> requiredByItem = new LinkedHashMap<>();
         for (InvTransaction transaction : transactions) {
-            Item item = itemById.get(transaction.getItemId());
+            ItemDTO item = itemById.get(transaction.getItemId());
             if (item == null || !SerialItemPolicy.usesSupplierSerial(item)) {
                 continue;
             }
@@ -513,7 +511,7 @@ public class SerialImportHandler {
                     Long::sum);
         }
         for (Map.Entry<Long, Long> entry : requiredByItem.entrySet()) {
-            Item item = itemById.get(entry.getKey());
+            ItemDTO item = itemById.get(entry.getKey());
             long required = entry.getValue();
             long imported = importedByItem.getOrDefault(entry.getKey(), 0L);
             if (imported < required) {

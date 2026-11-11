@@ -1,11 +1,11 @@
 package com.xdp.inv.wms.operation.service.inbound;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -41,7 +41,7 @@ class WmsPutAwayTaskServiceStockTest {
     @Mock
     private LotMasterRepo lotRepo;
     @Mock
-    private WarehouseLocationRepo locationRepo;
+    private MdInventoryCatalog mdCatalog;
     @Mock
     private WmsTaskLineRepo taskLineRepo;
     @Mock
@@ -55,7 +55,7 @@ class WmsPutAwayTaskServiceStockTest {
     @BeforeEach
     void setUp() {
         service = new WmsPutAwayTaskService(
-                transactionRepo, lotRepo, locationRepo, taskLineRepo, itemLocationRepo, executionRepo
+                transactionRepo, lotRepo, mdCatalog, taskLineRepo, itemLocationRepo, executionRepo
         );
     }
 

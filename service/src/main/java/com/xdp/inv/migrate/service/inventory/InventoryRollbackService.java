@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.service.inventory;
 import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.lib.utils.MessageContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -29,6 +30,7 @@ public class InventoryRollbackService {
     private final RedisLockService locks;
     private final InventoryResyncLockService stockLocks;
     private final InventoryResyncReplayService replay;
+    private final MdInventoryCatalog mdCatalog;
 
     @Transactional(rollbackFor = Exception.class)
     public List<Map<String, Object>> rollback(RequestContext context, List<String> requestedCodes,
@@ -104,6 +106,7 @@ public class InventoryRollbackService {
                 return detail;
             }).toList());
         }
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
         List<Map<String, Object>> items = jdbc.queryForList("""
                 WITH affected AS (
                   SELECT item_id FROM scm_inv_service.inv_transaction
@@ -114,14 +117,24 @@ public class InventoryRollbackService {
                 SELECT a.item_id,i.code FROM affected a LEFT JOIN scm_inv_service.item i
                   ON i.company_id=:companyId AND i.id=a.item_id ORDER BY a.item_id
                 """, params);
-        if (items.isEmpty() || items.stream().anyMatch(row -> row.get("item_id") == null || row.get("code") == null)) {
+    */
+        List<Map<String, Object>> items = mdCatalog.enrichCatalogMaps(context, jdbc.queryForList("""
+                WITH affected AS (
+                  SELECT item_id FROM scm_inv_service.inv_transaction
+                    WHERE company_id=:companyId AND inv_header_id IN (:headerIds) AND status<>0
+                  UNION SELECT item_id FROM scm_inv_service.lot_transaction
+                    WHERE company_id=:companyId AND inv_header_id IN (:headerIds) AND status<>0
+                )
+                SELECT a.item_id FROM affected a ORDER BY a.item_id
+                """, params));
+        if (items.isEmpty() || items.stream().anyMatch(row -> row.get("item_id") == null || row.get("item_code") == null)) {
             throw failure(context, "inv_transaction / lot_transaction", List.of(Map.of(
                     "header_code", String.join(", ", codes), "message", MessageContext.getMessage(
                             "inventory_migrate.rollback.source_required"))));
         }
         Map<Long, String> itemCodes = new LinkedHashMap<>();
         for (Map<String, Object> item : items) {
-            itemCodes.put(((Number) item.get("item_id")).longValue(), item.get("code").toString());
+            itemCodes.put(((Number) item.get("item_id")).longValue(), item.get("item_code").toString());
         }
         stockLocks.acquire(context, itemCodes);
         jdbc.queryForList("SELECT pg_advisory_xact_lock(:companyId)", params);

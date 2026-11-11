@@ -14,6 +14,7 @@ import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
 
 import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.migrate.service.inventory.InventoryRollbackService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,13 +41,20 @@ class GrMigrationServiceTest {
     private GrMigrationService grMigrationService;
     private InventoryRollbackService inventoryRollbackService;
     private GrPoMigrationService grPoMigrationService;
+    private MdInventoryCatalog mdCatalog;
 
     @BeforeEach
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         poReceivingBalanceService = mock(PoReceivingBalanceService.class);
         inventoryRollbackService = mock(InventoryRollbackService.class);
-        grMigrationService = new GrMigrationService(jdbcTemplate, poReceivingBalanceService, inventoryRollbackService);
+        mdCatalog = mock(MdInventoryCatalog.class);
+        when(mdCatalog.enrichMigrationItemConfigurations(any(), anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        when(mdCatalog.enrichCatalogMaps(any(), anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        grMigrationService = new GrMigrationService(jdbcTemplate, poReceivingBalanceService,
+                inventoryRollbackService, mdCatalog);
         grPoMigrationService = mock(GrPoMigrationService.class);
         @SuppressWarnings("unchecked")
         ObjectProvider<GrPoMigrationService> provider = mock(ObjectProvider.class);
@@ -159,6 +167,23 @@ class GrMigrationServiceTest {
                 .contains("lm.company_id = lt.company_id")
                 .contains("it.id IS NULL OR it.status <> 0")
                 .contains("lt.status <> 0");
+        assertThat(sql.getValue()).doesNotContain("scm_inv_service.item ");
+    }
+
+    @Test
+    void scanUsedLotsFiltersByMdIdsBeforeLimitAndSkipsSqlWhenMdHasNoMatch() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        when(mdCatalog.itemIdsForSqlLike(context, null, "A%_"))
+                .thenReturn(Set.of(101L, 102L));
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of());
+        grMigrationService.scanUsedLots(context, GrUsedLotScanRequest.builder().itemCode("A%_").build());
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql.contains("lm.item_id IN (:itemIds)")
+                && sql.indexOf("lm.item_id IN (:itemIds)") < sql.indexOf("LIMIT 200")),
+                argThat((Map<String, ?> params) -> Set.of(101L, 102L).equals(params.get("itemIds"))));
+        when(mdCatalog.itemIdsForSqlLike(context, null, "NO-MATCH")).thenReturn(Set.of());
+        assertThat(grMigrationService.scanUsedLots(context,
+                GrUsedLotScanRequest.builder().itemCode("NO-MATCH").build())).isEmpty();
+        verify(jdbcTemplate, times(1)).queryForList(anyString(), anyMap());
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.model.Attribute;
 import com.xdp.inv.model.Category;
@@ -14,13 +16,13 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
-import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.TextSanitizer;
 import io.vertx.core.json.JsonObject;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -34,19 +36,19 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class CategoryService {
+
+    private final MdInventoryCatalog mdCatalog;
 
     @Autowired
     private CategoryRepo repo;
-
-    @Autowired
-    private CategoryClient categoryClient;
 
     @Autowired
     private CategoryRepo categoryRepo;
@@ -107,10 +109,6 @@ public class CategoryService {
         // Gui event den MD de dong bo
         sendMd(context, category, ApplicationConstants.CMD_CREATE);
 
-        // Update cache với CategoryDTO representation
-        CategoryDTO categoryDTO = category.toCategoryDTO();
-        categoryClient.putCache(context, List.of(categoryDTO));
-
         return category;
     }
 
@@ -132,15 +130,8 @@ public class CategoryService {
         // Cap nhap hang hoa -> Stock
         getItemService().updateStockByGoodsType(context, updatedCategory);
 
-        // Cap nhap Tai khoan -> Account
-        getItemService().updateAccountByGoodsGroup(context, updatedCategory);
-
         // Gui event den MD de dong bo
         sendMd(context, updatedCategory, ApplicationConstants.CMD_UPDATE);
-
-        // Update cache với CategoryDTO representation
-        CategoryDTO categoryDTO = updatedCategory.toCategoryDTO();
-        categoryClient.putCache(context, List.of(categoryDTO));
 
         return category;
     }
@@ -158,10 +149,6 @@ public class CategoryService {
         // Send event notification
         sendMd(context, category, ApplicationConstants.CMD_UPDATE);
 
-        // Update cache với CategoryDTO representation
-        CategoryDTO categoryDTO = updatedCategory.toCategoryDTO();
-        categoryClient.putCache(context, List.of(categoryDTO));
-
         return updatedCategory;
     }
 
@@ -176,114 +163,55 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public Stream<CategoryDTO> findByIds(RequestContext context, Set<Long> ids) {
+    public Stream<CategoryDetailsDTO> findByIds(RequestContext context, Set<Long> ids) {
         return repo.getCategoriesByIDs(context.getCompanyId(), ids);
     }
 
-    @Transactional(readOnly = true)
-    public List<CategoryDTO> getByIds(RequestContext context, Set<Long> ids) {
-        return getListByIds(context, ids);
+    @Deprecated(forRemoval = true)
+    public List<CategoryDetailsDTO> getByIds(RequestContext context, Set<Long> ids) {
+        return loadMdCategoriesByIds(context, ids);
     }
 
     @Transactional(readOnly = true)
-    public List<CategoryDTO> getListByIds(RequestContext context, Set<Long> ids) {
-        return new ArrayList<>(getMapByIds(context, ids).values());
+    public List<CategoryDetailsDTO> getListByIds(RequestContext context, Set<Long> ids) {
+        return loadMdCategoriesByIds(context, ids);
+    }
+
+    public List<CategoryDetailsDTO> loadMdCategoriesByIds(RequestContext context, Set<Long> ids) {
+        return new ArrayList<>(mdCatalog.categoriesByIds(context, ids).values());
     }
     public List<Category> getList(RequestContext context, Integer status) {
         return repo.getList(context.getCompanyId(), status);
     }
 
-    @Transactional(readOnly = true)
-    public Map<Long, CategoryDTO> getMapByIds(RequestContext context, Set<Long> ids) {
-        Map<Long, CategoryDTO> results = new ConcurrentHashMap<>();
-        if (ids == null || ids.isEmpty()) {
-            return results;
-        }
-
-        Set<Long> finds = new HashSet<>(ids);
-
-        Map<Long, CategoryDTO> cached = categoryClient.getCacheByIds(context, finds);
-
-        if (ObjectUtils.isNotEmpty(cached)) {
-            results.putAll(cached);
-            finds.removeAll(cached.keySet());
-        }
-
-        if (finds.isEmpty()) {
-            return results;
-        }
-
-        Map<Long, CategoryDTO> miss;
-        try (Stream<CategoryDTO> stream = categoryRepo.getCategoriesByIDs(context.getCompanyId(), finds)) {
-            miss = stream.collect(Collectors.toMap(CategoryDTO::getId, Function.identity(), (existing, replacement) -> existing));
-        }
-
-        if (miss.isEmpty()) {
-            return results;
-        }
-
-        categoryClient.putCache(context, new ArrayList<>(miss.values()));
-        results.putAll(miss);
-
-        return results;
+    @Deprecated(forRemoval = true)
+    public Map<Long, CategoryDetailsDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        return mdCatalog.categoriesByIds(context, ids);
     }
 
     @Transactional(readOnly = true)
-    public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
-        try (Stream<CategoryDTO> stream = categoryRepo.getCategoriesByCodes(context.getCompanyId(), codes)) {
+    public List<CategoryDetailsDTO> getByCodes(RequestContext context, Set<String> codes) {
+        try (Stream<CategoryDetailsDTO> stream = categoryRepo.getCategoriesByCodes(context.getCompanyId(), codes)) {
             return stream.toList();
         }
     }
 
     @Transactional(readOnly = true)
-    public CategoryDTO getByCode(RequestContext context, String code) {
-        List<CategoryDTO> records = getByCodes(context, Set.of(code));
+    public CategoryDetailsDTO getByCode(RequestContext context, String code) {
+        List<CategoryDetailsDTO> records = getByCodes(context, Set.of(code));
         if (ObjectUtils.isEmpty(records)) {
             return null;
         }
         return records.getFirst();
     }
 
-    /*@Transactional(readOnly = true)
-    public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
-        List<CategoryDTO> results = new ArrayList<>();
-        if (codes == null || codes.isEmpty()) {
-            return results;
-        }
-
-        Set<String> finds = new HashSet<>(codes);
-
-        Map<String, CategoryDTO> cached = categoryClient.getMapByCodes(context, finds);
-        if (ObjectUtils.isNotEmpty(cached)) {
-            results.addAll(cached.values());
-            finds.removeAll(cached.keySet());
-        }
-
-        if (finds.isEmpty()) {
-            return results;
-        }
-
-        List<CategoryDTO> miss = categoryRepo
-                .getCategoriesByCodes(context.getCompanyId(), finds)
-                .toList();
-
-        if (miss.isEmpty()) {
-            return results;
-        }
-
-        categoryClient.putCache(context, miss);
-
-        results.addAll(miss);
-        return results;
-    }*/
-
     @Transactional(readOnly = true)
-    public Stream<CategoryDTO> getByTypeAndCodes(RequestContext context, String type, Set<String> codes) {
+    public Stream<CategoryDetailsDTO> getByTypeAndCodes(RequestContext context, String type, Set<String> codes) {
         return categoryRepo.getCategoriesByTypeAndCodes(context.getCompanyId(), type, codes);
     }
 
     @Transactional(readOnly = true)
-    public List<CategoryDTO> getByCompositeKeys(RequestContext context, Set<String> compositeKeys) {
+    public List<CategoryDetailsDTO> getByCompositeKeys(RequestContext context, Set<String> compositeKeys) {
         if (ObjectUtils.isEmpty(compositeKeys)) {
             return Collections.emptyList();
         }
@@ -296,7 +224,7 @@ public class CategoryService {
             }
         }
 
-        List<CategoryDTO> results = new ArrayList<>();
+        List<CategoryDetailsDTO> results = new ArrayList<>();
         for (Map.Entry<String, Set<String>> entry : codesByType.entrySet()) {
             String type = entry.getKey();
             Set<String> codes = entry.getValue();
@@ -305,31 +233,18 @@ public class CategoryService {
         return results;
     }
 
-    @Transactional(readOnly = true)
-    public Map<String, CategoryDTO> getTypeAndCodesByMap(RequestContext context, String type, Set<String> codes) {
-        if (ObjectUtils.isEmpty(codes)) {
-            return Collections.emptyMap();
-        }
-        Set<String> compositeKeys = codes.stream()
-                .filter(ObjectUtils::isNotEmpty)
-                .map(code -> code + ":" + type)
-                .collect(Collectors.toSet());
+    @Deprecated(forRemoval = true)
+    public Map<String, CategoryDetailsDTO> getTypeAndCodesByMap(RequestContext context, String type, Set<String> codes) {
+        return loadMdCategoriesByTypeAndCodes(context, type, codes);
+    }
 
-        Map<String, CategoryDTO> cachedMap = categoryClient.getMapByCodeAndType(context, compositeKeys);
-
-        Map<String, CategoryDTO> results = new HashMap<>();
-        cachedMap.forEach((compositeKey, dto) -> {
-            String[] parts = compositeKey.split(":");
-            if (parts.length > 0) {
-                results.put(parts[0], dto);
-            }
-        });
-        return results;
+    public Map<String, CategoryDetailsDTO> loadMdCategoriesByTypeAndCodes(RequestContext context, String type, Set<String> codes) {
+        return mdCatalog.categoriesByTypeAndCodes(context, type, codes);
     }
 
     @Transactional(readOnly = true)
-    public Optional<CategoryDTO> getById(RequestContext context, Long id) {
-        return categoryClient.getById(context, id);
+    public Optional<CategoryDetailsDTO> getById(RequestContext context, Long id) {
+        return id == null ? Optional.empty() : Optional.ofNullable(mdCatalog.categoriesByIds(context, Set.of(id)).get(id));
     }
 
     @Transactional(readOnly = true)
@@ -491,9 +406,19 @@ public class CategoryService {
     }
 
     protected void sendMd(RequestContext context, Category category, String action) {
+        if (ItemService.isReceivingMasterData()) return;
         EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
         Map<String, Object> payload = new HashMap<>();
         Map<String, Object> itemInfo = MapUtils.toMap(category);
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("accountId", category.getAccountId());
+        info.put("revenueAccount", category.getRevenueAccount());
+        info.put("cogsAccount", category.getCogsAccount());
+        info.put("prefix", category.getPrefix());
+        itemInfo.put("catalogInfo", info);
+        try (Stream<Attribute> definitions = attributeRepo.findByCompanyIdAndCategoryId(context.getCompanyId(), category.getId())) {
+            itemInfo.put("attributeDefinitions", definitions.map(MapUtils::toMap).toList());
+        }
         payload.put("scm-category", itemInfo);
         payload.put("action", action);
         payload.put("entity", "scm-category");
@@ -559,20 +484,78 @@ public class CategoryService {
             return;
         }
         Category savedCategory = categoryRepo.save(category.get());
-        CategoryDTO categoryDTO = savedCategory.toCategoryDTO();
-
-        // Category phai commit xong truoc khi cap nhat cache va cac Item tham chieu.
+        // Category phải commit xong trước khi cập nhật các Item tham chiếu.
         // Moi Item update se chay trong transaction rieng qua ItemService proxy.
-        afterCommit(() -> syncCategoryReferences(context, savedCategory, categoryDTO));
+        afterCommit(() -> syncCategoryReferences(context, savedCategory));
+    }
+
+    @Transactional
+    public void syncFromMasterData(RequestContext context, CategoryRequest request, Set<String> fields,
+                                   List<Map<String, Object>> definitions, boolean reply) {
+        if (request.getId() != null) {
+            repo.findByCompanyIdAndTypeAndCode(context.getCompanyId(), request.getType(), request.getCode()).ifPresent(row -> {
+                if (!row.getId().equals(request.getId())) throw new IllegalArgumentException("Category sync ID mismatch");
+            });
+            repo.findByCompanyIdAndId(context.getCompanyId(), request.getId()).ifPresent(row -> {
+                if (!Objects.equals(row.getType(), request.getType()) || !Objects.equals(row.getCode(), request.getCode())) {
+                    throw new IllegalArgumentException("Category sync ID already belongs to another record");
+                }
+            });
+        }
+        syncFromMasterData(context, request, fields);
+        if (definitions != null) {
+            Category category = repo.findByCompanyIdAndTypeAndCode(context.getCompanyId(), request.getType(), request.getCode())
+                    .orElseThrow(() -> new IllegalArgumentException("Missing synced Category"));
+            List<Attribute> before;
+            try (Stream<Attribute> rows = attributeRepo.findByCompanyIdAndCategoryId(context.getCompanyId(), category.getId())) {
+                before = rows.toList();
+            }
+            List<Attribute> desired = definitions.stream().map(value -> {
+                Attribute row = JsonObject.mapFrom(value).mapTo(Attribute.class);
+                row.setCompanyId(context.getCompanyId());
+                row.setCategoryId(category.getId());
+                return row;
+            }).toList();
+            Set<Long> ids = desired.stream().map(Attribute::getId).collect(Collectors.toSet());
+            if (ids.contains(null) || ids.size() != desired.size()
+                    || ids.stream().anyMatch(id -> id <= 0)
+                    || desired.stream().map(Attribute::getCode).distinct().count() != desired.size()) {
+                throw new IllegalArgumentException("Invalid Category attribute snapshot");
+            }
+            if (!ids.isEmpty() && attributeRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids).stream()
+                    .anyMatch(row -> !category.getId().equals(row.getCategoryId()))) {
+                throw new IllegalArgumentException("Category attribute ID belongs to another category");
+            }
+            List<Attribute> removed = before.stream().filter(row -> !ids.contains(row.getId())).toList();
+            Map<Long, Attribute> existing = before.stream().collect(Collectors.toMap(Attribute::getId, row -> row));
+            desired = desired.stream().map(source -> {
+                Attribute row = existing.get(source.getId());
+                if (row == null) {
+                    source.setVersion(null);
+                    return source;
+                }
+                // Revision MD và Kho độc lập; cập nhật entity managed để không persist lại ID đã có.
+                row.setCode(source.getCode());
+                row.setName(source.getName());
+                row.setDataType(source.getDataType());
+                row.setValues(source.getValues());
+                row.setStatus(source.getStatus());
+                row.setModifiedDate(context.getRequestTime());
+                row.setUpdateBy(context.getRequester());
+                return row;
+            }).toList();
+            attributeRepo.deleteAll(removed);
+            attributeRepo.saveAll(desired);
+        }
+        if (reply) repo.findByCompanyIdAndTypeAndCode(context.getCompanyId(), request.getType(), request.getCode())
+                .ifPresent(category -> sendMd(context, category, "update"));
     }
 
     private void syncCategoryReferences(
             RequestContext context,
-            Category category,
-            CategoryDTO categoryDTO
+            Category category
     ) {
         try {
-            categoryClient.putCache(context, List.of(categoryDTO));
             getItemService().updateCategoryReferencesAfterCommit(context, category);
         } catch (Exception e) {
             log.error("Error updating references after category sync commit: {}", category.getId(), e);
@@ -609,13 +592,6 @@ public class CategoryService {
         });
     }
 
-    /**
-     * Clear category cache for company
-     */
-    public void clearCache(RequestContext context) {
-        categoryClient.clearCompanyCache(context);
-    }
-
     @Transactional
     public Map<String, Object> importList(RequestContext context, boolean forceUpdate, String type, List<CategoryRequest> categoryRequests) throws Exception {
         List<Category> categories = new ArrayList<>();
@@ -640,7 +616,6 @@ public class CategoryService {
         categories.forEach(category -> {
             sendMd(context, category, forceUpdate ? ApplicationConstants.CMD_UPDATE : ApplicationConstants.CMD_CREATE);
         });
-        categoryClient.clearCompanyCache(context);
         return Map.of();
     }
 

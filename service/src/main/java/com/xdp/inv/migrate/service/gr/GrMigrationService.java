@@ -19,6 +19,7 @@ import com.xdp.inv.migrate.service.support.MigrationPricingSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,6 +66,7 @@ public class GrMigrationService {
     // total_amount luôn là giá trị thực tế, không phụ thuộc phương pháp tính giá.
     static final String WAC_TRANSACTION_AMOUNT_SQL = "COALESCE(tx.total_amount, 0)";
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final MdInventoryCatalog mdCatalog;
     private final ReentrantLock syncLock = new ReentrantLock();
     private final PoReceivingBalanceService poReceivingBalanceService;
     private final InventoryRollbackService inventoryRollbackService;
@@ -79,8 +81,9 @@ public class GrMigrationService {
 
     @Autowired
     public GrMigrationService(NamedParameterJdbcTemplate jdbcTemplate, PoReceivingBalanceService poReceivingBalanceService,
-                              InventoryRollbackService inventoryRollbackService) {
+                              InventoryRollbackService inventoryRollbackService, MdInventoryCatalog mdCatalog) {
         this.jdbcTemplate = jdbcTemplate;
+        this.mdCatalog = mdCatalog;
         this.poReceivingBalanceService = poReceivingBalanceService;
         this.inventoryRollbackService = inventoryRollbackService;
     }
@@ -177,6 +180,7 @@ public class GrMigrationService {
                 """, Map.of("companyId", companyId, "codes", codes), String.class));
     }
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     public List<Map<String, Object>> scanUsedLots(RequestContext context, GrUsedLotScanRequest request) {
         Long companyId = context.getCompanyId();
         String lotCode = request != null ? request.getLotCode() : null;
@@ -224,6 +228,57 @@ public class GrMigrationService {
         sql.append(" ORDER BY ih.trans_date DESC, ih.code ASC LIMIT 200");
 
         return jdbcTemplate.queryForList(sql.toString(), params);
+    }
+    */
+    public List<Map<String, Object>> scanUsedLots(RequestContext context, GrUsedLotScanRequest request) {
+        Long companyId = context.getCompanyId();
+        String lotCode = request != null ? request.getLotCode() : null;
+        String itemCode = request != null ? request.getItemCode() : null;
+        String headerCode = request != null ? request.getHeaderCode() : null;
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT DISTINCT ih.id AS header_id, ih.code AS header_code,
+                       ih.transaction AS header_transaction, ih.status AS header_status,
+                       ih.trans_date AS header_trans_date, lt.lot_id, lm.code AS lot_code,
+                       lm.item_id
+                FROM scm_inv_service.inv_header ih
+                JOIN scm_inv_service.lot_transaction lt
+                  ON lt.company_id = ih.company_id AND lt.inv_header_id = ih.id
+                LEFT JOIN scm_inv_service.inv_transaction it
+                  ON it.company_id = lt.company_id AND it.id = lt.inv_transaction_id
+                JOIN scm_inv_service.lot_master lm
+                  ON lm.company_id = lt.company_id AND lm.id = lt.lot_id
+                WHERE ih.company_id = :companyId
+                  AND ih.transaction IN ('GI', 'ADJ', 'ADJ-IN', 'ADJ-OUT', 'TRANSFER')
+                  AND ih.status IN (1, 2)
+                  AND (it.id IS NULL OR it.status <> 0)
+                  AND lt.status <> 0
+                """);
+
+        Map<String, Object> params = new HashMap<>();
+        params.put("companyId", companyId);
+
+        if (lotCode != null && !lotCode.trim().isEmpty()) {
+            sql.append(" AND UPPER(lm.code) LIKE :lotCode");
+            params.put("lotCode", "%" + lotCode.trim().toUpperCase() + "%");
+        }
+
+        if (itemCode != null && !itemCode.trim().isEmpty()) {
+            Set<Long> itemIds = mdCatalog.itemIdsForSqlLike(context, null, itemCode.trim());
+            if (itemIds.isEmpty()) {
+                return List.of();
+            }
+            sql.append(" AND lm.item_id IN (:itemIds)");
+            params.put("itemIds", itemIds);
+        }
+        if (headerCode != null && !headerCode.trim().isEmpty()) {
+            sql.append(" AND UPPER(ih.code) LIKE :headerCode");
+            params.put("headerCode", "%" + headerCode.trim().toUpperCase() + "%");
+        }
+
+        sql.append(" ORDER BY ih.trans_date DESC, ih.code ASC LIMIT 200");
+
+        return mdCatalog.enrichCatalogMaps(context, jdbcTemplate.queryForList(sql.toString(), params));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -290,7 +345,8 @@ public class GrMigrationService {
             }
 
             // 2. Query all inv_transactions under this header
-            String txSql = """
+            /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+String txSql = """
                     SELECT it.id, it.item_id, it.warehouse_id, it.quantity, it.unit_cost,
                            it.total_amount, it.lot_id, it.ref_id, it.ref_header_code,
                            COALESCE(it.pricing_method, item.pricing_method) AS pricing_method,
@@ -310,6 +366,25 @@ public class GrMigrationService {
                     WHERE it.company_id = :companyId AND it.inv_header_id = :invHeaderId
                     """;
             List<Map<String, Object>> existingTxs = jdbcTemplate.queryForList(txSql, Map.of("companyId", companyId, "invHeaderId", invHeaderId));
+    */
+            String txSql = """
+                    SELECT it.id, it.item_id, it.warehouse_id, it.quantity, it.unit_cost,
+                           it.total_amount, it.lot_id, it.ref_id, it.ref_header_code,
+                           it.pricing_method,
+                           COALESCE((
+                               SELECT SUM(ABS(lt.quantity) * COALESCE(lt.unit_cost_at_time, lt.unit_cost, 0))
+                                      / NULLIF(SUM(ABS(lt.quantity)), 0)
+                               FROM scm_inv_service.lot_transaction lt
+                               WHERE lt.company_id = it.company_id
+                                 AND lt.inv_transaction_id = it.id AND lt.status <> 0
+                           ), lot.unit_cost, it.unit_cost) AS actual_unit_cost
+                    FROM scm_inv_service.inv_transaction it
+                    LEFT JOIN scm_inv_service.lot_master lot
+                      ON lot.company_id = it.company_id AND lot.id = it.lot_id
+                    WHERE it.company_id = :companyId AND it.inv_header_id = :invHeaderId
+                    """;
+            List<Map<String, Object>> existingTxs = mdCatalog.enrichMigrationItemConfigurations(context,
+                    jdbcTemplate.queryForList(txSql, Map.of("companyId", companyId, "invHeaderId", invHeaderId)));
 
             // Map existing transactions by itemId + "_" + warehouseId and by id
             Map<String, Map<String, Object>> txMap = new HashMap<>();
@@ -495,6 +570,7 @@ public class GrMigrationService {
                                 .addValue("requester", requester));
 
                         lotTxUpdates.add(new MapSqlParameterSource()
+                                .addValue("itemUnit", getString(tx, "item_unit"))
                                 .addValue("invTransactionId", finalTxId)
                                 .addValue("quantity", newQty)
                                 .addValue("unitCost", newActualCost)
@@ -612,7 +688,8 @@ public class GrMigrationService {
             }
 
             if (!lotTxUpdates.isEmpty()) {
-                String updateLotTxSql = """
+                /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+String updateLotTxSql = """
                         UPDATE scm_inv_service.lot_transaction lt
                         SET inv_header_id = it.inv_header_id,
                             lot_id = COALESCE(it.lot_id, lt.lot_id),
@@ -633,6 +710,30 @@ public class GrMigrationService {
                           ON header.company_id = it.company_id AND header.id = it.inv_header_id
                         JOIN scm_inv_service.item item
                           ON item.id = it.item_id AND item.company_id = it.company_id
+                        WHERE lt.company_id = :companyId
+                          AND lt.inv_transaction_id = it.id
+                          AND it.id = :invTransactionId
+                        """;
+    */
+                String updateLotTxSql = """
+                        UPDATE scm_inv_service.lot_transaction lt
+                        SET inv_header_id = it.inv_header_id,
+                            lot_id = COALESCE(it.lot_id, lt.lot_id),
+                            item_id = it.item_id,
+                            site_id = it.site_id,
+                            warehouse_id = it.warehouse_id,
+                            location_id = COALESCE(it.location_id, lt.location_id),
+                            location_type = COALESCE(it.location_type, lt.location_type),
+                            quantity = COALESCE(it.base_quantity, it.quantity),
+                            unit = COALESCE(it.base_unit, it.unit, :itemUnit),
+                            unit_cost = :unitCost,
+                            standard_cost = :standardCost,
+                            unit_cost_at_time = :actualUnitCost,
+                            trans_code = header.trans_code,
+                            update_by = :requester, modified_date = NOW()
+                        FROM scm_inv_service.inv_transaction it
+                        JOIN scm_inv_service.inv_header header
+                          ON header.company_id = it.company_id AND header.id = it.inv_header_id
                         WHERE lt.company_id = :companyId
                           AND lt.inv_transaction_id = it.id
                           AND it.id = :invTransactionId
@@ -855,7 +956,7 @@ public class GrMigrationService {
                     List<MapSqlParameterSource> siteRecalcUpdates = new ArrayList<>();
                     List<MapSqlParameterSource> siteHistoryRecalcUpdates = new ArrayList<>();
                     Map<Long, BigDecimal> configuredStandardCosts =
-                            loadConfiguredStandardCosts(companyId, affectedSiteIds);
+                            loadConfiguredStandardCosts(context, affectedSiteIds);
 
                 for (Long siteIdKey : affectedSiteIds) {
                     List<Map<String, Object>> rows = historyMap.getOrDefault(siteIdKey, Collections.emptyList());
@@ -1219,7 +1320,8 @@ public class GrMigrationService {
         return null;
     }
 
-    private Map<Long, BigDecimal> loadConfiguredStandardCosts(Long companyId, Collection<Long> itemSiteIds) {
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+private Map<Long, BigDecimal> loadConfiguredStandardCosts(Long companyId, Collection<Long> itemSiteIds) {
         if (itemSiteIds == null || itemSiteIds.isEmpty()) {
             return Collections.emptyMap();
         }
@@ -1230,6 +1332,29 @@ public class GrMigrationService {
                   ON item.company_id = site.company_id AND item.id = site.item_id
                 WHERE site.company_id = :companyId AND site.id IN (:siteIds)
                 """, Map.of("companyId", companyId, "siteIds", itemSiteIds));
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            if (!ApplicationConstants.PricingMethod.isStandardCost(getString(row, "pricing_method"))) {
+                continue;
+            }
+            Long itemSiteId = getLong(row, "item_site_id");
+            BigDecimal standardCost = getBigDecimal(row, "standard_cost");
+            result.put(itemSiteId, MigrationPricingSupport.requireStandardCost(
+                    standardCost, "itemSiteId", itemSiteId));
+        }
+        return result;
+    }
+    */
+    private Map<Long, BigDecimal> loadConfiguredStandardCosts(RequestContext context, Collection<Long> itemSiteIds) {
+        if (itemSiteIds == null || itemSiteIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Map<String, Object>> rows = mdCatalog.enrichMigrationItemConfigurations(context,
+                jdbcTemplate.queryForList("""
+                SELECT site.id AS item_site_id, site.item_id
+                FROM scm_inv_service.item_site site
+                WHERE site.company_id = :companyId AND site.id IN (:siteIds)
+                """, Map.of("companyId", context.getCompanyId(), "siteIds", itemSiteIds)));
         Map<Long, BigDecimal> result = new HashMap<>();
         for (Map<String, Object> row : rows) {
             if (!ApplicationConstants.PricingMethod.isStandardCost(getString(row, "pricing_method"))) {

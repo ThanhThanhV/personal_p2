@@ -3,6 +3,9 @@ package com.xdp.inv.migrate.service.inventory;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.migrate.constant.MigrationConstants;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.lib.dto.RequestContext;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import com.xdp.inv.migrate.dto.wac.ItemSiteTarget;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
@@ -27,7 +30,7 @@ import java.util.stream.Collectors;
 /** Dựng và đối soát tồn trong sáu bảng migrate_*; các bảng không hậu tố là nguồn chuẩn. */
 @Slf4j
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class InventoryV2RebuildService {
 
     private static final ObjectMapper WORKSPACE_JSON = new ObjectMapper();
@@ -50,6 +53,7 @@ public class InventoryV2RebuildService {
             "migrate_lot_history", "lot_history");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final MdInventoryCatalog mdCatalog;
     private final AtomicLong lastHistoryModifiedMillis = new AtomicLong();
 
     private java.sql.Timestamp nextHistoryModifiedDate() {
@@ -57,6 +61,10 @@ public class InventoryV2RebuildService {
         long nextMillis = lastHistoryModifiedMillis.updateAndGet(
                 previous -> Math.max(currentMillis, previous + 1));
         return new java.sql.Timestamp(nextMillis);
+    }
+
+    public String loadCatalog(RequestContext context) {
+        return InventoryUnitConversionSql.loadCatalog(jdbcTemplate, mdCatalog, context);
     }
 
     public Set<String> resolvePairs(List<String> requested) {
@@ -144,39 +152,41 @@ public class InventoryV2RebuildService {
         if (!Boolean.TRUE.equals(request.getCheck())) {
             jdbcTemplate.queryForList("SELECT pg_advisory_xact_lock(:companyId)", Map.of("companyId", companyId));
         }
-        validateTransactionUnits(companyId, request);
-        result.put("recoveredUnitConversions", jdbcTemplate.queryForList(InventoryUnitConversionSql.withEvidence("""
+        String catalog = loadCatalog(RequestContext.of(companyId, requester));
+        validateTransactionUnits(companyId, request, catalog);
+        result.put("recoveredUnitConversions", jdbcTemplate.queryForList(InventoryUnitConversionSql.withCatalogEvidence("""
                 SELECT COUNT(*) OVER() total_count,r.item_id,i.code item_code,r.from_unit,r.to_unit,r.rate,
                        r.evidence_count,r.evidence_sources
                 FROM inventory_unit_recovered r
                 JOIN inventory_rebuild_exchange e ON e.company_id=r.company_id AND e.item_id=r.item_id AND e.id=0
                   AND e.from_unit=r.from_unit AND e.to_unit=r.to_unit
-                LEFT JOIN scm_inv_service.item i ON i.company_id=r.company_id AND i.id=r.item_id
+                LEFT JOIN md_items i ON i.company_id=r.company_id AND i.id=r.item_id
                 ORDER BY r.item_id,r.from_unit LIMIT :detailLimit
-                """), Map.of("companyId", companyId, "detailLimit", detailLimit(request))));
+                """), Map.of("companyId", companyId, "detailLimit", detailLimit(request), "mdItems", catalog)));
         if (pairs.contains(ITEM_WAREHOUSE) || pairs.contains(LOT)) {
-            validateTransferAllocations(companyId, request);
+            validateTransferAllocations(companyId, request, catalog);
         }
         if (Boolean.TRUE.equals(request.getCheck())) {
-            result.putAll(checkPhysicalPairs(companyId, request, pairs));
+            result.putAll(checkPhysicalPairs(companyId, requester, request, pairs));
             Set<String> physical = new LinkedHashSet<>(pairs);
             physical.remove(ITEM_SITE);
             result.put("workspaceValidation", new InventoryWorkspaceValidator(jdbcTemplate)
-                    .inspect(companyId, physical, detailLimit(request), request.getDifferenceTolerance()));
+                    .inspect(companyId, physical, detailLimit(request), request.getDifferenceTolerance(),
+                            rows -> mdCatalog.enrichCatalogMaps(RequestContext.of(companyId, requester), rows)));
             return result;
         }
         if (Boolean.TRUE.equals(request.getRebuildFromHeader())) {
-            return rebuildFromDocuments(companyId, requester, request, result, itemScoped);
+            return rebuildFromDocuments(companyId, requester, request, result, itemScoped, catalog);
         }
         long started = System.nanoTime();
         List<InventoryWorkspaceValidationException> timelineErrors = new ArrayList<>();
-        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::batchUpsert);
+        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::batchUpsert, false, catalog);
         if (pairs.contains(ITEM_SITE)) {
             long pairStarted = System.nanoTime();
             assertTables("migrate_item_site", "migrate_item_site_history");
             if (shouldRebuild(request)
                     || targetHistoryIsEmpty(companyId, request, "migrate_item_site_history")) {
-                result.put("itemSite", rebuildItemSitePair(companyId, requester, request));
+                result.put("itemSite", rebuildItemSitePair(companyId, requester, request, catalog));
             } else {
                 result.put("itemSite", Map.of("reusedExistingV2", true));
             }
@@ -192,7 +202,7 @@ public class InventoryV2RebuildService {
                     || targetHistoryIsEmpty(companyId, request, "migrate_item_warehouse_history")) {
                 result.put("itemWarehouse", rebuildPair(companyId, requester, request,
                         "item_warehouse", "migrate_item_warehouse",
-                        "item_warehouse_history", "migrate_item_warehouse_history", "item_warehouse_id"));
+                        "item_warehouse_history", "migrate_item_warehouse_history", "item_warehouse_id", catalog));
             } else {
                 result.put("itemWarehouse", Map.of("reusedExistingV2", true));
             }
@@ -212,7 +222,7 @@ public class InventoryV2RebuildService {
             if (shouldRebuild(request)
                     || targetHistoryIsEmpty(companyId, request, "migrate_lot_history")) {
                 result.put("lot", rebuildPair(companyId, requester, request,
-                        "lot_master", "migrate_lot_master", "lot_history", "migrate_lot_history", "lot_id"));
+                        "lot_master", "migrate_lot_master", "lot_history", "migrate_lot_history", "lot_id", catalog));
             } else {
                 result.put("lot", Map.of("reusedExistingV2", true));
             }
@@ -238,7 +248,8 @@ public class InventoryV2RebuildService {
         }
         InventoryWorkspaceValidator validator = new InventoryWorkspaceValidator(jdbcTemplate);
         Map<String, Object> validation = validator.inspect(companyId, pairs,
-                detailLimit(request), request.getDifferenceTolerance());
+                detailLimit(request), request.getDifferenceTolerance(),
+                rows -> mdCatalog.enrichCatalogMaps(RequestContext.of(companyId, requester), rows));
         validator.requireValid(validation);
         result.put("workspaceValidation", validation);
         result.put("elapsedMs", (System.nanoTime() - started) / 1_000_000L);
@@ -246,7 +257,7 @@ public class InventoryV2RebuildService {
     }
 
     private Map<String, Object> rebuildFromDocuments(Long companyId, String requester,
-            WacRecalculateRequest request, Map<String, Object> result, boolean itemScoped) {
+            WacRecalculateRequest request, Map<String, Object> result, boolean itemScoped, String catalog) {
         if (request.getMonths() != null && !request.getMonths().isEmpty()
                 || !itemScoped && request.getItemIds() != null && !request.getItemIds().isEmpty()
                 || request.getSiteIds() != null && !request.getSiteIds().isEmpty()
@@ -261,7 +272,7 @@ public class InventoryV2RebuildService {
             jdbcTemplate.update("DELETE FROM scm_inv_service." + table + " WHERE company_id=:companyId",
                     Map.of("companyId", companyId));
         }
-        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::bulkUpsert, true);
+        InventoryDocumentRebuilder documents = new InventoryDocumentRebuilder(jdbcTemplate, this::bulkUpsert, true, catalog);
         List<InventoryWorkspaceValidationException> problems = new ArrayList<>();
         Map<String, Object> scope = new HashMap<>();
         String filter = buildFilter(request, scope, "m.item_id", "m.site_id");
@@ -296,7 +307,8 @@ public class InventoryV2RebuildService {
         }
         InventoryWorkspaceValidator validator = new InventoryWorkspaceValidator(jdbcTemplate);
         Map<String, Object> validation = validator.inspect(companyId, Set.of(ITEM_WAREHOUSE, LOT),
-                detailLimit(request), request.getDifferenceTolerance());
+                detailLimit(request), request.getDifferenceTolerance(),
+                rows -> mdCatalog.enrichCatalogMaps(RequestContext.of(companyId, requester), rows));
         validator.requireValid(validation);
         result.put("workspaceValidation", validation);
         result.put("headerBasedClean", true);
@@ -328,10 +340,10 @@ public class InventoryV2RebuildService {
     }
 
     private Map<String, Object> rebuildItemSitePair(Long companyId, String requester,
-                                                     WacRecalculateRequest request) {
+                                                     WacRecalculateRequest request, String catalog) {
         if (!isCompanyPricing(companyId)) {
             return rebuildPair(companyId, requester, request, "item_site", "migrate_item_site",
-                    "item_site_history", "migrate_item_site_history", "item_site_id");
+                    "item_site_history", "migrate_item_site_history", "item_site_id", catalog);
         }
         List<ItemSiteTarget> originalTargets = request.getTargets();
         List<Long> originalSiteIds = request.getSiteIds();
@@ -347,7 +359,7 @@ public class InventoryV2RebuildService {
         request.setItemIds(new ArrayList<>(itemIds));
         try {
             return rebuildPair(companyId, requester, request, "item_site", "migrate_item_site",
-                    "item_site_history", "migrate_item_site_history", "item_site_id");
+                    "item_site_history", "migrate_item_site_history", "item_site_id", catalog);
         } finally {
             request.setTargets(originalTargets);
             request.setSiteIds(originalSiteIds);
@@ -365,7 +377,7 @@ public class InventoryV2RebuildService {
         return rows.isEmpty() || !"SITE".equalsIgnoreCase(Objects.toString(rows.get(0).get("pricing_scope"), ""));
     }
 
-    private Map<String, Object> checkPhysicalPairs(Long companyId,
+    private Map<String, Object> checkPhysicalPairs(Long companyId, String requester,
                                                    WacRecalculateRequest request,
                                                    Set<String> pairs) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -420,7 +432,7 @@ public class InventoryV2RebuildService {
                     LIMIT :detailLimit
                     """, params));
             result.put("itemWarehouseNegativeDetails", findNegativeMovements(
-                    "item_warehouse_history", "item_warehouse_id", companyId, detailLimit(request), request));
+                    "item_warehouse_history", "item_warehouse_id", companyId, detailLimit(request), request, requester));
             result.put("itemWarehouseMasterDifferences", mismatch);
             result.put("itemWarehouseMasterDifferenceDetails", jdbcTemplate.queryForList("""
                     WITH latest AS (
@@ -486,7 +498,7 @@ public class InventoryV2RebuildService {
                     LIMIT :detailLimit
                     """, params));
             result.put("lotNegativeDetails", findNegativeMovements(
-                    "lot_history", "lot_id", companyId, detailLimit(request), request));
+                    "lot_history", "lot_id", companyId, detailLimit(request), request, requester));
             result.put("lotMasterDifferences", mismatch);
             result.put("lotMasterDifferenceDetails", jdbcTemplate.queryForList("""
                     WITH latest AS (
@@ -522,7 +534,7 @@ public class InventoryV2RebuildService {
                                              WacRecalculateRequest request,
                                              String sourceMaster, String targetMaster,
                                              String sourceHistory, String targetHistory,
-                                             String historyParentColumn) {
+                                             String historyParentColumn, String catalog) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
         List<String> months = validateMonths(request.getMonths());
@@ -570,7 +582,7 @@ public class InventoryV2RebuildService {
                 row.put("update_by", requester);
                 row.put("modified_date", new java.sql.Timestamp(System.currentTimeMillis()));
             }
-            normalizeInventoryUnits(companyId, sourceMaster, masters);
+            normalizeInventoryUnits(companyId, sourceMaster, masters, catalog);
             batchUpsert(targetMaster, masters);
             masterCount += masters.size();
         }
@@ -594,7 +606,7 @@ public class InventoryV2RebuildService {
                             + " AND h.id > :afterId ORDER BY h.id LIMIT 2000", pageParams);
             if (histories.isEmpty()) break;
             afterId = longValue(histories.get(histories.size() - 1).get("id"));
-            normalizeInventoryUnits(companyId, sourceHistory, histories);
+            normalizeInventoryUnits(companyId, sourceHistory, histories, catalog);
             Map<Long, Long> resolvedHistoryIds = resolveTargetIds(targetHistory, companyId, histories);
             for (Map<String, Object> row : histories) {
                 Long newParentId = idMap.get(longValue(row.get(historyParentColumn)));
@@ -619,7 +631,12 @@ public class InventoryV2RebuildService {
         return Map.of("masters", masterCount, "histories", historyCount);
     }
 
-    public void validateTransactionUnits(Long companyId,
+    public void validateTransactionUnits(RequestContext context, WacRecalculateRequest request) {
+        validateTransactionUnits(context.getCompanyId(), request, loadCatalog(context));
+    }
+
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+public void validateTransactionUnits(Long companyId,
                                           WacRecalculateRequest request) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
@@ -627,7 +644,7 @@ public class InventoryV2RebuildService {
         String lotFilter = buildFilter(request, params, "tx.item_id", "tx.site_id");
         params.put("detailLimit", detailLimit(request));
         List<Map<String, Object>> invalid = jdbcTemplate.queryForList(InventoryUnitConversionSql.withEvidence("""
-                /* inventory_transaction_unit_validation */
+                // inventory_transaction_unit_validation
                 SELECT COUNT(*) OVER() total_count,u.*,ih.code header_code,i.code item_code,i.name item_name,
                        'UNIT_CONVERSION_MISSING_OR_CONFLICTING' reason,
                        'Kiểm tra đơn vị và quy đổi; snapshot/lịch sử thiếu hoặc không cho cùng một tỷ lệ chính xác.' suggestion
@@ -690,8 +707,82 @@ public class InventoryV2RebuildService {
                             "truncated", total > invalid.size(), "details", invalid))));
         }
     }
+    */
+    private void validateTransactionUnits(Long companyId,
+                                          WacRecalculateRequest request, String catalog) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("companyId", companyId);
+        params.put("mdItems", catalog);
+        String invFilter = buildFilter(request, params, "tx.item_id", "tx.site_id");
+        String lotFilter = buildFilter(request, params, "tx.item_id", "tx.site_id");
+        params.put("detailLimit", detailLimit(request));
+        List<Map<String, Object>> invalid = jdbcTemplate.queryForList(InventoryUnitConversionSql.withCatalogEvidence("""
+                /* inventory_transaction_unit_validation */
+                SELECT COUNT(*) OVER() total_count,u.*,ih.code header_code,i.code item_code,i.name item_name,
+                       'UNIT_CONVERSION_MISSING_OR_CONFLICTING' reason,
+                       'Kiểm tra đơn vị và quy đổi; snapshot/lịch sử thiếu hoặc không cho cùng một tỷ lệ chính xác.' suggestion
+                FROM (
+                  SELECT 'inv_transaction' transaction_table,tx.id transaction_id,tx.inv_header_id,
+                         tx.item_id,tx.unit transaction_unit,item.unit item_unit,
+                         tx.site_id,tx.warehouse_id,tx.location_id,tx.quantity,tx.base_unit,tx.base_quantity
+                  FROM scm_inv_service.inv_transaction tx
+                  JOIN scm_inv_service.inv_header ih
+                    ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id AND ih.status=1
+                  LEFT JOIN md_items item
+                    ON item.company_id=tx.company_id AND item.id=tx.item_id
+                  WHERE tx.company_id=:companyId AND tx.status<>0%s
+                    AND (item.id IS NULL OR NULLIF(TRIM(tx.unit),'') IS NULL
+                      OR NULLIF(TRIM(item.unit),'') IS NULL
+                      OR (LOWER(tx.unit)<>LOWER(item.unit)
+                        AND NOT EXISTS (SELECT 1 FROM inventory_unit_snapshots snap WHERE snap.id=tx.id)
+                        AND NOT EXISTS (
+                        SELECT 1 FROM md_item_exchanges exchange
+                        WHERE exchange.company_id=tx.company_id AND exchange.item_id=tx.item_id
+                          AND exchange.status=1 AND exchange.rate>0
+                          AND ((LOWER(exchange.from_unit)=LOWER(tx.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(item.unit))
+                            OR (LOWER(exchange.from_unit)=LOWER(item.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(tx.unit))))))
+                  UNION ALL
+                  SELECT 'lot_transaction',tx.id,tx.inv_header_id,tx.item_id,tx.unit,item.unit,
+                         tx.site_id,tx.warehouse_id,tx.location_id,tx.quantity,NULL::varchar,NULL::numeric
+                  FROM scm_inv_service.lot_transaction tx
+                  JOIN scm_inv_service.inv_header ih
+                    ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id AND ih.status=1
+                  LEFT JOIN md_items item
+                    ON item.company_id=tx.company_id AND item.id=tx.item_id
+                  LEFT JOIN scm_inv_service.inv_transaction parent_tx ON parent_tx.company_id=tx.company_id
+                    AND parent_tx.id=tx.inv_transaction_id AND parent_tx.inv_header_id=tx.inv_header_id
+                  WHERE tx.company_id=:companyId AND tx.status<>0%s
+                    AND (item.id IS NULL OR NULLIF(TRIM(tx.unit),'') IS NULL
+                      OR NULLIF(TRIM(item.unit),'') IS NULL
+                      OR (LOWER(tx.unit)<>LOWER(item.unit)
+                        AND NOT EXISTS (SELECT 1 FROM inventory_unit_snapshots snap WHERE snap.id=parent_tx.id
+                          AND LOWER(tx.unit)=LOWER(parent_tx.unit))
+                        AND NOT EXISTS (
+                        SELECT 1 FROM md_item_exchanges exchange
+                        WHERE exchange.company_id=tx.company_id AND exchange.item_id=tx.item_id
+                          AND exchange.status=1 AND exchange.rate>0
+                          AND ((LOWER(exchange.from_unit)=LOWER(tx.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(item.unit))
+                            OR (LOWER(exchange.from_unit)=LOWER(item.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(tx.unit))))))
+                ) u
+                LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=:companyId AND ih.id=u.inv_header_id
+                LEFT JOIN md_items i ON i.company_id=:companyId AND i.id=u.item_id
+                ORDER BY transaction_table,transaction_id LIMIT :detailLimit
+                """.formatted(invFilter, lotFilter)), params);
+        if (!invalid.isEmpty()) {
+            long total = ((Number) invalid.getFirst().get("total_count")).longValue();
+            throw new InventoryWorkspaceValidationException(Map.of("companyId", companyId,
+                    "targetTable", "migrate", "readyToMerge", false, "totalErrors", total,
+                    "issues", List.of(Map.of("rule", "UNIT_CONVERSION", "totalRows", total,
+                            "truncated", total > invalid.size(), "details", invalid))));
+        }
+    }
 
-    private void normalizeInventoryUnits(Long companyId, String table,
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+private void normalizeInventoryUnits(Long companyId, String table,
                                          List<Map<String, Object>> rows) {
         if (rows.isEmpty()) return;
         Set<Long> itemIds = new LinkedHashSet<>();
@@ -709,6 +800,65 @@ public class InventoryV2RebuildService {
                 WHERE item.company_id=:companyId AND item.id IN (:itemIds)
                 ORDER BY item.id,exchange.modified_date DESC NULLS LAST,exchange.id DESC
                 """), Map.of("companyId", companyId, "itemIds", itemIds));
+        Map<Long, String> baseUnits = new HashMap<>();
+        Map<String, BigDecimal> factors = new HashMap<>();
+        for (Map<String, Object> definition : definitions) {
+            Long itemId = longValue(definition.get("item_id"));
+            String baseUnit = trimmed(definition.get("base_unit"));
+            if (itemId == null || baseUnit == null) continue;
+            baseUnits.put(itemId, baseUnit);
+            String fromUnit = trimmed(definition.get("from_unit"));
+            String toUnit = trimmed(definition.get("to_unit"));
+            BigDecimal rate = definition.get("rate") == null ? null : decimalValue(definition.get("rate"));
+            if (fromUnit == null || toUnit == null || rate == null || rate.signum() <= 0) continue;
+            if (toUnit.equalsIgnoreCase(baseUnit)) {
+                factors.putIfAbsent(unitKey(itemId, fromUnit), rate);
+            }
+            if (fromUnit.equalsIgnoreCase(baseUnit)) {
+                factors.putIfAbsent(unitKey(itemId, toUnit), BigDecimal.ONE.divide(rate, UNIT_MATH));
+            }
+        }
+        for (Map<String, Object> row : rows) {
+            Long itemId = longValue(row.get("item_id"));
+            String baseUnit = baseUnits.get(itemId);
+            String sourceUnit = trimmed(row.get("unit"));
+            if (baseUnit == null || sourceUnit == null) {
+                throw new IllegalStateException("Cannot normalize " + table + " id=" + row.get("id")
+                        + ": item or unit is missing for item_id=" + itemId);
+            }
+            BigDecimal factor = sourceUnit.equalsIgnoreCase(baseUnit)
+                    ? BigDecimal.ONE : factors.get(unitKey(itemId, sourceUnit));
+            if (factor == null || factor.signum() <= 0) {
+                throw new IllegalStateException("Cannot normalize " + table + " id=" + row.get("id")
+                        + ": unit " + sourceUnit + " has no active positive conversion to item.unit "
+                        + baseUnit + " for item_id=" + itemId);
+            }
+            if (factor.compareTo(BigDecimal.ONE) != 0) {
+                for (String column : QUANTITY_COLUMNS) multiplyIfPresent(row, column, factor);
+                for (String column : COST_COLUMNS) divideIfPresent(row, column, factor);
+            }
+            row.put("unit", baseUnit);
+        }
+    }
+    */
+    private void normalizeInventoryUnits(Long companyId, String table,
+                                         List<Map<String, Object>> rows, String catalog) {
+        if (rows.isEmpty()) return;
+        Set<Long> itemIds = new LinkedHashSet<>();
+        for (Map<String, Object> row : rows) {
+            Long itemId = longValue(row.get("item_id"));
+            if (itemId != null) itemIds.add(itemId);
+        }
+        if (itemIds.isEmpty()) return;
+        List<Map<String, Object>> definitions = jdbcTemplate.queryForList(InventoryUnitConversionSql.withCatalogEvidence("""
+                SELECT item.id item_id,item.unit base_unit,exchange.from_unit,exchange.to_unit,exchange.rate
+                FROM md_items item
+                LEFT JOIN md_item_exchanges exchange
+                  ON exchange.company_id=item.company_id AND exchange.item_id=item.id
+                 AND exchange.status=1 AND exchange.rate>0
+                WHERE item.company_id=:companyId AND item.id IN (:itemIds)
+                ORDER BY item.id,exchange.modified_date DESC NULLS LAST,exchange.id DESC
+                """), Map.of("companyId", companyId, "itemIds", itemIds, "mdItems", catalog));
         Map<Long, String> baseUnits = new HashMap<>();
         Map<String, BigDecimal> factors = new HashMap<>();
         for (Map<String, Object> definition : definitions) {
@@ -987,7 +1137,8 @@ public class InventoryV2RebuildService {
         return params;
     }
 
-    private List<Map<String, Object>> findNegativeMovements(String historyTable, String parentColumn,
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+private List<Map<String, Object>> findNegativeMovements(String historyTable, String parentColumn,
                                                              Long companyId, int limit,
                                                              WacRecalculateRequest request) {
         Set<String> allowedTables = Set.of("item_warehouse_history", "migrate_item_warehouse_history",
@@ -1036,6 +1187,52 @@ public class InventoryV2RebuildService {
                     parentColumn, parentColumn, timeline, historyTable, parentColumn,
                     fromHeader ? "COALESCE(header_trans_date,trans_date)" : "trans_date");
         return jdbcTemplate.queryForList(sql, Map.of("companyId", companyId, "detailLimit", limit));
+    }
+    */
+    private List<Map<String, Object>> findNegativeMovements(String historyTable, String parentColumn,
+                                                             Long companyId, int limit,
+                                                             WacRecalculateRequest request, String requester) {
+        Set<String> allowedTables = Set.of("item_warehouse_history", "migrate_item_warehouse_history",
+                "lot_history", "migrate_lot_history");
+        Set<String> allowedParents = Set.of("item_warehouse_id", "lot_id");
+        if (!allowedTables.contains(historyTable) || !allowedParents.contains(parentColumn)) {
+            throw new IllegalArgumentException("Unsupported negative movement trace source");
+        }
+        boolean fromHeader = Boolean.TRUE.equals(request.getRebuildFromHeader());
+        String timeline = timelineExpression(fromHeader, "h", "ih");
+        String sql = """
+                WITH %s,
+                movements AS (
+                    SELECT h.id AS history_id, h.%s AS parent_id, h.inv_header_id,
+                           h.inv_transaction_id, h.item_id, h.site_id, h.warehouse_id,
+                           h.location_id, h.command, h.quantity, h.unit, h.trans_date,
+                           ih.code AS header_code, ih.transaction AS header_transaction,
+                           ih.trans_date AS header_trans_date,
+                           CASE WHEN h.command='INCREASE' THEN COALESCE(h.quantity,0)
+                                WHEN h.command='DECREASE' THEN -COALESCE(h.quantity,0) ELSE 0 END AS movement,
+                           COALESCE(o.balance,0)+SUM(CASE WHEN h.command='INCREASE' THEN COALESCE(h.quantity,0)
+                                    WHEN h.command='DECREASE' THEN -COALESCE(h.quantity,0) ELSE 0 END)
+                             OVER (PARTITION BY h.%s
+                                   ORDER BY %s,
+                                            CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END,h.create_date,h.id) AS balance_after
+                    FROM scm_inv_service.%s h
+                    JOIN opening o ON o.id=h.%s
+                    LEFT JOIN scm_inv_service.inv_header ih
+                      ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                    WHERE h.company_id=:companyId AND h.status=1
+                      AND (h.inv_header_id IS NULL OR ih.status=1))
+                SELECT history_id,parent_id,inv_header_id,header_code,header_transaction,
+                       inv_transaction_id,item_id,site_id,warehouse_id,location_id,
+                       command,quantity,unit,
+                       COALESCE(header_trans_date,trans_date) trans_date,TO_CHAR(%s,'YYYY-MM-DD') AS movement_date,
+                       balance_after-movement AS balance_before,balance_after
+                FROM movements WHERE balance_after < 0
+                ORDER BY movement_date,parent_id,history_id LIMIT :detailLimit
+                """.formatted(openingCte("item_warehouse_id".equals(parentColumn), fromHeader),
+                    parentColumn, parentColumn, timeline, historyTable, parentColumn,
+                    fromHeader ? "COALESCE(header_trans_date,trans_date)" : "trans_date");
+        return mdCatalog.enrichCatalogMaps(RequestContext.of(companyId, requester),
+                jdbcTemplate.queryForList(sql, Map.of("companyId", companyId, "detailLimit", limit)));
     }
 
     private Integer countNegativeMovements(String historyTable, String parentColumn, Long companyId,
@@ -1213,7 +1410,7 @@ public class InventoryV2RebuildService {
                 "migrate_item_warehouse_history", "item_warehouse_id", companyId, request);
         if (negative != null && negative > 0) {
             List<Map<String, Object>> details = findNegativeMovements(
-                    "migrate_item_warehouse_history", "item_warehouse_id", companyId, detailLimit(request), request);
+                    "migrate_item_warehouse_history", "item_warehouse_id", companyId, detailLimit(request), request, requester);
             throw negativeMovementException(companyId, "migrate_item_warehouse_history", negative, details);
         }
         jdbcTemplate.update("""
@@ -1267,7 +1464,7 @@ public class InventoryV2RebuildService {
         Integer negative = countNegativeMovements("migrate_lot_history", "lot_id", companyId, request);
         if (negative != null && negative > 0) {
             List<Map<String, Object>> details = findNegativeMovements(
-                    "migrate_lot_history", "lot_id", companyId, detailLimit(request), request);
+                    "migrate_lot_history", "lot_id", companyId, detailLimit(request), request, requester);
             throw negativeMovementException(companyId, "migrate_lot_history", negative, details);
         }
         // Chỉ cặp LOT được phép cập nhật master lô; lúc này history lô đã được copy/phục hồi xong.
@@ -1382,7 +1579,8 @@ public class InventoryV2RebuildService {
         }
     }
 
-    private void validateTransferAllocations(Long companyId, WacRecalculateRequest request) {
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
+private void validateTransferAllocations(Long companyId, WacRecalculateRequest request) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
         params.put("requireTargetLots", !Boolean.TRUE.equals(request.getRebuildFromHeader()));
@@ -1424,6 +1622,58 @@ public class InventoryV2RebuildService {
                    OR COALESCE(source_quantity,0)<>COALESCE(target_quantity,0)
                 ORDER BY p.inv_header_id,p.ref_code LIMIT :detailLimit
                 """.formatted(selectedFilter), params);
+        if (!invalid.isEmpty()) {
+            long total = ((Number) invalid.getFirst().get("total_count")).longValue();
+            throw new InventoryWorkspaceValidationException(Map.of("companyId", companyId, "targetTable", "migrate",
+                    "readyToMerge", false, "totalErrors", total, "issues", List.of(Map.of(
+                            "rule", "TRANSFER_SOURCE_TARGET", "totalRows", total,
+                            "truncated", total > invalid.size(), "details", invalid))));
+        }
+    }
+    */
+    private void validateTransferAllocations(Long companyId, WacRecalculateRequest request, String catalog) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("companyId", companyId);
+        params.put("mdItems", catalog);
+        params.put("requireTargetLots", !Boolean.TRUE.equals(request.getRebuildFromHeader()));
+        params.put("detailLimit", detailLimit(request));
+        String selectedFilter = buildFilter(request, params, "candidate.item_id", "candidate.site_id");
+        List<Map<String, Object>> invalid = jdbcTemplate.queryForList(InventoryUnitConversionSql.withCatalog("""
+                WITH selected_refs AS (
+                    SELECT DISTINCT candidate.inv_header_id, candidate.ref_code
+                    FROM scm_inv_service.lot_transaction candidate
+                    JOIN scm_inv_service.inv_header selected_header
+                      ON selected_header.company_id=candidate.company_id
+                     AND selected_header.id=candidate.inv_header_id
+                    WHERE candidate.company_id=:companyId AND candidate.status=1
+                      AND selected_header.status=1
+                      AND selected_header.transaction LIKE 'TRANSFER%%'%s
+                ), transfer_pairs AS (
+                    SELECT lt.inv_header_id,lt.ref_code,ARRAY_AGG(DISTINCT lt.item_id)::text item_ids,
+                           ARRAY_AGG(DISTINCT item.code)::text item_codes,
+                           COUNT(*) FILTER (WHERE LOWER(COALESCE(lt.ref_type,''))='source') source_rows,
+                           COUNT(*) FILTER (WHERE LOWER(COALESCE(lt.ref_type,''))='target') target_rows,
+                           SUM(COALESCE(lt.quantity,0)) FILTER
+                             (WHERE LOWER(COALESCE(lt.ref_type,''))='source') source_quantity,
+                           SUM(COALESCE(lt.quantity,0)) FILTER
+                             (WHERE LOWER(COALESCE(lt.ref_type,''))='target') target_quantity,
+                           COUNT(*) FILTER (WHERE LOWER(COALESCE(lt.ref_type,''))='target'
+                             AND COALESCE(lt.lot_id,0)<=0) unresolved_target_lots
+                    FROM scm_inv_service.lot_transaction lt
+                    LEFT JOIN md_items item ON item.company_id=lt.company_id AND item.id=lt.item_id
+                    JOIN selected_refs selected ON selected.inv_header_id=lt.inv_header_id
+                      AND selected.ref_code IS NOT DISTINCT FROM lt.ref_code
+                    WHERE lt.company_id=:companyId AND lt.status<>0
+                    GROUP BY lt.inv_header_id,lt.ref_code
+                )
+                SELECT COUNT(*) OVER() total_count,p.*,ih.code header_code
+                FROM transfer_pairs p JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id=:companyId AND ih.id=p.inv_header_id
+                WHERE p.ref_code IS NULL OR p.ref_code='' OR source_rows=0 OR target_rows=0
+                   OR (unresolved_target_lots>0 AND :requireTargetLots)
+                   OR COALESCE(source_quantity,0)<>COALESCE(target_quantity,0)
+                ORDER BY p.inv_header_id,p.ref_code LIMIT :detailLimit
+                """.formatted(selectedFilter)), params);
         if (!invalid.isEmpty()) {
             long total = ((Number) invalid.getFirst().get("total_count")).longValue();
             throw new InventoryWorkspaceValidationException(Map.of("companyId", companyId, "targetTable", "migrate",

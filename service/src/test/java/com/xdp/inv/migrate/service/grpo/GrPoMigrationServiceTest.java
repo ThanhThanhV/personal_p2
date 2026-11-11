@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.grpo;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.xdp.inv.migrate.service.grpo.GrPoMigrationService;
 
 import com.xdp.inv.migrate.dto.gr.GrAdjustRowRequest;
@@ -15,12 +16,19 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.inv.service.ReceiptExpiryPolicy;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.shared.CategorySharedService;
+import com.xdp.md.sdk.shared.ItemSharedService;
+import com.xdp.md.sdk.shared.SiteSharedService;
+import com.xdp.md.sdk.shared.WarehouseSharedService;
+import com.xdp.md.sdk.shared.WarehouseLocationSharedService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ExpiryCalculationMethod;
 import com.xdp.scm_inv.sdk.utils.ExpiryDates;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
@@ -44,11 +52,62 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.argThat;
 
 class GrPoMigrationServiceTest {
+
+    @Test
+    void usageDiagnosticsUseOneInventoryQueryAndBatchMdAndOnlyMissingPoReferences() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        ItemSharedService items = mock(ItemSharedService.class);
+        MdInventoryCatalog catalog = new MdInventoryCatalog(mock(CategorySharedService.class), items,
+                mock(SiteSharedService.class), mock(WarehouseSharedService.class),
+                mock(WarehouseLocationSharedService.class));
+        service = new GrPoMigrationService(jdbcTemplate, mock(ExecuteErpMdService.class),
+                mock(PoReceivingBalanceService.class), mock(RedisLockService.class), mock(AccountUsageValidator.class),
+                logSyncDataService, referenceSupport, null, null, null, catalog);
+        Map<String, Object> first = new HashMap<>(Map.of("gr_code", "GR-1", "id", 1L,
+                "item_id", 10L, "quantity", new BigDecimal("12"), "unit", "EA", "ref_id", 101L,
+                "lot_present", 20L, "lot_code", "LOT-1", "lot_quantity", new BigDecimal("12"),
+                "lot_available", new BigDecimal("6")));
+        first.put("warehouse_present", 30L);
+        first.put("warehouse_available", new BigDecimal("8.123456789012"));
+        first.put("warehouse_on_hand", new BigDecimal("10"));
+        first.put("site_present", 40L);
+        first.put("site_available", new BigDecimal("9"));
+        Map<String, Object> second = Map.of("gr_code", "GR-2", "id", 2L, "item_id", 10L,
+                "quantity", BigDecimal.ZERO, "unit", "EA", "ref_id", 102L);
+        Map<String, Object> third = Map.of("gr_code", "GR-2", "id", 3L, "item_id", 10L,
+                "quantity", new BigDecimal("3"), "unit", "EA", "ref_id", 103L);
+        when(jdbcTemplate.queryForList(contains("grpo_usage_details"), anyMap()))
+                .thenReturn(List.of(first, second, third));
+        when(items.findMapByIds(137L, "tester", Set.of(10L))).thenReturn(Map.of(10L,
+                ItemDTO.builder().id(10L).code("MD-10").build()));
+        when(referenceSupport.sourceLinesByIds(context, Set.of(103L))).thenReturn(Map.of(103L,
+                Map.of("id", 103L, "quantity", BigDecimal.ONE, "unit", "BOX")));
+
+        Map<String, List<Map<String, Object>>> result = ReflectionTestUtils.invokeMethod(service,
+                "getBusinessUsageDetails", context, Set.of("GR-1", "GR-2"),
+                List.of(Map.of("id", 101L, "quantity", new BigDecimal("2"), "unit", "BOX"),
+                        Map.of("id", 102L, "quantity", BigDecimal.ONE, "unit", "EA")), "COMPANY");
+
+        assertEquals("MD-10", result.get("GR-1").getFirst().get("itemCode"));
+        assertEquals(new BigDecimal("1"), result.get("GR-1").getFirst().get("lotAvailableInPoUnit"));
+        assertEquals(new BigDecimal("1"), result.get("GR-1").getFirst().get("lotUsedInPoUnit"));
+        assertEquals(new BigDecimal("8.123456789012"), result.get("GR-1").getFirst().get("warehouseAvailable"));
+        assertEquals(false, result.get("GR-2").getFirst().get("isLotUsed"));
+        assertEquals(BigDecimal.ZERO, result.get("GR-2").getFirst().get("syncedQuantity"));
+        assertEquals("BOX", result.get("GR-2").get(1).get("poUnit"));
+        verify(items).findMapByIds(137L, "tester", Set.of(10L));
+        verify(referenceSupport).sourceLinesByIds(context, Set.of(103L));
+        verifyNoMoreInteractions(items, referenceSupport);
+        verify(jdbcTemplate).queryForList(argThat(sql ->
+                sql.contains("grpo_usage_details") && !sql.contains("scm_inv_service.item ")), anyMap());
+    }
 
     @Test
     void newReceiptMigrationCapturesServerPolicyAndNeverUsesShelfLifeOrSourceSnapshot() {
@@ -120,7 +179,7 @@ class GrPoMigrationServiceTest {
                 mock(ExecuteErpMdService.class),
                 mock(PoReceivingBalanceService.class),
                 mock(RedisLockService.class),
-                mock(AccountUsageValidator.class), logSyncDataService, referenceSupport, null, null, null);
+                mock(AccountUsageValidator.class), logSyncDataService, referenceSupport, null, null, null, StockCatalogTestFixture.emptyCatalog());
 
         validateBusiness = GrPoMigrationService.class.getDeclaredMethod(
                 "validateBusinessInMemory", Map.class, List.class, Map.class, Map.class, Map.class, Set.class);
@@ -291,7 +350,7 @@ class GrPoMigrationServiceTest {
                 "invalid_account_count", 0L)));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
-                () -> service.validateAccountingPairs(137L, Set.of(500L), "test"));
+                () -> service.validateAccountingPairs(RequestContext.of(137L, "tester"), Set.of(500L), "test"));
 
         assertTrue(exception.getMessage().contains("đúng 1 DEBIT và 1 CREDIT"));
     }
@@ -309,7 +368,7 @@ class GrPoMigrationServiceTest {
                 "invalid_account_count", 0L)));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
-                () -> service.validateAccountingPairs(137L, Set.of(500L), "test"));
+                () -> service.validateAccountingPairs(RequestContext.of(137L, "tester"), Set.of(500L), "test"));
 
         assertTrue(exception.getMessage().contains("lệch tiền"));
     }
@@ -326,7 +385,7 @@ class GrPoMigrationServiceTest {
                 "credit_amount", new BigDecimal("250.50"),
                 "invalid_account_count", 0L)));
 
-        service.validateAccountingPairs(137L, Set.of(500L), "test");
+        service.validateAccountingPairs(RequestContext.of(137L, "tester"), Set.of(500L), "test");
     }
 
     @Test

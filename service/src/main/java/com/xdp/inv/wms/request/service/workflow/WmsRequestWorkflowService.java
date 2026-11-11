@@ -1,7 +1,7 @@
 package com.xdp.inv.wms.request.service.workflow;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.service.LogSyncDataService;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -38,7 +38,7 @@ public class WmsRequestWorkflowService {
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
     private final WmsAutomaticPickingService automaticPickingService;
-    private final ItemService itemService;
+    private final MdInventoryCatalog mdCatalog;
 
     public WmsRequestHeader start(RequestContext context, Long id) {
         WmsRequestHeader snapshot = requireHeader(context, id);
@@ -59,7 +59,7 @@ public class WmsRequestWorkflowService {
                     header.getStatus());
         }
         WmsRequestWorkflowHandler handler = getHandler(header);
-        itemService.validateActiveItems(context, requestLineRepo.findByCompanyIdAndHeaderId(
+        mdCatalog.validateActiveItems(context, requestLineRepo.findByCompanyIdAndHeaderId(
                         context.getCompanyId(), header.getId()).stream()
                 .map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         handler.onStartRequest(context, header);
@@ -163,7 +163,7 @@ public class WmsRequestWorkflowService {
 
         WmsDocumentCodeValidator.validateStored(header.getCode());
 
-        itemService.validateActiveItems(context, requestLineRepo.findByCompanyIdAndHeaderId(
+        mdCatalog.validateActiveItems(context, requestLineRepo.findByCompanyIdAndHeaderId(
                         context.getCompanyId(), header.getId()).stream()
                 .map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
 

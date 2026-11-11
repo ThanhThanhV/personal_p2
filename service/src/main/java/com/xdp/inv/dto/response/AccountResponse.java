@@ -2,37 +2,115 @@ package com.xdp.inv.dto.response;
 
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.math.BigDecimal;
 
-public interface AccountResponse {
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Dòng hạch toán kho kèm thông tin hàng hóa")
+public class AccountResponse {
 
-    Long getId();
+    @Schema(description = "ID bản ghi")
+    private Long id;
 
-    Long getTransactionId();
+    @Schema(description = "ID dòng giao dịch kho")
+    private Long transactionId;
 
-    Long getInvTransactionId();
+    @Schema(description = "ID dòng giao dịch kho")
+    private Long invTransactionId;
 
-    Long getLotTransactionId();
+    @Schema(description = "ID dòng giao dịch lô")
+    private Long lotTransactionId;
 
-    String getAccounting();
+    @Schema(description = "Tài khoản hạch toán")
+    private String accounting;
 
-    Long getCoaId();
+    @Schema(description = "ID hệ thống tài khoản")
+    private Long coaId;
 
-    String getType();
+    @Schema(description = "Loại nghiệp vụ")
+    private String type;
 
-    String getRefType();
+    @Schema(description = "Loại tham chiếu nghiệp vụ")
+    private String refType;
 
-    BigDecimal getAmount();
+    @Schema(description = "Số tiền hạch toán")
+    private BigDecimal amount;
 
-    Long getItemId();
-    String getItemName();
+    @Schema(description = "ID hàng hóa trong MD")
+    private Long itemId;
 
-    String getItemCode();
+    @Schema(description = "Tên hàng hóa lấy từ MD")
+    private String itemName;
 
-    Long getSobId();
+    @Schema(description = "Mã hàng hóa lấy từ MD")
+    private String itemCode;
 
-    String getSegmentId();
+    @Schema(description = "ID sổ kế toán")
+    private Long sobId;
 
-    Long getSecondaryCostElementId();
+    @Schema(description = "Phân đoạn hạch toán")
+    private String segmentId;
+
+    @Schema(description = "ID yếu tố chi phí thứ cấp")
+    private Long secondaryCostElementId;
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public AccountResponse(
+            Long id, Long invTransactionId, String accounting, String type, BigDecimal amount, Long itemId,
+            Long sobId) {
+        this.id = id;
+        this.invTransactionId = invTransactionId;
+        this.accounting = accounting;
+        this.type = type;
+        this.amount = amount;
+        this.itemId = itemId;
+        this.sobId = sobId;
+    }
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public AccountResponse(
+            Long id, Long invTransactionId, String accounting, String type, BigDecimal amount, Long itemId,
+            Long sobId, String segmentId) {
+        this.id = id;
+        this.invTransactionId = invTransactionId;
+        this.accounting = accounting;
+        this.type = type;
+        this.amount = amount;
+        this.itemId = itemId;
+        this.sobId = sobId;
+        this.segmentId = segmentId;
+    }
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public AccountResponse(
+            Long id, Long lotTransactionId, String accounting, String type, BigDecimal amount, Long itemId,
+            String segmentId) {
+        this.id = id;
+        this.lotTransactionId = lotTransactionId;
+        this.accounting = accounting;
+        this.type = type;
+        this.amount = amount;
+        this.itemId = itemId;
+        this.segmentId = segmentId;
+    }
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public AccountResponse(
+            Long id, Long invTransactionId, String accounting, String type, String refType, BigDecimal amount,
+            Long itemId, Long sobId) {
+        this.id = id;
+        this.invTransactionId = invTransactionId;
+        this.accounting = accounting;
+        this.type = type;
+        this.refType = refType;
+        this.amount = amount;
+        this.itemId = itemId;
+        this.sobId = sobId;
+    }
 
 }

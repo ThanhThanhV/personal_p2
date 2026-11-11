@@ -10,6 +10,7 @@ import java.util.List;
 @Getter
 @Setter
 @Schema(description = "Bộ lọc danh mục vị trí dùng chung; không cần khoảng ngày, rỗng không lọc")
+@Deprecated(forRemoval = true)
 public class WarehouseLocationOptionsRequest {
     @Schema(description = "Danh sách ID nhà máy; chọn nhiều, rỗng không lọc")
     private List<Long> siteIds;

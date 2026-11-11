@@ -1,11 +1,9 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -22,7 +20,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Abstract Base Class for WMS logistics task validation and execution strategy handlers.
@@ -31,13 +28,9 @@ import java.util.stream.Stream;
 public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProcessSaveHandler {
 
     @Autowired
-    protected WarehouseLocationRepo warehouseLocationRepo;
+    protected MdInventoryCatalog mdCatalog;
 
-    @Autowired
-    protected WarehouseRepo warehouseRepo;
 
-    @Autowired
-    protected SiteRepo siteRepo;
 
     @Override
     public void validate(RequestContext context, WmsTask task, List<WmsTaskLine> details, List<WmsTaskExecutionDTO> executions) {
@@ -62,43 +55,23 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
                         .filter(d -> d.getId() != null)
                         .collect(Collectors.toMap(WmsTaskLine::getId, f -> f, (a, b) -> a));
 
-        // Pass 2: Collect Location Codes & Batch Load into Map via Stream
+        // Nạp danh mục theo lô trước khi kiểm tra từng dòng.
         Set<String> locCodes = executions.stream()
                 .map(execution -> validationLocationCode(task, execution))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseLocation> locMap;
-        if (locCodes.isEmpty()) {
-            locMap = Map.of();
-        } else {
-            try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), locCodes)) {
-                locMap = stream.collect(Collectors.toMap(WarehouseLocation::getCode, f -> f, (a, b) -> a));
-            }
-        }
+        Map<String, WarehouseLocationDTO> locMap = locCodes.isEmpty()
+                ? Map.of() : mdCatalog.physicalLocationsByCodes(context, locCodes);
 
         Set<Long> warehouseIds = detailMap.values().stream()
                 .map(WmsTaskLine::getWarehouseId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Warehouse> warehouseMap;
-        try (Stream<Warehouse> stream = warehouseIds.isEmpty()
-                ? Stream.empty()
-                : warehouseRepo.streamAllByCompanyIdAndIdIn(
-                        context.getCompanyId(), warehouseIds)) {
-            warehouseMap = stream.collect(Collectors.toMap(
-                    Warehouse::getId,
-                    warehouse -> warehouse
-            ));
-        }
+        Map<Long, WarehouseDTO> warehouseMap = mdCatalog.warehousesByIds(context, warehouseIds);
         Set<Long> siteIds = detailMap.values().stream()
                 .map(WmsTaskLine::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
-        warehouseMap.values().stream().map(Warehouse::getSiteId)
+        warehouseMap.values().stream().map(WarehouseDTO::getSiteId)
                 .filter(Objects::nonNull).forEach(siteIds::add);
-        Map<Long, Site> siteMap;
-        try (Stream<Site> stream = siteIds.isEmpty()
-                ? Stream.empty()
-                : siteRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), siteIds)) {
-            siteMap = stream.collect(Collectors.toMap(Site::getId, site -> site));
-        }
+        Map<Long, SiteDTO> siteMap = mdCatalog.sitesByIds(context, siteIds);
 
         // Pass 3: Line by line validation with O(1) map lookups
         for (WmsTaskExecutionDTO exec : executions) {
@@ -109,11 +82,11 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
                         exec.getTaskLineId());
             }
 
-            Warehouse taskWarehouse = dtl.getWarehouseId() != null
+            WarehouseDTO taskWarehouse = dtl.getWarehouseId() != null
                     ? warehouseMap.get(dtl.getWarehouseId()) : null;
             Long siteId = dtl.getSiteId() != null ? dtl.getSiteId()
                     : (taskWarehouse != null ? taskWarehouse.getSiteId() : null);
-            Site taskSite = siteId != null
+            SiteDTO taskSite = siteId != null
                     ? siteMap.get(siteId) : null;
 
             if (exec.getActualQuantity() == null || exec.getActualQuantity().signum() <= 0) {
@@ -137,7 +110,7 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
                 }
 
-                WarehouseLocation loc = locMap.get(validationLocationCode);
+                WarehouseLocationDTO loc = locMap.get(validationLocationCode);
                 if (loc == null) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
                 }
@@ -187,7 +160,7 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
     }
 
     protected void validateLineCustom(RequestContext context, WmsTask task, WmsTaskLine detail,
-                                      WmsTaskExecutionDTO execution, Map<String, WarehouseLocation> locMap) {
+                                      WmsTaskExecutionDTO execution, Map<String, WarehouseLocationDTO> locMap) {
         // Overridable by subclasses
     }
 

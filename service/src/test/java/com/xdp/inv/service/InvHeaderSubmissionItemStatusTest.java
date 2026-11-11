@@ -1,18 +1,22 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.header.InvHeaderWorkflowTestFixture;
 import com.xdp.inv.service.header.InvHeaderWriter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -86,42 +90,41 @@ class InvHeaderSubmissionItemStatusTest {
                     lot("source", 40L, 50L), lot("target", 41L, 0L)));
             when(accounts.getInvAccounting(137L, Set.of(10L))).thenAnswer(call -> Stream.empty());
         }
-        ItemRepo itemRepo = mock(ItemRepo.class);
-        ItemService items = mock(ItemService.class);
-        ItemExchangeService exchanges = mock(ItemExchangeService.class);
-        when(exchanges.getItemMapWithExchanges(context, Set.of(20L))).thenReturn(Map.of(20L,
+        MdInventoryCatalog mdCatalog = mock(MdInventoryCatalog.class);
+        MdItemExchangeService mdItemExchangeService = mock(MdItemExchangeService.class);
+        when(mdItemExchangeService.loadMdItemsWithExchanges(context, Set.of(20L))).thenReturn(Map.of(20L,
                 ItemDTO.builder().id(20L).code("TPS-000389").unit("EA").status(1).build()));
-        ReflectionTestUtils.setField(items, "itemRepo", itemRepo);
-        doCallRealMethod().when(items).validateActiveItems(context, Set.of(20L));
-        when(itemRepo.findItemDTOByIds(137L, Set.of(20L))).thenAnswer(call -> Stream.of(
-                ItemDTO.builder().id(20L).code("TPS-000389").status(1).build()));
+        doCallRealMethod().when(mdCatalog).validateActiveItems(context, Set.of(20L));
+        when(mdCatalog.validationItemsByIds(context, Set.of(20L))).thenAnswer(call -> (Stream.of(
+                ItemDTO.builder().id(20L).code("TPS-000389").status(1).build())).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
 
         try (MockedStatic<StaticContextAccessor> beans = mockStatic(StaticContextAccessor.class)) {
-            beans.when(() -> StaticContextAccessor.getBean(ItemService.class)).thenReturn(items);
-            beans.when(() -> StaticContextAccessor.getBean(ItemExchangeService.class)).thenReturn(exchanges);
+            beans.when(() -> StaticContextAccessor.getBean(MdInventoryCatalog.class)).thenReturn(mdCatalog);
+            beans.when(() -> StaticContextAccessor.getBean(MdItemExchangeService.class)).thenReturn(mdItemExchangeService);
             beans.when(() -> StaticContextAccessor.getBean(InvTransactionService.class)).thenReturn(transactions);
             beans.when(() -> StaticContextAccessor.getBean(InvAccountingRepo.class)).thenReturn(accounts);
             assertThatCode(() -> workflow.submissionValidator().validateTransaction(context, header))
                     .doesNotThrowAnyException();
             for (String itemType : List.of("service", "asset")) {
-                when(itemRepo.findItemDTOByIds(137L, Set.of(20L))).thenAnswer(call -> Stream.of(
-                        ItemDTO.builder().id(20L).code("TPS-000389").status(1).itemType(itemType).build()));
+                when(mdCatalog.validationItemsByIds(context, Set.of(20L))).thenAnswer(call -> (Stream.of(
+                        ItemDTO.builder().id(20L).code("TPS-000389").status(1).itemType(itemType).build())).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
                 assertThatThrownBy(() -> workflow.submissionValidator().validateTransaction(context, header))
                         .isInstanceOfSatisfying(BusinessException.class, error -> {
                             assertThat(error.getCode()).isEqualTo("6413");
                             assertThat(error.getArgs()).containsExactly("TPS-000389");
                         });
             }
-            when(itemRepo.findItemDTOByIds(137L, Set.of(20L))).thenAnswer(call -> Stream.of(
-                    ItemDTO.builder().id(20L).code("TPS-000389").status(0).build()));
+            when(mdCatalog.validationItemsByIds(context, Set.of(20L))).thenAnswer(call -> (Stream.of(
+                    ItemDTO.builder().id(20L).code("TPS-000389").status(0).build())).collect(Collectors.toMap(ItemDTO::getId, Function.identity())));
             assertThatThrownBy(() -> workflow.submissionValidator().validateTransaction(context, header))
                     .isInstanceOfSatisfying(BusinessException.class, error -> {
                         assertThat(error.getCode()).isEqualTo("6403");
                         assertThat(error.getArgs()).containsExactly("TPS-000389");
                     });
         }
-        verify(itemRepo, times(4)).findItemDTOByIds(137L, Set.of(20L));
-        verifyNoMoreInteractions(itemRepo);
+        verify(mdCatalog, times(4)).validationItemsByIds(context, Set.of(20L));
+        verify(mdCatalog, times(4)).validateActiveItems(context, Set.of(20L));
+        verifyNoMoreInteractions(mdCatalog);
     }
 
     private LotTransaction lot(String refType, long warehouseId, long lotId) {

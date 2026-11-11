@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -42,6 +43,8 @@ class InvTransactionHeaderReadResourcesTest {
                 mock(TransactionTemplate.class));
         ReflectionTestUtils.setField(service, "invTransactionRepo", transactions);
         ReflectionTestUtils.setField(service, "lotTransactionRepo", lots);
+        MdInventoryCatalog catalog = mock(MdInventoryCatalog.class);
+        ReflectionTestUtils.setField(service, "mdCatalog", catalog);
         RequestContext context = RequestContext.of(137L, "tester");
         Set<Long> headerIds = Set.of(10L, 20L);
         Map<Long, InvHeaderDTO> headers = Map.of(
@@ -62,7 +65,7 @@ class InvTransactionHeaderReadResourcesTest {
                     }
                 })
                 .onClose(() -> lotsClosed.set(true)));
-        when(transactions.findWithUnwrittenHeaders(137L, headerIds, null)).thenAnswer(call -> {
+        when(transactions.findWithUnwrittenHeaders(137L, headerIds)).thenAnswer(call -> {
             assertThat(lotsClosed).isTrue();
             return Stream.of(InvTransactionDTO.builder().id(100L).invHeaderId(10L).build())
                     .peek(row -> {
@@ -89,9 +92,7 @@ class InvTransactionHeaderReadResourcesTest {
         assertThat(transactionsClosed.get()).isEqualTo(!"lots".equals(outcome));
         verify(transactions).findByCompanyIdAndInvHeaderIdIn(137L, headerIds);
         verify(lots).findByHeaderIds(137L, headerIds);
-        if (!"lots".equals(outcome)) {
-            verify(transactions).findWithUnwrittenHeaders(137L, headerIds, null);
-        }
+        if (!"lots".equals(outcome)) verify(transactions).findWithUnwrittenHeaders(137L, headerIds);
         verifyNoMoreInteractions(transactions, lots);
         verifyNoInteractions(writer);
     }

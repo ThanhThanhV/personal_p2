@@ -104,7 +104,7 @@ class BetaSearchQuerySmokeTest {
                 COMPANY_ID, LocalDate.of(2025, 12, 1), AUGUST_2026,
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
-                5, 0L
+                5, 0L, System.getenv("WAREHOUSE_MONTHLY_MD_CATALOG_JSON")
         );
 
         assertThat(report).isNotEmpty();
@@ -112,8 +112,9 @@ class BetaSearchQuerySmokeTest {
         assertThat(report).allMatch(row -> row.monthDate() == null);
         assertThat(report).allSatisfy(row -> {
             assertThat(row.itemId()).isNotNull();
-            assertThat(row.itemCode()).isNotBlank();
-            assertThat(row.itemName()).isNotBlank();
+            // Repository trả cột checkpoint; mã/tên MD được kiểm tra tại service test.
+            assertThat(row.itemCode()).isNull();
+            assertThat(row.itemName()).isNull();
             assertThat(row.unit()).isNotBlank();
             if (row.goodsTypeId() != null) {
                 assertThat(row.goodsTypeCode()).isNotBlank();
@@ -135,7 +136,7 @@ class BetaSearchQuerySmokeTest {
                 COMPANY_ID, latestMonth, latestMonth,
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
-                5, 0L
+                5, 0L, System.getenv("WAREHOUSE_MONTHLY_MD_CATALOG_JSON")
         );
 
         assertThat(report).isNotEmpty();

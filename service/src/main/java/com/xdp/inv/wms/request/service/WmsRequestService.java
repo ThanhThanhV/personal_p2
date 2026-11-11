@@ -1,19 +1,20 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.RedisLockService;
-import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.service.WarehouseLocationService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -47,7 +48,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.tenant.TenantNotFoundException;
-import com.xdp.scm_inv.sdk.client.CategoryClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -93,10 +93,6 @@ public class WmsRequestService {
     private final WmsEnrichmentService wmsEnrichmentService;
     private final WmsGiExecutionPolicyService giExecutionPolicyService;
     private final SupportService supportService;
-    private final ItemService itemService;
-    private final SiteService siteService;
-    private final WarehouseService warehouseService;
-    private final WarehouseLocationService warehouseLocationService;
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
     private final WmsRequestLineRepo requestLineRepo;
@@ -119,7 +115,7 @@ public class WmsRequestService {
 
     private final WmsTransferRequestExecutionService transferExecutionService;
 
-    private final CategoryClient categoryClient;
+    private final MdInventoryCatalog mdCatalog;
 
     private final List<WmsRequestProcessSaveHandler> processSaveHandlers;
     private final List<WmsRequestWorkflowHandler> workflowHandlers;
@@ -255,11 +251,11 @@ public class WmsRequestService {
         Set<Long> locationIds = requestLines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> lotIds = requestLines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
-        Map<Long, WarehouseDTO> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseService.findMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : mdCatalog.itemsByIds(context, itemIds);
+        Map<Long, WarehouseDTO> warehouseMap = warehouseIds.isEmpty() ? Map.of() : mdCatalog.warehousesByIds(context, warehouseIds);
         Map<Long, WarehouseLocationDTO> locationMap = locationIds.isEmpty()
                 ? Map.of()
-                : warehouseLocationService.findMapByIds(context, locationIds);
+                : mdCatalog.locationsByIds(context, locationIds);
         Map<Long, LotMaster> lotMap = getLotMap(context.getCompanyId(), lotIds);
 
         // Convert enriched entity lines back to DTOs for batch custom repository saving
@@ -482,7 +478,7 @@ public class WmsRequestService {
                 })
                 .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
         try {
-            itemService.validateActiveItems(context, retainedItemIds);
+            mdCatalog.validateActiveItems(context, retainedItemIds);
         } catch (BusinessException error) {
             ApplicationConstants.ValidationCode itemError =
                     ApplicationConstants.ValidationCode.item_validate_non_inventory_type.getCode().equals(error.getCode())
@@ -609,10 +605,10 @@ public class WmsRequestService {
         Set<Long> locIds = lines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> lotIds = lines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
-        Map<Long, SiteDTO> siteMap = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
-        Map<Long, WarehouseDTO> whMap = whIds.isEmpty() ? Map.of() : warehouseService.findMapByIds(context, whIds);
-        Map<Long, WarehouseLocationDTO> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationService.findMapByIds(context, locIds);
+        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : mdCatalog.itemsByIds(context, itemIds);
+        Map<Long, SiteDTO> siteMap = siteIds.isEmpty() ? Map.of() : mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseDTO> whMap = whIds.isEmpty() ? Map.of() : mdCatalog.warehousesByIds(context, whIds);
+        Map<Long, WarehouseLocationDTO> locMap = locIds.isEmpty() ? Map.of() : mdCatalog.locationsByIds(context, locIds);
         Map<Long, LotMaster> lotMap = getLotMap(header.getCompanyId(), lotIds);
 
         List<WmsRequestLineDTO> lineDTOs = new ArrayList<>();
@@ -668,13 +664,9 @@ public class WmsRequestService {
     }
 
     private WmsRequestHeaderDTO mapHeaderToDTO(RequestContext context, WmsRequestHeader entity) {
-        String cateRequestCode = null;
-        if (entity.getCateRequestId() != null) {
-            CategoryDTO category = categoryClient.getById(RequestContext.of(entity.getCompanyId(), "system"), entity.getCateRequestId()).orElse(null);
-            if (category != null) {
-                cateRequestCode = category.getCode();
-            }
-        }
+        Long categoryId = entity.getCateRequestId();
+        String cateRequestCode = categoryId == null ? null
+                : mdCatalog.categoryCodesByIds(context, Set.of(categoryId)).get(categoryId);
         return mapHeaderToDTO(entity, cateRequestCode);
     }
 
@@ -722,7 +714,7 @@ public class WmsRequestService {
 
         Set<Long> updatedLineIds = CollectionUtils.isEmpty(lineDTOs) ? Set.of() : lineDTOs.stream()
                 .map(WmsRequestLineDTO::getId).filter(Objects::nonNull).collect(Collectors.toSet());
-        itemService.validateActiveItems(context, existingLines.stream()
+        mdCatalog.validateActiveItems(context, existingLines.stream()
                 .filter(line -> !updatedLineIds.contains(line.getId()))
                 .map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
         List<WmsRequestLine> linesToSave = prepareRequestLines(context, header, lineDTOs, existingLineMap);
@@ -1093,8 +1085,8 @@ public class WmsRequestService {
         Map<Long, WmsRequestHeader> requestById = requestIds.isEmpty() ? Map.of() : requestHeaderRepo
                 .findAllByCompanyIdAndIdIn(context.getCompanyId(), requestIds).stream()
                 .collect(Collectors.toMap(WmsRequestHeader::getId, Function.identity()));
-        Map<Long, WmsRequestLineRefProjection> requestLines = requestIds.isEmpty() ? Map.of() : requestLineRepo
-                .findReferenceLinesByHeaderIds(context.getCompanyId(), requestIds).stream()
+        Map<Long, WmsRequestLineRefProjection> requestLines = requestIds.isEmpty() ? Map.of() : wmsEnrichmentService.enrichReferenceProjections(context, requestLineRepo
+                .findReferenceLinesByHeaderIds(context.getCompanyId(), requestIds)).stream()
                 .collect(Collectors.toMap(WmsRequestLineRefProjection::getId, Function.identity()));
         Set<Long> executionIds = executions.stream().map(WmsPickingExecution::getId).collect(Collectors.toSet());
         Map<Long, BigDecimal> claimedByExecution = loadIssuedByPickingExecution(context, executionIds);
@@ -1117,26 +1109,34 @@ public class WmsRequestService {
                         execution.getTargetLocationId(), execution.getInventoryLocationId()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty() ? Map.of()
-                : warehouseLocationService.findMapByIds(context, locationIds);
+                : mdCatalog.locationsByIds(context, locationIds);
         Map<Long, List<WmsPickingExecution>> byTask = executions.stream()
                 .collect(Collectors.groupingBy(WmsPickingExecution::getTaskId));
         Map<Long, List<WmsRequestLineRefDTO>> linesByTask = new HashMap<>();
         Map<Long, WmsRequestHeader> requestByTask = new HashMap<>();
         Instant at = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
 
-        // Moi task phai thuoc mot REQ-GI hoac mot nhiem vu Picking co nguon tu DO.
-        // Toan bo I/O da nap theo batch, vong lap chi doi chieu lien ket va map response.
-        Set<Long> itemIds = taskLines.values().stream().map(WmsTaskLine::getItemId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemService.findMapByIds(context, itemIds);
-
-        Set<Long> siteIds = taskLines.values().stream().map(WmsTaskLine::getSiteId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteService.findMapByIds(context, siteIds);
-
-        Set<Long> warehouseIds = taskLines.values().stream().map(WmsTaskLine::getWarehouseId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty() ? Map.of() : warehouseService.findMapByIds(context, warehouseIds);
+        // REQ-GI đã được enrich ở requestLines; chỉ nạp thêm metadata cho nguồn DO theo batch.
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        for (WmsTaskLine line : taskLines.values()) {
+            if (ApplicationConstants.TransactionType.DO.getValue().equalsIgnoreCase(line.getRefType())) {
+                if (line.getItemId() != null) {
+                    itemIds.add(line.getItemId());
+                }
+                if (line.getSiteId() != null) {
+                    siteIds.add(line.getSiteId());
+                }
+                if (line.getWarehouseId() != null) {
+                    warehouseIds.add(line.getWarehouseId());
+                }
+            }
+        }
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : mdCatalog.itemsByIds(context, itemIds);
+        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : mdCatalog.sitesByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty() ? Map.of()
+                : mdCatalog.warehousesByIds(context, warehouseIds);
 
         for (WmsTask task : tasks) {
             List<WmsPickingExecution> taskExecutions = byTask.getOrDefault(task.getId(), List.of());
@@ -1541,10 +1541,10 @@ public class WmsRequestService {
                         requestHeaderId
                 ));
 
-        return requestLineRepo.findReferenceLines(
+        return wmsEnrichmentService.enrichReferenceProjections(context, requestLineRepo.findReferenceLines(
                         context.getCompanyId(),
                         header.getId()
-                ).stream()
+                )).stream()
                 .filter(line -> !Boolean.TRUE.equals(pendingOnly)
                         || getAvailableQuantity(line)
                         .compareTo(ApplicationConstants.EPSILON) > 0)

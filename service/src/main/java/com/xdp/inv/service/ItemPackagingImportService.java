@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
@@ -7,17 +8,13 @@ import com.xdp.inv.model.ItemPackaging;
 import com.xdp.inv.repository.ItemPackagingRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.ItemPackagingClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.inv.service.support.MdUnitConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -29,11 +26,11 @@ import java.util.stream.Collectors;
  */
 @Service
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class ItemPackagingImportService {
 
     private final ItemPackagingRepo repo;
-    private final ItemClient itemClient;
-    private final ItemPackagingClient itemPackagingClient;
+    private final MdInventoryCatalog mdCatalog;
 
     /**
      * Kiểm tra toàn bộ batch trước khi ghi. Atomic=true sẽ không ghi bất kỳ dòng nào nếu có lỗi.
@@ -54,7 +51,7 @@ public class ItemPackagingImportService {
                 .stream().collect(Collectors.toMap(ItemPackaging::getCode, Function.identity()));
         Map<String, ItemPackaging> existingByBarcode = repo.findByCompanyIdAndBarcodeIn(context.getCompanyId(), barcodes)
                 .stream().collect(Collectors.toMap(ItemPackaging::getBarcode, Function.identity()));
-        Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, itemCodes);
+        Map<String, ItemDTO> itemMap = mdCatalog.itemsWithExchangesByCodes(context, itemCodes);
         Set<Long> itemIds = itemMap.values().stream().map(ItemDTO::getId).collect(Collectors.toSet());
         List<ItemPackaging> allItemPackagings =
                 repo.findByCompanyIdAndItemIdIn(context.getCompanyId(), itemIds);
@@ -108,7 +105,6 @@ public class ItemPackagingImportService {
             Set<ItemPackaging> completeSave = new LinkedHashSet<>(allItemPackagings);
             completeSave.addAll(toSave);
             repo.saveAll(completeSave);
-            clearCacheAfterCommit(context);
         }
         ImportErrors errors = new ImportErrors();
         results.stream()
@@ -181,7 +177,7 @@ public class ItemPackagingImportService {
 
     private void validateUom(ItemDTO item, ItemPackagingRequest row, ItemPackagingImportRowResult result) {
         if (item.getUnit() != null && item.getUnit().equalsIgnoreCase(row.getUom())) return;
-        if (item.getUnit() == null || !UnitConverter.convertAll(item, row.getUom(), BigDecimal.ONE)
+        if (item.getUnit() == null || !MdUnitConverter.convertAll(item, row.getUom(), BigDecimal.ONE)
                 .containsKey(item.getUnit()))
             result.addError("uom", ValidationCode.item_packaging_uom_exchange_not_found);
     }
@@ -277,16 +273,5 @@ public class ItemPackagingImportService {
     /**
      * Import có thể thay đổi nhiều code/barcode/default nên xóa cache company sau khi commit.
      */
-    private void clearCacheAfterCommit(RequestContext context) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            itemPackagingClient.clearCompanyCache(context);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                itemPackagingClient.clearCompanyCache(context);
-            }
-        });
-    }
+
 }

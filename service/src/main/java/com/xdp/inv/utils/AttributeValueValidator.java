@@ -9,6 +9,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+// Chỉ giữ để CRUD thuộc tính legacy chạy tạm; validation danh mục mới thuộc MD.
+@Deprecated(forRemoval = true)
 public final class AttributeValueValidator {
 
     private AttributeValueValidator() {

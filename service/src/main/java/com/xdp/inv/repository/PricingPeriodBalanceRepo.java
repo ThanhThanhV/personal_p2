@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 @Repository
@@ -35,6 +36,7 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
             String level
     );
 
+    /** Giai đoạn 2: query cũ dùng danh mục Kho, giữ để đối chiếu.
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingBalanceResponse(
         pb.id,
@@ -85,6 +87,55 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
             @Param("pricingRunId") Long pricingRunId,
             @Param("companyId") Long companyId,
             @Param("filter") PricingBalanceFilter filter,
+            Pageable pageable);
+     */
+    @Query("""
+    SELECT NEW com.xdp.inv.dto.response.PricingBalanceResponse(
+        pb.id,
+        pb.level,
+        pb.pricingConfigId,
+        pb.pricingMethod,
+        pb.period,
+        lot.code,
+        pb.unit,
+        pb.openingQty,
+        pb.openingAmount,
+        pb.receiptQty,
+        pb.receiptAmount,
+        pb.issueQty,
+        pb.issueAmount,
+        pb.averageCost,
+        pb.closingQty,
+        pb.closingAmount,
+        pb.transferInQty,
+        pb.transferInAmount,
+        pb.transferOutQty,
+        pb.transferOutAmount,
+        pb.adjustInQty,
+        pb.adjustInAmount,
+        pb.adjustOutQty,
+        pb.adjustOutAmount,
+        pb.itemId,
+        pb.siteId,
+        pb.warehouseId
+    )
+    FROM PricingPeriodBalance pb
+    LEFT JOIN LotMaster lot ON lot.id = pb.lotId
+    WHERE pb.companyId = :companyId
+      AND pb.pricingRunId = :pricingRunId
+      AND (
+          -1L IN :itemIds OR pb.itemId IN :itemIds
+      )
+      AND (
+          :level = '#'
+          OR pb.level = :level
+      )
+    """)
+    Page<PricingBalanceResponse> findByPricingRunIdAndCompanyId(
+            @Param("pricingRunId") Long pricingRunId,
+            @Param("companyId") Long companyId,
+            @Param("level") String level,
+            @Param("itemIds") Set<Long> itemIds,
             Pageable pageable);
 
     void deleteByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId);

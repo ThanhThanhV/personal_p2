@@ -1,13 +1,13 @@
 package com.xdp.inv.wms.operation.service.inbound;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -41,7 +41,7 @@ public class WmsPutAwayTaskService {
 
     private final InvTransactionRepo transactionRepo;
     private final LotMasterRepo lotRepo;
-    private final WarehouseLocationRepo locationRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final WmsTaskLineRepo taskLineRepo;
     private final ItemLocationRepo itemLocationRepo;
     private final WmsPickingExecutionRepo pickingExecutionRepo;
@@ -168,14 +168,7 @@ public class WmsPutAwayTaskService {
                 .map(WmsTaskLine::getToLocationId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, WarehouseLocation> locationById;
-        try (Stream<WarehouseLocation> stream = locationIds.isEmpty()
-                ? Stream.empty()
-                : locationRepo.streamAllByCompanyIdAndIdIn(
-                context.getCompanyId(), locationIds)) {
-            locationById = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getId, Function.identity()));
-        }
+        Map<Long, WarehouseLocationDTO> locationById = mdCatalog.locationsByIds(context, locationIds);
 
         List<WmsTaskLine> changed = new ArrayList<>();
         for (WmsTaskLine line : lines) {
@@ -197,7 +190,7 @@ public class WmsPutAwayTaskService {
 
             if (line.getToLocationId() != null && line.getLocationLotCode() == null) {
                 LotMaster lot = lotById.get(source.getLotId());
-                WarehouseLocation location = locationById.get(line.getToLocationId());
+                WarehouseLocationDTO location = locationById.get(line.getToLocationId());
                 if (lot == null || location == null) {
                     throw new BusinessException(
                             ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
@@ -222,7 +215,7 @@ public class WmsPutAwayTaskService {
                 ? context.getRequestTime() : Instant.now());
     }
 
-    private String buildLocationLotCode(LotMaster lot, WarehouseLocation location) {
+    private String buildLocationLotCode(LotMaster lot, WarehouseLocationDTO location) {
         String lotPart = Optional.ofNullable(lot.getCode())
                 .orElse(String.valueOf(lot.getId()));
         String locationPart = Optional.ofNullable(location.getCode())

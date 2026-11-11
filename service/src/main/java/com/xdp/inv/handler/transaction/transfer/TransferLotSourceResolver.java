@@ -1,15 +1,12 @@
 package com.xdp.inv.handler.transaction.transfer;
 
-import com.xdp.inv.model.Item;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
@@ -20,9 +17,13 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Chuẩn hóa nguồn TRANSFER từ lot trước khi tải reference và lấy Redis lock.
@@ -34,43 +35,78 @@ import java.util.Objects;
 public class TransferLotSourceResolver {
 
     private final LotMasterRepo lotMasterRepo;
-    private final ItemRepo itemRepo;
-    private final SiteRepo siteRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
+    private final MdInventoryCatalog mdCatalog;
 
-    public boolean resolve(
+    public boolean resolveBatch(
             RequestContext context,
-            InvTransactionDTO row,
+            List<InvTransactionDTO> rows,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> messages
     ) {
-        if (row == null || (row.getLotId() == null && ObjectUtils.isEmpty(row.getLotCode()))) {
+        List<InvTransactionDTO> selected = rows.stream().filter(Objects::nonNull)
+                .filter(row -> row.getLotId() != null || ObjectUtils.isNotEmpty(row.getLotCode()))
+                .toList();
+        Map<String, ItemDTO> requestedByCode = mdCatalog.validationItemsByCodes(context,
+                keys(selected, InvTransactionDTO::getItemCode));
+        Map<Long, ItemDTO> requestedById = mdCatalog.validationItemsByIds(context,
+                keys(selected.stream().filter(row -> ObjectUtils.isEmpty(row.getItemCode())).toList(),
+                        InvTransactionDTO::getItemId));
+        List<InvTransactionDTO> pending = new ArrayList<>();
+        for (InvTransactionDTO row : selected) {
+            ItemDTO requested = ObjectUtils.isNotEmpty(row.getItemCode())
+                    ? requestedByCode.get(row.getItemCode())
+                    : row.getItemId() == null ? null : requestedById.get(row.getItemId());
+            if (requested != null && Objects.equals(requested.getStatus(), ApplicationConstants.STATUS_ACTIVE)
+                    && !Boolean.TRUE.equals(requested.getLotManaged())) {
+                row.setLotId(null);
+                row.setLotCode(null);
+            } else {
+                pending.add(row);
+            }
+        }
+        if (pending.isEmpty()) {
             return true;
         }
-        // Khi caller da chon Item khong quan ly lo, lo cu tren form/import
-        // khong duoc doi bucket nguon hoac chan buoc tu phan bo theo pricingMethod.
-        // Payload chi co lot van duoc resolve nguon theo contract hien huu.
-        Item requestedItem = ObjectUtils.isNotEmpty(row.getItemCode())
-                ? itemRepo.findByCompanyIdAndCode(context.getCompanyId(), row.getItemCode()).orElse(null)
-                : row.getItemId() == null ? null
-                : itemRepo.findByCompanyIdAndId(context.getCompanyId(), row.getItemId()).orElse(null);
-        if (requestedItem != null
-                && Objects.equals(requestedItem.getStatus(), ApplicationConstants.STATUS_ACTIVE)
-                && !Boolean.TRUE.equals(requestedItem.getLotManaged())) {
-            row.setLotId(null);
-            row.setLotCode(null);
-            return true;
+        Long companyId = context.getCompanyId();
+        Set<Long> lotIds = keys(pending, InvTransactionDTO::getLotId);
+        Set<String> lotCodes = keys(pending, InvTransactionDTO::getLotCode);
+        Map<Long, LotMaster> lotsById = lotIds.isEmpty() ? Map.of()
+                : lotMasterRepo.findAllByCompanyIdAndIdIn(companyId, lotIds).stream()
+                        .collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+        Map<String, LotMaster> lotsByCode = lotCodes.isEmpty() ? Map.of()
+                : lotMasterRepo.findAllByCompanyIdAndCodeIn(companyId, lotCodes).stream()
+                        .collect(Collectors.toMap(LotMaster::getCode, Function.identity()));
+        List<LotMaster> lots = new ArrayList<>(lotsById.values());
+        lots.addAll(lotsByCode.values());
+        lots.removeIf(lot -> !Objects.equals(lot.getStatus(), ApplicationConstants.STATUS_ACTIVE));
+        // Nạp danh mục nguồn một lần trước vòng kiểm tra dòng; ID dùng để giữ bucket Inventory.
+        Map<Long, ItemDTO> items = mdCatalog.validationItemsByIds(context, keys(lots, LotMaster::getItemId));
+        Map<Long, SiteDTO> sites = mdCatalog.sitesByIds(context, keys(lots, LotMaster::getSiteId));
+        Map<Long, WarehouseDTO> warehouses = mdCatalog.warehousesByIds(context, keys(lots, LotMaster::getWarehouseId));
+        Set<Long> locationIds = keys(lots, LotMaster::getLocationId);
+        locationIds.remove(0L);
+        Map<Long, WarehouseLocationDTO> locations = mdCatalog.locationsByIds(context, locationIds);
+        boolean valid = true;
+        for (InvTransactionDTO row : pending) {
+            valid &= resolveRow(row, showError, messages, lotsById, lotsByCode, items, sites, warehouses, locations);
         }
+        return valid;
+    }
+
+    private boolean resolveRow(
+            InvTransactionDTO row, boolean showError, Map<Long, List<InfoMessageDTO>> messages,
+            Map<Long, LotMaster> lotsById, Map<String, LotMaster> lotsByCode,
+            Map<Long, ItemDTO> items, Map<Long, SiteDTO> sites, Map<Long, WarehouseDTO> warehouses,
+            Map<Long, WarehouseLocationDTO> locations) {
         Long checkId = row.getCheckId() != null
                 ? row.getCheckId()
                 : row.getId() != null ? row.getId() : SnowflakeId.getInstance().nextId();
         row.setCheckId(checkId);
 
         LotMaster byId = row.getLotId() == null ? null
-                : lotMasterRepo.getById(context.getCompanyId(), row.getLotId()).orElse(null);
+                : lotsById.get(row.getLotId());
         LotMaster byCode = ObjectUtils.isEmpty(row.getLotCode()) ? null
-                : lotMasterRepo.findByCompanyIdAndCode(context.getCompanyId(), row.getLotCode()).orElse(null);
+                : lotsByCode.get(row.getLotCode());
         if (row.getLotId() != null && ObjectUtils.isNotEmpty(row.getLotCode())
                 && (byId == null || byCode == null || !Objects.equals(byId.getId(), byCode.getId()))) {
             return error(showError, messages, checkId, "lot",
@@ -82,10 +118,9 @@ public class TransferLotSourceResolver {
                     ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
-        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), lot.getItemId()).orElse(null);
-        Site site = siteRepo.findByCompanyIdAndId(context.getCompanyId(), lot.getSiteId()).orElse(null);
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(
-                context.getCompanyId(), lot.getWarehouseId()).orElse(null);
+        ItemDTO item = lot.getItemId() == null ? null : items.get(lot.getItemId());
+        SiteDTO site = lot.getSiteId() == null ? null : sites.get(lot.getSiteId());
+        WarehouseDTO warehouse = lot.getWarehouseId() == null ? null : warehouses.get(lot.getWarehouseId());
         if (item == null || site == null || warehouse == null
                 || !Objects.equals(item.getStatus(), ApplicationConstants.STATUS_ACTIVE)
                 || !Objects.equals(site.getStatus(), ApplicationConstants.STATUS_ACTIVE)
@@ -97,13 +132,12 @@ public class TransferLotSourceResolver {
             return sourceMismatch(showError, messages, checkId, "warehouse");
         }
 
-        WarehouseLocation location = null;
+        WarehouseLocationDTO location = null;
         if (Boolean.TRUE.equals(site.getIsLocation())) {
             if (lot.getLocationId() == null) {
                 return sourceMismatch(showError, messages, checkId, "location");
             }
-            location = warehouseLocationRepo.findByCompanyIdAndId(
-                    context.getCompanyId(), lot.getLocationId()).orElse(null);
+            location = locations.get(lot.getLocationId());
             if (location == null
                     || !Objects.equals(location.getStatus(), ApplicationConstants.STATUS_ACTIVE)
                     || !Boolean.TRUE.equals(location.getIsLeaf())
@@ -156,6 +190,10 @@ public class TransferLotSourceResolver {
             row.setUnit(item.getUnit());
         }
         return true;
+    }
+
+    private static <T, K> Set<K> keys(List<T> values, Function<T, K> key) {
+        return values.stream().map(key).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     private boolean sourceMismatch(

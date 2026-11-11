@@ -1,5 +1,6 @@
 package com.xdp.inv.model;
 
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.annotation.IdSnowflake;
@@ -7,7 +8,7 @@ import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.BaseEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import jakarta.persistence.*;
 import lombok.Builder;
 import lombok.Data;
@@ -19,6 +20,11 @@ import lombok.experimental.SuperBuilder;
 import java.time.Instant;
 import java.util.*;
 
+/**
+ * @deprecated Quyền danh mục chuyển sang MD; Web/Mobile InvAudit không còn lưu Involve.
+ * Chỉ gỡ class danh mục này; bảng involve còn chứa dữ liệu phân công InvAudit của Inventory.
+ */
+@Deprecated(forRemoval = true)
 @Entity
 @Data
 @RequiredArgsConstructor
@@ -70,6 +76,7 @@ public class Involve extends BaseEntity<Long> {
      * request structure: {role_code: [userId 1, userId 2]}
      * example: {"follower":["user01","user02"],"manager":["user3"]}
      */
+    @Deprecated(forRemoval = true)
     public static List<Involve> of(RequestContext context, String entity, Long entityId, SiteDTO site) {
         List<Involve> involves = new ArrayList<>();
         if (site != null && site.getInvolves() != null && !site.getInvolves().isEmpty()) {

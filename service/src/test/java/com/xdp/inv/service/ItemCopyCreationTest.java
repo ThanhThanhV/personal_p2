@@ -1,5 +1,7 @@
 package com.xdp.inv.service;
 
+import org.mockito.Mockito;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.projection.ItemLockIdentity;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
@@ -16,8 +18,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.CategoryDTO;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.CategoryInfoDTO;
 import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,19 +47,17 @@ class ItemCopyCreationTest {
     private final ItemExchangeRepo exchanges = mock(ItemExchangeRepo.class);
     private final ItemExchangeHistoryRepo histories = mock(ItemExchangeHistoryRepo.class);
     private final UnitSharedService units = mock(UnitSharedService.class);
-    private final ItemClient cache = mock(ItemClient.class);
     private final RedisLockService locks = mock(RedisLockService.class);
     private final CategoryService categories = mock(CategoryService.class);
     private final ItemExchangeService exchangeService = new ItemExchangeService(
-            exchanges, histories, cache, items, units, locks, new ScmProperties());
+            exchanges, histories, items, units, locks, new ScmProperties(), Mockito.mock(MdInventoryCatalog.class));
     private final ItemService service = new ItemService(items, mock(ItemStandardCostHistoryRepo.class),
             mock(CommonSyncErrorLogRepo.class), exchanges, categories, mock(CategoryRepo.class),
-            mock(CategoryInfoService.class), mock(CodeGeneratorService.class), mock(ItemAttributeService.class),
+            mock(CategoryInfoService.class), mock(ItemAttributeService.class),
             exchanges, mock(ItemWarehouseRepo.class), exchangeService, mock(SupportService.class),
-            mock(EntityReferenceResolver.class), units, cache, mock(ItemCustomRepo.class),
+            mock(EntityReferenceResolver.class), units, mock(ItemCustomRepo.class),
             mock(ItemSiteCustomRepo.class), locks, mock(ItemAttributeRepo.class),
-            mock(ApplicationEventPublisher.class), mock(ItemMutationPolicy.class),
-            new ItemExpiryPolicyService(mock(ItemExpiryPolicyHistoryRepo.class)));
+            mock(ApplicationEventPublisher.class), mock(ItemMutationPolicy.class), mock(ItemExpiryPolicyService.class), mock(MdInventoryCatalog.class));
     private final RequestContext context = RequestContext.of(10L, "copy-user");
     private final ItemLockIdentity identity = mock(ItemLockIdentity.class);
 
@@ -118,7 +118,6 @@ class ItemCopyCreationTest {
         assertThat(sourceBox.getItemCode()).isEqualTo("SOURCE");
         verify(exchanges).findConfigurationBatch(10L, Set.of(200L));
         verify(exchanges, never()).removeConfigurationByIds(any(), any(), any());
-        verifyNoInteractions(cache);
     }
 
     @Test
@@ -188,7 +187,7 @@ class ItemCopyCreationTest {
                 .thenReturn(Optional.of(Item.builder().id(300L).code("SOURCE_CLONE").build()));
         assertThatThrownBy(() -> service.create(context, request())).isInstanceOf(BusinessException.class);
         verify(items, never()).save(any());
-        verifyNoInteractions(exchanges, histories, cache);
+        verifyNoInteractions(exchanges, histories);
     }
 
     @Test
@@ -204,7 +203,7 @@ class ItemCopyCreationTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getCode()).isEqualTo("6520"));
         verify(exchanges, never()).saveAll(anyCollection());
-        verifyNoInteractions(histories, cache);
+        verifyNoInteractions(histories);
     }
 
     @Test
@@ -233,11 +232,11 @@ class ItemCopyCreationTest {
         RequestContext company137 = RequestContext.of(137L, "copy-user");
         when(units.getUnitByCompany(137L)).thenReturn(Map.of(
                 "LON", mock(UnitInfo.class), "CHAI", mock(UnitInfo.class)));
-        when(categories.getByIds(company137, Set.of(666913493999616L, 581875689856256L, 657657423158016L)))
+        when(categories.loadMdCategoriesByIds(company137, Set.of(666913493999616L, 581875689856256L, 657657423158016L)))
                 .thenReturn(List.of(
-                        CategoryDTO.builder().id(666913493999616L).type("goods-group").code("20005002").build(),
-                        CategoryDTO.builder().id(581875689856256L).type("goods-type").itemType("item").build(),
-                        CategoryDTO.builder().id(657657423158016L).type("goods-origin").build()));
+                        CategoryDetailsDTO.builder().id(666913493999616L).type("goods-group").code("20005002").build(),
+                        CategoryDetailsDTO.builder().id(581875689856256L).type("goods-type").info(CategoryInfoDTO.builder().itemType("item").build()).build(),
+                        CategoryDetailsDTO.builder().id(657657423158016L).type("goods-origin").build()));
         when(identity.getCode()).thenReturn("TPS-000394_CLONE");
         when(exchanges.findItemLockIdentities(137L, Set.of(200L))).thenReturn(List.of(identity));
 

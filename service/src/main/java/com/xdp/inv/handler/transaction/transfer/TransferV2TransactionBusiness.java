@@ -1,12 +1,12 @@
 package com.xdp.inv.handler.transaction.transfer;
 
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.integration.MasterDataService;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.LotService;
@@ -35,7 +35,6 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 @RequiredArgsConstructor
 public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTransactionDTO> {
 
-    private final ItemRepo itemRepo;
     private final LotMasterRepo lotMasterRepo;
     private final PackagingResolverService packagingResolverService;
     private final MasterDataService masterDataService;
@@ -125,7 +124,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         }
 
         ApplicationConstants.ValidationCode packagingError =
-                packagingResolverService.resolve(context, header.getTransaction(), request);
+                packagingResolverService.resolve(header.getTransaction(), request, refs.getPackagingSnapshot());
         if (packagingError != null) {
             handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId",
                     packagingError);
@@ -179,13 +178,10 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         request.setQuantity(baseQuantity);
         request.setUnit(baseUnit);
 
-        Item localItem = itemRepo.findByCompanyIdAndId(context.getCompanyId(), item.getId())
-                .orElseThrow(() -> new BusinessException(
-                        ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         // Item quản lý lô luôn phải chọn lô nguồn. Phương pháp giá chỉ quyết định
         // thứ tự phân bổ tự động khi item không quản lý lô.
         boolean specific = requiresSpecificLot(
-                Boolean.TRUE.equals(localItem.getLotManaged()),
+                Boolean.TRUE.equals(item.getLotManaged()),
                 request.getPricingMethod()
         );
 

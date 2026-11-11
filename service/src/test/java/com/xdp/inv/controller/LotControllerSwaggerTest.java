@@ -47,9 +47,11 @@ class LotControllerSwaggerTest {
                 LotWarehouseStatistic.class
         )).allMatch(type -> type.isAnnotationPresent(Schema.class));
 
-        assertThat(List.of(LotMasterRequest.class.getDeclaredMethods()))
+        assertThat(List.of(LotMasterRequest.class.getDeclaredFields()).stream()
+                .filter(field -> !field.isAnnotationPresent(com.fasterxml.jackson.annotation.JsonIgnore.class)).toList())
                 .allMatch(method -> method.isAnnotationPresent(Schema.class));
-        assertThat(List.of(LotMasterResponse.class.getDeclaredMethods()))
+        assertThat(List.of(LotMasterResponse.class.getDeclaredFields()).stream()
+                .filter(field -> !field.isAnnotationPresent(com.fasterxml.jackson.annotation.JsonIgnore.class)).toList())
                 .allMatch(method -> method.isAnnotationPresent(Schema.class));
         assertThat(List.of(LotWarehouseStatistic.class.getDeclaredMethods()))
                 .allMatch(method -> method.isAnnotationPresent(Schema.class));

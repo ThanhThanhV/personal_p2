@@ -1,10 +1,10 @@
 package com.xdp.inv.wms.operation.service.transfer;
 
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -25,7 +25,7 @@ import java.util.stream.Stream;
 public class WmsTransferReferenceValidator {
 
     private final LotMasterRepo lotMasterRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     public void validate(
             RequestContext context,
@@ -65,18 +65,7 @@ public class WmsTransferReferenceValidator {
             ));
         }
 
-        Map<Long, WarehouseLocation> locations;
-        try (Stream<WarehouseLocation> stream = locationIds.isEmpty()
-                ? Stream.empty()
-                : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
-                        context.getCompanyId(),
-                        locationIds
-                )) {
-            locations = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getId,
-                    Function.identity()
-            ));
-        }
+        Map<Long, WarehouseLocationDTO> locations = mdCatalog.locationsByIds(context, locationIds);
 
         boolean invalid = targets.size() != sources.size()
                 || sources.stream().anyMatch(source -> {
@@ -85,9 +74,9 @@ public class WmsTransferReferenceValidator {
             LotMaster targetLot = target != null
                     ? lots.get(target.getLotId())
                     : null;
-            WarehouseLocation sourceLocation =
+            WarehouseLocationDTO sourceLocation =
                     locations.get(source.getLocationId());
-            WarehouseLocation targetLocation = target != null
+            WarehouseLocationDTO targetLocation = target != null
                     ? locations.get(target.getLocationId())
                     : null;
 

@@ -1,7 +1,7 @@
 package com.xdp.inv.serial.support;
 
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.md.sdk.dto.ItemDTO;
 
 /**
  * Quy tac chon nguon serial tu cau hinh Item.
@@ -17,16 +17,16 @@ public final class SerialItemPolicy {
     private SerialItemPolicy() {
     }
 
-    public static boolean requiresSerial(Item item) {
+    public static boolean requiresSerial(ItemDTO item) {
         return item != null && Boolean.TRUE.equals(item.getSerialRequired());
     }
 
-    public static boolean usesSupplierSerial(Item item) {
+    public static boolean usesSupplierSerial(ItemDTO item) {
         return requiresSerial(item)
                 && Boolean.TRUE.equals(item.getSerialSupplierRequired());
     }
 
-    public static boolean usesSystemSerial(Item item) {
+    public static boolean usesSystemSerial(ItemDTO item) {
         return requiresSerial(item) && !usesSupplierSerial(item);
     }
 

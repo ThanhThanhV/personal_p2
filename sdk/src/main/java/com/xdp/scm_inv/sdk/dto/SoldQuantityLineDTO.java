@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,8 +16,22 @@ import java.math.BigDecimal;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
+@Schema(description = "Tổng số lượng hàng hóa đã xuất bán trong kỳ")
 public class SoldQuantityLineDTO {
+
+    @Schema(description = "ID hàng hóa trong MD")
     private Long itemId;
+
+    @Schema(description = "Mã hàng hóa lấy từ MD")
     private String itemCode;
+
+    @Schema(description = "Tổng số lượng đã xuất bán trong kỳ")
     private BigDecimal quantitySold;
+
+    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    public SoldQuantityLineDTO(
+            Long itemId, BigDecimal quantitySold) {
+        this.itemId = itemId;
+        this.quantitySold = quantitySold;
+    }
 }

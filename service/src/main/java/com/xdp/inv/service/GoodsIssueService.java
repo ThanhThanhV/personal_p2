@@ -2,19 +2,20 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.dto.request.LotPickRequest;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.integration.MdItemExchangeService;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,13 +39,12 @@ import java.util.*;
 @Slf4j
 public class GoodsIssueService {
 
-    private final ItemExchangeService itemExchangeService;
+    private final MdItemExchangeService mdItemExchangeService;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final LotMasterRepo lotMasterRepo;
     // private final LotTransactionRepo lotTransactionRepo;
     private final ItemSiteRepo itemSiteRepo;
-    private final SiteClient siteClient;
-    private final WarehouseRepo warehouseRepo;
+    private final MdInventoryCatalog mdCatalog;
 
     /**
      * Xử lý xuất kho cho InvTransaction với transaction type = "GI"
@@ -114,13 +114,14 @@ public class GoodsIssueService {
 
         try {
             // 1) Determine base unit and convert requested quantity if needed
-            Optional<ItemDTO> itemOpt = itemExchangeService.getItemWithExchanges(context, request.getItemCode());
+            Optional<ItemDTO> itemOpt = mdItemExchangeService.loadMdItemWithExchanges(context, request.getItemCode());
             if (itemOpt.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
             ItemDTO itemInfo = itemOpt.get();
-            var site = siteClient.getMapByCodes(context, Set.of(request.getSiteCode())).get(request.getSiteCode());
-            Warehouse warehouse = warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), request.getWarehouseCode())
+            SiteDTO site = mdCatalog.sitesByCodes(context, Set.of(request.getSiteCode())).get(request.getSiteCode());
+            WarehouseDTO warehouse = Optional.ofNullable(mdCatalog.warehousesByCodes(
+                            context, Set.of(request.getWarehouseCode())).get(request.getWarehouseCode()))
                     .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.request_invalid));
             if (site == null || !Objects.equals(site.getId(), warehouse.getSiteId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
@@ -133,12 +134,12 @@ public class GoodsIssueService {
 
             BigDecimal requiredQuantity = request.getQuantity();
             if (requestUnit != null && baseUnit != null && !Objects.equals(requestUnit, baseUnit)) {
-                requiredQuantity = itemExchangeService.convertQuantity(
+                requiredQuantity = mdItemExchangeService.convertQuantity(
                         context,
                         request.getItemCode(),
                         requestUnit,
                         baseUnit,
-                        request.getQuantity()
+                        request.getQuantity(), itemInfo
                 );
                 if (requiredQuantity == null || requiredQuantity.compareTo(BigDecimal.ZERO) <= 0) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
@@ -224,8 +225,8 @@ public class GoodsIssueService {
      * Lấy giá item từ ItemSite theo phương pháp tính giá
      */
     private BigDecimal getItemPriceFromItemSite(RequestContext context, String itemCode, String siteCode, String unit, String pricingMethod) {
-        Optional<ItemDTO> item = itemExchangeService.getItemWithExchanges(context, itemCode);
-        var site = siteClient.getMapByCodes(context, Set.of(siteCode)).get(siteCode);
+        Optional<ItemDTO> item = mdItemExchangeService.loadMdItemWithExchanges(context, itemCode);
+        SiteDTO site = mdCatalog.sitesByCodes(context, Set.of(siteCode)).get(siteCode);
         if (item.isEmpty() || site == null) {
             return null;
         }
@@ -346,7 +347,7 @@ public class GoodsIssueService {
         }
 
         try {
-            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
+            Optional<ItemDTO> itemResponseOpt = itemExchangeService.loadMdItemWithExchanges(context, itemId);
             if (itemResponseOpt.isEmpty()) {
                 log.warn("Item not found for warehouse allocation update: {}", itemId);
                 return;
@@ -361,7 +362,7 @@ public class GoodsIssueService {
 
             if (requestUnit != null && baseUnit != null && !Objects.equals(requestUnit, baseUnit)) {
                 adjustedQuantity = itemExchangeService.convertQuantity(
-                        context, itemResponse.getCode(), requestUnit, baseUnit, quantity);
+                        context, itemResponse.getCode(), requestUnit, baseUnit, quantity, itemResponse);
             }
 
             Optional<ItemWarehouse> itemWarehouseOpt =

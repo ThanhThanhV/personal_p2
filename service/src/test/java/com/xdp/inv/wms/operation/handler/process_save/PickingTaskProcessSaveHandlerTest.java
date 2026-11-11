@@ -1,19 +1,19 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.PickingStockSource;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
@@ -49,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.lenient;
@@ -83,11 +84,7 @@ class PickingTaskProcessSaveHandlerTest {
     @Mock
     private PickingLotTransactionService lotTransactionService;
     @Mock
-    private WarehouseLocationRepo warehouseLocationRepo;
-    @Mock
-    private WarehouseRepo warehouseRepo;
-    @Mock
-    private SiteRepo siteRepo;
+    private MdInventoryCatalog mdCatalog;
 
     @Mock
     private WmsPickingStockService stockService;
@@ -109,9 +106,7 @@ class PickingTaskProcessSaveHandlerTest {
                 movementService,
                 lotTransactionService, stockService
         );
-        ReflectionTestUtils.setField(handler, "warehouseLocationRepo", warehouseLocationRepo);
-        ReflectionTestUtils.setField(handler, "warehouseRepo", warehouseRepo);
-        ReflectionTestUtils.setField(handler, "siteRepo", siteRepo);
+        ReflectionTestUtils.setField(handler, "mdCatalog", mdCatalog);
         context = RequestContext.of(1L, "tester");
     }
 
@@ -145,9 +140,9 @@ class PickingTaskProcessSaveHandlerTest {
                 .actualQuantity(new BigDecimal("2"))
                 .idempotencyKey("PDA-001")
                 .build();
-        Warehouse warehouse = Warehouse.builder().id(3L).siteId(2L).build();
-        Site site = Site.builder().id(2L).isLocation(true).build();
-        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
+        WarehouseDTO warehouse = WarehouseDTO.builder().id(3L).siteId(2L).build();
+        SiteDTO site = SiteDTO.builder().id(2L).isLocation(true).build();
+        WarehouseLocationDTO location = WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L).warehouseId(3L).code("LOC-01").isLeaf(true).build();
         LotMaster lot = LotMaster.builder()
                 .id(5L).code("LOT-01").itemId(1L).siteId(2L).warehouseId(3L)
@@ -167,12 +162,12 @@ class PickingTaskProcessSaveHandlerTest {
         when(configService.getWmsConfig(context)).thenReturn(TenantWmsConfig.builder()
                 .pickingLocationMode(ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode())
                 .build());
-        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
-                .thenReturn(Stream.of(warehouse));
-        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
-                .thenReturn(Stream.of(site));
-        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(anyLong(), anySet()))
-                .thenAnswer(ignored -> Stream.of(location));
+        when(mdCatalog.warehousesByIds(context, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse).collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (first, second) -> first)));
+        when(mdCatalog.sitesByIds(context, Set.of(2L)))
+                .thenReturn(Stream.of(site).collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (first, second) -> first)));
+        when(mdCatalog.physicalLocationsByCodes(any(), anySet()))
+                .thenAnswer(ignored -> Stream.of(location).collect(Collectors.toMap(WarehouseLocationDTO::getCode, Function.identity(), (first, second) -> first)));
         when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L)))
                 .thenReturn(Stream.of(transaction));
         when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
@@ -570,15 +565,15 @@ class PickingTaskProcessSaveHandlerTest {
                 .actualQuantity(executionQuantity)
                 .idempotencyKey("PDA-001")
                 .build();
-        Warehouse warehouse = Warehouse.builder()
+        WarehouseDTO warehouse = WarehouseDTO.builder()
                 .id(3L)
                 .siteId(2L)
                 .build();
-        Site site = Site.builder()
+        SiteDTO site = SiteDTO.builder()
                 .id(2L)
                 .isLocation(true)
                 .build();
-        WarehouseLocation location = WarehouseLocation.builder().status(ApplicationConstants.STATUS_ACTIVE)
+        WarehouseLocationDTO location = WarehouseLocationDTO.builder().status(ApplicationConstants.STATUS_ACTIVE)
                 .id(4L)
                 .warehouseId(locationWarehouseId)
                 .code("LOC-01")
@@ -646,14 +641,13 @@ class PickingTaskProcessSaveHandlerTest {
                         )
                         .build()
         );
-        lenient().when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
-                .thenReturn(Stream.of(data.warehouse()));
-        lenient().when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
-                .thenReturn(Stream.of(data.site()));
-        lenient().when(warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                anyLong(),
+        lenient().when(mdCatalog.warehousesByIds(context, Set.of(3L)))
+                .thenReturn(Stream.of(data.warehouse()).collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (first, second) -> first)));
+        lenient().when(mdCatalog.sitesByIds(context, Set.of(2L)))
+                .thenReturn(Stream.of(data.site()).collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (first, second) -> first)));
+        lenient().when(mdCatalog.physicalLocationsByCodes(any(),
                 anySet()
-        )).thenAnswer(ignored -> Stream.of(data.location()));
+        )).thenAnswer(ignored -> Stream.of(data.location()).collect(Collectors.toMap(WarehouseLocationDTO::getCode, Function.identity(), (first, second) -> first)));
         lenient().when(invTransactionRepo.streamAllByCompanyIdAndIdIn(
                 1L,
                 Set.of(101L)
@@ -697,9 +691,9 @@ class PickingTaskProcessSaveHandlerTest {
             WmsTask task,
             WmsTaskLine line,
             WmsTaskExecutionDTO execution,
-            Warehouse warehouse,
-            Site site,
-            WarehouseLocation location,
+            WarehouseDTO warehouse,
+            SiteDTO site,
+            WarehouseLocationDTO location,
             LotMaster lot,
             ItemLocation stock,
             InvTransaction transaction,

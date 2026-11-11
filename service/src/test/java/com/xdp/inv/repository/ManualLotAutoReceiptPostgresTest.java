@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.model.LotBinding;
 import com.xdp.inv.model.LotCatalog;
 import com.xdp.inv.model.LotMaster;
@@ -14,7 +15,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;

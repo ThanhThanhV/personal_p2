@@ -1,6 +1,12 @@
 package com.xdp.inv.report.slow_moving.service;
 
 import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import java.time.Instant;
+import java.util.Set;
 import com.xdp.inv.report.common.ReportPaging;
 import com.xdp.inv.report.slow_moving.dto.SlowMovingItemsRequest;
 import com.xdp.inv.report.slow_moving.dto.SlowMovingItemsResponse;
@@ -38,6 +44,8 @@ public class SlowMovingItemsService {
 
     private final SlowMovingItemsRepository repository;
     private final ReportScalePolicy scalePolicy;
+    private final MdInventoryCatalog mdCatalog;
+    private final ObjectMapper objectMapper;
 
     // Chọn checkpoint closed trước tháng, khởi tạo số dư rồi replay movement theo thời gian. Tra GI/GI-SO
     // cuối, giữ hàng còn tồn và đủ ngày chậm/chưa xuất, sort tiền giảm dần rồi paging.
@@ -55,22 +63,33 @@ public class SlowMovingItemsService {
                     ApplicationConstants.ValidationCode
                             .slow_moving_inventory_report_checkpoint_not_found);
         }
+        Instant fromInclusive = DateUtils.toDate(checkpointMonth.plusMonths(1));
+        Instant toExclusive = DateUtils.toDate(toDate.plusDays(1));
+        Set<Long> itemIds = repository.findItemIds(context.getCompanyId(), checkpointMonth, fromInclusive,
+                toExclusive, request.getItemIds());
+        Map<Long, ItemDTO> items = mdCatalog.itemsWithExchangesByIds(context, itemIds);
+        String catalog;
+        try {
+            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Cannot prepare slow-moving Item configuration", failure);
+        }
         Map<ItemUnitKey, InventoryState> states =
                 initialize(
                         repository.checkpoints(
                                 context.getCompanyId(),
                                 checkpointMonth,
                                 request.getItemIds(),
-                                request.getUnits()));
+                                request.getUnits(), catalog, items));
         List<SlowMovingItemsRepository.Movement> movements =
                 repository.movements(
                         context.getCompanyId(),
-                        DateUtils.toDate(checkpointMonth.plusMonths(1)),
-                        DateUtils.toDate(toDate.plusDays(1)),
+                        fromInclusive,
+                        toExclusive,
                         request.getItemIds(),
-                        request.getUnits());
+                        request.getUnits(), catalog, items);
         applyMovements(states, movements);
-        applyLastOutbounds(context.getCompanyId(), toDate, states);
+        applyLastOutbounds(context.getCompanyId(), toDate, states, catalog);
         List<SlowMovingItemsRow> rows = toRows(states, request, scalePolicy.resolve(context));
         List<SlowMovingItemsRow> content = page(rows, normalizedPage, normalizedSize);
         return new SlowMovingItemsResponse(
@@ -147,7 +166,7 @@ public class SlowMovingItemsService {
     }
 
     private void applyLastOutbounds(
-            Long companyId, LocalDate toDate, Map<ItemUnitKey, InventoryState> states) {
+            Long companyId, LocalDate toDate, Map<ItemUnitKey, InventoryState> states, String catalog) {
         List<Long> itemIds =
                 states.values().stream()
                         .filter(state -> state.quantity.signum() > 0)
@@ -156,7 +175,7 @@ public class SlowMovingItemsService {
                         .toList();
         for (SlowMovingItemsRepository.LastOutbound outbound :
                 repository.lastOutbounds(
-                        companyId, DateUtils.toDate(toDate.plusDays(1)), itemIds)) {
+                        companyId, DateUtils.toDate(toDate.plusDays(1)), itemIds, catalog)) {
             InventoryState state = states.get(new ItemUnitKey(outbound.itemId(), outbound.unit()));
             if (state != null)
                 state.markOutbound(DateUtils.toLocalDateTime(outbound.date()).toLocalDate());

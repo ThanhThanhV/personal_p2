@@ -18,6 +18,7 @@ import com.xdp.inv.handler.transaction.gi.GITransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.migrate.service.inventory.InventoryRollbackTrialService;
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -57,6 +58,7 @@ class GiMigrationServiceTest {
     private GiRollbackDependencyValidator dependencyValidator;
     private SharedInvoiceAPI sharedInvoiceAPI;
     private WacMigrationService wacMigrationService;
+    private MdInventoryCatalog mdCatalog;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -64,13 +66,18 @@ class GiMigrationServiceTest {
         dependencyValidator = mock(GiRollbackDependencyValidator.class);
         sharedInvoiceAPI = mock(SharedInvoiceAPI.class);
         wacMigrationService = mock(WacMigrationService.class);
+        mdCatalog = mock(MdInventoryCatalog.class);
+        when(mdCatalog.enrichMigrationItemConfigurations(any(), anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        when(mdCatalog.enrichCatalogMaps(any(), anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
         when(wacMigrationService.recalculateHistory(any(), any()))
                 .thenReturn(Map.of("status", "success"));
-        when(dependencyValidator.validate(anyLong(), anyLong(), anyString()))
+        when(dependencyValidator.validate(any(RequestContext.class), anyLong(), anyString()))
                 .thenReturn(new GiRollbackDependencyValidator.ValidationSummary(Map.of(), 0, 0));
         service = new GiMigrationService(jdbcTemplate, mock(PoReceivingBalanceService.class),
                 mock(RedisLockService.class), dependencyValidator, sharedInvoiceAPI,
-                wacMigrationService, rollbackTrial());
+                wacMigrationService, rollbackTrial(), mdCatalog);
         when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.inv_header"), anyMap()))
                 .thenReturn(List.of(Map.of("id", 100L, "code", "GI-001", "transaction", "GI", "status", 1)));
         when(jdbcTemplate.queryForList(contains("item_warehouse_history"), anyMap(), eq(Long.class)))
@@ -100,7 +107,7 @@ class GiMigrationServiceTest {
                 .containsEntry("mode", "KEEP_FOR_REAPPROVAL")
                 .containsEntry("targetStatus", 5)
                 .containsEntry("historyRowsExist", false);
-        verify(dependencyValidator).validate(10L, 100L, "GI-001");
+        verify(dependencyValidator).validate(argThat(context -> context.getCompanyId().equals(10L) && "tester".equals(context.getRequester())), eq(100L), eq("GI-001"));
         verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.lot_history"), anyMap());
         verify(rollbackConnection).rollback(any(Savepoint.class));
     }
@@ -261,7 +268,7 @@ class GiMigrationServiceTest {
 
     @Test
     void rollbackFailsClosedWhenDownstreamDependencyExists() {
-        when(dependencyValidator.validate(10L, 100L, "GI-001"))
+        when(dependencyValidator.validate(argThat(context -> context.getCompanyId().equals(10L) && "tester".equals(context.getRequester())), eq(100L), eq("GI-001")))
                 .thenThrow(new IllegalStateException(
                         "Không thể rollback/điều chỉnh phiếu GI GI-001: TRANSFER phía sau đã dùng lô LOT-A"));
 
@@ -289,7 +296,7 @@ class GiMigrationServiceTest {
                         .key("vip.hieuboy").code("GI-RET-001").check(true).build());
 
         assertThat(result).containsEntry("giReturn", true);
-        verify(dependencyValidator).validate(10L, 100L, "GI-RET-001");
+        verify(dependencyValidator).validate(argThat(context -> context.getCompanyId().equals(10L) && "tester".equals(context.getRequester())), eq(100L), eq("GI-RET-001"));
     }
 
     @Test
@@ -319,7 +326,7 @@ class GiMigrationServiceTest {
 
     @Test
     void adjustApprovedGiUsesSameDownstreamDependencyBarrier() {
-        when(dependencyValidator.validate(10L, 100L, "GI-001"))
+        when(dependencyValidator.validate(argThat(context -> context.getCompanyId().equals(10L) && "tester".equals(context.getRequester())), eq(100L), eq("GI-001")))
                 .thenThrow(new IllegalStateException("ADJ-OUT phía sau đã chạm cùng kho WH-01"));
         GiAdjustRequest request = GiAdjustRequest.builder()
                 .key("vip.hieuboy").code("GI-001")
@@ -336,7 +343,7 @@ class GiMigrationServiceTest {
 
     @Test
     void deletingLineFromApprovedGiUsesSameDownstreamDependencyBarrier() {
-        when(dependencyValidator.validate(10L, 100L, "GI-001"))
+        when(dependencyValidator.validate(argThat(context -> context.getCompanyId().equals(10L) && "tester".equals(context.getRequester())), eq(100L), eq("GI-001")))
                 .thenThrow(new IllegalStateException(
                         "TRANSFER phía sau đã dùng lô LOT-A tại kho WH-02"));
         GiAdjustRequest request = GiAdjustRequest.builder()

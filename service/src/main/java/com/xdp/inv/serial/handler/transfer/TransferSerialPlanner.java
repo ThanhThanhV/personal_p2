@@ -1,13 +1,13 @@
 package com.xdp.inv.serial.handler.transfer;
 
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.inv.serial.support.SerialItemPolicy;
+import com.xdp.inv.serial.support.SerialTransactionSupport;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefTypeLot;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
@@ -67,8 +67,7 @@ public class TransferSerialPlanner {
                 context.getCompanyId(), headerId);
         Map<Long, InvTransaction> transactionById = transactions.stream()
                 .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
-        Map<Long, Item> itemById = transactionSupport.loadItems(
-                context.getCompanyId(), transactions);
+        Map<Long, ItemDTO> itemById = transactionSupport.loadItems(context, transactions);
         List<LotTransaction> lots = lotTransactionRepository
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)
                 .sorted(Comparator.comparing(LotTransaction::getId))
@@ -97,7 +96,7 @@ public class TransferSerialPlanner {
         }
 
         for (InvTransaction transaction : transactions) {
-            Item item = transactionSupport.requireItem(transaction, itemById);
+            ItemDTO item = transactionSupport.requireItem(transaction, itemById);
             if (!requiresSerial(
                     transaction, item, useSnapshot, legacyTrackedTransactionIds)) {
                 continue;
@@ -117,7 +116,7 @@ public class TransferSerialPlanner {
             String refCode,
             List<LotTransaction> lots,
             Map<Long, InvTransaction> transactionById,
-            Map<Long, Item> itemById,
+            Map<Long, ItemDTO> itemById,
             boolean useSnapshot,
             Set<Long> legacyTrackedTransactionIds
     ) {
@@ -151,7 +150,7 @@ public class TransferSerialPlanner {
             throw new BusinessException(
                     ValidationCode.serial_validate_transfer_not_found_transaction, refCode);
         }
-        Item item = transactionSupport.requireItem(transaction, itemById);
+        ItemDTO item = transactionSupport.requireItem(transaction, itemById);
         if (!Objects.equals(transaction.getItemId(), source.getItemId())
                 || !Objects.equals(transaction.getItemId(), target.getItemId())) {
             throw new BusinessException(
@@ -171,7 +170,7 @@ public class TransferSerialPlanner {
 
     private boolean requiresSerial(
             InvTransaction transaction,
-            Item item,
+            ItemDTO item,
             boolean useSnapshot,
             Set<Long> legacyTrackedTransactionIds
     ) {

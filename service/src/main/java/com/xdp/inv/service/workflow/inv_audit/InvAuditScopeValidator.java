@@ -1,11 +1,10 @@
 package com.xdp.inv.service.workflow.inv_audit;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvAuditDetail;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvAuditDetailRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.support.AuditStorageValidator;
 import com.xdp.lib.dto.RequestContext;
@@ -40,7 +39,7 @@ public class InvAuditScopeValidator {
 
     private final InvAuditDetailRepo invAuditDetailRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final ItemRepo itemRepo;
+    private final MdInventoryCatalog mdCatalog;
     private final AuditStorageValidator auditStorageValidator;
 
     /**
@@ -172,15 +171,12 @@ public class InvAuditScopeValidator {
      * Đọc tập Item một lần để chặn lô mồ côi; vòng kiểm tiếp theo chỉ dùng tập ID đã tải.
      */
     public void validateSelectedItems(RequestContext context, InvAudit audit, Collection<LotMaster> lots) {
-        // Không phải DB nào cũng có FK Item/lô; đọc một batch để chặn lô mất Item nguồn.
+        // Đối chiếu Item tại MD theo tập ID; không phụ thuộc bảng Item legacy của Kho.
         Set<Long> itemIds = lots.stream().map(LotMaster::getItemId).collect(Collectors.toSet());
         if (itemIds.isEmpty()) {
             return;
         }
-        Set<Long> existing;
-        try (Stream<Item> stream = itemRepo.findByCompanyIdAndIds(context.getCompanyId(), itemIds)) {
-            existing = stream.map(Item::getId).collect(Collectors.toSet());
-        }
+        Set<Long> existing = mdCatalog.itemsByIds(context, itemIds).keySet();
         if (existing.size() != itemIds.size()) {
             LotMaster missing =
                     lots.stream().filter(lot -> !existing.contains(lot.getItemId())).findFirst().orElse(null);

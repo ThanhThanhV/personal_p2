@@ -15,6 +15,7 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Deprecated(forRemoval = true)
 public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
 
     @Schema(description = "ID kho dùng nội bộ")

@@ -1,5 +1,10 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdItemExchangeService;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.CoElement;
@@ -15,9 +20,6 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
@@ -60,7 +62,7 @@ public class SyncInvoiceService {
     final ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
 
     final LogSyncDataService logSyncDataService;
-    final ItemExchangeService itemExchangeService;
+    final MdItemExchangeService mdItemExchangeService;
     final LotService lotService;
     final ItemWarehouseService itemWarehouseService;
     final CoElementService coElementService;
@@ -73,12 +75,7 @@ public class SyncInvoiceService {
     final RedisLockService redisLockService;
     final AccountUsageValidator accountUsageValidator;
 
-    final SiteClient siteClient;
-    final WarehouseClient warehouseClient;
-    final ItemClient itemClient;
-    final ItemService itemService;
-    final SiteService siteService;
-    final WarehouseService warehouseService;
+    final MdInventoryCatalog mdCatalog;
     final DataSource springDataSource;
     final TransactionTemplate transactionTemplate;
 
@@ -170,12 +167,12 @@ public class SyncInvoiceService {
         }
 
         // LOAD DATA
-        Map<String, SiteDTO> siteDTOMap = siteClient.getMapByCodes(context, siteCodes);
-        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
-        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, itemCodes);
-        itemClient.getMapByID(context, itemIds).values().forEach(dto -> itemDTOMap.put(dto.getCode(), dto));
-        siteClient.getMapByID(context, siteIds).values().forEach(dto -> siteDTOMap.put(dto.getCode(), dto));
-        warehouseClient.getMapByID(context, warehouseIds).values().forEach(dto -> warehouseDTOMap.put(dto.getCode(), dto));
+        Map<String, SiteDTO> siteDTOMap = mdCatalog.sitesByCodes(context, siteCodes);
+        Map<String, WarehouseDTO> warehouseDTOMap = mdCatalog.warehousesByCodes(context, warehouseCodes);
+        Map<String, ItemDTO> itemDTOMap = mdCatalog.itemsWithExchangesByCodes(context, itemCodes);
+        mdCatalog.itemsWithExchangesByIds(context, itemIds).values().forEach(dto -> itemDTOMap.put(dto.getCode(), dto));
+        mdCatalog.sitesByIds(context, siteIds).values().forEach(dto -> siteDTOMap.put(dto.getCode(), dto));
+        mdCatalog.warehousesByIds(context, warehouseIds).values().forEach(dto -> warehouseDTOMap.put(dto.getCode(), dto));
 
         Map<Long, LotMasterDTO> lotMasterMap =
                 lotService.getLotMasterMapByRefIds(context, refIds);
@@ -310,12 +307,12 @@ public class SyncInvoiceService {
                                 && !itemDTO.getUnit().equals(tran.getUnit())
                                 && qty.compareTo(BigDecimal.ZERO) > 0) {
 
-                            qty = itemExchangeService.convertQuantity(
+                            qty = mdItemExchangeService.convertQuantity(
                                     context,
                                     tran.getItemCode(),
                                     tran.getUnit(),
                                     itemDTO.getUnit(),
-                                    qty
+                                    qty, itemDTO
                             );
 
                             baseUnit = itemDTO.getUnit();
@@ -432,8 +429,9 @@ public class SyncInvoiceService {
         for (LotTransactionDTO tran : lotTransactions) {
             // convert ve base unit neu can
             if (!Objects.equals(tran.getUnitBase(), tran.getUnit()) && tran.getUnitBase() != null) {
-                BigDecimal baseQty = itemExchangeService.convertQuantity(
-                        context, tran.getItemCode(), tran.getUnit(), tran.getUnitBase(), tran.getQuantity());
+                BigDecimal baseQty = mdItemExchangeService.convertQuantity(
+                        context, tran.getItemCode(), tran.getUnit(), tran.getUnitBase(), tran.getQuantity(),
+                        request.getItemDTOMap().get(tran.getItemCode()));
                 tran.setUnit(tran.getUnitBase());
                 tran.setQuantity(baseQty);
             }

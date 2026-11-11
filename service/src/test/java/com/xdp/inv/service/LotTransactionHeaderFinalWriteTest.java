@@ -1,5 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
+import java.util.Map;
+
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.mobile.service.LotTransactionMobileService;
 import com.xdp.inv.model.InvAudit;
@@ -32,7 +35,7 @@ class LotTransactionHeaderFinalWriteTest {
     @Mock LotTransactionRepo lotTransactionRepo;
     @Mock InvHeaderService headerService;
     @Mock InvAuditService auditService;
-    @Mock ItemService itemService;
+    @Mock MdInventoryCatalog mdCatalog;
     @Mock LotService lotService;
     @InjectMocks LotTransactionService service;
     @InjectMocks LotTransactionMobileService mobileService;
@@ -91,7 +94,7 @@ class LotTransactionHeaderFinalWriteTest {
                 .quantity(new BigDecimal("2")).unitCost(BigDecimal.ONE).build();
         when(auditService.findByIdEntity(context, 99L)).thenReturn(new InvAudit());
         when(lotTransactionRepo.getLotTransactionBy(137L, 10L, Set.of(9L))).thenReturn(Stream.of(existing));
-        when(itemService.findItemByCodes(eq(context), anySet())).thenReturn(Stream.empty());
+        when(mdCatalog.itemsByCodes(eq(context), anySet())).thenReturn(Map.of());
         when(lotService.findByCodes(eq(context), anySet())).thenReturn(Stream.empty());
         LotTransactionDTO row = new LotTransactionDTO();
         row.setId(20L);

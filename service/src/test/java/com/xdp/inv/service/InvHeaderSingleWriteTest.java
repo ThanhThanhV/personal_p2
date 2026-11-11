@@ -65,6 +65,8 @@ class InvHeaderSingleWriteTest {
     TransactionProcessor details;
     @Mock
     ReceiptExpiryService receiptExpiryService;
+    @Mock
+    GiDoReferenceService giDoReferences;
     @Spy
     @InjectMocks
     InvHeaderService service;

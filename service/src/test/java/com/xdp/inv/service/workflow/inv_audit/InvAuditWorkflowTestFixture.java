@@ -1,8 +1,8 @@
 package com.xdp.inv.service.workflow.inv_audit;
 
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.InvAuditService;
 import com.xdp.inv.service.LogSyncDataService;
@@ -31,7 +31,7 @@ public final class InvAuditWorkflowTestFixture {
         InvAuditDetailRepo details = dependency(owner, InvAuditDetailRepo.class);
         AuditStorageValidator storage = dependency(owner, AuditStorageValidator.class);
         InvAuditScopeValidator scope = new InvAuditScopeValidator(details, dependency(owner, LotMasterRepo.class),
-                dependency(owner, ItemRepo.class), storage);
+                dependency(owner, MdInventoryCatalog.class), storage);
         TransactionTemplate transactions = mock(TransactionTemplate.class);
         lenient().doAnswer(call -> {
             call.<Consumer<TransactionStatus>>getArgument(0).accept(null);

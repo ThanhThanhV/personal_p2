@@ -1,8 +1,8 @@
 package com.xdp.inv.service.support;
 
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.ItemExchangeDTO;
 import java.math.BigDecimal;
 import java.text.MessageFormat;
 import java.util.Arrays;

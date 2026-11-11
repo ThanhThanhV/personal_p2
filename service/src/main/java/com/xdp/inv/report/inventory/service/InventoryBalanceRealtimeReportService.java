@@ -1,15 +1,24 @@
 package com.xdp.inv.report.inventory.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportResponse;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRow;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportTotal;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceScope;
-import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.service.summary.MonthlyWarehouseValuation;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.md.sdk.dto.CategoryDetailsDTO;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +28,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +57,10 @@ public class InventoryBalanceRealtimeReportService {
     private final InventoryBalanceUnitEnricher unitEnricher;
     private final ReportScalePolicy scalePolicy;
 
+    private final MdInventoryCatalog mdCatalog;
+
+    private final ObjectMapper objectMapper;
+
     // Nhận kỳ đã chuẩn hóa, lấy dataset đầy đủ và áp dụng WAC tuần tự theo bucket/tháng. Sau định giá mới
     // enrich đơn vị, làm tròn/lọc/sort, tính total rồi cắt trang Java.
     @Transactional(readOnly = true)
@@ -56,13 +71,25 @@ public class InventoryBalanceRealtimeReportService {
             Instant asOf,
             InventoryBalanceReportRequest request) {
         Long cid = context.getCompanyId();
+        Set<Long> itemIds = reportRepo.findItemIds(cid, fromMonth, toMonth, asOf, request);
+        Map<Long, ItemDTO> items = mdCatalog.itemsByIds(context, itemIds);
+        if (!items.keySet().containsAll(itemIds)) {
+            // Không để thiếu cấu hình MD làm rơi movement khỏi nhánh định giá.
+            throw new BusinessException(ValidationCode.request_invalid);
+        }
+        String catalog;
+        try {
+            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MD inventory valuation configuration", exception);
+        }
         InventoryBalanceReportCustomRepo.ReportDataset dataset =
-                reportRepo.searchReportDataset(cid, fromMonth, toMonth, asOf, request);
+                reportRepo.searchReportDataset(cid, fromMonth, toMonth, asOf, request, catalog);
         Map<BucketKey, InventoryBalanceReportRow> rows = new LinkedHashMap<>();
         Set<Long> stockItemIds =
-                dataset.rows().stream()
-                        .map(row -> row.dimensions().itemId())
-                        .filter(Objects::nonNull)
+                items.values().stream()
+                        .filter(item -> Boolean.TRUE.equals(item.getStock()))
+                        .map(ItemDTO::getId)
                         .collect(Collectors.toSet());
         // SQL đã sắp theo bucket/tháng; Java chỉ áp dụng calculator WAC tuần tự.
         for (InventoryBalanceReportCustomRepo.ReportDataRow source : dataset.rows()) {
@@ -92,7 +119,7 @@ public class InventoryBalanceRealtimeReportService {
 
         ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
         List<InventoryBalanceReportRow> enriched =
-                unitEnricher.enrich(context, new ArrayList<>(rows.values()));
+                unitEnricher.enrich(context, enrichDimensions(context, rows.values(), items));
         List<InventoryBalanceReportRow> filtered =
                 enriched.stream()
                         .map(row -> scaleRow(row, scale))
@@ -133,6 +160,78 @@ public class InventoryBalanceRealtimeReportService {
                 filtered.size(),
                 totalPages
         );
+    }
+
+    private List<InventoryBalanceReportRow> enrichDimensions(RequestContext context,
+            Collection<InventoryBalanceReportRow> rows, Map<Long, ItemDTO> items) {
+        List<Object[]> dimensions = new ArrayList<>(rows.size());
+        Set<Long> categoryIds = new HashSet<>();
+        for (InventoryBalanceReportRow row : rows) {
+            // Item đã nạp trước SQL để định giá; chỉ nạp thêm các chiều kho/vị trí có trong kết quả.
+            dimensions.add(new Object[]{null, row.siteId(), row.warehouseId(), row.locationId()});
+            ItemDTO item = row.itemId() == null ? null : items.get(row.itemId());
+            if (item != null) {
+                if (item.getGoodsTypeId() != null) {
+                    categoryIds.add(item.getGoodsTypeId());
+                }
+                if (item.getGoodsGroupId() != null) {
+                    categoryIds.add(item.getGoodsGroupId());
+                }
+            }
+        }
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(context, dimensions);
+        Map<Long, CategoryDetailsDTO> categories = mdCatalog.categoriesByIds(context, categoryIds);
+        List<InventoryBalanceReportRow> result = new ArrayList<>(rows.size());
+        for (InventoryBalanceReportRow row : rows) {
+            ItemDTO item = row.itemId() == null ? null : items.get(row.itemId());
+            SiteDTO site = row.siteId() == null ? null : references.getSites().get(row.siteId());
+            WarehouseDTO warehouse = row.warehouseId() == null ? null : references.getWarehouses().get(row.warehouseId());
+            WarehouseLocationDTO location = row.locationId() == null ? null : references.getLocations().get(row.locationId());
+            CategoryDetailsDTO type = item == null || item.getGoodsTypeId() == null ? null : categories.get(item.getGoodsTypeId());
+            CategoryDetailsDTO group = item == null || item.getGoodsGroupId() == null ? null : categories.get(item.getGoodsGroupId());
+            if (type != null && !"goods-type".equals(type.getType())) {
+                type = null;
+            }
+            if (group != null && !"goods-group".equals(group.getType())) {
+                group = null;
+            }
+            result.add(new InventoryBalanceReportRow(
+                    row.siteId(),
+                    site == null ? null : site.getCode(),
+                    site == null ? null : site.getName(),
+                    row.warehouseId(),
+                    warehouse == null ? null : warehouse.getCode(),
+                    warehouse == null ? null : warehouse.getName(),
+                    warehouse == null ? null : warehouse.getType(),
+                    row.locationType(),
+                    row.locationId(),
+                    location == null ? null : location.getCode(),
+                    location == null ? null : location.getName(),
+                    row.itemId(),
+                    item == null ? null : item.getCode(),
+                    item == null ? null : item.getName(),
+                    item == null ? null : item.getGoodsTypeId(),
+                    type == null ? null : type.getCode(),
+                    type == null ? null : type.getName(),
+                    item == null ? null : item.getGoodsGroupId(),
+                    group == null ? null : group.getCode(),
+                    group == null ? null : group.getName(),
+                    item == null ? null : item.getPricingMethod(),
+                    row.unit(),
+                    row.unitName(),
+                    row.openingQty(),
+                    row.openingAmount(),
+                    row.openingAverageCost(),
+                    row.importQty(),
+                    row.importAmount(),
+                    row.exportQty(),
+                    row.exportAmount(),
+                    row.closingQty(),
+                    row.closingAmount(),
+                    row.closingAverageCost()
+            ));
+        }
+        return result;
     }
 
     // Công thức mỗi tháng: WAC=(A0+Ain)/(Q0+Qin), Aout=Qw×WAC+Af; Qclose=Q0+Qin−Qw−Qf, Aclose=A0+Ain−Aout.
@@ -275,8 +374,7 @@ public class InventoryBalanceRealtimeReportService {
         );
     }
 
-    // Lớp bảo vệ filter sau enrichment. SQL đã áp dụng cùng bộ lọc; bước này bảo đảm kết quả cuối vẫn đúng
-    // nếu enrichment hoặc dữ liệu master làm thay đổi/thiếu thông tin hiển thị.
+    // Filter tên/mã theo MD sau định giá; total và paging luôn dùng toàn tập đã map.
     private boolean matches(
             InventoryBalanceReportRow row,
             InventoryBalanceReportRequest r,

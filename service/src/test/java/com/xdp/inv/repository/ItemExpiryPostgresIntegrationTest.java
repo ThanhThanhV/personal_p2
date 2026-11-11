@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.service.stock.StockCatalogTestFixture;
 import com.xdp.inv.migrate.service.grpo.GrPoMigrationService;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
@@ -213,7 +214,7 @@ class ItemExpiryPostgresIntegrationTest {
                 return super.batchUpdate(sql.replace("scm_inv_service.", schema + "."), rows);
             }
         };
-        GrPoMigrationService migration = new GrPoMigrationService(migrationJdbc, null, null, null, null, null, null, null, null, null);
+        GrPoMigrationService migration = new GrPoMigrationService(migrationJdbc, null, null, null, null, null, null, null, null, null, StockCatalogTestFixture.migrationCatalog(migrationJdbc));
         Class<?>[] argumentTypes = Collections.nCopies(15, List.class).toArray(Class<?>[]::new);
         Method writer = GrPoMigrationService.class.getDeclaredMethod("executeBatchWrites", argumentTypes);
         writer.setAccessible(true);

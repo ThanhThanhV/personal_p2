@@ -3,6 +3,7 @@ package com.xdp.inv.migrate.service.inventory;
 import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
 import com.xdp.inv.migrate.service.revalue.InventoryWorkspaceValuation;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -39,20 +40,16 @@ public class InventoryV2MergeService {
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final InventoryV2RebuildService inventoryV2RebuildService;
     private final InventoryWorkspaceValuation valuation;
+    private final MdInventoryCatalog mdCatalog;
 
     @Autowired
     public InventoryV2MergeService(NamedParameterJdbcTemplate jdbcTemplate,
                                    InventoryV2RebuildService inventoryV2RebuildService,
-                                   InventoryWorkspaceValuation valuation) {
+                                   InventoryWorkspaceValuation valuation, MdInventoryCatalog mdCatalog) {
+        this.mdCatalog = mdCatalog;
         this.jdbcTemplate = jdbcTemplate;
         this.inventoryV2RebuildService = inventoryV2RebuildService;
         this.valuation = valuation;
-    }
-
-    /** Constructor cho caller JDBC/test structural legacy; workspace có kế hoạch giá bắt buộc dùng đủ dependency. */
-    public InventoryV2MergeService(NamedParameterJdbcTemplate jdbcTemplate,
-                                   InventoryV2RebuildService inventoryV2RebuildService) {
-        this(jdbcTemplate, inventoryV2RebuildService, null);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -116,7 +113,7 @@ public class InventoryV2MergeService {
         long totalDeleted = 0;
         for (String pairName : requestedPairs) {
             TablePair pair = TABLE_PAIRS.get(pairName);
-            Map<String, Object> pairResult = planPair(companyId, pair, allowEmptySource, itemIds, tableColumns);
+            Map<String, Object> pairResult = planPair(context, pair, allowEmptySource, itemIds, tableColumns);
             pairResults.put(pairName, pairResult);
             totalInserted += number(pairResult.get("inserted"));
             totalUpdated += number(pairResult.get("updated"));
@@ -126,13 +123,17 @@ public class InventoryV2MergeService {
         // Kiểm dữ liệu trước mọi ghi: ledger, số dư cuối, liên kết lot và kế hoạch tiền dùng chung check/apply.
         InventoryWorkspaceValidator validator = new InventoryWorkspaceValidator(jdbcTemplate);
         Map<String, Object> validation = validator.inspect(companyId, requestedPairs,
-                request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(), null);
-        InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbcTemplate, itemIds);
+                request.getMaxDifferenceDetails() == null ? 20 : request.getMaxDifferenceDetails(), null,
+                rows -> mdCatalog.enrichCatalogMaps(context, rows));
+
         boolean hasLinks = requestedPairs.contains(InventoryV2RebuildService.LOT)
                 && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM scm_inv_service.migrate_lot_history
                   WHERE company_id=:companyId AND old_data LIKE '%"inventoryRebuild":%')
                 """, params, Boolean.class));
+        String catalog = hasLinks ? InventoryUnitConversionSql.loadCatalog(jdbcTemplate, mdCatalog, context, false)
+                : "[]";
+        InventoryLotReferenceMerge references = new InventoryLotReferenceMerge(jdbcTemplate, itemIds, catalog);
         Map<String, Object> referencePlan = Map.of("referencesToUpdate", 0L);
         if (hasLinks) {
             referencePlan = references.inspect(companyId,
@@ -242,6 +243,7 @@ public class InventoryV2MergeService {
         return result;
     }
 
+    /** Giai đoạn 2: query danh mục cũ, giữ để đối chiếu.
     private Map<String, Object> planPair(Long companyId, TablePair pair, boolean allowEmptySource,
                                          List<Long> itemIds, Map<String, List<String>> tableColumns) {
         validateCompatibleColumns(pair.master(), pair.masterMigrate(), tableColumns);
@@ -271,6 +273,61 @@ public class InventoryV2MergeService {
                         """, Map.of("companyId", companyId));
                 throw new IllegalStateException("Ngày NSX/HSD của migrate khác lô hiện tại; rebuild lại trước khi merge. "
                         + details);
+            }
+        }
+
+        Map<String, Object> masterPlan = planTable(companyId, pair.master(), pair.masterMigrate(), itemIds);
+        Map<String, Object> historyPlan = planTable(companyId, pair.history(), pair.historyMigrate(), itemIds);
+        long negativeRows = countNegativeRows(companyId, pair);
+        boolean emptySourceBlocked = number(masterPlan.get("v2Rows")) == 0
+                && number(historyPlan.get("v2Rows")) == 0
+                && (number(masterPlan.get("toDelete")) > 0 || number(historyPlan.get("toDelete")) > 0)
+                && !allowEmptySource;
+        long inserted = number(masterPlan.get("toInsert")) + number(historyPlan.get("toInsert"));
+        long updated = number(masterPlan.get("toUpdate")) + number(historyPlan.get("toUpdate"));
+        long deleted = number(masterPlan.get("toDelete")) + number(historyPlan.get("toDelete"));
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("master", masterPlan);
+        result.put("history", historyPlan);
+        result.put("negativeV2Rows", negativeRows);
+        result.put("negativeMigrateRows", negativeRows);
+        result.put("emptySourceBlocked", emptySourceBlocked);
+        result.put("inserted", inserted);
+        result.put("updated", updated);
+        result.put("deleted", deleted);
+        return result;
+    }
+    */
+    private Map<String, Object> planPair(RequestContext context, TablePair pair, boolean allowEmptySource,
+                                         List<Long> itemIds, Map<String, List<String>> tableColumns) {
+        Long companyId = context.getCompanyId();
+        validateCompatibleColumns(pair.master(), pair.masterMigrate(), tableColumns);
+        validateCompatibleColumns(pair.history(), pair.historyMigrate(), tableColumns);
+        validateIdsBelongToCompany(companyId, pair.master(), pair.masterMigrate());
+        validateIdsBelongToCompany(companyId, pair.history(), pair.historyMigrate());
+        if ("lot_master".equals(pair.master())) {
+            // Rebuild lượng/giá không có quyền sửa ngày lô đã dùng; chặn snapshot migrate cũ.
+            Long changedDates = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM scm_inv_service.migrate_lot_master v
+                    JOIN scm_inv_service.lot_master l ON l.company_id = v.company_id AND l.id = v.id
+                    WHERE v.company_id = :companyId
+                      AND (v.manufactured_at IS DISTINCT FROM l.manufactured_at
+                           OR v.expired_date IS DISTINCT FROM l.expired_date)
+                    """, Map.of("companyId", companyId), Long.class);
+            if (changedDates != null && changedDates > 0) {
+                List<Map<String, Object>> details = jdbcTemplate.queryForList("""
+                        SELECT v.id lot_id,v.item_id,v.site_id,v.warehouse_id,v.location_id,
+                               l.manufactured_at original_manufactured_at,v.manufactured_at migrate_manufactured_at,
+                               l.expired_date original_expired_date,v.expired_date migrate_expired_date
+                        FROM scm_inv_service.migrate_lot_master v
+                        JOIN scm_inv_service.lot_master l ON l.company_id=v.company_id AND l.id=v.id
+                        WHERE v.company_id=:companyId AND (v.manufactured_at IS DISTINCT FROM l.manufactured_at
+                          OR v.expired_date IS DISTINCT FROM l.expired_date) ORDER BY v.id LIMIT 20
+                        """, Map.of("companyId", companyId));
+                throw new IllegalStateException("Ngày NSX/HSD của migrate khác lô hiện tại; rebuild lại trước khi merge. "
+                        + (details.isEmpty() ? details : mdCatalog.enrichCatalogMaps(context, details)));
             }
         }
 

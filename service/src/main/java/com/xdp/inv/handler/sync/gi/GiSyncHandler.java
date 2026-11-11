@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync.gi;
 
+import com.xdp.md.sdk.dto.ItemDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.service.CoElementService;

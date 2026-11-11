@@ -1,9 +1,9 @@
 package com.xdp.inv.service.support;
 
-import com.xdp.inv.model.*;
-import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.service.SiteService;
+import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.md.sdk.dto.SiteDTO;
+import com.xdp.md.sdk.dto.WarehouseDTO;
+import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
+import java.util.Set;
 
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode.*;
 
@@ -19,9 +20,7 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode.*;
 @Component
 @RequiredArgsConstructor
 public class AuditStorageValidator {
-    private final SiteService sites;
-    private final WarehouseRepo warehouses;
-    private final WarehouseLocationRepo locations;
+    private final MdInventoryCatalog mdCatalog;
     private final ConfigService configService;
 
     public void validatePricingScope(RequestContext context) {
@@ -40,11 +39,17 @@ public class AuditStorageValidator {
             throw new BusinessException(inv_audit_validate_storage);
         }
         // UI uu tien ID; code chi dung de tim khi thieu ID, neu co ca hai thi phai cung mot ban ghi.
-        Site site = siteId != null ? sites.findById(context, siteId) : sites.findByCode(context, siteCode);
-        Warehouse warehouse = (warehouseId != null
-                ? warehouses.findByCompanyIdAndId(context.getCompanyId(), warehouseId)
-                : warehouses.findByCompanyIdAndCode(context.getCompanyId(), warehouseCode))
-                .orElseThrow(() -> new BusinessException(transaction_validate_not_found_warehouse));
+        SiteDTO site = siteId != null ? mdCatalog.sitesByIds(context, Set.of(siteId)).get(siteId)
+                : mdCatalog.sitesByCodes(context, Set.of(siteCode)).get(siteCode);
+        if (site == null) {
+            throw new BusinessException(site_validate_not_found_id, siteId);
+        }
+        WarehouseDTO warehouse = warehouseId != null
+                ? mdCatalog.warehousesByIds(context, Set.of(warehouseId)).get(warehouseId)
+                : mdCatalog.warehousesByCodes(context, Set.of(warehouseCode)).get(warehouseCode);
+        if (warehouse == null) {
+            throw new BusinessException(transaction_validate_not_found_warehouse);
+        }
         if ((present(siteCode) && !Objects.equals(siteCode, site.getCode()))
                 || (present(warehouseCode) && !Objects.equals(warehouseCode, warehouse.getCode()))) {
             throw new BusinessException(inv_audit_validate_storage);
@@ -52,12 +57,13 @@ public class AuditStorageValidator {
         if (!Objects.equals(warehouse.getSiteId(), site.getId())) {
             throw new BusinessException(warehouse_validate_not_equals_site_id);
         }
-        WarehouseLocation location = null;
+        WarehouseLocationDTO location = null;
         if (present(locationCode) || locationId != null) {
-            location = (locationId != null
-                    ? locations.findByCompanyIdAndId(context.getCompanyId(), locationId)
-                    : locations.findByCompanyIdAndCode(context.getCompanyId(), locationCode))
-                    .orElseThrow(() -> new BusinessException(warehouse_location_validate_not_found));
+            location = locationId != null ? mdCatalog.locationsByIds(context, Set.of(locationId)).get(locationId)
+                    : mdCatalog.physicalLocationsByCodes(context, Set.of(locationCode)).get(locationCode);
+            if (location == null) {
+                throw new BusinessException(warehouse_location_validate_not_found);
+            }
             if (present(locationCode) && !Objects.equals(locationCode, location.getCode())) {
                 throw new BusinessException(inv_audit_validate_storage);
             }
