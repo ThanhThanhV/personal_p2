@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.xdp.inv.integration.MdInventoryCatalog;
+import com.xdp.inv.controller.InvHeaderController;
 import com.xdp.md.sdk.dto.WarehouseLocationDTO;
 import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.dto.SiteDTO;
@@ -25,8 +26,14 @@ import com.xdp.lib.exceptions.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -51,6 +58,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class TransferSourceAvailabilityServiceTest {
@@ -219,6 +230,58 @@ class TransferSourceAvailabilityServiceTest {
                 TransferSourceAvailabilityRequest.builder()
                         .itemId(10L).warehouseId(20L).unit("KG").build()))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void sourceOptionsReturnsEmptyForActiveMdItemWithoutStock(Boolean stock) {
+        RequestContext context = RequestContext.of(137L, "tester");
+        ItemDTO item = ItemDTO.builder().id(701810059934208L).code("ZIMJI")
+                .companyId(137L).status(1).stock(stock).unit("PERCENT")
+                .exchanges(List.of()).build();
+        when(mdCatalog.itemsWithExchangesByCodes(context, Set.of("ZIMJI")))
+                .thenReturn(Map.of("ZIMJI", item));
+
+        assertThat(service.getSourceOptions(context,
+                TransferSourceOptionsRequest.builder().itemCode("ZIMJI").build())).isEmpty();
+        verifyNoInteractions(itemWarehouseRepo, lotMasterRepo, lotTransactionRepo);
+    }
+
+    @Test
+    void exactAvailabilityStillRejectsNonStockItem() {
+        ItemDTO item = ItemDTO.builder().id(10L).code("SERVICE-1")
+                .companyId(1L).status(1).stock(false).unit("EA").exchanges(List.of()).build();
+        when(mdCatalog.itemsWithExchangesByCodes(CONTEXT, Set.of("SERVICE-1")))
+                .thenReturn(Map.of("SERVICE-1", item));
+
+        assertThatThrownBy(() -> service.getAvailability(CONTEXT,
+                TransferSourceAvailabilityRequest.builder().itemCode("SERVICE-1").warehouseId(20L).build()))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(itemWarehouseRepo, lotMasterRepo, lotTransactionRepo);
+    }
+
+    @Test
+    void sourceOptionsHttpReturns200WithEmptyDataForZimji() throws Exception {
+        ItemDTO item = ItemDTO.builder().id(701810059934208L).code("ZIMJI")
+                .companyId(137L).status(1).stock(false).unit("PERCENT").exchanges(List.of()).build();
+        when(mdCatalog.itemsWithExchangesByCodes(any(RequestContext.class), eq(Set.of("ZIMJI"))))
+                .thenReturn(Map.of("ZIMJI", item));
+        InvHeaderController controller = new InvHeaderController(null, null, null, null, service);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mvc.perform(post("/inv-header/transfer/source-options")
+                        .header("cid", "137").header("uid", "tester")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"itemCode":"ZIMJI","warehouseCode":null,"locationCode":null,
+                                 "lotCode":null,"siteCode":null}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isArray())
+                .andExpect(jsonPath("$.data").isEmpty());
+        verifyNoInteractions(itemWarehouseRepo, lotMasterRepo, lotTransactionRepo);
     }
 
     @Test
