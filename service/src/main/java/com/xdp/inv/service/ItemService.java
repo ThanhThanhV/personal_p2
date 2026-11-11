@@ -1902,6 +1902,8 @@ public class ItemService {
         CategoryDetailsDTO goodsType = item.getGoodsTypeId() == null ? null : categoryMap.get(item.getGoodsTypeId());
         // Loai hang lay tu danh muc, khong tin itemType gui tu client/import.
         item.setItemType(goodsType == null || goodsType.getInfo() == null ? null : goodsType.getInfo().getItemType());
+        // Stock suy ra từ loại hàng MD, không lấy giá trị mặc định của dòng import.
+        item.setStock(ApplicationConstants.ItemType.isStock(item.getItemType()));
     }
 
     private void validateBusiness(ItemRequest item, Map<String, Object> error) {
@@ -2293,6 +2295,7 @@ public class ItemService {
 
     private void validateCategories(RequestContext context, ItemRequest request) {
         request.setItemType(null);
+        request.setStock(false);
         // Validate that referenced categories exist and are active
         Set<Long> categoryIds = Stream.of(
                 request.getGoodsTypeId(),
@@ -2308,9 +2311,6 @@ public class ItemService {
                 CategoryDetailsDTO category = found.get(request.getGoodsTypeId());
                 String itemType = category.getInfo() == null ? null : category.getInfo().getItemType();
                 boolean stock = ApplicationConstants.ItemType.isStock(itemType);
-                /*Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
-                        ? new JsonObject(category.getProps()).getBoolean("stock", false)
-                        : false;*/
                 request.setStock(stock);
                 request.setItemType(itemType);
             }
@@ -2332,6 +2332,7 @@ public class ItemService {
     }
 
     public String validateCategories(RequestContext context, ItemSyncRequest request) {
+        request.setStock(false);
         // Validate that referenced categories exist and are active
         Set<Long> categoryIds = Stream.of(
                 request.getGoodsTypeId(),
@@ -2345,8 +2346,7 @@ public class ItemService {
             if (found.containsKey(request.getGoodsTypeId())) {
                 CategoryDetailsDTO category = found.get(request.getGoodsTypeId());
                 itemType = category.getInfo() == null ? null : category.getInfo().getItemType();
-                Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
-                        ? new JsonObject(category.getProps()).getBoolean("stock", false) : false;
+                boolean stock = ApplicationConstants.ItemType.isStock(itemType);
                 request.setStock(stock);
             }
             categoryIds.removeAll(found.keySet());
