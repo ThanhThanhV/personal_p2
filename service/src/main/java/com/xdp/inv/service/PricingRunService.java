@@ -65,6 +65,32 @@ public class PricingRunService {
         return page;
     }
 
+    public List<PricingBalanceResponse> findBalance(RequestContext context, PricingBalanceFilter search) {
+
+        Set<Long> itemIds = search.getItemIds();
+
+        if (itemIds.isEmpty()) return List.of();
+
+        Long latestPricingRunId = balanceRepo
+                .findLatestPricingRunId(context.getCompanyId())
+                .orElse(null);
+
+        if (latestPricingRunId == null) {
+            return List.of();
+        }
+
+        if (search.getLevel() == null) {
+            search.setLevel("COMPANY");
+        }
+
+        return balanceRepo.findListByPricingRunIdAndCompanyId(
+                latestPricingRunId,
+                context.getCompanyId(),
+                search.getLevel(),
+                itemIds
+        );
+    }
+
     public Page<PricingRunResponse> findByCompanyId(RequestContext context, Pageable pageable) {
         return pricingRunRepo.findByCompanyId(context.getCompanyId(), pageable);
     }
