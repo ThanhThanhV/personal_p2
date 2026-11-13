@@ -100,6 +100,21 @@ public class PricingRunController {
         }
     }
 
+    @PostMapping("/balance")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findBalance(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody PricingBalanceFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(pricingRunService
+                    .findBalance(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/search")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(

@@ -59,4 +59,16 @@ public class PricingBalanceResponse {
     private BigDecimal adjustInAmount;
     private BigDecimal adjustOutQty;
     private BigDecimal adjustOutAmount;
+
+    private Long itemId;
+    private Long siteId;
+    private Long warehouseId;
+
+    public PricingBalanceResponse(Long id, Long itemId, Long siteId, Long warehouseId, BigDecimal averageCost){
+        this.id = id;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.averageCost = averageCost;
+    }
 }
