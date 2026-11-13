@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance, Long> {
@@ -63,7 +64,10 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
         pb.adjustInQty,
         pb.adjustInAmount,
         pb.adjustOutQty,
-        pb.adjustOutAmount
+        pb.adjustOutAmount,
+        pb.itemId,
+        pb.siteId,
+        pb.warehouseId
     )
     FROM PricingPeriodBalance pb
     JOIN Item item ON item.id = pb.itemId
@@ -88,4 +92,45 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
             Pageable pageable);
 
     void deleteByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId);
+
+    @Query("""
+    SELECT MAX(pb.pricingRunId)
+    FROM PricingPeriodBalance pb
+    WHERE pb.companyId = :companyId
+      AND pb.period = (
+          SELECT MAX(p.period)
+          FROM PricingPeriodBalance p
+          WHERE p.companyId = :companyId
+      )
+    """)
+    Optional<Long> findLatestPricingRunId(
+            @Param("companyId") Long companyId
+    );
+
+    @Query("""
+    SELECT NEW com.xdp.inv.dto.response.PricingBalanceResponse(
+        pb.id,
+        pb.itemId,
+        pb.siteId,
+        pb.warehouseId,
+        pb.averageCost
+    )
+    FROM PricingPeriodBalance pb
+    LEFT JOIN LotMaster lot ON lot.id = pb.lotId
+    WHERE pb.companyId = :companyId
+      AND pb.pricingRunId = :pricingRunId
+      AND (
+          -1L IN :itemIds OR pb.itemId IN :itemIds
+      )
+      AND (
+          :level = '#'
+          OR pb.level = :level
+      )
+    """)
+    List<PricingBalanceResponse> findListByPricingRunIdAndCompanyId(
+            @Param("pricingRunId") Long pricingRunId,
+            @Param("companyId") Long companyId,
+            @Param("level") String level,
+            @Param("itemIds") Set<Long> itemIds
+    );
 }

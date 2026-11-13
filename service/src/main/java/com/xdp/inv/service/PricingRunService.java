@@ -25,6 +25,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -46,6 +47,32 @@ public class PricingRunService {
                                                         PricingBalanceFilter search, String itemCode, String level, Pageable pageable) {
         search.normalized(itemCode, level);
         return balanceRepo.findByPricingRunIdAndCompanyId(pricingRunId, context.getCompanyId(), search, pageable);
+    }
+
+    public List<PricingBalanceResponse> findBalance(RequestContext context, PricingBalanceFilter search) {
+
+        Set<Long> itemIds = search.getItemIds();
+
+        if (itemIds.isEmpty()) return List.of();
+
+        Long latestPricingRunId = balanceRepo
+                .findLatestPricingRunId(context.getCompanyId())
+                .orElse(null);
+
+        if (latestPricingRunId == null) {
+            return List.of();
+        }
+
+        if (search.getLevel() == null) {
+            search.setLevel("COMPANY");
+        }
+
+        return balanceRepo.findListByPricingRunIdAndCompanyId(
+                latestPricingRunId,
+                context.getCompanyId(),
+                search.getLevel(),
+                itemIds
+        );
     }
 
     public Page<PricingRunResponse> findByCompanyId(RequestContext context, Pageable pageable) {

@@ -2,10 +2,15 @@ package com.xdp.inv.dto.filter;
 
 import lombok.Data;
 
+
+import java.util.Set;
+
 @Data
 public class PricingBalanceFilter {
 
     private String itemCode;
+
+    Set<Long> itemIds;
 
     private String level;
 
