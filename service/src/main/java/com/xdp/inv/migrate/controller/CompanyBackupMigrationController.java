@@ -30,6 +30,9 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
 
@@ -39,6 +42,7 @@ import java.util.Map;
 @Slf4j
 public class CompanyBackupMigrationController {
     private static final Locale VIETNAMESE = Locale.forLanguageTag("vi");
+    private static final DateTimeFormatter BACKUP_DATE = DateTimeFormatter.ofPattern("ddMMyyyy");
     private final CompanyBackupService service;
 
     @PostMapping(value = "/export", produces = "application/zip")
@@ -63,7 +67,9 @@ public class CompanyBackupMigrationController {
                     }
                 }
             });
-            String filename = "scm-inv-company-" + (targetCid == null ? cid : targetCid) + ".zip";
+            long backupCid = targetCid == null ? cid : targetCid;
+            String date = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(BACKUP_DATE);
+            String filename = "scm_inv_service_" + date + "_" + backupCid + ".zip";
             ContentDisposition disposition = ContentDisposition.attachment().filename(filename).build();
             return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
                     .contentLength(length)
