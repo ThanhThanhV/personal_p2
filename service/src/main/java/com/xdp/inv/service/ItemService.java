@@ -97,7 +97,9 @@ public class ItemService {
 
     private static final ThreadLocal<Boolean> COMPLETE_MD_SYNC = new ThreadLocal<>();
 
-    /** Consumer giữ nguồn tới hết commit để bảng con không phát echo về MD lần nữa. */
+    /**
+     * Consumer giữ nguồn tới hết commit để bảng con không phát echo về MD lần nữa.
+     */
     public static boolean isReceivingMasterData() {
         return Boolean.TRUE.equals(COMPLETE_MD_SYNC.get());
     }
@@ -108,17 +110,26 @@ public class ItemService {
         try {
             action.run();
         } finally {
-            if (previous == null) COMPLETE_MD_SYNC.remove(); else COMPLETE_MD_SYNC.set(previous);
+            if (previous == null) {
+                COMPLETE_MD_SYNC.remove();
+            } else {
+                COMPLETE_MD_SYNC.set(previous);
+            }
         }
     }
 
-    /** Gom Item/child trong transaction hiện hữu; chụp cả lô trước commit, Kafka gửi sau commit. */
+    /**
+     * Gom Item/child trong transaction hiện hữu; chụp cả lô trước commit, Kafka gửi sau commit.
+     */
     public static void queueCatalogSync(RequestContext context, Set<Long> itemIds) {
         if (Boolean.TRUE.equals(COMPLETE_MD_SYNC.get()) || itemIds.isEmpty()
                 || !TransactionSynchronizationManager.isActualTransactionActive()
-                || !TransactionSynchronizationManager.isSynchronizationActive()) return;
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
         @SuppressWarnings("unchecked")
-        Map<Long, Set<Long>> pending = (Map<Long, Set<Long>>) TransactionSynchronizationManager.getResource(CATALOG_SYNC_KEY);
+        Map<Long, Set<Long>> pending =
+                (Map<Long, Set<Long>>) TransactionSynchronizationManager.getResource(CATALOG_SYNC_KEY);
         if (pending == null) {
             pending = new LinkedHashMap<>();
             TransactionSynchronizationManager.bindResource(CATALOG_SYNC_KEY, pending);
@@ -140,15 +151,20 @@ public class ItemService {
                 public void beforeCommit(boolean readOnly) {
                     EntityManagerFactory factory = StaticContextAccessor.getBean(EntityManagerFactory.class);
                     EntityManager manager = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
-                    if (manager == null) throw new IllegalStateException("Item sync requires the writer transaction");
+                    if (manager == null) {
+                        throw new IllegalStateException("Item sync requires the writer transaction");
+                    }
                     manager.flush();
                     ItemCustomRepo repository = StaticContextAccessor.getBean(ItemCustomRepo.class);
                     for (Map.Entry<Long, Set<Long>> company : registered.entrySet()) {
                         Map<Long, String> rows = repository.catalogSnapshots(company.getKey(), company.getValue());
-                        if (!rows.keySet().containsAll(company.getValue())) throw new IllegalStateException("Missing Item sync source");
+                        if (!rows.keySet().containsAll(company.getValue())) {
+                            throw new IllegalStateException("Missing Item sync source");
+                        }
                         for (Long itemId : company.getValue()) {
                             String snapshot = rows.get(itemId);
-                            Map<String, Object> parent = repository.readCatalogSnapshot(snapshot).get("item").getFirst();
+                            Map<String, Object> parent =
+                                    repository.readCatalogSnapshot(snapshot).get("item").getFirst();
                             Map<String, Object> payload = new LinkedHashMap<>();
                             payload.put("entity", "item");
                             payload.put("action", "update");
@@ -167,7 +183,9 @@ public class ItemService {
                 @Override
                 public void afterCommit() {
                     EventPublish events = StaticContextAccessor.getBean(EventPublish.class);
-                    for (EventRequest<Map<String, Object>> event : snapshots) events.publish("md-service", event.getCompanyId(), event);
+                    for (EventRequest<Map<String, Object>> event : snapshots) {
+                        events.publish("md-service", event.getCompanyId(), event);
+                    }
                 }
 
                 @Override
@@ -213,7 +231,8 @@ public class ItemService {
     public Item create(RequestContext context, ItemRequest request) {
         validate(context, request, null);
         // Generate code using new architecture
-        String code = ObjectUtils.isNotEmpty(request.getCode()) ? request.getCode() : generateItemCode(context, request);
+        String code =
+                ObjectUtils.isNotEmpty(request.getCode()) ? request.getCode() : generateItemCode(context, request);
 
         // Validate Code format
         code = CodeValidator.validateAndNormalize(code);
@@ -233,7 +252,8 @@ public class ItemService {
         saveStandardCostHistory(
                 context, savedItem, null, ItemStandardCostHistory.Source.API_CREATE);
         // Process ItemAttribute
-        itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId(), request.getAttributes());
+        itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId(),
+                request.getAttributes());
         if (request.getExchanges() != null) {
             request.setExchanges(prepareNewItemExchanges(savedItem, request.getExchanges()));
             createExchange(context, savedItem, request.getExchanges());
@@ -441,7 +461,8 @@ public class ItemService {
         if (item == null || item.getId() == null) {
             return null;
         }
-        try (Stream<ItemExchangeDTO> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), Set.of(item.getId()))) {
+        try (Stream<ItemExchangeDTO> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(),
+                Set.of(item.getId()))) {
             return item.fromExchangeDTO(exchanges.toList());
         }
     }
@@ -491,7 +512,8 @@ public class ItemService {
                 .collect(Collectors.toSet());
 
         if (!categoryIds.isEmpty()) {
-            try (Stream<Category> categoryStream = categoryRepo.findByCompanyIdAndIdIn(context.getCompanyId(), categoryIds)) {
+            try (Stream<Category> categoryStream = categoryRepo.findByCompanyIdAndIdIn(context.getCompanyId(),
+                    categoryIds)) {
                 Map<Long, Category> categoryMap = categoryStream.collect(Collectors.toMap(
                         Category::getId,
                         Function.identity(),
@@ -545,7 +567,8 @@ public class ItemService {
 
         Map<Long, ItemDTO> miss;
         try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), finds)) {
-            miss = stream.collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, replacement) -> existing));
+            miss = stream.collect(
+                    Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, replacement) -> existing));
         }
 
         if (miss.isEmpty()) {
@@ -573,7 +596,9 @@ public class ItemService {
         }
     }
 
-    /** @deprecated Dùng {@link #loadMdItemsByCodes(RequestContext, Set)}. */
+    /**
+     * @deprecated Dùng {@link #loadMdItemsByCodes(RequestContext, Set)}.
+     */
     @Deprecated(forRemoval = true)
     public Map<String, ItemDTO> findMapByCodes(RequestContext context, Set<String> codes) {
         return loadMdItemsByCodes(context, codes);
@@ -597,7 +622,9 @@ public class ItemService {
         }
     }
 
-    /** @deprecated Dùng {@link #loadMdItemsByIds(RequestContext, Set)}. */
+    /**
+     * @deprecated Dùng {@link #loadMdItemsByIds(RequestContext, Set)}.
+     */
     @Deprecated(forRemoval = true)
     public Map<Long, ItemDTO> findMapByIds(RequestContext context, Set<Long> ids) {
         return loadMdItemsByIds(context, ids);
@@ -608,7 +635,9 @@ public class ItemService {
         return mdCatalog.transactionItemsByIds(context, ids);
     }
 
-    /** Tương thích code cũ; các luồng tính giá hiện dùng {@link #loadMdItemsByIds(RequestContext, Set)}. */
+    /**
+     * Tương thích code cũ; các luồng tính giá hiện dùng {@link #loadMdItemsByIds(RequestContext, Set)}.
+     */
     @Transactional(readOnly = true)
     @Deprecated(forRemoval = true)
     public Map<Long, ItemDTO> loadInventoryItemsByIds(RequestContext context, Set<Long> ids) {
@@ -666,7 +695,8 @@ public class ItemService {
         Set<String> finds = new HashSet<>(codes);
 
         Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
-        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), finds)) {
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(),
+                finds)) {
             exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
         }
 
@@ -692,7 +722,9 @@ public class ItemService {
             Collection<ItemDTO> items,
             Map<String, List<ItemExchangeDTO>> exchangeMap
     ) {
-        if (items.isEmpty()) return;
+        if (items.isEmpty()) {
+            return;
+        }
 
         Set<Long> categoryIds = items.stream()
                 .flatMap(dto -> Stream.of(dto.getGoodsTypeId(), dto.getGoodsGroupId()))
@@ -730,9 +762,12 @@ public class ItemService {
             }
 
             CategoryDetailsDTO goodsType = dto.getGoodsTypeId() == null ? null : categoryMap.get(dto.getGoodsTypeId());
-            if (goodsType != null && goodsType.getInfo() != null) dto.setItemType(goodsType.getInfo().getItemType());
+            if (goodsType != null && goodsType.getInfo() != null) {
+                dto.setItemType(goodsType.getInfo().getItemType());
+            }
 
-            CategoryDetailsDTO goodsGroup = dto.getGoodsGroupId() == null ? null : categoryMap.get(dto.getGoodsGroupId());
+            CategoryDetailsDTO goodsGroup =
+                    dto.getGoodsGroupId() == null ? null : categoryMap.get(dto.getGoodsGroupId());
             if (goodsGroup != null) {
                 dto.setGoodsGroupCode(goodsGroup.getCode());
                 CategoryInfoDTO info = goodsGroup.getInfo();
@@ -746,7 +781,9 @@ public class ItemService {
     // Post-process: tagType + tags không thể select trong JPQL constructor projection
     // vì tags là List<String>. Query entity riêng để set trên DTO.
     private void enrichTagInfo(RequestContext context, Map<Long, ItemDTO> dtoMap) {
-        if (dtoMap == null || dtoMap.isEmpty()) return;
+        if (dtoMap == null || dtoMap.isEmpty()) {
+            return;
+        }
         List<Item> entities = itemRepo.findTagInfoByIds(context.getCompanyId(), dtoMap.keySet());
         entities.forEach(entity -> {
             ItemDTO dto = dtoMap.get(entity.getId());
@@ -873,7 +910,9 @@ public class ItemService {
                                 ? Boolean.TRUE.equals(itemSyncRequest.getSerialRequired())
                                 : Boolean.TRUE.equals(item.get().getSerialRequired()));
             }
-            if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) ItemExpiryPolicyService.validateEffective(item.get());
+            if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
+                ItemExpiryPolicyService.validateEffective(item.get());
+            }
             boolean missingExpiryVersion = item.get().getExpiryPolicyVersion() == null;
             restoredExpiryHistories = Boolean.TRUE.equals(COMPLETE_MD_SYNC.get()) ? Set.of()
                     : expiryPolicy.restoreMissingVersions(context, List.of(item.get()));
@@ -890,7 +929,9 @@ public class ItemService {
             }
             acquireItemMutationLocks(context, itemSyncRequest.getId(), itemSyncRequest.getCode());
             item = Optional.of(Item.of(context, itemSyncRequest));
-            if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) expiryPolicy.apply(item.get(), new ItemRequest(), true);
+            if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
+                expiryPolicy.apply(item.get(), new ItemRequest(), true);
+            }
             changed = true;
         }
         if (!changed && !Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
@@ -899,7 +940,8 @@ public class ItemService {
 
         Item savedItem = itemRepo.save(item.get());
 
-        if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get()) && (!existing || restoredExpiryHistories.contains(savedItem.getId()))) {
+        if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get()) &&
+                (!existing || restoredExpiryHistories.contains(savedItem.getId()))) {
             expiryPolicy.record(context, savedItem, "SYNC");
         }
         // Chi thay bo quy doi khi doi goc. Replay/cap nhat truong khac giu nguyen cau hinh.
@@ -910,16 +952,20 @@ public class ItemService {
             itemExchangeService.ensureBaseExchange(
                     context, savedItem, ItemExchangeHistorySource.MD_SYNC);
         }
-        if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) saveStandardCostHistory(
-                context,
-                savedItem,
-                oldStandardCost,
-                existing
-                        ? ItemStandardCostHistory.Source.MD_SYNC_UPDATE
-                        : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
+        if (!Boolean.TRUE.equals(COMPLETE_MD_SYNC.get())) {
+            saveStandardCostHistory(
+                    context,
+                    savedItem,
+                    oldStandardCost,
+                    existing
+                            ? ItemStandardCostHistory.Source.MD_SYNC_UPDATE
+                            : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
+        }
     }
 
-    /** Snapshot MD mới có đủ cấu hình; API MD cũ tiếp tục dùng nhánh patch và nhận một phản hồi đầy đủ. */
+    /**
+     * Snapshot MD mới có đủ cấu hình; API MD cũ tiếp tục dùng nhánh patch và nhận một phản hồi đầy đủ.
+     */
     @Transactional
     public void syncMdItem(RequestContext context, ItemSyncRequest request, Set<String> fields, String snapshot) {
         if (snapshot == null) {
@@ -942,10 +988,14 @@ public class ItemService {
         applyMdItem(context, request, fields, true);
         Item target = itemRepo.findByCompanyIdAndCode(context.getCompanyId(), data.getCode())
                 .orElseThrow(() -> new IllegalArgumentException("Missing synced Item"));
-        if (!data.getId().equals(target.getId())) throw new IllegalArgumentException("Master data Item ID mismatch");
+        if (!data.getId().equals(target.getId())) {
+            throw new IllegalArgumentException("Master data Item ID mismatch");
+        }
         EntityManagerFactory factory = StaticContextAccessor.getBean(EntityManagerFactory.class);
         EntityManager manager = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
-        if (manager == null) throw new IllegalStateException("Item sync requires a writer transaction");
+        if (manager == null) {
+            throw new IllegalStateException("Item sync requires a writer transaction");
+        }
         manager.flush();
         itemCustomRepo.applyCatalogSnapshot(context.getCompanyId(), target.getId(), snapshot, true);
         manager.detach(target);
@@ -1018,7 +1068,8 @@ public class ItemService {
         }
         request.setUnit(CodeValidator.validateAndNormalizeUnit(request.getUnit()));
         validateKnownUnit(context, request.getUnit());
-        if (!ApplicationConstants.ItemType.isNonInventory(itemType) && StringUtils.isBlank(request.getPricingMethod())) {
+        if (!ApplicationConstants.ItemType.isNonInventory(itemType) &&
+                StringUtils.isBlank(request.getPricingMethod())) {
             throw new BusinessException(ValidationCode.item_validate_required_pricing_method);
         }
         if (!StringUtils.isBlank(request.getPricingMethod())) {
@@ -1108,7 +1159,8 @@ public class ItemService {
         if (itemIds.isEmpty()) {
             itemIds.add(-1L);
         }
-        return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), itemIds, pageable);
+        return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(),
+                search.getIgnoreItemTypes(), itemIds, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -1141,7 +1193,8 @@ public class ItemService {
         Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
         Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
 
-        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+        Integer status =
+                (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
 
         Page<ItemDTO> page = itemRepo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status, pageable);
         if (page.hasContent()) {
@@ -1151,7 +1204,8 @@ public class ItemService {
                     .collect(Collectors.toSet());
 
             Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
-            try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), resultCodes)) {
+            try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(),
+                    resultCodes)) {
                 exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
             }
             enrichItemDTOs(context, page.getContent(), exchangeByItemCode);
@@ -1182,7 +1236,8 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
+    public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search,
+                                                             Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
         return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(),
                 search.getLocationId(), search.getItemIds(), search.getItemCode(), search.getKeyword(), pageable);
@@ -1192,7 +1247,8 @@ public class ItemService {
     public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByCodes(RequestContext context, ItemSearch search) {
         Set<String> itemCodes = ObjectUtils.isEmpty(search.getItemCodes()) ? Set.of("#") : search.getItemCodes();
         Set<String> siteCodes = ObjectUtils.isEmpty(search.getSiteCodes()) ? Set.of("#") : search.getSiteCodes();
-        Set<String> warehouseCodes = ObjectUtils.isEmpty(search.getWarehouseCodes()) ? Set.of("#") : search.getWarehouseCodes();
+        Set<String> warehouseCodes =
+                ObjectUtils.isEmpty(search.getWarehouseCodes()) ? Set.of("#") : search.getWarehouseCodes();
 
         try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByCodes(
                 context.getCompanyId(), siteCodes, warehouseCodes, itemCodes)) {
@@ -1213,9 +1269,11 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
+    public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, BasicSearch search,
+                                                                    Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
-        return itemRepo.getByWarehouseSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getIds(), search.getKeyword(), pageable);
+        return itemRepo.getByWarehouseSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(),
+                search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
@@ -1226,13 +1284,15 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, String warehouseCode, BasicSearch search, Pageable pageable) {
+    public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, String warehouseCode,
+                                                         BasicSearch search, Pageable pageable) {
         Long warehouseId = entityReferenceResolver.resolveWarehouseId(context, warehouseCode);
         return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
-    public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, String warehouseCode, BasicSearch search) {
+    public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, String warehouseCode,
+                                                               BasicSearch search) {
         Long warehouseId = entityReferenceResolver.resolveWarehouseId(context, warehouseCode);
         return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseId, search.getKeyword());
     }
@@ -1259,7 +1319,8 @@ public class ItemService {
             CostItemSearch search, Pageable pageable
     ) {
         ItemDTO item = mdCatalog.itemsByCodes(context, Set.of(search.getItemCode())).get(search.getItemCode());
-        WarehouseLocationDTO location = mdCatalog.physicalLocationsByCodes(context, Set.of(locationCode)).get(locationCode);
+        WarehouseLocationDTO location =
+                mdCatalog.physicalLocationsByCodes(context, Set.of(locationCode)).get(locationCode);
         ItemWarehouseDTO itemWarehouse = null;
         if (item != null && location != null) {
             ItemWarehouseResponse raw = itemWarehouseRepo.findAggregateByItemAndLocationId(
@@ -1281,7 +1342,9 @@ public class ItemService {
             pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
         }
         BigDecimal quantity = itemWarehouse.getAvailable().add(pickQuantity);
-        Map<String, BigDecimal> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getItemCode(), quantity, itemWarehouse.getUnit());
+        Map<String, BigDecimal> exchanges =
+                itemExchangeService.convertToAllUnits(context, itemWarehouse.getItemCode(), quantity,
+                        itemWarehouse.getUnit());
         List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
@@ -1387,7 +1450,8 @@ public class ItemService {
      */
     @Transactional
     @Deprecated(forRemoval = true)
-    public Map<String, Object> importItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items) {
+    public Map<String, Object> importItems(RequestContext context, boolean update, boolean autoCode,
+                                           List<ItemRequest> items) {
         if (ObjectUtils.isEmpty(items)) {
             return Map.of();
         }
@@ -1407,10 +1471,18 @@ public class ItemService {
         Set<String> itemCodes = new HashSet<>();
 
         for (ItemRequest item : items) {
-            if (ObjectUtils.isNotEmpty(item.getGoodsTypeId())) categoryIds.add(item.getGoodsTypeId());
-            if (ObjectUtils.isNotEmpty(item.getGoodsGroupId())) categoryIds.add(item.getGoodsGroupId());
-            if (ObjectUtils.isNotEmpty(item.getGoodsOriginId())) categoryIds.add(item.getGoodsOriginId());
-            if (ObjectUtils.isNotEmpty(item.getCode())) itemCodes.add(item.getCode());
+            if (ObjectUtils.isNotEmpty(item.getGoodsTypeId())) {
+                categoryIds.add(item.getGoodsTypeId());
+            }
+            if (ObjectUtils.isNotEmpty(item.getGoodsGroupId())) {
+                categoryIds.add(item.getGoodsGroupId());
+            }
+            if (ObjectUtils.isNotEmpty(item.getGoodsOriginId())) {
+                categoryIds.add(item.getGoodsOriginId());
+            }
+            if (ObjectUtils.isNotEmpty(item.getCode())) {
+                itemCodes.add(item.getCode());
+            }
 
             if (ObjectUtils.isNotEmpty(item.getAttributes())) {
                 for (ItemAttributeRequest attr : item.getAttributes()) {
@@ -1570,7 +1642,8 @@ public class ItemService {
 
             // Build attributes
             Map<Long, Map<String, String>> attrErrors = new HashMap<>();
-            Map<String, List<Object>> groupedAttrs = processAndValidateAttributes(req, attributeCategoryMap, attrErrors);
+            Map<String, List<Object>> groupedAttrs =
+                    processAndValidateAttributes(req, attributeCategoryMap, attrErrors);
 
             if (ObjectUtils.isNotEmpty(attrErrors)) {
                 errors.putAll(attrErrors);
@@ -1605,7 +1678,8 @@ public class ItemService {
                 itemExchangeService.replaceAfterBaseUnitChanges(context, changedBaseItems,
                         previousBaseUnits, changedBaseRules, ItemExchangeHistorySource.ITEM_IMPORT);
             }
-            saveStandardCostHistories(context, savedItems, oldStandardCosts, ItemStandardCostHistory.Source.IMPORT_UPDATE);
+            saveStandardCostHistories(context, savedItems, oldStandardCosts,
+                    ItemStandardCostHistory.Source.IMPORT_UPDATE);
         }
         // Insert Data
         if (ObjectUtils.isNotEmpty(insertList)) {
@@ -1632,7 +1706,8 @@ public class ItemService {
         expiryPolicy.recordAll(expiryHistories);
         Map<Long, Map<Long, ItemAttribute>> attributesByItem = new HashMap<>();
         Stream.concat(existAttrMap.values().stream().flatMap(List::stream), attributeList.stream())
-                .forEach(attribute -> attributesByItem.computeIfAbsent(attribute.getItemId(), key -> new LinkedHashMap<>())
+                .forEach(attribute -> attributesByItem.computeIfAbsent(attribute.getItemId(),
+                                key -> new LinkedHashMap<>())
                         .put(attribute.getId(), attribute));
         registerAfterCommit(context, insertList, updateList, attributesByItem);
 
@@ -1651,7 +1726,9 @@ public class ItemService {
         return Map.of("errors", errors);
     }
 
-    /** Chuẩn hóa mã trước preload/lock và chặn trùng trong file, tránh ghi hai version cho cùng Item. */
+    /**
+     * Chuẩn hóa mã trước preload/lock và chặn trùng trong file, tránh ghi hai version cho cùng Item.
+     */
     private Map<Long, Object> normalizeImportItemCodes(List<ItemRequest> items) {
         Map<Long, Object> errors = new HashMap<>();
         Map<String, Long> firstRows = new HashMap<>();
@@ -1751,7 +1828,8 @@ public class ItemService {
                         if (ObjectUtils.isNotEmpty(insertList)) {
                             insertList.forEach(i ->
                                     sendItemEvent(context, i, ApplicationConstants.CMD_CREATE,
-                                            new ArrayList<>(attributesByItem.getOrDefault(i.getId(), Map.of()).values()),
+                                            new ArrayList<>(
+                                                    attributesByItem.getOrDefault(i.getId(), Map.of()).values()),
                                             failures)
                             );
                         }
@@ -1760,7 +1838,8 @@ public class ItemService {
 
                             updateList.forEach(i ->
                                     sendItemEvent(context, i, ApplicationConstants.CMD_UPDATE,
-                                            new ArrayList<>(attributesByItem.getOrDefault(i.getId(), Map.of()).values()),
+                                            new ArrayList<>(
+                                                    attributesByItem.getOrDefault(i.getId(), Map.of()).values()),
                                             failures)
                             );
                         }
@@ -1902,6 +1981,8 @@ public class ItemService {
         CategoryDetailsDTO goodsType = item.getGoodsTypeId() == null ? null : categoryMap.get(item.getGoodsTypeId());
         // Loai hang lay tu danh muc, khong tin itemType gui tu client/import.
         item.setItemType(goodsType == null || goodsType.getInfo() == null ? null : goodsType.getInfo().getItemType());
+        // Stock là dữ liệu suy ra từ loại hàng, không lấy mặc định/payload của từng dòng import.
+        item.setStock(ApplicationConstants.ItemType.isStock(item.getItemType()));
     }
 
     private void validateBusiness(ItemRequest item, Map<String, Object> error) {
@@ -2048,7 +2129,9 @@ public class ItemService {
             Map<Long, Map<String, String>> attrErrors
     ) {
         Map<String, List<Object>> groupedAttrs = new HashMap<>();
-        if (ObjectUtils.isEmpty(item.getAttributes())) return groupedAttrs;
+        if (ObjectUtils.isEmpty(item.getAttributes())) {
+            return groupedAttrs;
+        }
 
         for (ItemAttributeRequest attr : item.getAttributes()) {
             Long attrId = attr.getId();
@@ -2074,7 +2157,9 @@ public class ItemService {
 
             // Validate value
             String rawValue = StringUtils.trimToNull(attr.getValue());
-            if (rawValue == null) continue;
+            if (rawValue == null) {
+                continue;
+            }
 
             String dataType = getDataType(category);
             String[] parts = rawValue.split(ApplicationConstants.Symbol.SEMICOLON.getValue());
@@ -2082,10 +2167,14 @@ public class ItemService {
             List<Object> values = new ArrayList<>();
 
             for (String part : parts) {
-                if (part == null) continue;
+                if (part == null) {
+                    continue;
+                }
 
                 String v = part.trim();
-                if (v.isEmpty()) continue;
+                if (v.isEmpty()) {
+                    continue;
+                }
 
                 try {
                     if (ApplicationConstants.DataType.NUMBER.name().equalsIgnoreCase(dataType)) {
@@ -2094,7 +2183,8 @@ public class ItemService {
                         values.add(v);
                     }
                 } catch (Exception e) {
-                    addAttrError(attrErrors, attrId, "attributeValue", getMessage(ValidationCode.invalid_data_type, dataType));
+                    addAttrError(attrErrors, attrId, "attributeValue",
+                            getMessage(ValidationCode.invalid_data_type, dataType));
                 }
             }
 
@@ -2178,7 +2268,9 @@ public class ItemService {
     }
 
     private Object normalizeValue(Object value, String dataType) {
-        if (value == null) return null;
+        if (value == null) {
+            return null;
+        }
 
         if (ApplicationConstants.DataType.NUMBER.name().equalsIgnoreCase(dataType)) {
             return new BigDecimal(value.toString());
@@ -2188,7 +2280,9 @@ public class ItemService {
     }
 
     private String getDataType(CategoryDetailsDTO category) {
-        if (category.getProps() == null) return ApplicationConstants.DataType.STRING.name();
+        if (category.getProps() == null) {
+            return ApplicationConstants.DataType.STRING.name();
+        }
         Object dt = category.getProps().get("dataType");
         return dt == null ? ApplicationConstants.DataType.STRING.name() : dt.toString();
     }
@@ -2293,6 +2387,7 @@ public class ItemService {
 
     private void validateCategories(RequestContext context, ItemRequest request) {
         request.setItemType(null);
+        request.setStock(false);
         // Validate that referenced categories exist and are active
         Set<Long> categoryIds = Stream.of(
                 request.getGoodsTypeId(),
@@ -2303,14 +2398,12 @@ public class ItemService {
 
         if (ObjectUtils.isNotEmpty(categoryIds)) {
             List<CategoryDetailsDTO> categories = categoryService.loadMdCategoriesByIds(context, categoryIds);
-            Map<Long, CategoryDetailsDTO> found = categories.stream().collect(Collectors.toMap(CategoryDetailsDTO::getId, c -> c));
+            Map<Long, CategoryDetailsDTO> found =
+                    categories.stream().collect(Collectors.toMap(CategoryDetailsDTO::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
                 CategoryDetailsDTO category = found.get(request.getGoodsTypeId());
                 String itemType = category.getInfo() == null ? null : category.getInfo().getItemType();
                 boolean stock = ApplicationConstants.ItemType.isStock(itemType);
-                /*Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
-                        ? new JsonObject(category.getProps()).getBoolean("stock", false)
-                        : false;*/
                 request.setStock(stock);
                 request.setItemType(itemType);
             }
@@ -2332,6 +2425,7 @@ public class ItemService {
     }
 
     public String validateCategories(RequestContext context, ItemSyncRequest request) {
+        request.setStock(false);
         // Validate that referenced categories exist and are active
         Set<Long> categoryIds = Stream.of(
                 request.getGoodsTypeId(),
@@ -2341,13 +2435,12 @@ public class ItemService {
         String itemType = null;
         if (!categoryIds.isEmpty()) {
             List<CategoryDetailsDTO> categories = categoryService.loadMdCategoriesByIds(context, categoryIds);
-            Map<Long, CategoryDetailsDTO> found = categories.stream().collect(Collectors.toMap(CategoryDetailsDTO::getId, c -> c));
+            Map<Long, CategoryDetailsDTO> found =
+                    categories.stream().collect(Collectors.toMap(CategoryDetailsDTO::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
                 CategoryDetailsDTO category = found.get(request.getGoodsTypeId());
                 itemType = category.getInfo() == null ? null : category.getInfo().getItemType();
-                Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
-                        ? new JsonObject(category.getProps()).getBoolean("stock", false) : false;
-                request.setStock(stock);
+                request.setStock(ApplicationConstants.ItemType.isStock(itemType));
             }
             categoryIds.removeAll(found.keySet());
             if (!categoryIds.isEmpty()) {
@@ -2406,7 +2499,9 @@ public class ItemService {
     @Transactional
     public void updateStockByGoodsType(RequestContext context,
                                        Category category) {
-        if (ObjectUtils.isEmpty(category)) return;
+        if (ObjectUtils.isEmpty(category)) {
+            return;
+        }
 
         // Chi xu ly cho goods-type + item
         if (!"goods-type".equalsIgnoreCase(category.getType())) {
@@ -2425,7 +2520,9 @@ public class ItemService {
         List<ItemLockIdentity> identities =
                 itemRepo.findLockIdentityByCompanyIdAndGoodsTypeId(
                         context.getCompanyId(), category.getId());
-        if (ObjectUtils.isEmpty(identities)) return;
+        if (ObjectUtils.isEmpty(identities)) {
+            return;
+        }
 
         acquireItemMutationLocks(context, identities);
         List<Item> items;
@@ -2439,7 +2536,9 @@ public class ItemService {
             item.setModifiedDate(Instant.now());
         });
 
-        if (ObjectUtils.isEmpty(items)) return;
+        if (ObjectUtils.isEmpty(items)) {
+            return;
+        }
 
         itemRepo.saveAll(items);
 
@@ -2447,12 +2546,15 @@ public class ItemService {
     }
 
 
-
 // =============== Event Publishing ===============
 
-    /** Đường Item đơn lẻ đọc thuộc tính một lần, dùng cùng publisher với import batch. */
+    /**
+     * Đường Item đơn lẻ đọc thuộc tính một lần, dùng cùng publisher với import batch.
+     */
     private void sendItemEvent(RequestContext context, Item item, String action) {
-        if (TransactionSynchronizationManager.hasResource(CATALOG_SYNC_KEY)) return;
+        if (TransactionSynchronizationManager.hasResource(CATALOG_SYNC_KEY)) {
+            return;
+        }
 
         List<CommonSyncErrorLog> failures = new ArrayList<>();
         List<ItemAttribute> attributes = List.of();
@@ -2469,10 +2571,14 @@ public class ItemService {
         }
     }
 
-    /** Chỉ tạo payload/phát event; import truyền thuộc tính đã nạp và gom lỗi để lưu cuối batch. */
+    /**
+     * Chỉ tạo payload/phát event; import truyền thuộc tính đã nạp và gom lỗi để lưu cuối batch.
+     */
     private void sendItemEvent(RequestContext context, Item item, String action,
                                List<ItemAttribute> attributes, List<CommonSyncErrorLog> failures) {
-        if (TransactionSynchronizationManager.hasResource(CATALOG_SYNC_KEY)) return;
+        if (TransactionSynchronizationManager.hasResource(CATALOG_SYNC_KEY)) {
+            return;
+        }
         try {
             Map<String, Object> itemInfo = MapUtils.toMap(item);
             itemInfo.remove("itemNameXML");

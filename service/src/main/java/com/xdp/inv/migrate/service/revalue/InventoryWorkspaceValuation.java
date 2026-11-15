@@ -21,7 +21,6 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,15 +46,13 @@ public class InventoryWorkspaceValuation {
     // Whitelist cố định để lọc patch trong RAM, không tạo lại Set theo từng row của chuỗi lớn.
     private static final Set<String> SOURCE_TABLES = Set.of("inv_transaction", "lot_transaction",
             "inv_accounting", "inv_header", "warehouse_monthly_summary");
-    private static final Set<String> WORKSPACE_TABLES = Set.of("item_site", "item_site_history",
-            "lot_master", "lot_history", "item_warehouse_history");
 
     private final NamedParameterJdbcTemplate jdbc;
     private final InvHeaderWriter headerWriter;
     private final RedisLockService locks;
 
     private record Plan(RevalueRows rows, InventoryRevalueCalculator.Calculation calculation,
-                        Set<Long> items, String watermark) {
+                        Set<Long> items, String sourceDigest) {
         List<RevalueRows.Change> sourceChanges() {
             return rows.changes().stream().filter(change -> change.id() > 0 && SOURCE_TABLES.contains(change.table()))
                     .toList();
@@ -74,7 +71,7 @@ public class InventoryWorkspaceValuation {
         }
 
         // Chỉ tính/đánh dấu trong RAM trước; writeWorkspace cuối pha ghi một CTE cho năm bảng được phép.
-        Plan plan = valuation.plan(context, List.copyOf(items), false);
+        Plan plan = valuation.calculateWorkspacePlan(context, items);
         for (ObjectNode history : plan.rows().all("lot_history")) {
             ObjectNode old = object(history.get("old_data"));
             if (old.path("inventoryRebuild").isObject()) {
@@ -82,11 +79,28 @@ public class InventoryWorkspaceValuation {
                 plan.rows().json("lot_history", history, "old_data", old);
             }
         }
-        InventoryRevalueRepository.recovery(jdbc, null).writeWorkspace(context, plan.rows().changes());
+        // Chốt đúng nguồn calculator vừa dùng; dưới fence chỉ so bằng chứng và ghi batch, không tính lại.
+        valuation.publicationFence();
+        InventoryRevalueRepository repository = InventoryRevalueRepository.recovery(jdbc, null);
+        RevalueRows current = repository.workspaceSnapshot(context.getCompanyId(), items, true);
+        if (!plan.sourceDigest().equals(InventoryWacPublicationPlan.sourceFingerprint(current))) {
+            throw error("WAC_SOURCE_CHANGED", "inventory", null,
+                    "Nguồn thay đổi trong lúc WAC tính toán. Đã rollback bản dựng; vui lòng chạy lại WAC.");
+        }
+        repository.writeWorkspace(context, plan.rows().changes());
+        RevalueRows snapshot = InventoryRevalueRepository.recovery(jdbc, null)
+                .workspaceSnapshot(context.getCompanyId(), items, true);
+        Map<String, Object> summary = Map.of("engine", InventoryRevalueCalculator.ENGINE,
+                "movements", plan.calculation().movements(), "monthHorizon", valuation.monthHorizon(),
+                "periodicPricing", periodicPricing(plan));
+        ObjectNode publication = InventoryWacPublicationPlan.create(context.getCompanyId(), items,
+                plan.sourceChanges(), snapshot, summary);
+        InventoryWacPublicationPlan.save(jdbc, context.getCompanyId(), items, publication, false);
         return Map.of("engine", InventoryRevalueCalculator.ENGINE, "movements", plan.calculation().movements(),
                 "sourceWritesEnabled", false, "documentMoneyAppliedAtMerge", true,
+                "planDigest", text(publication, "planDigest"), "moneyPlanPrepared", true,
                 "periodicPricing", periodicPricing(plan),
-                "message", "Đã phục hồi tồn/WAC toàn chuỗi trong migrate; merge chốt tiền các phương pháp hỗ trợ. "
+                "message", "WAC đã tính và chốt tồn, giá, kế toán và checkpoint tháng. Merge chỉ chuyển kế hoạch đã chốt. "
                         + "AVERAGE_PERIOD giữ giá phiếu hiện có; merge đồng bộ Nợ/Có theo tiền phiếu, "
                         + "chốt giá kỳ bằng pipeline riêng.");
     }
@@ -101,42 +115,35 @@ public class InventoryWorkspaceValuation {
 
     /** Ghi thử tiền/audit trong savepoint và rollback; không commit thay đổi bảng chuẩn. */
     public Map<String, Object> inspect(RequestContext context, List<Long> itemIds) {
-        String horizon = monthHorizon();
+        Set<Long> items = selectedItems(context, itemIds);
+        ObjectNode plan = loadPrepared(context, items);
         InventoryRevalueRepository repository = InventoryRevalueRepository.recovery(jdbc, headerWriter);
-        Plan plan = validateMergePlan(context, itemIds, repository);
+        RevalueRows snapshot = InventoryWacPublicationPlan.validate(jdbc, context.getCompanyId(), items, plan, false);
 
         long trialId = SnowflakeId.getInstance().nextId();
-        List<RevalueRows.Change> changes = plan.sourceChanges();
+        List<RevalueRows.Change> changes = InventoryWacPublicationPlan.changes(plan, snapshot);
         try {
-            repository.trialWrite(context, changes, () -> {
-                RevalueRows latest = repository.workspaceSnapshot(context.getCompanyId(), plan.items(), true);
-                if (!plan.watermark().equals(fingerprint(latest))) {
-                    throw error("WORKSPACE_SOURCE_CHANGED", "inventory", null,
-                            "Nguồn/workspace thay đổi trong lúc check merge. Chưa commit; dựng/check lại theo nguồn mới.");
-                }
-            }, () -> repository.audit(context, trialId, "check-workspace-merge:" + trialId,
-                    plan.watermark(), plan.watermark(), JSON.createObjectNode().put("operation", "CHECK_MERGE"),
+            repository.trialWrite(context, changes,
+                    () -> InventoryWacPublicationPlan.validate(jdbc, context.getCompanyId(), items, plan, false),
+                    () -> repository.audit(context, trialId, "check-workspace-merge:" + trialId,
+                    text(plan, "planDigest"), text(plan, "snapshotDigest"), JSON.createObjectNode().put("operation", "CHECK_MERGE"),
                     JSON.createObjectNode().put("status", "CHECKED"), changes));
         } catch (DataAccessException failure) {
             throw mergeWriteFailure(changes, failure);
         }
-        return Map.of("readyToMerge", true, "movements", plan.calculation().movements(),
-                "documentChanges", changes.size(), "monthHorizon", horizon, "glStatus", "DEFERRED",
-                "periodicPricing", periodicPricing(plan));
+        return result(plan, changes.size(), false);
     }
 
     public String prepareApply(RequestContext context, List<Long> itemIds) {
-        String horizon = monthHorizon();
-        validateMergePlan(context, itemIds, InventoryRevalueRepository.recovery(jdbc, headerWriter));
-        // Apply dùng writer thật trong outer transaction. Ràng buộc DB lỗi sẽ rollback cả lần merge.
-        requireHorizon(horizon);
-        return horizon;
+        Set<Long> items = selectedItems(context, itemIds);
+        ObjectNode plan = loadPrepared(context, items);
+        InventoryWacPublicationPlan.validate(jdbc, context.getCompanyId(), items, plan, false);
+        return text(plan, "planDigest");
     }
 
-    private Plan validateMergePlan(RequestContext context, List<Long> itemIds, InventoryRevalueRepository repository) {
-        Plan plan = plan(context, itemIds, true);
-        requireCurrentWorkspace(plan);
-        if (!repository.auditReady()) {
+    private ObjectNode loadPrepared(RequestContext context, Set<Long> items) {
+        ObjectNode plan = InventoryWacPublicationPlan.load(jdbc, context.getCompanyId(), items);
+        if (!InventoryRevalueRepository.recovery(jdbc, headerWriter).auditReady()) {
             throw error("AUDIT_SCHEMA_MISSING", "inventory_revaluation_run", null,
                     "Cần triển khai Flyway V20261030_04 trước khi merge kế hoạch giá; chưa ghi bảng chuẩn.");
         }
@@ -154,32 +161,57 @@ public class InventoryWorkspaceValuation {
     }
 
     /** Sau upsert và nối lotId, đọc lại version thật; không dùng version trước bước nối ID để ghi tiền. */
-    public Map<String, Object> apply(RequestContext context, List<Long> itemIds, String checkedHorizon) {
-        requireHorizon(checkedHorizon);
-        Plan plan = plan(context, itemIds, true);
-        requireHorizon(checkedHorizon);
-        requireCurrentWorkspace(plan);
-        List<RevalueRows.Change> changes = plan.sourceChanges();
+    public Map<String, Object> apply(RequestContext context, List<Long> itemIds, String checkedPlan) {
+        Set<Long> items = selectedItems(context, itemIds);
+        ObjectNode plan = loadPrepared(context, items);
+        if (!text(plan, "planDigest").equals(checkedPlan)) {
+            throw error("WAC_PLAN_STALE", "migrate", null, "Bản WAC đã được thay thế trong lúc merge; chưa chốt dữ liệu.");
+        }
+        RevalueRows snapshot = InventoryWacPublicationPlan.validate(jdbc, context.getCompanyId(), items, plan, true);
+        List<RevalueRows.Change> changes = InventoryWacPublicationPlan.changes(plan, snapshot);
+        if ("APPLIED".equals(text(plan, "state"))) {
+            return result(plan, 0, true);
+        }
         InventoryRevalueRepository repository = InventoryRevalueRepository.recovery(jdbc, headerWriter);
         if (!changes.isEmpty()) {
             long runId = SnowflakeId.getInstance().nextId();
             ObjectNode request = JSON.createObjectNode().put("operation", "MERGE_RECOVERED_INVENTORY")
                     .put("reason", "Đồng bộ giá, tổng phiếu và kế toán sau WAC phục hồi từ chứng từ đã duyệt");
-            request.set("itemIds", JSON.valueToTree(plan.items()));
+            request.set("itemIds", JSON.valueToTree(items));
             String digest = digest(JSON.valueToTree(changes.stream().map(change -> Map.of("table", change.table(),
                     "id", change.id(), "before", change.before(), "fields", change.fields())).toList()).toString());
             try {
                 repository.audit(context, runId, "workspace-merge:" + runId, digest,
-                        plan.watermark(), request,
+                        text(plan, "planDigest"), request,
                         JSON.createObjectNode().put("status", "APPLIED").put("glStatus", "DEFERRED"), changes);
                 repository.write(context, changes);
             } catch (DataAccessException failure) {
                 throw mergeWriteFailure(changes, failure);
             }
         }
-        refreshSourceProof(context, plan.items());
-        return Map.of("applied", true, "changedRows", changes.size(), "glStatus", "DEFERRED",
-                "periodicPricing", periodicPricing(plan));
+        refreshSourceProof(context, items);
+        plan.put("state", "APPLIED");
+        RevalueRows after = repository.publishedWorkspaceProof(context.getCompanyId(), items);
+        plan.put("appliedProofFormat", 1);
+        plan.put("appliedDigest", InventoryWacPublicationPlan.fingerprint(after, Map.of()));
+        InventoryWacPublicationPlan.save(jdbc, context.getCompanyId(), items, plan, true);
+        return result(plan, changes.size(), true);
+    }
+
+    private Set<Long> selectedItems(RequestContext context, List<Long> itemIds) {
+        return itemIds.isEmpty() ? workspaceItems(context) : Set.copyOf(itemIds);
+    }
+
+    private static Map<String, Object> result(ObjectNode plan, int changedRows, boolean applied) {
+        Map<String, Object> result = new LinkedHashMap<>(RevalueRows.fields((ObjectNode) plan.path("summary")));
+        result.put("readyToMerge", true);
+        result.put("applied", applied);
+        result.put("changedRows", changedRows);
+        result.put("documentChanges", changedRows);
+        result.put("planDigest", text(plan, "planDigest"));
+        result.put("recalculatedAtMerge", false);
+        result.put("glStatus", "DEFERRED");
+        return result;
     }
 
     private static InventoryWorkspaceValidationException mergeWriteFailure(
@@ -194,16 +226,6 @@ public class InventoryWorkspaceValuation {
                         + ". Kiểm tra schema audit, partition tháng và ràng buộc dữ liệu. Thay đổi được rollback.", failure);
     }
 
-    private void requireCurrentWorkspace(Plan plan) {
-        for (RevalueRows.Change change : plan.rows().changes()) {
-            if (WORKSPACE_TABLES.contains(change.table())) {
-                throw error("WORKSPACE_VALUATION_STALE", "migrate_" + change.table(), change.before(),
-                        "Giá/history workspace không còn khớp phép replay chứng từ hiện tại. Chạy lại WAC dựng toàn kỳ "
-                                + "rồi check merge; không áp tiền chứng từ lên snapshot tồn cũ.");
-            }
-        }
-    }
-
     private String digest(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -213,14 +235,13 @@ public class InventoryWorkspaceValuation {
         }
     }
 
-    private Plan plan(RequestContext context, List<Long> selectedItems, boolean reconcileDocuments) {
-        Set<Long> items = selectedItems.isEmpty() ? workspaceItems(context) : Set.copyOf(selectedItems);
+    private Plan calculateWorkspacePlan(RequestContext context, Set<Long> items) {
         if (items.isEmpty()) {
             throw error("WORKSPACE_EMPTY", "migrate_lot_master", null, "Workspace chưa có nguồn để định giá; dựng WAC toàn kỳ trước.");
         }
         RevalueRows snapshot = InventoryRevalueRepository.recovery(jdbc, headerWriter)
-                .workspaceSnapshot(context.getCompanyId(), items, reconcileDocuments);
-        String watermark = fingerprint(snapshot);
+                .workspaceSnapshot(context.getCompanyId(), items, true);
+        String watermark = InventoryWacPublicationPlan.sourceFingerprint(snapshot);
         // Fingerprint chụp nguồn DB thật trước adapter RAM; không dùng view đã chuẩn hóa làm before-image audit.
         InventoryRecoveryEvidence.prepare(snapshot, true);
 
@@ -239,8 +260,7 @@ public class InventoryWorkspaceValuation {
         InventoryRevalueRequest request = new InventoryRevalueRequest();
         request.setDocuments(List.of(document));
         InventoryRevalueCalculator calculator = new InventoryRevalueCalculator(snapshot, items);
-        InventoryRevalueCalculator.Calculation calculation = reconcileDocuments ? calculator.calculateRecoveredDocuments(request)
-                : calculator.calculateRecovery(request);
+        InventoryRevalueCalculator.Calculation calculation = calculator.calculateWacPlan(request);
         return new Plan(snapshot, calculation, items, watermark);
     }
 
@@ -256,35 +276,8 @@ public class InventoryWorkspaceValuation {
                         + "Chỉ phục hồi layer/tồn/WAC; không thay thế lần tính/chốt giá kỳ.");
     }
 
-    private String fingerprint(RevalueRows snapshot) {
-        try {
-            MessageDigest hash = MessageDigest.getInstance("SHA-256");
-            hash.update(InventoryRevalueCalculator.ENGINE.getBytes(StandardCharsets.UTF_8));
-            hash.update(monthHorizon().getBytes(StandardCharsets.UTF_8));
-            for (String table : List.of("item", "item_exchange", "config", "inv_header", "inv_transaction",
-                    "lot_transaction", "inv_accounting", "item_site", "item_site_history", "item_warehouse",
-                    "item_warehouse_history", "lot_master", "lot_history", "warehouse_monthly_summary")) {
-                hash.update(table.getBytes(StandardCharsets.UTF_8));
-                for (ObjectNode row : snapshot.all(table).stream().sorted(Comparator.comparingLong(RevalueRows::id)).toList()) {
-                    hash.update(row.toString().getBytes(StandardCharsets.UTF_8));
-                }
-            }
-            return HexFormat.of().formatHex(hash.digest());
-        } catch (NoSuchAlgorithmException failure) {
-            throw new IllegalStateException("SHA-256 không khả dụng", failure);
-        }
-    }
-
     private String monthHorizon() {
         return LocalDate.now(ZONE).withDayOfMonth(1).toString();
-    }
-
-    private void requireHorizon(String checkedHorizon) {
-        // Không mở rộng phạm vi checkpoint khi request băng qua đầu tháng; cần dựng/check lại kế hoạch.
-        if (!monthHorizon().equals(checkedHorizon)) {
-            throw error("MERGE_MONTH_CHANGED", "warehouse_monthly_summary", null,
-                    "Tháng báo cáo đã đổi trong lúc merge. Toàn bộ thao tác rollback; chạy check lại phạm vi tháng mới.");
-        }
     }
 
     private Set<Long> workspaceItems(RequestContext context) {
