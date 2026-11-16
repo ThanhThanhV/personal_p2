@@ -39,7 +39,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost",
             "total_amount", "cost_variance_amount",
             "adjust_diff_amount", "state", "description", "manufactured_at", "expired_at", "data",
-            "picking_execution_id"
+            "picking_execution_id", "is_discount_item"
     );
 
     public String getName() {
@@ -112,7 +112,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
                 standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ?,
                 manufactured_at = ?, expired_at = ?, data = COALESCE(?, data),
-                picking_execution_id = COALESCE(?, picking_execution_id)
+                picking_execution_id = COALESCE(?, picking_execution_id), is_discount_item = ?
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -307,7 +307,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DateUtils.toTimestamp(dto.getManufacturedAt()),
                 DateUtils.toTimestamp(dto.getExpiredAt()),
                 toJson(dto.getData()),
-                dto.getPickingExecutionId());
+                dto.getPickingExecutionId(),
+                dto.getIsDiscountItem());
     }
 
     void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -359,6 +360,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 DateUtils.toTimestamp(dto.getExpiredAt()),
                 toJson(dto.getData()),
                 dto.getPickingExecutionId(),
+                dto.getIsDiscountItem(),
                 context.getCompanyId(),
                 dto.getId());
     }
