@@ -1,5 +1,6 @@
 package com.xdp.inv.migrate.service.backup;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xdp.inv.migrate.service.backup.CompanyBackupArchive.Table;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -53,6 +55,7 @@ public class CompanyBackupService {
         long destination = targetCid == null ? cid : targetCid;
         requirePositive(destination);
         Map<String, Table> tables = tables();
+        Map<String, List<BackupIndex>> indexes = indexes();
         ObjectNode manifest = JSON.createObjectNode().put("format", FORMAT).put("schema", SCHEMA)
                 .put("sourceCompanyId", cid).put("companyId", destination);
         ObjectNode descriptors = manifest.putObject("tables");
@@ -62,11 +65,8 @@ public class CompanyBackupService {
             long[] bytes = {0};
             long total = 0;
             for (Table table : tables.values()) {
-                zip.putNextEntry(CompanyBackupArchive.encryptedEntry(table.name() + ".sql"));
-                long rows = exportTable(zip, table, cid, destination, bytes);
-                ObjectNode description = descriptors.putObject(table.name()).put("rows", rows);
-                description.set("columns", table.types());
-                zip.closeEntry();
+                long rows = exportTable(zip, table, cid, destination, bytes, descriptors,
+                        indexes.getOrDefault(table.name(), List.of()));
                 total += rows;
             }
             if (total == 0) {
@@ -92,11 +92,16 @@ public class CompanyBackupService {
     public Map<String, Object> restoreCompany(long cid, InputStream upload, String key, boolean check)
             throws IOException {
         requirePositive(cid);
-        Map<String, Table> tables = tables();
         Path staging = Files.createTempDirectory("scm-inv-restore-");
         char[] password = key.trim().toCharArray();
         try {
-            Map<String, Long> counts = CompanyBackupArchive.stage(upload, password, staging, cid, tables);
+            Path archive = CompanyBackupArchive.copyUpload(upload, staging);
+            JsonNode manifest = CompanyBackupArchive.readManifest(archive, password);
+            requireManifestCid(manifest, cid);
+            ensureSchema(manifest.path("tables"));
+            Map<String, Table> tables = tables();
+            Map<String, Table> restoreTables = manifestTables(manifest.path("tables"));
+            Map<String, Long> counts = CompanyBackupArchive.stage(archive, password, staging, cid, tables);
             long totalRows = counts.values().stream().mapToLong(Long::longValue).sum();
             if (totalRows == 0) {
                 throw new IllegalArgumentException("Backup rỗng. Chưa xóa dữ liệu công ty " + cid + ".");
@@ -116,7 +121,10 @@ public class CompanyBackupService {
                 }
             }
             for (String name : insertOrder) {
-                restoreTable(tables.get(name), staging.resolve(name + ".sql"), counts.get(name));
+                Path staged = staging.resolve(name + ".sql");
+                if (Files.exists(staged)) {
+                    restoreTable(restoreTables.get(name), staged, counts.get(name));
+                }
             }
             verifyRestoredScope(cid, tables, foreignKeys, counts);
             try {
@@ -128,14 +136,195 @@ public class CompanyBackupService {
                 TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             }
             return Map.of("companyId", cid, "checkOnly", check, "applied", !check, "totalRows", totalRows,
-                    "totalTables", tables.size(), "deletedByTable", deleted, "insertedByTable", counts);
+                    "totalTables", counts.size(), "deletedByTable", deleted, "insertedByTable", counts);
         } finally {
             Arrays.fill(password, '\0');
             cleanStaging(staging);
         }
     }
 
-    private long exportTable(ZipOutputStream zip, Table table, long cid, long destination, long[] bytes) {
+    /**
+     * Restore phải tự hoàn thiện schema trong cùng transaction với dữ liệu. Chỉ dùng kiểu cột
+     * đã được export từ PostgreSQL và chặn mọi token có thể biến thành SQL ngoài ý muốn.
+     */
+    private void ensureSchema(JsonNode descriptors) {
+        if (!descriptors.isObject()) {
+            throw new IllegalArgumentException("Manifest thiếu danh sách bảng. Chưa xóa dữ liệu.");
+        }
+        Map<String, Table> existing = tables();
+        descriptors.properties().forEach(entry -> {
+            String tableName = entry.getKey();
+            validateIdentifier(tableName, "Tên bảng");
+            ObjectNode columns = asObject(entry.getValue().path("columns"),
+                    "Manifest thiếu danh sách cột của bảng " + tableName + ".");
+            validateColumns(columns, tableName);
+            Table table = existing.get(tableName);
+            if (table == null) {
+                createTable(tableName, columns);
+            } else {
+                addMissingColumns(table, columns);
+            }
+        });
+        ensureIndexes(descriptors);
+    }
+
+    private void ensureIndexes(JsonNode descriptors) {
+        Map<String, Table> current = tables();
+        descriptors.properties().forEach(entry -> {
+            String tableName = entry.getKey();
+            Table table = current.get(tableName);
+            if (table == null) {
+                throw new IllegalArgumentException("Không xác định được bảng " + tableName
+                        + " sau khi tạo schema. Chưa xóa dữ liệu.");
+            }
+            JsonNode indexes = entry.getValue().path("indexes");
+            if (!indexes.isArray()) {
+                throw new IllegalArgumentException("Manifest thiếu danh sách index của bảng " + tableName
+                        + ". Chưa xóa dữ liệu.");
+            }
+            indexes.forEach(index -> {
+                String name = index.path("name").asText("");
+                String definition = index.path("definition").asText("");
+                validateIndexDefinition(tableName, name, definition);
+                String currentDefinition = findIndexDefinition(name);
+                if (currentDefinition == null) {
+                    try {
+                        jdbc.execute(definition);
+                    } catch (DataAccessException failure) {
+                        throw databaseFailure("tạo index thiếu " + name, tableName, null, failure);
+                    }
+                } else if (!currentDefinition.equals(definition)) {
+                    throw new IllegalArgumentException("Index " + name + " của bảng " + tableName
+                            + " khác định nghĩa trong backup. Chưa xóa dữ liệu.");
+                }
+            });
+        });
+    }
+
+    private String findIndexDefinition(String indexName) {
+        List<String> definitions = jdbc.queryForList("""
+                SELECT pg_get_indexdef(i.indexrelid)
+                FROM pg_class i JOIN pg_namespace n ON n.oid=i.relnamespace
+                WHERE n.nspname=? AND i.relname=? AND i.relkind='i'
+                """, String.class, SCHEMA, indexName);
+        return definitions.isEmpty() ? null : definitions.getFirst();
+    }
+
+    private static Map<String, Table> manifestTables(JsonNode descriptors) {
+        Map<String, Table> result = new LinkedHashMap<>();
+        descriptors.properties().forEach(entry -> {
+            ObjectNode types = asObject(entry.getValue().path("columns"),
+                    "Manifest thiếu danh sách cột của bảng " + entry.getKey() + ".");
+            List<String> names = types.properties().stream().map(Map.Entry::getKey).toList();
+            String columns = names.stream().map(CompanyBackupArchive::identifier).collect(Collectors.joining(","));
+            result.put(entry.getKey(), new Table(entry.getKey(), columns, Set.copyOf(names), types));
+        });
+        return result;
+    }
+
+    private void createTable(String tableName, ObjectNode columns) {
+        String definitions = columns.properties().stream().map(entry -> {
+            ColumnDefinition definition = columnDefinition(entry.getKey(), entry.getValue(), tableName);
+            return identifier(entry.getKey()) + " " + definition.sqlType()
+                    + (definition.identity().isEmpty() ? "" : " GENERATED "
+                    + ("a".equals(definition.identity()) ? "ALWAYS" : "BY DEFAULT")
+                    + " AS IDENTITY");
+        }).collect(Collectors.joining(", "));
+        try {
+            jdbc.execute("CREATE TABLE " + qualifiedName(SCHEMA, tableName) + " (" + definitions + ")");
+        } catch (DataAccessException failure) {
+            throw databaseFailure("tạo bảng thiếu " + tableName, tableName, null, failure);
+        }
+    }
+
+    private void addMissingColumns(Table table, ObjectNode columns) {
+        columns.properties().forEach(entry -> {
+            if (table.types().has(entry.getKey())) {
+                return;
+            }
+            ColumnDefinition definition = columnDefinition(entry.getKey(), entry.getValue(), table.name());
+            if (columnExists(table.name(), entry.getKey())) {
+                throw new IllegalArgumentException("Bảng " + table.name() + " có cột " + entry.getKey()
+                        + " nhưng cột này là cột sinh hoặc không thể dùng cho restore. Chưa xóa dữ liệu.");
+            }
+            String sql = "ALTER TABLE " + table.qualified() + " ADD COLUMN " + identifier(entry.getKey())
+                    + " " + definition.sqlType() + identitySql(definition.identity());
+            try {
+                jdbc.execute(sql);
+            } catch (DataAccessException failure) {
+                throw databaseFailure("tạo cột thiếu " + entry.getKey(), table.name(), null, failure);
+            }
+        });
+    }
+
+    private boolean columnExists(String tableName, String columnName) {
+        Integer count = jdbc.queryForObject("""
+                SELECT count(*) FROM pg_attribute a JOIN pg_class t ON t.oid=a.attrelid
+                JOIN pg_namespace n ON n.oid=t.relnamespace
+                WHERE n.nspname=? AND t.relname=? AND a.attname=? AND a.attnum>0 AND NOT a.attisdropped
+                """, Integer.class, SCHEMA, tableName, columnName);
+        return count != null && count > 0;
+    }
+
+    private static ObjectNode asObject(JsonNode value, String message) {
+        if (!(value instanceof ObjectNode object)) {
+            throw new IllegalArgumentException(message + " Chưa xóa dữ liệu.");
+        }
+        return object;
+    }
+
+    private static void validateColumns(ObjectNode columns, String tableName) {
+        if (!columns.has("company_id")) {
+            throw new IllegalArgumentException("Bảng " + tableName + " thiếu cột company_id. Chưa xóa dữ liệu.");
+        }
+        columns.properties().forEach(entry -> columnDefinition(entry.getKey(), entry.getValue(), tableName));
+    }
+
+    private static ColumnDefinition columnDefinition(String columnName, JsonNode value, String tableName) {
+        validateIdentifier(columnName, "Tên cột");
+        String encoded = value.asText("");
+        int separator = encoded.lastIndexOf(':');
+        if (separator <= 0 || separator == encoded.length() - 1) {
+            throw new IllegalArgumentException("Kiểu cột " + tableName + "." + columnName
+                    + " trong manifest không hợp lệ. Chưa xóa dữ liệu.");
+        }
+        String sqlType = encoded.substring(0, separator).trim();
+        String identity = encoded.substring(separator + 1);
+        if (!identity.isEmpty() && !Set.of("a", "d").contains(identity)) {
+            throw new IllegalArgumentException("Identity của cột " + tableName + "." + columnName
+                    + " không hợp lệ. Chưa xóa dữ liệu.");
+        }
+        if (!sqlType.matches("(?i)[a-z][a-z0-9_]*(?:\\s*\\([a-z0-9_,. ]{1,64}\\))?(?:\\s+[a-z][a-z0-9_]*){0,5}(?:\\[\\])?")) {
+            throw new IllegalArgumentException("Kiểu cột " + tableName + "." + columnName
+                    + " không được phép tự tạo. Chưa xóa dữ liệu.");
+        }
+        return new ColumnDefinition(sqlType, identity);
+    }
+
+    private static String identitySql(String identity) {
+        return identity.isEmpty() ? "" : " GENERATED "
+                + ("a".equals(identity) ? "ALWAYS" : "BY DEFAULT") + " AS IDENTITY";
+    }
+
+    private static void validateIdentifier(String value, String label) {
+        if (!value.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
+            throw new IllegalArgumentException(label + " không hợp lệ: " + value + ". Chưa xóa dữ liệu.");
+        }
+    }
+
+    private static void requireManifestCid(JsonNode manifest, long cid) {
+        JsonNode value = manifest.path("companyId");
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() != cid) {
+            String found = value.isIntegralNumber() ? value.asText() : "thiếu hoặc sai kiểu";
+            throw new IllegalArgumentException("CID không khớp tại manifest.json (API " + cid
+                    + ", trong file " + found + "). Chưa xóa hoặc ghi dữ liệu.");
+        }
+    }
+
+    private record ColumnDefinition(String sqlType, String identity) { }
+
+    private long exportTable(ZipOutputStream zip, Table table, long cid, long destination, long[] bytes,
+                             ObjectNode descriptors, List<BackupIndex> indexes) {
         return jdbc.query(connection -> {
             PreparedStatement statement = connection.prepareStatement("SELECT to_jsonb(t)::text FROM "
                     + table.qualified() + " t WHERE company_id=?");
@@ -144,8 +333,13 @@ public class CompanyBackupService {
             return statement;
         }, (ResultSet rows) -> {
             long count = 0;
+            boolean opened = false;
             while (rows.next()) {
                 try {
+                    if (!opened) {
+                        zip.putNextEntry(CompanyBackupArchive.encryptedEntry(table.name() + ".sql"));
+                        opened = true;
+                    }
                     ObjectNode data = (ObjectNode) JSON.readTree(rows.getString(1));
                     data.retain(table.names());
                     data.put("company_id", destination);
@@ -153,6 +347,22 @@ public class CompanyBackupService {
                     count++;
                 } catch (IOException failure) {
                     throw new UncheckedIOException("Không xuất được bảng " + table.name() + ", dòng " + (count + 1), failure);
+                }
+            }
+            if (opened) {
+                ObjectNode description = descriptors.putObject(table.name()).put("rows", count);
+                description.set("columns", table.types());
+                description.putArray("indexes").addAll(indexes.stream()
+                        .map(index -> {
+                            ObjectNode value = JSON.createObjectNode();
+                            value.put("name", index.name());
+                            value.put("definition", index.definition());
+                            return value;
+                        }).toList());
+                try {
+                    zip.closeEntry();
+                } catch (IOException failure) {
+                    throw new UncheckedIOException(failure);
                 }
             }
             return count;
@@ -229,6 +439,46 @@ public class CompanyBackupService {
         }
         return tables;
     }
+
+    private Map<String, List<BackupIndex>> indexes() {
+        Map<String, List<BackupIndex>> result = new LinkedHashMap<>();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT t.relname table_name, i.relname index_name, pg_get_indexdef(i.indexrelid) definition
+                FROM pg_index x JOIN pg_class t ON t.oid=x.indrelid
+                JOIN pg_namespace n ON n.oid=t.relnamespace
+                JOIN pg_class i ON i.oid=x.indexrelid
+                WHERE n.nspname=? AND t.relkind IN ('r','p') AND NOT t.relispartition
+                  AND x.indisvalid
+                ORDER BY t.relname, i.relname
+                """, SCHEMA);
+        for (Map<String, Object> row : rows) {
+            String tableName = (String) row.get("table_name");
+            result.computeIfAbsent(tableName, ignored -> new ArrayList<>())
+                    .add(new BackupIndex((String) row.get("index_name"), (String) row.get("definition")));
+        }
+        return result;
+    }
+
+    private static void validateIndexDefinition(String tableName, String indexName, String definition) {
+        validateIdentifier(indexName, "Tên index");
+        if (definition.isBlank() || definition.length() > 256 * 1024 || definition.contains(";")
+                || definition.contains("--") || definition.contains("/*") || definition.contains("*/")
+                || !definition.matches("(?is)^CREATE(?:\\s+UNIQUE)?\\s+INDEX\\s+[^\\s]+\\s+ON\\s+[^\\s]+\\s+.*$")) {
+            throw new IllegalArgumentException("Định nghĩa index " + tableName + "." + indexName
+                    + " không hợp lệ. Chưa xóa dữ liệu.");
+        }
+        String expected = "(?is)^CREATE(?:\\s+UNIQUE)?\\s+INDEX\\s+"
+                + Pattern.quote(indexName)
+                + "\\s+ON\\s+(?:ONLY\\s+)?(?:(?:\\\"" + Pattern.quote(SCHEMA)
+                + "\\\"|" + Pattern.quote(SCHEMA) + ")\\.)?(?:\\\"" + Pattern.quote(tableName)
+                + "\\\"|" + Pattern.quote(tableName) + ")\\s+.*$";
+        if (!definition.matches(expected)) {
+            throw new IllegalArgumentException("Index " + indexName + " không thuộc bảng " + tableName
+                    + ". Chưa xóa dữ liệu.");
+        }
+    }
+
+    private record BackupIndex(String name, String definition) { }
 
     private record ForeignKey(String name, String childSchema, String child, String parent,
                               String join, boolean deferOrder) { }
@@ -323,9 +573,10 @@ public class CompanyBackupService {
         for (Table table : tables.values()) {
             Long actual = jdbc.queryForObject("SELECT count(*) FROM " + table.qualified() + " WHERE company_id=?",
                     Long.class, cid);
-            if (!counts.get(table.name()).equals(actual)) {
+            long expected = counts.getOrDefault(table.name(), 0L);
+            if (expected != actual) {
                 throw new IllegalArgumentException("Sau restore, bảng " + table.name() + " có " + actual
-                        + " dòng của CID " + cid + ", file có " + counts.get(table.name()) + ". Restore được hoàn tác.");
+                        + " dòng của CID " + cid + ", file có " + expected + ". Restore được hoàn tác.");
             }
         }
         for (ForeignKey key : keys) {

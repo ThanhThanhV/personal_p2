@@ -92,9 +92,54 @@ final class CompanyBackupArchive {
     static Map<String, Long> stage(InputStream upload, char[] password, Path staging,
                                    long company, Map<String, Table> tables)
             throws IOException {
+        Path archive = copyUpload(upload, staging);
+        return stage(archive, password, staging, company, tables);
+    }
+
+    static Path copyUpload(InputStream upload, Path staging) throws IOException {
         Path archive = staging.resolve("upload.zip");
         Files.copy(new SizeLimit(upload, new long[1], MAX_UPLOAD, "File ZIP vượt giới hạn tải lên."),
                 archive, StandardCopyOption.REPLACE_EXISTING);
+        return archive;
+    }
+
+    static JsonNode readManifest(Path archive, char[] password) throws IOException {
+        try (ZipFile zip = new ZipFile(archive.toFile(), password)) {
+            FileHeader manifestEntry = null;
+            for (FileHeader entry : zip.getFileHeaders()) {
+                if (!isEncryptedEntry(entry)) {
+                    throw new IllegalArgumentException("ZIP phải là file backup được export với mật khẩu AES-256.");
+                }
+                if (MANIFEST.equals(entry.getFileName())) {
+                    if (manifestEntry != null) {
+                        throw new IllegalArgumentException("ZIP bị trùng manifest.json.");
+                    }
+                    manifestEntry = entry;
+                }
+            }
+            if (manifestEntry == null) {
+                throw new IllegalArgumentException("ZIP thiếu manifest.json. Vui lòng tải lại file backup.");
+            }
+            long[] expanded = {0};
+            try (FileInputStream input = new FileInputStream(archive.toFile());
+                 BufferedReader reader = entryReader(input, manifestEntry, password, expanded)) {
+                String line = readLine(reader);
+                if (line == null || readLine(reader) != null) {
+                    throw new IllegalArgumentException("Manifest rỗng hoặc sai định dạng.");
+                }
+                JsonNode manifest = JSON.readTree(line);
+                if (manifest == null || manifest.path("format").asInt() != FORMAT
+                        || !SCHEMA.equals(manifest.path("schema").asText())) {
+                    throw new IllegalArgumentException("Manifest không đúng định dạng backup SCM Inventory.");
+                }
+                return manifest;
+            }
+        }
+    }
+
+    static Map<String, Long> stage(Path archive, char[] password, Path staging,
+                                   long company, Map<String, Table> tables)
+            throws IOException {
         Map<String, Long> counts = new LinkedHashMap<>();
         long[] expanded = {0};
         try (ZipFile zip = new ZipFile(archive.toFile(), password)) {
@@ -137,55 +182,78 @@ final class CompanyBackupArchive {
             requireCid(manifest.path("companyId"), company, MANIFEST);
             Map<String, Long> expected = validateManifest(manifest.path("tables"), tables, tableEntries.keySet());
             for (Map.Entry<String, FileHeader> tableEntry : tableEntries.entrySet()) {
-                Table table = tables.get(tableEntry.getKey());
-                long expectedRows = expected.get(table.name());
+                String tableName = tableEntry.getKey();
+                ObjectNode columnTypes = (ObjectNode) manifest.path("tables").path(tableName).path("columns");
+                Table archiveTable = tableForManifest(tableName, columnTypes);
+                long expectedRows = expected.get(tableName);
+                Set<String> expectedColumns = columnsFromManifest(manifest.path("tables").path(tableName));
                 long row = 0;
                 try (FileInputStream input = new FileInputStream(archive.toFile());
                      BufferedReader reader = entryReader(input, tableEntry.getValue(), password, expanded);
-                     BufferedWriter writer = Files.newBufferedWriter(staging.resolve(table.name() + ".sql"))) {
+                     BufferedWriter writer = Files.newBufferedWriter(staging.resolve(tableName + ".sql"))) {
                     String line;
                     while ((line = readLine(reader)) != null) {
                         row++;
                         if (row > expectedRows) {
-                            throw new IllegalArgumentException("File " + table.name() + ".sql có nhiều hơn "
+                            throw new IllegalArgumentException("File " + tableName + ".sql có nhiều hơn "
                                     + expectedRows + " dòng khai báo trong manifest. Chưa xóa dữ liệu.");
                         }
-                        writer.write(decode(table, line, company, row).toString());
+                        writer.write(decode(archiveTable, line, company, row, expectedColumns).toString());
                         writer.newLine();
                     }
                 }
                 if (row != expectedRows) {
-                    throw new IllegalArgumentException("File " + table.name() + ".sql có " + row + " dòng, manifest "
+                    throw new IllegalArgumentException("File " + tableName + ".sql có " + row + " dòng, manifest "
                             + "khai báo " + expectedRows + " dòng. Chưa xóa dữ liệu.");
                 }
-                counts.put(table.name(), row);
+                counts.put(tableName, row);
             }
         }
         return counts;
     }
 
+    private static Set<String> columnsFromManifest(JsonNode description) {
+        if (!description.path("columns").isObject()) {
+            throw new IllegalArgumentException("Manifest thiếu danh sách cột.");
+        }
+        return description.path("columns").properties().stream().map(Map.Entry::getKey).collect(Collectors.toSet());
+    }
+
+    private static Table tableForManifest(String tableName, ObjectNode types) {
+        List<String> names = types.properties().stream().map(Map.Entry::getKey).toList();
+        String columns = names.stream().map(CompanyBackupArchive::identifier).collect(Collectors.joining(","));
+        return new Table(tableName, columns, Set.copyOf(names), types);
+    }
+
     private static Map<String, Long> validateManifest(JsonNode descriptors, Map<String, Table> tables,
                                                       Set<String> files) {
-        if (!files.equals(tables.keySet())) {
-            throw new IllegalArgumentException("ZIP không có đủ bộ bảng theo schema hiện tại. Thiếu "
-                    + tables.keySet().stream().filter(table -> !files.contains(table)).toList()
-                    + ". Chưa xóa dữ liệu.");
+        if (!tables.keySet().containsAll(files)) {
+            throw new IllegalArgumentException("ZIP chứa bảng ngoài schema hiện tại. Chưa xóa dữ liệu.");
         }
-        if (!descriptors.isObject() || descriptors.size() != tables.size()) {
+        if (!descriptors.isObject() || descriptors.size() != files.size()) {
             throw new IllegalArgumentException("Danh sách bảng trong manifest không khớp schema đích. "
                     + "Chưa xóa dữ liệu.");
         }
         Map<String, Long> expected = new LinkedHashMap<>();
         for (Table table : tables.values()) {
+            if (!files.contains(table.name())) {
+                continue;
+            }
             JsonNode description = descriptors.path(table.name());
             JsonNode rows = description.path("rows");
             if (!rows.isIntegralNumber() || !rows.canConvertToLong() || rows.longValue() < 0) {
                 throw new IllegalArgumentException("Số dòng của bảng " + table.name() + " trong manifest không hợp lệ. "
                         + "Chưa xóa dữ liệu.");
             }
-            if (!table.types().equals(description.path("columns"))) {
+            if (!description.path("columns").isObject() || !description.path("columns").properties().stream()
+                    .allMatch(entry -> table.types().has(entry.getKey())
+                            && table.types().path(entry.getKey()).equals(entry.getValue()))) {
                 throw new IllegalArgumentException("Danh sách hoặc kiểu cột của bảng " + table.name()
                         + " khác schema đích. Chưa xóa dữ liệu.");
+            }
+            if (!description.path("indexes").isArray()) {
+                throw new IllegalArgumentException("Danh sách index của bảng " + table.name()
+                        + " không hợp lệ. Chưa xóa dữ liệu.");
             }
             expected.put(table.name(), rows.longValue());
         }
@@ -212,7 +280,8 @@ final class CompanyBackupArchive {
                 StandardCharsets.UTF_8));
     }
 
-    private static ObjectNode decode(Table table, String line, long company, long row) throws IOException {
+    private static ObjectNode decode(Table table, String line, long company, long row,
+                                     Set<String> expectedColumns) throws IOException {
         String address = table.name() + ".sql, dòng " + row;
         String prefix = table.prefix();
         if (!line.startsWith(prefix) || !line.endsWith(SUFFIX) || line.length() <= prefix.length() + SUFFIX.length()) {
@@ -226,7 +295,7 @@ final class CompanyBackupArchive {
             throw new IllegalArgumentException("Dữ liệu INSERT không hợp lệ tại " + address, failure);
         }
         if (!(value instanceof ObjectNode data) || !data.properties().stream().map(Map.Entry::getKey)
-                .collect(Collectors.toSet()).equals(table.names())) {
+                .collect(Collectors.toSet()).equals(expectedColumns)) {
             throw new IllegalArgumentException("Danh sách cột không hợp lệ tại " + address);
         }
         requireCid(data.get("company_id"), company, address);
