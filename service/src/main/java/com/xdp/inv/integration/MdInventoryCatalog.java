@@ -1,5 +1,7 @@
 package com.xdp.inv.integration;
 
+import com.xdp.inv.dto.response.LocationResolved;
+
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.CategoryDetailsDTO;
@@ -15,6 +17,7 @@ import com.xdp.md.sdk.dto.record.ItemRecords;
 import com.xdp.md.sdk.dto.record.CategoryRecords;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod;
 import com.xdp.scm_inv.sdk.dto.InventoryDimensionDTO;
 import com.xdp.scm_inv.sdk.dto.InventoryMovementDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -96,6 +99,27 @@ public class MdInventoryCatalog {
             if ((long) (page + 1) * 200 >= rows.total()) return false;
             if (rows.content().isEmpty()) throw new BusinessException(ValidationCode.request_invalid);
         }
+    }
+
+    /** Chỉ truyền tập ID để chọn nhánh giá, không đưa danh mục vào JOIN của báo cáo cũ. */
+    public Set<Long> averageCostItemIds(Collection<ItemDTO> items) {
+        return costItemIds(items, true);
+    }
+
+    public Set<Long> otherCostItemIds(Collection<ItemDTO> items) {
+        return costItemIds(items, false);
+    }
+
+    private Set<Long> costItemIds(Collection<ItemDTO> items, boolean average) {
+        Set<Long> result = new HashSet<>();
+        for (ItemDTO item : items) {
+            String pricingMethod = item.getPricingMethod();
+            if (pricingMethod != null && average == PricingMethod.MOVING_AVERAGE.name().equals(pricingMethod)) {
+                result.add(item.getId());
+            }
+        }
+        // Collection không rỗng để câu IN luôn bind được, không biến tập rỗng thành bỏ bộ lọc.
+        return result.isEmpty() ? Set.of(0L) : result;
     }
 
     public Map<Long, ItemDTO> itemsByIds(RequestContext context, Set<Long> ids) {
@@ -790,6 +814,44 @@ public class MdInventoryCatalog {
         List<K> keys = new ArrayList<>(selectors);
         for (int start = 0; start < keys.size(); start += limit) {
             result.putAll(lookup.apply(new HashSet<>(keys.subList(start, Math.min(start + limit, keys.size())))));
+        }
+        return result;
+    }
+
+    public Map<String, LocationResolved> locationNames(CatalogReferences references) {
+        Map<Long, WarehouseLocationDTO> locationMap = references.getLocations();
+        Map<Long, String> warehouseNameMap = references.getWarehouses().values().stream()
+                .filter(warehouse -> warehouse.getName() != null)
+                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName, (first, ignored) -> first));
+
+        Map<String, LocationResolved> result = new HashMap<>();
+        for (WarehouseLocationDTO wl : locationMap.values()) {
+            LocationResolved resolved = new LocationResolved();
+            resolved.setLocationCode(wl.getCode());
+            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseId()));
+
+            WarehouseLocationDTO current = wl;
+            Set<Long> visited = new HashSet<>();
+            while (current != null && visited.add(current.getId()) &&
+                    Objects.equals(current.getWarehouseId(), wl.getWarehouseId())) {
+                if (current.getType() != null) {
+                    switch (current.getType().toLowerCase()) {
+                        case "zone":
+                            resolved.setZone(current.getName());
+                            break;
+                        case "rack":
+                            resolved.setRack(current.getName());
+                            break;
+                        case "row":
+                        case "cell":
+                        case "bin":
+                            resolved.setCell(current.getName());
+                            break;
+                    }
+                }
+                current = current.getParentId() == null ? null : locationMap.get(current.getParentId());
+            }
+            result.put(wl.getCode(), resolved);
         }
         return result;
     }

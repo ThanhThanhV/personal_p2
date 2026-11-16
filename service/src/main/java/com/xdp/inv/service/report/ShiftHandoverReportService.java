@@ -1,7 +1,5 @@
 package com.xdp.inv.service.report;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.lib.exceptions.BusinessException;
@@ -45,7 +43,6 @@ public class ShiftHandoverReportService {
 
     private final InvHeaderRepo invHeaderRepo;
     private final MdInventoryCatalog mdCatalog;
-    private final ObjectMapper objectMapper;
     private final UnitSharedService unitSharedService;
     private final UserService userService;
     private final ConfigService configService;
@@ -145,21 +142,17 @@ public class ShiftHandoverReportService {
         if (!items.keySet().containsAll(itemIds)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
-        String catalog;
-        try {
-            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Cannot serialize MD legacy shift configuration", exception);
-        }
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(items.values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(items.values());
         List<Object[]> raw = new ArrayList<>();
-        raw.addAll(invHeaderRepo.Inbound(companyId, catalog));
-        raw.addAll(invHeaderRepo.loadOutboundAverage(companyId, catalog));
-        raw.addAll(invHeaderRepo.loadOutboundOther(companyId, catalog));
-        raw.addAll(invHeaderRepo.Adjustment(companyId, catalog));
-        raw.addAll(invHeaderRepo.StockTakeAdjustment(companyId, catalog));
-        raw.addAll(invHeaderRepo.Transfer(companyId, catalog));
-        raw.addAll(invHeaderRepo.LotSplit(companyId, catalog));
-        raw.addAll(invHeaderRepo.TransferMerge(companyId, catalog));
+        raw.addAll(invHeaderRepo.Inbound(companyId));
+        raw.addAll(invHeaderRepo.loadOutboundAverage(companyId, averageItemIds));
+        raw.addAll(invHeaderRepo.loadOutboundOther(companyId, otherItemIds));
+        raw.addAll(invHeaderRepo.Adjustment(companyId));
+        raw.addAll(invHeaderRepo.StockTakeAdjustment(companyId));
+        raw.addAll(invHeaderRepo.Transfer(companyId));
+        raw.addAll(invHeaderRepo.LotSplit(companyId));
+        raw.addAll(invHeaderRepo.TransferMerge(companyId));
         List<Object[]> dimensions = new ArrayList<>(raw.size());
         for (Object[] row : raw) {
             dimensions.add(new Object[]{null, row[5], row[6], row[7]});
@@ -169,7 +162,7 @@ public class ShiftHandoverReportService {
                 items, storage.getSites(), storage.getWarehouses(), storage.getLocations(), true);
         List<ShiftHandoverReportRequest> allTransactions = convertToDTO(raw, references);
 
-        Map<String, LocationResolved> locationMap = buildLocationMap(references);
+        Map<String, LocationResolved> locationMap = mdCatalog.locationNames(references);
         Map<String, String> warehouseNames = references.getWarehouses().values().stream()
                 .filter(warehouse -> warehouse.getCode() != null && warehouse.getName() != null)
                 .collect(Collectors.toMap(WarehouseDTO::getCode, WarehouseDTO::getName, (first, ignored) -> first));
@@ -579,40 +572,5 @@ public class ShiftHandoverReportService {
     }
     */
 
-    private Map<String, LocationResolved> buildLocationMap(MdInventoryCatalog.CatalogReferences references) {
-        Map<Long, WarehouseLocationDTO> locationMap = references.getLocations();
-        Map<Long, String> warehouseNameMap = references.getWarehouses().values().stream()
-                .filter(warehouse -> warehouse.getName() != null)
-                .collect(Collectors.toMap(WarehouseDTO::getId, WarehouseDTO::getName, (first, ignored) -> first));
 
-        Map<String, LocationResolved> result = new HashMap<>();
-        for (WarehouseLocationDTO wl : locationMap.values()) {
-            LocationResolved resolved = new LocationResolved();
-            resolved.setLocationCode(wl.getCode());
-            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseId()));
-
-            WarehouseLocationDTO current = wl;
-            Set<Long> visited = new HashSet<>();
-            while (current != null && visited.add(current.getId()) && Objects.equals(current.getWarehouseId(), wl.getWarehouseId())) {
-                if (current.getType() != null) {
-                    switch (current.getType().toLowerCase()) {
-                        case "zone":
-                            resolved.setZone(current.getName());
-                            break;
-                        case "rack":
-                            resolved.setRack(current.getName());
-                            break;
-                        case "row":
-                        case "cell":
-                        case "bin":
-                            resolved.setCell(current.getName());
-                            break;
-                    }
-                }
-                current = locationMap.get(current.getParentId());
-            }
-            result.put(wl.getCode(), resolved);
-        }
-        return result;
-    }
 }

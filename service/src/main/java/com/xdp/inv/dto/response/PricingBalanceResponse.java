@@ -104,7 +104,9 @@ public class PricingBalanceResponse {
     @Schema(description = "ID kho trong MD", hidden = true)
     private Long warehouseId;
 
-    /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
+    /**
+     * Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD.
+     */
     public PricingBalanceResponse(
             Long id, String level, Long pricingConfigId, String pricingMethod, String period, String lotCode,
             String unit, BigDecimal openingQty, BigDecimal openingAmount, BigDecimal receiptQty,
@@ -142,11 +144,12 @@ public class PricingBalanceResponse {
         this.warehouseId = warehouseId;
     }
 
-    public PricingBalanceResponse(Long id, Long itemId, Long siteId, Long warehouseId, BigDecimal averageCost){
+    public PricingBalanceResponse(Long id, Long itemId, Long siteId, Long warehouseId, BigDecimal averageCost) {
         this.id = id;
         this.itemId = itemId;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
         this.averageCost = averageCost;
     }
+
 }
