@@ -269,10 +269,10 @@ class CompanyBackupPostgresTest {
         Path path = service.exportCompany(SOURCE, TARGET, KEY);
         try (ZipFile zip = new ZipFile(path.toFile(), KEY.toCharArray())) {
             byte[] archive = Files.readAllBytes(path);
-            assertThat(unzip(archive)).containsEntry("empty_table.sql", "");
+            assertThat(unzip(archive)).doesNotContainKey("empty_table.sql");
             assertThat(service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, true))
-                    .containsEntry("totalTables", 4).containsEntry("applied", false);
-            for (String name : List.of("child.sql", "empty_table.sql")) {
+                    .containsEntry("totalTables", 3).containsEntry("applied", false);
+            for (String name : List.of("child.sql")) {
                 FileHeader entry = zip.getFileHeader(name);
                 int header = Math.toIntExact(entry.getOffsetLocalHeader());
                 ByteBuffer bytes = ByteBuffer.wrap(archive.clone()).order(ByteOrder.LITTLE_ENDIAN);
@@ -288,6 +288,27 @@ class CompanyBackupPostgresTest {
         } finally {
             Files.deleteIfExists(path);
         }
+    }
+
+    @Test
+    void restoreCreatesMissingTableAndColumnInsideTheSameCheckOrApplyTransaction() throws Exception {
+        byte[] archive = export(TARGET);
+        jdbc.execute("ALTER TABLE scm_inv_service.parent DROP COLUMN label");
+        jdbc.execute("DROP TABLE scm_inv_service.child");
+
+        Map<String, Object> checked = service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, true);
+        assertThat(checked).containsEntry("applied", false);
+        assertThatThrownBy(() -> jdbc.queryForObject("SELECT label FROM scm_inv_service.parent LIMIT 1", String.class))
+                .isInstanceOf(Exception.class);
+        assertThat(jdbc.queryForObject("SELECT to_regclass('scm_inv_service.child')", String.class)).isNull();
+
+        service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, false);
+        assertThat(jdbc.queryForObject("SELECT label FROM scm_inv_service.parent WHERE company_id=?", String.class,
+                TARGET)).isEqualTo(original);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM scm_inv_service.child WHERE company_id=?", Long.class,
+                TARGET)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT to_regclass('scm_inv_service.child_pkey')", String.class))
+                .isNotNull();
     }
 
     @Test
@@ -340,12 +361,12 @@ class CompanyBackupPostgresTest {
         assertThat(snapshots(tables, TARGET)).isEqualTo(oldTarget);
 
         Map<String, Object> checked = service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, true);
-        assertThat(checked).containsEntry("totalTables", 96).containsEntry("totalRows", 54_003L)
+        assertThat(checked).containsEntry("totalTables", 90).containsEntry("totalRows", 54_003L)
                 .containsEntry("applied", false);
         assertThat(snapshots(tables, TARGET)).isEqualTo(oldTarget);
 
         Map<String, Object> restored = service.restoreCompany(TARGET, new ByteArrayInputStream(archive), KEY, false);
-        assertThat(restored).containsEntry("totalTables", 96).containsEntry("totalRows", 54_003L)
+        assertThat(restored).containsEntry("totalTables", 90).containsEntry("totalRows", 54_003L)
                 .containsEntry("applied", true);
         assertThat(snapshots(tables, TARGET)).isEqualTo(source);
         assertThat(snapshots(tables, SOURCE)).isEqualTo(source);

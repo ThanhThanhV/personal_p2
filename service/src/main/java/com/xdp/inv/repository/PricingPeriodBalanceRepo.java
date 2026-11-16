@@ -11,8 +11,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Set;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance, Long> {
@@ -65,7 +65,10 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
         pb.adjustInQty,
         pb.adjustInAmount,
         pb.adjustOutQty,
-        pb.adjustOutAmount
+        pb.adjustOutAmount,
+        pb.itemId,
+        pb.siteId,
+        pb.warehouseId
     )
     FROM PricingPeriodBalance pb
     JOIN Item item ON item.id = pb.itemId

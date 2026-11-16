@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
-import java.util.Set;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import com.xdp.inv.dto.config.PricingValidationError;
 import com.xdp.inv.dto.filter.PricingBalanceFilter;
@@ -28,6 +27,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RegisterReflectionForBinding({PricingBalanceResponse.class, PricingRunErrorResponse.class})
