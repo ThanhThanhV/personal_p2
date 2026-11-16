@@ -57,6 +57,7 @@ class ValidationMessageTaxonomyTest {
     );
 
     private static final List<ValidationCode> INVENTORY_DOCUMENT_CODES = List.of(
+            ValidationCode.item_not_found_or_inactive,
             ValidationCode.item_site_config_required,
             ValidationCode.item_site_config_changed,
             ValidationCode.item_site_stock_insufficient,

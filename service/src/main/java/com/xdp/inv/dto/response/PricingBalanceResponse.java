@@ -96,15 +96,12 @@ public class PricingBalanceResponse {
     private BigDecimal adjustOutAmount;
 
     @Schema(description = "ID hàng hóa trong MD", hidden = true)
-    @JsonIgnore
     private Long itemId;
 
     @Schema(description = "ID nhà máy hoặc chi nhánh trong MD", hidden = true)
-    @JsonIgnore
     private Long siteId;
 
     @Schema(description = "ID kho trong MD", hidden = true)
-    @JsonIgnore
     private Long warehouseId;
 
     /** Dữ liệu nghiệp vụ từ query; mã/tên danh mục được bổ sung theo batch từ MD. */
@@ -143,5 +140,13 @@ public class PricingBalanceResponse {
         this.itemId = itemId;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
+    }
+
+    public PricingBalanceResponse(Long id, Long itemId, Long siteId, Long warehouseId, BigDecimal averageCost){
+        this.id = id;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.averageCost = averageCost;
     }
 }

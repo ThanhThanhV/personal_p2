@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.integration.MdInventoryCatalog;
-import java.util.Set;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import com.xdp.inv.dto.config.PricingValidationError;
 import com.xdp.inv.dto.filter.PricingBalanceFilter;
@@ -28,6 +27,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RegisterReflectionForBinding({PricingBalanceResponse.class, PricingRunErrorResponse.class})
@@ -63,6 +63,32 @@ public class PricingRunService {
             if (Long.valueOf(0).equals(row.getWarehouseId())) row.setWarehouseCode("0");
         });
         return page;
+    }
+
+    public List<PricingBalanceResponse> findBalance(RequestContext context, PricingBalanceFilter search) {
+
+        Set<Long> itemIds = search.getItemIds();
+
+        if (itemIds.isEmpty()) return List.of();
+
+        Long latestPricingRunId = balanceRepo
+                .findLatestPricingRunId(context.getCompanyId())
+                .orElse(null);
+
+        if (latestPricingRunId == null) {
+            return List.of();
+        }
+
+        if (search.getLevel() == null) {
+            search.setLevel("COMPANY");
+        }
+
+        return balanceRepo.findListByPricingRunIdAndCompanyId(
+                latestPricingRunId,
+                context.getCompanyId(),
+                search.getLevel(),
+                itemIds
+        );
     }
 
     public Page<PricingRunResponse> findByCompanyId(RequestContext context, Pageable pageable) {
