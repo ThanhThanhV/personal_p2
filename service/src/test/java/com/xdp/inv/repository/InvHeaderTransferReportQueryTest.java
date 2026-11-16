@@ -9,17 +9,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InvHeaderTransferReportQueryTest {
 
     @Test
-    void unfilteredLegacyReportQueryRemainsAvailableAndTenantScopedUntilReportMigration() throws Exception {
+    void unfilteredLegacyReportQueryUsesMdCatalogAndKeepsTenantScope() throws Exception {
         String sql = InvHeaderRepo.class.getMethod("loadTransfer", Long.class)
-                .getAnnotation(Query.class).value();
+                .getAnnotation(Query.class).value().replaceAll("/\\*[\\s\\S]*?\\*/", "");
         assertThat(sql).contains("ih.company_id = :companyId", "ih.status = 1",
-                "ih.transaction = 'TRANSFER'");
+                        "ih.transaction = 'TRANSFER'")
+                .doesNotContain("scm_inv_service.item ", "scm_inv_service.site ", "scm_inv_service.warehouse ");
     }
 
     @Test
     void filteredLegacyReportQuerySupportsBothTransferTypesWithoutTransactionLotCrossJoin() throws Exception {
-        String sql = InvHeaderRepo.class.getMethod("loadTransferByFilter", InvHeaderFilter.class, String.class)
-                .getAnnotation(Query.class).value();
+        String sql = InvHeaderRepo.class.getMethod("loadTransferByFilter", InvHeaderFilter.class)
+                .getAnnotation(Query.class).value().replaceAll("/\\*[\\s\\S]*?\\*/", "");
 
         assertTransferContract(sql);
     }
@@ -31,7 +32,8 @@ class InvHeaderTransferReportQueryTest {
                 .contains("it.id = lt.inv_transaction_id")
                 .contains("it.company_id = lt.company_id")
                 .contains("ih.company_id = :#{#filter.companyId}")
-                .contains("JOIN md_items item ON item.id = lt.item_id")
+                .contains("lt.item_id AS itemId")
+                .doesNotContain("md_items", "jsonb_to_recordset", ":catalog")
                 .contains("lt.company_id = ih.company_id")
                 .contains("lt.status <> 0")
                 .doesNotContain("lt.inv_header_id = ih.id\n                AND lt.company_id = ih.company_id\n                JOIN scm_inv_service.inv_transaction");

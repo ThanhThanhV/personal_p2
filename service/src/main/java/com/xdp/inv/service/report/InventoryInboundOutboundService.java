@@ -3,24 +3,18 @@ package com.xdp.inv.service.report;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.dto.report.request.InventoryInboundOutboundRequest;
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
-import com.xdp.inv.model.Item;
+import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.ItemDTO;
+import com.xdp.md.sdk.dto.SiteDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.dto.WarehouseDTO;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-import lombok.experimental.FieldDefaults;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -34,6 +28,12 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
 @Deprecated(forRemoval = true)
 @Service
 @RequiredArgsConstructor
@@ -41,10 +41,10 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InventoryInboundOutboundService {
 
+    private final MdInventoryCatalog mdCatalog;
+
     private final InvHeaderRepo invHeaderRepo;
-    private final ItemRepo itemRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
+
     private final LotMasterRepo lotMasterRepo;
     private final UnitSharedService unitSharedService;
     private final ConfigService configService;
@@ -64,11 +64,15 @@ public class InventoryInboundOutboundService {
     // LOAD DATA (UNION ALL)
     // =====================================================
     private List<InventoryInboundOutboundRequest> loadAllTransactions(Long cid) {
+        MdInventoryCatalog.CatalogReferences references = mdCatalog.references(RequestContext.of(cid, "system"),
+                invHeaderRepo.findLegacyReportDimensions(cid));
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(references.getItems().values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(references.getItems().values());
         List<InventoryInboundOutboundRequest> list = new ArrayList<>();
 
         list.addAll(map(invHeaderRepo.loadInbound(cid)));
-        list.addAll(map(invHeaderRepo.loadOutboundAlert(cid)));
-        list.addAll(map(invHeaderRepo.loadOtherOutbound(cid)));
+        list.addAll(map(invHeaderRepo.loadOutboundAlert(cid, averageItemIds)));
+        list.addAll(map(invHeaderRepo.loadOtherOutbound(cid, otherItemIds)));
         list.addAll(map(invHeaderRepo.loadAdjustment(cid)));
         list.addAll(map(invHeaderRepo.loadTransfer(cid)));
         list.addAll(map(invHeaderRepo.loadLotSplit(cid)));
@@ -96,19 +100,19 @@ public class InventoryInboundOutboundService {
         Set<Long> siteIds = list.stream().map(InventoryInboundOutboundRequest::getSiteId).collect(Collectors.toSet());
         Set<Long> whIds = list.stream().map(InventoryInboundOutboundRequest::getWarehouseId).collect(Collectors.toSet());
 
-        Map<Long, Item> itemMap = itemRepo.findAllByCompanyIdAndIdIn(cid, itemIds)
-                .stream().collect(Collectors.toMap(Item::getId, e -> e));
+        Map<Long, ItemDTO> itemMap = mdCatalog.itemsByIds(RequestContext.of(cid, "system"), itemIds).values()
+                .stream().collect(Collectors.toMap(ItemDTO::getId, e -> e));
 
         Map<Long, LotMaster> lotMap = lotMasterRepo.findAllByCompanyIdAndIdIn(cid, lotIds)
                 .stream().collect(Collectors.toMap(LotMaster::getId, e -> e));
 
-        Map<Long, Site> siteMap = siteRepo.findAllByCompanyIdAndIdIn(cid, siteIds)
-                .stream().collect(Collectors.toMap(Site::getId, e -> e));
+        Map<Long, SiteDTO> siteMap = mdCatalog.sitesByIds(RequestContext.of(cid, "system"), siteIds).values()
+                .stream().collect(Collectors.toMap(SiteDTO::getId, e -> e));
 
-        Map<Long, Warehouse> whMap = warehouseRepo.findAllByCompanyIdAndIdIn(cid, whIds)
-                .stream().collect(Collectors.toMap(Warehouse::getId, e -> e));
+        Map<Long, WarehouseDTO> whMap = mdCatalog.warehousesByIds(RequestContext.of(cid, "system"), whIds).values()
+                .stream().collect(Collectors.toMap(WarehouseDTO::getId, e -> e));
 
-        Set<String> unitCodes = itemMap.values().stream().map(Item::getUnit).collect(Collectors.toSet());
+        Set<String> unitCodes = itemMap.values().stream().map(ItemDTO::getUnit).collect(Collectors.toSet());
         Map<String, UnitInfo> unitMap = unitSharedService
                 .getAllUnitInfoByCompany(cid, "all", 1)
                 .stream()
@@ -120,7 +124,7 @@ public class InventoryInboundOutboundService {
 
         for (InventoryInboundOutboundRequest t : list) {
 
-            Item item = itemMap.get(t.getItemId());
+            ItemDTO item = itemMap.get(t.getItemId());
             if (item != null) {
                 t.setItemCode(item.getCode());
                 t.setItemName(item.getName());
@@ -134,13 +138,13 @@ public class InventoryInboundOutboundService {
             if (lot != null)
                 t.setLotCode(lot.getCode());
 
-            Site s = siteMap.get(t.getSiteId());
+            SiteDTO s = siteMap.get(t.getSiteId());
             if (s != null) {
                 t.setSiteCode(s.getCode());
                 t.setSiteName(s.getName());
             }
 
-            Warehouse w = whMap.get(t.getWarehouseId());
+            WarehouseDTO w = whMap.get(t.getWarehouseId());
             if (w != null) {
                 t.setWarehouseCode(w.getCode());
                 t.setWarehouseName(w.getName());

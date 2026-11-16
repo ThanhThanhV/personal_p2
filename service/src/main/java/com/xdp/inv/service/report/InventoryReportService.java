@@ -1,7 +1,5 @@
 package com.xdp.inv.service.report;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.integration.MdInventoryCatalog;
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.lib.exceptions.BusinessException;
@@ -48,7 +46,6 @@ public class InventoryReportService {
 
     private final MdInventoryCatalog mdCatalog;
 
-    private final ObjectMapper objectMapper;
 
     private final InvHeaderRepo invHeaderRepo;
 
@@ -429,20 +426,28 @@ public class InventoryReportService {
         if (!items.keySet().containsAll(itemIds)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
-        String catalog;
-        try {
-            catalog = objectMapper.writeValueAsString(mdCatalog.itemConfigurations(items.values()));
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Cannot serialize MD legacy inventory configuration", exception);
+        Set<Long> averageItemIds = mdCatalog.averageCostItemIds(items.values());
+        Set<Long> otherItemIds = mdCatalog.otherCostItemIds(items.values());
+        List<Long> matchingItemIds = items.values().stream()
+                .filter(item -> filter.getItemNameList() == null || filter.getItemNameList().isEmpty()
+                        || filter.getItemNameList().contains(item.getName()))
+                .map(ItemDTO::getId).toList();
+        if (matchingItemIds.isEmpty()) {
+            return List.of();
         }
-        List<Object[]> inbound = invHeaderRepo.loadInboundKByFilter(filter, catalog);
-        List<Object[]> outboundAlert = invHeaderRepo.loadOutboundAlertKByFilter(filter, catalog);
-        List<Object[]> otherOutbound = invHeaderRepo.loadOtherOutboundKByFilter(filter, catalog);
-        List<InvHeaderResponse> adjustment = invHeaderRepo.loadAdjustmentByFilter(filter, catalog);
-        List<InvHeaderResponse> stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustmentByFilter(filter, catalog);
-        List<InvHeaderResponse> transfer = invHeaderRepo.loadTransferByFilter(filter, catalog);
-        List<InvHeaderResponse> lotSplit = invHeaderRepo.loadLotSplitByFilter(filter, catalog);
-        List<InvHeaderResponse> transferMerge = invHeaderRepo.loadTransferMergeByFilter(filter, catalog);
+        InvHeaderFilter queryFilter = InvHeaderFilter.builder()
+                .companyId(filter.getCompanyId()).warehouseIdList(filter.getWarehouseIdList())
+                .siteIdList(filter.getSiteIdList()).itemIdList(matchingItemIds)
+                .itemNameList(filter.getItemNameList()).startDate(filter.getStartDate()).endDate(filter.getEndDate())
+                .build();
+        List<Object[]> inbound = invHeaderRepo.loadInboundKByFilter(queryFilter);
+        List<Object[]> outboundAlert = invHeaderRepo.loadOutboundAlertKByFilter(queryFilter, averageItemIds);
+        List<Object[]> otherOutbound = invHeaderRepo.loadOtherOutboundKByFilter(queryFilter, otherItemIds);
+        List<InvHeaderResponse> adjustment = invHeaderRepo.loadAdjustmentByFilter(queryFilter);
+        List<InvHeaderResponse> stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustmentByFilter(queryFilter);
+        List<InvHeaderResponse> transfer = invHeaderRepo.loadTransferByFilter(queryFilter);
+        List<InvHeaderResponse> lotSplit = invHeaderRepo.loadLotSplitByFilter(queryFilter);
+        List<InvHeaderResponse> transferMerge = invHeaderRepo.loadTransferMergeByFilter(queryFilter);
 
         inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
         outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);
