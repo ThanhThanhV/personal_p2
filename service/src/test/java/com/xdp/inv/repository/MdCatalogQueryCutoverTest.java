@@ -60,6 +60,20 @@ import static org.mockito.Mockito.when;
 class MdCatalogQueryCutoverTest {
 
     @Test
+    void legacyReportQueriesNoLongerReadLocalCatalogTables() {
+        for (Class<?> repository : List.of(InvHeaderRepo.class, ItemSiteHistoryRepo.class, LotMasterRepo.class)) {
+            for (Method method : repository.getDeclaredMethods()) {
+                Query query = method.getAnnotation(Query.class);
+                if (query == null) continue;
+                assertThat(query.value().replaceAll("/\\*[\\s\\S]*?\\*/", "")).as(repository.getSimpleName() + "." + method.getName())
+                        .doesNotContain("jsonb_to_recordset", "md_items", ":catalog")
+                        .doesNotContainPattern(
+                                "(?i)scm_inv_service\\.(item|category|site|warehouse|warehouse_location)\\b");
+            }
+        }
+    }
+
+    @Test
     void migratedConstructorQueriesSelectPersistedColumnsWithoutCatalogPlaceholders() {
         for (Class<?> repository : List.of(InvAccountingRepo.class, InvAuditDetailRepo.class,
                 InvHeaderRepo.class, InvTransactionRepo.class, ItemLocationRepo.class, ItemLocationHistoryRepo.class,

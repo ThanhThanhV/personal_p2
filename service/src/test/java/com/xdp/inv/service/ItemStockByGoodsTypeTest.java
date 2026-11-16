@@ -39,7 +39,9 @@ class ItemStockByGoodsTypeTest {
     void createImportAndSyncDeriveStockFromCategory(String type, boolean stock) {
         CategoryDetailsDTO category = new CategoryDetailsDTO();
         category.setId(10L);
-        category.setInfo(CategoryInfoDTO.builder().itemType(type).build());
+        CategoryInfoDTO info = new CategoryInfoDTO();
+        info.setItemType(type);
+        category.setInfo(info);
         when(categories.loadMdCategoriesByIds(context, Set.of(10L))).thenReturn(List.of(category));
 
         ItemRequest create = request(!stock);

@@ -1706,12 +1706,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Deprecated(forRemoval = true)
     @Query(value = """
             SELECT
-                s.code AS siteCode,
-                s.name AS siteName,
-                w.code AS warehouseCode,
-                w.name AS warehouseName,
-                i.code AS itemCode,
-                i.name AS itemName,
+                /* s.code AS siteCode, s.name AS siteName, w.code AS warehouseCode,
+                w.name AS warehouseName, i.code AS itemCode, i.name AS itemName, */
+                lm.site_id AS siteId,
+                lm.warehouse_id AS warehouseId,
+                lm.item_id AS itemId,
                 CASE
                     WHEN (CURRENT_DATE - lm.receiver_date::date) <= 30 THEN 'Tồn 1 – 30'
                     WHEN (CURRENT_DATE - lm.receiver_date::date) <= 60 THEN 'Tồn 31 – 60'
@@ -1720,19 +1719,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 END AS inventoryAgeGroup,
                 SUM(lm.available) AS totalAvailable
             FROM scm_inv_service.lot_master lm
-            INNER JOIN scm_inv_service.site s
-                ON s.id = lm.site_id AND s.company_id = :companyId
-            INNER JOIN scm_inv_service.warehouse w
-                ON w.id = lm.warehouse_id AND w.company_id = :companyId
-            INNER JOIN scm_inv_service.item i
-                ON i.id = lm.item_id AND i.company_id = :companyId
+            /* INNER JOIN scm_inv_service.site s ON s.id = lm.site_id AND s.company_id = :companyId
+            INNER JOIN scm_inv_service.warehouse w ON w.id = lm.warehouse_id AND w.company_id = :companyId
+            INNER JOIN scm_inv_service.item i ON i.id = lm.item_id AND i.company_id = :companyId */
             WHERE lm.company_id = :companyId
             GROUP BY
-                lm.site_id, s.name,
-                lm.warehouse_id, w.name,
-                i.code, i.name,
-                inventoryAgeGroup,
-                s.code, w.code
+                /* lm.site_id, s.name, lm.warehouse_id, w.name, i.code, i.name, inventoryAgeGroup, s.code, w.code */
+                lm.site_id, lm.warehouse_id, lm.item_id, inventoryAgeGroup
             """, nativeQuery = true)
     List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
 
