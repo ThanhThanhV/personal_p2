@@ -254,6 +254,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Cau hinh check kho")
     String configWarehouse;
 
+    // flag hàng KM
+    Boolean isDiscountItem;
+
     @Schema(description = "Danh sách hạch toán kế toán chi tiết")
     List<InvAccountingDTO> invAccountingDTOs;
 

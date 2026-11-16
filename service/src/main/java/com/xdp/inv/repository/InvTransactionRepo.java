@@ -1529,7 +1529,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                                 'quantity', lm.quantity,
                                 'available', COALESCE(lm.available, 0),
                                 'unitCost', lm.unit_cost
-                            )::text AS lotInfo
+                            )::text AS lotInfo,
+                            trans.is_discount_item AS isDiscountItem
                         FROM {h-schema}inv_transaction trans
                         /*
                          * Lấy đúng dòng tồn kho.

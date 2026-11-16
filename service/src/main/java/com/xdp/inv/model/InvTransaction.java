@@ -219,6 +219,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(name = "expired_at")
     Instant expiredAt;
 
+    // flag hàng KM
+    Boolean isDiscountItem;
+
     /**
      * Dữ liệu snapshot riêng của dòng giao dịch.
      *

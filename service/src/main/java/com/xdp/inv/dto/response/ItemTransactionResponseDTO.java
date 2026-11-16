@@ -237,6 +237,8 @@ public class ItemTransactionResponseDTO implements ItemTransactionResponse {
     @Schema(description = "Thông tin chi tiết tỷ lệ quy đổi và số lượng khả dụng tương ứng dạng JSON Array String raw")
     String infoExchanges;
 
+    Boolean isDiscountItem;
+
     public static ItemTransactionResponseDTO of(ItemTransactionResponse source) {
         if (source == null) {
             return null;
@@ -297,6 +299,7 @@ public class ItemTransactionResponseDTO implements ItemTransactionResponse {
                 .lotInfo(source.getLotInfo())
                 .exchanges(source.getExchanges())
                 .infoExchanges(source.getInfoExchanges())
+                .isDiscountItem(source.getIsDiscountItem())
                 .build();
     }
 }

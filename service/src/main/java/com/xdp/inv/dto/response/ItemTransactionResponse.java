@@ -204,4 +204,6 @@ public interface ItemTransactionResponse {
     @JsonRawValue
     String getInfoExchanges();
 
+    Boolean getIsDiscountItem();
+
 }
